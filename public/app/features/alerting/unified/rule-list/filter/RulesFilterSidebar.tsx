@@ -132,7 +132,9 @@ function FilterSidebarForm({
     }
   }
 
-  const { namespaceOptions, groupOptions, namespacePlaceholder, groupPlaceholder } = useNamespaceAndGroupOptions();
+  const { namespaceOptions, groupOptions, namespacePlaceholder, groupPlaceholder } = useNamespaceAndGroupOptions(
+    filterState.dataSourceNames
+  );
   const { labelOptions } = useLabelOptions();
   const dataSourceOptions = useAlertingDataSourceOptions();
 
@@ -146,20 +148,25 @@ function FilterSidebarForm({
       <button type="submit" style={{ display: 'none' }} aria-hidden="true" />
       <Stack direction="column" gap={2}>
         <SidebarSection>
-          <SidebarField label={<Trans i18nKey="alerting.search.property.rule-name">Rule name</Trans>}>
+          <SidebarField
+            label={<Trans i18nKey="alerting.search.property.rule-name">Rule name</Trans>}
+            htmlFor="filter-rule-name"
+          >
             <Input
+              id="filter-rule-name"
               {...register('ruleName')}
               onBlur={() => applyFormValues()}
               placeholder={t('alerting.rule-list.filter-sidebar.rule-name-placeholder', 'Filter by name...')}
               data-testid="rule-name-filter-input"
             />
           </SidebarField>
-          <SidebarField label={<Trans i18nKey="alerting.search.property.labels">Labels</Trans>}>
+          <SidebarField label={<Trans i18nKey="alerting.search.property.labels">Labels</Trans>} htmlFor="filter-labels">
             <Controller
               name="labels"
               control={control}
               render={({ field }) => (
                 <MultiCombobox
+                  id="filter-labels"
                   options={labelOptions}
                   value={field.value}
                   onChange={(selections) => {
@@ -223,12 +230,16 @@ function FilterSidebarForm({
         <div className={styles.divider} />
 
         <SidebarSection>
-          <SidebarField label={<Trans i18nKey="alerting.search.property.namespace">Folder / Namespace</Trans>}>
+          <SidebarField
+            label={<Trans i18nKey="alerting.search.property.namespace">Folder / Namespace</Trans>}
+            htmlFor="filter-namespace"
+          >
             <Controller
               name="namespace"
               control={control}
               render={({ field }) => (
                 <Combobox<string>
+                  id="filter-namespace"
                   placeholder={namespacePlaceholder}
                   options={namespaceOptions}
                   onChange={(option) => {
@@ -244,12 +255,16 @@ function FilterSidebarForm({
               )}
             />
           </SidebarField>
-          <SidebarField label={<Trans i18nKey="alerting.search.property.evaluation-group">Evaluation group</Trans>}>
+          <SidebarField
+            label={<Trans i18nKey="alerting.search.property.evaluation-group">Evaluation group</Trans>}
+            htmlFor="filter-evaluation-group"
+          >
             <Controller
               name="groupName"
               control={control}
               render={({ field }) => (
                 <Combobox<string>
+                  id="filter-evaluation-group"
                   placeholder={groupPlaceholder}
                   options={groupOptions}
                   onChange={(option) => {
@@ -316,6 +331,7 @@ function FilterSidebarForm({
 
           <SidebarField
             label={<Trans i18nKey="alerting.search.property.data-source">Data source</Trans>}
+            htmlFor="filter-data-source"
             tooltip={
               <div>
                 <p>
@@ -342,6 +358,7 @@ function FilterSidebarForm({
               control={control}
               render={({ field }) => (
                 <MultiCombobox
+                  id="filter-data-source"
                   options={dataSourceOptions}
                   value={field.value}
                   onChange={(selections) => {
@@ -362,6 +379,7 @@ function FilterSidebarForm({
           {canRenderContactPointSelector && (
             <SidebarField
               label={<Trans i18nKey="alerting.contactPointFilter.label">Contact point</Trans>}
+              htmlFor="filter-contact-point"
               tooltip={
                 <Trans i18nKey="alerting.rules-filter.contact-point-tooltip">
                   Filters alert rules which route directly to the selected contact point. Alert rules routed to
@@ -376,6 +394,7 @@ function FilterSidebarForm({
                 render={({ field }) => {
                   const selector = (
                     <ContactPointSelector
+                      id="filter-contact-point"
                       placeholder={t('alerting.rules-filter.placeholder-contact-point', 'Select contact point')}
                       value={field.value}
                       isClearable
@@ -405,6 +424,7 @@ function FilterSidebarForm({
           )}
           <SidebarField
             label={<Trans i18nKey="alerting.policyFilter.label">Notification policy</Trans>}
+            htmlFor="filter-notification-policy"
             tooltip={
               <Trans i18nKey="alerting.rules-filter.policy-tooltip">
                 Filters alert rules which route to the selected notification policy tree. Alert rules using direct
@@ -419,6 +439,7 @@ function FilterSidebarForm({
               render={({ field }) => {
                 const selector = (
                   <RoutingTreeSelector
+                    id="filter-notification-policy"
                     placeholder={t('alerting.rules-filter.placeholder-policy', 'Select policy')}
                     value={field.value ?? undefined}
                     isClearable

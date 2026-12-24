@@ -424,6 +424,10 @@ func (service *AlertRuleService) UpdateRuleGroup(ctx context.Context, user ident
 }
 
 func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user identity.Requester, group models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string) error {
+	return service.replaceRuleGroup(ctx, user, group, manager, versionMessage, true)
+}
+
+func (service *AlertRuleService) replaceRuleGroup(ctx context.Context, user identity.Requester, group models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string, enforceQuality bool) error {
 	if err := models.ValidateRuleGroupInterval(group.Interval, service.baseIntervalSeconds); err != nil {
 		return err
 	}
@@ -489,17 +493,28 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 	}
 
 	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
-	if err := service.validateRuleMutations(ctx, submitted, manager); err != nil {
-		return err
+	if enforceQuality {
+		if err := service.validateRuleMutations(ctx, submitted, manager); err != nil {
+			return err
+		}
 	}
 
 	return service.persistDelta(ctx, user, delta, manager, versionMessage)
 }
 
 func (service *AlertRuleService) ReplaceRuleGroups(ctx context.Context, user identity.Requester, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string) error {
+	return service.replaceRuleGroups(ctx, user, groups, manager, versionMessage, true)
+}
+
+// ImportPrometheusRuleGroups lets users address quality findings after migrating their rules.
+func (service *AlertRuleService) ImportPrometheusRuleGroups(ctx context.Context, user identity.Requester, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string) error {
+	return service.replaceRuleGroups(ctx, user, groups, manager, versionMessage, false)
+}
+
+func (service *AlertRuleService) replaceRuleGroups(ctx context.Context, user identity.Requester, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string, enforceQuality bool) error {
 	err := service.xact.InTransaction(ctx, func(ctx context.Context) error {
 		for _, group := range groups {
-			err := service.ReplaceRuleGroup(ctx, user, *group, manager, versionMessage)
+			err := service.replaceRuleGroup(ctx, user, *group, manager, versionMessage, enforceQuality)
 			if err != nil {
 				return err
 			}
@@ -700,8 +715,18 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 			return models.AlertRule{}, err
 		}
 		if delta.IsEmpty() {
-			// No changes to the rule.
-			return rule, nil
+			// An unchanged rule is still written when the update changes its manager, such as releasing it.
+			changesManager, err := service.noopUpdateChangesManager(ctx, rule, delta, manager)
+			if err != nil {
+				return models.AlertRule{}, err
+			}
+			if !changesManager {
+				// No changes to the rule.
+				return rule, nil
+			}
+			if err = service.authz.AuthorizeRuleGroupWrite(ctx, user, delta); err != nil {
+				return models.AlertRule{}, err
+			}
 		}
 		changedNotificationSettings = delta.NewOrUpdatedNotificationSettings()
 		// new rules not allowed in update for a single rule
@@ -721,7 +746,8 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 	if err != nil {
 		return models.AlertRule{}, err
 	}
-	if storedManager.Kind != manager.Kind && storedManager.Kind != utils.ManagerKindUnknown {
+	// Same transition rules as replacing a rule group.
+	if !validation.CanUpdateManagerInRuleGroup(storedManager, manager) {
 		return models.AlertRule{}, validation.MakeErrRuleProvenanceMismatch("update", storedManager, manager)
 	}
 	if rule.NotificationSettings != nil {
@@ -778,6 +804,37 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 		return models.AlertRule{}, err
 	}
 	return rule, err
+}
+
+// noopUpdateChangesManager reports whether an update that changes nothing in a managed rule asks for a different manager.
+// If so, it adds the rule to delta.Update so that it is authorized and written like any other update.
+func (service *AlertRuleService) noopUpdateChangesManager(ctx context.Context, rule models.AlertRule, delta *ngrulesvc.GroupDelta, manager utils.ManagerProperties) (bool, error) {
+	var existing *models.AlertRule
+	for _, group := range delta.AffectedGroups {
+		for _, r := range group {
+			if r.GetKey() == rule.GetKey() {
+				existing = r
+			}
+		}
+	}
+	if existing == nil {
+		return false, nil
+	}
+	storedManager, err := service.provenanceStore.GetManagerProperties(ctx, existing, existing.OrgID)
+	if err != nil {
+		return false, err
+	}
+	if storedManager.Kind == utils.ManagerKindUnknown || storedManager.Kind == manager.Kind {
+		return false, nil
+	}
+	// The legacy API can only send the coarse classic manager, so a Terraform or kubectl rule arrives as
+	// classic-api-provisioning. That is the same manager seen through the legacy API, not a change.
+	// A release never matches: managers such as plugin also map to provenance none, and file-provisioning maps to file.
+	if manager.Kind != utils.ManagerKindUnknown && models.ProvenanceMatchesManager(models.ManagerPropertiesToProvenance(manager), storedManager) {
+		return false, nil
+	}
+	delta.Update = append(delta.Update, ngrulesvc.RuleDelta{Existing: existing, New: &rule})
+	return true, nil
 }
 
 func (service *AlertRuleService) DeleteAlertRule(ctx context.Context, user identity.Requester, ruleUID string, manager utils.ManagerProperties) error {

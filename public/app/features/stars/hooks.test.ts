@@ -1,15 +1,14 @@
 import { http, HttpResponse } from 'msw';
 import { sendWindowFocus } from 'test/helpers/sendWindowFocus';
-import { testWithAppKind } from 'test/helpers/testWithAppKind';
+import { serveAppKindGroups, testWithAppKind } from 'test/helpers/testWithAppKind';
 import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { setBackendSrv } from '@grafana/runtime';
 import {
-  getAPIGroupHandler,
-  getAppKindHandlers,
   getCustomSearchHandler,
+  getKindSearchHandler,
   kindSearchRoute,
   type MockAppKindObject,
   searchRoute,
@@ -27,7 +26,7 @@ import { backendSrv } from 'app/core/services/backend_srv';
 import { useStarredSearch } from './hooks';
 import { starsSrv } from './service';
 
-const { group: GROUP, kind: KIND, version: VERSION, resource: RESOURCE } = MOCK_APP_KIND;
+const { group: GROUP, kind: KIND, resource: RESOURCE } = MOCK_APP_KIND;
 const DASHBOARD: DashboardHit = { resource: 'dashboards', name: 'dash-1', title: 'Bravo dashboard', field: {} };
 const FOLDER: DashboardHit = { resource: 'folders', name: 'folder-1', title: 'Delta folder', field: {} };
 
@@ -41,7 +40,7 @@ const STARRED_OBJECTS = [
   {
     desc: 'an app object',
     ref: { group: GROUP, kind: KIND, name: 't1' },
-    serve: (title: string) => server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: 't1', title }])),
+    serve: (title: string) => server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title }])),
   },
 ];
 
@@ -72,7 +71,7 @@ function holdThingSearch(things: MockAppKindObject[]) {
       })),
     });
   });
-  server.use(getAPIGroupHandler(GROUP, VERSION), http.post(kindSearchRoute(MOCK_APP_KIND), asked));
+  server.use(http.post(kindSearchRoute(MOCK_APP_KIND), asked));
   return { asked, answer };
 }
 
@@ -85,15 +84,15 @@ describe('useStarredSearch', () => {
 
   it('asks nothing of the API of an app kind while the stars hold none of its objects', async () => {
     setMockStarredDashboards([DASHBOARD.name]);
-    const group = jest.fn(() => new HttpResponse(null, { status: 404 }));
-    server.use(http.get(`/apis/${GROUP}/`, group));
+    const search = jest.fn(() => new HttpResponse(null, { status: 404 }));
+    server.use(http.post(kindSearchRoute(MOCK_APP_KIND), search));
 
     const starred = renderStarredSearch();
 
     await waitFor(() => {
       expect(starred.rowNames()).toEqual(['Bravo dashboard']);
     });
-    expect(group).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
   });
 
   it('lists the starred objects of an app kind with the dashboards and folders, in title order', async () => {
@@ -101,7 +100,7 @@ describe('useStarredSearch', () => {
     setMockStarredFolders([FOLDER.name]);
     setMockStarred(GROUP, KIND, ['t1', 't2']);
     server.use(
-      ...getAppKindHandlers(MOCK_APP_KIND, [
+      getKindSearchHandler(MOCK_APP_KIND, [
         { name: 't1', title: 'Echo thing' },
         { name: 't2', title: 'Charlie thing' },
       ])
@@ -117,10 +116,12 @@ describe('useStarredSearch', () => {
   });
 
   it('leaves out the stars of a kind that is not in the kind registry', async () => {
+    const other = { group: 'others.ext.grafana.app', version: 'v1', kind: 'Other', resource: 'others' };
     setMockStarredDashboards([DASHBOARD.name]);
-    setMockStarred('others.ext.grafana.app', 'Other', ['o1']);
-    const group = jest.fn(() => new HttpResponse(null, { status: 404 }));
-    server.use(http.get('/apis/others.ext.grafana.app/', group));
+    setMockStarred(other.group, other.kind, ['o1']);
+    serveAppKindGroups(MOCK_APP_KIND, other);
+    const search = jest.fn(() => new HttpResponse(null, { status: 404 }));
+    server.use(http.post(kindSearchRoute(other), search));
 
     const starred = renderStarredSearch();
 
@@ -128,15 +129,16 @@ describe('useStarredSearch', () => {
       expect(starred.rowNames()).toEqual(['Bravo dashboard']);
     });
     // Nothing says where the page of such an object is, so its kind is not even searched
-    expect(group).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
   });
 
   it('leaves out the stars of an app kind that has no page', async () => {
+    const note = { group: 'notes.ext.grafana.app', version: 'v1', kind: 'Note', resource: 'notes' };
     addKinds([
       {
-        group: 'notes.ext.grafana.app',
-        kind: 'Note',
-        resource: 'notes',
+        group: note.group,
+        kind: note.kind,
+        resource: note.resource,
         folderScoped: false,
         getLabel: () => 'Note',
         getPluralLabel: () => 'Notes',
@@ -144,9 +146,10 @@ describe('useStarredSearch', () => {
       },
     ]);
     setMockStarredDashboards([DASHBOARD.name]);
-    setMockStarred('notes.ext.grafana.app', 'Note', ['n1']);
-    const group = jest.fn(() => new HttpResponse(null, { status: 404 }));
-    server.use(http.get('/apis/notes.ext.grafana.app/', group));
+    setMockStarred(note.group, note.kind, ['n1']);
+    serveAppKindGroups(MOCK_APP_KIND, note);
+    const search = jest.fn(() => new HttpResponse(null, { status: 404 }));
+    server.use(http.post(kindSearchRoute(note), search));
 
     const starred = renderStarredSearch();
 
@@ -154,13 +157,14 @@ describe('useStarredSearch', () => {
       expect(starred.rowNames()).toEqual(['Bravo dashboard']);
     });
     // A row has nowhere to link to, so the kind is not even searched
-    expect(group).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
   });
 
   it('shows the stars of an app kind its plugin adds after the first search', async () => {
     const late = { group: 'late.ext.grafana.app', version: 'v1', kind: 'Late', resource: 'lates' };
     setMockStarred(late.group, late.kind, ['l1']);
-    server.use(...getAppKindHandlers(late, [{ name: 'l1', title: 'Late object' }]));
+    serveAppKindGroups(MOCK_APP_KIND, late);
+    server.use(getKindSearchHandler(late, [{ name: 'l1', title: 'Late object' }]));
     const starred = renderStarredSearch();
     await waitFor(() => {
       expect(starred.result.current.loading).toBe(false);
@@ -252,7 +256,7 @@ describe('useStarredSearch', () => {
   it('lists the app objects, with the error, when the search of dashboards and folders fails', async () => {
     setMockStarredDashboards([DASHBOARD.name]);
     setMockStarred(GROUP, KIND, ['t1']);
-    server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: 't1', title: 'Alpha thing' }]));
+    server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title: 'Alpha thing' }]));
     server.use(http.get(searchRoute, () => HttpResponse.json({}, { status: 500 })));
 
     const starred = renderStarredSearch();
@@ -269,13 +273,13 @@ describe('useStarredSearch', () => {
 
   it('searches the app kinds again on refetch', async () => {
     setMockStarred(GROUP, KIND, ['t1']);
-    server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: 't1', title: 'Old title' }]));
+    server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title: 'Old title' }]));
     const starred = renderStarredSearch();
     await waitFor(() => {
       expect(starred.rowNames()).toEqual(['Old title']);
     });
 
-    server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: 't1', title: 'New title' }]));
+    server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title: 'New title' }]));
     act(() => {
       starred.result.current.refetch();
     });
@@ -287,7 +291,7 @@ describe('useStarredSearch', () => {
 
   it('does not bring back an unstarred app object while a newly starred one is searched for', async () => {
     setMockStarred(GROUP, KIND, ['t1']);
-    server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: 't1', title: 'First thing' }]));
+    server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title: 'First thing' }]));
     const starred = renderStarredSearch();
     await waitFor(() => {
       expect(starred.rowNames()).toEqual(['First thing']);

@@ -16,7 +16,7 @@ import { getDefaultFormValues } from '../rule-editor/formDefaults';
 import { setupDataSources } from '../testSetup/datasources';
 import { type AlertManagerManualRouting, RuleFormType, type RuleFormValues } from '../types/rule-form';
 
-import { DataSourceType, GRAFANA_RULES_SOURCE_NAME } from './datasource';
+import { DataSourceType, GRAFANA_RULES_SOURCE_NAME, getInstantFromDataQuery } from './datasource';
 import {
   alertingRulerRuleToRuleForm,
   cleanAnnotations,
@@ -27,7 +27,6 @@ import {
   formValuesToRulerRuleDTO,
   getContactPointsFromDTO,
   getDefaultExpressions,
-  getInstantFromDataQuery,
   getNotificationSettingsForDTO,
   grafanaRuleDtoToFormValues,
   rulerRuleToFormValues,

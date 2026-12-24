@@ -7,16 +7,15 @@ import (
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
 // A route for a name with no stored object is sent to the plugin only when the
@@ -25,9 +24,10 @@ import (
 func TestRouteHandlerMissingParent(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.ext.grafana.app", Version: "v1alpha1"}
 	gr := schema.GroupResource{Group: gv.Group, Resource: "testkinds"}
-	route := manifestroutes.Route{
-		Path: "testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
-		Kind: &app.ManifestVersionKind{Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds"},
+	route := routes.Route{
+		Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
+		Kind:     &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+		KindName: "TestKind",
 	}
 
 	serve := func(t *testing.T, allowMissingParent bool, getErr error) (*httptest.ResponseRecorder, *fakeRouteClient) {
@@ -35,11 +35,11 @@ func TestRouteHandlerMissingParent(t *testing.T) {
 		route := route
 		route.Operations = spec3.PathProps{Post: &spec3.Operation{}}
 		if allowMissingParent {
-			route.Operations.Post.Extensions = spec.Extensions{manifestroutes.ExtensionAllowMissingParent: true}
+			route.Operations.Post.Extensions = spec.Extensions{routes.ExtensionAllowMissingParent: true}
 		}
 		client := &fakeRouteClient{}
 		b := &manifestBuilder{
-			group:        gv.Group,
+			group:        manifest.GroupDefinition{Group: gv.Group},
 			clientV3:     client,
 			getter:       (&recordingGetter{err: getErr}).get,
 			kindPolicies: map[string]kindPolicy{"testkinds": {}},
@@ -57,9 +57,13 @@ func TestRouteHandlerMissingParent(t *testing.T) {
 		rec, client := serve(t, true, apierrors.NewNotFound(gr, "thing-1"))
 		require.NotEqual(t, http.StatusNotFound, rec.Code)
 		require.NotNil(t, client.req, "the plugin is called")
-		parent := client.req.GetParent()
+		parent := client.req.GetResource()
 		require.NotNil(t, parent)
 		require.Equal(t, "testkinds", parent.GetResource())
+		require.Equal(t, gv.Group, parent.GetGroup())
+		require.Equal(t, gv.Version, parent.GetVersion())
+		require.Equal(t, "org-2", parent.GetNamespace())
+		require.Equal(t, "TestKind", parent.GetKind())
 		require.Equal(t, "thing-1", parent.GetName(), "the plugin is told which object it was asked about")
 		require.Empty(t, parent.GetRaw(), "there is no object to send")
 	})

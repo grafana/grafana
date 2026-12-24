@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
@@ -16,10 +17,12 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
+	"k8s.io/kube-openapi/pkg/spec3"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -76,6 +79,15 @@ func TestIntegrationCustomApp(t *testing.T) {
 		return false
 	}
 
+	// The router starts serving custom.grafana.app after the server is up; until then
+	// every request to the group is a NotFound, which would mask the Forbidden below.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		_, err := adminKinds.Resource.List(ctx, metav1.ListOptions{})
+		assert.NoError(c, err)
+		_, err = adminAPIs.Resource.List(ctx, metav1.ListOptions{})
+		assert.NoError(c, err)
+	}, 30*time.Second, 200*time.Millisecond, "custom.grafana.app is not served")
+
 	t.Run("only admins write definitions", func(t *testing.T) {
 		editorAPIs := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Editor, GVR: apisGVR})
 		_, err := editorAPIs.Resource.Create(ctx, customAPIObject("inventory"), metav1.CreateOptions{})
@@ -85,7 +97,19 @@ func TestIntegrationCustomApp(t *testing.T) {
 	require.False(t, listedFor(admin), "nothing is listed before it is defined")
 	_, err := adminAPIs.Resource.Create(ctx, customAPIObject("inventory"), metav1.CreateOptions{})
 	require.NoError(t, err)
-	_, err = adminKinds.Resource.Create(ctx, customKindObject("inventory", "Widget", "widgets"), metav1.CreateOptions{})
+	definition := customKindObject("inventory", "Widget", "widgets")
+	versions, _, err := unstructured.NestedSlice(definition.Object, "spec", "versions")
+	require.NoError(t, err)
+	titleSchema := versions[0].(map[string]any)["schema"].(map[string]any)["properties"].(map[string]any)["title"].(map[string]any)
+	marker := map[string]any{
+		"kind": "Team", "verb": "ownedBy", "direction": "outgoing",
+		"const": "metadata, not a constraint",
+	}
+	titleSchema["x-catalog-type"] = "relationship"
+	titleSchema["x-catalog-ref"] = marker
+	titleSchema["minLength"] = int64(2)
+	require.NoError(t, unstructured.SetNestedSlice(definition.Object, versions, "spec", "versions"))
+	_, err = adminKinds.Resource.Create(ctx, definition, metav1.CreateOptions{})
 	require.NoError(t, err)
 
 	t.Run("admission", func(t *testing.T) {
@@ -177,6 +201,44 @@ func TestIntegrationCustomApp(t *testing.T) {
 		require.Len(t, list.Items, 1)
 
 		require.NoError(t, client.Resource.Delete(ctx, "first", metav1.DeleteOptions{}))
+	})
+
+	t.Run("vendor extensions survive storage and discovery", func(t *testing.T) {
+		stored, err := adminKinds.Resource.Get(ctx, "inventory.widgets", metav1.GetOptions{})
+		require.NoError(t, err)
+		storedVersions, _, err := unstructured.NestedSlice(stored.Object, "spec", "versions")
+		require.NoError(t, err)
+		assert.Equal(t, versions, storedVersions)
+
+		var manifest appmanifestv1alpha2.AppManifest
+		rsp := apis.DoRequest(helper, apis.RequestParams{User: admin, Path: "/apis/discovery/v1alpha2/manifests/" + group}, &manifest)
+		require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
+		require.Len(t, manifest.Spec.Versions, 1)
+		require.Len(t, manifest.Spec.Versions[0].Kinds, 1)
+		raw := manifest.Spec.Versions[0].Kinds[0].Schemas["Widget"].(map[string]any)
+		field := raw["properties"].(map[string]any)["spec"].(map[string]any)["properties"].(map[string]any)["title"].(map[string]any)
+		assert.Equal(t, "relationship", field["x-catalog-type"])
+		assert.Equal(t, marker, field["x-catalog-ref"])
+
+		var document spec3.OpenAPI
+		openapiResponse := apis.DoRequest(helper, apis.RequestParams{User: admin, Path: "/openapi/v3/apis/" + group + "/" + manifests.Version}, &document)
+		require.Equal(t, http.StatusOK, openapiResponse.Response.StatusCode, string(openapiResponse.Body))
+		require.NotNil(t, document.Components)
+		kind := document.Components.Schemas[kindstore.OpenAPIName(widgets.GroupVersion().WithKind("Widget"))]
+		require.NotNil(t, kind)
+		servedField := kind.Properties["spec"].Properties["title"]
+		assert.Equal(t, "relationship", servedField.Extensions["x-catalog-type"])
+		assert.Equal(t, marker, servedField.Extensions["x-catalog-ref"])
+	})
+
+	t.Run("vendor extensions do not replace schema validation", func(t *testing.T) {
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: admin, GVR: widgets})
+		for _, title := range []any{"a", int64(42)} {
+			invalid := widgetObject(group, "invalid")
+			require.NoError(t, unstructured.SetNestedField(invalid.Object, title, "spec", "title"))
+			_, err := client.Resource.Create(ctx, invalid, metav1.CreateOptions{})
+			assert.True(t, apierrors.IsInvalid(err), "got %v", err)
+		}
 	})
 
 	t.Run("basic roles decide access to the objects", func(t *testing.T) {

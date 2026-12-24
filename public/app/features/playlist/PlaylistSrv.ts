@@ -156,7 +156,7 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
       clearTimeout(this.nextTimeoutId);
     }
 
-    if (locationService.getSearchObject().kiosk) {
+    if (locationService.getSearchObject().kiosk !== undefined) {
       locationService.partial({ kiosk: null });
     }
   }

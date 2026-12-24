@@ -197,7 +197,7 @@ All **Date & time** format units in Grafana (such as **Datetime ISO** or **Datet
 To display timestamps that are in seconds since epoch, multiply your timestamp values by 1000 using a transformation following these steps:
 
 1. In the panel editor, click the **Transformations** tab.
-1. Click **Add transformation**.
+1. Click **Show more** to open the list of transformations.
 1. Select the **Add field from calculation** transformation.
 1. Set the following options:
    - **Mode** - **Binary operation**

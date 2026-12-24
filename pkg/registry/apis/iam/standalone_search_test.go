@@ -2,6 +2,8 @@ package iam
 
 import (
 	"context"
+	"errors"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/grafana/authlib/types"
@@ -24,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/resourcepermission"
+	iamuser "github.com/grafana/grafana/pkg/registry/apis/iam/user"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/user"
@@ -100,9 +103,101 @@ func TestStandaloneIAMAdmissionSearch(t *testing.T) {
 	require.True(t, apierrors.IsConflict(validateTeam()))
 }
 
+func TestStandaloneIAMAdmissionSearchOnlyWiresEnabledResources(t *testing.T) {
+	getter := apistore.NewRESTOptionsGetterForClient(resourceclient.NewMockResourceClient(t), nil, storagebackend.Config{}, nil, nil)
+	opts := builder.APIGroupOptions{OptsGetter: getter, DualWriteService: dualwrite.NewMockService(t)}
+
+	b := &IdentityAccessManagementAPIBuilder{standalone: true}
+	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, false, true))
+	require.NotNil(t, b.userSearchClient)
+	require.Nil(t, b.teamSearchClient)
+
+	b = &IdentityAccessManagementAPIBuilder{standalone: true}
+	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, true, false))
+	require.Nil(t, b.userSearchClient)
+	require.NotNil(t, b.teamSearchClient)
+}
+
+func TestStandaloneUserSearchRouteFollowsStorageMode(t *testing.T) {
+	const namespace = "stacks-11"
+	usersGR := iamv0.UserResourceInfo.GroupResource()
+
+	var legacySearched []iamuser.SearchQuery
+	legacy := searchBackendFunc(func(_ context.Context, q iamuser.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+		legacySearched = append(legacySearched, q)
+		return iamv0.NewGetSearchUsersResponse(), nil
+	})
+	mode := dualwrite.NewMockService(t)
+	index := resourceclient.NewMockResourceClient(t)
+	getter := apistore.NewRESTOptionsGetterForClient(index, nil, storagebackend.Config{}, nil, nil)
+	opts := builder.APIGroupOptions{OptsGetter: getter, DualWriteService: mode}
+
+	b := &IdentityAccessManagementAPIBuilder{standalone: true, tracing: tracing.InitializeTracerForTest(), standaloneUserSearchLegacy: legacy}
+	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, false, false))
+	require.Nil(t, b.userSearchHandler, "the route is only served when the users API is enabled")
+	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, false, true))
+	require.NotNil(t, b.userSearchHandler)
+
+	search := func() int {
+		req := httptest.NewRequest("GET", "/searchUsers?query=a", nil)
+		req = req.WithContext(identity.WithRequester(req.Context(), &identity.StaticRequester{
+			Type: types.TypeAccessPolicy, Namespace: namespace, IsGrafanaAdmin: true,
+		}))
+		rr := httptest.NewRecorder()
+		b.userSearchHandler.DoSearch(rr, req)
+		return rr.Code
+	}
+
+	mode.EXPECT().ReadFromUnified(mock.Anything, usersGR).Return(false, nil).Once()
+	require.Equal(t, 200, search())
+	require.Len(t, legacySearched, 1)
+	require.Equal(t, namespace, legacySearched[0].Namespace)
+
+	mode.EXPECT().ReadFromUnified(mock.Anything, usersGR).Return(true, nil).Once()
+	index.EXPECT().Search(mock.Anything, mock.Anything).Return(&resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES}, nil).Once()
+	require.Equal(t, 200, search())
+	require.Len(t, legacySearched, 1, "unified modes must not use the legacy database")
+}
+
+func TestLegacyUserSearchRoutesLookupsToStore(t *testing.T) {
+	var searched []iamuser.SearchQuery
+	s := legacyUserSearch{
+		lookup: standaloneUserSearch{standaloneAdmissionTestStore{}},
+		search: searchBackendFunc(func(_ context.Context, q iamuser.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+			searched = append(searched, q)
+			// A substring search would also return near matches like this one.
+			return &iamv0.GetSearchUsersResponse{TotalHits: 1, Hits: []iamv0.GetSearchUsersUserHit{{Name: "existing-login-2"}}}, nil
+		}),
+	}
+	ctx := t.Context()
+	login, other := "existing-login", "existing"
+
+	resp, err := s.Search(ctx, iamuser.SearchQuery{Namespace: "default", Login: &login})
+	require.NoError(t, err)
+	require.Equal(t, []iamv0.GetSearchUsersUserHit{{Name: "existing"}}, resp.Hits)
+
+	resp, err = s.Search(ctx, iamuser.SearchQuery{Namespace: "default", Login: &other})
+	require.NoError(t, err)
+	require.Empty(t, resp.Hits)
+	require.Empty(t, searched, "lookups must not use the substring search")
+
+	_, err = s.Search(ctx, iamuser.SearchQuery{Namespace: "default", Query: "existing"})
+	require.NoError(t, err)
+	require.Len(t, searched, 1)
+}
+
+type searchBackendFunc func(context.Context, iamuser.SearchQuery) (*iamv0.GetSearchUsersResponse, error)
+
+func (f searchBackendFunc) Search(ctx context.Context, q iamuser.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	return f(ctx, q)
+}
+
 type standaloneAdmissionTestStore struct{ legacy.LegacyIdentityStore }
 
 func (standaloneAdmissionTestStore) ListUsers(_ context.Context, _ types.NamespaceInfo, q legacy.ListUserQuery) (*legacy.ListUserResult, error) {
+	if !q.FoldCase {
+		return nil, errors.New("admission lookups must fold case")
+	}
 	if q.Login == "existing-login" || q.Email == "existing@example.invalid" {
 		return &legacy.ListUserResult{Items: []common.UserWithRole{{User: user.User{UID: "existing"}}}}, nil
 	}
