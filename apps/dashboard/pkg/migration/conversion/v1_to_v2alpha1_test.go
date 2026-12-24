@@ -805,3 +805,73 @@ func TestV1ToV2alpha1_AnnotationPanelFilterInt64Ids(t *testing.T) {
 	require.NotNil(t, filter)
 	require.Equal(t, []float64{float64(largePanelID), 9999999999}, filter.Ids)
 }
+
+func TestV1ToV2alpha1_AdhocVariableDefaultKeys(t *testing.T) {
+	dsProvider := migrationtestutil.NewDataSourceProvider(migrationtestutil.StandardTestConfig)
+	leProvider := migrationtestutil.NewLibraryElementProvider()
+	migration.Initialize(dsProvider, leProvider, migration.DefaultCacheTTL)
+
+	scheme := runtime.NewScheme()
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
+	require.NoError(t, err)
+
+	v1Dash := &dashv1.Dashboard{
+		Spec: dashv1.DashboardSpec{
+			Object: map[string]interface{}{
+				"title": "AdHoc defaultKeys conversion",
+				"templating": map[string]interface{}{
+					"list": []interface{}{
+						map[string]interface{}{
+							"name":  "ContextAttributes",
+							"label": "Context Attribute",
+							"type":  "adhoc",
+							"datasource": map[string]interface{}{
+								"type": "loki",
+								"uid":  "loki-uid",
+							},
+							"defaultKeys": []interface{}{
+								map[string]interface{}{"text": "PathId", "value": "pathId"},
+								map[string]interface{}{"text": "StatusCode", "value": float64(200), "group": "http", "expandable": true},
+								map[string]interface{}{"text": "FallbackOnly"},
+								"simpleKey",
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	var v2alpha1Dash dashv2alpha1.Dashboard
+	err = scheme.Convert(v1Dash, &v2alpha1Dash, nil)
+	require.NoError(t, err)
+
+	require.Len(t, v2alpha1Dash.Spec.Variables, 1)
+	adhoc := v2alpha1Dash.Spec.Variables[0].AdhocVariableKind
+	require.NotNil(t, adhoc)
+	require.Len(t, adhoc.Spec.DefaultKeys, 4)
+
+	assert.Equal(t, "PathId", adhoc.Spec.DefaultKeys[0].Text)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[0].Value)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[0].Value.String)
+	assert.Equal(t, "pathId", *adhoc.Spec.DefaultKeys[0].Value.String)
+
+	assert.Equal(t, "StatusCode", adhoc.Spec.DefaultKeys[1].Text)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[1].Value)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[1].Value.Float64)
+	assert.Equal(t, float64(200), *adhoc.Spec.DefaultKeys[1].Value.Float64)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[1].Group)
+	assert.Equal(t, "http", *adhoc.Spec.DefaultKeys[1].Group)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[1].Expandable)
+	assert.True(t, *adhoc.Spec.DefaultKeys[1].Expandable)
+
+	assert.Equal(t, "FallbackOnly", adhoc.Spec.DefaultKeys[2].Text)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[2].Value)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[2].Value.String)
+	assert.Equal(t, "FallbackOnly", *adhoc.Spec.DefaultKeys[2].Value.String)
+
+	assert.Equal(t, "simpleKey", adhoc.Spec.DefaultKeys[3].Text)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[3].Value)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[3].Value.String)
+	assert.Equal(t, "simpleKey", *adhoc.Spec.DefaultKeys[3].Value.String)
+}
