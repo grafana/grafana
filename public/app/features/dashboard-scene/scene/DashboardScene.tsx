@@ -1,6 +1,6 @@
 import type * as H from 'history';
 import { isEqual, isPlainObject } from 'lodash';
-import { type Unsubscribable } from 'rxjs';
+import { finalize, type Unsubscribable } from 'rxjs';
 
 import {
   CoreApp,
@@ -29,8 +29,8 @@ import {
   sceneUtils,
   type SceneVariable,
   type SceneVariableDependencyConfigLike,
+  type SceneVariables,
   SceneVariableSet,
-  MultiValueVariable,
   NewSceneObjectAddedEvent,
   type VizPanel,
 } from '@grafana/scenes';
@@ -154,6 +154,7 @@ import { getPanelStyleConfig, type PanelStyleConfig } from '../utils/panelStyleC
 import { persistUseCrossDashboardVariables } from '../utils/persistUseCrossDashboardVariables';
 import { fetchPredefinedVariables, isPredefinedOrigin } from '../utils/predefinedVariables';
 import { getEmptyQueryRunnerState } from '../utils/queryRunnerState';
+import { reconcilePredefinedVariable } from '../utils/reconcilePredefinedVariable';
 import {
   getClosestVizPanel,
   getDashboardSceneFor,
@@ -787,17 +788,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     const predefinedVarObjects = createSceneVariablesFromVariableKinds(predefinedVariables, { migrateUrlState: false })
       // Nearest scope wins: dashboard-local / datasource defaults shadow predefined names.
       .filter((v) => !keptNames.has(v.state.name))
-      .map((v) => {
-        const previous = previousByName.get(v.state.name);
-        // Preserve the user's current selection when refreshing definitions on a cached scene.
-        if (previous instanceof MultiValueVariable && v instanceof MultiValueVariable) {
-          v.setState({
-            value: previous.state.value,
-            text: previous.state.text,
-          });
-        }
-        return v;
-      });
+      .map((v) => reconcilePredefinedVariable(previousByName.get(v.state.name), v));
 
     variableSet.setState({ variables: [...predefinedVarObjects, ...keptVars] });
     // The variable set records values by name when it deactivates and then skips validating
@@ -805,17 +796,16 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // previously injected variables are new objects with those names, so load them here.
     this._validateReplacedVariables(
       variableSet,
-      predefinedVarObjects.filter((v) => previousByName.has(v.state.name))
+      predefinedVarObjects.filter((v) => previousByName.has(v.state.name) && previousByName.get(v.state.name) !== v)
     );
   }
 
-  private _validateReplacedVariables(variableSet: SceneObject, variables: SceneVariable[]) {
+  private _validateReplacedVariables(variableSet: SceneVariables, variables: SceneVariable[]) {
     if (variableSet.isActive) {
       validateVariablesInSet(variableSet, variables);
       return;
     }
-    // Each call replaces every predefined variable, so earlier pending ones are already gone.
-    this._replacedVariablesToValidate = variables;
+    this._replacedVariablesToValidate.push(...variables);
     // Scenes never removes activation handlers, so register one per variable set rather than per call.
     if (this._replacedVariablesHandlerSet !== variableSet) {
       this._replacedVariablesHandlerSet = variableSet;
@@ -2966,12 +2956,22 @@ class DashboardVariableDependency implements SceneVariableDependencyConfigLike {
   }
 }
 
-function validateVariablesInSet(variableSet: SceneObject, variables: SceneVariable[]) {
+function validateVariablesInSet(variableSet: SceneVariables, variables: SceneVariable[]) {
   for (const variable of variables) {
     // Skip variables that a later refresh already replaced.
-    if (variable.parent === variableSet) {
-      variable.validateAndUpdate?.().subscribe();
+    if (variableSet.state.variables.includes(variable) && !variable.state.loading) {
+      variable
+        .validateAndUpdate?.()
+        .pipe(finalize(() => resumeObjectsWaitingFor(variable, variableSet.getRoot())))
+        .subscribe({ error: (err) => variable.setState({ loading: false, error: err.message }) });
     }
+  }
+}
+
+function resumeObjectsWaitingFor(variable: SceneVariable, sceneObject: SceneObject) {
+  if (sceneObject.isActive) {
+    sceneObject.variableDependency?.variableUpdateCompleted(variable, false);
+    sceneObject.forEachChild((child) => resumeObjectsWaitingFor(variable, child));
   }
 }
 

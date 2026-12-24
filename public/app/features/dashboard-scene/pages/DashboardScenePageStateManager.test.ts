@@ -6,11 +6,13 @@ import { createFetchResponse } from 'test/helpers/createFetchResponse';
 
 import { store } from '@grafana/data';
 import { type BackendSrv, config, locationService, setBackendSrv } from '@grafana/runtime';
-import { type SceneVariableSet } from '@grafana/scenes';
+import { type SceneVariableSet, type TextBoxVariable } from '@grafana/scenes';
 import {
   type Spec as DashboardV2Spec,
   defaultCustomVariableSpec,
   defaultSpec as defaultDashboardV2Spec,
+  defaultTextVariableSpec,
+  type VariableKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
 import { provisioningAPIv0alpha1 } from 'app/api/clients/provisioning/v0alpha1';
@@ -43,6 +45,7 @@ import { reloadPendingChangesPage } from '../lifecycle/pendingChangesPageReload'
 import { DashboardScene } from '../scene/DashboardScene';
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { DashboardInteractions } from '../utils/interactions';
+import { toControlSourceRef } from '../utils/predefinedVariables';
 import { setupLoadDashboardMock, setupLoadDashboardMockReject } from '../utils/test-utils';
 
 import {
@@ -1282,6 +1285,36 @@ describe('DashboardScenePageStateManager v2', () => {
         )?.state;
         expect(synced).toMatchObject({ query: 'x,y,z' });
         expect(loader.state.dashboard).toBe(loader.getSceneFromCache('fake-dash'));
+      });
+
+      it('should keep the value picked before leaving when a cached scene is revisited', async () => {
+        const definition = (label?: string): VariableKind => ({
+          kind: 'TextVariable',
+          spec: {
+            ...defaultTextVariableSpec(),
+            name: 'needle',
+            label,
+            origin: toControlSourceRef({ type: 'global' }),
+          },
+        });
+        setupDashboardAPI(v2Response(optedInAnnotations()), jest.fn());
+        const loader = new DashboardScenePageStateManagerV2({});
+        const visit = async (label?: string) => {
+          mockFetchPredefinedVariables.mockResolvedValueOnce([definition(label)]);
+          loader.clearState();
+          await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+          return loader.state.dashboard!.state.$variables!.getByName('needle') as TextBoxVariable;
+        };
+
+        const first = await visit();
+        first.setValue('typed');
+
+        const unchanged = await visit();
+        expect(unchanged === first).toBe(true);
+        expect(unchanged.getValue()).toBe('typed');
+
+        const relabeled = await visit('Needle');
+        expect(relabeled.state).toMatchObject({ label: 'Needle', value: 'typed' });
       });
 
       it('should clear predefined variables from a cached scene when none remain', async () => {

@@ -24,12 +24,14 @@ export type PredefinedVariableCurrent = {
 interface GlobalControlSourceRef {
   type: 'global';
   defaultCurrent?: PredefinedVariableCurrent;
+  definition?: VariableKind;
 }
 
 interface FolderControlSourceRef {
   type: 'folder';
   folderUid: string;
   defaultCurrent?: PredefinedVariableCurrent;
+  definition?: VariableKind;
 }
 
 export type PredefinedControlSourceRef = GlobalControlSourceRef | FolderControlSourceRef;
@@ -151,16 +153,15 @@ function mergePredefinedVariables(
   const visibleGlobals = globalVariables.filter((v) => !folderNames.has(getVariableSpecName(v)));
 
   return [
-    ...visibleGlobals.sort(byName).map((v) => toVariableKindWithOrigin(v, { type: 'global' })),
+    ...visibleGlobals.sort(byName).map((v) => toVariableKindWithOrigin(getVariableKind(v), { type: 'global' })),
     ...folderVariables
       .sort(byName)
       // The folder branch is only reachable when folderUid is set.
-      .map((v) => toVariableKindWithOrigin(v, { type: 'folder', folderUid: folderUid ?? '' })),
+      .map((v) => toVariableKindWithOrigin(getVariableKind(v), { type: 'folder', folderUid: folderUid ?? '' })),
   ];
 }
 
-function toVariableKindWithOrigin(variable: Variable, origin: PredefinedControlSourceRef): VariableKind {
-  const kind = getVariableKind(variable);
+function toVariableKindWithOrigin(kind: VariableKind, origin: PredefinedControlSourceRef): VariableKind {
   // Spreading collapses the discriminated union correlation between `kind` and
   // `spec`, so the reassembled object needs a cast back to the union type.
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
@@ -171,4 +172,9 @@ function toVariableKindWithOrigin(variable: Variable, origin: PredefinedControlS
       origin: toControlSourceRef(origin),
     },
   } as VariableKind;
+}
+
+export function withPredefinedDefinition(variable: VariableKind): VariableKind {
+  const origin = getPredefinedOrigin(variable.spec.origin);
+  return origin ? toVariableKindWithOrigin(variable, { ...origin, definition: variable }) : variable;
 }

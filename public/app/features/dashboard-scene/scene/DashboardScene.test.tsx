@@ -1,5 +1,6 @@
 import { waitFor } from '@testing-library/react';
 import { createBrowserHistory } from 'history';
+import { NEVER, Subject } from 'rxjs';
 
 import {
   AppEvents,
@@ -31,6 +32,11 @@ import {
   LocalValueVariable,
   MultiValueVariable,
   AdHocFiltersVariable,
+  CustomVariable,
+  SceneObjectBase,
+  type TextBoxVariable,
+  type ValidateAndUpdateResult,
+  VariableDependencyConfig,
 } from '@grafana/scenes';
 import { type Dashboard, DashboardCursorSync, type LibraryPanel } from '@grafana/schema';
 import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
@@ -4069,6 +4075,39 @@ describe('DashboardScene', () => {
       expect(sceneGraph.getVariables(scene).state.variables.map((v) => v.state.name)).not.toContain('globalVar');
     });
 
+    it('should keep shared variables and their values when the dashboard is saved', async () => {
+      const needle = () =>
+        ({
+          kind: 'TextVariable' as const,
+          spec: {
+            name: 'needle',
+            query: '',
+            current: { text: '', value: '' },
+            origin: toControlSourceRef({ type: 'global' }),
+          },
+        }) as VariableKind;
+      mockFetchPredefinedVariables.mockImplementation(async () => [needle()]);
+      const scene = buildTestScene({
+        $variables: new SceneVariableSet({ variables: [] }),
+        meta: { k8s: { annotations: { [AnnoKeyUseCrossDashboardVariables]: '{"global":"all","folder":"all"}' } } },
+      });
+      await scene.refreshPredefinedVariables();
+      const variable = sceneGraph.lookupVariable('needle', scene) as TextBoxVariable;
+      variable.setValue('typed');
+
+      await scene.saveCompleted(scene.getSaveModel(), {
+        slug: 'slug',
+        uid: 'dash-1',
+        url: 'sss',
+        version: 2,
+        status: 'success',
+      });
+
+      expect(mockFetchPredefinedVariables).toHaveBeenCalledTimes(2);
+      expect(sceneGraph.lookupVariable('needle', scene) === variable).toBe(true);
+      expect(variable.getValue()).toBe('typed');
+    });
+
     it('should apply the latest denylist when overlapping fetches finish out of order', async () => {
       const globalVar = {
         kind: 'CustomVariable' as const,
@@ -4395,6 +4434,194 @@ describe('DashboardScene', () => {
 
       const refreshed = sceneGraph.getVariables(scene).state.variables.find((v) => v.state.name === 'globalVar');
       expect(refreshed?.state).toMatchObject({ query: 'a,b,c,d', value: 'b', text: 'b' });
+    });
+
+    describe('when definitions are applied again', () => {
+      class Dependent extends SceneObjectBase {
+        public onUpdate = jest.fn();
+        protected _variableDependency = new VariableDependencyConfig(this, {
+          variableNames: ['globalVar'],
+          onVariableUpdateCompleted: () => this.onUpdate(),
+        });
+
+        public waitForVariables() {
+          return this._variableDependency.hasDependencyInLoadingState();
+        }
+      }
+
+      const globalVar = (query: string) =>
+        [
+          {
+            kind: 'CustomVariable' as const,
+            spec: {
+              name: 'globalVar',
+              current: { text: 'a', value: 'a' },
+              query,
+              origin: toControlSourceRef({ type: 'global' }),
+            },
+          },
+        ] as VariableKind[];
+
+      function setup() {
+        const waiting = new Dependent({});
+        const settled = new Dependent({});
+        const scene = buildTestScene({
+          $variables: new SceneVariableSet({ variables: [] }),
+          $behaviors: [waiting, settled],
+        });
+        scene.setPredefinedVariables(globalVar('a,b'));
+        const getVariable = () => sceneGraph.getVariables(scene).getByName('globalVar') as CustomVariable;
+        const openAndLeave = () => scene.activate()();
+        return { scene, waiting, settled, getVariable, openAndLeave };
+      }
+
+      function setupLoading() {
+        const { scene, waiting, settled, getVariable, openAndLeave } = setup();
+        openAndLeave();
+        scene.setPredefinedVariables(globalVar('a,b,c'));
+        const variable = getVariable();
+        const loading = new Subject<ValidateAndUpdateResult>();
+        jest.spyOn(variable, 'validateAndUpdate').mockImplementation(() => {
+          variable.setState({ loading: true });
+          return loading;
+        });
+        const leave = scene.activate();
+        expect(waiting.waitForVariables()).toBe(true);
+        waiting.onUpdate.mockClear();
+        settled.onUpdate.mockClear();
+        return { scene, variable, loading, waiting, settled, leave };
+      }
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it('keeps a variable whose definition did not change, and loads nothing', () => {
+        const { scene, settled, getVariable } = setup();
+        const leave = scene.activate();
+        const variable = getVariable();
+        variable.changeValueTo('b');
+        settled.onUpdate.mockClear();
+        const load = jest.spyOn(CustomVariable.prototype, 'validateAndUpdate');
+
+        scene.setPredefinedVariables(globalVar('a,b'));
+
+        expect(getVariable() === variable).toBe(true);
+        expect(variable.getValue()).toBe('b');
+        expect(load).not.toHaveBeenCalled();
+        expect(settled.onUpdate).not.toHaveBeenCalled();
+        leave();
+      });
+
+      it('loads a replaced variable that a later call keeps', () => {
+        const { scene, getVariable, openAndLeave } = setup();
+        openAndLeave();
+
+        scene.setPredefinedVariables(globalVar('a,b,c'));
+        scene.setPredefinedVariables(globalVar('a,b,c'));
+        const leave = scene.activate();
+
+        expect(getVariable().state.options.map((option) => option.value)).toEqual(['a', 'b', 'c']);
+        leave();
+      });
+
+      it('does not load a replaced variable that a later call replaced again', () => {
+        const { scene, getVariable, openAndLeave } = setup();
+        openAndLeave();
+
+        scene.setPredefinedVariables(globalVar('a,b,c'));
+        const replacedAgain = getVariable();
+        scene.setPredefinedVariables(globalVar('a,b,c,d'));
+        const leave = scene.activate();
+
+        expect(getVariable().state.options).toHaveLength(4);
+        expect(replacedAgain.state.options).toHaveLength(0);
+        leave();
+      });
+
+      it.each(['first visit', 'later visit'])(
+        'updates dependents once when the picked option is gone, on a %s',
+        (visit) => {
+          const { scene, settled, getVariable, openAndLeave } = setup();
+          if (visit === 'later visit') {
+            openAndLeave();
+          }
+          const leave = scene.activate();
+          getVariable().changeValueTo('b');
+          settled.onUpdate.mockClear();
+
+          scene.setPredefinedVariables(globalVar('a,c'));
+
+          expect(getVariable().getValue()).toBe('a');
+          expect(settled.onUpdate).toHaveBeenCalledTimes(1);
+          leave();
+        }
+      );
+
+      it('does not update dependents when the picked option is still there', () => {
+        const { scene, settled, getVariable, openAndLeave } = setup();
+        openAndLeave();
+        const leave = scene.activate();
+        getVariable().changeValueTo('b');
+        settled.onUpdate.mockClear();
+
+        scene.setPredefinedVariables(globalVar('a,b,c'));
+
+        expect(getVariable().state).toMatchObject({ query: 'a,b,c', value: 'b' });
+        expect(settled.onUpdate).not.toHaveBeenCalled();
+        leave();
+      });
+
+      it('lets only the objects waiting for a replaced variable go on when it has loaded', () => {
+        const { variable, loading, waiting, settled, leave } = setupLoading();
+
+        variable.setState({ loading: false });
+        loading.complete();
+
+        expect(waiting.onUpdate).toHaveBeenCalledTimes(1);
+        expect(settled.onUpdate).not.toHaveBeenCalled();
+        leave();
+      });
+
+      it('leaves objects that are not on screen alone when a replaced variable has loaded', () => {
+        const { scene, variable, loading, leave } = setupLoading();
+        const offScreen = new Dependent({});
+        scene.setState({ overlay: offScreen });
+        expect(offScreen.waitForVariables()).toBe(true);
+
+        variable.setState({ loading: false });
+        loading.complete();
+
+        expect(offScreen.onUpdate).not.toHaveBeenCalled();
+        leave();
+      });
+
+      it('shows why a replaced variable failed to load, and lets the objects waiting for it go on', () => {
+        const { variable, loading, waiting, leave } = setupLoading();
+
+        loading.error(new Error('Bad gateway'));
+
+        expect(variable.state).toMatchObject({ loading: false, error: 'Bad gateway' });
+        expect(waiting.waitForVariables()).toBe(false);
+        expect(waiting.onUpdate).toHaveBeenCalledTimes(1);
+        leave();
+      });
+
+      it('does not load a replaced variable the variable set is already loading', () => {
+        const { scene } = setup();
+        const leave = scene.activate();
+        const load = jest.spyOn(CustomVariable.prototype, 'validateAndUpdate').mockImplementation(function (
+          this: CustomVariable
+        ) {
+          this.setState({ loading: true });
+          return NEVER;
+        });
+
+        scene.setPredefinedVariables(globalVar('a,b,c'));
+
+        expect(load).toHaveBeenCalledTimes(1);
+        leave();
+      });
     });
 
     it('should keep datasource defaults and local variables while replacing predefined ones', () => {
