@@ -120,6 +120,10 @@ type RBACServerSettings struct {
 	CacheTTL                       time.Duration
 	LocalFolderCacheTTL            time.Duration
 	ForcePermissionRoleActionIndex bool
+	// ResourceAccessMapper translates requests with the ResourceAccess
+	// declarations instead of the mapper. Set it from the
+	// authz.resourceAccessMapper feature toggle.
+	ResourceAccessMapper bool
 }
 
 func readEmbeddedRBACServerSettings(cfg *setting.Cfg) RBACServerSettings {
