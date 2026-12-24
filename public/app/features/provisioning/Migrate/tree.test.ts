@@ -83,7 +83,7 @@ describe('filterFolderTree', () => {
     const filtered = filterFolderTree(tree, 'users');
 
     expect(filtered[0].children).toHaveLength(1);
-    expect(selectableUids(filtered)).toEqual([]);
+    expect(selectableUids(filtered)).toEqual(['users']);
   });
 
   it('matches a folder through the title of a resource directly inside it', () => {
@@ -109,10 +109,10 @@ describe('filterFolderTree', () => {
 });
 
 describe('selectableUids', () => {
-  it('lists every folder that holds resources at any depth, skipping resource-less ones', () => {
+  it('lists every folder at any depth, including ones that hold no resources of their own', () => {
     const tree = buildFolderTree([users, frank, frankSub, misc]);
 
-    expect(selectableUids(tree).sort()).toEqual(['frank', 'frank-sub', 'misc']);
+    expect(selectableUids(tree).sort()).toEqual(['frank', 'frank-sub', 'misc', 'users']);
   });
 });
 

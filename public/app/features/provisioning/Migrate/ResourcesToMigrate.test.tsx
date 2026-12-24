@@ -148,21 +148,113 @@ describe('ResourcesToMigrate', () => {
       expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['someuser', 'someuser-sub'], false);
     });
 
-    it('selecting a resource-less top-level folder selects everything under it', async () => {
+    it('selecting a resource-less top-level folder selects it and everything under it', async () => {
       const { props, user } = setup({ folders: hierarchy, containers });
 
       await user.click(screen.getByRole('checkbox', { name: /select folder users/i }));
 
-      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['someuser', 'someuser-sub'], true);
+      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['users', 'someuser', 'someuser-sub'], true);
     });
 
-    it('ticks a resource-less folder only when everything beneath it is selected', () => {
-      const { unmount } = setup({ folders: hierarchy, containers, selectedFolderUids: new Set(['someuser']) });
+    it('ticks a resource-less folder only when it is selected itself', () => {
+      const { unmount } = setup({
+        folders: hierarchy,
+        containers,
+        selectedFolderUids: new Set(['someuser', 'someuser-sub']),
+      });
       expect(screen.getByRole('checkbox', { name: /select folder users/i })).not.toBeChecked();
       unmount();
 
-      setup({ folders: hierarchy, containers, selectedFolderUids: new Set(['someuser', 'someuser-sub']) });
+      setup({ folders: hierarchy, containers, selectedFolderUids: new Set(['users']) });
       expect(screen.getByRole('checkbox', { name: /select folder users/i })).toBeChecked();
+    });
+
+    it('keeps the folders under a selected folder ticked and disabled', async () => {
+      const { user } = setup({
+        folders: hierarchy,
+        containers,
+        selectedFolderUids: new Set(['users', 'someuser', 'someuser-sub']),
+      });
+      await user.click(screen.getByRole('button', { name: /expand users/i }));
+      await user.click(screen.getByRole('button', { name: /expand someuser$/i }));
+
+      expect(screen.getByRole('checkbox', { name: /select folder users/i })).toBeEnabled();
+      for (const name of [/select folder someuser$/i, /select folder someuser sub/i]) {
+        const checkbox = screen.getByRole('checkbox', { name });
+        expect(checkbox).toBeChecked();
+        expect(checkbox).toBeDisabled();
+      }
+    });
+
+    it('explains why a folder cannot be cleared and what to do instead', async () => {
+      const { user } = setup({
+        folders: hierarchy,
+        containers,
+        selectedFolderUids: new Set(['users', 'someuser', 'someuser-sub']),
+      });
+      await user.click(screen.getByRole('button', { name: /expand users/i }));
+
+      const checkbox = screen.getByRole('checkbox', { name: /select folder someuser$/i });
+      await user.hover(checkbox.closest('label') ?? checkbox);
+
+      expect(await screen.findByText(/Users is selected, so this folder migrates with it/)).toBeInTheDocument();
+      expect(screen.getByText(/clear Users and select this folder/)).toBeInTheDocument();
+    });
+
+    it('makes the explanation of a locked folder reachable by keyboard', async () => {
+      const { user } = setup({
+        folders: hierarchy,
+        containers,
+        selectedFolderUids: new Set(['someuser', 'someuser-sub']),
+      });
+      await user.click(screen.getByRole('button', { name: /expand users/i }));
+      await user.click(screen.getByRole('button', { name: /expand someuser$/i }));
+
+      const group = screen.getByRole('group', { name: /SomeUser is selected, so this folder migrates with it/ });
+
+      expect(group).toHaveAttribute('tabindex', '0');
+    });
+
+    it('clears the selected folder above a folder when select-all is cleared during a search', async () => {
+      const { props, user } = setup({
+        folders: hierarchy,
+        containers,
+        selectedFolderUids: new Set(['someuser', 'someuser-sub']),
+      });
+
+      // Only SomeUser Sub matches, and it is selected through SomeUser.
+      await user.type(screen.getByPlaceholderText(/search folders and resources/i), 'sub board');
+      expect(screen.getByRole('checkbox', { name: /select all/i })).toBeChecked();
+      await user.click(screen.getByRole('checkbox', { name: /select all/i }));
+
+      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['someuser', 'someuser-sub'], false);
+    });
+
+    it('names the topmost selected folder in the explanation', async () => {
+      const { user } = setup({
+        folders: hierarchy,
+        containers,
+        selectedFolderUids: new Set(['someuser', 'someuser-sub']),
+      });
+      await user.click(screen.getByRole('button', { name: /expand users/i }));
+      await user.click(screen.getByRole('button', { name: /expand someuser$/i }));
+
+      const checkbox = screen.getByRole('checkbox', { name: /select folder someuser sub/i });
+      await user.hover(checkbox.closest('label') ?? checkbox);
+
+      expect(await screen.findByText(/SomeUser is selected, so this folder migrates with it/)).toBeInTheDocument();
+    });
+
+    it('lets a subfolder be selected on its own when its parent is not selected', async () => {
+      const { props, user } = setup({ folders: hierarchy, containers });
+      await user.click(screen.getByRole('button', { name: /expand users/i }));
+      await user.click(screen.getByRole('button', { name: /expand someuser$/i }));
+
+      const sub = screen.getByRole('checkbox', { name: /select folder someuser sub/i });
+      expect(sub).toBeEnabled();
+      await user.click(sub);
+
+      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['someuser-sub'], true);
     });
 
     it('reaches subfolders that a search is hiding', async () => {
@@ -183,22 +275,22 @@ describe('ResourcesToMigrate', () => {
       expect(screen.getByRole('checkbox', { name: /select folder someuser$/i })).not.toBeChecked();
     });
 
-    it('does not untick a folder because its subfolder is not selected', async () => {
+    it('shows a folder under a selected folder as ticked even when it is missing from the selection', async () => {
       const { user } = setup({ folders: hierarchy, containers, selectedFolderUids: new Set(['someuser']) });
 
       await user.click(screen.getByRole('button', { name: /expand users/i }));
       await user.click(screen.getByRole('button', { name: /expand someuser$/i }));
 
       expect(screen.getByRole('checkbox', { name: /select folder someuser$/i })).toBeChecked();
-      expect(screen.getByRole('checkbox', { name: /select folder someuser sub/i })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /select folder someuser sub/i })).toBeChecked();
     });
 
-    it('select-all picks every folder that holds resources, at any depth', async () => {
+    it('select-all picks every folder, at any depth', async () => {
       const { props, user } = setup({ folders: hierarchy, containers });
 
       await user.click(screen.getByRole('checkbox', { name: /select all/i }));
 
-      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['someuser', 'someuser-sub'], true);
+      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['users', 'someuser', 'someuser-sub'], true);
     });
 
     it('keeps a folder closed when only its title matches, and lets the user open it', async () => {

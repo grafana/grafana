@@ -267,7 +267,20 @@ describe('MigrateDrawer', () => {
     expect(screen.queryByText(/delete these resources before merging/i)).not.toBeInTheDocument();
   });
 
-  it('confirms before disabling "Generate new folder IDs" and warns while off', async () => {
+  it('leaves "Generate new folder IDs" off by default and explains it in a toggletip', async () => {
+    const { user } = render(
+      <MigrateDrawer selective={false} repos={[makeRepo('repo-1', 'My repo', ['write'])]} onDismiss={jest.fn()} />
+    );
+
+    expect(await screen.findByRole('checkbox', { name: /generate new folder ids/i })).not.toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: /more information about generating new folder ids/i }));
+    expect(
+      await screen.findByText('If this is enabled, permissions and the URLs for the folder will change.')
+    ).toBeInTheDocument();
+  });
+
+  it('turns on "Generate new folder IDs" without a confirmation and posts the choice', async () => {
     let postedBody = '';
     server.use(
       http.post(`${BASE}/repositories/:name/jobs`, async ({ request }) => {
@@ -278,6 +291,20 @@ describe('MigrateDrawer', () => {
     mockJobList(createJob());
 
     const { user } = render(
+      <MigrateDrawer selective={false} repos={[makeRepo('repo-1', 'My repo', ['write'])]} onDismiss={jest.fn()} />
+    );
+
+    const checkbox = await screen.findByRole('checkbox', { name: /generate new folder ids/i });
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: /migrate everything/i }));
+    expect(await screen.findByText('Pulling...')).toBeInTheDocument();
+    expect(postedBody).toMatch(/"generateNewFolderIDs":true/);
+  });
+
+  it('confirms before turning "Generate new folder IDs" off again and warns while off', async () => {
+    const { user } = render(
       <MigrateDrawer
         selective={false}
         repos={[makeRepo('pr-only', 'PR only repo', ['branch'])]}
@@ -286,25 +313,18 @@ describe('MigrateDrawer', () => {
     );
 
     const checkbox = await screen.findByRole('checkbox', { name: /generate new folder ids/i });
+    await user.click(checkbox);
     expect(checkbox).toBeChecked();
 
-    // Unchecking asks for confirmation before turning it off.
     await user.click(checkbox);
     expect(checkbox).toBeChecked();
     await user.click(await screen.findByRole('button', { name: /keep existing ids/i }));
 
-    // Now off: a warning is shown and the job posts generateNewFolderIDs=false.
     expect(checkbox).not.toBeChecked();
     expect(screen.getByText(/existing folders will be taken over/i)).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /migrate everything/i }));
-    expect(await screen.findByText('Pulling...')).toBeInTheDocument();
-    expect(postedBody).toMatch(/"generateNewFolderIDs":false/);
   });
 
-  it('restores the folder-ID default when switching from PR back to the commit workflow', async () => {
-    // Turning off "Generate new folder IDs" in the PR workflow must not linger as
-    // a hidden `false` on a direct commit — switching back restores the default.
+  it('keeps the "Generate new folder IDs" choice when switching workflows and posts it', async () => {
     let postedBody = '';
     server.use(
       http.post(`${BASE}/repositories/:name/jobs`, async ({ request }) => {
@@ -322,24 +342,21 @@ describe('MigrateDrawer', () => {
       />
     );
 
-    // Go to PR, disable folder-ID generation.
-    await user.click(await screen.findByText('Open a pull request'));
     await user.click(await screen.findByRole('checkbox', { name: /generate new folder ids/i }));
-    await user.click(await screen.findByRole('button', { name: /keep existing ids/i }));
-    expect(screen.getByText(/existing folders will be taken over/i)).toBeInTheDocument();
 
-    // Switch back to a direct commit and migrate — the default (true) is restored.
+    await user.click(screen.getByText('Open a pull request'));
+    expect(await screen.findByRole('checkbox', { name: /generate new folder ids/i })).toBeChecked();
+
     await user.click(screen.getByText('Commit to the configured branch'));
-    await user.click(screen.getByRole('button', { name: /migrate everything/i }));
+    expect(await screen.findByRole('checkbox', { name: /generate new folder ids/i })).toBeChecked();
 
+    await user.click(screen.getByRole('button', { name: /migrate everything/i }));
     expect(await screen.findByText('Pulling...')).toBeInTheDocument();
     expect(postedBody).toMatch(/"generateNewFolderIDs":true/);
   });
 
-  it('dismisses the folder-ID confirmation when the repository changes', async () => {
-    // Two usable repos so neither is pre-selected; pick one, open the confirm
-    // modal, then switch repos — the modal must close and not carry the choice
-    // over to the newly selected repository. Branch repos default to the PR
+  it('dismisses the folder-ID confirmation and resets the choice when the repository changes', async () => {
+    // Two usable repos so neither is pre-selected. Branch repos default to the PR
     // workflow, where the folder-ID control lives.
     const { user } = render(
       <MigrateDrawer
@@ -354,15 +371,14 @@ describe('MigrateDrawer', () => {
 
     const checkbox = await screen.findByRole('checkbox', { name: /generate new folder ids/i });
     await user.click(checkbox);
+    await user.click(checkbox);
     expect(await screen.findByRole('button', { name: /keep existing ids/i })).toBeInTheDocument();
 
-    // Switching repositories closes the pending confirmation...
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByText('Repo B'));
 
     expect(screen.queryByRole('button', { name: /keep existing ids/i })).not.toBeInTheDocument();
-    // ...and the checkbox default for the new repo is intact (still checked).
-    expect(await screen.findByRole('checkbox', { name: /generate new folder ids/i })).toBeChecked();
+    expect(await screen.findByRole('checkbox', { name: /generate new folder ids/i })).not.toBeChecked();
   });
 
   it('offers both write and branch-workflow repositories as migration targets', async () => {
@@ -455,8 +471,7 @@ describe('MigrateDrawer', () => {
     expect(await screen.findByText('Pulling...')).toBeInTheDocument();
     // It must be a migrate job (not a plain pull).
     expect(postedBody).toContain('"action":"migrate"');
-    // Folder UIDs are always regenerated so the migration creates new folders.
-    expect(postedBody).toContain('"generateNewFolderIDs":true');
+    expect(postedBody).toContain('"generateNewFolderIDs":false');
     // The selection form is replaced by the job view.
     expect(screen.queryByText(/target repository/i)).not.toBeInTheDocument();
   });
@@ -715,8 +730,7 @@ describe('MigrateDrawer', () => {
 
       expect(await screen.findByText('Pulling...')).toBeInTheDocument();
       expect(postedBody).toContain('"action":"migrate"');
-      // Folder UIDs are regenerated in selective migrations too.
-      expect(postedBody).toContain('"generateNewFolderIDs":true');
+      expect(postedBody).toContain('"generateNewFolderIDs":false');
       // The selected dashboard refs are forwarded to the migrate job.
       expect(postedBody).toContain('"resources"');
       expect(postedBody).toContain('dash-1');
