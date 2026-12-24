@@ -2,7 +2,7 @@ import { type Geometry } from 'ol/geom';
 
 import { type Field, type FieldSparkline, FieldType, isDataFrame } from '@grafana/data';
 
-import { isJsonObjectOrArrayString, isSparklineValue } from './cellUtils';
+import { formatJsonString, isJsonObjectOrArrayString, isSparklineValue } from './cellUtils';
 import { isGeometry } from './geo/utils';
 
 export type GeometryFormatter = (value: Geometry) => string;
@@ -78,7 +78,7 @@ const formatJsonForCodeEditor = (value: unknown): string => {
   }
   if (typeof value === 'string') {
     if (isJsonObjectOrArrayString(value)) {
-      return JSON.stringify(JSON.parse(value), null, 2);
+      return formatJsonString(value, '  ');
     }
     return value.trim();
   }

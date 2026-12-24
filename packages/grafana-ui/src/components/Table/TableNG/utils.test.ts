@@ -3200,6 +3200,16 @@ describe('TableNG utils', () => {
       expect(displayJsonValue(field)('{"valid": "json"}').text).toBe('{\n "valid": "json"\n}');
     });
 
+    it('should preserve precision of 64-bit integers in JSON strings', () => {
+      expect(displayJsonValue(field)('{"foo": 10000000000000001}').text).toBe('{\n "foo": 10000000000000001\n}');
+      expect(displayJsonValue(field)('{"id": 1443013704198389760, "neg": -9223372036854775808}').text).toBe(
+        '{\n "id": 1443013704198389760,\n "neg": -9223372036854775808\n}'
+      );
+      expect(displayJsonValue(field)('{"emptyObj": {}, "emptyArr": [], "nested": [10000000000000001]}').text).toBe(
+        '{\n "emptyObj": {},\n "emptyArr": [],\n "nested": [\n  10000000000000001\n ]\n}'
+      );
+    });
+
     it('should not throw for non-serializable string values', () => {
       expect(displayJsonValue(field)('{"invalid": "json').text).toBe('{"invalid": "json');
     });
