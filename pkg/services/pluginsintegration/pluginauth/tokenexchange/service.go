@@ -149,6 +149,12 @@ func policyFor(pluginID string, grafanaAudiences []string, manifests ...*app.Man
 		for _, kind := range kinds {
 			add(&policy.Audiences, kind.Group)
 			for _, action := range kind.Actions {
+				// A kind with no resource grants every resource of its group, as a token's
+				// permission with no resource does (authlib's ParseTokenPermission).
+				if kind.Resource == "" {
+					add(list, fmt.Sprintf("%s:%s", kind.Group, action))
+					continue
+				}
 				add(list, fmt.Sprintf("%s/%s:%s", kind.Group, kind.Resource, action))
 			}
 		}
