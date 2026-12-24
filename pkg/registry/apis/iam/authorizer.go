@@ -104,22 +104,21 @@ func newTeamLBACRuleAuthorizer(base authorizer.Authorizer) authorizer.Authorizer
 
 		// The caller chooses the subject evaluated by this subresource, so user
 		// requests must not reach it even when they carry delegated service
-		// permissions. Only a direct service call with TeamLBACRule read access
-		// may evaluate rules for another identity.
+		// permissions. Only a direct service call may evaluate rules for another identity.
 		authInfo, ok := authlib.AuthInfoFrom(ctx)
 		if !ok {
 			return authorizer.DecisionDeny, "for-subject requires an authenticated service identity", nil
 		}
 		// for-subject lets a service select which user's rules are returned. Check
-		// the exact TeamLBACRule read permission instead of trusting attr to
-		// describe the permission this sensitive operation requires.
+		// for-subject read permission explicitly. During migration authlib
+		// also accepts a parent read grant and logs the fallback.
 		resource := iamv0.TeamLBACRuleInfo.GroupResource()
-		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, utils.VerbGet)
+		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, "for-subject", utils.VerbGet)
 		if !servicePermission.ServiceCall {
 			return authorizer.DecisionDeny, "for-subject only accepts direct service calls", nil
 		}
 		if !servicePermission.Allowed {
-			return authorizer.DecisionDeny, "calling service lacks TeamLBACRule read permission", nil
+			return authorizer.DecisionDeny, "calling service lacks TeamLBACRule for-subject read permission", nil
 		}
 		return authorizer.DecisionAllow, "", nil
 	})
@@ -182,6 +181,33 @@ func allowListAuthorizer(base authorizer.Authorizer) authorizer.Authorizer {
 			return authorizer.DecisionDeny, "cannot list resource without an identity", nil
 		}
 		return base.Authorize(ctx, attr)
+	})
+}
+
+// newSearchUsersAuthorizer gates the searchUsers route on the caller's users
+// read permission.
+func newSearchUsersAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer {
+	return authorizer.AuthorizerFunc(func(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+		if attr.GetVerb() != utils.VerbGet && attr.GetVerb() != utils.VerbList {
+			return authorizer.DecisionDeny, "searchUsers is read-only", nil
+		}
+		ident, ok := authlib.AuthInfoFrom(ctx)
+		if !ok {
+			return authorizer.DecisionDeny, "", fmt.Errorf("no identity found for request")
+		}
+		res, err := accessClient.Check(ctx, ident, authlib.CheckRequest{
+			Verb:      utils.VerbGet,
+			Group:     iamv0.UserResourceInfo.GroupResource().Group,
+			Resource:  iamv0.UserResourceInfo.GroupResource().Resource,
+			Namespace: attr.GetNamespace(),
+		}, "")
+		if err != nil {
+			return authorizer.DecisionDeny, "", err
+		}
+		if !res.Allowed {
+			return authorizer.DecisionDeny, "requires users read", nil
+		}
+		return authorizer.DecisionAllow, "", nil
 	})
 }
 

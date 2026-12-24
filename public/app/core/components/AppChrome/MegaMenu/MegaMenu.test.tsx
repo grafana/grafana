@@ -7,7 +7,7 @@ import { act, fireEvent, render, screen, userEvent, waitFor, within } from 'test
 import { type NavModelItem, PluginExtensionPoints } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { config, reportInteraction, setBackendSrv, setPluginComponentsHook } from '@grafana/runtime';
-import { getAppKindHandlers } from '@grafana/test-utils/handlers';
+import { getKindSearchHandler } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import {
   customGetUserPreferencesHandler,
@@ -134,6 +134,17 @@ describe('MegaMenu', () => {
 
     expect(await screen.findByTestId(selectors.components.NavMenu.Menu)).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Section name' })).toBeInTheDocument();
+  });
+
+  it('puts the resize handle after the navigation it resizes', async () => {
+    setTestFlags({ 'grafana.megaMenuResizable': true });
+    renderMegaMenu({ navBarTree: nestedNavTree });
+
+    const nav = await screen.findByRole('navigation', { name: 'Navigation' });
+    const handle = await screen.findByRole('separator', { name: 'Resize menu' });
+
+    expect(handle).toHaveAttribute('aria-controls', nav.id);
+    expect(nav.compareDocumentPosition(handle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('should render children', async () => {
@@ -1161,7 +1172,7 @@ describe('MegaMenu', () => {
   it('renders a starred app object with its kind icon titled for screen readers, linking into the plugin', async () => {
     setMockStarredDashboards([]);
     setMockStarred(MOCK_APP_KIND.group, MOCK_APP_KIND.kind, ['t1']);
-    server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: 't1', title: 'Capacity review' }]));
+    server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title: 'Capacity review' }]));
     setupSearcher([]);
 
     const { user } = renderMegaMenu();

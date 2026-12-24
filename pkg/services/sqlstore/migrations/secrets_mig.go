@@ -73,4 +73,9 @@ func addSecretsMigration(mg *migrator.Migrator) {
 	))
 
 	// --------------------
+
+	// MySQL TEXT caps at 64 KiB and silently truncates under Grafana's non-strict sql_mode.
+	mg.AddMigration("Update secrets value column to MediumText", migrator.NewRawSQLMigration("").
+		Mysql("ALTER TABLE secrets MODIFY COLUMN value MEDIUMTEXT;"),
+	)
 }

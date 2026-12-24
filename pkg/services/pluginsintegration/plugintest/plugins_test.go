@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -15,7 +16,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 
-	"github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -45,12 +45,14 @@ func TestIntegrationPluginDashboards(t *testing.T) {
 		AnonymousUserRole: org.RoleAdmin,
 	})
 
-	appProvisioningPath := filepath.Join(".", "testdata", "provisioning", "apps.yaml")
-	err := fs.CopyRecursive(appProvisioningPath, filepath.Join(dir, "conf", "provisioning", "plugins", "apps.yaml"))
+	appProvisioningPath, err := filepath.Abs(filepath.Join("testdata", "provisioning", "apps.yaml"))
+	require.NoError(t, err)
+	err = os.Symlink(appProvisioningPath, filepath.Join(dir, "conf", "provisioning", "plugins", "apps.yaml"))
 	require.NoError(t, err)
 
-	pluginPath := filepath.Join("testdata", "test-app")
-	err = fs.CopyRecursive(pluginPath, filepath.Join(dir, "plugins", "test-app"))
+	pluginPath, err := filepath.Abs(filepath.Join("testdata", "test-app"))
+	require.NoError(t, err)
+	err = os.Symlink(pluginPath, filepath.Join(dir, "plugins", "test-app"))
 	require.NoError(t, err)
 
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, path)

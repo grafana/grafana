@@ -1,36 +1,154 @@
-import { ArgTypes } from '@storybook/addon-docs/blocks';
+import { ArgTypes, Canvas } from '@storybook/addon-docs/blocks';
 import { Card } from './Card';
+import * as CardStories from './Card.story';
 
 # Card
 
 ## When to use
 
-Use `Card` to group a title and related information about one item, such as a dashboard or data source. Use `href` when the card opens a page.
+Use `Card` to group a title and related information about one item, such as a dashboard or data source. A card does one thing: it opens the item, only displays it, or lets people choose it from a set.
 
 ## Never use for
 
-Use `TextLink` for a standalone text link. Use `Button` for a standalone action.
+- **A standalone link.** Use `TextLink`.
+- **A standalone action.** Use `Button`.
+- **A form.** Use `Box` around the form fields.
+- **A titled section of a page.** Use `Box` with a heading.
+- **A single metric.** Use `BigValue`.
+- **A progress tile, chart or code block.** If the main content is a visualization, it is not a card.
+- **Anything that needs style overrides.** If you must override the card's background, border or width with `className`, use a different component.
+
+Never put a card inside a card. A card groups one item with one purpose. A nested card adds a second item and gives the card more than one click target.
 
 ## Do's and don'ts
 
-Put the title in `Card.Heading`. Put separate controls in `Card.Actions` or `Card.SecondaryActions` so they stay outside the heading link.
+### Pick one behavior
+
+Every card has one behavior. Never mix them.
+
+- **Clickable.** Set `href` or `onClick`. The heading becomes a link or a button, and the whole card is the click target. For an example, see [`PageCard`](https://github.com/grafana/grafana/blob/main/public/app/features/connections/components/PageCard/PageCard.tsx) on the connections page, where the whole card opens one item. An enabled clickable card shows a hover state. Don't put other controls in a clickable card, so each click has one purpose. If the card needs other actions, make it static. Put "Open" in `Card.Actions` and the rest in the overflow menu.
+- **Static.** Set neither `href` nor `onClick`. A static card can hold up to two buttons in `Card.Actions`, plus an overflow menu for anything else. Actions are secondary to the item. More than two compete with the card's main purpose, and the menu makes you rank the rest.
+- **Selectable.** Set `isSelected` and `onClick`. Use it for a single choice from a set. Enabled selectable cards show a hover state too. The selected card gets an accent outline and a filled radio. Each card has its own radio, so arrow keys don't move between cards.
+
+### Fill the slots
+
+- **`Card.Heading`** holds the title only. Keep links and buttons out of it.
+- **`Card.Meta`** holds short details, such as a folder name or an owner. Keep links and buttons out of it.
+- **`Card.Description`** holds a short explanation of about two lines. Put longer text on a detail page.
+- **`Card.Tags`** holds a `Badge` for system status, such as Enabled, Failed or Paused. It holds a `Tag` for short metadata labels, such as environment or category. See the [Tag guidance](?path=/docs/information-tag--docs).
+- **`Card.Figure`** holds an icon, logo, avatar or number. Don't change its width.
+- **`Card.Actions`** holds up to two buttons, and `Card.SecondaryActions` holds the overflow menu. Use them on static cards only. Cards in the same view share that view's limit of one primary action. See the [Button guide on primary actions](?path=/docs/inputs-button--docs#primary).
+
+Place the `Card` subcomponents directly inside `Card` so it can lay them out.
+
+### Show status in Tags
+
+Show status with a `Badge` in `Card.Tags`. Don't use a border or background color to show status.
+
+```tsx
+// Don't
+<Card className={css({ borderColor: theme.colors.error.border })}>
+  <Card.Heading>Loki</Card.Heading>
+</Card>
+
+// Do
+<Card>
+  <Card.Heading>Loki</Card.Heading>
+  <Card.Tags>
+    <Badge color="red" text="Failed" />
+  </Card.Tags>
+</Card>
+```
+
+### Spacing and density
+
+Set `noMargin` and space cards with a container gap, such as `Stack`. Use `isCompact` to reduce the card's padding in dense lists.
 
 ## Usage
 
 ```tsx
 import { Card } from '@grafana/ui';
 
-<Card href="/dashboards">
-  <Card.Heading>Dashboards</Card.Heading>
-  <Card.Description>Browse dashboards by folder.</Card.Description>
+<Card href="/d/service-health">
+  <Card.Heading>Service health</Card.Heading>
+  <Card.Description>Track error rates and request latency.</Card.Description>
+  <Card.Meta>Folder: Operations</Card.Meta>
 </Card>;
 ```
 
+<Canvas of={CardStories.Basic} />
+
+### Navigation
+
+`href` makes the card a link.
+
+<Canvas of={CardStories.AsALink} />
+
+### Actions
+
+`onClick` makes the heading a button. A static card holds up to two buttons plus an overflow menu.
+
+<Canvas of={CardStories.AsAButton} />
+
+<Canvas of={CardStories.ActionCards} />
+
+### Selection
+
+Use selectable cards for a single choice where each option needs a card layout. For a single choice that only needs short labels, use [RadioButtonGroup](?path=/docs/inputs-radiobuttongroup--docs).
+
+### Disabled
+
+<Canvas of={CardStories.DisabledState} />
+
+### Metadata
+
+Pass separate strings as expressions or as an array. When passing an array of elements, give each element a stable `key`.
+
+```tsx
+<Card.Meta>{['Folder: Operations', 'Updated 2 hours ago']}</Card.Meta>
+```
+
+```tsx
+<Card.Meta>{[<span key="folder">Folder: Operations</span>, <span key="updated">Updated 2 hours ago</span>]}</Card.Meta>
+```
+
+<Canvas of={CardStories.MultipleMetadataElements} />
+
+<Canvas of={CardStories.ComplexMetadataElements} />
+
+Set `separator` on `Card.Meta` to change the separator between items.
+
+<Canvas of={CardStories.MultipleMetadataWithCustomSeparator} />
+
+### Tags
+
+Use `Tag` for short metadata labels, such as environment or category.
+
+<Canvas of={CardStories.Tags} />
+
+### Status
+
+Use `Badge` for system status.
+
+<Canvas of={CardStories.Status} />
+
+### Lists
+
+<Canvas of={CardStories.InsideAListItem} />
+
+### Media
+
+<Canvas of={CardStories.WithMediaElements} />
+
+### Combined content
+
+<Canvas of={CardStories.Full} />
+
 ## Accessibility
 
-When you set both `href` and `disabled`, the heading keeps its link role and accessible name. The link is marked disabled, has no destination, and is skipped when tabbing.
+For navigation, `Card.Heading` renders a native link. For an enabled action, it renders a native button.
 
-Use descriptive heading text. For an icon-only heading link, pass `aria-label` to `Card.Heading` to name the link.
+When you set both `href` and `disabled`, the heading keeps its link role and accessible name. The link is marked disabled, has no destination, and is skipped when tabbing.
 
 If the card is selectable, the radio gets its accessible name from the disabled heading link. Give each option a distinct heading or label. If the heading is empty and has no label, the radio uses "option."
 

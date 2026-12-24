@@ -3,10 +3,11 @@ package router
 import (
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCoreAppPluginID(t *testing.T) {
@@ -29,18 +30,18 @@ func TestCoreAppsLoader(t *testing.T) {
 			Versions:         []app.ManifestVersion{{Name: "v0alpha1", Served: true}},
 		}
 		loader := newCoreAppsLoader(base, PluginDependencies{}, []CoreApp{
-			{PluginID: "grafana-advisor-app", Manifest: manifest, Client: struct{ appclientv3.Client }{}},
+			{PluginID: "grafana-advisor-app", Manifest: manifest, Client: struct{ clientv3.Client }{}},
 		})
 		_, berr := loader.(*coreAppsLoader).backend(loader.(*coreAppsLoader).apps[0])
 		require.NoError(t, berr)
 		backends, err := loader.Load(t.Context())
 		require.NoError(t, err)
 		require.Len(t, backends, 1)
-		require.Equal(t, sourceCore, backends[0].Source())
+		require.Equal(t, SourceCore, backends[0].Source())
 		require.Equal(t, "advisor.grafana.app", backends[0].Group().Name)
 
 		// A plugin may not claim it.
-		_, err = newPluginBackend("grafana-advisor-app", manifest, nil, PluginDependencies{}, nil)
+		_, err = newPluginBackend(definition.PluginDefinition{JSONData: plugins.JSONData{ID: "grafana-advisor-app"}}, manifest, nil, PluginDependencies{}, nil)
 		require.Error(t, err)
 	})
 

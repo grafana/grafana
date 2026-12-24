@@ -434,7 +434,7 @@ function buildRulerGroup(rulesCount: number): RulerRuleGroupDTO<RulerGrafanaRule
 
 function rulerGroupToPromGroup(group: RulerRuleGroupDTO<RulerGrafanaRuleDTO>): GrafanaPromRuleGroupDTO {
   return {
-    folderUid: group.name,
+    folderUid: grafanaRulerNamespace.uid,
     name: group.name,
     file: group.name,
     rules: group.rules.map<GrafanaPromRuleDTO>((r) => rulerRuleToPromRule(r)),

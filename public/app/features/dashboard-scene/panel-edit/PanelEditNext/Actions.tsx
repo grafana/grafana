@@ -196,7 +196,15 @@ export function Actions({
 
         return (
           <Tooltip content={label} key={id}>
-            <Button size="sm" fill="text" icon={icon} variant="secondary" aria-label={label} onClick={onClick} />
+            <Button
+              className={styles.actionButton}
+              size="sm"
+              fill="text"
+              icon={icon}
+              variant="secondary"
+              aria-label={label}
+              onClick={onClick}
+            />
           </Tooltip>
         );
       })}
@@ -216,6 +224,11 @@ export function Actions({
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
+  // Icon-only small buttons are 22px wide; WCAG 2.5.8 needs 24px targets.
+  actionButton: css({
+    minWidth: theme.spacing(3),
+    justifyContent: 'center',
+  }),
   errorIcon: css({
     margin: theme.spacing(0, 0.5, 0, 0.5),
   }),

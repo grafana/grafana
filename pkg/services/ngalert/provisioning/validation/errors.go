@@ -2,6 +2,7 @@ package validation
 
 import (
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -44,4 +45,31 @@ func MakeErrProvenanceChangeNotAllowedWithReason(from, to models.Provenance, rea
 		},
 	}
 	return ErrProvenanceChangeNotAllowed.Build(data)
+}
+
+var ErrRuleProvenanceMismatch = errutil.NewBase(errutil.StatusConflict, "alerting.provenanceMismatch").MustTemplate(
+	"cannot {{ .Public.Operation }} with provided provenance '{{ .Public.ProvidedProvenance }}' (manager '{{ .Public.ProvidedManager }}'), needs '{{ .Public.StoredProvenance }}' (manager '{{ .Public.StoredManager }}')",
+	errutil.WithPublic("cannot {{ .Public.Operation }} with provided provenance '{{ .Public.ProvidedProvenance }}' (manager '{{ .Public.ProvidedManager }}'), needs '{{ .Public.StoredProvenance }}' (manager '{{ .Public.StoredManager }}')"),
+)
+
+// MakeErrRuleProvenanceMismatch names both the provenance and the manager kind, because several manager kinds share a
+// provenance: a rule written by Terraform and a request from kubectl would otherwise read "provided 'api', needs 'api'".
+func MakeErrRuleProvenanceMismatch(operation string, stored, provided utils.ManagerProperties) error {
+	return ErrRuleProvenanceMismatch.Build(errutil.TemplateData{
+		Public: map[string]any{
+			"Operation":          operation,
+			"ProvidedProvenance": models.ManagerPropertiesToProvenance(provided),
+			"ProvidedManager":    ManagerKindName(provided.Kind),
+			"StoredProvenance":   models.ManagerPropertiesToProvenance(stored),
+			"StoredManager":      ManagerKindName(stored.Kind),
+		},
+	})
+}
+
+// ManagerKindName returns the manager kind for error messages, with "none" for unmanaged.
+func ManagerKindName(k utils.ManagerKind) string {
+	if k == utils.ManagerKindUnknown {
+		return "none"
+	}
+	return string(k)
 }

@@ -243,6 +243,9 @@ func createPostStartHook(
 
 		logger.Info("App initialized", "app", installer.ManifestData().AppName)
 		app, err := installer.App()
+		if errors.Is(err, appsdkapiserver.ErrNoAppSDKApp) {
+			return nil // an app installed from handlers has nothing to run
+		}
 		if err != nil {
 			logger.Error("Failed to initialize app", "app", installer.ManifestData().AppName, "error", err)
 			return fmt.Errorf("failed to get app from installer %s: %w", installer.ManifestData().AppName, err)

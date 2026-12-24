@@ -16,7 +16,7 @@ import { type ManagerKind } from '../../../features/apiserver/types';
 import { PAGE_SIZE } from '../../../features/browse-dashboards/api/constants';
 import { getPaginationPlaceholders } from '../../../features/browse-dashboards/state/utils';
 
-import { getRootFolderItem } from './utils';
+import { getChildSectionPath, getRootFolderItem, getRowKey } from './utils';
 
 export interface UseFoldersQueryProps {
   isBrowsing: boolean;
@@ -148,16 +148,13 @@ export function useFoldersQuery({
 
   // Convert the individual responses into a flat list of folders, with level indicating
   // the depth in the hierarchy.
-  const treeList = useMemo(() => {
-    if (!isBrowsing) {
-      return [];
-    }
-
+  const { treeList, listChildren } = useMemo(() => {
     function createFlatList(
       parentUid: string | undefined,
       response: GetFolderChildrenQuery | undefined,
       level: number,
-      parentManager?: ManagedResourceItem
+      parentManager?: ManagedResourceItem,
+      sectionPath?: string
     ): Array<DashboardsTreeItem<DashboardViewItemWithUIItems>> {
       let folders = response?.data?.hits ? [...response.data.hits] : [];
       folders.sort((a, b) => collator.compare(a.title, b.title));
@@ -171,7 +168,6 @@ export function useFoldersQuery({
 
       const list: DashboardsTreeItem[] = folders.flatMap((item) => {
         const name = item.name;
-        const folderIsOpen = openFolders[name];
         // Only a folder the server marks as not creatable is read only
         const readOnly = permission === 'create' && includePathToCreatable && item.field?.canCreate === false;
         const folder: DashboardViewItem = {
@@ -185,12 +181,14 @@ export function useFoldersQuery({
           managerId: item.managedBy?.id,
           parentUID: isRootFolderUID(item.folder) ? undefined : item.folder,
         };
+        const folderIsOpen = openFolders[getRowKey({ item: folder, sectionPath })];
         const flatItem: DashboardsTreeItem = {
           isOpen: Boolean(folderIsOpen),
           level: level,
           parentManager,
           disabled: item.name === sharedWithMeFolderToken || readOnly,
           readOnly,
+          sectionPath,
           item: folder,
         };
 
@@ -201,7 +199,7 @@ export function useFoldersQuery({
           if (isEmptyResponse(childResponse)) {
             addEmptyFolder(name);
           }
-          const childFlatItems = createFlatList(name, childResponse, level + 1, folder);
+          const childFlatItems = createFlatList(name, childResponse, level + 1, folder, getChildSectionPath(flatItem));
           return [flatItem, ...childFlatItems];
         }
 
@@ -218,18 +216,35 @@ export function useFoldersQuery({
       return list;
     }
 
+    function listChildren(parentUid: string, level: number, parentManager?: ManagedResourceItem, sectionPath?: string) {
+      const response = state.responseByParent[parentUid];
+      if (!response) {
+        return [];
+      }
+      if (isEmptyResponse(response)) {
+        addEmptyFolder(parentUid);
+      }
+      return createFlatList(parentUid, response, level, parentManager, sectionPath);
+    }
+
+    if (!isBrowsing) {
+      return { treeList: [], listChildren };
+    }
+
     const startingToken = rootFolderUID ?? rootFolderToken;
     const rootItem = rootFolderItem?.item;
     const rootParent = rootItem && rootItem.kind !== 'ui' ? rootItem : undefined;
     const rootFlatTree = createFlatList(startingToken, state.responseByParent[startingToken], 1, rootParent);
     rootFlatTree.unshift(rootFolderItem || getRootFolderItem());
 
-    return rootFlatTree;
+    return { treeList: rootFlatTree, listChildren };
   }, [state, isBrowsing, openFolders, rootFolderUID, rootFolderItem, permission, includePathToCreatable]);
 
   return {
     emptyFolders,
     items: treeList,
+    /** The loaded subtree under a folder listed in a section, with open state kept per section. */
+    listChildren,
     isLoading: state.isLoading,
     error: state.error ? new Error(getMessageFromError(state.error)) : undefined,
     requestNextPage,

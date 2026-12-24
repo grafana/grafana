@@ -23,10 +23,14 @@ import {
   withoutPendingChangesPreview,
 } from '../lifecycle/pendingChangePreview';
 import { type DashboardScene } from '../scene/DashboardScene';
-import { DashboardInteractions } from '../utils/interactions';
-import { trackDashboardSceneCreatedOrSaved } from '../utils/tracking';
+import { DashboardInteractions, type DraftCreatedFrom } from '../utils/interactions';
+import {
+  getSavedFromTemplateUid,
+  trackDashboardSceneCopied,
+  trackDashboardSceneCreatedOrSaved,
+} from '../utils/tracking';
 
-export function useSaveDashboard(isCopy = false) {
+export function useSaveDashboard() {
   const notifyApp = useAppNotification();
   const [saveDashboardRtkQuery] = useSaveDashboardMutation();
 
@@ -42,6 +46,7 @@ export function useSaveDashboard(isCopy = false) {
       {
         let saveModel = options.rawDashboardJSON ?? scene.getSaveModel();
         const saveAsSource = options.saveAsCopy ? scene.state : undefined;
+        const isCopy = Boolean(options.saveAsCopy && !options.isNew);
 
         if (options.saveAsCopy) {
           saveModel = scene.getSaveAsModel({
@@ -72,6 +77,11 @@ export function useSaveDashboard(isCopy = false) {
           k8s: newDashboardUid ? { ...options.k8s, name: newDashboardUid } : options.k8s,
           ...(newDashboardUid ? { create: true } : {}),
           publish: options.publish,
+          createdFrom: getCreatedFrom({
+            isNew: Boolean(options.isNew),
+            isCopy,
+            isPendingChanges: Boolean(newDashboardUid),
+          }),
         });
 
         if ('error' in result) {
@@ -118,7 +128,7 @@ export function useSaveDashboard(isCopy = false) {
         updateDashboardUidLastUsedDatasource(resultData.uid);
 
         if (isCopy) {
-          DashboardInteractions.dashboardCopied({
+          trackDashboardSceneCopied(scene, {
             name: saveModel.title || '',
             url: resultData.url,
             diff_count: diffCount,
@@ -160,4 +170,26 @@ export function useSaveDashboard(isCopy = false) {
   );
 
   return { state, onSaveDashboard };
+}
+
+// Matches the template check of trackDashboardSceneCreatedOrSaved, so both events count the same saves as templates
+function getCreatedFrom({
+  isNew,
+  isCopy,
+  isPendingChanges,
+}: {
+  isNew: boolean;
+  isCopy: boolean;
+  isPendingChanges: boolean;
+}): DraftCreatedFrom {
+  if (getSavedFromTemplateUid(isNew, locationService.getLocation())) {
+    return 'template';
+  }
+  if (isPendingChanges) {
+    return 'pending_changes';
+  }
+  if (isCopy) {
+    return 'save_as_copy';
+  }
+  return 'new_dashboard';
 }

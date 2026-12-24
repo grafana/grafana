@@ -114,7 +114,7 @@ export function buildVizPanelState(
     applyPluginTransformations: pluginTransformationsEnabled(),
     key: getVizPanelKeyForPanelId(id ?? panel.spec.id),
     title: panel.spec.title?.substring(0, 5000),
-    description: panel.spec.description,
+    description: panel.spec.description || undefined,
     subtitle: panel.spec.subtitle,
     pluginId: panel.spec.vizConfig.group,
     // An empty/absent version means the caller didn't pin one (it's optional in
@@ -290,7 +290,8 @@ function createPanelDataProvider(
   // Wrap inner data provider in a data transformer
   return new SceneDataTransformer({
     $data: dataProvider,
-    transformations: panel.data.spec.transformations.map((t) => {
+    // A dashboard saved at v2 with the list left out of the body is stored with null (#136859)
+    transformations: (panel.data.spec.transformations ?? []).map((t) => {
       const normalized = normalizeTransformation(t);
       return {
         id: normalized.group,

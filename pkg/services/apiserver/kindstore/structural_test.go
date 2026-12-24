@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-app-sdk/app"
 )
 
 // structuralFor builds the structural schema for a kind declared inline, the way
@@ -17,22 +17,12 @@ import (
 func structuralFor(t *testing.T, schemas string) (*Store, error) {
 	t.Helper()
 
-	manifest := testManifest(t)
-	manifest.Versions = []app.ManifestVersion{{
-		Name:   "v1alpha1",
-		Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind:   "TestKind",
-			Plural: "TestKinds", Resource: "testkinds",
-			Scope:  "Namespaced",
-			Schema: testVersionSchema(t, schemas),
-		}},
-	}}
+	gvk := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v1alpha1", Kind: "TestKind"}
+	group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{Schema: testSchema(t, schemas)}))
 	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref {
 		return spec.MustCreateRef(name)
-	}, manifest.Group, manifest)
+	}, group)
 
-	gvk := schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"}
 	def, ok := defs[OpenAPIName(gvk)]
 	require.True(t, ok)
 
@@ -180,16 +170,10 @@ func TestStructuralSchemaDefaultsBesideRef(t *testing.T) {
 // Lifting happens on the structural schema alone; the definitions the validator
 // is built from keep their allOf.
 func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
-	manifest := testManifest(t)
-	manifest.Versions = []app.ManifestVersion{{
-		Name: "v1alpha1", Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			Schema: testVersionSchema(t, secureValuesSchema),
-		}},
-	}}
-	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
-	def := defs[OpenAPIName(schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"})]
+	gvk := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v1alpha1", Kind: "TestKind"}
+	group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{Schema: testSchema(t, secureValuesSchema)}))
+	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, group)
+	def := defs[OpenAPIName(gvk)]
 	before, err := json.Marshal(defs)
 	require.NoError(t, err)
 
@@ -201,52 +185,55 @@ func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
 	require.JSONEq(t, string(before), string(after))
 }
 
-// An open object keeps its values whole, as it does when the kind is served as a
-// custom resource definition, and is published with the extension rather than
-// additionalProperties.
+// Open objects keep their values whole. Maps with a value schema still prune
+// each value against that schema.
 func TestPruneKeepsOpenObjects(t *testing.T) {
 	for name, open := range map[string]string{
-		"true":         `true`,
-		"empty object": `{"type":"object"}`,
-		"empty":        `{}`,
+		"true":                    `true`,
+		"empty object":            `{"type":"object"}`,
+		"empty":                   `{}`,
+		"vendor metadata":         `{"type":"object","x-catalog-ref":{"kind":"Team"}}`,
+		"untyped vendor metadata": `{"x-catalog-type":"relationship"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, err := structuralFor(t, `{
 				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
-				"spec":{"type":"object","properties":{"config":{"type":"object","additionalProperties":`+open+`}}}
+				"spec":{"type":"object","properties":{
+					"config":{"type":"object","additionalProperties":`+open+`},
+					"typed":{"type":"object","x-kubernetes-preserve-unknown-fields":true,
+						"additionalProperties":{"type":"object","properties":{"kept":{"type":"string"}}}}
+				}}
 			}`)
 			require.NoError(t, err)
 
-			config := map[string]any{"a": map[string]any{"b": "c", "d": []any{map[string]any{"e": 1}}}}
+			config := map[string]any{"a": map[string]any{"b": "c", "d": []any{map[string]any{"e": "value"}}}}
 			obj := &unstructured.Unstructured{Object: map[string]any{
-				"spec": map[string]any{"config": config},
+				"spec": map[string]any{
+					"config": runtime.DeepCopyJSON(config),
+					"typed":  map[string]any{"a": map[string]any{"kept": "yes", "unknown": "dropped"}},
+				},
 			}}
 			s.PrepareForCreate(t.Context(), obj)
-			require.Equal(t, map[string]any{"config": config}, obj.Object["spec"])
+			require.Equal(t, map[string]any{
+				"config": config,
+				"typed":  map[string]any{"a": map[string]any{"kept": "yes"}},
+			}, obj.Object["spec"])
 		})
 	}
 }
 
-const preserveUnknownFields = "x-kubernetes-preserve-unknown-fields"
-
 func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
-	manifest := testManifest(t)
-	manifest.Versions = []app.ManifestVersion{{
-		Name:   "v1alpha1",
-		Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			Schema: testVersionSchema(t, `{
+	gvk := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v1alpha1", Kind: "TestKind"}
+	group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{
+		Schema: testSchema(t, `{
 				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
 				"spec":{"type":"object","properties":{
 					"config":{"type":"object","additionalProperties":true},
 					"typed":{"type":"object","additionalProperties":{"type":"string"}}
 				}}
 			}`),
-		}},
-	}}
-	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, manifest.Group, manifest)
-	gvk := schema.GroupVersionKind{Group: manifest.Group, Version: "v1alpha1", Kind: "TestKind"}
+	}))
+	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, group)
 	var found bool
 	for name, def := range defs {
 		if name == OpenAPIName(gvk) {
@@ -254,7 +241,8 @@ func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 		}
 		if config, ok := def.Schema.Properties["config"]; ok {
 			found = true
-			require.Nil(t, config.AdditionalProperties)
+			require.NotNil(t, config.AdditionalProperties)
+			require.True(t, config.AdditionalProperties.Allows)
 			require.Equal(t, true, config.Extensions[preserveUnknownFields])
 			typed := def.Schema.Properties["typed"]
 			require.NotNil(t, typed.AdditionalProperties)
@@ -262,4 +250,53 @@ func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 		}
 	}
 	require.True(t, found, "spec schema not found in %v", defs)
+}
+
+func TestStructuralMergeExtensions(t *testing.T) {
+	s, err := structuralFor(t, `{
+  "TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}}},
+  "spec":{"type":"object","properties":{
+   "ports":{"$ref":"#/components/schemas/ports"},
+   "tags":{"type":"array","x-kubernetes-list-type":"set","items":{"type":"string"}},
+   "settings":{"type":"object","x-kubernetes-map-type":"atomic","additionalProperties":{"type":"string"}}
+  }},
+  "ports":{"type":"array","x-kubernetes-list-type":"map","x-kubernetes-list-map-keys":["name"],"items":{
+   "type":"object","properties":{"name":{"type":"string"}},"required":["name"]
+  }}
+ }`)
+	require.NoError(t, err)
+	props := s.structural.Properties["spec"].Properties
+	require.Equal(t, "map", *props["ports"].XListType)
+	require.Equal(t, []string{"name"}, props["ports"].XListMapKeys)
+	require.Equal(t, "set", *props["tags"].XListType)
+	require.Equal(t, "atomic", *props["settings"].XMapType)
+}
+
+func TestPruneNonNullableNulls(t *testing.T) {
+	s, err := structuralFor(t, `{
+  "TestKind":{"type":"object","properties":{"spec":{"type":"object","properties":{
+   "optional":{"type":"string"},"defaulted":{"type":"string","default":"value"},"nullable":{"type":"string","nullable":true}
+  }}}}
+ }`)
+	require.NoError(t, err)
+	obj := newTestResource()
+	obj.Object["spec"] = map[string]any{"optional": nil, "defaulted": nil, "nullable": nil}
+	s.PrepareForCreate(t.Context(), obj)
+	require.Equal(t, map[string]any{"defaulted": "value", "nullable": nil}, obj.Object["spec"])
+}
+
+func TestOpenAPIDefinitionSurvivesUnsupportedMergeMarkerSource(t *testing.T) {
+	for _, property := range []string{
+		`{"type":"number","exclusiveMinimum":3}`,
+		`{"type":"object","discriminator":{"propertyName":"kind"}}`,
+	} {
+		t.Run(property, func(t *testing.T) {
+			gvk := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v0alpha1", Kind: "TestKind"}
+			group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{
+				Schema: testSchema(t, `{"TestKind":{"type":"object","properties":{"spec":`+property+`}}}`),
+			}))
+			defs := LoadOpenAPIDefinitions(func(name string) spec.Ref { return spec.MustCreateRef(name) }, group)
+			require.Contains(t, defs[OpenAPIName(gvk)].Schema.Properties, "spec")
+		})
+	}
 }

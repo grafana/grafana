@@ -202,22 +202,28 @@ func csvValuesToField(parts []string) (*data.Field, error) {
 		return nil, fmt.Errorf("csv must have at least one value")
 	}
 
-	first := strings.ToUpper(parts[0])
-	if first == "T" || first == "F" || first == "TRUE" || first == "FALSE" {
-		field := data.NewFieldFromFieldType(data.FieldTypeNullableBool, len(parts))
-		for idx, strVal := range parts {
-			strVal = strings.ToUpper(strVal)
-			if strVal == "NULL" || strVal == "" {
-				continue
-			}
-			field.SetConcrete(idx, strVal == "T" || strVal == "TRUE")
+	// Try parsing values as booleans
+	ok := false
+	field := data.NewFieldFromFieldType(data.FieldTypeNullableBool, len(parts))
+	for idx, strVal := range parts {
+		upper := strings.ToUpper(strVal)
+		if upper == "NULL" || upper == "" {
+			continue
 		}
+		if upper != "T" && upper != "F" && upper != "TRUE" && upper != "FALSE" {
+			ok = false
+			break
+		}
+		field.SetConcrete(idx, upper == "T" || upper == "TRUE")
+		ok = true
+	}
+	if ok {
 		return field, nil
 	}
 
 	// Try parsing values as numbers
-	ok := false
-	field := data.NewFieldFromFieldType(data.FieldTypeNullableInt64, len(parts))
+	ok = false
+	field = data.NewFieldFromFieldType(data.FieldTypeNullableInt64, len(parts))
 	for idx, strVal := range parts {
 		if strVal == "null" || strVal == "" {
 			continue

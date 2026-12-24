@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"testing"
 	"time"
 
@@ -16,11 +15,11 @@ import (
 )
 
 func TestDurationStats(t *testing.T) {
-	var stats durationStats
-	stats.observe(time.Millisecond)
-	stats.observe(200 * time.Millisecond)
-	stats.observe(time.Minute)
-	snap := stats.snapshot()
+	var stats DurationStats
+	stats.Observe(time.Millisecond)
+	stats.Observe(200 * time.Millisecond)
+	stats.Observe(time.Minute)
+	snap := stats.Snapshot()
 	require.Equal(t, uint64(3), snap.count)
 	require.InDelta(t, 60.201, snap.sum, 0.001)
 	require.Equal(t, uint64(1), snap.buckets[0.005])
@@ -44,14 +43,14 @@ func TestReconcileAndPollDurationsAreReported(t *testing.T) {
 	}
 	require.True(t, found)
 
-	source := &polledSource{source: "test", fetcher: failingFetcher{}, cooldown: newCooldown(time.Minute, time.Second, time.Minute)}
+	source := &PolledSource{source: "test", fetcher: failingFetcher{}, cooldown: newCooldown(time.Minute, time.Second, time.Minute)}
 	source.poll(t.Context(), make(chan struct{}, 1))
 	require.Equal(t, uint64(1), source.status.status("test").Duration.count, "a failed poll is measured too")
 }
 
 type failingFetcher struct{}
 
-func (failingFetcher) fetch(context.Context) ([]Backend, int, error) {
+func (failingFetcher) Fetch(context.Context) ([]Backend, int, error) {
 	return nil, 0, errors.New("down")
 }
 
@@ -88,12 +87,12 @@ func TestRemovedGroupsLoseTheirSeries(t *testing.T) {
 func TestDiscoveryReadReportsBackendFailures(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		setPluginID(req, "test-app")
-		setFailure(req, failureTransport)
+		SetFailure(req, failureTransport)
 		w.WriteHeader(http.StatusBadGateway)
 	})
 	req, outcome := withRequestOutcome(httptest.NewRequest(http.MethodGet, "/apis", nil))
 	var gotPlugin, gotReason string
-	status, err := readDiscoveryReporting(req, handler, apisPrefix, "application/json", &struct{}{}, func(pluginID, reason string) {
+	status, err := readDiscoveryReporting(req, handler, APIsPrefix, "application/json", &struct{}{}, func(pluginID, reason string) {
 		gotPlugin, gotReason = pluginID, reason
 	})
 	require.Error(t, err)
@@ -110,7 +109,7 @@ func TestBackendDiscoveryFailuresReachTheRouter(t *testing.T) {
 		key:     "1",
 		breaker: newGroupBreaker("test.grafana.app"),
 		handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			setFailure(req, failureTimeout)
+			SetFailure(req, failureTimeout)
 			w.WriteHeader(http.StatusGatewayTimeout)
 		}),
 	}
@@ -132,67 +131,18 @@ func TestOverdueDiscoveryFetches(t *testing.T) {
 	require.Zero(t, c.overdue())
 }
 
-func TestStackBreakersAndCachesAreCounted(t *testing.T) {
-	st, err := newSingleTenantFallback(singleTenantFallbackOptions{cacheSize: 1, breakerCacheSize: 1, resolveHost: func(_ context.Context, id int64) (singleTenantStack, error) {
-		return singleTenantStack{URL: "http://stack.invalid", Slug: "s"}, nil
-	}})
-	require.NoError(t, err)
-	counter := func(metric, result string) uint64 {
-		for _, c := range st.counters() {
-			if c.Metric == metric {
-				return c.ByResult[result]
-			}
-		}
-		t.Fatalf("no counter %s", metric)
-		return 0
-	}
-
-	host := &url.URL{Scheme: "http", Host: "a.invalid"}
-	breaker := st.breakerForDestination(host, "g")
-	for range breakerOpenAfter {
-		done, err := breaker.Allow()
-		require.NoError(t, err)
-		done(errors.New("down"))
-	}
-	require.Equal(t, uint64(1), counter("stack_breaker_transitions_total", "open"))
-
-	st.breakerForDestination(&url.URL{Scheme: "http", Host: "b.invalid"}, "g")
-	require.Equal(t, uint64(1), counter("stack_cache_evictions_total", "breaker"))
-
-	_, err = st.hostForNamespace(t.Context(), "stacks-1")
-	require.NoError(t, err)
-	_, err = st.hostForNamespace(t.Context(), "stacks-2")
-	require.NoError(t, err)
-	require.Equal(t, uint64(1), counter("stack_cache_evictions_total", "host"))
-}
-
-func TestStackLookupDurations(t *testing.T) {
-	results := map[int64]struct {
-		stack singleTenantStack
-		err   error
-	}{
-		1: {stack: singleTenantStack{URL: "http://stack.invalid", Slug: "s"}},
-		2: {},
-		3: {err: errors.New("down")},
-	}
-	st, err := newSingleTenantFallback(singleTenantFallbackOptions{cacheSize: 10, resolveHost: func(_ context.Context, id int64) (singleTenantStack, error) {
-		return results[id].stack, results[id].err
-	}})
-	require.NoError(t, err)
-	for _, namespace := range []string{"stacks-1", "stacks-2", "stacks-3"} {
-		_, _ = st.hostForNamespace(t.Context(), namespace)
-	}
-	_, _ = st.hostForNamespace(t.Context(), "stacks-1") // cached: not measured
-
-	durations := st.durations()
-	require.Len(t, durations, 1)
-	for result, want := range map[string]uint64{"resolved": 1, "not_found": 1, "error": 1} {
-		require.Equal(t, want, durations[0].ByResult[result].count, result)
-	}
-
+// A sources loader reports its fallback's durations, which the router
+// exports as histograms.
+func TestLoaderDurationCollectors(t *testing.T) {
+	var stats DurationStats
+	stats.Observe(time.Millisecond)
+	fallback := newTestFallback(nil)
+	fallback.durations = []LoaderDuration{{
+		Metric: "stack_lookup_duration_seconds", Help: "Lookups.",
+		ByResult: map[string]DurationSnapshot{"resolved": stats.Snapshot(), "not_found": stats.Snapshot(), "error": stats.Snapshot()},
+	}}
 	reg := prometheus.NewRegistry()
-	loader := newSingleTenantResourcesLoader(t, "http://mt.invalid", "http://stack.invalid")
-	for _, collector := range newLoaderDurationCollectors(loader) {
+	for _, collector := range newLoaderDurationCollectors(newSourcesLoader(SourcesLoaderOptions{Fallback: fallback})) {
 		reg.MustRegister(collector)
 	}
 	families, err := reg.Gather()

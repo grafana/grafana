@@ -4,12 +4,6 @@ import { type Panels } from './page-objects';
 import { type GridLayoutOptions } from './page-objects/sidebar/shared/GridLayoutOptions';
 
 test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
-test.use({
   viewport: { width: 1920, height: 1080 },
 });
 

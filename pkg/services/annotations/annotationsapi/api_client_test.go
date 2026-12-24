@@ -8,22 +8,27 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path"
 	"testing"
 
 	authnlib "github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationV1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/annotations"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/rest"
 )
 
@@ -241,6 +246,12 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		return &anno
 	}
 
+	withTypeMeta := func(anno *annotationV0.Annotation, gv schema.GroupVersion) *annotationV0.Annotation {
+		withType := anno.DeepCopy()
+		withType.TypeMeta = metav1.TypeMeta{APIVersion: gv.String(), Kind: annotationV0.AnnotationKind().Kind()}
+		return withType
+	}
+
 	t.Run("Create POSTs the annotation to the namespaced collection", func(t *testing.T) {
 		c, seen := newClient(t, respondJSON(`{"metadata":{"name":"anno-1"},"spec":{"text":"hello"}}`))
 
@@ -257,8 +268,7 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		assert.Equal(t, base+"/annotations", req.path)
 		assert.Equal(t, "application/json", req.contentType)
 
-		sent := sentBody(t, req)
-		assert.Equal(t, input, sent)
+		assert.Equal(t, withTypeMeta(input, annotationV0.GroupVersion), sentBody(t, req))
 	})
 
 	t.Run("Update PUTs the annotation to its own URL", func(t *testing.T) {
@@ -277,7 +287,7 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		assert.Equal(t, base+"/annotations/anno-1", req.path,
 			"the URL is derived from the annotation's own name")
 		assert.Equal(t, "application/json", req.contentType)
-		assert.Equal(t, anno, sentBody(t, req))
+		assert.Equal(t, withTypeMeta(anno, annotationV0.GroupVersion), sentBody(t, req))
 	})
 
 	t.Run("Delete targets the named annotation", func(t *testing.T) {
@@ -449,6 +459,88 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 
 						require.Error(t, err)
 						assert.False(t, errors.As(err, &errutil.Error{}))
+					})
+				}
+			})
+		}
+	})
+
+	t.Run("requests use the API version the flag selects", func(t *testing.T) {
+		respondPerRoute := func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch path.Base(r.URL.Path) {
+			case "search":
+				_, _ = w.Write([]byte(`{"items":[{"metadata":{"name":"anno-1"}}]}`))
+			case "tags":
+				_, _ = w.Write([]byte(`{"tags":[]}`))
+			default:
+				_, _ = w.Write([]byte(`{"metadata":{"name":"anno-1"}}`))
+			}
+		}
+
+		readAsV0alpha1 := withTypeMeta(named, annotationV0.GroupVersion)
+
+		calls := []struct {
+			name  string
+			route string
+			call  func(c *annotationAPIClient) error
+		}{
+			{"Create", "/annotations", func(c *annotationAPIClient) error { _, err := c.Create(ctx, 1, readAsV0alpha1); return err }},
+			{"Update", "/annotations/anno-1", func(c *annotationAPIClient) error { _, err := c.Update(ctx, 1, readAsV0alpha1); return err }},
+			{"Delete", "/annotations/anno-1", func(c *annotationAPIClient) error { return c.Delete(ctx, 1, "anno-1") }},
+			{"GetByLegacyID", "/search", func(c *annotationAPIClient) error { _, err := c.GetByLegacyID(ctx, 1, 42); return err }},
+			{"Search", "/search", func(c *annotationAPIClient) error { _, err := c.Search(ctx, 1, &annotations.ItemQuery{}); return err }},
+			{"ListTags", "/tags", func(c *annotationAPIClient) error { _, err := c.ListTags(ctx, 1, &annotations.TagsQuery{}); return err }},
+		}
+
+		withVersion := func(version string) func(t *testing.T) {
+			return func(t *testing.T) {
+				featuremgmt.WithFlagValues(t, map[string]any{featuremgmt.FlagGrafanaAnnotationsProxyAPIVersion: version})
+			}
+		}
+
+		for _, tt := range []struct {
+			name    string
+			setFlag func(t *testing.T)
+			want    schema.GroupVersion
+		}{
+			{
+				name:    "v0alpha1 when the flag is unset",
+				setFlag: func(*testing.T) {},
+				want:    annotationV0.GroupVersion,
+			},
+			{
+				name:    "v0alpha1 when the flag says v0alpha1",
+				setFlag: withVersion("v0alpha1"),
+				want:    annotationV0.GroupVersion,
+			},
+			{
+				name:    "v1beta1 when the flag says v1beta1",
+				setFlag: withVersion("v1beta1"),
+				want:    annotationV1beta1.GroupVersion,
+			},
+			{
+				name:    "v0alpha1 when the flag names a version this build doesn't serve",
+				setFlag: withVersion("v2"),
+				want:    annotationV0.GroupVersion,
+			},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				tt.setFlag(t)
+
+				for _, tc := range calls {
+					t.Run(tc.name, func(t *testing.T) {
+						c, seen := newClient(t, respondPerRoute)
+
+						require.NoError(t, tc.call(c))
+
+						require.Len(t, *seen, 1)
+						req := (*seen)[0]
+						assert.Equal(t, "/apis/"+tt.want.String()+"/namespaces/default"+tc.route, req.path)
+						if len(req.body) > 0 {
+							assert.Equal(t, tt.want.String(), sentBody(t, req).APIVersion,
+								"the body's apiVersion must match the URL's")
+						}
 					})
 				}
 			})
