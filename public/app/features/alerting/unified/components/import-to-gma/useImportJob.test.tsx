@@ -33,7 +33,6 @@ const wrapper = getWrapper({ renderWithRouter: true });
 
 // Rules step completed against a data source, nothing from the notifications step.
 const baseValues = mockImportFormValues({
-  step2Completed: true,
   selectedRoutingTree: 'imported',
   targetDatasourceUID: 'prometheus-uid',
   rulesDatasourceUID: 'prometheus-uid',
@@ -304,7 +303,6 @@ describe('useImportJob — rules from a YAML file', () => {
   it('reports the rule settings of the form even when no rules are imported', async () => {
     const getImportValues = () => ({
       ...baseValues,
-      step2Completed: false,
       namespace: 'ns',
       ruleGroup: 'group',
       targetFolder: { uid: 'folder-uid', title: 'Folder' },
