@@ -4,10 +4,9 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	"github.com/grafana/grafana-app-sdk/app"
 )
 
 type Backend interface {
@@ -35,11 +34,12 @@ type DiscoveryProvider interface {
 	Discovery() (apidiscoveryv2.APIGroupDiscovery, bool)
 }
 
-// ManifestProvider is an optional Backend interface for a backend defined by an
-// app manifest. The router publishes the manifest under /discovery. The result
-// must change only when Key does, and callers must not modify it.
-type ManifestProvider interface {
-	Manifest() (*app.ManifestData, bool)
+// GroupDefinitionProvider is an optional Backend interface for a backend that
+// serves a plugin SDK API group definition. The router publishes the group
+// under /apis/discovery, as an app manifest. The result must change only when
+// Key does, and callers must not modify it.
+type GroupDefinitionProvider interface {
+	GroupDefinition() (manifest.GroupDefinition, bool)
 }
 
 // PluginStatusProvider is an optional Backend interface for a backend that
@@ -100,7 +100,7 @@ type CustomAPIs interface {
 	// for callers in namespace, so an implementation caches what it needs.
 	// When it cannot refresh, it answers from its last known state, and
 	// returns an error only when it has none. A backend's Key changes
-	// whenever its group does, and a DiscoveryProvider or ManifestProvider
+	// whenever its group does, and a DiscoveryProvider or GroupDefinitionProvider
 	// backend is listed without being loaded.
 	Backends(ctx context.Context, namespace string) ([]Backend, error)
 

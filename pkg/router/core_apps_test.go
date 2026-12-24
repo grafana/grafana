@@ -5,6 +5,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/stretchr/testify/require"
@@ -29,8 +30,10 @@ func TestCoreAppsLoader(t *testing.T) {
 			PreferredVersion: "v0alpha1",
 			Versions:         []app.ManifestVersion{{Name: "v0alpha1", Served: true}},
 		}
+		group, err := manifestcompat.GroupDefinition(manifest)
+		require.NoError(t, err)
 		loader := newCoreAppsLoader(base, PluginDependencies{}, []CoreApp{
-			{PluginID: "grafana-advisor-app", Manifest: manifest, Client: struct{ clientv3.Client }{}},
+			{PluginID: "grafana-advisor-app", Group: group, Client: struct{ clientv3.Client }{}},
 		})
 		_, berr := loader.(*coreAppsLoader).backend(loader.(*coreAppsLoader).apps[0])
 		require.NoError(t, berr)
@@ -41,7 +44,7 @@ func TestCoreAppsLoader(t *testing.T) {
 		require.Equal(t, "advisor.grafana.app", backends[0].Group().Name)
 
 		// A plugin may not claim it.
-		_, err = newPluginBackend(definition.PluginDefinition{JSONData: plugins.JSONData{ID: "grafana-advisor-app"}}, manifest, nil, PluginDependencies{}, nil)
+		_, err = newPluginBackend(definition.PluginDefinition{JSONData: plugins.JSONData{ID: "grafana-advisor-app"}, Manifests: []*app.ManifestData{manifest}}, manifest.Group, nil, PluginDependencies{})
 		require.Error(t, err)
 	})
 

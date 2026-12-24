@@ -14,17 +14,17 @@ import (
 	"testing"
 
 	"github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/app"
+	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/kube-openapi/pkg/handler3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/setting"
 )
 
 const (
@@ -51,9 +51,9 @@ func newVisibilityBackend(group string) *visibilityBackend {
 	return b
 }
 
-func (b *visibilityBackend) Manifest() (*app.ManifestData, bool) {
-	return &app.ManifestData{AppName: b.group.Name, Group: b.group.Name, PreferredVersion: "v1",
-		Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}, true
+func (b *visibilityBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
+	return testGroupDefinition(&app.ManifestData{AppName: b.group.Name, Group: b.group.Name, PreferredVersion: "v1",
+		Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}), true
 }
 
 func (b *visibilityBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, bool) {
@@ -251,11 +251,11 @@ func TestVisibilityFiltersTheManifests(t *testing.T) {
 				listed := strings.Contains(index.Body.String(), "`"+group+"`")
 				require.Equal(t, slices.Contains(tc.want, group), listed, group)
 
-				manifest := f.serve(newRequestAs(http.MethodGet, manifestDiscoveryGroups+group, tc.requester))
+				doc := f.serve(newRequestAs(http.MethodGet, manifestDiscoveryGroups+group, tc.requester))
 				if slices.Contains(tc.want, group) {
-					require.Equal(t, http.StatusOK, manifest.Code, group)
+					require.Equal(t, http.StatusOK, doc.Code, group)
 				} else {
-					require.Equal(t, http.StatusNotFound, manifest.Code, group)
+					require.Equal(t, http.StatusNotFound, doc.Code, group)
 				}
 			}
 		})

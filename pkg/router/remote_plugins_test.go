@@ -68,7 +68,7 @@ func newTestRemotePlugins(t *testing.T, deps PluginDependencies) *RemotePlugins 
 
 func remoteBackend(t *testing.T, p *RemotePlugins, entry definition.PluginDeployment, trusted bool) *PluginBackend {
 	t.Helper()
-	backend, err := p.Backend(entry, entry.Definition.Manifests[0], trusted)
+	backend, err := p.Backend(entry, entry.Definition.APIGroupNames()[0], trusted)
 	require.NoError(t, err)
 	return backend.(*PluginBackend)
 }
@@ -89,16 +89,23 @@ func TestRemotePluginsBackendRejects(t *testing.T) {
 	p := newTestRemotePlugins(t, PluginDependencies{})
 	entry := testDeployment(testDeploymentHost)
 
-	_, err := p.Backend(entry, nil, false)
-	require.ErrorContains(t, err, "missing manifest")
+	backend := func(m *app.ManifestData, trusted bool) error {
+		entry := entry
+		entry.Definition.Manifests = []*app.ManifestData{m}
+		_, err := p.Backend(entry, m.Group, trusted)
+		return err
+	}
 
-	_, err = p.Backend(entry, &app.ManifestData{Group: "dashboard.grafana.app", Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}, false)
+	_, err := p.Backend(entry, "missing.ext.grafana.app", false)
+	require.ErrorContains(t, err, "does not declare group")
+
+	err = backend(&app.ManifestData{Group: "dashboard.grafana.app", Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}, false)
 	require.ErrorContains(t, err, "must end in")
-	_, err = p.Backend(entry, &app.ManifestData{AppName: "dashboard", Group: "dashboard.grafana.app", Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}, true)
+	err = backend(&app.ManifestData{AppName: "dashboard", Group: "dashboard.grafana.app", Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}, true)
 	require.NoError(t, err, "a trusted caller may serve a core group")
 
 	for _, versions := range [][]app.ManifestVersion{nil, {{Name: "v1", Served: false}}} {
-		_, err = p.Backend(entry, &app.ManifestData{AppName: "app", Group: "example.ext.grafana.app", Versions: versions}, false)
+		err = backend(&app.ManifestData{AppName: "app", Group: "example.ext.grafana.app", Versions: versions}, false)
 		require.ErrorIs(t, err, ErrNoServedVersions)
 	}
 }
@@ -115,7 +122,7 @@ func TestRemotePluginsMultipleManifests(t *testing.T) {
 	build := func() []*PluginBackend {
 		backends := make([]*PluginBackend, 0, len(entry.Definition.Manifests))
 		for _, m := range entry.Definition.Manifests {
-			backend, err := p.Backend(entry, m, false)
+			backend, err := p.Backend(entry, m.Group, false)
 			require.NoError(t, err)
 			backends = append(backends, backend.(*PluginBackend))
 		}
@@ -747,19 +754,9 @@ func TestRemotePluginKeyTracksOnlyServedGroup(t *testing.T) {
 func TestRemotePluginRejectsUndeclaredGroup(t *testing.T) {
 	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
 	stale := &app.ManifestData{Group: "stale.ext.grafana.app", Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}
-	_, err := newTestRemotePlugins(t, PluginDependencies{}).Backend(entry, stale, false)
+	entry.Definition.Manifests = append(entry.Definition.Manifests, stale)
+	_, err := newTestRemotePlugins(t, PluginDependencies{}).Backend(entry, stale.Group, false)
 	require.ErrorContains(t, err, "does not declare group")
-}
-
-func TestBuildPluginBackendRejectsMismatchedDeclaredGroup(t *testing.T) {
-	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
-	declared, ok := entry.Definition.Group("appsdktest.ext.grafana.app")
-	require.True(t, ok)
-	other := *entry.Definition.Manifests[0]
-	other.Group = "other.ext.grafana.app"
-
-	_, err := buildPluginBackend(entry.Definition.JSONData.ID, &other, &declared, nil, PluginDependencies{}, nil, false)
-	require.ErrorContains(t, err, "does not match manifest group")
 }
 
 func TestPrepareRemotePluginPrefersPluginManifest(t *testing.T) {
@@ -788,11 +785,12 @@ func TestPrepareRemotePluginPrefersPluginManifest(t *testing.T) {
 
 		PrepareRemotePlugin(t.Context(), &entry.Definition)
 		require.Len(t, entry.Definition.Manifests, 1)
+		operator := entry.Definition.AppManifest("appsdktest.ext.grafana.app").Operator
+		require.NotNil(t, operator)
+		require.Equal(t, "https://operator.example", operator.URL)
 		backend := remoteBackend(t, newTestRemotePlugins(t, PluginDependencies{}), entry, false)
 		published := publishedManifests([]Backend{backend}, nil)[backend.Group().Name]
 		require.NotNil(t, published)
-		require.NotNil(t, published.Operator)
-		require.Equal(t, "https://operator.example", published.Operator.URL)
 		require.Len(t, published.Versions, 1)
 		require.Len(t, published.Versions[0].Kinds, 1)
 		require.Equal(t, "Thing", published.Versions[0].Kinds[0].Kind)
@@ -861,7 +859,36 @@ func TestPrepareRemotePluginFillsPluginManifest(t *testing.T) {
 	require.Len(t, entry.Definition.Manifests, 2, "the source can still count skipped groups")
 
 	p := newTestRemotePlugins(t, PluginDependencies{})
-	_, err := p.Backend(entry, entry.Definition.Manifests[1], false)
+	_, err := p.Backend(entry, entry.Definition.Manifests[1].Group, false)
 	require.ErrorContains(t, err, "does not declare group")
 	require.Equal(t, "appsdktest.ext.grafana.app", remoteBackend(t, p, entry, false).Group().Name)
+}
+
+// A publisher that predates the plugin field, or a bridge entry, which has no
+// plugin ID, sends only app manifests: the group is converted from them.
+func TestRemotePluginsServeAnEntryWithoutPluginManifest(t *testing.T) {
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	for name, entry := range map[string]definition.PluginDeployment{
+		"plugin entry": testDeployment(testDeploymentHost),
+		"bridge entry": {Host: testDeploymentHost, Definition: definition.PluginDefinition{Manifests: testDeployment("").Definition.Manifests}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			PrepareRemotePlugin(t.Context(), &entry.Definition)
+			backend := remoteBackend(t, p, entry, false)
+			group, ok := backend.GroupDefinition()
+			require.True(t, ok)
+			require.Equal(t, "appsdktest.ext.grafana.app", group.Group)
+			require.Len(t, group.Versions, 1)
+			published, ok := backendManifest(backend)
+			require.True(t, ok, "the app manifest is still published")
+			require.Equal(t, group.Group, published.Group)
+
+			wrapped, ok := (&wrappedBackend{Backend: backend}).GroupDefinition()
+			require.True(t, ok)
+			require.Equal(t, group, wrapped)
+		})
+	}
+
+	_, ok := (&wrappedBackend{Backend: &fakeBackend{}}).GroupDefinition()
+	require.False(t, ok)
 }

@@ -41,7 +41,10 @@ func TestPublishedSettingsManifestReplacesPluginJSONRoutes(t *testing.T) {
 
 	backend, err := newPluginSettingsBackend(legacy, client, PluginDependencies{})
 	require.NoError(t, err)
-	published, ok := backend.Manifest()
+	served, ok := backend.GroupDefinition()
+	require.True(t, ok, "the settings backend serves the settings group")
+	require.Equal(t, "example-app", served.Group)
+	published, ok := backendManifest(backend)
 	require.True(t, ok)
 	body, err := appManifestJSON(published)
 	require.NoError(t, err)

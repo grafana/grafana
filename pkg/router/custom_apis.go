@@ -21,6 +21,7 @@ import (
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
@@ -249,7 +250,11 @@ func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error)
 			clients = unreachablePluginClient
 		}
 	}
-	b, err := buildPluginBackend(pluginID, api.Manifest, nil, clients, deps, key, true)
+	group, err := manifestcompat.GroupDefinition(api.Manifest)
+	if err != nil {
+		return nil, err
+	}
+	b, err := buildPluginBackend(pluginID, group, clients, deps, key, true)
 	if err != nil {
 		return nil, err
 	}

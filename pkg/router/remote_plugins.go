@@ -51,34 +51,31 @@ func NewRemotePlugins(source string, grpcConfig PluginGRPCConfig, deps PluginDep
 	}, nil
 }
 
-// Backend builds the backend that serves manifest for the deployment entry.
+// Backend builds the backend that serves the deployment entry's API group
+// name, as the entry's plugin manifest declares it. An entry without one, from
+// a publisher that predates it, has the group converted from its app manifest.
 // An entry may have no plugin ID, as core APIs do: its connection and requests
-// are then labeled by the manifest's group, and its tokens name the group as
-// their audience. Only a trusted caller may serve groups other than plugin
-// groups (*.ext.grafana.app), such as an operator-configured source of
-// Grafana's own apps. The error wraps ErrNoServedVersions when the manifest
-// serves no version.
+// are then labeled by the group, and its tokens name the group as their
+// audience. Only a trusted caller may serve groups other than plugin groups
+// (*.ext.grafana.app), such as an operator-configured source of Grafana's own
+// apps. The error wraps ErrNoServedVersions when the group serves no version.
 //
-// The manifest's APIs use the builder's app-access checker as well as their
+// The group's APIs use the builder's app-access checker as well as their
 // declared access checks.
-func (p *RemotePlugins) Backend(entry definition.PluginDeployment, appManifest *app.ManifestData, trusted bool) (Backend, error) {
+func (p *RemotePlugins) Backend(entry definition.PluginDeployment, name string, trusted bool) (Backend, error) {
 	id := entry.Definition.JSONData.ID
-	if appManifest == nil {
-		return nil, fmt.Errorf("plugin %q: missing manifest", id)
-	}
-	connectionID := cmp.Or(id, appManifest.Group)
-	webhooks := entry.WebhooksFor(appManifest)
-	// The clients are made when the backend loads, after it has resolved the
-	// group it serves, which an HTTP operator's hooks are read from.
-	var backend *PluginBackend
-	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
-		return p.pluginClients(entry.Host, connectionID, backend.def, webhooks)
-	}
-	group, err := pluginGroup(entry.Definition, appManifest)
+	group, err := entry.Definition.APIGroup(name)
 	if err != nil {
 		return nil, err
 	}
-	backend, err = buildPluginBackend(id, appManifest, group, clients, p.deps, nil, trusted)
+	connectionID := cmp.Or(id, name)
+	// A deployment written before its webhooks field carries the paths in
+	// the app manifest's operator.
+	webhooks := entry.WebhooksFor(entry.Definition.AppManifest(name))
+	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
+		return p.pluginClients(entry.Host, connectionID, group, webhooks)
+	}
+	backend, err := buildPluginBackend(id, group, clients, p.deps, nil, trusted)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +90,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, appManifest *
 		backend.acquire = func() (func(), error) { return p.acquireConnection(host, connectionID) }
 	}
 	// The host is outside PluginDefinition, but changing it must reload the backend.
-	if backend.key, err = pluginDeploymentKey(p.source, entry, appManifest, webhooks); err != nil {
+	if backend.key, err = pluginDeploymentKey(p.source, entry, &group, webhooks); err != nil {
 		return nil, err
 	}
 	backend.source = p.source
@@ -352,8 +349,8 @@ func (p *pluginConnections) closeConnections() {
 	p.connections = nil
 }
 
-func pluginDeploymentKey(keyPrefix string, entry definition.PluginDeployment, appManifest *app.ManifestData, webhooks definition.OperatorWebhooks) (string, error) {
-	body, err := pluginManifestKeyData(entry.Definition, appManifest, entry.Host)
+func pluginDeploymentKey(keyPrefix string, entry definition.PluginDeployment, group *manifest.GroupDefinition, webhooks definition.OperatorWebhooks) (string, error) {
+	body, err := pluginManifestKeyData(entry.Definition, group, entry.Host)
 	if err != nil {
 		return "", fmt.Errorf("router: fingerprinting plugin manifest entry %q: %w", entry.Definition.JSONData.ID, err)
 	}

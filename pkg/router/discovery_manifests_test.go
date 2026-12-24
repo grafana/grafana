@@ -14,6 +14,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/grafana/grafana-app-sdk/app"
+	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
+	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -25,9 +29,6 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/kube-openapi/pkg/handler3"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 )
 
 const manifestTestGroup = "widgets.ext.grafana.app"
@@ -37,7 +38,18 @@ type fakeManifestBackend struct {
 	manifest *app.ManifestData
 }
 
-func (b *fakeManifestBackend) Manifest() (*app.ManifestData, bool) { return b.manifest, true }
+func (b *fakeManifestBackend) GroupDefinition() (sdkmanifest.GroupDefinition, bool) {
+	return testGroupDefinition(b.manifest), true
+}
+
+// testGroupDefinition is m as the v3 group a backend serves.
+func testGroupDefinition(m *app.ManifestData) sdkmanifest.GroupDefinition {
+	group, err := manifestcompat.GroupDefinition(m)
+	if err != nil {
+		panic(err)
+	}
+	return group
+}
 
 type fakeDiscoveryBackend struct {
 	fakeBackend
@@ -62,14 +74,9 @@ func testManifestBackends() []Backend {
 		fakeBackend: fakeBackend{key: "widgets-key", group: testAPIGroup(manifestTestGroup, "v1")},
 		manifest: &app.ManifestData{
 			AppName:          "widgets",
-			AppDisplayName:   "Widgets",
 			Group:            manifestTestGroup,
 			PreferredVersion: "v1",
 			Operator:         &app.ManifestOperatorInfo{URL: "https://operator.internal"},
-			ExtraPermissions: &app.Permissions{
-				AccessKinds:          []app.KindPermission{{Group: "folder.grafana.app", Resource: "folders", Actions: []app.KindPermissionAction{"get"}}},
-				DelegatedAccessKinds: []app.KindPermission{{Group: "dashboard.grafana.app", Resource: "dashboards", Actions: []app.KindPermissionAction{"list"}}},
-			},
 			Versions: []app.ManifestVersion{{
 				Name:   "v1",
 				Served: true,
@@ -120,16 +127,13 @@ func TestBuildManifestDocs(t *testing.T) {
 	require.Len(t, manifest.Spec.Versions, 1)
 	require.Equal(t, "Widget", manifest.Spec.Versions[0].Kinds[0].Kind)
 	require.Nil(t, manifest.Spec.Operator, "deployment details are not published")
-	require.NotNil(t, manifest.Spec.ExtraPermissions, "the backend's permissions are published, for whoever deploys it")
-	published, err := manifest.Spec.ToManifestData()
-	require.NoError(t, err)
-	require.Equal(t, testManifestBackends()[0].(*fakeManifestBackend).manifest.ExtraPermissions, published.ExtraPermissions)
+	require.Nil(t, manifest.Spec.ExtraPermissions, "the document is the backend's group, which has no permissions")
 
 	indexDoc, _ := docs.indexDocs(false)
 	index := string(indexDoc.body)
 	require.Equal(t, "text/markdown; charset=utf-8", indexDoc.contentType)
-	require.Contains(t, index, "| `"+manifestTestGroup+"` | Widgets | v1 | v1 |")
-	require.Contains(t, index, "## Widgets (`"+manifestTestGroup+"`)")
+	require.Contains(t, index, "| `"+manifestTestGroup+"` | widgets | v1 | v1 |")
+	require.Contains(t, index, "## widgets (`"+manifestTestGroup+"`)")
 	require.Contains(t, index, "Manifest: [`/apis/discovery/v1alpha2/manifests/"+manifestTestGroup+"`](/apis/discovery/v1alpha2/manifests/"+manifestTestGroup+")")
 	require.Contains(t, index, "| Widget | `widgets` | Namespaced |")
 	require.Contains(t, index, "- `GET /apis/"+manifestTestGroup+"/v1/namespaces/{namespace}/stats`: Widget stats \\| totals per namespace\n",
@@ -524,16 +528,16 @@ func TestMDText(t *testing.T) {
 	require.Equal(t, "`"+strings.Repeat(`\|`, maxIndexTextLen)+"…`", mdCode(strings.Repeat("|", maxIndexTextLen+5)), "truncated before escaping")
 }
 
-// countingManifestBackend counts how often its manifest is read, which is
-// once per conversion.
+// countingManifestBackend counts how often its group is read, which is once
+// per conversion.
 type countingManifestBackend struct {
 	fakeManifestBackend
 	reads *int
 }
 
-func (b *countingManifestBackend) Manifest() (*app.ManifestData, bool) {
+func (b *countingManifestBackend) GroupDefinition() (sdkmanifest.GroupDefinition, bool) {
 	*b.reads++
-	return b.manifest, true
+	return testGroupDefinition(b.manifest), true
 }
 
 func TestPublishManifestDocsReusesUnchangedWork(t *testing.T) {
@@ -560,7 +564,7 @@ func TestPublishManifestDocsReusesUnchangedWork(t *testing.T) {
 	require.Zero(t, reads)
 
 	b2 := manifestBackend("b.ext.grafana.app", "b2")
-	b2.manifest.AppDisplayName = "B, revised"
+	b2.manifest.Versions = append(b2.manifest.Versions, app.ManifestVersion{Name: "v2", Served: true})
 	r.publishManifestDocs(t.Context(), []Backend{a, b2})
 	second := r.manifestDocs.Load()
 	require.NotSame(t, first, second)

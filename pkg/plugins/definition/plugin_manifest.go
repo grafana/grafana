@@ -119,6 +119,63 @@ func (p PluginDefinition) Group(name string) (manifest.GroupDefinition, bool) {
 	return manifest.GroupDefinition{}, false
 }
 
+// APIGroupNames names the API groups the plugin serves, other than its
+// settings API: the plugin manifest's, then those only its app manifests name.
+// Those are an entry's without a plugin manifest, such as one from a publisher
+// that predates it, and groups left out of the plugin manifest, which a caller
+// still tries so that it reports them.
+func (p PluginDefinition) APIGroupNames() []string {
+	var names []string
+	if p.Plugin != nil {
+		for _, api := range p.Plugin.APIs {
+			if api.Group != p.Plugin.ID {
+				names = append(names, api.Group)
+			}
+		}
+	}
+	for _, m := range p.Manifests {
+		if m != nil && m.Group != "" && !slices.Contains(names, m.Group) {
+			names = append(names, m.Group)
+		}
+	}
+	return names
+}
+
+// APIGroup is the API group name as the plugin serves it: as its plugin
+// manifest declares it, or else converted from its app manifest. A group the
+// plugin manifest leaves out is an error, so that a stale app manifest never
+// brings back a group the conversion dropped. Only an entry without a plugin
+// manifest is converted: one from a publisher that predates it, or a core or
+// bridge entry, which has no plugin ID.
+func (p PluginDefinition) APIGroup(name string) (manifest.GroupDefinition, error) {
+	if p.Plugin != nil {
+		group, ok := p.Group(name)
+		if !ok {
+			return manifest.GroupDefinition{}, fmt.Errorf("plugin %q does not declare group %q", p.Plugin.ID, name)
+		}
+		return group, nil
+	}
+	m := p.AppManifest(name)
+	if m == nil {
+		return manifest.GroupDefinition{}, fmt.Errorf("plugin %q does not declare group %q", p.JSONData.ID, name)
+	}
+	group, err := manifestcompat.GroupDefinition(m)
+	if err != nil {
+		return manifest.GroupDefinition{}, fmt.Errorf("plugin %q: %w", p.JSONData.ID, err)
+	}
+	return group, nil
+}
+
+// AppManifest is the app manifest of group name, or nil when there is none.
+func (p PluginDefinition) AppManifest(name string) *app.ManifestData {
+	for _, m := range p.Manifests {
+		if m != nil && m.Group == name {
+			return m
+		}
+	}
+	return nil
+}
+
 // SettingsGroup is the group that declares an app's settings API: the plugin
 // manifest's group named by the plugin ID, or else the settings manifest of a
 // plugin that has no plugin manifest, such as one whose ID a plugin manifest
