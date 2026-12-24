@@ -14419,6 +14419,9 @@
       "count_one": "{{count}} blocco appunti",
       "count_other": "{{count}} blocchi appunti"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "{{date}} notebook"
     },

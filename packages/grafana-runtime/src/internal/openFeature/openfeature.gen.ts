@@ -138,12 +138,6 @@ export const FlagKeys = {
   DashboardsDisableLiveSaveNotices: "dashboards.disableLiveSaveNotices",
   /** Disables public dashboards for the stack */
   DashboardsDisablePublicDashboards: "dashboards.disablePublicDashboards",
-  /** Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out */
-  DashboardsLibraryPanelHorizontalRepeatFullWidth: "dashboards.libraryPanelHorizontalRepeatFullWidth",
-  /** Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state */
-  DashboardsLibraryPanelRepeatFromServerResolution: "dashboards.libraryPanelRepeatFromServerResolution",
-  /** Resolves the dashboard toolbar public-share badge from the public dashboards API instead of the access.isPublic field on /dto */
-  DashboardsPublicDashboardBadgeFromApi: "dashboards.publicDashboardBadgeFromApi",
   /** Shows defined connections for a data source in the plugins detail page */
   DatasourceConnectionsTab: "datasourceConnectionsTab",
   /** Enables the Metrics Batch API for the Azure Monitor data source, allowing up to 50 resources to be queried in a single request */
@@ -1134,39 +1128,6 @@ export const useFlagDashboardsDisableLiveSaveNotices = (options?: ReactFlagEvalu
  */
 export const useFlagDashboardsDisablePublicDashboards = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dashboards.disablePublicDashboards", false, options).value;
-};
-
-/**
- * Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out
- *
- * **Details:**
- * - flag key: `dashboards.libraryPanelHorizontalRepeatFullWidth`
- * - default value: `false`
- */
-export const useFlagDashboardsLibraryPanelHorizontalRepeatFullWidth = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboards.libraryPanelHorizontalRepeatFullWidth", false, options).value;
-};
-
-/**
- * Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state
- *
- * **Details:**
- * - flag key: `dashboards.libraryPanelRepeatFromServerResolution`
- * - default value: `false`
- */
-export const useFlagDashboardsLibraryPanelRepeatFromServerResolution = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboards.libraryPanelRepeatFromServerResolution", false, options).value;
-};
-
-/**
- * Resolves the dashboard toolbar public-share badge from the public dashboards API instead of the access.isPublic field on /dto
- *
- * **Details:**
- * - flag key: `dashboards.publicDashboardBadgeFromApi`
- * - default value: `false`
- */
-export const useFlagDashboardsPublicDashboardBadgeFromApi = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboards.publicDashboardBadgeFromApi", false, options).value;
 };
 
 /**

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"cuelang.org/go/cue"
@@ -32,12 +33,7 @@ var schemaInterface = map[string]SchemaInterface{
 var PermittedCUEImports = codegen.PermittedCUEImports
 
 func importAllowed(path string) bool {
-	for _, p := range PermittedCUEImports() {
-		if p == path {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(PermittedCUEImports(), path)
 }
 
 var allowedImportsStr string

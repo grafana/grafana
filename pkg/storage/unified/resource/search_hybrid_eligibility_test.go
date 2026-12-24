@@ -17,7 +17,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"k8s.io/utils/ptr"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -275,9 +274,9 @@ func TestHybridSearch_MetricLabels(t *testing.T) {
 	const optedOutResource = "archives"
 	manifests := []*app.ManifestData{{
 		Group: group, Versions: []app.ManifestVersion{{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{
-			{Kind: "Widget", Resource: "widgets", Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(true)}},
-			{Kind: "Gadget", Resource: "gadgets", Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(true)}},
-			{Kind: "Archive", Resource: optedOutResource, Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(false)}},
+			{Kind: "Widget", Resource: "widgets", Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: new(true)}},
+			{Kind: "Gadget", Resource: "gadgets", Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: new(true)}},
+			{Kind: "Archive", Resource: optedOutResource, Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: new(false)}},
 			{Kind: "Report", Resource: "reports", Scope: "Namespaced"},
 		}}},
 	}}
@@ -488,9 +487,9 @@ func TestHybridSearch_RequiresManifestOptIn(t *testing.T) {
 }
 
 func TestHybridSearch_LiveOptOutRejectsWholeRequest(t *testing.T) {
-	manifest := hybridConfigManifest(hybridConfigVersion("v1", ptr.To(true)))
+	manifest := hybridConfigManifest(hybridConfigVersion("v1", new(true)))
 	manifest.Versions[0].Kinds = append(manifest.Versions[0].Kinds, app.ManifestVersionKind{
-		Kind: "Gadget", Plural: "Gadgets", Resource: "gadgets", Scope: "Namespaced", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(true)},
+		Kind: "Gadget", Plural: "Gadgets", Resource: "gadgets", Scope: "Namespaced", Search: &app.ManifestVersionKindSearch{Hybrid: new(true)},
 	})
 	options := SearchOptions{HybridSearchConfig: NewHybridSearchConfigRegistry(nil)}
 	s, index := newHybridResourcesTestServer(nil)
@@ -503,7 +502,7 @@ func TestHybridSearch_LiveOptOutRejectsWholeRequest(t *testing.T) {
 		},
 	}
 	for _, enabled := range []bool{true, false, true} {
-		manifest.Versions[0].Kinds[1].Search.Hybrid = ptr.To(enabled)
+		manifest.Versions[0].Kinds[1].Search.Hybrid = new(enabled)
 		require.NoError(t, options.ReloadManifests(nil, []*app.ManifestData{manifest}))
 		clear(index.requests)
 		response, err := s.HybridSearch(authedCtx(), req)
@@ -532,7 +531,7 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 	s.embeddingBuilders = embeddingBuilderProvider{has: func(g, r string) bool { return g == group && r == plural }}
 	manifest := []*app.ManifestData{{
 		Group: group, Versions: []app.ManifestVersion{{Name: "v1alpha1", Served: true, Kinds: []app.ManifestVersionKind{{
-			Kind: "SystemSchema", Resource: plural, Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(true)},
+			Kind: "SystemSchema", Resource: plural, Scope: "Cluster", Search: &app.ManifestVersionKindSearch{Hybrid: new(true)},
 		}}}},
 	}}
 	config := NewHybridSearchConfigRegistry(manifest)
@@ -768,7 +767,7 @@ func TestClusterSearchRPCsRequireWildcardResourceReadGrant(t *testing.T) {
 		require.Equal(t, codes.InvalidArgument, status.Code(search(proxy, "", "*", "get")))
 	})
 	t.Run("removed opt-in disables both RPCs", func(t *testing.T) {
-		manifest[0].Versions[0].Kinds[0].Search.Hybrid = ptr.To(false)
+		manifest[0].Versions[0].Kinds[0].Search.Hybrid = new(false)
 		config.Reload(manifest)
 		ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 			Type: authlib.TypeAccessPolicy, Namespace: "*", AccessToken: "verified",

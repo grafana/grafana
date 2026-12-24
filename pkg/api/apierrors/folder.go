@@ -225,8 +225,7 @@ func isKnownFolderError(err error) bool {
 	if _, ok := errors.AsType[errutil.Error](err); ok {
 		return true
 	}
-	var dashboardErr dashboardaccess.DashboardErr
-	if errors.As(err, &dashboardErr) {
+	if _, ok := errors.AsType[dashboardaccess.DashboardErr](err); ok {
 		return true
 	}
 	for _, known := range []error{

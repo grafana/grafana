@@ -36,6 +36,7 @@ func TestProxyRouteAccessChecker(t *testing.T) {
 	}{
 		{"datasources:query", "query", "create"},
 		{"datasources:read", "", "get"},
+		{"datasources:write", "", "update"},
 		{"datasources:delete", "", "delete"},
 		{"datasources.permissions:read", "", "get_permissions"},
 		{"datasources.permissions:write", "", "set_permissions"},
@@ -110,6 +111,7 @@ func TestProxyRouteDelegatedActions(t *testing.T) {
 					verb        string
 				}{
 					{"datasources:query", "query", "create"},
+					{"datasources:write", "", "update"},
 					{"alert.rules.external:read", "alertrules", "get"},
 					{"alert.rules.external:write", "alertrules", "update"},
 					{"alert.instances.external:read", "alertinstances", "get"},

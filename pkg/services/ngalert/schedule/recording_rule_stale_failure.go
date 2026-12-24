@@ -33,8 +33,7 @@ func markerFailureReason(err error) string {
 		return markerReasonClientError
 	}
 
-	var writeErr promremote.WriteError
-	if errors.As(err, &writeErr) {
+	if writeErr, ok := errors.AsType[promremote.WriteError](err); ok {
 		if code := writeErr.StatusCode(); code >= 400 && code < 500 {
 			return markerReasonClientError
 		}

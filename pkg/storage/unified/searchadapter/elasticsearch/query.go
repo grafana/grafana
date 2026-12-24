@@ -485,7 +485,7 @@ func elasticsearchFieldFilter(field, value string) elasticsearchObject {
 	default:
 		if delimiter, ok := search.FirstTermSeparator(value); ok {
 			var tokens []elasticsearchObject
-			for _, token := range strings.Split(value, delimiter) {
+			for token := range strings.SplitSeq(value, delimiter) {
 				if token == "" {
 					continue
 				}
