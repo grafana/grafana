@@ -111,4 +111,38 @@ disable_login_form = true
 
 		require.Equal(t, "global_val", result.Section(ini.DefaultSection).Key("global_key").String())
 	})
+
+	t.Run("preserves references to default keys", func(t *testing.T) {
+		raw := newIniFile(t, `
+color = blue
+[display]
+accent = %(color)s
+`)
+		require.Equal(t, "blue", raw.Section("display").Key("accent").String())
+
+		result, err := newProvider(t, raw).GetSections(t.Context(), "display")
+		require.NoError(t, err)
+		display := result.Section("display")
+		require.Equal(t, "blue", display.Key("accent").String())
+
+		display.Key("color").SetValue("green")
+		require.Equal(t, "green", display.Key("accent").String())
+		require.Equal(t, "blue", raw.Section("display").Key("accent").String())
+	})
+
+	t.Run("copies only defaults needed for interpolation", func(t *testing.T) {
+		raw := newIniFile(t, `
+color = %(base)s
+base = blue
+shade = unused
+unrelated = unused
+[display]
+shade = light
+accent = %(shade)s %(color)s
+`)
+		result, err := newProvider(t, raw).GetSections(t.Context(), "display")
+		require.NoError(t, err)
+		require.Equal(t, "light blue", result.Section("display").Key("accent").String())
+		require.ElementsMatch(t, []string{"color", "base"}, result.Section("").KeyStrings())
+	})
 }
