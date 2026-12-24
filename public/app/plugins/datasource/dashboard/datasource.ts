@@ -34,6 +34,7 @@ import { getVizPanelKeyForPanelId } from 'app/features/dashboard-scene/utils/uti
 
 import { MIXED_REQUEST_PREFIX } from '../mixed/MixedDataSource';
 
+import { DASHBOARD_DATASOURCE_RESPONSE_KEY } from './constants';
 import { type DashboardQuery } from './types';
 
 /**
@@ -73,6 +74,10 @@ export class DashboardDatasource extends DataSourceApi<DashboardQuery> {
     return `Dashboard Reference: ${query.panelId}`;
   }
 
+  filterQuery(query: DashboardQuery): boolean {
+    return !query.hide;
+  }
+
   query(options: DataQueryRequest<DashboardQuery>): Observable<DataQueryResponse> {
     const sceneScopedVar: ScopedVar | undefined = options.scopedVars?.__sceneObject;
     const sceneScopedVarValue: unknown | undefined = sceneScopedVar?.value.valueOf();
@@ -83,7 +88,7 @@ export class DashboardDatasource extends DataSourceApi<DashboardQuery> {
       throw new Error('Can only be called from a scene');
     }
 
-    const query = options.targets[0];
+    const query = options.targets.find((target) => this.filterQuery(target));
     if (!query) {
       return of({ data: [] });
     }
@@ -163,7 +168,7 @@ export class DashboardDatasource extends DataSourceApi<DashboardQuery> {
             state: result.data.state,
             errors: result.data.errors,
             error: result.data.error,
-            key: 'source-ds-provider',
+            key: DASHBOARD_DATASOURCE_RESPONSE_KEY,
           };
         }),
         this.emitFirstLoadedDataIfMixedDS(options.requestId),

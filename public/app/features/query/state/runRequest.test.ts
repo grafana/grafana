@@ -425,6 +425,19 @@ describe('runRequest', () => {
       expect(ctx.results[0].series[1].name).toBe('DataB-2');
     });
   });
+
+  runRequestScenario('When a source panel frame has the refId of a hidden query', (ctx) => {
+    ctx.setup(() => {
+      ctx.request.targets = [{ refId: 'A', hide: true }, { refId: 'B' }];
+      ctx.start();
+      ctx.emitPacket({ data: [{ name: 'Hidden query', refId: 'A' }], key: 'mixed-0-A' });
+      ctx.emitPacket({ data: [{ name: 'Source panel', refId: 'A' }], key: 'mixed-1-source-ds-provider' });
+    });
+
+    it('should only filter out the response of the hidden query', () => {
+      expect(ctx.results[1].series.map((frame) => frame.name)).toEqual(['Source panel']);
+    });
+  });
 });
 
 describe('callQueryMethodWithMigration', () => {
