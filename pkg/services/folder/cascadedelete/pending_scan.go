@@ -30,6 +30,15 @@ const pendingScanPageTimeout = 30 * time.Second
 
 type ControllerOption func(*Controller)
 
+// WithActAsRequester deletes a folder's contents as the user who requested the delete, so deletion
+// markers name them and their permissions apply. A folder with no recorded requester is still deleted
+// as the service.
+func WithActAsRequester() ControllerOption {
+	return func(c *Controller) {
+		c.actAsRequester = true
+	}
+}
+
 func WithPendingRecovery(store PendingStore) ControllerOption {
 	return func(c *Controller) {
 		c.pending = store
