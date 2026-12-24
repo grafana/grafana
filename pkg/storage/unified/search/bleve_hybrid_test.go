@@ -17,6 +17,51 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/search/rerank"
 )
 
+func TestHybridSearchBlevePrioritizesTitlesWithinLexicalCandidates(t *testing.T) {
+	key := &resourcepb.ResourceKey{Namespace: "ns", Group: "dashboard.grafana.app", Resource: "dashboards"}
+	backend, err := search.NewBleveBackend(search.BleveOptions{Root: t.TempDir(), FileThreshold: threshold}, nil)
+	require.NoError(t, err)
+	t.Cleanup(backend.Stop)
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: key.Namespace})
+	index, err := backend.BuildIndex(ctx, resource.NamespacedResource{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}, 12, "test", noop, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	require.NoError(t, err)
+	for name, title := range map[string]string{
+		"example-exact":       "eXaMpLeCo | Sg | Stage | Api 4",
+		"example-prefix":      "ExampleCo | Sg | Stage | Api 4 | EKS",
+		"example-middle":      "Overview: ExampleCo | Sg | Stage | Api 4 | EKS",
+		"example-shop":        "ExampleCo | Shop | Stage | Api",
+		"example-near-number": "ExampleCo | Sg | Stage | Api 40",
+		"fox-exact":           "Big fat fox", "fox-prefix": "Big fat fox jumps", "fox-middle": "The big fat fox jumps",
+		"fox-split": "Big very fat fox", "fox-reordered": "Fat big fox", "fox-left-boundary": "Abig fat fox", "fox-right-boundary": "Big fat foxes",
+	} {
+		require.NoError(t, index.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{{Action: resource.ActionIndex, Doc: &resource.IndexableDocument{
+			Key: &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: name}, Name: name, Title: title,
+		}}}}))
+	}
+	server, err := resource.NewUninitializedSearchServer(resource.ResourceServerOptions{
+		Backend:      resource.UnimplementedStorageBackend{},
+		Search:       resource.SearchOptions{Backend: backend, Resources: &resource.TestDocumentBuilderSupplier{GroupsResources: map[string]string{key.Group: key.Resource}}},
+		AccessClient: authlib.FixedAccessClient(true), IndexMetrics: resource.ProvideIndexMetrics(prometheus.NewRegistry()), VectorMetrics: resource.ProvideVectorMetrics(prometheus.NewRegistry()),
+	})
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{query: "ExampleCo | Sg | Stage | Api 4", want: []string{"example-exact", "example-middle", "example-prefix"}},
+		{query: "big fat fox", want: []string{"fox-exact", "fox-middle", "fox-prefix"}},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			response, err := server.HybridSearch(ctx, &resourcepb.HybridSearchRequest{Key: key, Query: tc.query, SemanticQuery: "unrelated semantic text", Limit: 20, SkipRerank: true})
+			require.NoError(t, err)
+			require.GreaterOrEqual(t, len(response.Results), len(tc.want))
+			require.Equal(t, tc.want[0], response.Results[0].Key.Name)
+			gotPhrase := []string{response.Results[1].Key.Name, response.Results[2].Key.Name}
+			require.ElementsMatch(t, tc.want[1:], gotPhrase)
+		})
+	}
+}
+
 func TestHybridSearchBleveTextFields(t *testing.T) {
 	key := &resourcepb.ResourceKey{Namespace: "ns", Group: "dashboard.grafana.app", Resource: "dashboards"}
 	gvr := schema.GroupVersionResource{Group: key.Group, Resource: key.Resource, Version: "v1"}
