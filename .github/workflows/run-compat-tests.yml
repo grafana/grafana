@@ -32,6 +32,7 @@ jobs:
         shell: bash
     env:
       CGO_ENABLED: 0
+      GRAFANA_TEST_EDITION: ${{ inputs.edition }}
       # The runner pool includes 16 GiB hosts. Limit concurrent Enterprise links
       # and omit DWARF to reduce peak memory during test builds.
       GOFLAGS: ${{ inputs.edition == 'enterprise' && '-tags=enterprise -p=2 -ldflags=-w' || '' }}

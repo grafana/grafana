@@ -101,7 +101,7 @@ GRAFANA_COMPAT_ROLE=newer go test -count=1 -run '^TestCompatUpdate$' "${pkgs[@]}
 ```
 
 For rollback then re-upgrade, swap the directories.
-For Enterprise, overlay grafana-enterprise onto both checkouts with its `build.sh` and export `GOFLAGS=-tags=enterprise` before listing packages and running the phases.
+For Enterprise, overlay grafana-enterprise onto both checkouts with its `build.sh` and export `GOFLAGS=-tags=enterprise` and `GRAFANA_TEST_EDITION=enterprise` before listing packages and running the phases.
 
 Smoke resource assertion failures log their owners from CODEOWNERS and add a resource entry to the GitHub Actions job summary.
 For every failed phase, including a crash or timeout, the phase runner adds a package-owner entry with the version role and round trip. A crash can leave only the package entry.

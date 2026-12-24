@@ -21,8 +21,10 @@ fi
 grafana_packages=$("$discover" -b TestIntegration -i)
 enterprise_packages=""
 build_tags=()
+export GRAFANA_TEST_EDITION=oss
 if [[ -n "$enterprise_dir" ]]; then
     build_tags=(-tags=enterprise)
+    GRAFANA_TEST_EDITION=enterprise
     # Keep the SAML exclusion in sync with the Enterprise root-module job.
     enterprise_packages=$(cd "$enterprise_dir" &&
         "$discover" -b TestIntegration -i -d ./pkg/... |
