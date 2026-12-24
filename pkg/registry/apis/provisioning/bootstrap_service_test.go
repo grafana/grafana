@@ -7,16 +7,21 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	clientrest "k8s.io/client-go/rest"
+	clienttesting "k8s.io/client-go/testing"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	clientset "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
+	fakeclientset "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned/fake"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/bootstrap"
+	"github.com/grafana/grafana/pkg/services/org/orgtest"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -33,7 +38,7 @@ func TestBootstrapService_IsDisabled(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc, err := ProvideBootstrapService(&setting.Cfg{DisableControllers: tt.controllersDisabled}, tt.builder)
+			svc, err := ProvideBootstrapService(&setting.Cfg{DisableControllers: tt.controllersDisabled}, tt.builder, orgtest.NewOrgServiceFake())
 			require.NoError(t, err)
 			require.Equal(t, tt.want, svc.IsDisabled())
 			// The background service manager looks up this name in its
@@ -49,93 +54,90 @@ func TestProvideBootstrapService_Config(t *testing.T) {
 		cfg.ProvisioningBootstrapPath = "/etc/grafana/bootstrap"
 		cfg.ProvisioningAllowedTargets = []string{string(bootstrap.SyncTarget)}
 
-		svc, err := ProvideBootstrapService(cfg, &APIBuilder{})
+		svc, err := ProvideBootstrapService(cfg, &APIBuilder{}, orgtest.NewOrgServiceFake())
 		require.NoError(t, err)
-		require.Equal(t, bootstrap.Config{Path: "/etc/grafana/bootstrap", Namespace: "default"}, svc.config)
+		require.Equal(t, "/etc/grafana/bootstrap", svc.registrar.Path)
+		require.Equal(t, "default", svc.registrar.DefaultNamespace)
+		require.True(t, svc.registrar.Reconcilable())
 	})
 
-	t.Run("reconciles with no path so a previously registered repository is removed", func(t *testing.T) {
-		svc, err := ProvideBootstrapService(setting.NewCfg(), &APIBuilder{})
+	t.Run("reconciles with no path so previously registered repositories are removed", func(t *testing.T) {
+		svc, err := ProvideBootstrapService(setting.NewCfg(), &APIBuilder{}, orgtest.NewOrgServiceFake())
 		require.NoError(t, err)
-		require.Equal(t, bootstrap.Config{Namespace: "default"}, svc.config)
-		require.True(t, svc.config.Reconcilable())
+		require.Empty(t, svc.registrar.Path)
+		require.True(t, svc.registrar.Reconcilable())
 	})
 
 	t.Run("ignores the configuration when provisioning is disabled", func(t *testing.T) {
 		cfg := setting.NewCfg()
 		cfg.ProvisioningBootstrapPath = "relative/path"
 
-		svc, err := ProvideBootstrapService(cfg, nil)
+		svc, err := ProvideBootstrapService(cfg, nil, orgtest.NewOrgServiceFake())
 		require.NoError(t, err)
-		require.Equal(t, bootstrap.Config{}, svc.config)
+		require.False(t, svc.registrar.Reconcilable())
 	})
 
 	t.Run("rejects an invalid bootstrap_path", func(t *testing.T) {
 		cfg := setting.NewCfg()
 		cfg.ProvisioningBootstrapPath = "relative/path"
 
-		_, err := ProvideBootstrapService(cfg, &APIBuilder{})
+		_, err := ProvideBootstrapService(cfg, &APIBuilder{}, orgtest.NewOrgServiceFake())
 		require.Error(t, err)
 	})
 }
 
-// fakeBootstrapRepositories serves no existing repository, records what is
-// created, and fails every read with getErr when set.
-type fakeBootstrapRepositories struct {
-	onGet   func()
-	getErr  error
-	created []*provisioning.Repository
-}
-
-func (f *fakeBootstrapRepositories) Get(_ context.Context, name string, _ metav1.GetOptions) (*provisioning.Repository, error) {
-	if f.onGet != nil {
-		f.onGet()
-	}
-	if f.getErr != nil {
-		return nil, f.getErr
-	}
-	return nil, apierrors.NewNotFound(provisioning.RepositoryResourceInfo.GroupResource(), name)
-}
-
-func (f *fakeBootstrapRepositories) Create(_ context.Context, repo *provisioning.Repository, _ metav1.CreateOptions) (*provisioning.Repository, error) {
-	f.created = append(f.created, repo)
-	return repo, nil
-}
-
-func (f *fakeBootstrapRepositories) Update(context.Context, *provisioning.Repository, metav1.UpdateOptions) (*provisioning.Repository, error) {
-	return nil, errors.New("unexpected update")
-}
-
-func (f *fakeBootstrapRepositories) Delete(context.Context, string, metav1.DeleteOptions) error {
-	return errors.New("unexpected delete")
-}
-
-// newTestBootstrapService reconciles config against repos, recording the rest
-// config and namespace the repositories client was built for.
-func newTestBootstrapService(config bootstrap.Config, repos *fakeBootstrapRepositories) (*BootstrapService, *APIBuilder, <-chan *clientrest.Config) {
+// newTestBootstrapService reconciles registrar against client, recording the rest config the
+// clientset was built for.
+func newTestBootstrapService(registrar bootstrap.Registrar, client *fakeclientset.Clientset) (*BootstrapService, *APIBuilder, <-chan *clientrest.Config) {
 	builder := &APIBuilder{loopbackReady: make(chan struct{})}
-	svc, _ := ProvideBootstrapService(nil, nil)
+	svc, _ := ProvideBootstrapService(nil, nil, orgtest.NewOrgServiceFake())
 	svc.builder = builder
-	svc.config = config
+	svc.registrar = registrar
+	// Long enough that no tick fires during a test: the periodic pass is covered in the
+	// bootstrap package, and a tick here would race the assertions.
+	svc.interval = time.Hour
 	got := make(chan *clientrest.Config, 1)
-	svc.repositories = func(restConfig *clientrest.Config, namespace string) (bootstrap.Repositories, error) {
-		if namespace != config.Namespace {
-			return nil, errors.New("unexpected namespace " + namespace)
-		}
+	svc.clientset = func(restConfig *clientrest.Config) (clientset.Interface, error) {
 		got <- restConfig
-		return repos, nil
+		return client, nil
 	}
 	return svc, builder, got
+}
+
+// testRegistrar registers the bootstrap repository in the default namespace alone.
+func testRegistrar(path string) bootstrap.Registrar {
+	return bootstrap.Registrar{
+		Path:             path,
+		DefaultNamespace: "default",
+		Orgs:             func(context.Context) ([]string, error) { return []string{"default"}, nil },
+	}
+}
+
+func createdRepositories(client *fakeclientset.Clientset) []string {
+	var out []string
+	for _, action := range client.Actions() {
+		if create, ok := action.(clienttesting.CreateAction); ok && action.GetVerb() == "create" {
+			out = append(out, create.GetObject().(*provisioning.Repository).Name)
+		}
+	}
+	return out
+}
+
+func newBootstrapClient() *fakeclientset.Clientset {
+	//nolint:staticcheck // NewClientset requires schema registration not available for this type.
+	return fakeclientset.NewSimpleClientset()
 }
 
 func TestBootstrapService_Run(t *testing.T) {
 	t.Run("reconciles on the loopback config, then signals done and keeps running", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			repos := &fakeBootstrapRepositories{}
-			svc, builder, got := newTestBootstrapService(bootstrap.Config{Path: "/bootstrap", Namespace: "default"}, repos)
-			repos.onGet = func() {
-				assert.False(t, isClosed(svc.Done()), "done signalled before the bootstrap repository was reconciled")
-			}
+			client := newBootstrapClient()
+			svc, builder, got := newTestBootstrapService(testRegistrar("/bootstrap"), client)
+			var svcRef = svc
+			client.PrependReactor("get", "repositories", func(clienttesting.Action) (bool, runtime.Object, error) {
+				assert.False(t, isClosed(svcRef.Done()), "done signalled before the bootstrap repository was reconciled")
+				return false, nil, nil
+			})
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
 
@@ -147,8 +149,7 @@ func TestBootstrapService_Run(t *testing.T) {
 			builder.publishLoopbackConfig(loopback)
 			synctest.Wait()
 			requireLoopbackConfig(t, loopback, <-got)
-			require.Len(t, repos.created, 1)
-			require.Equal(t, bootstrap.Name, repos.created[0].Name)
+			require.Equal(t, []string{bootstrap.Name}, createdRepositories(client))
 			require.True(t, isClosed(svc.Done()))
 			require.Equal(t, services.Running, svc.State(), "must stay running so the modules depending on it can start")
 
@@ -160,8 +161,11 @@ func TestBootstrapService_Run(t *testing.T) {
 
 	t.Run("signals done and keeps running when reconcile fails", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			repos := &fakeBootstrapRepositories{getErr: apierrors.NewInternalError(errors.New("boom"))}
-			svc, builder, _ := newTestBootstrapService(bootstrap.Config{Path: "/bootstrap", Namespace: "default"}, repos)
+			client := newBootstrapClient()
+			client.PrependReactor("get", "repositories", func(clienttesting.Action) (bool, runtime.Object, error) {
+				return true, nil, apierrors.NewInternalError(errors.New("boom"))
+			})
+			svc, builder, _ := newTestBootstrapService(testRegistrar("/bootstrap"), client)
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
 
@@ -177,14 +181,14 @@ func TestBootstrapService_Run(t *testing.T) {
 
 	t.Run("signals done when there is nothing to reconcile", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			svc, builder, got := newTestBootstrapService(bootstrap.Config{}, &fakeBootstrapRepositories{})
+			svc, builder, got := newTestBootstrapService(bootstrap.Registrar{}, newBootstrapClient())
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
 
 			builder.publishLoopbackConfig(&clientrest.Config{})
 			synctest.Wait()
 			require.True(t, isClosed(svc.Done()))
-			require.Empty(t, got, "nothing to reconcile without a namespace")
+			require.Empty(t, got, "nothing to reconcile without an org lister")
 
 			svc.StopAsync()
 			require.NoError(t, <-runErr)
@@ -193,7 +197,7 @@ func TestBootstrapService_Run(t *testing.T) {
 
 	t.Run("signals done when stopped before the provisioning API is served", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			svc, _, got := newTestBootstrapService(bootstrap.Config{Namespace: "default"}, &fakeBootstrapRepositories{})
+			svc, _, got := newTestBootstrapService(testRegistrar(""), newBootstrapClient())
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
 			synctest.Wait()
@@ -219,7 +223,7 @@ func TestBootstrapService_Run(t *testing.T) {
 
 		builder := &APIBuilder{loopbackReady: make(chan struct{})}
 		builder.publishLoopbackConfig(&clientrest.Config{Host: server.URL})
-		svc, err := ProvideBootstrapService(setting.NewCfg(), builder)
+		svc, err := ProvideBootstrapService(setting.NewCfg(), builder, orgtest.NewOrgServiceFake())
 		require.NoError(t, err)
 		runErr := make(chan error, 1)
 		go func() { runErr <- svc.Run(t.Context()) }()
@@ -240,7 +244,7 @@ func TestAPIBuilder_GetReadyzChecks(t *testing.T) {
 
 	t.Run("is not ready until the bootstrap repository is reconciled", func(t *testing.T) {
 		builder := &APIBuilder{}
-		svc, err := ProvideBootstrapService(setting.NewCfg(), builder)
+		svc, err := ProvideBootstrapService(setting.NewCfg(), builder, orgtest.NewOrgServiceFake())
 		require.NoError(t, err)
 
 		checks := builder.GetReadyzChecks()
