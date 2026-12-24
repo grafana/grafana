@@ -11,6 +11,7 @@ import (
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/prometheus/client_golang/prometheus"
+	prometheusModel "github.com/prometheus/common/model"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
@@ -183,9 +184,7 @@ func expandAnnotationsAndLabels(ctx context.Context, log log.Logger, alertRule *
 	// For now, do nothing with these errors as they are already logged in expand.
 	// In the future, we want to show these errors to the user somehow.
 	labels, _ := expand(ctx, log, alertRule.Title, alertRule.Labels, templateData, externalURL, result.EvaluatedAt)
-	annotations, _ := expand(ctx, log, alertRule.Title, alertRule.Annotations, templateData, externalURL, result.EvaluatedAt)
 	labels = clampExpandedValues(log, labels, "label", maxLabelValueSize, alertRule.Title, alertRule.UID, stateMetrics)
-	annotations = clampExpandedValues(log, annotations, "annotation", maxLabelValueSize, alertRule.Title, alertRule.UID, stateMetrics)
 
 	// If the result contains an error, we want to add the ref_id and datasource_uid labels
 	// to the new state if the alert rule should be in the ErrorErrState.
@@ -231,7 +230,45 @@ func expandAnnotationsAndLabels(ctx context.Context, log log.Logger, alertRule *
 	if len(dupes) > 0 {
 		log.Debug("Evaluation result contains either reserved labels or labels declared in the rules. Those labels from the result will be ignored", "labels", dupes)
 	}
+
+	// Expand annotations with template data that includes the already-expanded
+	// rule labels, so annotations can reference them via $labels. The rule labels
+	// are expanded first (using only the query and built-in labels), and only the
+	// resulting concrete values are added to the annotation data, so there is no
+	// circular dependency even when a rule label is itself a template. The
+	// reserved and built-in labels are excluded from the annotation data, as
+	// $labels is documented to contain only query and rule labels.
+	annotationData := template.NewData(annotationTemplateLabels(lbs, errorLabels), result)
+	annotations, _ := expand(ctx, log, alertRule.Title, alertRule.Annotations, annotationData, externalURL, result.EvaluatedAt)
+	annotations = clampExpandedValues(log, annotations, "annotation", maxLabelValueSize, alertRule.Title, alertRule.UID, stateMetrics)
+
 	return lbs, annotations
+}
+
+// annotationTemplateLabels returns the labels available as $labels when
+// expanding annotations: the state's labels excluding the reserved and
+// built-in labels (alertname, grafana_folder, the rule and namespace UIDs),
+// which $labels is documented to exclude. The ref_id and datasource_uid
+// labels are excluded only when they were added as error labels for this
+// evaluation; when they come from the evaluation result itself (for
+// example the instance labels of a NoData result) they are kept, so
+// annotation templates referencing them still expand. The state's own
+// label set is unaffected.
+func annotationTemplateLabels(lbs, errorLabels data.Labels) data.Labels {
+	labels := make(data.Labels, len(lbs))
+	maps.Copy(labels, lbs)
+	for key := range ngModels.InternalLabelNameSet {
+		delete(labels, key)
+	}
+	delete(labels, prometheusModel.AlertNameLabel)
+	delete(labels, ngModels.FolderTitleLabel)
+	if _, ok := errorLabels["ref_id"]; ok {
+		delete(labels, "ref_id")
+	}
+	if _, ok := errorLabels["datasource_uid"]; ok {
+		delete(labels, "datasource_uid")
+	}
+	return labels
 }
 
 // clampExpandedValues truncates any value in vals exceeding maxSize bytes.
