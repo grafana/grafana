@@ -22,6 +22,7 @@ import { moveGridItem } from '../actions/layout/moveGridItem';
 import { moveRowToTab } from '../actions/layout/moveRowToTab';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
 import { ObjectsReorderedOnCanvasEvent, DashboardStateChangedEvent } from '../sidebar/events';
+import { getRepeatSourceObject } from '../utils/clone';
 import { DashboardInteractions } from '../utils/interactions';
 import { getDefaultVizPanel, getLayoutForObject } from '../utils/utils';
 
@@ -194,8 +195,9 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
 
     // Fresh target under the pointer at drop time takes priority over
     // lastDropTarget which may be stale if pointermove events were coalesced.
-    const validDropTargetUnderMouse = this._getDropTargetUnderMouse(evt);
-    const effectiveDropTarget = validDropTargetUnderMouse ?? lastDropTarget;
+    const target = this._getDropTargetUnderMouse(evt) ?? lastDropTarget;
+    // Keep hover feedback on the visible copy, but compare and edit the persisted layouts.
+    const effectiveDropTarget = target && getRepeatSourceObject(target);
 
     // When effectiveDropTarget differs from lastDropTarget (e.g. due to coalesced
     // pointermove), clear stale visual drop state on the previous target so it
@@ -534,11 +536,11 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       document.body.removeEventListener('pointerup', this._dropNewItemPointerUpHandler, true);
       this._dropNewItemPointerUpHandler = null;
     }
+    this._lastDropTarget?.setIsDropTarget?.(false);
     this._lastDropTarget = null;
   }
 
   private _dropNew = (evt: PointerEvent, action: 'newPanel' | 'paste'): void => {
-    const lastDropTarget = this._lastDropTarget;
     const elementsUnderPoint = document.elementsFromPoint(evt.clientX, evt.clientY);
 
     // if the cursor is in the sidebar, don't add panel
@@ -548,12 +550,15 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       this._cleanupDragState();
       return;
     }
+    const dropTarget = this._getDropTargetUnderMouse(evt, elementsUnderPoint) ?? this._lastDropTarget;
+    const target = dropTarget && getRepeatSourceObject(dropTarget);
+
     // defer so the droppable doesn't rerender during dnd drag-end, resulting in a console warning
     requestAnimationFrame(() => {
       if (action === 'paste') {
-        this._pastePanelToLayout(lastDropTarget);
+        this._pastePanelToLayout(target);
       } else {
-        this._addNewPanelToLayout(lastDropTarget);
+        this._addNewPanelToLayout(target);
       }
       this._cleanupDragState();
     });
@@ -1024,8 +1029,10 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     return this.parent;
   }
 
-  private _getDropTargetUnderMouse(evt: MouseEvent): DashboardDropTarget | null {
-    const elementsUnderPoint = document.elementsFromPoint(evt.clientX, evt.clientY);
+  private _getDropTargetUnderMouse(
+    evt: MouseEvent,
+    elementsUnderPoint = document.elementsFromPoint(evt.clientX, evt.clientY)
+  ): DashboardDropTarget | null {
     const cursorIsInSourceTarget = elementsUnderPoint.some(
       (el) => el.getAttribute(DASHBOARD_DROP_TARGET_KEY_ATTR) === this._sourceDropTarget?.state.key
     );
