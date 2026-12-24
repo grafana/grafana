@@ -74,6 +74,10 @@ export class GeomapPanel extends Component<Props, State> {
 
   map?: OpenLayersMap;
   mapDiv?: HTMLDivElement;
+  /** Bumped when the map is replaced or removed, so async work started before then can tell it is stale */
+  mapRevision = 0;
+  /** The revision that `map` finished initializing for. It lags behind `mapRevision` while a map is loading */
+  readyRevision = 0;
   tooltipPointerMoveDebounced?: { cancel: () => void };
   layers: MapLayerState[] = [];
   readonly byName = new Map<string, MapLayerState>();
@@ -116,6 +120,7 @@ export class GeomapPanel extends Component<Props, State> {
   }
 
   componentWillUnmount() {
+    this.mapRevision++;
     this.subs.unsubscribe();
 
     // Clear any pending debounce timeout
@@ -303,12 +308,13 @@ export class GeomapPanel extends Component<Props, State> {
       return;
     }
     this.mapDiv = div;
+    const revision = ++this.mapRevision;
     this.tooltipPointerMoveDebounced?.cancel();
     if (this.map) {
       this.map.dispose();
     }
 
-    const { options } = this.props;
+    const { options, theme } = this.props;
 
     const map = getNewOpenLayersMap(this, options, div);
 
@@ -361,6 +367,14 @@ export class GeomapPanel extends Component<Props, State> {
         this.updateGeoVariables(view, options);
       });
       this.updateGeoVariables(view, options);
+    }
+
+    if (revision === this.mapRevision) {
+      this.readyRevision = revision;
+      // componentDidUpdate cannot rebuild layers while the map is loading, so catch up on a theme switch here
+      if (this.props.theme !== theme) {
+        reinitLayers(this);
+      }
     }
   };
 

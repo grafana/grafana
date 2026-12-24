@@ -553,6 +553,28 @@ describe('GeomapPanel - View Listener', () => {
 
       expect(reinitLayers).not.toHaveBeenCalled();
     });
+
+    it('should rebuild the layers after loading when the theme changed during it', async () => {
+      const { reinitLayers } = require('./utils/layers');
+      reinitLayers.mockClear();
+
+      const loading = panel.initMapAsync(document.createElement('div'));
+      Object.assign(panel.props, { theme: createTheme({ colors: { mode: 'light' } }) });
+      expect(panel.readyRevision).not.toBe(panel.mapRevision);
+      await loading;
+
+      expect(panel.readyRevision).toBe(panel.mapRevision);
+      expect(reinitLayers).toHaveBeenCalledWith(panel);
+    });
+
+    it('should not rebuild the layers after loading when the theme stayed the same', async () => {
+      const { reinitLayers } = require('./utils/layers');
+      reinitLayers.mockClear();
+
+      await panel.initMapAsync(document.createElement('div'));
+
+      expect(reinitLayers).not.toHaveBeenCalled();
+    });
   });
 
   describe('Map initialization edge cases', () => {
