@@ -178,6 +178,36 @@ func CheckManagerOnDelete(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor
 	return CheckManagerWriteAuthz(auth, obj)
 }
 
+// ApplyTakeoverByOnWrite sets the takeover annotation on obj. Pass nil for old on create.
+// The server owns this annotation, so it never rejects a write. It ignores what a caller may not send.
+// A client that rebuilds an object does not know the annotation. A missing key must not clear it.
+func ApplyTakeoverByOnWrite(auth authtypes.AuthInfo, obj, old utils.GrafanaMetaAccessor) {
+	value := ""
+	if old != nil {
+		value = old.GetAnnotation(utils.AnnoKeyTakeoverBy)
+	}
+
+	sent, present := obj.GetAnnotations()[utils.AnnoKeyTakeoverBy]
+	switch {
+	case IsProvisioningServiceIdentity(auth):
+		value = sent
+	case present && sent == "" && isAdmin(auth):
+		value = ""
+	}
+
+	// A repository can take over a resource that another manager owns. The claim ends the mark.
+	if manager, managed := obj.GetManagerProperties(); managed && manager.Kind == utils.ManagerKindRepo {
+		value = ""
+	}
+
+	obj.SetAnnotation(utils.AnnoKeyTakeoverBy, value)
+}
+
+func isAdmin(auth authtypes.AuthInfo) bool {
+	requester, ok := auth.(Requester)
+	return ok && (requester.GetIsGrafanaAdmin() || requester.HasRole(authtypes.RoleAdmin))
+}
+
 // CheckManagerOnCreate refuses creating a resource with manager annotations the
 // caller may not assign.
 func CheckManagerOnCreate(auth authtypes.AuthInfo, obj utils.GrafanaMetaAccessor) error {
