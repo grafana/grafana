@@ -28,9 +28,9 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/grafana/grafana/pkg/extensions"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/compat"
+	"github.com/grafana/grafana/pkg/tests/testinfra"
 )
 
 func TestMain(m *testing.M) {
@@ -68,11 +68,12 @@ func TestCompatSetup(t *testing.T) {
 	dir := compat.Dir(t)
 	h := compat.NewHelper(t)
 	f := readSkipFile(t)
-	skips, stale := f.resolve()
+	enterprise := testinfra.IsEnterprise(t)
+	skips, stale := f.resolve(enterprise)
 	served := compat.Served(t, h)
 	ctx := t.Context()
 
-	for _, entry := range unservedSkipEntries(f, served, extensions.IsEnterprise) {
+	for _, entry := range unservedSkipEntries(f, served, enterprise) {
 		t.Errorf("skip.yaml lists %s, but this build does not serve it; remove the entry", entry)
 	}
 
@@ -116,7 +117,7 @@ func TestCompatUpdate(t *testing.T) {
 	entries := readManifest(t, dir)
 	h := compat.NewHelper(t)
 	f := readSkipFile(t)
-	skips, _ := f.resolve()
+	skips, _ := f.resolve(testinfra.IsEnterprise(t))
 	served := compat.Served(t, h)
 	ctx := t.Context()
 
@@ -189,7 +190,7 @@ func TestCompatVerify(t *testing.T) {
 	entries := readManifest(t, dir)
 	h := compat.NewHelper(t)
 	f := readSkipFile(t)
-	skips, _ := f.resolve()
+	skips, _ := f.resolve(testinfra.IsEnterprise(t))
 	served := compat.Served(t, h)
 	ctx := t.Context()
 
@@ -608,11 +609,11 @@ func readSkipFile(t *testing.T) skipFile {
 // flag that is off in the running server. Call it after the server started, so flags
 // evaluate as the server evaluates them. stale lists the feature_flags entries whose
 // flag is on, which should be tested instead.
-func (f skipFile) resolve() (skips map[schema.GroupResource]string, stale map[schema.GroupResource]string) {
+func (f skipFile) resolve(enterprise bool) (skips map[schema.GroupResource]string, stale map[schema.GroupResource]string) {
 	reasons := map[string]string{}
 	maps.Copy(reasons, f.All)
 	maps.Copy(reasons, f.Removed)
-	if extensions.IsEnterprise {
+	if enterprise {
 		maps.Copy(reasons, f.Enterprise)
 	} else {
 		maps.Copy(reasons, f.OSS)

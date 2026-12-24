@@ -10,9 +10,9 @@ import (
 	"github.com/fatih/color"
 	"github.com/urfave/cli/v2"
 
+	"github.com/grafana/grafana/pkg/buildedition"
 	gcli "github.com/grafana/grafana/pkg/cmd/grafana-cli/commands"
 	"github.com/grafana/grafana/pkg/cmd/grafana-server/commands"
-	"github.com/grafana/grafana/pkg/extensions"
 	_ "github.com/grafana/grafana/pkg/operators"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/server/bootstrap"
@@ -53,10 +53,11 @@ func MainApp() *cli.App {
 	// deps supplies the edition-specific injectors and metadata to the server
 	// commands. server.Initialize / server.InitializeModuleServer are dispatched
 	// to the OSS or enterprise Wire graph by build tag.
+	// The existing tags also preserve the edition for direct builds of this command.
 	deps := commands.ServerDeps{
 		Initialize:       server.Initialize,
 		ModuleInitialize: server.InitializeModuleServer,
-		IsEnterprise:     extensions.IsEnterprise,
+		IsEnterprise:     buildedition.Current().IsEnterprise(),
 	}
 
 	app := &cli.App{
@@ -78,7 +79,7 @@ func MainApp() *cli.App {
 	}
 
 	// Set the global build info
-	bootstrap.SetBuildInfo(buildInfo, "", extensions.IsEnterprise)
+	bootstrap.SetBuildInfo(buildInfo, "", deps.IsEnterprise)
 
 	// Add the enterprise command line to build an api server
 	f, err := server.InitializeAPIServerFactory()

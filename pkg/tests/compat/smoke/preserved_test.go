@@ -76,7 +76,7 @@ func TestResolveWithoutAllSection(t *testing.T) {
 		OSS:        map[string]string{"a.example.grafana.app": "oss reason"},
 		Enterprise: map[string]string{"a.example.grafana.app": "enterprise reason"},
 	}
-	skips, _ := f.resolve()
+	skips, _ := f.resolve(false)
 	require.Len(t, skips, 1)
 }
 

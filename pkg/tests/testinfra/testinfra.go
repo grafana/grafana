@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,7 +24,6 @@ import (
 	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/configprovider"
-	"github.com/grafana/grafana/pkg/extensions"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/server"
@@ -97,13 +97,18 @@ func StartGrafanaEnvWithManualCleanup(t *testing.T, grafDir, cfgPath string) (st
 	return startGrafana(t, t, grafDir, cfgPath)
 }
 
+var setTestEdition sync.Once
+
 // startGrafana takes the ITestDB separately so a cluster peer can pass a
 // sqlutil.TestDBPeer and join the database instead of resetting it.
 func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string) (string, *server.TestEnv, *sqlutil.TestDB, func()) {
 	t.Helper()
 	ctx := context.WithoutCancel(t.Context())
 
-	setting.IsEnterprise = extensions.IsEnterprise
+	isEnterprise := IsEnterprise(t)
+	setTestEdition.Do(func() {
+		setting.IsEnterprise = isEnterprise
+	})
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	cfg, err := setting.NewCfgFromArgs(setting.CommandLineArgs{Config: cfgPath, HomePath: grafDir})
@@ -1047,7 +1052,7 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		// FeatureAccessControl. The enterprise MT reconciler includes Roles+RoleBindings
 		// in its CRD list, so without a license the reconciler can never complete a
 		// namespace. Wire a test license if one is present in the merged enterprise tree.
-		if extensions.IsEnterprise && opts.LicensePath == "" {
+		if IsEnterprise(t) && opts.LicensePath == "" {
 			if licensePath := FindTestLicense(); licensePath != "" {
 				enterpriseSect, err := cfg.NewSection("enterprise")
 				require.NoError(t, err)

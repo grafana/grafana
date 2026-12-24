@@ -16,7 +16,6 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/extensions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -75,7 +74,8 @@ func TestCompatVerify(t *testing.T) {
 // api is the helper together with what the running binary serves.
 type api struct {
 	*apis.K8sTestHelper
-	served map[schema.GroupResource]compat.Resource
+	served     map[schema.GroupResource]compat.Resource
+	enterprise bool
 	// dashboardVersion is the classic version the nested dashboard is written through.
 	dashboardVersion string
 }
@@ -92,7 +92,8 @@ func server(t *testing.T) api {
 			featuremgmt.FlagKubernetesServiceAccountsApi,
 		},
 	}
-	if extensions.IsEnterprise {
+	enterprise := testinfra.IsEnterprise(t)
+	if enterprise {
 		// Listing Roles reads their built-in GlobalRole permission baselines.
 		opts.EnableFeatureToggles = append(opts.EnableFeatureToggles,
 			featuremgmt.FlagKubernetesAuthzRolesApi,
@@ -102,7 +103,7 @@ func server(t *testing.T) api {
 		require.NotEmpty(t, opts.LicensePath, "the enterprise IAM suite requires the test RBAC license")
 	}
 	h := compat.NewHelperWithOpts(t, opts)
-	a := api{K8sTestHelper: h, served: compat.Served(t, h)}
+	a := api{K8sTestHelper: h, served: compat.Served(t, h), enterprise: enterprise}
 	for _, f := range identities(a, false) {
 		res := a.served[f.gr()]
 		require.Equal(t, f.kind, res.Kind, "%s is not served", f.gr())
@@ -206,7 +207,7 @@ func identities(a api, updated bool) []fixture {
 		account.spec = map[string]any{"title": "Updated Service", "role": "Editor", "disabled": true}
 	}
 	fixtures := []fixture{team, user, account}
-	if extensions.IsEnterprise {
+	if a.enterprise {
 		action := "dashboards:read"
 		if updated {
 			action = "dashboards:write"
