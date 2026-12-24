@@ -156,7 +156,11 @@ export function isJsonObjectOrArrayString(value: string): boolean {
  * Throws a SyntaxError if the input is not valid JSON.
  */
 export function formatJsonString(value: string, indent: string | number): string {
-  return losslessStringify(losslessParse(value), null, indent) ?? value;
+  try {
+    return losslessStringify(losslessParse(value), null, indent) ?? value;
+  } catch {
+    return JSON.stringify(JSON.parse(value), null, indent);
+  }
 }
 
 /**

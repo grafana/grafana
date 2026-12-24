@@ -3210,6 +3210,10 @@ describe('TableNG utils', () => {
       );
     });
 
+    it('should not throw on duplicate JSON keys', () => {
+      expect(displayJsonValue(field)('{"a": 1, "a": 2}').text).toBe('{\n "a": 2\n}');
+    });
+
     it('should not throw for non-serializable string values', () => {
       expect(displayJsonValue(field)('{"invalid": "json').text).toBe('{"invalid": "json');
     });
