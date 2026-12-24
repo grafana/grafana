@@ -3,7 +3,10 @@ import { type SceneGridItemLike, VizPanel } from '@grafana/scenes';
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
 import { DashboardGridItem } from '../../scene/layout-default/DashboardGridItem';
 import { type DashboardDropTarget } from '../../scene/types/DashboardDropTarget';
+import { getRepeatSourceObject } from '../../utils/clone';
 import { moveElement } from '../element/moveElement';
+
+import { refreshRepeaters } from './refreshRepeaters';
 
 interface MoveGridItemProps {
   source: DashboardDropTarget;
@@ -26,6 +29,13 @@ export function moveGridItem({
   if (!(gridItem instanceof AutoGridItem || gridItem instanceof DashboardGridItem)) {
     return;
   }
+  // Never move a temporary repeat copy into a persisted layout.
+  if (getRepeatSourceObject(source) !== source || getRepeatSourceObject(gridItem) !== gridItem) {
+    // No insertion will run to clear the destination's placeholder and highlight.
+    destination.setDropPosition?.(null);
+    destination.setIsDropTarget?.(false);
+    return;
+  }
   const panel = gridItem.state.body;
   if (!(panel instanceof VizPanel)) {
     return;
@@ -45,14 +55,17 @@ export function moveGridItem({
       }
       source.draggedGridItemOutside?.(currentWrapper);
       destination.draggedGridItemInside?.(currentWrapper, destinationIndex);
+      refreshRepeaters(source, panel.parent?.parent ?? destination);
     },
     undo: () => {
       const currentWrapper = panel.parent;
       if (!(currentWrapper instanceof AutoGridItem || currentWrapper instanceof DashboardGridItem)) {
         return;
       }
+      const receivingLayout = currentWrapper.parent ?? destination;
       destination.draggedGridItemOutside?.(currentWrapper);
       source.draggedGridItemInside?.(currentWrapper, originalIndex ?? undefined);
+      refreshRepeaters(source, receivingLayout);
     },
   });
 }

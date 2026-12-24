@@ -24,6 +24,7 @@ import DashboardEmpty from 'app/features/dashboard/dashgrid/DashboardEmpty/Dashb
 
 import { addElement } from '../../actions/element/addElement';
 import { removeElement } from '../../actions/element/removeElement';
+import { refreshRepeaters } from '../../actions/layout/refreshRepeaters';
 import { edit } from '../../actions/utils/edit';
 import { serializeAutoGridLayout } from '../../serialization/layoutSerializers/AutoGridLayoutSerializer';
 import { NewObjectAddedToCanvasEvent } from '../../sidebar/events';
@@ -187,11 +188,13 @@ export class AutoGridLayoutManager
       source: this,
       perform: () => {
         this.state.layout.setState({ children: [...this.state.layout.state.children, newGridItem] });
+        refreshRepeaters(this);
       },
       undo: () => {
         this.state.layout.setState({
           children: this.state.layout.state.children.filter((child) => child !== newGridItem),
         });
+        refreshRepeaters(this);
       },
     });
   }
@@ -217,11 +220,13 @@ export class AutoGridLayoutManager
         source: this,
         perform: () => {
           this.state.layout.setState({ children: [...this.state.layout.state.children, panel] });
+          refreshRepeaters(this);
         },
         undo: () => {
           this.state.layout.setState({
             children: this.state.layout.state.children.filter((child) => child !== panel),
           });
+          refreshRepeaters(this);
         },
       });
     } else {

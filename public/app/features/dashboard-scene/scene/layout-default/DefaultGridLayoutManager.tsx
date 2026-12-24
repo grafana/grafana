@@ -31,6 +31,7 @@ import DashboardEmpty from 'app/features/dashboard/dashgrid/DashboardEmpty/Dashb
 
 import { addElement } from '../../actions/element/addElement';
 import { removeElement } from '../../actions/element/removeElement';
+import { refreshRepeaters } from '../../actions/layout/refreshRepeaters';
 import { edit } from '../../actions/utils/edit';
 import { serializeDefaultGridLayout } from '../../serialization/layoutSerializers/DefaultGridLayoutSerializer';
 import {
@@ -182,11 +183,13 @@ export class DefaultGridLayoutManager
         source: this,
         perform: () => {
           this.state.grid.setState({ children: [...this.state.grid.state.children, newGridItem] });
+          refreshRepeaters(this);
         },
         undo: () => {
           this.state.grid.setState({
             children: this.state.grid.state.children.filter((child) => child !== newGridItem),
           });
+          refreshRepeaters(this);
         },
       });
     } else {
@@ -225,11 +228,13 @@ export class DefaultGridLayoutManager
         source: this,
         perform: () => {
           this.state.grid.setState({ children: [...this.state.grid.state.children, newGridItem] });
+          refreshRepeaters(this);
         },
         undo: () => {
           this.state.grid.setState({
             children: this.state.grid.state.children.filter((child) => child !== newGridItem),
           });
+          refreshRepeaters(this);
         },
       });
     } else {
