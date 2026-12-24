@@ -38,11 +38,17 @@ func TestPublishedSettingsManifestReplacesPluginJSONRoutes(t *testing.T) {
 		},
 	}}}
 	require.NoError(t, legacy.LoadSettings())
+	legacy.Settings.AppDisplayName = "Example"
 
 	backend, err := newPluginSettingsBackend(legacy, client, PluginDependencies{})
 	require.NoError(t, err)
-	published, ok := backend.Manifest()
+	served, ok := backend.GroupDefinition()
+	require.True(t, ok, "the settings backend serves the settings group")
+	require.Equal(t, "example-app", served.Group)
+	published, ok := backendManifest(backend)
 	require.True(t, ok)
+	require.Equal(t, "example-app", published.AppName)
+	require.Equal(t, "Example", published.AppDisplayName, "a plugin without a plugin manifest is named by its settings manifest")
 	body, err := appManifestJSON(published)
 	require.NoError(t, err)
 	require.Contains(t, string(body), routes.ExtensionProxy, "the proxy routes are published with where they forward to")

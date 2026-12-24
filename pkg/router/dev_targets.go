@@ -10,14 +10,13 @@ import (
 	"time"
 
 	"github.com/fsnotify/fsnotify"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/setting"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 const devSectionPrefix = "router.dev."
@@ -168,7 +167,8 @@ func (d *devTargets) backend(c devTargetConfig) (Backend, error) {
 	}
 	entry := definition.PluginDeployment{Host: c.Host}
 	entry.Definition.JSONData.ID = c.PluginID
-	return d.plugins.Backend(entry, manifest, false)
+	entry.Definition.Manifests = []*app.ManifestData{manifest}
+	return d.plugins.Backend(entry, manifest.Group, false)
 }
 
 // notify wakes the router when a manifest file changes. A changed manifest

@@ -8,10 +8,9 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	"github.com/grafana/grafana-app-sdk/app"
 )
 
 // The kube-aggregator overrides a group per version: an APIService names one
@@ -86,10 +85,11 @@ type versionSplitBackend struct {
 }
 
 var (
-	_ Backend              = (*versionSplitBackend)(nil)
-	_ DiscoveryProvider    = (*versionSplitBackend)(nil)
-	_ ManifestProvider     = (*versionSplitBackend)(nil)
-	_ PluginStatusProvider = (*versionSplitBackend)(nil)
+	_ Backend                 = (*versionSplitBackend)(nil)
+	_ DiscoveryProvider       = (*versionSplitBackend)(nil)
+	_ GroupDefinitionProvider = (*versionSplitBackend)(nil)
+	_ AppInfoProvider         = (*versionSplitBackend)(nil)
+	_ PluginStatusProvider    = (*versionSplitBackend)(nil)
 )
 
 func (b *versionSplitBackend) Group() metav1.APIGroup { return b.group }
@@ -160,9 +160,20 @@ func (b *versionSplitBackend) localVersionsDiscovery() []apidiscoveryv2.APIVersi
 	return versions
 }
 
-// Manifest implements [ManifestProvider] for the remote.
-func (b *versionSplitBackend) Manifest() (*app.ManifestData, bool) {
-	return backendManifest(b.remote)
+// GroupDefinition implements [GroupDefinitionProvider] for the remote.
+func (b *versionSplitBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
+	if p, ok := b.remote.(GroupDefinitionProvider); ok {
+		return p.GroupDefinition()
+	}
+	return manifest.GroupDefinition{}, false
+}
+
+// AppInfo implements [AppInfoProvider] for the remote.
+func (b *versionSplitBackend) AppInfo() (AppInfo, bool) {
+	if p, ok := b.remote.(AppInfoProvider); ok {
+		return p.AppInfo()
+	}
+	return AppInfo{}, false
 }
 
 // PluginStatus implements [PluginStatusProvider] for the remote.

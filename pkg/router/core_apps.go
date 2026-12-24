@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins"
 )
@@ -23,8 +23,11 @@ type CoreApp struct {
 	// PluginID is the app's identity: the audience of the tokens it is called
 	// with and the plugin_id its requests are recorded under.
 	PluginID string
-	Manifest *app.ManifestData
-	Client   clientv3.Client
+	// Group is the API group the app serves.
+	Group manifest.GroupDefinition
+	// App is published with Group under /apis/discovery.
+	App    AppInfo
+	Client clientv3.Client
 }
 
 // coreAppsLoader serves core apps next to the groups of the loader it wraps. A
@@ -71,8 +74,9 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	}
 	key, err := json.Marshal(struct {
 		PluginID string
-		Manifest *app.ManifestData
-	}{a.PluginID, a.Manifest})
+		Group    manifest.GroupDefinition
+		App      AppInfo
+	}{a.PluginID, a.Group, a.App})
 	if err != nil {
 		return nil, err
 	}
@@ -81,11 +85,12 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	}
 	// Core apps are built from Grafana's own installers, so they may serve
 	// core groups.
-	backend, err := buildPluginBackend(a.PluginID, a.Manifest, nil, client, l.deps, key, true)
+	backend, err := buildPluginBackend(a.PluginID, a.Group, client, l.deps, key, true)
 	if err != nil {
 		return nil, err
 	}
 	backend.source = SourceCore
+	backend.appInfo = &a.App
 	return backend, nil
 }
 

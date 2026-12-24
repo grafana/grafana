@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sync"
 
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -49,34 +51,36 @@ func NewRemotePlugins(source string, grpcConfig PluginGRPCConfig, deps PluginDep
 	}, nil
 }
 
-// Backend builds the backend that serves manifest for the deployment entry.
+// Backend builds the backend that serves the deployment entry's API group
+// name, as the entry's plugin manifest declares it. An entry without one, from
+// a publisher that predates it, has the group converted from its app manifest.
 // An entry may have no plugin ID, as core APIs do: its connection and requests
-// are then labeled by the manifest's group, and its tokens name the group as
-// their audience. Only a trusted caller may serve groups other than plugin
-// groups (*.ext.grafana.app), such as an operator-configured source of
-// Grafana's own apps. The error wraps ErrNoServedVersions when the manifest
-// serves no version.
+// are then labeled by the group, and its tokens name the group as their
+// audience. Only a trusted caller may serve groups other than plugin groups
+// (*.ext.grafana.app), such as an operator-configured source of Grafana's own
+// apps. The error wraps ErrNoServedVersions when the group serves no version.
 //
-// The manifest's APIs use the builder's app-access checker as well as their
+// The group's APIs use the builder's app-access checker as well as their
 // declared access checks.
-func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app.ManifestData, trusted bool) (Backend, error) {
+func (p *RemotePlugins) Backend(entry definition.PluginDeployment, name string, trusted bool) (Backend, error) {
 	id := entry.Definition.JSONData.ID
-	if manifest == nil {
-		return nil, fmt.Errorf("plugin %q: missing manifest", id)
-	}
-	connectionID := cmp.Or(id, manifest.Group)
-	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
-		return p.pluginClients(entry.Host, connectionID, manifest)
-	}
-	group, err := pluginGroup(entry.Definition, manifest)
+	group, err := entry.Definition.APIGroup(name)
 	if err != nil {
 		return nil, err
 	}
-	backend, err := buildPluginBackend(id, manifest, group, clients, p.deps, nil, trusted)
+	connectionID := cmp.Or(id, name)
+	// A deployment written before its webhooks field carries the paths in
+	// the app manifest's operator.
+	webhooks := entry.WebhooksFor(entry.Definition.AppManifest(name))
+	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
+		return p.pluginClients(entry.Host, connectionID, group, webhooks)
+	}
+	backend, err := buildPluginBackend(id, group, clients, p.deps, nil, trusted)
 	if err != nil {
 		return nil, err
 	}
 	backend.metricsID = connectionID
+	backend.appInfo = pluginAppInfo(entry.Definition, name)
 	backend.appAccess = p.appAccess
 	backend.info = entry.Definition.JSONData.Info
 	// Without a host, the deployment has no backend to call.
@@ -87,7 +91,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app
 		backend.acquire = func() (func(), error) { return p.acquireConnection(host, connectionID) }
 	}
 	// The host is outside PluginDefinition, but changing it must reload the backend.
-	if backend.key, err = pluginDeploymentKey(p.source, entry, manifest); err != nil {
+	if backend.key, err = pluginDeploymentKey(p.source, entry, &group, webhooks); err != nil {
 		return nil, err
 	}
 	backend.source = p.source
@@ -101,7 +105,7 @@ func (p *RemotePlugins) SettingsBackend(ctx context.Context, entry definition.Pl
 	plugin := entry.Definition
 	loadSettingsManifest(ctx, &plugin)
 	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
-		client, _, err := p.pluginClients(entry.Host, plugin.JSONData.ID, plugin.Settings)
+		client, _, err := p.pluginClients(entry.Host, plugin.JSONData.ID, manifest.GroupDefinition{}, definition.OperatorWebhooks{})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -112,7 +116,7 @@ func (p *RemotePlugins) SettingsBackend(ctx context.Context, entry definition.Pl
 	if err != nil {
 		return nil, err
 	}
-	if b.key, err = pluginDeploymentKey(p.source+":settings", entry, nil); err != nil {
+	if b.key, err = pluginDeploymentKey(p.source+":settings", entry, nil, definition.OperatorWebhooks{}); err != nil {
 		return nil, err
 	}
 	b.source = p.source
@@ -219,8 +223,9 @@ type pluginConnectionKey struct {
 
 // pluginClients returns the clients for a deployment's host. A host that is an
 // http or https URL is an operator written for apiextensions-apiserver, which
-// serves only the v3 calls, over HTTP; manifest declares its admission hooks.
-func (p *pluginConnections) pluginClients(host, pluginID string, manifest *app.ManifestData) (plugins.Client, grpcplugin.Client, error) {
+// serves only the v3 calls, over HTTP: group declares its admission hooks, and
+// webhooks where it serves them.
+func (p *pluginConnections) pluginClients(host, pluginID string, group manifest.GroupDefinition, webhooks definition.OperatorWebhooks) (plugins.Client, grpcplugin.Client, error) {
 	if host == "" {
 		return nil, nil, nil // no client exists
 	}
@@ -232,7 +237,7 @@ func (p *pluginConnections) pluginClients(host, pluginID string, manifest *app.M
 
 	// Temporarily support the BaaS HTTP style operators
 	if baasbridge.IsHTTPHost(host) { //nolint:staticcheck
-		clientV3, err := baasbridge.NewClient(host, manifest, baasbridge.Options{ //nolint:staticcheck
+		clientV3, err := baasbridge.NewClient(host, group, webhooks, baasbridge.Options{ //nolint:staticcheck
 			HTTPClient:       &http.Client{Transport: p.httpTransport},
 			MaxResponseBytes: int64(p.grpcConfig.Message.MaxRecvSize),
 			RouteCredentials: forwardRouteCredentials,
@@ -345,10 +350,17 @@ func (p *pluginConnections) closeConnections() {
 	p.connections = nil
 }
 
-func pluginDeploymentKey(keyPrefix string, entry definition.PluginDeployment, manifest *app.ManifestData) (string, error) {
-	body, err := pluginManifestKeyData(entry.Definition, manifest, entry.Host)
+func pluginDeploymentKey(keyPrefix string, entry definition.PluginDeployment, group *manifest.GroupDefinition, webhooks definition.OperatorWebhooks) (string, error) {
+	body, err := pluginManifestKeyData(entry.Definition, group, entry.Host)
 	if err != nil {
 		return "", fmt.Errorf("router: fingerprinting plugin manifest entry %q: %w", entry.Definition.JSONData.ID, err)
+	}
+	if webhooks != (definition.OperatorWebhooks{}) {
+		paths, err := json.Marshal(webhooks)
+		if err != nil {
+			return "", err
+		}
+		body = append(body, paths...)
 	}
 	sum := sha256.Sum256(body)
 	return keyPrefix + ":" + entry.Definition.JSONData.ID + ":" + hex.EncodeToString(sum[:])[:16], nil

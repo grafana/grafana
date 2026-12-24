@@ -7,10 +7,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
-
-	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 )
 
 // Route sources, as reported by Backend.Source.
@@ -340,10 +339,11 @@ func sameKeySet(a, b map[string]struct{}) bool {
 }
 
 var (
-	_ Backend              = (*wrappedBackend)(nil)
-	_ DiscoveryProvider    = (*wrappedBackend)(nil)
-	_ ManifestProvider     = (*wrappedBackend)(nil)
-	_ PluginStatusProvider = (*wrappedBackend)(nil)
+	_ Backend                 = (*wrappedBackend)(nil)
+	_ DiscoveryProvider       = (*wrappedBackend)(nil)
+	_ GroupDefinitionProvider = (*wrappedBackend)(nil)
+	_ AppInfoProvider         = (*wrappedBackend)(nil)
+	_ PluginStatusProvider    = (*wrappedBackend)(nil)
 )
 
 // WrapBackend returns b with wrap applied to the handler it loads, keeping
@@ -378,12 +378,20 @@ func (b *wrappedBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, bool) {
 	return apidiscoveryv2.APIGroupDiscovery{}, false
 }
 
-// Manifest implements [ManifestProvider].
-func (b *wrappedBackend) Manifest() (*app.ManifestData, bool) {
-	if p, ok := b.Backend.(ManifestProvider); ok {
-		return p.Manifest()
+// GroupDefinition implements [GroupDefinitionProvider].
+func (b *wrappedBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
+	if p, ok := b.Backend.(GroupDefinitionProvider); ok {
+		return p.GroupDefinition()
 	}
-	return nil, false
+	return manifest.GroupDefinition{}, false
+}
+
+// AppInfo implements [AppInfoProvider].
+func (b *wrappedBackend) AppInfo() (AppInfo, bool) {
+	if p, ok := b.Backend.(AppInfoProvider); ok {
+		return p.AppInfo()
+	}
+	return AppInfo{}, false
 }
 
 // PluginStatus implements [PluginStatusProvider].

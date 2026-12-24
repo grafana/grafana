@@ -14,6 +14,14 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/grafana/grafana-app-sdk/app"
+	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
+	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/util/errhttp"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -23,13 +31,6 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/apiserver/pkg/endpoints"
 	"k8s.io/apiserver/pkg/endpoints/request"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
-	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
-	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
 // The discovery group publishes the app manifests of the served groups as its
@@ -410,7 +411,7 @@ func (r *GrafanaRouter) GetManifest(ctx context.Context, group string) (*appmani
 }
 
 // publishedManifests returns the manifest published for each backend's group.
-// The backend's own manifest (ManifestProvider) is the source of truth. Only
+// The backend's own group (GroupDefinitionProvider) is the source of truth. Only
 // when a backend advertises none, so the router does not know what it serves,
 // does it fall back to the manifest compiled into this binary for the group
 // (resource.AppManifests). That manifest is a best guess: the backend may run
@@ -490,24 +491,77 @@ func manifestsByGroup(manifests []*app.ManifestData) map[string]*app.ManifestDat
 	return out
 }
 
+func backendGroupDefinition(b Backend) (manifest.GroupDefinition, bool) {
+	provider, ok := b.(GroupDefinitionProvider)
+	if !ok {
+		return manifest.GroupDefinition{}, false
+	}
+	return provider.GroupDefinition()
+}
+
+// backendManifest is the backend's group as an app manifest, which discovery
+// still publishes, with what its AppInfoProvider says about the group's app.
+// Without one the app is named by the first label of the group, as a core
+// app is. It is false when the backend has no group, or it does not convert.
 func backendManifest(b Backend) (*app.ManifestData, bool) {
-	provider, ok := b.(ManifestProvider)
+	group, ok := backendGroupDefinition(b)
 	if !ok {
 		return nil, false
 	}
-	manifest, ok := provider.Manifest()
-	return manifest, ok && manifest != nil
+	m, err := manifestcompat.AppManifest(publishedGroup(group))
+	if err != nil {
+		return nil, false
+	}
+	if p, ok := b.(AppInfoProvider); ok {
+		if info, ok := p.AppInfo(); ok {
+			m.AppName, m.AppDisplayName = info.Name, info.Title
+		}
+	}
+	if m.AppName == "" {
+		m.AppName, _, _ = strings.Cut(group.Group, ".")
+	}
+	return m, true
+}
+
+// publishedGroup is group with every hook run by the plugin, which is how an
+// app manifest says a kind has one. An app manifest can't name a script or a
+// version-specific conversion, and discovery only says which hooks a kind has.
+func publishedGroup(group manifest.GroupDefinition) manifest.GroupDefinition {
+	out := group.DeepCopy()
+	asPlugin := func(hook *manifest.AdmissionHook) {
+		if hook.Default != nil {
+			hook.Default = &manifest.HookHandler{Engine: "plugin"}
+		}
+		for version := range hook.Versions {
+			hook.Versions[version] = manifest.HookHandler{Engine: "plugin"}
+		}
+	}
+	for name, kind := range out.Kinds {
+		if kind.Hooks.Mutation != nil {
+			asPlugin(kind.Hooks.Mutation)
+		}
+		for i := range kind.Hooks.Validation {
+			asPlugin(&kind.Hooks.Validation[i])
+		}
+		if len(kind.Hooks.Conversions) > 0 {
+			kind.Hooks.Conversions = []manifest.ObjectConversion{{Engine: "plugin"}}
+		}
+		out.Kinds[name] = kind
+	}
+	return out
 }
 
 // appManifestJSON renders a manifest as an apps.grafana.app/v1alpha2
 // AppManifest named by its group, which is unique among the served manifests
 // while app names need not be. Operator is left out: its webhook URLs are
 // addresses inside the app's deployment, not part of the API clients call.
-// ExtraPermissions are kept, so whoever deploys the app's backend can read the
-// access it needs from the same document clients read.
+// Access (extra permissions, roles and role bindings) is left out of every
+// document, compiled-in ones too, so none has it: nothing grants access from
+// discovery, and a backend's group holds none.
 func appManifestJSON(manifest *app.ManifestData) ([]byte, error) {
 	data := *manifest
 	data.Operator = nil
+	data.ExtraPermissions, data.Roles, data.RoleBindings = nil, nil, nil
 	spec, err := appmanifestv1alpha2.SpecFromManifestData(data)
 	if err != nil {
 		return nil, err

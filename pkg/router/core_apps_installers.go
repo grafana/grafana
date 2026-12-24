@@ -10,9 +10,6 @@ import (
 	"strings"
 
 	"github.com/grafana/authlib/authn"
-	"github.com/open-feature/go-sdk/openfeature"
-	"k8s.io/client-go/rest"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -26,6 +23,7 @@ import (
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
 	userstoragemanifest "github.com/grafana/grafana/apps/userstorage/pkg/apis/manifestdata"
 	userstorageapp "github.com/grafana/grafana/apps/userstorage/pkg/app"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -34,6 +32,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/open-feature/go-sdk/openfeature"
+	"k8s.io/client-go/rest"
 )
 
 // registerCoreAPIs reports whether the router serves the core apps' groups.
@@ -230,7 +230,11 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	return CoreApp{PluginID: pluginID, Manifest: manifest, Client: client}, nil
+	group, err := manifestcompat.GroupDefinition(manifest)
+	if err != nil {
+		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
+	}
+	return CoreApp{PluginID: pluginID, Group: group, App: *manifestAppInfo(manifest), Client: client}, nil
 }
 
 // coreAppHandlers returns the handlers to serve an initialized installer's app
