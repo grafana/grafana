@@ -2,9 +2,11 @@ import { act, render } from '@testing-library/react';
 import { createElement, type PointerEvent as ReactPointerEvent } from 'react';
 import { testWithFeatureToggles } from 'test/test-utils';
 
+import { store } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
 import { CustomVariable, type MultiValueVariable, SceneGridLayout, VizPanel } from '@grafana/scenes';
+import { LS_PANEL_COPY_KEY } from 'app/core/constants';
 
 import { DashboardScene } from '../../scene/DashboardScene';
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
@@ -58,6 +60,7 @@ describe('moveGridItem', () => {
     const elementsFromPoint = document.elementsFromPoint;
 
     afterEach(() => {
+      store.delete(LS_PANEL_COPY_KEY);
       document.elementsFromPoint = elementsFromPoint;
       jest.useRealTimers();
       jest.restoreAllMocks();
@@ -116,7 +119,19 @@ describe('moveGridItem', () => {
           .getVizPanels()
           .map((panel) => panel.state.title);
       const { layoutOrchestrator, sidebar } = dashboard.state;
-      return { dashboard, body, source, layout, item, sidebar, layoutOrchestrator, copyTitles, mount, unmount };
+      return {
+        dashboard,
+        body,
+        source,
+        layout,
+        item,
+        sidebar,
+        layoutOrchestrator,
+        copyTitles,
+        getCopy,
+        mount,
+        unmount,
+      };
     }
 
     function dropPanel(sameSource: boolean) {
@@ -130,7 +145,7 @@ describe('moveGridItem', () => {
     }
 
     it('adds a new panel to the original section and refreshes its copy', async () => {
-      const { body, layout, layoutOrchestrator, copyTitles } = setupDrop(false);
+      const { body, layout, layoutOrchestrator, copyTitles, sidebar, mount, unmount } = setupDrop(false);
       const hovered = body instanceof RowsLayoutManager ? body.state.rows[0] : body.state.tabs[0];
       const previous = document.createElement('div');
       previous.setAttribute(DASHBOARD_DROP_TARGET_KEY_ATTR, hovered.state.key!);
@@ -150,6 +165,45 @@ describe('moveGridItem', () => {
       expect(hovered.state.isDropTarget).toBe(false);
       expect(layout.getVizPanels().length).toBe(1);
       expect(copyTitles()).toEqual([layout.getVizPanels()[0].state.title]);
+      unmount();
+      act(() => sidebar.undoAction());
+      mount();
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+      expect(copyTitles()).toEqual([]);
+    });
+
+    it('discards pasted panels when undo runs while the repeater is unmounted', async () => {
+      const { layoutOrchestrator, copyTitles, sidebar, mount, unmount } = setupDrop(false);
+      store.set(LS_PANEL_COPY_KEY, JSON.stringify({ id: 2, type: 'table', title: 'Pasted panel' }));
+      await act(async () => {
+        layoutOrchestrator.startDraggingNewPanel('paste');
+        document.body.dispatchEvent(new MouseEvent('pointerup'));
+        await jest.runOnlyPendingTimersAsync();
+      });
+      expect(copyTitles()).toEqual(['Pasted panel']);
+      unmount();
+      act(() => sidebar.undoAction());
+      mount();
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+      expect(copyTitles()).toEqual([]);
+    });
+
+    it('does not persist a drag from a repeated copy', () => {
+      const { getCopy, sidebar, copyTitles } = setupDrop(true);
+      const source = getCopy().getLayout();
+      const gridItem = source.getVizPanels()[0].parent;
+      if (!(gridItem instanceof DashboardGridItem)) {
+        throw new Error('Expected a custom grid item');
+      }
+      const destination = DefaultGridLayoutManager.createEmpty();
+      act(() => moveGridItem({ source: getCopy(), destination, gridItem, originalIndex: 0 }));
+      expect(destination.getVizPanels()).toHaveLength(0);
+      expect(copyTitles()).toEqual(['Moved panel']);
+      expect(sidebar.state.undoStack).toHaveLength(0);
     });
 
     it('keeps the original panel in place without recording a move from the same section', () => {
@@ -182,6 +236,17 @@ describe('moveGridItem', () => {
       act(() => {
         jest.runOnlyPendingTimers();
       });
+      expect(copyTitles()).toEqual([]);
+    });
+
+    it('refreshes mounted source copies during a history probe without sidebar events', () => {
+      const { body, item, sidebar, copyTitles } = dropPanel(false);
+      const sections = body instanceof RowsLayoutManager ? body.state.rows : body.state.tabs;
+      act(() => moveGridItem({ source: sections[1], destination: sections[0], gridItem: item, originalIndex: 0 }));
+      const action = sidebar.state.undoStack[sidebar.state.undoStack.length - 1];
+      act(() => action.undo());
+      expect(copyTitles()).toEqual(['Moved panel']);
+      act(() => action.perform());
       expect(copyTitles()).toEqual([]);
     });
 

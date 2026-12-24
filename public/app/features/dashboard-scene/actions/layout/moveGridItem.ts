@@ -1,12 +1,12 @@
-import { type SceneGridItemLike, type SceneObject, VizPanel } from '@grafana/scenes';
+import { type SceneGridItemLike, VizPanel } from '@grafana/scenes';
 
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
 import { DashboardGridItem } from '../../scene/layout-default/DashboardGridItem';
-import { RowItem } from '../../scene/layout-rows/RowItem';
-import { TabItem } from '../../scene/layout-tabs/TabItem';
 import { type DashboardDropTarget } from '../../scene/types/DashboardDropTarget';
-import { DashboardStateChangedEvent } from '../../sidebar/events';
+import { getRepeatSourceObject } from '../../utils/clone';
 import { moveElement } from '../element/moveElement';
+
+import { refreshRepeaters } from './refreshRepeaters';
 
 interface MoveGridItemProps {
   source: DashboardDropTarget;
@@ -27,6 +27,10 @@ export function moveGridItem({
   destinationIndex,
 }: MoveGridItemProps): void {
   if (!(gridItem instanceof AutoGridItem || gridItem instanceof DashboardGridItem)) {
+    return;
+  }
+  // Never move a temporary repeat copy into a persisted layout.
+  if (getRepeatSourceObject(source) !== source || getRepeatSourceObject(gridItem) !== gridItem) {
     return;
   }
   const panel = gridItem.state.body;
@@ -61,29 +65,4 @@ export function moveGridItem({
       refreshRepeaters(source, receivingLayout);
     },
   });
-}
-
-function refreshRepeaters(source: SceneObject, destination: SceneObject) {
-  // An inactive tab has no repeater subscription. Clear cached copies so the next mount rebuilds them.
-  // The sidebar already bubbles an edit from the source, including on undo.
-  const sourcePath = new Set<SceneObject>();
-  for (let item: SceneObject | undefined = source; item; item = item.parent) {
-    sourcePath.add(item);
-    invalidateCopies(item);
-  }
-
-  for (let item: SceneObject | undefined = destination; item && !sourcePath.has(item); item = item.parent) {
-    if ((item instanceof RowItem || item instanceof TabItem) && item.state.repeatByVariable) {
-      invalidateCopies(item);
-      item.publishEvent(new DashboardStateChangedEvent({ source: destination }), false);
-    }
-  }
-}
-
-function invalidateCopies(item: SceneObject) {
-  if (item instanceof RowItem && item.state.repeatedRows) {
-    item.setState({ repeatedRows: undefined });
-  } else if (item instanceof TabItem && item.state.repeatedTabs) {
-    item.setState({ repeatedTabs: undefined });
-  }
 }
