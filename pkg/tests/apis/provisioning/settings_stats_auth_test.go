@@ -125,13 +125,13 @@ func TestIntegrationProvisioning_SettingsAuthorization(t *testing.T) {
 		require.NoError(t, result.Error(), "should be able to GET settings")
 		require.NoError(t, result.Into(settings), "should be able to unmarshal settings response")
 
-		// The default config (conf/defaults.ini) declares folders + dashboards (active) and
-		// library panels + playlists (disabled). All are surfaced; disabled ones carry the flag.
+		// The default config (conf/defaults.ini) declares folders, dashboards and playlists (active)
+		// and library panels (disabled). All are surfaced; disabled ones carry the flag.
 		require.ElementsMatch(t, []provisioning.SupportedResource{
 			{Group: "folder.grafana.app", Kind: "Folder"},
 			{Group: "dashboard.grafana.app", Kind: "Dashboard"},
 			{Group: "dashboard.grafana.app", Kind: "LibraryPanel", Disabled: true},
-			{Group: "playlist.grafana.app", Kind: "Playlist", Disabled: true},
+			{Group: "playlist.grafana.app", Kind: "Playlist"},
 		}, settings.AvailableResources, "settings should surface the default supported resources")
 	})
 }
