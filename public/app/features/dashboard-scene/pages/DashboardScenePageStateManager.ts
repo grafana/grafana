@@ -8,6 +8,7 @@ import {
   type VariableKind,
   type DashboardLink,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { preloadDragAndDrop } from '@grafana/ui/internal';
 import {
   type GetRepositoryFilesWithPathApiResponse,
   provisioningAPIv0alpha1,
@@ -207,7 +208,7 @@ export function getSceneCreationOptions(
   const isSnapshot = meta?.isSnapshot ?? false;
 
   // Don't use v2 layout for reports or snapshots
-  if (isReport || isSnapshot || isTemplate) {
+  if (isReport || isSnapshot) {
     return undefined;
   }
 
@@ -215,7 +216,7 @@ export function getSceneCreationOptions(
   if (shouldForceV2API()) {
     return {
       createLayout: createV2RowsLayout,
-      targetVersion: 'v2',
+      targetVersion: isTemplate ? 'v1' : 'v2',
     };
   }
 
@@ -929,7 +930,7 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
           rsp = await buildNewDashboardSaveModel(urlFolderUid);
           break;
         case DashboardRoutes.Template:
-          rsp = await this.loadDashboardLibrary();
+          [rsp] = await Promise.all([this.loadDashboardLibrary(), preloadDragAndDrop()]);
           break;
         case DashboardRoutes.Provisioning:
           return this.loadProvisioningDashboard(slug || '', uid);

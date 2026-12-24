@@ -72,6 +72,9 @@ behavior being changed, then follow its callers and collaborators.
   [SaveProvisionedDashboardForm.tsx](saving/SaveProvisionedDashboardForm.tsx) exports
   V1 for file provisioning. A new persisted setting usually needs all four
   transforms: V1 and V2 loading and saving.
+- Templates use the same rows layout as other dashboards. Only their save format
+  stays V1, because the V2 API rejects legacy values that some community dashboards
+  still contain.
 - Keep temporary runtime state out of normal saves; preserve the separate snapshot
   handling for repeated elements.
 
