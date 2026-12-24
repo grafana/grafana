@@ -348,7 +348,7 @@ export class DashboardSidebar extends SceneObjectBase<DashboardSidebarState> imp
    * @private
    */
   private handleStateCommitted(payload: StateCommittedPayload) {
-    if (getDashboardSceneFor(this).state.layoutOrchestrator.hasPendingGridItemMove()) {
+    if (getDashboardSceneFor(this).state.layoutOrchestrator.absorbGridCommit(payload)) {
       return;
     }
 

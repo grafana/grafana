@@ -1,6 +1,6 @@
 import { intersection, isMatch, omit, pick, union, without } from 'lodash';
 
-import { type SceneObject, type SceneObjectState } from '@grafana/scenes';
+import { SceneGridLayout, type SceneObject, type SceneObjectState } from '@grafana/scenes';
 
 interface LayoutState extends SceneObjectState {
   rows?: LayoutObject[];
@@ -24,6 +24,10 @@ export function removeLayoutItem(item: LayoutObject) {
 }
 
 export function captureLayout(layout: LayoutObject): () => void {
+  return captureItems(layout.parent instanceof SceneGridLayout ? layout.parent : layout);
+}
+
+function captureItems(layout: LayoutObject): () => void {
   const items = getItems(layout);
   const restoreItems = new Map(items.map((item) => [item, capturePosition(item)]));
 
@@ -35,15 +39,15 @@ export function captureLayout(layout: LayoutObject): () => void {
 }
 
 function capturePosition(item: LayoutObject): () => void {
-  const position = pick(item.state, ['x', 'y', 'width', 'height']);
-  const restoreLayout = item.state.children && captureLayout(item);
+  const position = pick(item.state, ['x', 'y', 'width', 'height', 'isCollapsed']);
+  const restoreChildren = item.state.children && captureItems(item);
 
   return () => {
     const update = item.state.variableName ? omit(position, 'height') : position;
     if (!isMatch(item.state, update)) {
       item.setState(update);
     }
-    restoreLayout?.();
+    restoreChildren?.();
   };
 }
 

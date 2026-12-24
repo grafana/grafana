@@ -2,7 +2,7 @@ import { type PointerEvent as ReactPointerEvent } from 'react';
 
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
-import { SceneGridLayout, VizPanel } from '@grafana/scenes';
+import { CustomVariable, SceneGridLayout, SceneGridRow, SceneVariableSet, VizPanel } from '@grafana/scenes';
 
 import { moveGridItem } from '../actions/layout/moveGridItem';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
@@ -16,11 +16,13 @@ import { AutoGridLayout } from './layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from './layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from './layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from './layout-default/DefaultGridLayoutManager';
+import { RowRepeaterBehavior } from './layout-default/RowRepeaterBehavior';
 import { RowItem } from './layout-rows/RowItem';
 import { RowsLayoutManager } from './layout-rows/RowsLayoutManager';
 import { TabItem } from './layout-tabs/TabItem';
 import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
 import { DASHBOARD_DROP_TARGET_KEY_ATTR } from './types/DashboardDropTarget';
+import { type DashboardLayoutManager } from './types/DashboardLayoutManager';
 
 jest.mock('../actions/layout/moveGridItem', () => ({
   moveGridItem: jest.fn(),
@@ -234,7 +236,7 @@ describe('dragging a panel out of a custom grid', () => {
   it('keeps the panels that were added to the grid after the drag', () => {
     const { source, destination, sidebar, dragPanelToDestination } = setupCustomGridDrag();
     dragPanelToDestination();
-    movePanelsToLayout([new VizPanel({ key: 'panel-4', pluginId: 'table' })], source.getLayout());
+    movePanelsToLayout([new VizPanel({ key: 'panel-4', pluginId: 'table' })], source);
 
     sidebar.undoAction();
     expect(getPanelKeys(source)).toEqual(['panel-1', 'panel-2', 'panel-4']);
@@ -254,24 +256,93 @@ describe('dragging a panel out of a custom grid', () => {
     expect(getUndoSteps()).toEqual(['Move Panel', 'Move panel']);
   });
 
-  function setupCustomGridDrag() {
+  describe.each([{ inTabs: false }, { inTabs: true }])('that has a legacy row (in tabs: $inTabs)', ({ inTabs }) => {
+    it.each([
+      {
+        name: 'from above the row, after the grid has put it into the row',
+        legacyRow: 'single' as const,
+        draggedKey: 'panel-1',
+        yAtDrop: { 'legacy-row': 0, 'item-2': 1, 'item-1': 9 },
+        before: 'item-1@0 legacy-row@8[item-2@9]',
+        after: 'legacy-row@8[item-2@9]',
+      },
+      {
+        name: 'from the row, after the grid has pushed the other panels down',
+        legacyRow: 'single' as const,
+        draggedKey: 'panel-2',
+        yAtDrop: { 'item-1': 4, 'legacy-row': 12, 'item-2': 13 },
+        before: 'item-1@0 legacy-row@8[item-2@9]',
+        after: 'item-1@4 legacy-row@12[]',
+      },
+      {
+        name: 'and updates the copies if the row repeats',
+        legacyRow: 'repeated' as const,
+        draggedKey: 'panel-2',
+        yAtDrop: { 'item-1': 4, 'legacy-row': 12, 'item-2': 13 },
+        before: 'item-1@0 legacy-row@8[item-2@9] legacy-row-clone-1@17[legacy-row-clone-1item-2@18]',
+        after: 'item-1@4 legacy-row@12[] legacy-row-clone-1@13[]',
+      },
+    ])('moves only the panel, $name', ({ legacyRow, draggedKey, yAtDrop, before, after }) => {
+      const { grid, destination, sidebar, getUndoSteps, dragPanelToDestination } = setupCustomGridDrag({
+        inTabs,
+        legacyRow,
+      });
+      let drawnItems = '';
+      grid.subscribeToState(() => (drawnItems = describeItems(grid)));
+
+      dragPanelToDestination({ draggedKey, yAtDrop });
+      expect(getUndoSteps()).toEqual(['Move Panel']);
+      expect(drawnItems).toBe(after);
+      expect(getPanelKeys(destination)).toEqual(['panel-3', draggedKey]);
+
+      sidebar.undoAction();
+      expect(drawnItems).toBe(before);
+      expect(getPanelKeys(destination)).toEqual(['panel-3']);
+
+      sidebar.redoAction();
+      expect(drawnItems).toBe(after);
+      expect(getPanelKeys(destination)).toEqual(['panel-3', draggedKey]);
+    });
+  });
+
+  function setupCustomGridDrag({ inTabs, legacyRow }: { inTabs?: boolean; legacyRow?: 'single' | 'repeated' } = {}) {
     const buildPanel = (id: number) => new VizPanel({ key: `panel-${id}`, title: `Panel ${id}`, pluginId: 'table' });
     const buildItem = (id: number, y: number) =>
       new DashboardGridItem({ key: `item-${id}`, body: buildPanel(id), x: 0, y, width: 12, height: 8 });
     const draggedItem = buildItem(1, 0);
     const panel = draggedItem.state.body;
-    const grid = new SceneGridLayout({ isDraggable: true, children: [draggedItem, buildItem(2, 8)] });
-    const source = new RowItem({ title: 'Source', layout: new DefaultGridLayoutManager({ grid }) });
-    const destination = new RowItem({
-      key: 'destination',
-      title: 'Destination',
-      layout: new AutoGridLayoutManager({
-        layout: new AutoGridLayout({ children: [new AutoGridItem({ body: buildPanel(3) })] }),
-      }),
+    const buildLegacyRow = () =>
+      new SceneGridRow({
+        key: 'legacy-row',
+        y: 8,
+        children: [buildItem(2, 9)],
+        $behaviors: legacyRow === 'repeated' ? [new RowRepeaterBehavior({ variableName: 'server' })] : [],
+      });
+    const grid = new SceneGridLayout({
+      isDraggable: true,
+      children: [draggedItem, legacyRow ? buildLegacyRow() : buildItem(2, 8)],
+    });
+    const source = new DefaultGridLayoutManager({ grid });
+    const destination = new AutoGridLayoutManager({
+      layout: new AutoGridLayout({ children: [new AutoGridItem({ body: buildPanel(3) })] }),
+    });
+    const server = new CustomVariable({
+      name: 'server',
+      query: 'a,b',
+      isMulti: true,
+      value: ['a', 'b'],
+      text: ['a', 'b'],
     });
     const dashboard = new DashboardScene({
       isEditing: true,
-      body: new RowsLayoutManager({ rows: [source, destination] }),
+      $variables: new SceneVariableSet({ variables: [server] }),
+      body: inTabs
+        ? new TabsLayoutManager({
+            tabs: [new TabItem({ layout: source }), new TabItem({ key: 'destination', layout: destination })],
+          })
+        : new RowsLayoutManager({
+            rows: [new RowItem({ layout: source }), new RowItem({ key: 'destination', layout: destination })],
+          }),
     });
     deactivate = activateFullSceneTree(dashboard);
 
@@ -279,15 +350,17 @@ describe('dragging a panel out of a custom grid', () => {
     dropTarget.setAttribute(DASHBOARD_DROP_TARGET_KEY_ATTR, 'destination');
     document.elementsFromPoint = () => [dropTarget];
 
-    const dragPanelToDestination = () => {
-      grid.getDragHooks().onDragStart?.({ clientX: 0, clientY: 0 } as ReactPointerEvent, panel);
+    const dragPanelToDestination = ({
+      draggedKey = 'panel-1',
+      yAtDrop = { 'item-2': 0, 'item-1': 8 },
+    }: { draggedKey?: string; yAtDrop?: Record<string, number> } = {}) => {
+      const dragged = source.getVizPanels().find(({ state }) => state.key === draggedKey)!;
+      const draggedItemKey = dragged.parent!.state.key;
+      grid.getDragHooks().onDragStart?.({ clientX: 0, clientY: 0 } as ReactPointerEvent, dragged);
       document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
 
-      const layout = grid.state.children.map(({ state }) => {
-        const isDragged = state.key === findItemKey(grid, panel);
-        return { i: state.key!, x: 0, y: isDragged ? 8 : 0, w: 12, h: 8 };
-      });
-      const dropped = layout.find(({ y }) => y === 8)!;
+      const layout = Object.entries(yAtDrop).map(([i, y]) => ({ i, x: 0, y, w: 12, h: 8 }));
+      const dropped = layout.find(({ i }) => i === draggedItemKey)!;
       grid.onDragStop(layout, dropped, dropped, dropped, new MouseEvent('mouseup'), document.body);
       jest.runAllTimers();
     };
@@ -303,20 +376,20 @@ describe('dragging a panel out of a custom grid', () => {
     return { dashboard, grid, source, destination, panel, sidebar, getUndoSteps, undoAll, dragPanelToDestination };
   }
 
-  function findItemKey(grid: SceneGridLayout, panel: VizPanel) {
-    return grid.state.children.find((child) => child instanceof DashboardGridItem && child.state.body === panel)?.state
-      .key;
+  function describeItems({ state }: SceneGridLayout | SceneGridRow): string {
+    return state.children
+      .map(
+        (item) => `${item.state.key}@${item.state.y}${item instanceof SceneGridRow ? `[${describeItems(item)}]` : ''}`
+      )
+      .join(' ');
   }
 
   function getPositions(grid: SceneGridLayout) {
     return grid.state.children.map(({ state }) => [state.key, state.x, state.y]);
   }
 
-  function getPanelKeys(row: RowItem) {
-    return row
-      .getLayout()
-      .getVizPanels()
-      .map(({ state }) => state.key);
+  function getPanelKeys(layout: DashboardLayoutManager) {
+    return layout.getVizPanels().map(({ state }) => state.key);
   }
 });
 

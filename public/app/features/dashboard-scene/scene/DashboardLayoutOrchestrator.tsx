@@ -13,6 +13,7 @@ import {
   type SceneObjectState,
   VizPanel,
   type SceneGridItemLike,
+  type StateCommittedPayload,
 } from '@grafana/scenes';
 import { useStyles2 } from '@grafana/ui';
 import { getLayoutType } from 'app/features/dashboard/utils/tracking';
@@ -115,7 +116,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   private _dropNewItemPointerUpHandler: ((evt: PointerEvent) => void) | null = null;
   /** Layout-supplied callbacks for the grid item drag currently in progress, if any */
   private _dragCallbacks: GridItemDragCallbacks | null = null;
-  private _hasPendingGridItemMove = false;
+  private _pendingGridItem: SceneGridItemLike | null = null;
 
   public constructor() {
     super({});
@@ -150,8 +151,18 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     );
   }
 
-  public hasPendingGridItemMove(): boolean {
-    return this._hasPendingGridItemMove;
+  public absorbGridCommit({ source, revert }: StateCommittedPayload): boolean {
+    const gridItem = this._pendingGridItem;
+    if (!gridItem) {
+      return false;
+    }
+
+    const isStillOnDashboard = sceneGraph.findObject(source, (object) => object === gridItem) !== null;
+    if (!isStillOnDashboard) {
+      revert();
+    }
+
+    return true;
   }
 
   public startDraggingSync(
@@ -220,11 +231,11 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       this._commitSameLayoutReorder(sourceDropTarget, gridItem);
     } else if (gridItem && sourceDropTarget && effectiveDropTarget && sourceDropTarget !== effectiveDropTarget) {
       const restoreSourceGrid = gridItem.parent && captureLayout(gridItem.parent);
-      this._hasPendingGridItemMove = true;
+      this._pendingGridItem = gridItem;
 
       // Defer is needed so the legacy grid's own native drag-stop handling finishes first.
       setTimeout(() => {
-        this._hasPendingGridItemMove = false;
+        this._pendingGridItem = null;
         moveGridItem({
           source: sourceDropTarget,
           destination: effectiveDropTarget,
