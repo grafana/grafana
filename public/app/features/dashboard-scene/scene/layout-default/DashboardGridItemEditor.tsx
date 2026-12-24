@@ -94,31 +94,35 @@ function editRepeatOption(
   gridItem: DashboardGridItem,
   { perform, ...action }: Pick<DashboardEditActionEventPayload, 'meta' | 'description' | 'perform'>
 ) {
+  const dashboard = getDashboardSceneFor(gridItem);
   const grid = sceneGraph.getAncestor(gridItem, SceneGridLayout);
-  const isPanelEdit = Boolean(getDashboardSceneFor(gridItem).state.editPanel);
-
-  let nextStep = () => {
-    perform();
-    if (!isPanelEdit) {
-      gridItem.handleEditChange();
-    }
-  };
+  let changeOptions = perform;
+  let restoreLayout = () => {};
 
   const runNextStep = () => {
     const { variableName, repeatDirection, maxPerRow } = gridItem.state;
-    const restoreLayout = captureLayout(grid);
-    nextStep();
+    const restoreCurrentLayout = captureLayout(grid);
 
-    nextStep = () => {
+    changeOptions();
+    if (!dashboard.state.editPanel) {
+      gridItem.handleEditChange();
+    }
+    restoreLayout();
+
+    restoreLayout = restoreCurrentLayout;
+    changeOptions = () => {
       gridItem.setRepeatByVariable(variableName);
       gridItem.setState({ repeatDirection, maxPerRow });
       gridItem.handleVariableName();
-      gridItem.handleEditChange();
-      restoreLayout();
     };
   };
 
-  edit({ ...action, source: isPanelEdit ? gridItem : grid, perform: runNextStep, undo: runNextStep });
+  edit({
+    ...action,
+    source: dashboard.state.editPanel ? gridItem : grid,
+    perform: runNextStep,
+    undo: runNextStep,
+  });
 }
 
 function RepeatDirectionOption({ gridItem }: OptionComponentProps) {
