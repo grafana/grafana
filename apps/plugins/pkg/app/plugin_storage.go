@@ -127,6 +127,12 @@ func newPluginStorage(
 	hookProvider := NewDefaultPluginStorageHookProvider(store, logger, metaManager)
 	beginHooks := PluginStorageBeginHookProvider(hookProvider)
 	afterHooks := PluginStorageAfterHookProvider(hookProvider)
+	// TODO(private-plugin-cdn): accept wrapBegin and apply it to beginHooks here,
+	// like wrapAfter below. Order matters: the entitlement check must run BEFORE
+	// the default BeginCreate/BeginUpdate (stampDesiredRelations resolves Meta,
+	// which fills the shared id:version cache) and must return an error to reject
+	// the write. If the check has side effects at GCOM, undo them in the returned
+	// FinishFunc when success is false.
 	if wrapAfter != nil {
 		afterHooks = wrapAfter(afterHooks)
 	}
