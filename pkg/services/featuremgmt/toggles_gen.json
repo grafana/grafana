@@ -6191,6 +6191,19 @@
     },
     {
       "metadata": {
+        "name": "provisioning.pdc",
+        "resourceVersion": "1797516460371",
+        "creationTimestamp": "2026-12-17T14:07:40Z"
+      },
+      "spec": {
+        "description": "Lets Git Sync repositories reach git servers through Private Data source Connect",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-app-platform-squad",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "provisioning.performance",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-07-16T14:10:35Z"

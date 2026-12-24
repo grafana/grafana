@@ -571,8 +571,38 @@ func TestValidator_ValidatePrivateEndpoint(t *testing.T) {
 		name             string
 		repository       *provisioning.Repository
 		allowlistEntries []string
+		pdcNetwork       string
+		pdcEnabled       bool
 		wantErrContains  string
 	}{
+		{
+			name: "allows generic git loopback IP through an enabled PDC network",
+			repository: testPrivateEndpointGitRepository(
+				provisioning.GitRepositoryType,
+				"https://127.0.0.1/grafana/grafana.git",
+			),
+			pdcNetwork: "network-1",
+			pdcEnabled: true,
+		},
+		{
+			name: "blocks generic git loopback IP with a PDC network when PDC is disabled",
+			repository: testPrivateEndpointGitRepository(
+				provisioning.GitRepositoryType,
+				"https://127.0.0.1/grafana/grafana.git",
+			),
+			pdcNetwork:      "network-1",
+			wantErrContains: "repository URL host must resolve to a public or allowed address",
+		},
+		{
+			name: "rejects a PDC network on github repositories",
+			repository: testPrivateEndpointGitRepository(
+				provisioning.GitHubRepositoryType,
+				"https://github.com/grafana/grafana",
+			),
+			pdcNetwork:      "network-1",
+			pdcEnabled:      true,
+			wantErrContains: "a PDC network is only supported on git, GitHub Enterprise and GitLab repositories",
+		},
 		{
 			name: "blocks generic git loopback IP without allowlist",
 			repository: testPrivateEndpointGitRepository(
@@ -629,9 +659,13 @@ func TestValidator_ValidatePrivateEndpoint(t *testing.T) {
 				}
 				return []net.IPAddr{{IP: net.ParseIP("93.184.216.34")}}, nil
 			})
-			opts := []ValidatorOption{WithURLValidator(urlValidator)}
+			opts := []ValidatorOption{
+				WithURLValidator(urlValidator),
+				WithPDCEnabled(func(context.Context, string) bool { return tt.pdcEnabled }),
+			}
 			validator := NewValidator(false, mockFactory, opts...)
 
+			tt.repository.Spec.SocksProxyUsername = tt.pdcNetwork
 			errors := validator.Validate(t.Context(), tt.repository)
 			if tt.wantErrContains != "" {
 				require.NotEmpty(t, errors)

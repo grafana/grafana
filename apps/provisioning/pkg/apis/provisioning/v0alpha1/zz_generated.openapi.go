@@ -2678,6 +2678,13 @@ func schema_pkg_apis_provisioning_v0alpha1_RepositorySpec(ref common.ReferenceCa
 							Ref:         ref(ConnectionInfo{}.OpenAPIModelName()),
 						},
 					},
+					"socksProxyUsername": {
+						SchemaProps: spec.SchemaProps{
+							Description: "The PDC network ID to reach the git server through. Empty connects directly.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"title", "workflows", "sync", "type"},
 			},

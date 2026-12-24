@@ -93,6 +93,7 @@ import (
 	_ "github.com/grafana/grafana-plugin-sdk-go/backend/gtime"
 	_ "github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	_ "github.com/grafana/grafana-plugin-sdk-go/backend/log"
+	_ "github.com/grafana/grafana-plugin-sdk-go/backend/proxy"
 	_ "github.com/grafana/grafana-plugin-sdk-go/backend/tracing"
 	_ "github.com/grafana/grafana-plugin-sdk-go/backend/useragent"
 	_ "github.com/grafana/grafana-plugin-sdk-go/config"

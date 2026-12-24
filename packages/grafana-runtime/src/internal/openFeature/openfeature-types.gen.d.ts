@@ -27,6 +27,7 @@ declare module "@openfeature/core" {
     | "awsAssumeRolePerDatasourceExternalId"
     | "grafanaAPIServerWithExperimentalAPIs"
     | "provisioningExport"
+    | "provisioning.pdc"
     | "reportingHeaderSettings"
     | "reportingFooterSettings"
     | "externalServiceAccounts"

@@ -261,6 +261,8 @@ repository: {
 			// The connection the repository references.
 			// This means the Repository is interacting with git via a Connection.
 			connection?: #ConnectionInfo
+			// The PDC network ID to reach the git server through. Empty connects directly.
+			socksProxyUsername?: string
 		}
 		status: {
 			// The generation of the spec last time reconciliation ran

@@ -55,6 +55,8 @@ type RepositorySpecApplyConfiguration struct {
 	// The connection the repository references.
 	// This means the Repository is interacting with git via a Connection.
 	Connection *ConnectionInfoApplyConfiguration `json:"connection,omitempty"`
+	// The PDC network ID to reach the git server through. Empty connects directly.
+	SocksProxyUsername *string `json:"socksProxyUsername,omitempty"`
 }
 
 // RepositorySpecApplyConfiguration constructs a declarative configuration of the RepositorySpec type for use with
@@ -190,5 +192,13 @@ func (b *RepositorySpecApplyConfiguration) WithGitLab(value *GitLabRepositoryCon
 // If called multiple times, the Connection field is set to the value of the last call.
 func (b *RepositorySpecApplyConfiguration) WithConnection(value *ConnectionInfoApplyConfiguration) *RepositorySpecApplyConfiguration {
 	b.Connection = value
+	return b
+}
+
+// WithSocksProxyUsername sets the SocksProxyUsername field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the SocksProxyUsername field is set to the value of the last call.
+func (b *RepositorySpecApplyConfiguration) WithSocksProxyUsername(value string) *RepositorySpecApplyConfiguration {
+	b.SocksProxyUsername = &value
 	return b
 }
