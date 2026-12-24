@@ -28,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
+	"github.com/grafana/grafana/pkg/util/sqlite"
 )
 
 const (
@@ -241,6 +242,12 @@ func isRetryableSyncError(err error) bool {
 	// a transient failure is retried.
 	if joined, ok := errors.AsType[joinedError](err); ok {
 		return slices.ContainsFunc(joined.Unwrap(), isRetryableSyncError)
+	}
+
+	// SQLite lock contention at startup (e.g. other services migrating or
+	// writing at the same time) clears on its own.
+	if sqlite.IsBusyOrLocked(err) {
+		return true
 	}
 
 	// Some app-sdk errors both expose their own Kubernetes status and unwrap

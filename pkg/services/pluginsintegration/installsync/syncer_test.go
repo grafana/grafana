@@ -28,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
+	"github.com/grafana/grafana/pkg/util/sqlite"
 )
 
 func testBackoffConfig(maxRetries int) backoff.Config {
@@ -178,6 +179,10 @@ func TestIsRetryableSyncError(t *testing.T) {
 		{name: "timeout", err: errorsK8s.NewTimeoutError("timeout", 5), isRetryable: true},
 		{name: "network timeout", err: &net.DNSError{Err: "timeout", IsTimeout: true}, isRetryable: true},
 		{name: "network operation", err: &net.OpError{Op: "read", Err: errors.New("connection refused")}, isRetryable: true},
+		{name: "sqlite busy", err: sqlite.ErrTestBusy, isRetryable: true},
+		{name: "sqlite locked", err: sqlite.ErrTestLocked, isRetryable: true},
+		{name: "wrapped sqlite busy", err: fmt.Errorf("sync namespace %q: %w", "default", sqlite.ErrTestBusy), isRetryable: true},
+		{name: "joined sqlite busy and non-retryable errors", err: errors.Join(errorsK8s.NewBadRequest("bad request"), fmt.Errorf("sync namespace: %w", sqlite.ErrTestBusy)), isRetryable: true},
 		{name: "bad request", err: errorsK8s.NewBadRequest("bad request"), isRetryable: false},
 		{name: "unauthorized", err: errorsK8s.NewUnauthorized("unauthorized"), isRetryable: false},
 		{name: "forbidden", err: errorsK8s.NewForbidden(schema.GroupResource{}, "plugin-1", errors.New("denied")), isRetryable: false},
