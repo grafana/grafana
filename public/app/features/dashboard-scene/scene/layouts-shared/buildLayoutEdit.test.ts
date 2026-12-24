@@ -39,35 +39,46 @@ function buildVariables(...names: string[]) {
 }
 
 function variableNames(owner: SceneObject) {
-  return owner.state.$variables?.state.variables.map((variable) => variable.state.name);
+  return owner.state.$variables?.state.variables
+    .filter((variable) => variable.parent?.parent === owner)
+    .map((variable) => variable.state.name);
 }
 
 describe('buildLayoutEdit', () => {
-  it('moves custom grid items back to the positions they had before and after the change', () => {
+  it('moves custom grid items back to the places they had, except for the height of repeated panels', () => {
     const panels = ['panel-1', 'panel-2', 'panel-3'].map((key) => new VizPanel({ key, pluginId: 'text' }));
-    const items = panels.map(
-      (body, index) => new DashboardGridItem({ body, x: 0, y: index * 8, width: 12, height: 8 })
-    );
-    const { dashboard, sidebar } = setup(
-      new DefaultGridLayoutManager({ grid: new SceneGridLayout({ children: items }) })
-    );
+    const items = panels.map((body, i) => new DashboardGridItem({ body, x: 0, y: i * 8, width: 12, height: 8 }));
+    const grid = new SceneGridLayout({ children: items });
+    const { dashboard, sidebar } = setup(new DefaultGridLayoutManager({ grid }));
+    const getPlaces = () => items.map(({ state }) => [state.x, state.y, state.width, state.height]);
+    items[0].setState({ variableName: 'env' });
 
     groupSelectionInto({ source: dashboard, items: [panels[0], panels[2]], target: 'row' });
-    items[1].setState({ y: 0 });
-    items[2].setState({ y: 8 });
+    items[0].setState({ height: 16 });
+    items[1].setState({ y: 0, height: 24, variableName: 'env' });
+    items[2].setState({ x: 12, y: 16, width: 6, height: 4 });
     sidebar.undoAction();
 
-    expect(items.map((item) => item.state.y)).toEqual([0, 8, 16]);
+    expect(getPlaces()).toEqual([
+      [0, 0, 12, 16],
+      [0, 8, 12, 24],
+      [0, 16, 12, 8],
+    ]);
 
     sidebar.redoAction();
 
-    expect(items.map((item) => item.state.y)).toEqual([0, 0, 8]);
+    expect(getPlaces()).toEqual([
+      [0, 0, 12, 16],
+      [0, 0, 12, 24],
+      [12, 16, 6, 4],
+    ]);
   });
 
-  it('keeps the tab opened after the change when the tabs did not change', () => {
+  it('leaves the open tab and the variables alone when the change did not touch them', () => {
     const tabs = new TabsLayoutManager({ tabs: [new TabItem({ title: 'Tab A' }), new TabItem({ title: 'Tab B' })] });
     const row = new RowItem({ title: 'Row', layout: tabs });
-    const { dashboard, sidebar } = setup(new RowsLayoutManager({ rows: [row] }));
+    const { dashboard, sidebar } = setup(new RowsLayoutManager({ rows: [row] }), buildVariables('job'));
+    const variables = dashboard.state.$variables?.state.variables;
     tabs.switchToTab(tabs.state.tabs[0]);
 
     groupSelectionInto({ source: dashboard, items: [row], target: 'row' });
@@ -76,6 +87,7 @@ describe('buildLayoutEdit', () => {
 
     const [liveTabs] = sceneGraph.findDescendents(dashboard, TabsLayoutManager);
     expect(liveTabs.getCurrentTab()?.state.title).toBe('Tab B');
+    expect(dashboard.state.$variables?.state.variables === variables).toBe(true);
   });
 
   it('reopens the tab that was open before nested tabs were ungrouped', () => {
@@ -93,49 +105,53 @@ describe('buildLayoutEdit', () => {
   });
 
   it.each([
-    { desc: 'one variable', own: ['job'], after: ['job', 'env'] },
-    { desc: 'no variables', own: undefined, after: ['env'] },
-  ])('moves section variables between their rows and a dashboard with $desc', ({ own, after }) => {
-    const [env, region] = buildVariables('env', 'region');
-    const dissolvedRow = buildNestedRow([env]);
-    const convertedRow = new RowItem({
-      title: 'Converted',
-      $variables: new SceneVariableSet({ variables: [region] }),
-    });
-    const rows = new RowsLayoutManager({ rows: [dissolvedRow, convertedRow] });
-    const { dashboard, sidebar } = setup(rows, own && buildVariables(...own));
+    {
+      desc: 'no other variables',
+      change: (variables: SceneVariable[]) => variables,
+      undone: { dashboard: undefined, row: ['env'] },
+      redone: ['env'],
+    },
+    {
+      desc: 'others reordered and added in between',
+      own: buildVariables('job', 'region'),
+      change: ([job, region, env]: SceneVariable[]) => [...buildVariables('added'), region, env, job],
+      undone: { dashboard: ['added', 'region', 'job'], row: ['env'] },
+      redone: ['added', 'region', 'env', 'job'],
+    },
+    {
+      desc: 'replaced in between',
+      own: buildVariables('job'),
+      change: ([job, env]: SceneVariable[]) => [job, env.clone({ name: 'updated' })],
+      undone: { dashboard: ['job'], row: ['updated'] },
+      redone: ['job', 'updated'],
+    },
+    {
+      desc: 'all removed in between',
+      own: buildVariables('job'),
+      change: () => undefined,
+      undone: { dashboard: undefined, row: [] },
+      redone: undefined,
+    },
+  ])('moves a section variable back and forth ($desc)', ({ own, change, undone, redone }) => {
+    const row = buildNestedRow(buildVariables('env'));
+    const inner = new RowsLayoutManager({ rows: [row] });
+    const outer = new RowsLayoutManager({ rows: [new RowItem({ title: 'Outer', layout: inner })] });
+    const { dashboard, sidebar } = setup(outer, own);
 
-    rows.ungroupRows();
+    inner.ungroupRows();
+    outer.ungroupRows();
+    const variables = change(dashboard.state.$variables?.state.variables ?? []);
+    variables?.forEach((variable) => variable.clearParent());
+    dashboard.setState({ $variables: variables && new SceneVariableSet({ variables }) });
+    sidebar.undoAction();
     sidebar.undoAction();
 
-    expect(variableNames(dashboard)).toEqual(own);
-    expect(env.parent === dissolvedRow.state.$variables).toBe(true);
-    expect(region.parent?.parent === convertedRow).toBe(true);
+    expect({ dashboard: variableNames(dashboard), row: variableNames(row) }).toEqual(undone);
 
     sidebar.redoAction();
-
-    expect(variableNames(dashboard)).toEqual(after);
-    expect(env.parent === dashboard.state.$variables).toBe(true);
-    expect(region.parent?.parent instanceof TabItem).toBe(true);
-  });
-
-  it('keeps variable changes that are not part of the history', () => {
-    const [job, env, region, added] = buildVariables('job', 'env', 'region', 'added');
-    const row = buildNestedRow([env]);
-    const rows = new RowsLayoutManager({ rows: [row] });
-    const { dashboard, sidebar } = setup(rows, [job, region]);
-
-    rows.ungroupRows();
-    [region, env].forEach((variable) => variable.clearParent());
-    dashboard.setState({ $variables: new SceneVariableSet({ variables: [region, env, added] }) });
-    sidebar.undoAction();
-
-    expect(variableNames(dashboard)).toEqual(['region', 'added']);
-    expect(variableNames(row)).toEqual(['env']);
-
     sidebar.redoAction();
 
-    expect(variableNames(dashboard)).toEqual(['region', 'env', 'added']);
+    expect(variableNames(dashboard)).toEqual(redone);
   });
 
   it('stops loading a section variable that moves back while its query is running', () => {
@@ -151,53 +167,64 @@ describe('buildLayoutEdit', () => {
     expect(job.state.loading).toBe(true);
   });
 
-  it('leaves the variables alone when the step did not move any', () => {
-    const [job, env] = buildVariables('job', 'env');
-    const row = new RowItem({ title: 'Row' });
-    const { dashboard, sidebar } = setup(new RowsLayoutManager({ rows: [row] }), [job, env]);
-
-    groupSelectionInto({ source: dashboard, items: [row], target: 'row' });
-    dashboard.state.$variables?.setState({ variables: [env, job] });
-    sidebar.undoAction();
-
-    expect(variableNames(dashboard)).toEqual(['env', 'job']);
-  });
-
-  it('points show/hide rules at their own row again', () => {
-    const conditionalRendering = ConditionalRenderingGroup.createEmpty();
-    const row = new RowItem({ title: 'Converted', conditionalRendering });
+  it.each([
+    { desc: 'shown', rowVariables: new SceneVariableSet({ variables: buildVariables('region') }), tabCount: 2 },
+    { desc: 'removed', rowVariables: undefined, tabCount: 1 },
+  ])('gives a row what the $desc tab it was turned into has now, and back', ({ rowVariables, tabCount }) => {
+    const row = new RowItem({ title: 'Row', repeatByVariable: 'env', repeatedRows: [], $variables: rowVariables });
     const rows = new RowsLayoutManager({ rows: [buildNestedRow(), row] });
-    const { sidebar } = setup(rows);
+    const { dashboard, sidebar } = setup(rows);
+    const tabVariables = new SceneVariableSet({ variables: buildVariables('added') });
+    const conditionalRendering = ConditionalRenderingGroup.createEmpty();
 
     rows.ungroupRows();
-    conditionalRendering.setTarget(sceneGraph.getAncestor(conditionalRendering, TabItem));
+    const [tabs] = sceneGraph.findDescendents(dashboard, TabsLayoutManager);
+    const [, tab] = tabs.state.tabs;
+    tabs.setState({ tabs: tabs.state.tabs.slice(0, tabCount) });
+    conditionalRendering.setTarget(tab);
+    tab.setState({ title: 'Tab', repeatByVariable: undefined, conditionalRendering, $variables: tabVariables });
     sidebar.undoAction();
 
+    expect(row.state).toMatchObject({ title: 'Tab', repeatByVariable: undefined, repeatedRows: undefined });
+    expect(row.state.$variables === (rowVariables ?? tabVariables)).toBe(true);
+    expect(variableNames(row)).toEqual(['added']);
     expect(conditionalRendering.parent === row).toBe(true);
     expect(conditionalRendering.getTarget()).toBeUndefined();
+
+    row.setState({ title: 'Renamed', repeatByVariable: 'region', repeatedRows: [] });
+    tab.setState({ repeatedTabs: [] });
+    sidebar.redoAction();
+
+    expect(tab.state).toMatchObject({ title: 'Renamed', repeatByVariable: 'region', repeatedTabs: undefined });
+    expect(variableNames(tab)).toEqual(['added']);
+
+    sidebar.undoAction();
+
+    expect(row.state.repeatedRows).toEqual([]);
   });
 
   it('keeps changes made between undo and redo', () => {
-    const row = buildNestedRow(buildVariables('env'));
+    const [env, added] = buildVariables('env', 'added');
+    const row = buildNestedRow([env]);
     const rows = new RowsLayoutManager({ rows: [row] });
     const { dashboard, sidebar } = setup(rows, buildVariables('job'));
-    const [tab] = sceneGraph.findDescendents(row, TabItem);
-    const conditionalRendering = ConditionalRenderingGroup.createEmpty();
 
     rows.ungroupRows();
+    const [tabs] = sceneGraph.findDescendents(dashboard, TabsLayoutManager);
     sidebar.undoAction();
-    row.setState({ title: 'Renamed', $variables: undefined });
+    row.state.$variables?.setState({ variables: [env, added] });
+    rows.setState({ rows: [new RowItem({ title: 'Added' })] });
     sidebar.redoAction();
-    tab.setState({ title: 'Inner renamed', conditionalRendering });
+    tabs.setState({ tabs: [...tabs.state.tabs, new TabItem({ title: 'Added' })] });
     sidebar.undoAction();
 
-    expect(row.state.title).toBe('Renamed');
-    expect(variableNames(row)).toBeUndefined();
+    expect(rows.state.rows.map((row) => row.state.title)).toEqual(['Added']);
     expect(variableNames(dashboard)).toEqual(['job']);
-    expect(tab.state.conditionalRendering === conditionalRendering).toBe(true);
+    expect(variableNames(row)).toEqual(['env', 'added']);
 
     sidebar.redoAction();
 
-    expect(tab.state.title).toBe('Inner renamed');
+    expect(tabs.state.tabs.map((tab) => tab.state.title)).toEqual(['Inner', 'Added']);
+    expect(variableNames(dashboard)).toEqual(['job', 'env']);
   });
 });
