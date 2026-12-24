@@ -24,9 +24,11 @@ import {
   getCommittedPendingChanges,
 } from 'app/features/dashboard-scene/lifecycle/pendingChangesSave';
 import { SaveDashboardFormCommonOptions } from 'app/features/dashboard-scene/saving/SaveDashboardForm';
+import { collapseRowsAfterSave } from 'app/features/dashboard-scene/saving/collapseRowsAfterSave';
 import { nextMetaAfterFolderPick } from 'app/features/dashboard-scene/saving/shared';
 import { useParkSaveFormDraft } from 'app/features/dashboard-scene/saving/useParkSaveFormDraft';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
+import { isDashboardV2Spec } from 'app/features/dashboard/api/utils';
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
 import { validationSrv } from 'app/features/manage-dashboards/services/ValidationSrv';
 import { PROVISIONING_PREVIEW_URL } from 'app/features/provisioning/constants';
@@ -94,6 +96,8 @@ export function SaveProvisionedDashboardForm({
   // save-option toggles omitted.
   const savedSpecRef = useRef<Dashboard | DashboardV2Spec | undefined>(undefined);
   const saveAsSourceRef = useRef<typeof dashboard.state | undefined>(undefined);
+  // Only the change model carries "Collapse all rows"; raw editor JSON and pending changes go in as they are
+  const committedCollapsedRowsRef = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     return () => {
@@ -143,6 +147,8 @@ export function SaveProvisionedDashboardForm({
     isDirty ||
     // Pending changes are changes to commit, though the page loaded them.
     Boolean(pendingChanges) ||
+    // Collapsing expanded rows changes the committed file, though the scene is unchanged.
+    Boolean(drawer.state.collapseRows && changeInfo.hasExpandedRows && changeInfo.hasChanges) ||
     Boolean(rawDashboardJSON);
   const ref = watch('ref') ?? '';
   const isFolderless = repository?.target === 'folderless';
@@ -260,6 +266,9 @@ export function SaveProvisionedDashboardForm({
       const model = savedSpecRef.current ?? dashboard.getSaveModel();
       const resourceData = wrapper.resource.upsert || wrapper.resource.dryRun;
       const saveResponse = createSaveResponseFromResource(resourceData);
+      if (committedCollapsedRowsRef.current) {
+        collapseRowsAfterSave(dashboard);
+      }
       await dashboard.saveCompleted(model, saveResponse, defaultValues.folder?.uid, saveAsSourceRef.current);
       dashboardWatcher.clearIgnoreSave();
       if (pendingChanges) {
@@ -419,24 +428,32 @@ export function SaveProvisionedDashboardForm({
       return;
     }
 
-    const body = rawDashboardJSON
-      ? dashboard.getSaveResourceFromSpec(rawDashboardJSON)
-      : isNew
-        ? dashboard.getSaveResource({
-            isNew,
-            title,
-            description,
-            copyTags,
-            saveAsCopy,
-          })
-        : // Existing dashboards: commit the change-trimmed model so the "Change default
-          // variables / time range / refresh" toggles are honored. getSaveResource()
-          // serializes the full scene and would re-include the current variable values
-          // (and time/refresh) even when the toggle is left off, diverging from the diff
-          // shown in the drawer. This mirrors the non-provisioned save path. Pending changes have
-          // no toggles and go in whole: the model their diff shows leaves out empty values a
-          // dashboard needs.
-          dashboard.getSaveResourceFromSpec(pendingChanges ? dashboard.getSaveModel() : changeInfo.changedSaveModel);
+    // Existing dashboards commit the change-trimmed model, so the save options ("Change default
+    // variables / time range / refresh", "Collapse all rows") are honored. getSaveResource()
+    // serializes the full scene and would re-include the current variable values (and time/refresh)
+    // even when the toggle is left off, diverging from the diff shown in the drawer. This mirrors the
+    // non-provisioned save path. That model holds the editor JSON only when its schema version
+    // matches the dashboard's, and never with pending changes, whose diff is built from the scene.
+    const commitsChangeModel =
+      !isNew &&
+      !pendingChanges &&
+      (!rawDashboardJSON || isDashboardV2Spec(rawDashboardJSON) === isDashboardV2Spec(changeInfo.changedSaveModel));
+
+    const body = commitsChangeModel
+      ? dashboard.getSaveResourceFromSpec(changeInfo.changedSaveModel)
+      : rawDashboardJSON
+        ? dashboard.getSaveResourceFromSpec(rawDashboardJSON)
+        : isNew
+          ? dashboard.getSaveResource({
+              isNew,
+              title,
+              description,
+              copyTags,
+              saveAsCopy,
+            })
+          : // Pending changes have no toggles and go in whole: the model their diff shows leaves out
+            // empty values a dashboard needs.
+            dashboard.getSaveResourceFromSpec(dashboard.getSaveModel());
 
     // Single source of truth: baseline against exactly the spec we committed, so
     // post-save change detection matches what was written (handleDismiss → saveCompleted).
@@ -444,6 +461,7 @@ export function SaveProvisionedDashboardForm({
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     savedSpecRef.current = body.spec as Dashboard | DashboardV2Spec;
     saveAsSourceRef.current = isNew ? dashboard.state : undefined;
+    committedCollapsedRowsRef.current = commitsChangeModel && Boolean(drawer.state.collapseRows);
 
     reportInteraction('grafana_provisioning_dashboard_save_submitted', {
       workflow,

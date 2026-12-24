@@ -2823,16 +2823,34 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     return this.serializer.getSaveAsModel(this, options);
   }
 
-  getDashboardChanges(saveTimeRange?: boolean, saveVariables?: boolean, saveRefresh?: boolean): DashboardChangeInfo {
+  getDashboardChanges(
+    saveTimeRange?: boolean,
+    saveVariables?: boolean,
+    saveRefresh?: boolean,
+    collapseRows?: boolean
+  ): DashboardChangeInfo {
     // Save saves pending changes as their plugin keeps them: what it would save is measured from the
     // saved version.
-    return getPendingChangesDiff(this) ?? this.getChangesSinceLoad(saveTimeRange, saveVariables, saveRefresh);
+    return (
+      getPendingChangesDiff(this) ?? this.getChangesSinceLoad(saveTimeRange, saveVariables, saveRefresh, collapseRows)
+    );
   }
 
   /** Changes from the dashboard as loaded, or as its pending changes were last recorded. */
-  private getChangesSinceLoad(saveTimeRange?: boolean, saveVariables?: boolean, saveRefresh?: boolean) {
+  private getChangesSinceLoad(
+    saveTimeRange?: boolean,
+    saveVariables?: boolean,
+    saveRefresh?: boolean,
+    collapseRows?: boolean
+  ) {
     const rawJson = this.getRawJsonFromEditor();
-    return this.serializer.getDashboardChangesFromScene(this, { saveTimeRange, saveVariables, saveRefresh, rawJson });
+    return this.serializer.getDashboardChangesFromScene(this, {
+      saveTimeRange,
+      saveVariables,
+      saveRefresh,
+      collapseRows,
+      rawJson,
+    });
   }
 
   getManagerKind(): ManagerKind | undefined {
