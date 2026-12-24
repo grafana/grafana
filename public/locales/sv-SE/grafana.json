@@ -14419,6 +14419,9 @@
       "count_one": "{{count}} anteckningsbok",
       "count_other": "{{count}} anteckningsböcker"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Anteckningsbok {{date}}"
     },
