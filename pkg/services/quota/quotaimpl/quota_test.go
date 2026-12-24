@@ -9,6 +9,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"gopkg.in/ini.v1"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana/pkg/api/routing"
 	"github.com/grafana/grafana/pkg/bus"
@@ -72,14 +74,205 @@ import (
 
 func TestQuotaService(t *testing.T) {
 	quotaStore := &quotatest.FakeQuotaStore{}
+	cfg := setting.NewCfg()
+	cfg.Quota.Enabled = true
+	cfgProvider, err := configprovider.ProvideService(cfg)
+	require.NoError(t, err)
 	quotaService := service{
 		store: quotaStore,
+		cfg:   cfgProvider,
 	}
 
 	t.Run("delete quota", func(t *testing.T) {
 		err := quotaService.DeleteQuotaForUser(t.Context(), 1)
 		require.NoError(t, err)
 	})
+}
+
+func TestCheckQuotaReachedWhenDisabled(t *testing.T) {
+	cfg := setting.NewCfg()
+	configProvider := newQuotaConfigProvider(t, cfg, nil)
+	store := &quotaStoreSpy{}
+	svc := newQuotaServiceForTest(t, configProvider, store)
+
+	tag, err := quota.NewTag("test", "global", quota.GlobalScope)
+	require.NoError(t, err)
+	limits := &quota.Map{}
+	limits.Set(tag, 1)
+	usageCalls := 0
+	require.NoError(t, svc.RegisterQuotaReporter(&quota.NewUsageReporter{
+		TargetSrv:     "test",
+		DefaultLimits: limits,
+		Reporter: func(context.Context, *quota.ScopeParameters) (*quota.Map, error) {
+			usageCalls++
+			return &quota.Map{}, nil
+		},
+	}))
+
+	ctx := request.WithNamespace(t.Context(), "stacks-42")
+	reached, err := svc.CheckQuotaReached(ctx, "test", nil)
+
+	require.NoError(t, err)
+	require.False(t, reached)
+	require.Equal(t, 0, usageCalls)
+	require.Equal(t, 0, store.getCalls)
+	require.Equal(t, []string{"stacks-42"}, configProvider.namespaces)
+	_, registered := svc.getReporter("test")
+	require.True(t, registered)
+	_, hasDefaultLimit := svc.defaultLimits.Get(tag)
+	require.True(t, hasDefaultLimit)
+}
+
+func TestCheckQuotaReachedWhenEnabled(t *testing.T) {
+	cfg := setting.NewCfg()
+	cfg.Quota.Enabled = true
+	configProvider := newQuotaConfigProvider(t, cfg, nil)
+	store := &quotaStoreSpy{}
+	svc := newQuotaServiceForTest(t, configProvider, store)
+
+	tag, err := quota.NewTag("test", "global", quota.GlobalScope)
+	require.NoError(t, err)
+	limits := &quota.Map{}
+	limits.Set(tag, 1)
+	usage := &quota.Map{}
+	usage.Set(tag, 1)
+	usageCalls := 0
+	require.NoError(t, svc.RegisterQuotaReporter(&quota.NewUsageReporter{
+		TargetSrv:     "test",
+		DefaultLimits: limits,
+		Reporter: func(context.Context, *quota.ScopeParameters) (*quota.Map, error) {
+			usageCalls++
+			return usage, nil
+		},
+	}))
+
+	ctx := request.WithNamespace(t.Context(), "stacks-42")
+	reached, err := svc.CheckQuotaReached(ctx, "test", nil)
+
+	require.NoError(t, err)
+	require.True(t, reached)
+	require.Equal(t, 1, usageCalls)
+	require.Equal(t, 1, store.getCalls)
+	require.Equal(t, []string{"stacks-42"}, configProvider.namespaces)
+}
+
+func TestCheckQuotaReachedReturnsConfigError(t *testing.T) {
+	configErr := errors.New("quota settings unavailable")
+	configProvider := newQuotaConfigProvider(t, nil, configErr)
+	store := &quotaStoreSpy{}
+	svc := newQuotaServiceForTest(t, configProvider, store)
+
+	ctx := request.WithNamespace(t.Context(), "stacks-42")
+	reached, err := svc.CheckQuotaReached(ctx, "test", nil)
+
+	require.ErrorIs(t, err, configErr)
+	require.False(t, reached)
+	require.Equal(t, 0, store.getCalls)
+	require.Equal(t, []string{"stacks-42"}, configProvider.namespaces)
+}
+
+func TestCheckQuotaReachedWithOSSConfigProviderPreservesDisabledBehavior(t *testing.T) {
+	cfg := setting.NewCfg()
+	configProvider, err := configprovider.ProvideService(cfg)
+	require.NoError(t, err)
+	store := &quotaStoreSpy{}
+	svc := newQuotaServiceForTest(t, configProvider, store)
+
+	reached, err := svc.CheckQuotaReached(t.Context(), "test", nil)
+
+	require.NoError(t, err)
+	require.False(t, reached)
+	require.Equal(t, 0, store.getCalls)
+}
+
+func TestDisabledQuotaOperationsKeepTheirSemantics(t *testing.T) {
+	cfg := setting.NewCfg()
+	configProvider := newQuotaConfigProvider(t, cfg, nil)
+	store := &quotaStoreSpy{}
+	svc := newQuotaServiceForTest(t, configProvider, store)
+
+	ctx := request.WithNamespace(t.Context(), "stacks-42")
+	_, err := svc.GetQuotasByScope(ctx, quota.GlobalScope, 0)
+	require.ErrorIs(t, err, quota.ErrDisabled)
+	require.ErrorIs(t, svc.Update(ctx, &quota.UpdateQuotaCmd{Target: "global", Limit: 1}), quota.ErrDisabled)
+	require.NoError(t, svc.DeleteQuotaForUser(ctx, 1))
+
+	require.Equal(t, 0, store.getCalls)
+	require.Equal(t, 0, store.updateCalls)
+	require.Equal(t, 0, store.deleteCalls)
+}
+
+func TestQuotaReachedSkipsNilRequest(t *testing.T) {
+	configProvider := newQuotaConfigProvider(t, nil, errors.New("settings should not be read"))
+	store := &quotaStoreSpy{}
+	svc := newQuotaServiceForTest(t, configProvider, store)
+
+	reached, err := svc.QuotaReached(nil, "test")
+
+	require.NoError(t, err)
+	require.False(t, reached)
+	require.Empty(t, configProvider.namespaces)
+	require.Equal(t, 0, store.getCalls)
+}
+
+type quotaConfigProvider struct {
+	t          *testing.T
+	namespace  string
+	cfg        *setting.Cfg
+	err        error
+	namespaces []string
+}
+
+func (p *quotaConfigProvider) Get(ctx context.Context) (*setting.Cfg, error) {
+	p.t.Helper()
+	namespace := request.NamespaceValue(ctx)
+	require.Equal(p.t, p.namespace, namespace)
+	p.namespaces = append(p.namespaces, namespace)
+	return p.cfg, p.err
+}
+
+func (*quotaConfigProvider) GetSections(context.Context, ...string) (*ini.File, error) {
+	return ini.Empty(), nil
+}
+
+type quotaStoreSpy struct {
+	getCalls    int
+	updateCalls int
+	deleteCalls int
+}
+
+func (s *quotaStoreSpy) Get(quota.Context, *quota.ScopeParameters) (*quota.Map, error) {
+	s.getCalls++
+	return &quota.Map{}, nil
+}
+
+func (s *quotaStoreSpy) Update(quota.Context, *quota.UpdateQuotaCmd) error {
+	s.updateCalls++
+	return nil
+}
+
+func (s *quotaStoreSpy) DeleteByUser(quota.Context, int64) error {
+	s.deleteCalls++
+	return nil
+}
+
+func newQuotaServiceForTest(t *testing.T, configProvider configprovider.ConfigProvider, store store) *service {
+	t.Helper()
+
+	svc, ok := ProvideService(nil, configProvider).(*service)
+	require.True(t, ok)
+	svc.store = store
+	return svc
+}
+
+func newQuotaConfigProvider(t *testing.T, cfg *setting.Cfg, err error) *quotaConfigProvider {
+	t.Helper()
+	return &quotaConfigProvider{
+		t:         t,
+		namespace: "stacks-42",
+		cfg:       cfg,
+		err:       err,
+	}
 }
 
 func TestIntegrationCheckQuotaReachedUsage(t *testing.T) {
@@ -120,7 +313,7 @@ func TestIntegrationCheckQuotaReachedUsage(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+			svc := ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 			limits := &quota.Map{}
 			usage := &quota.Map{}
 			for scope, limit := range tc.limits {
@@ -182,7 +375,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 	b := bus.ProvideBus(tracing.InitializeTracerForTest())
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+	quotaService := ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, quotaService)
 	require.NoError(t, err)
 	userService, err := userimpl.ProvideService(
@@ -323,7 +516,7 @@ func TestIntegrationQuotaCommandsAndQueries(t *testing.T) {
 
 			cfgProvider, err := configprovider.ProvideService(cfg)
 			require.NoError(t, err)
-			quotaSrv := ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+			quotaSrv := ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 			q, err := getQuotaBySrvTargetScope(t, quotaSrv, ngalertmodels.QuotaTargetSrv, ngalertmodels.QuotaTarget, quota.OrgScope, &quota.ScopeParameters{OrgID: o.ID})
 
 			require.NoError(t, err)
