@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type * as React from 'react';
 
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
 import { type DashboardViewItem } from 'app/features/search/types';
 
-import { getRowDOMId } from './NestedFolderList';
+import { getRowKey } from './utils';
 
 interface TreeInteractionProps {
   tree: DashboardsTreeItem[];
   handleCloseOverlay: () => void;
   handleFolderSelect: (item: DashboardViewItem) => void;
   handleFolderExpand: (row: DashboardsTreeItem, newOpenState: boolean) => void;
-  idPrefix: string;
   search: string;
   visible: boolean;
 }
@@ -21,34 +20,44 @@ function isPlaceholder({ item }: DashboardsTreeItem) {
   return item.kind === 'ui' && item.uiKind === 'pagination-placeholder';
 }
 
+/** What has the focus: a row the user moved to, the first row, or no row */
+type Focus = { rowKey: string } | 'first-row' | 'no-row';
+
+function getFocusedIndex(tree: DashboardsTreeItem[], focus: Focus) {
+  if (focus === 'no-row' || tree.length === 0) {
+    return -1;
+  }
+  if (focus === 'first-row') {
+    return 0;
+  }
+  return tree.findIndex((row) => getRowKey(row) === focus.rowKey);
+}
+
 export function useTreeInteractions({
   tree,
   handleCloseOverlay,
   handleFolderSelect,
   handleFolderExpand,
-  idPrefix,
   search,
   visible,
 }: TreeInteractionProps) {
-  const [focusedItemIndex, setFocusedItemIndex] = useState(0);
+  // The focus follows a row by its key rather than its position, so it stays on that row when rows above it come
+  // and go. A row that goes away leaves no row with the focus.
+  const [focus, setFocus] = useState<Focus>('no-row');
   const [prevVisible, setPrevVisible] = useState(visible);
   const [prevSearch, setPrevSearch] = useState(search);
   if (prevVisible !== visible) {
     setPrevVisible(visible);
     if (visible) {
-      setFocusedItemIndex(-1);
+      setFocus('no-row');
     }
   }
   if (prevSearch !== search) {
     setPrevSearch(search);
-    setFocusedItemIndex(0);
+    // The first row keeps the focus as results come and go, so Enter picks the best match
+    setFocus('first-row');
   }
-
-  useEffect(() => {
-    document
-      .getElementById(getRowDOMId(idPrefix, tree[focusedItemIndex]))
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [focusedItemIndex, idPrefix, tree]);
+  const focusedItemIndex = useMemo(() => getFocusedIndex(tree, focus), [tree, focus]);
 
   const handleKeyDown = useCallback(
     (ev: React.KeyboardEvent<HTMLInputElement>) => {
@@ -66,24 +75,23 @@ export function useTreeInteractions({
           }
           break;
         case 'ArrowUp':
-          if (focusedItemIndex > 0) {
+        case 'ArrowDown': {
+          const nextRow = tree[focusedItemIndex + (ev.key === 'ArrowDown' ? 1 : -1)];
+          if (nextRow && !isPlaceholder(nextRow)) {
             ev.preventDefault();
-            setFocusedItemIndex(focusedItemIndex - 1);
+            setFocus({ rowKey: getRowKey(nextRow) });
           }
           break;
-        case 'ArrowDown':
-          if (focusedItemIndex < tree.length - 1 && !isPlaceholder(tree[focusedItemIndex + 1])) {
-            ev.preventDefault();
-            setFocusedItemIndex(focusedItemIndex + 1);
-          }
-          break;
-        case 'Enter':
+        }
+        case 'Enter': {
           ev.preventDefault();
-          const { item, disabled } = tree[focusedItemIndex];
-          if (item.kind === 'folder' && !disabled) {
-            handleFolderSelect(item);
+          // No row has the focus until the user moves into the list
+          const focusedRow = tree[focusedItemIndex];
+          if (focusedRow?.item.kind === 'folder' && !focusedRow.disabled) {
+            handleFolderSelect(focusedRow.item);
           }
           break;
+        }
         case 'Tab':
           ev.stopPropagation();
           handleCloseOverlay();
