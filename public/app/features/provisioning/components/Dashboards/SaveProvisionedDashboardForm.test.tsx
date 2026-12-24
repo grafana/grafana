@@ -2481,3 +2481,101 @@ describe('SaveProvisionedDashboardForm branch name template', () => {
     });
   });
 });
+
+describe('SaveProvisionedDashboardForm default permissions request', () => {
+  let capturedRequest: { url: URL; body: unknown } | null = null;
+  const newResource = {
+    apiVersion: 'dashboard.grafana.app/v1',
+    kind: 'Dashboard',
+    metadata: { generateName: 'p' },
+    spec: { title: 'Test Dashboard', panels: [], schemaVersion: 36 },
+  };
+
+  beforeEach(() => {
+    capturedRequest = null;
+    jest.clearAllMocks();
+    (validationSrv.validateNewDashboardName as jest.Mock).mockResolvedValue(true);
+    locationUtil.initialize({
+      config: { appSubUrl: '' } as GrafanaConfig,
+      getTimeRangeForUrl: jest.fn(),
+      getVariablesUrlParams: jest.fn(),
+    });
+    const capture = async ({ request }: { request: Request }) => {
+      capturedRequest = { url: new URL(request.url), body: await request.json() };
+      return saveSuccessResponse(request, 'test-dashboard', 'Test Dashboard');
+    };
+    server.use(
+      http.post(`${BASE}/repositories/:name/files/*`, capture),
+      http.put(`${BASE}/repositories/:name/files/*`, capture)
+    );
+  });
+
+  async function save(user: ReturnType<typeof setup>['user']) {
+    await user.click(await screen.findByRole('button', { name: /save/i }));
+    await waitFor(() => expect(capturedRequest).not.toBeNull());
+    return requireCapturedRequest(capturedRequest);
+  }
+
+  it.each([{ target: 'folderless' as const }, { target: 'instance' as const }])(
+    'asks for the default permissions of a new dashboard at the root of a $target repository',
+    async ({ target }) => {
+      const { user, props } = setupFolderless({ repository: { target } });
+      props.dashboard.getSaveResource = jest.fn().mockReturnValue(newResource);
+
+      const request = await save(user);
+
+      expect(request.body).toEqual({
+        ...newResource,
+        metadata: { generateName: 'p', annotations: { 'grafana.app/grant-permissions': 'default' } },
+      });
+    }
+  );
+
+  it.each([
+    {
+      desc: 'a new dashboard in a folder of a folderless repository',
+      target: 'folderless' as const,
+      path: 'My Team/test-dashboard.json',
+    },
+    {
+      desc: 'a new dashboard at the root of a folder repository',
+      target: 'folder' as const,
+      path: 'test-dashboard.json',
+    },
+  ])('does not ask for the default permissions of $desc', async ({ target, path }) => {
+    const { user, props } = setupFolderless({ repository: { target }, defaultValues: { path } });
+    props.dashboard.getSaveResource = jest.fn().mockReturnValue(newResource);
+
+    const request = await save(user);
+
+    expect(decodeURIComponent(request.url.pathname)).toContain(`/files/${path}`);
+    expect(request.body).toEqual(newResource);
+  });
+
+  it('does not ask for the default permissions when an existing dashboard at the root is saved', async () => {
+    const existingResource = {
+      apiVersion: 'dashboard.grafana.app/v1',
+      kind: 'Dashboard',
+      metadata: { name: 'test-dashboard' },
+      spec: { title: 'Test Dashboard' },
+    };
+    const { user, props } = setup({
+      isNew: false,
+      repository: { type: 'github', name: 'test-repo', title: 'Test Repo', workflows: ['write'], target: 'folderless' },
+      defaultValues: {
+        ref: 'main',
+        path: 'test-dashboard.json',
+        repo: 'test-repo',
+        comment: '',
+        folder: { uid: '', title: '' },
+        title: 'Test Dashboard',
+        description: '',
+      },
+    });
+    props.dashboard.getSaveResourceFromSpec = jest.fn().mockReturnValue(existingResource);
+
+    const request = await save(user);
+
+    expect(request.body).toEqual(existingResource);
+  });
+});
