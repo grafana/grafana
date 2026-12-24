@@ -16,16 +16,16 @@ func TestPluginDeploymentWebhooks(t *testing.T) {
 
 	var d PluginDeployment
 	require.NoError(t, json.Unmarshal([]byte(`{"definition":{},"host":"https://widgets.example"}`), &d))
-	require.Equal(t, OperatorWebhooks{ValidationPath: "/validate/widgets"}, d.WebhooksFor(group, declared),
+	require.Equal(t, OperatorWebhooks{ValidationPath: "/validate/widgets"}, d.WebhooksFor(declared),
 		"a deployment written before the field falls back to the manifest's operator")
-	require.Equal(t, OperatorWebhooks{}, d.WebhooksFor(group, &app.ManifestData{Group: group}))
+	require.Equal(t, OperatorWebhooks{}, d.WebhooksFor(&app.ManifestData{Group: group}))
 
-	d.Webhooks = map[string]OperatorWebhooks{group: {MutationPath: "/mutate/widgets"}}
+	d.Webhooks = &OperatorWebhooks{MutationPath: "/mutate/widgets"}
 	raw, err := json.Marshal(d)
 	require.NoError(t, err)
-	require.Contains(t, string(raw), `"webhooks":{"widgets.ext.grafana.app":{"mutationPath":"/mutate/widgets"}}`)
+	require.Contains(t, string(raw), `"webhooks":{"mutationPath":"/mutate/widgets"}`)
 	var decoded PluginDeployment
 	require.NoError(t, json.Unmarshal(raw, &decoded))
-	require.Equal(t, OperatorWebhooks{MutationPath: "/mutate/widgets"}, decoded.WebhooksFor(group, declared),
+	require.Equal(t, OperatorWebhooks{MutationPath: "/mutate/widgets"}, decoded.WebhooksFor(declared),
 		"the deployment's paths replace the manifest's")
 }

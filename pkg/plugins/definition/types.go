@@ -38,10 +38,10 @@ type PluginDeployment struct {
 	// An http or https URL is an operator served over HTTP instead.
 	Host string `json:"host,omitempty"`
 
-	// Webhooks are where the HTTP operator at Host serves each API group's
-	// webhooks, by group. A PluginManifest has no place for them, as an
+	// Webhooks are where the HTTP operator at Host serves the webhooks of
+	// every API group it serves. A PluginManifest has no place for them, as an
 	// operator should serve the gRPC services instead.
-	Webhooks map[string]OperatorWebhooks `json:"webhooks,omitempty"`
+	Webhooks *OperatorWebhooks `json:"webhooks,omitempty"`
 }
 
 // OperatorWebhooks are the paths an HTTP operator serves its admission and
@@ -62,12 +62,12 @@ func OperatorWebhooksOf(m *app.ManifestData) (OperatorWebhooks, bool) {
 	return OperatorWebhooks{ValidationPath: w.ValidationPath, MutationPath: w.MutationPath, ConversionPath: w.ConversionPath}, true
 }
 
-// WebhooksFor returns where the deployment's operator serves group's
-// webhooks: as the deployment names them, or else as m, the group's app
-// manifest, declares them.
-func (d PluginDeployment) WebhooksFor(group string, m *app.ManifestData) OperatorWebhooks {
-	if w, ok := d.Webhooks[group]; ok {
-		return w
+// WebhooksFor returns where the deployment's operator serves the webhooks of
+// the group m declares: as the deployment names them, or else as m declares
+// them.
+func (d PluginDeployment) WebhooksFor(m *app.ManifestData) OperatorWebhooks {
+	if d.Webhooks != nil {
+		return *d.Webhooks
 	}
 	w, _ := OperatorWebhooksOf(m)
 	return w

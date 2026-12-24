@@ -464,11 +464,11 @@ func TestRemotePluginsHTTPOperatorWebhooks(t *testing.T) {
 	require.Equal(t, "/from-manifest", review(entry), "without deployment webhooks, the manifest's operator names them")
 	before := remoteBackend(t, p, entry, false).Key()
 
-	entry.Webhooks = map[string]definition.OperatorWebhooks{widgets.Group: {ValidationPath: "/from-deployment"}}
+	entry.Webhooks = &definition.OperatorWebhooks{ValidationPath: "/from-deployment"}
 	require.Equal(t, "/from-deployment", review(entry))
 	require.NotEqual(t, before, remoteBackend(t, p, entry, false).Key(), "changing the paths reloads the backend")
 
-	entry.Webhooks = map[string]definition.OperatorWebhooks{widgets.Group: {}}
+	entry.Webhooks = &definition.OperatorWebhooks{}
 	require.Equal(t, "/validate", review(entry), "a path the deployment leaves empty is the default")
 }
 

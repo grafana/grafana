@@ -67,7 +67,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, appManifest *
 		return nil, fmt.Errorf("plugin %q: missing manifest", id)
 	}
 	connectionID := cmp.Or(id, appManifest.Group)
-	webhooks := entry.WebhooksFor(appManifest.Group, appManifest)
+	webhooks := entry.WebhooksFor(appManifest)
 	// The clients are made when the backend loads, after it has resolved the
 	// group it serves, which an HTTP operator's hooks are read from.
 	var backend *PluginBackend
