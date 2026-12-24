@@ -10,9 +10,9 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/schedule"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/state"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/ngalert/schedule"
-	"github.com/grafana/grafana/pkg/services/ngalert/state"
 	alertstatus "github.com/grafana/grafana/pkg/services/ngalert/status"
 	"github.com/grafana/grafana/pkg/services/ngalert/store"
 )

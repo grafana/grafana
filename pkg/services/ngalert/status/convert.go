@@ -6,9 +6,9 @@ import (
 
 	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	apiprometheus "github.com/grafana/grafana/pkg/services/ngalert/api/prometheus"
-	"github.com/grafana/grafana/pkg/services/ngalert/eval"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/eval"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/state"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/ngalert/state"
 )
 
 // toAlertRuleStatus builds the k8s AlertRule status from the rule's instance states.

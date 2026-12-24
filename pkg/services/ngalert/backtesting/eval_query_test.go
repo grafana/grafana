@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/services/ngalert/eval"
-	"github.com/grafana/grafana/pkg/services/ngalert/eval/eval_mocks"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/eval"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/eval/eval_mocks"
 )
 
 func TestQueryEvaluator_Eval(t *testing.T) {
