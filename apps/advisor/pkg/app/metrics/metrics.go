@@ -10,6 +10,14 @@ const (
 	namespace = "advisor_app"
 )
 
+// Values of the reason label on MongoDBVersionQueryErrorsTotal.
+const (
+	MongoDBVersionReasonQueryFailed = "query_failed"
+	MongoDBVersionReasonUnparseable = "unparseable"
+	// The data source's configuration prevents the query, so it isn't attempted or fails by design.
+	MongoDBVersionReasonUnsupported = "unsupported"
+)
+
 var (
 	// CheckProcessingTotal counts check processing outcomes by operation, status, and check_type.
 	CheckProcessingTotal = prometheus.NewCounterVec(
@@ -79,6 +87,18 @@ var (
 			Help:      "Total number of failures reported by successfully processed checks, by check type and step",
 		},
 		[]string{"check_type", "step_id"},
+	)
+
+	// MongoDBVersionQueryErrorsTotal counts MongoDB data sources whose server version could not be
+	// determined, by reason. These are also reported as check failures, so this counter is what
+	// separates "could not check" from "confirmed old version".
+	MongoDBVersionQueryErrorsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Name:      "datasource_mongodb_version_query_errors_total",
+			Help:      "Total number of MongoDB data sources whose server version could not be determined, by reason",
+		},
+		[]string{"reason"},
 	)
 
 	// MTSchedulerDiscoveriesTotal counts cluster-wide namespace discovery attempts by the MT scheduler.
@@ -154,6 +174,7 @@ func MustRegister(registerer prometheus.Registerer) {
 		StepPanicsTotal,
 		CheckItemsTotal,
 		CheckFailuresTotal,
+		MongoDBVersionQueryErrorsTotal,
 		MTSchedulerDiscoveriesTotal,
 		MTSchedulerDiscoveryDurationSeconds,
 		MTSchedulerNamespacesDiscovered,
