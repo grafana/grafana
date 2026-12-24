@@ -456,11 +456,7 @@ func (r *ResourcesManager) deleteOldResource(ctx context.Context, sourcePath, ol
 		return NewResourceManagedByOtherFileError(oldName, currentPath, sourcePath)
 	}
 
-	requestingManager := utils.ManagerProperties{
-		Kind:     utils.ManagerKindRepo,
-		Identity: cfg.GetName(),
-	}
-	if err := CheckResourceOwnership(ctx, existing, oldName, requestingManager); err != nil {
+	if err := CheckResourceOwnership(ctx, existing, oldName, RepoRef{Name: cfg.GetName(), UID: string(cfg.GetUID())}); err != nil {
 		return fmt.Errorf("wrote new resource %s but failed to delete old resource %s: %w", newName, oldName, err)
 	}
 
