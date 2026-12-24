@@ -9441,8 +9441,11 @@
       }
     },
     "correlation-editor-mode-bar": {
+      "before-unload-query-changed": "The query editor was changed. Save correlation before continuing?",
+      "before-unload-save-correlation": "Save correlation?",
       "content-correlations-editor-explore-experimental-feature": "Correlations editor in Explore is an experimental feature.",
       "exit-correlation-editor": "Exit correlation editor",
+      "prompt-unsaved-correlation": "You have unsaved correlation data. Continue?",
       "save": "Save"
     },
     "correlation-helper": {
@@ -9454,9 +9457,11 @@
       "label-description": "Description",
       "label-description-header": "Label / Description",
       "label-label": "Label",
+      "label-summary": "Label: {{label}}",
       "title-correlation-details": "Correlation details",
       "tooltip-transformations": "A transformation extracts one or more variables out of a single field.",
-      "transformations": "Transformations"
+      "transformations": "Transformations",
+      "variable-name": "Variable name: {{mapValue}}"
     },
     "correlation-transformation-add-modal": {
       "add-transformation": "Add transformation to correlation",
