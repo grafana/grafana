@@ -1,6 +1,8 @@
+import { act } from '@testing-library/react';
 import { getWrapper, renderHook } from 'test/test-utils';
 
-import { config } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { setupMswServer } from '../../mockApi';
@@ -56,14 +58,13 @@ describe('otherAbilities — folder bulk action', () => {
 });
 
 describe('otherAbilities — enrichment', () => {
-  const originalFeatureToggle = config.featureToggles.alertEnrichment;
+  beforeEach(() => setTestFlags({ [FlagKeys.AlertEnrichment]: true }));
 
-  beforeEach(() => {
-    config.featureToggles.alertEnrichment = true;
-  });
-
-  afterEach(() => {
-    config.featureToggles.alertEnrichment = originalFeatureToggle;
+  // The reset fires OpenFeature events while components are still mounted, so it needs act.
+  afterEach(async () => {
+    await act(async () => {
+      setTestFlags();
+    });
   });
 
   it('grants read and write to admin users when feature is enabled', () => {
@@ -130,7 +131,7 @@ describe('otherAbilities — enrichment', () => {
   });
 
   it('reports NOT_SUPPORTED when feature toggle is disabled', () => {
-    config.featureToggles.alertEnrichment = false;
+    setTestFlags({ [FlagKeys.AlertEnrichment]: false });
     jest.mocked(isAdmin).mockReturnValue(true);
     grantPermissionsHelper([AccessControlAction.AlertingEnrichmentsRead, AccessControlAction.AlertingEnrichmentsWrite]);
 
