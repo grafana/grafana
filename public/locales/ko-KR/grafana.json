@@ -14290,6 +14290,9 @@
       "unknown-author": "익명",
       "count_other": "{{count}}개의 노트북"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "{{date}} 노트북"
     },
