@@ -4,6 +4,7 @@ import { defaultIfEmpty, defer, EMPTY, finalize, type Observable, Subject, takeU
 
 import {
   type AbsoluteTimeRange,
+  type GetFieldLinksFn,
   hasLogsContextSupport,
   hasLogsContextUiSupport,
   type LoadingState,
@@ -27,7 +28,6 @@ import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal'
 import { type DataQuery } from '@grafana/schema';
 import { PanelChrome } from '@grafana/ui';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
-import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 import { type ExploreItemState } from 'app/types/explore';
 import { type StoreState } from 'app/types/store';
 

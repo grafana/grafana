@@ -3,9 +3,8 @@ import userEvent from '@testing-library/user-event';
 
 import { type DataSourceApi, CoreApp, createTheme, LogsDedupStrategy, LogsSortOrder } from '@grafana/data';
 import { type DataSourceSrv, getDataSourceSrv, getDataSourceInstance } from '@grafana/runtime';
-import { Portal } from '@grafana/ui';
+import { copyTextToClipboard, Portal } from '@grafana/ui';
 
-import * as logsUtils from '../../utils';
 import { createLogLine } from '../mocks/logRow';
 
 import { LogDetailsContextProvider } from './LogDetailsContext';
@@ -15,7 +14,10 @@ import { defaultProps, defaultValue } from './__mocks__/LogListContext';
 import { getStyles } from './logLineStyles';
 import { type LogListModel } from './processing';
 
-jest.mock('../../utils', () => makeSpyable('../../utils'));
+jest.mock('@grafana/ui', () => ({
+  ...jest.requireActual('@grafana/ui'),
+  copyTextToClipboard: jest.fn(),
+}));
 
 jest.mock('./LogListContext');
 
@@ -80,7 +82,7 @@ describe('LogLineMenu', () => {
     });
 
     test('Copy log line as JSON copies structured JSON from the log', async () => {
-      const copyTextSpy = jest.spyOn(logsUtils, 'copyText').mockResolvedValue(undefined);
+      const copyTextSpy = jest.mocked(copyTextToClipboard).mockResolvedValue(undefined);
 
       render(
         <LogListContextProvider {...contextProps}>
@@ -107,7 +109,7 @@ describe('LogLineMenu', () => {
     // A Document Picture-in-Picture window (the Grafana Assistant pop-out) is another window: only it has focus while
     // the user works there, so the copy has to go through its clipboard, after the menu has closed too.
     test('Copy log line as JSON copies in the window the menu was opened in', async () => {
-      const copyTextSpy = jest.spyOn(logsUtils, 'copyText').mockResolvedValue(undefined);
+      const copyTextSpy = jest.mocked(copyTextToClipboard).mockResolvedValue(undefined);
       const iframe = document.createElement('iframe');
       document.body.appendChild(iframe);
       const otherDocument = iframe.contentDocument!;
@@ -129,7 +131,7 @@ describe('LogLineMenu', () => {
 
         await waitFor(() => expect(copyTextSpy).toHaveBeenCalled());
         // the menu has closed by now, so the element is the one it was opened in
-        expect(copyTextSpy.mock.calls[0][1].current?.ownerDocument).toBe(otherDocument);
+        expect(copyTextSpy.mock.calls[0][1]?.current?.ownerDocument).toBe(otherDocument);
       } finally {
         copyTextSpy.mockRestore();
         // Unmount before the iframe goes, or React cannot remove the menu from it.
@@ -168,14 +170,8 @@ describe('LogLineMenu', () => {
     test('Allows to open show context', async () => {
       const onOpenContext = jest.fn();
       const logSupportsContext = jest.fn().mockReturnValue(true);
-      const getRowContextQuery = jest.fn();
       render(
-        <LogListContextProvider
-          {...contextProps}
-          getRowContextQuery={getRowContextQuery}
-          logSupportsContext={logSupportsContext}
-          onOpenContext={onOpenContext}
-        >
+        <LogListContextProvider {...contextProps} logSupportsContext={logSupportsContext} onOpenContext={onOpenContext}>
           <LogLineMenu log={log} styles={styles} />
         </LogListContextProvider>
       );
@@ -184,17 +180,27 @@ describe('LogLineMenu', () => {
       expect(onOpenContext).toHaveBeenCalledTimes(1);
     });
 
+    test.each(['ctrlKey', 'metaKey', 'shiftKey'])('forwards %s context clicks to the host', async (modifier) => {
+      const onOpenContext = jest.fn();
+      render(
+        <LogListContextProvider {...contextProps} logSupportsContext={() => true} onOpenContext={onOpenContext}>
+          <LogLineMenu log={log} styles={styles} />
+        </LogListContextProvider>
+      );
+      await userEvent.click(screen.getByLabelText('Log menu'));
+      fireEvent.click(screen.getByText('Show context'), { [modifier]: true });
+      expect(onOpenContext).toHaveBeenCalledWith(
+        log,
+        expect.any(Function),
+        expect.objectContaining({ [modifier]: true })
+      );
+    });
+
     test('Uses logSupportsContext to control the display of show context', async () => {
       const onOpenContext = jest.fn();
       const logSupportsContext = jest.fn().mockReturnValue(false);
-      const getRowContextQuery = jest.fn();
       render(
-        <LogListContextProvider
-          {...contextProps}
-          getRowContextQuery={getRowContextQuery}
-          logSupportsContext={logSupportsContext}
-          onOpenContext={onOpenContext}
-        >
+        <LogListContextProvider {...contextProps} logSupportsContext={logSupportsContext} onOpenContext={onOpenContext}>
           <LogLineMenu log={log} styles={styles} />
         </LogListContextProvider>
       );

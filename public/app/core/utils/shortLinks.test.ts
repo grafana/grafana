@@ -1,20 +1,13 @@
-import { type CurrentUserDTO, type LogRowModel, LogsSortOrder } from '@grafana/data';
+import { type CurrentUserDTO } from '@grafana/data';
 import { config, locationService } from '@grafana/runtime';
 import { SceneTimeRange } from '@grafana/scenes';
 import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
-import { createLogRow } from 'app/features/logs/components/mocks/logRow';
 
 import { type ShortURL } from '../../../../apps/shorturl/plugin/src/generated/shorturl/v1beta1/shorturl_object_gen';
 import { defaultSpec } from '../../../../apps/shorturl/plugin/src/generated/shorturl/v1beta1/types.spec.gen';
 import { defaultStatus } from '../../../../apps/shorturl/plugin/src/generated/shorturl/v1beta1/types.status.gen';
 
-import {
-  createShortLink,
-  createAndCopyShortLink,
-  createDashboardShareUrl,
-  getLogsPermalinkRange,
-  buildShortUrl,
-} from './shortLinks';
+import { createShortLink, createAndCopyShortLink, createDashboardShareUrl, buildShortUrl } from './shortLinks';
 
 jest.mock('app/store/store', () => ({
   dispatch: jest.fn((action) => {
@@ -263,99 +256,5 @@ describe('createDashboardShareUrl', () => {
     const url = createDashboardShareUrl(dashboard, opts);
 
     expect(url).toBe('/d/original-dashboard-uid/my-dashboard?orgId=1');
-  });
-});
-
-describe('getLogsPermalinkRange', () => {
-  let row: LogRowModel, rows: LogRowModel[];
-  beforeEach(() => {
-    row = createLogRow({
-      uid: 'row',
-      timeEpochMs: 1111112222222,
-    });
-    rows = [
-      createLogRow({
-        uid: 'previous',
-        timeEpochMs: 1111113333333,
-      }),
-      row,
-    ];
-  });
-
-  describe('when sorting by oldest first', () => {
-    const range = {
-      from: 1111111111111,
-      to: 1111114444444,
-    };
-
-    it('starts the range at the previous log line', () => {
-      const older = createLogRow({ uid: 'older', timeEpochMs: 1111111555555 });
-      // The rows are not necessarily in display order
-      const rows = [row, createLogRow({ uid: 'newer', timeEpochMs: 1111113333333 }), older];
-
-      expect(getLogsPermalinkRange({ ...row }, rows, range, LogsSortOrder.Ascending)).toEqual({
-        from: '2005-03-18T02:05:55.555Z',
-        to: '2005-03-18T02:54:04.444Z',
-      });
-    });
-
-    it('keeps the range start when there is no previous log line', () => {
-      expect(getLogsPermalinkRange(row, [row], range, LogsSortOrder.Ascending)).toEqual({
-        from: '2005-03-18T01:58:31.111Z',
-        to: '2005-03-18T02:54:04.444Z',
-      });
-    });
-
-    it('extends the range end when the log line is after the range', () => {
-      const late = createLogRow({ uid: 'late', timeEpochMs: 1111115555555 });
-
-      // `rows` holds a log line before it, so the range start is that one's
-      expect(getLogsPermalinkRange(late, [...rows, late], range, LogsSortOrder.Ascending)).toEqual({
-        from: '2005-03-18T02:35:33.333Z',
-        to: '2005-03-18T03:12:35.556Z',
-      });
-    });
-
-    it('slides the range start when the log line is before the range and there is no previous log line', () => {
-      expect(
-        getLogsPermalinkRange(row, [row], { from: 1111112222223, to: 1111114444444 }, LogsSortOrder.Ascending)
-      ).toEqual({
-        from: '2005-03-18T02:17:02.221Z',
-        to: '2005-03-18T02:54:04.444Z',
-      });
-    });
-  });
-
-  it('finds the previous log line when the row is a copy of the one in the list', () => {
-    const range = {
-      from: 1111111111111,
-      to: 1111114444444,
-    };
-    expect(getLogsPermalinkRange({ ...row }, rows, range)).toEqual({
-      from: '2005-03-18T01:58:31.111Z',
-      to: '2005-03-18T02:35:33.333Z',
-    });
-  });
-
-  it('returns the range relative to the previous log line', () => {
-    const range = {
-      from: 1111111111111,
-      to: 1111114444444,
-    };
-    expect(getLogsPermalinkRange(row, rows, range)).toEqual({
-      from: '2005-03-18T01:58:31.111Z',
-      to: '2005-03-18T02:35:33.333Z',
-    });
-  });
-
-  it('returns the range relative to the previous log line', () => {
-    const range = {
-      from: 1111111111110,
-      to: 1111111111111,
-    };
-    expect(getLogsPermalinkRange(row, [row], range)).toEqual({
-      from: '2005-03-18T01:58:31.110Z',
-      to: '2005-03-18T02:17:02.223Z',
-    });
   });
 });

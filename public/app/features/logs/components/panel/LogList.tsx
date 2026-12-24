@@ -10,6 +10,7 @@ import {
   type DataFrame,
   type EventBus,
   EventBusSrv,
+  type GetFieldLinksFn,
   type GrafanaTheme2,
   type LoadingState,
   type LogLevel,
@@ -24,7 +25,6 @@ import { Trans, t } from '@grafana/i18n';
 import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { ConfirmModal, Icon, type PopoverContent, useStyles2, useTheme2 } from '@grafana/ui';
 import { PopoverMenu } from 'app/features/explore/Logs/PopoverMenu';
-import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 
 import { LogListFieldSelector } from '../fieldSelector/LogListFieldSelector';
 
@@ -32,7 +32,7 @@ import { type InfiniteScrollMode, InfiniteScroll, type LoadMoreLogsType } from '
 import { LogDetailsContextProvider, useLogDetailsContext } from './LogDetailsContext';
 import { getGridTemplateColumns, type LogLineTimestampResolution } from './LogLine';
 import { LogLineDetails, type LogLineDetailsMode } from './LogLineDetails';
-import { type GetRowContextQueryFn, type LogLineMenuCustomItem } from './LogLineMenu';
+import { type LogLineMenuCustomItem } from './LogLineMenu';
 import {
   LogListContextProvider,
   type LogListState,
@@ -63,7 +63,6 @@ export interface Props {
   keepScrollOnLogsChange?: boolean;
   fontSize?: LogListFontSize;
   getFieldLinks?: GetFieldLinksFn;
-  getRowContextQuery?: GetRowContextQueryFn;
   grammar?: Grammar;
   infiniteScrollMode?: InfiniteScrollMode;
   /** Allows loading more logs when scrolling to the top of the list. Always enabled when infiniteScrollMode is "unlimited". */
@@ -89,7 +88,7 @@ export interface Props {
   onRenderedLogsChanged?: OnRenderedLogsChanged;
   onPermalinkClick?: (row: LogRowModel) => Promise<void>;
   onPinLine?: (row: LogRowModel) => void;
-  onOpenContext?: (row: LogRowModel, onClose: () => void) => void;
+  onOpenContext?: (row: LogRowModel, onClose: () => void, event?: MouseEvent<HTMLElement>) => void;
   onUnpinLine?: (row: LogRowModel) => void;
   permalinkedLogId?: string;
   pinLineButtonTooltipTitle?: PopoverContent;
@@ -150,7 +149,6 @@ export const LogList = ({
   keepScrollOnLogsChange,
   fontSize = logOptionsStorageKey ? (store.get(`${logOptionsStorageKey}.fontSize`) ?? 'default') : 'default',
   getFieldLinks,
-  getRowContextQuery,
   grammar,
   infiniteScrollMode,
   infiniteScrollTop,
@@ -204,7 +202,6 @@ export const LogList = ({
       displayedFields={displayedFields}
       filterLevels={filterLevels}
       fontSize={fontSize}
-      getRowContextQuery={getRowContextQuery}
       isCustomGrammar={grammar !== undefined}
       isLabelFilterActive={isLabelFilterActive}
       logs={logs}

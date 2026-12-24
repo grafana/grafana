@@ -5,9 +5,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
-import { Dropdown, IconButton, Menu } from '@grafana/ui';
-
-import { copyText, handleOpenLogsContextClick } from '../../utils';
+import { copyTextToClipboard, Dropdown, IconButton, Menu } from '@grafana/ui';
 
 import { useLogDetailsContext } from './LogDetailsContext';
 import { useLogIsPinned, useLogListContext } from './LogListContext';
@@ -40,7 +38,6 @@ interface Props {
 
 export const LogLineMenu = ({ active, log, styles }: Props) => {
   const {
-    getRowContextQuery,
     onOpenContext,
     onPermalinkClick,
     onPinLine,
@@ -55,15 +52,14 @@ export const LogLineMenu = ({ active, log, styles }: Props) => {
   const menuRef = useRef(null);
 
   const copyLogLine = useCallback(() => {
-    copyText(log.entry, menuRef);
+    copyTextToClipboard(log.entry, menuRef);
     reportInteraction('logs_log_line_menu_header_copy_clicked');
   }, [log.entry]);
 
   const copyLogLineAsJson = useCallback(async () => {
-    // The menu closes while the JSON is prepared. Keep the element it was opened in: copyText writes through the
-    // clipboard of that element's window, which can be another window than this one.
+    // The menu closes while the JSON is prepared. Keep its element to copy through the window it was opened in.
     const menu = menuRef.current;
-    copyText(await getLogAsJSON(log), { current: menu });
+    copyTextToClipboard(await getLogAsJSON(log), { current: menu });
     reportInteraction('logs_log_line_menu_header_copy_json_clicked');
   }, [log]);
 
@@ -77,10 +73,10 @@ export const LogLineMenu = ({ active, log, styles }: Props) => {
   );
 
   const showContext = useCallback(
-    async (event: MouseEvent<HTMLElement>) => {
-      handleOpenLogsContextClick(event, log, getRowContextQuery, (log: LogRowModel) => onOpenContext?.(log, () => {}));
+    (event: MouseEvent<HTMLElement>) => {
+      onOpenContext?.(log, () => {}, event);
     },
-    [onOpenContext, getRowContextQuery, log]
+    [onOpenContext, log]
   );
 
   const toggleLogDetails = useCallback(() => {
