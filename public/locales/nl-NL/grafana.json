@@ -14419,6 +14419,9 @@
       "count_one": "{{count}} notitieboek",
       "count_other": "{{count}} notitieboeken"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Notitieboek {{date}}"
     },

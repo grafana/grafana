@@ -303,6 +303,8 @@ const notebookDefaultTitleFormat = "Notebook 2006-01-02 15:04"
 // It also forces `hideTimepicker` off, on create and update. A notebook has no settings UI to show the
 // picker again, so a hidden one could never be recovered by the person looking at it.
 //
+// On update of a notebook being deleted it keeps the terminating label (see preserveTerminatingLabel).
+//
 // Finally it gives every layout item an id (see assignNotebookCellIDs), on create and update.
 func mutateNotebook(a admission.Attributes) error {
 	notebook, ok := a.GetObject().(*dashboardV2beta1.Notebook)
@@ -326,6 +328,7 @@ func mutateNotebook(a admission.Attributes) error {
 	}
 
 	notebook.Spec.TimeSettings.HideTimepicker = false
+	preserveTerminatingLabel(notebook, stored)
 
 	assignNotebookCellIDs(notebook, stored)
 

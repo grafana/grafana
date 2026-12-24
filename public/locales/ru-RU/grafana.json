@@ -14677,6 +14677,9 @@
       "count_many": "{{count}} блокнотов",
       "count_other": "{{count}} блокнота"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Блокнот {{date}}"
     },

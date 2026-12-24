@@ -9,11 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana-app-sdk/app"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/stretchr/testify/require"
 )
 
 // stubConverter stands in for a plugin's conversion webhook: it moves each
@@ -54,19 +52,14 @@ func (c *stubConverter) ConvertObjects(_ context.Context, req *pluginproto.Conve
 
 // conversionPlugin serves TestKind in v1alpha1 and v2alpha1, both converted by
 // the plugin.
-func conversionPlugin() definition.PluginDefinition {
+func conversionPlugin() testAppPlugin {
 	plugin := testPlugin()
-	folderScoped := false
-	kind := &plugin.Manifests[0].Versions[0].Kinds[0]
-	kind.Conversion = true
-	kind.FolderScoped = &folderScoped
-	plugin.Manifests[0].Versions[1] = app.ManifestVersion{
-		Name: "v2alpha1", Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			Schema: testSchema(), Conversion: true, FolderScoped: &folderScoped,
-		}},
-	}
+	plugin.Group.Versions[1] = manifest.VersionDefinition{Name: "v2alpha1", Served: true}
+	editKind(&plugin.Group, "TestKind", func(k *manifest.KindDefinition) {
+		k.Hooks.Conversions = []manifest.ObjectConversion{{Engine: "plugin"}}
+		k.FolderScoped = new(false)
+		k.Versions["v2alpha1"] = manifest.VersionedKindDefinition{Schema: testSchema()}
+	})
 	return plugin
 }
 
@@ -139,6 +132,6 @@ func TestHandlerConversionNeedsAPluginClient(t *testing.T) {
 	plugin := conversionPlugin()
 	opts := testOptions()
 	opts.ClientV3 = nil
-	_, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
+	_, err := NewHandler(plugin.ID, plugin.Group, opts)
 	require.ErrorContains(t, err, "declares conversion but has no plugin client")
 }

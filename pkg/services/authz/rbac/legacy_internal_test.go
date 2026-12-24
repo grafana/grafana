@@ -3,6 +3,9 @@ package rbac
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,22 +15,194 @@ import (
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
+	"github.com/grafana/grafana/pkg/services/apiserver/client"
+	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/user"
 )
 
 const (
 	legacyInternalTestOrgID   int64 = 12
 	legacyInternalTestUserUID       = "u-1"
 )
+
+func TestLegacyCheckResolverCredentials(t *testing.T) {
+	for _, mode := range []string{"primary", "shadow", "ordinary server"} {
+		for _, tc := range []struct {
+			name           string
+			modify         func(*identity.StaticRequester)
+			wantToken      bool
+			noCaller       bool
+			subjectType    types.IdentityType
+			cloud          bool
+			numericCaller  bool
+			subject        string
+			resolvedUserID int64
+			globalOrgID    *int64
+		}{
+			{name: "matching user", wantToken: true},
+			{name: "matching cloud user", cloud: true, wantToken: true},
+			{name: "matching service account", subjectType: types.TypeServiceAccount, wantToken: true},
+			{name: "numeric ID fallback", numericCaller: true, subject: "1", wantToken: true},
+			{name: "numeric service account ID fallback", numericCaller: true, subjectType: types.TypeServiceAccount, subject: "1", wantToken: true},
+			{name: "numeric fallback for different user", numericCaller: true, subject: "2", resolvedUserID: 2},
+			{name: "numeric UID is not another users ID", subject: "1", modify: func(c *identity.StaticRequester) { c.UserUID, c.UserID = "1", 2 }},
+			{name: "global user", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), wantToken: true},
+			{name: "user without organization", globalOrgID: new(accesscontrol.NoOrgID), wantToken: true},
+			{name: "global numeric fallback", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), numericCaller: true, subject: "1", wantToken: true},
+			{name: "global namespace inferred", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
+			{name: "global organization namespace normalized", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "org-0" }, wantToken: true},
+			{name: "global different namespace", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "stacks-99" }},
+			{name: "global different user", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.UserUID = "another-user" }},
+			{name: "global different organization", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.OrgID = 12 }},
+			{name: "namespace inferred from organization", modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
+			{name: "different user", modify: func(c *identity.StaticRequester) { c.UserUID = "another-user" }},
+			{name: "different identity type", modify: func(c *identity.StaticRequester) { c.Type = types.TypeServiceAccount }},
+			{name: "different namespace", modify: func(c *identity.StaticRequester) { c.Namespace = "stacks-99" }},
+			{name: "different organization", modify: func(c *identity.StaticRequester) { c.OrgID = 99 }},
+			{name: "missing token", modify: func(c *identity.StaticRequester) { c.IDToken = "" }},
+			{name: "missing caller", noCaller: true},
+		} {
+			t.Run(mode+"/"+tc.name, func(t *testing.T) {
+				orgID := legacyInternalTestOrgID
+				namespace := "org-12"
+				if tc.cloud {
+					orgID, namespace = 1, "stacks-4693"
+				}
+				if tc.globalOrgID != nil {
+					orgID = *tc.globalOrgID
+				}
+				kind := tc.subjectType
+				if kind == "" {
+					kind = types.TypeUser
+				}
+				caller := &identity.StaticRequester{
+					Type: kind, UserUID: legacyInternalTestUserUID, UserID: 1, OrgID: orgID,
+					Namespace: namespace, IDToken: "caller-id-token", IsGrafanaAdmin: true,
+					Permissions: map[int64]map[string][]string{orgID: {"users:delete": {"*"}}},
+				}
+				if tc.modify != nil {
+					tc.modify(caller)
+				}
+				var callerIdentity identity.Requester = caller
+				if tc.numericCaller {
+					callerIdentity = &user.SignedInUser{
+						UserID: caller.UserID, OrgID: caller.OrgID, Namespace: caller.Namespace,
+						IDToken: caller.IDToken, IsServiceAccount: kind == types.TypeServiceAccount,
+					}
+				}
+
+				// Exercise the folder API client with the same credential requirement as aggregation.
+				var downstreamRequester identity.Requester
+				namespaceMapper := func(int64) string { return namespace }
+				folderClient := client.NewK8sHandler(namespaceMapper,
+					schema.GroupVersionResource{Group: "folder.grafana.app", Version: "v1", Resource: "folders"},
+					func(context.Context) (*rest.Config, error) {
+						return &rest.Config{Host: "https://folders.example.test", Transport: &options.RoundTripperFunc{
+							Fn: func(r *http.Request) (*http.Response, error) {
+								var err error
+								downstreamRequester, err = identity.GetRequester(r.Context())
+								if err != nil {
+									return nil, err
+								}
+								if downstreamRequester.GetIDToken() == "" {
+									return nil, fmt.Errorf("missing authorization for aggregated request")
+								}
+								return &http.Response{StatusCode: http.StatusOK,
+									Header: http.Header{"Content-Type": {"application/json"}},
+									Body:   io.NopCloser(strings.NewReader(`{"apiVersion":"folder.grafana.app/v1","kind":"Folder","metadata":{"name":"parent"}}`)),
+								}, nil
+							},
+						}}, nil
+					}, nil, nil)
+				ac := acimpl.ProvideAccessControlTest()
+				ac.RegisterScopeAttributeResolver("library.panels:uid:", accesscontrol.ScopeAttributeResolverFunc(
+					func(ctx context.Context, orgID int64, _ string) ([]string, error) {
+						_, err := folderClient.Get(ctx, "parent", orgID, metav1.GetOptions{})
+						return []string{"folders:uid:parent"}, err
+					}))
+				service, err := NewTestService(legacyInternalTestUserUID, []accesscontrol.Permission{
+					{Action: "library.panels:read", Scope: "folders:uid:parent"},
+				}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), namespaceMapper)
+				require.NoError(t, err)
+				if tc.resolvedUserID != 0 {
+					service.store.(*fakeStore).userID.ID = tc.resolvedUserID
+				}
+				if tc.globalOrgID != nil {
+					service.store.(*fakeStore).basicRole = &store.BasicRole{Role: "Viewer"}
+					globalStore := &legacyGlobalPermissionStore{legacyPermissionStore: legacyPermissionStore{PermissionStore: service.permissionStore}}
+					service.permissionStore, service.userPermissionsEvaluator = globalStore, globalStore
+				}
+
+				legacyClient := newEmbeddedLegacyCheckTestClient(t, service)
+				if mode == "ordinary server" {
+					channel := (&inprocgrpc.Channel{}).WithServerUnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+						authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+							Rest: authn.AccessTokenClaims{Namespace: namespace},
+						})
+						return handler(types.WithAuthInfo(ctx, authInfo), req)
+					})
+					authzv1.RegisterLegacyAuthzServiceServer(channel, service)
+					legacyClient = legacyclient.NewLegacyClient(channel)
+				}
+				ctx := t.Context()
+				if !tc.noCaller {
+					ctx = identity.WithRequester(ctx, callerIdentity)
+				}
+				if mode == "shadow" {
+					ctx = shadow.WithContext(ctx)
+				}
+				subject := legacyInternalTestUserUID
+				if tc.subject != "" {
+					subject = tc.subject
+				}
+				checkRequest := legacyclient.LegacyCheckRequest{
+					Namespace: namespace, Subject: types.NewTypeID(kind, subject),
+					RequesterOrgID: new(orgID),
+					Evaluator:      accesscontrol.EvalPermission("library.panels:read", "library.panels:uid:panel"),
+				}
+				if tc.globalOrgID != nil {
+					checkRequest.Restriction = &legacyclient.LegacyActionRestriction{Actions: []string{"library.panels:read"}}
+				}
+				allowed, err := legacyClient.LegacyCheck(ctx, checkRequest)
+				wantToken := tc.wantToken && mode != "ordinary server"
+				if wantToken {
+					require.NoError(t, err)
+				} else {
+					require.ErrorContains(t, err, "missing authorization for aggregated request")
+				}
+				require.Equal(t, wantToken, allowed)
+				require.NotNil(t, downstreamRequester)
+				require.Equal(t, types.NewTypeID(kind, legacyInternalTestUserUID), downstreamRequester.GetUID())
+				require.False(t, downstreamRequester.GetIsGrafanaAdmin())
+				grants := downstreamRequester.GetPermissions()
+				if tc.globalOrgID != nil {
+					grants = downstreamRequester.GetGlobalPermissions()
+				}
+				require.Equal(t, orgID, downstreamRequester.GetOrgID())
+				require.Empty(t, grants["users:delete"])
+				require.Equal(t, []string{"folders:uid:parent"}, grants["library.panels:read"])
+				if wantToken {
+					require.Equal(t, "caller-id-token", downstreamRequester.GetIDToken())
+				} else {
+					require.Empty(t, downstreamRequester.GetIDToken())
+				}
+			})
+		}
+	}
+}
 
 func TestLegacyCheckInternalProfiles(t *testing.T) {
 	tests := []struct {
