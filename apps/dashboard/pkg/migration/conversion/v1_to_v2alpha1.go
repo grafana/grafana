@@ -319,13 +319,6 @@ func getUnionField[T ~string](m map[string]interface{}, key string) *T {
 	return nil
 }
 
-// Helper function to create int64 pointer
-//
-//go:fix inline
-func int64Ptr(i int64) *int64 {
-	return new(i)
-}
-
 // isTemplateVariable checks if a string is a Grafana template variable reference
 // Template variables can be in the form: $varname or ${varname}
 func isTemplateVariable(s string) bool {
@@ -637,7 +630,7 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 				// The Y position does not matter for the rows layout, but it's used to calculate the position of the panels in the grid layout in the row.
 				legacyRowY = -1
 				gridItems := []dashv2alpha1.DashboardGridLayoutItemKind{
-					buildGridItemKind(ctx, panelMap, elementName, int64Ptr(0), leIndexProvider),
+					buildGridItemKind(ctx, panelMap, elementName, new(int64(0)), leIndexProvider),
 				}
 
 				hideHeader := true

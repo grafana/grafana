@@ -464,10 +464,11 @@ func TestExtractFilesSymlinkDepth(t *testing.T) {
 		pluginsDir := filepath.Join(root, "plugins")
 		require.NoError(t, os.MkdirAll(pluginsDir, 0o750))
 
-		entries := []zipEntry{
-			{name: pluginID + "/plugin.json", body: `{"id":"depth-test","type":"panel","name":"Depth","info":{"version":"1.0.0"}}`, mode: 0o644},
-			{name: pluginID + "/target.txt", body: "END", mode: 0o644},
-		}
+		entries := make([]zipEntry, 0, 2+links)
+		entries = append(entries,
+			zipEntry{name: pluginID + "/plugin.json", body: `{"id":"depth-test","type":"panel","name":"Depth","info":{"version":"1.0.0"}}`, mode: 0o644},
+			zipEntry{name: pluginID + "/target.txt", body: "END", mode: 0o644},
+		)
 		for i := range links {
 			target := "target.txt"
 			if i < links-1 {

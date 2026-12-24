@@ -135,9 +135,6 @@ type linkRow struct {
 	created           int64
 }
 
-//go:fix inline
-func ptr(v int64) *int64 { return new(v) }
-
 func searchPage(total int64, withLinkCreated bool, rows ...linkRow) *resourcepb.ResourceSearchResponse {
 	return searchPageExact(total, true, withLinkCreated, rows...)
 }
@@ -186,10 +183,10 @@ func TestUnifiedAuthLabelsSearch(t *testing.T) {
 
 	t.Run("one search resolves many users and picks the newest link", func(t *testing.T) {
 		index := &fakeIndex{pages: []*resourcepb.ResourceSearchResponse{searchPage(4, true,
-			linkRow{name: "a-ldap", uid: "a", module: "ldap", linkCreated: ptr(10)},
-			linkRow{name: "a-github", uid: "a", module: "oauth_github", linkCreated: ptr(30)},
-			linkRow{name: "a-saml", uid: "a", module: "saml", linkCreated: ptr(20)},
-			linkRow{name: "b-google", uid: "b", module: "oauth_google", linkCreated: ptr(5)},
+			linkRow{name: "a-ldap", uid: "a", module: "ldap", linkCreated: new(int64(10))},
+			linkRow{name: "a-github", uid: "a", module: "oauth_github", linkCreated: new(int64(30))},
+			linkRow{name: "a-saml", uid: "a", module: "saml", linkCreated: new(int64(20))},
+			linkRow{name: "b-google", uid: "b", module: "oauth_google", linkCreated: new(int64(5))},
 		)}}
 		got, err := unifiedAuthLabels{index: index}.GetAuthModules(t.Context(), "default", hits("a", "b", "c", "a"))
 		require.NoError(t, err)
@@ -208,7 +205,7 @@ func TestUnifiedAuthLabelsSearch(t *testing.T) {
 	t.Run("a row without the indexed time falls back to listing per user", func(t *testing.T) {
 		index := &fakeIndex{pages: []*resourcepb.ResourceSearchResponse{searchPage(2, true,
 			linkRow{name: "a-ldap", uid: "a", module: "ldap", created: 100},
-			linkRow{name: "a-github", uid: "a", module: "oauth_github", linkCreated: ptr(5)},
+			linkRow{name: "a-github", uid: "a", module: "oauth_github", linkCreated: new(int64(5))},
 		)}}
 		lister := &fakeAuthInfoLister{byUser: map[string][]iamv0.AuthInfo{"a": {authInfo("ldap", 10), authInfo("saml", 20)}}}
 		got, err := unifiedAuthLabels{index: index, storage: func() rest.Storage { return lister }}.GetAuthModules(t.Context(), "default", hits("a"))
@@ -218,7 +215,7 @@ func TestUnifiedAuthLabelsSearch(t *testing.T) {
 	})
 
 	t.Run("a user whose links have no module gets no label", func(t *testing.T) {
-		index := &fakeIndex{pages: []*resourcepb.ResourceSearchResponse{searchPage(1, true, linkRow{name: "a-empty", uid: "a", linkCreated: ptr(10)})}}
+		index := &fakeIndex{pages: []*resourcepb.ResourceSearchResponse{searchPage(1, true, linkRow{name: "a-empty", uid: "a", linkCreated: new(int64(10))})}}
 		got, err := unifiedAuthLabels{index: index}.GetAuthModules(t.Context(), "default", hits("a"))
 		require.NoError(t, err)
 		require.Empty(t, got)
@@ -226,8 +223,8 @@ func TestUnifiedAuthLabelsSearch(t *testing.T) {
 
 	t.Run("pages through every link of a user", func(t *testing.T) {
 		index := &fakeIndex{pages: []*resourcepb.ResourceSearchResponse{
-			searchPage(3, true, linkRow{name: "a-1", uid: "a", module: "ldap", linkCreated: ptr(10)}, linkRow{name: "a-2", uid: "a", module: "saml", linkCreated: ptr(20)}),
-			searchPage(3, true, linkRow{name: "a-3", uid: "a", module: "oauth_github", linkCreated: ptr(30)}),
+			searchPage(3, true, linkRow{name: "a-1", uid: "a", module: "ldap", linkCreated: new(int64(10))}, linkRow{name: "a-2", uid: "a", module: "saml", linkCreated: new(int64(20))}),
+			searchPage(3, true, linkRow{name: "a-3", uid: "a", module: "oauth_github", linkCreated: new(int64(30))}),
 		}}
 		got, err := unifiedAuthLabels{index: index, pageSize: 2}.GetAuthModules(t.Context(), "default", hits("a"))
 		require.NoError(t, err)
@@ -240,8 +237,8 @@ func TestUnifiedAuthLabelsSearch(t *testing.T) {
 
 	t.Run("an inexact total keeps paging until an empty page", func(t *testing.T) {
 		index := &fakeIndex{pages: []*resourcepb.ResourceSearchResponse{
-			searchPageExact(1, false, true, linkRow{name: "a-1", uid: "a", module: "ldap", linkCreated: ptr(10)}),
-			searchPageExact(1, false, true, linkRow{name: "a-2", uid: "a", module: "oauth_github", linkCreated: ptr(30)}),
+			searchPageExact(1, false, true, linkRow{name: "a-1", uid: "a", module: "ldap", linkCreated: new(int64(10))}),
+			searchPageExact(1, false, true, linkRow{name: "a-2", uid: "a", module: "oauth_github", linkCreated: new(int64(30))}),
 			searchPageExact(1, false, true),
 		}}
 		got, err := unifiedAuthLabels{index: index}.GetAuthModules(t.Context(), "default", hits("a"))
@@ -255,7 +252,7 @@ func TestUnifiedAuthLabelsSearch(t *testing.T) {
 		hs := make([]iamv0.GetSearchUsersUserHit, 0, 500)
 		for i := range 500 {
 			uid := "u" + string(rune('a'+i%26)) + string(rune('a'+i/26))
-			rows = append(rows, linkRow{name: uid + "-ldap", uid: uid, module: "ldap", linkCreated: ptr(1)})
+			rows = append(rows, linkRow{name: uid + "-ldap", uid: uid, module: "ldap", linkCreated: new(int64(1))})
 			hs = append(hs, iamv0.GetSearchUsersUserHit{Name: uid})
 		}
 		index := &fakeIndex{pages: []*resourcepb.ResourceSearchResponse{searchPage(500, true, rows...)}}

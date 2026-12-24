@@ -402,11 +402,6 @@ func (m *mockProvider) Resolve(ctx context.Context, ref PluginRef) Resolution {
 	return Absent("")
 }
 
-//go:fix inline
-func ptr(s string) *string {
-	return new(s)
-}
-
 func TestCallerIdentity(t *testing.T) {
 	t.Run("returns unknown when context has no auth info", func(t *testing.T) {
 		assert.Equal(t, "unknown", callerIdentity(t.Context()))

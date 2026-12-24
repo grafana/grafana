@@ -114,15 +114,15 @@ func TestResponseCollector_Continuations(t *testing.T) {
 	// Initial frame with series c only.
 	f1 := data.NewFrame("ts",
 		data.NewField("time", nil, []time.Time{t0}),
-		data.NewField("value", data.Labels{"metric": "c"}, []*float64{ptrFloat(1)}),
+		data.NewField("value", data.Labels{"metric": "c"}, []*float64{new(float64(1))}),
 	)
 	require.NoError(t, c.WriteFrame(ctx, "A", "0", f1))
 
 	// Continuation frame adding series a before c.
 	f2 := data.NewFrame("ts",
 		data.NewField("time", nil, []time.Time{t1}),
-		data.NewField("value", data.Labels{"metric": "a"}, []*float64{ptrFloat(2)}),
-		data.NewField("value", data.Labels{"metric": "c"}, []*float64{ptrFloat(3)}),
+		data.NewField("value", data.Labels{"metric": "a"}, []*float64{new(float64(2))}),
+		data.NewField("value", data.Labels{"metric": "c"}, []*float64{new(float64(3))}),
 	)
 	f2.Meta = &data.FrameMeta{Continues: &data.FrameContinuation{FrameID: "0", Fields: []int{0, -1, 1}}}
 	require.NoError(t, c.WriteFrame(ctx, "A", "1", f2))
@@ -130,8 +130,8 @@ func TestResponseCollector_Continuations(t *testing.T) {
 	// Subsequent chunk using the new frame ID appends to the joined frame.
 	f3 := data.NewFrame("ts",
 		data.NewField("time", nil, []time.Time{t2}),
-		data.NewField("value", data.Labels{"metric": "a"}, []*float64{ptrFloat(4)}),
-		data.NewField("value", data.Labels{"metric": "c"}, []*float64{ptrFloat(5)}),
+		data.NewField("value", data.Labels{"metric": "a"}, []*float64{new(float64(4))}),
+		data.NewField("value", data.Labels{"metric": "c"}, []*float64{new(float64(5))}),
 	)
 	require.NoError(t, c.WriteFrame(ctx, "A", "1", f3))
 
@@ -148,7 +148,7 @@ func TestResponseCollector_Continuations(t *testing.T) {
 	// Continuing an unknown earlier frame is rejected.
 	unknown := data.NewFrame("ts",
 		data.NewField("time", nil, []time.Time{t2}),
-		data.NewField("value", data.Labels{"metric": "a"}, []*float64{ptrFloat(6)}),
+		data.NewField("value", data.Labels{"metric": "a"}, []*float64{new(float64(6))}),
 	)
 	unknown.Meta = &data.FrameMeta{Continues: &data.FrameContinuation{FrameID: "missing", Fields: []int{0, 1}}}
 	err = c.WriteFrame(ctx, "A", "3", unknown)
@@ -158,7 +158,7 @@ func TestResponseCollector_Continuations(t *testing.T) {
 	// A standalone chunk (empty frameID) carrying Meta.Continues is kept separate and does not retire frame "1".
 	standalone := data.NewFrame("standalone",
 		data.NewField("time", nil, []time.Time{t2}),
-		data.NewField("value", data.Labels{"metric": "x"}, []*float64{ptrFloat(9)}),
+		data.NewField("value", data.Labels{"metric": "x"}, []*float64{new(float64(9))}),
 	)
 	standalone.Meta = &data.FrameMeta{Continues: &data.FrameContinuation{FrameID: "1", Fields: []int{0, -1}}}
 	require.NoError(t, c.WriteFrame(ctx, "A", "", standalone))
@@ -169,11 +169,11 @@ func TestResponseCollector_Continuations(t *testing.T) {
 	require.Len(t, joined.Fields, 3)
 	assert.Equal(t, 3, joined.Rows())
 	assert.Nil(t, joined.Fields[1].At(0))
-	assert.Equal(t, ptrFloat(2), joined.Fields[1].At(1))
-	assert.Equal(t, ptrFloat(4), joined.Fields[1].At(2))
-	assert.Equal(t, ptrFloat(1), joined.Fields[2].At(0))
-	assert.Equal(t, ptrFloat(3), joined.Fields[2].At(1))
-	assert.Equal(t, ptrFloat(5), joined.Fields[2].At(2))
+	assert.Equal(t, new(float64(2)), joined.Fields[1].At(1))
+	assert.Equal(t, new(float64(4)), joined.Fields[1].At(2))
+	assert.Equal(t, new(float64(1)), joined.Fields[2].At(0))
+	assert.Equal(t, new(float64(3)), joined.Fields[2].At(1))
+	assert.Equal(t, new(float64(5)), joined.Fields[2].At(2))
 	assert.Equal(t, "standalone", rsp.Responses["A"].Frames[1].Name)
 }
 
@@ -340,6 +340,3 @@ func TestResponseCollector_ConcurrentWrites(t *testing.T) {
 		assert.Equal(t, 5, rsp.Responses[q.RefID].Frames[0].Rows())
 	}
 }
-
-//go:fix inline
-func ptrFloat(v float64) *float64 { return new(v) }

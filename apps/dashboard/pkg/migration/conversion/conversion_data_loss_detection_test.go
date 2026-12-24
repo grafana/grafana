@@ -3057,10 +3057,3 @@ func createV0V1MixedAllTypes() map[string]interface{} {
 
 	return map[string]interface{}{"panels": panels}
 }
-
-// ptrString is a helper to create a pointer to a string
-//
-//go:fix inline
-func ptrString(s string) *string {
-	return new(s)
-}
