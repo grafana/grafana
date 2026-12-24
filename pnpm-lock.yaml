@@ -2419,7 +2419,7 @@ importers:
         version: 1.27.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@rc-component/drawer':
         specifier: ^1.3.0
-        version: 1.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.4.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@rc-component/slider':
         specifier: ^1.0.1
         version: 1.2.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -5901,8 +5901,8 @@ packages:
       react: '>=18.0.0'
       react-dom: '>=18.0.0'
 
-  '@rc-component/drawer@1.3.0':
-    resolution: {integrity: sha512-rE+sdXEmv2W25VBQ9daGbnb4J4hBIEKmdbj0b3xpY+K7TUmLXDIlSnoXraIbFZdGyek9WxxGKK887uRnFgI+pQ==}
+  '@rc-component/drawer@1.4.4':
+    resolution: {integrity: sha512-UbFpM1rZu8a6dEFoCJrNg4gF+9QBTErie0Uggm/CEK6EfsCfFFvgKK/6VEE8b0jF+3iGKG9TqC8pXBfAYFmmgQ==}
     peerDependencies:
       react: '>=18.0.0'
       react-dom: '>=18.0.0'
@@ -19046,7 +19046,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@rc-component/drawer@1.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@rc-component/drawer@1.4.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@rc-component/motion': 1.3.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@rc-component/portal': 2.2.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
