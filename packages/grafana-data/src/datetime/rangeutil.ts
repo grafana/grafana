@@ -470,7 +470,14 @@ export function describeTimeRange(range: RawTimeRange, timeZone?: TimeZone, quic
 
   if (range.to.toString() === 'now') {
     const res = describeTextRange(range.from);
-    return res.display;
+    const from = range.from.toString();
+    let relativeExpression = from;
+    if (!from.includes('now')) {
+      relativeExpression = from.startsWith('+') ? `now${from}` : `now-${from}`;
+    }
+    return /^now[-+]\d+(f[Qy]|[yMwdhmsQ])(?:\/(?:f[Qy]|[yMwdhmsQ]))?$/.test(relativeExpression)
+      ? res.display
+      : `${range.from} to ${range.to}`;
   }
 
   return range.from.toString() + ' to ' + range.to.toString();
