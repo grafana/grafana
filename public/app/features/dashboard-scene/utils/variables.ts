@@ -4,10 +4,7 @@ import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import {
   AdHocFiltersVariable,
   ConstantVariable,
-  CustomVariable,
-  DataSourceVariable,
   IntervalVariable,
-  QueryVariable,
   sceneGraph,
   type SceneObject,
   type SceneVariable,
@@ -20,6 +17,11 @@ import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 
 import { ReportInteractionBehavior } from '../scene/ReportInteractionBehavior';
+import {
+  DashboardCustomVariable,
+  DashboardDataSourceVariable,
+  DashboardQueryVariable,
+} from '../serialization/custom-variables/DashboardMultiValueVariables';
 import { SnapshotVariable } from '../serialization/custom-variables/SnapshotVariable';
 import { migrateGroupByVariablesV1 } from '../serialization/groupByMigration';
 import { createSceneVariablesFromVariableKinds } from '../serialization/transformSaveModelSchemaV2ToScene';
@@ -233,7 +235,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
   }
   // Custom variable
   if (variable.type === 'custom') {
-    return new CustomVariable({
+    return new DashboardCustomVariable({
       ...commonProperties,
       value: variable.current?.value ?? '',
       text: variable.current?.text ?? '',
@@ -249,7 +251,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
     });
     // Query variable
   } else if (variable.type === 'query') {
-    return new QueryVariable({
+    return new DashboardQueryVariable({
       ...commonProperties,
       value: variable.current?.value ?? '',
       text: variable.current?.text ?? '',
@@ -276,7 +278,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
     });
     // Datasource variable
   } else if (variable.type === 'datasource') {
-    return new DataSourceVariable({
+    return new DashboardDataSourceVariable({
       ...commonProperties,
       value: variable.current?.value ?? '',
       text: variable.current?.text ?? '',

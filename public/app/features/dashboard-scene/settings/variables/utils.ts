@@ -22,6 +22,11 @@ import {
 } from '@grafana/scenes';
 import { type DataSourceRef, VariableHide, type VariableType } from '@grafana/schema';
 
+import {
+  DashboardCustomVariable,
+  DashboardDataSourceVariable,
+  DashboardQueryVariable,
+} from '../../serialization/custom-variables/DashboardMultiValueVariables';
 import { getIntervalsQueryFromNewIntervalModel } from '../../utils/getIntervalsQueryFromNewIntervalModel';
 import { isPredefinedOrigin } from '../../utils/predefinedVariables';
 
@@ -201,21 +206,21 @@ async function getDefaultDatasourceRef(): Promise<DataSourceRef | undefined> {
 export async function getVariableScene(type: EditableVariableType, initialState: CommonVariableProperties) {
   switch (type) {
     case 'custom':
-      return new CustomVariable(initialState);
+      return new DashboardCustomVariable(initialState);
     case 'query': {
       // we need to initialize the query variable with the default datasource
       // this matches the behavior in Settings -> Variables -> Add Variable
       // otherwise v2 transformer to save model will treat the variable as auto-assigned and
       // not include it in the save model
       const datasource = await getDefaultDatasourceRef();
-      return new QueryVariable({ ...initialState, ...(datasource && { datasource }) });
+      return new DashboardQueryVariable({ ...initialState, ...(datasource && { datasource }) });
     }
     case 'constant':
       return new ConstantVariable({ ...initialState, hide: VariableHide.hideVariable });
     case 'interval':
       return new IntervalVariable(initialState);
     case 'datasource':
-      return new DataSourceVariable(initialState);
+      return new DashboardDataSourceVariable(initialState);
     case 'adhoc':
       return new AdHocFiltersVariable({ ...initialState, enableGroupBy: true });
     case 'groupby':

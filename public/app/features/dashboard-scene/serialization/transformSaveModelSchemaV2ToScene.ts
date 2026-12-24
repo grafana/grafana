@@ -7,10 +7,7 @@ import {
   type AdHocFilterWithLabels,
   behaviors,
   ConstantVariable,
-  CustomVariable,
-  DataSourceVariable,
   IntervalVariable,
-  QueryVariable,
   SceneRefreshPicker,
   SceneTimePicker,
   type SceneVariable,
@@ -80,6 +77,11 @@ import { type DashboardLayoutManager } from '../scene/types/DashboardLayoutManag
 import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
 import { getIntervalsFromQueryString } from '../utils/utils';
 
+import {
+  DashboardCustomVariable,
+  DashboardDataSourceVariable,
+  DashboardQueryVariable,
+} from './custom-variables/DashboardMultiValueVariables';
 import { SnapshotVariable } from './custom-variables/SnapshotVariable';
 import { migrateGroupByVariablesV2 } from './groupByMigration';
 import { layoutDeserializerRegistry } from './layoutSerializers/layoutSerializerRegistry';
@@ -396,7 +398,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
   }
 
   if (variable.kind === defaultCustomVariableKind().kind) {
-    return new CustomVariable({
+    return new DashboardCustomVariable({
       ...commonProperties,
       value: variable.spec.current?.value ?? '',
       text: variable.spec.current?.text ?? '',
@@ -414,7 +416,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
     const refresh = config.publicDashboardAccessToken
       ? VariableRefresh.never
       : transformVariableRefreshToEnumV1(variable.spec.refresh);
-    return new QueryVariable({
+    return new DashboardQueryVariable({
       ...commonProperties,
       value: variable.spec.current?.value ?? '',
       text: variable.spec.current?.text ?? '',
@@ -444,7 +446,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       ...(variable.spec.staticOptionsOrder !== undefined && { staticOptionsOrder: variable.spec.staticOptionsOrder }),
     });
   } else if (variable.kind === defaultDatasourceVariableKind().kind) {
-    return new DataSourceVariable({
+    return new DashboardDataSourceVariable({
       ...commonProperties,
       value: variable.spec.current?.value ?? '',
       text: variable.spec.current?.text ?? '',

@@ -356,6 +356,9 @@ You can also use switch variables in panel titles and other dashboard elements:
 
 ### Multi-value variables
 
+When you clear a multi-value query, custom, or data source variable, Grafana restores the selection saved in the dashboard if all saved values are still available.
+If no selection is saved or a saved value is unavailable, Grafana selects **All** if enabled or the first available option.
+
 Interpolating a variable with multiple values selected is tricky as it's not straight forward how to format the multiple values into a string that's valid in the given context where you use the variable. Grafana tries to solve this by allowing each data source plugin to inform the templating interpolation engine what format to use for multiple values.
 
 {{< admonition type="note" >}}
