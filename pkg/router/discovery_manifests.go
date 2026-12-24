@@ -20,7 +20,6 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
@@ -516,7 +515,6 @@ func backendManifest(b Backend) (*app.ManifestData, bool) {
 	if p, ok := b.(AppInfoProvider); ok {
 		if info, ok := p.AppInfo(); ok {
 			m.AppName, m.AppDisplayName = info.Name, info.Title
-			definition.ApplyPluginAccess(m, info.Access, info.Roles)
 		}
 	}
 	if m.AppName == "" {
@@ -557,12 +555,13 @@ func publishedGroup(group manifest.GroupDefinition) manifest.GroupDefinition {
 // AppManifest named by its group, which is unique among the served manifests
 // while app names need not be. Operator is left out: its webhook URLs are
 // addresses inside the app's deployment, not part of the API clients call.
-// Only a compiled-in manifest has ExtraPermissions: a backend's group has
-// none. They are kept, so whoever deploys the app's backend can read the
-// access it needs from the same document clients read.
+// Access (extra permissions, roles and role bindings) is left out of every
+// document, compiled-in ones too, so none has it: nothing grants access from
+// discovery, and a backend's group holds none.
 func appManifestJSON(manifest *app.ManifestData) ([]byte, error) {
 	data := *manifest
 	data.Operator = nil
+	data.ExtraPermissions, data.Roles, data.RoleBindings = nil, nil, nil
 	spec, err := appmanifestv1alpha2.SpecFromManifestData(data)
 	if err != nil {
 		return nil, err

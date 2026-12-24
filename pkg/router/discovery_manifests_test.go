@@ -134,10 +134,7 @@ func TestBuildManifestDocs(t *testing.T) {
 	require.Len(t, manifest.Spec.Versions, 1)
 	require.Equal(t, "Widget", manifest.Spec.Versions[0].Kinds[0].Kind)
 	require.Nil(t, manifest.Spec.Operator, "deployment details are not published")
-	require.NotNil(t, manifest.Spec.ExtraPermissions, "the backend's permissions are published, for whoever deploys it")
-	published, err := manifest.Spec.ToManifestData()
-	require.NoError(t, err)
-	require.Equal(t, testManifestBackends()[0].(*fakeManifestBackend).manifest.ExtraPermissions, published.ExtraPermissions)
+	require.Nil(t, manifest.Spec.ExtraPermissions, "access is not published")
 
 	indexDoc, _ := docs.indexDocs(false)
 	index := string(indexDoc.body)

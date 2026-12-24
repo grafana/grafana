@@ -210,7 +210,7 @@ func appManifests(pm manifest.PluginManifest) ([]*app.ManifestData, error) {
 		}
 		m.AppName = pm.ID
 		m.AppDisplayName = pm.Title
-		ApplyPluginAccess(m, pm.Access, pm.Roles)
+		applyPluginAccess(m, pm.Access, pm.Roles)
 		manifests = append(manifests, m)
 	}
 	return manifests, errors.Join(errs...)

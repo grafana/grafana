@@ -43,9 +43,9 @@ type GroupDefinitionProvider interface {
 }
 
 // AppInfoProvider is an optional Backend interface for a GroupDefinitionProvider
-// whose group belongs to an app. Discovery publishes the app's name, title,
-// access and roles with the group, which holds none of them. The result must
-// change only when Key does.
+// whose group belongs to an app. Discovery publishes the app's name and title
+// with the group, which holds neither. The result must change only when Key
+// does.
 type AppInfoProvider interface {
 	AppInfo() (AppInfo, bool)
 }
@@ -56,11 +56,6 @@ type AppInfo struct {
 	// clients use to find the plugin's pages and translations.
 	Name  string
 	Title string
-	// Access is what the app's backend needs, published as its
-	// extraPermissions so that whoever deploys it can grant them.
-	Access manifest.PluginAccess
-	// Roles are the plugin's roles. Discovery publishes those for the group.
-	Roles manifest.PluginRoles
 }
 
 // PluginStatusProvider is an optional Backend interface for a backend that

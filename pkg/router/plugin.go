@@ -21,7 +21,6 @@ import (
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -434,24 +433,23 @@ func newPluginBackend(plugin definition.PluginDefinition, name string, client Pl
 }
 
 // pluginAppInfo is what discovery publishes about the plugin that serves group
-// name: from its plugin manifest, or else from the group's app manifest, for an
-// entry without one.
+// name: from its plugin manifest, or else, for an entry without one, from the
+// group's app manifest or, for the settings group, the settings manifest.
 func pluginAppInfo(plugin definition.PluginDefinition, name string) *AppInfo {
 	if pm := plugin.Plugin; pm != nil {
-		return &AppInfo{Name: pm.ID, Title: pm.Title, Access: pm.Access, Roles: pm.Roles}
+		return &AppInfo{Name: pm.ID, Title: pm.Title}
 	}
 	if m := plugin.AppManifest(name); m != nil {
 		return manifestAppInfo(m)
 	}
+	if name == plugin.JSONData.ID && plugin.Settings != nil {
+		return manifestAppInfo(plugin.Settings)
+	}
 	return nil
 }
 
-// manifestAppInfo is what an app manifest says about its app. Roles that a
-// plugin manifest can't hold, such as roles with routes, are left out, as a
-// plugin manifest converted from m leaves them out.
 func manifestAppInfo(m *app.ManifestData) *AppInfo {
-	access, roles, _ := manifestcompat.PluginAccess(m)
-	return &AppInfo{Name: m.AppName, Title: m.AppDisplayName, Access: access, Roles: roles}
+	return &AppInfo{Name: m.AppName, Title: m.AppDisplayName}
 }
 
 // buildPluginBackend is newPluginBackend, where trusted lets the backend serve
