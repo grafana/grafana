@@ -147,8 +147,7 @@ func (c *ResponseCollector) WriteError(ctx context.Context, refID string, status
 
 	if err != nil {
 		var errorSource backend.ErrorSource
-		var srcErr backend.ErrorWithSource
-		if errors.As(err, &srcErr) {
+		if srcErr, ok := errors.AsType[backend.ErrorWithSource](err); ok {
 			errorSource = srcErr.ErrorSource()
 		}
 		if !errorSource.IsValid() {

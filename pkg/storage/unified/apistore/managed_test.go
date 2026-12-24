@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -524,9 +525,7 @@ func managedUnstructured(t *testing.T, managed, terminating bool, extra map[stri
 		"metadata":   map[string]any{"name": "test", "namespace": "default", "uid": "u1"},
 		"spec":       map[string]any{"title": "a"},
 	}}
-	for key, value := range extra {
-		obj.Object[key] = value
-	}
+	maps.Copy(obj.Object, extra)
 	if terminating {
 		obj.SetLabels(map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating})
 	}
