@@ -1,3 +1,4 @@
+import { uniqBy } from 'lodash';
 import * as React from 'react';
 import { lazy, Suspense } from 'react';
 
@@ -50,7 +51,6 @@ export interface VersionsEditViewState extends DashboardEditViewState {
 
 export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> implements DashboardEditView {
   public static Component = LazyVersionsEditViewRenderer;
-  private _limit: number = VERSIONS_FETCH_LIMIT;
   private _continueToken = '';
 
   constructor(state: VersionsEditViewState) {
@@ -86,10 +86,6 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
     return this.state.versions ?? [];
   }
 
-  public get limit(): number {
-    return this._limit;
-  }
-
   public get continueToken(): string {
     return this._continueToken;
   }
@@ -117,7 +113,7 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
 
     this.setState({ isAppending: append });
 
-    const options = append ? { limit: this._limit, continueToken: this._continueToken } : { limit: this._limit };
+    const options = { limit: VERSIONS_FETCH_LIMIT, continueToken: append ? this._continueToken : undefined };
 
     let loader: Promise<ResourceList<unknown>>;
     if (isDashboardTemplate && dashboardTemplateUid) {
@@ -129,12 +125,13 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
     loader
       .then((result) => {
         const versions = this.transformToRevisionModels(result.items, isDashboardTemplate);
+        const merged = [...(append ? this.versions : []), ...this.decorateVersions(versions)];
+        this._continueToken = result.metadata.continue ?? '';
         this.setState({
           isLoading: false,
-          versions: [...(append ? (this.state.versions ?? []) : []), ...this.decorateVersions(versions)],
+          // History is newest first. Metadata-only writes can repeat a generation, even across pages.
+          versions: uniqBy(merged, 'version'),
         });
-        // Update the continueToken for the next request, if available
-        this._continueToken = result.metadata.continue ?? '';
       })
       .catch((err) => console.log(err))
       .finally(() => this.setState({ isAppending: false }));
@@ -183,7 +180,6 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
   };
 
   public reset = () => {
-    this._continueToken = '';
     this.setState({
       baseInfo: undefined,
       diffData: { lhs: {}, rhs: {} },
