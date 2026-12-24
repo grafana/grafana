@@ -15,7 +15,13 @@ import (
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/notebooks"
 )
+
+func TestNotebookFolderSupportMatchesStorage(t *testing.T) {
+	require.NotNil(t, notebooks.FolderSupport)
+	require.Equal(t, notebookStorageOpts().EnableFolderSupport, *notebooks.FolderSupport)
+}
 
 // newNotebook builds a notebook with a valid notebook layout; callers override
 // the layout kind to exercise rejection paths.

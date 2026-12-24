@@ -440,6 +440,21 @@ func TestService_checkPermission(t *testing.T) {
 			expected: false,
 		},
 		{
+			name: "folder access does not grant read access to a folderless notebook",
+			permissions: []accesscontrol.Permission{
+				{Action: "notebooks:read", Scope: "folders:uid:team", Kind: "folders", Attribute: "uid", Identifier: "team"},
+			},
+			folders: []store.Folder{{UID: "team"}},
+			check: checkRequest{
+				Action:   "notebooks:read",
+				Group:    "dashboard.grafana.app",
+				Resource: "notebooks",
+				Name:     "root-notebook",
+				Verb:     utils.VerbGet,
+			},
+			expected: false,
+		},
+		{
 			name: "should allow reading a notebook via a folder permission",
 			permissions: []accesscontrol.Permission{
 				{
