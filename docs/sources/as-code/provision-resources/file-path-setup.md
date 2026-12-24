@@ -33,12 +33,13 @@ The local path mount is referred to as a `repository`. File provisioning uses th
 
 Using the local path lets you also use it with a tool like `fuse`, allowing you to mount S3 buckets as local paths. You can also use tools like `restic` to automatically back up your dashboards to your preferred backup storage solution.
 
-You can set up file provisioning in two ways:
+You can set up file provisioning in three ways:
 
 - [Using the UI](#set-up-file-provisioning-using-the-ui) through **Administration** > **Provisioning**.
 - [As code](#set-up-file-provisioning-as-code) with `gcx`, the Grafana CLI, so you can manage the configuration in a GitOps-style workflow.
+- [From a bootstrap directory](#bootstrap-file-provisioning-from-a-directory), so the instance provisions itself when it starts, with no call to the Grafana API.
 
-Both approaches require you to first [configure the permitted paths](#configure-permitted-paths) in the Grafana configuration file.
+The first two approaches require you to first [configure the permitted paths](#configure-permitted-paths) in the Grafana configuration file. The bootstrap directory doesn't need an entry, because Grafana permits it for you.
 
 {{< admonition type="note" >}}
 
@@ -269,6 +270,27 @@ To delete a repository:
 ```sh
 gcx resources delete repository/<REPOSITORY_NAME>
 ```
+
+## Bootstrap file provisioning from a directory
+
+Both of the approaches above need a running Grafana instance to apply the `Repository` resource to. Starting in Grafana 13.4.0, you can skip that step. Set `bootstrap_path` and Grafana creates a local repository over that directory itself, each time it starts.
+
+```ini
+[provisioning]
+bootstrap_path = /etc/grafana/provisioning/bootstrap
+```
+
+Use this when Grafana has to start up already provisioned and nothing can call the API afterwards, such as when you run Grafana on ephemeral storage or from an immutable image. It differs from the approaches above in three ways:
+
+- You don't add the bootstrap path to `permitted_provisioning_paths`, because Grafana creates the repository itself.
+- The repository always syncs [folderless](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/key-concepts/#sync-targets), so dashboards in the directory become top-level dashboards and subdirectories become top-level folders.
+- You can't change its settings in Grafana, because they come from the configuration file. You can still edit the resources it provisions, and Grafana saves each edit back to the directory.
+
+The directory can hold `Repository` and `Connection` files as well as dashboards and folders, so it can set up the rest of your provisioning configuration. A local repository you declare this way has to read a different directory, outside the bootstrap path and listed in `permitted_provisioning_paths`.
+
+The setting owns what it creates, so clearing `bootstrap_path` deletes the repository and everything it provisioned, including the resources of any repository it created. It also only provisions the default organization, so configure any other organizations another way.
+
+For the full setup, refer to [Bootstrap provisioning configuration from a directory](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-bootstrap/). It covers local repositories as well as Git ones.
 
 ## Verify your dashboards in Grafana
 
