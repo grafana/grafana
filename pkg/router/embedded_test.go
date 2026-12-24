@@ -206,7 +206,7 @@ func TestMiddlewareServesEmbeddedGroups(t *testing.T) {
 	for i, item := range list.Items {
 		names[i] = item.Name
 	}
-	require.Equal(t, []string{"dashboard.grafana.app", discoveryGroup}, names)
+	require.Equal(t, []string{"dashboard.grafana.app", DiscoveryGroup}, names)
 	require.Equal(t, embeddedGroupDiscovery("dashboard.grafana.app").Versions[0].Resources[0].Resource, list.Items[0].Versions[0].Resources[0].Resource)
 	require.Equal(t, int32(1), server.discoveryReads.Load(), "root discovery comes from the snapshot")
 }

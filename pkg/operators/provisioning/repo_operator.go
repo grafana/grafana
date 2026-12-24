@@ -53,7 +53,7 @@ func runRepoController(ctx context.Context, r *ProvisioningRunner, ready func())
 		return err
 	}
 
-	clients, err := r.ResourceClients()
+	clients, err := r.ClientFactory()
 	if err != nil {
 		return fmt.Errorf("failed to get clients: %w", err)
 	}
