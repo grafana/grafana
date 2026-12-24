@@ -16,7 +16,7 @@ import { OverviewStatCards } from './OverviewStatCards';
 import { ResourcesToMigrate } from './ResourcesToMigrate';
 import { useMigrationData } from './hooks/useMigrationData';
 import { useUnsupportedCounts } from './hooks/useUnsupportedCounts';
-import { resolveSelection, updateSelectedFolders } from './selection';
+import { resolveSelection } from './selection';
 import { computeFolderCounts, computeKindTotals } from './stats';
 import { type FolderWarning, attachUnsupported, computeWarnings, folderPathLabels } from './unsupported';
 
@@ -93,8 +93,8 @@ export function Migrate() {
   const kindTotals = useMemo(() => computeKindTotals(data, contentKinds), [data, contentKinds]);
   const folderCounts = useMemo(() => computeFolderCounts(data), [data]);
   const selection = useMemo(
-    () => resolveSelection(folders, selectedFolderUids, allFolders),
-    [folders, selectedFolderUids, allFolders]
+    () => resolveSelection(folders, containers, selectedFolderUids),
+    [folders, containers, selectedFolderUids]
   );
 
   // Gate only on the stats query — the header and KPI cards depend on it. The
@@ -135,9 +135,13 @@ export function Migrate() {
   // connect action instead of a dead button.
   const hasRepo = (repos ?? []).length > 0;
   // `allSelected` reflects whether every migratable folder in the table is
-  // picked, including any synthetic per-kind folder. The select-all checkbox
-  // itself is scoped to the search-filtered rows inside the table.
-  const allSelected = folders.length > 0 && folders.every((folder) => selectedFolderUids.has(folder.uid));
+  // picked, including any synthetic per-kind folder and the folders that only
+  // hold subfolders. A folder picked without its parent moves to the top of the
+  // repository, so the parent must be picked too before this becomes
+  // migrate-everything. The select-all checkbox itself is scoped to the
+  // search-filtered rows inside the table.
+  const allSelected =
+    folders.length > 0 && [...folders, ...containers].every((folder) => selectedFolderUids.has(folder.uid));
   // Selecting everything escalates to the stats-driven migrate-everything job —
   // but only when the displayed list is COMPLETE. If a kind failed to enumerate
   // (failedKinds), the table is missing rows, so "select all" must stay a
@@ -167,7 +171,11 @@ export function Migrate() {
     setSelectedFolderUids(new Set());
   };
   const setFoldersSelected = (uids: string[], selected: boolean) => {
-    setSelectedFolderUids((prev) => updateSelectedFolders(prev, uids, selected, allFolders));
+    setSelectedFolderUids((prev) => {
+      const next = new Set(prev);
+      uids.forEach((uid) => (selected ? next.add(uid) : next.delete(uid)));
+      return next;
+    });
   };
 
   return (

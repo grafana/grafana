@@ -112,9 +112,9 @@ export function sortFolderTree(nodes: FolderNode[], key: SortKey): FolderNode[] 
     );
 }
 
-/** UIDs of the folders in this node's subtree, itself included, that hold resources. */
+/** UIDs of the folders in this node's subtree, itself included. */
 export function subtreeSelectableUids(node: FolderNode): string[] {
-  return [...(node.row.resourceCount > 0 ? [node.row.uid] : []), ...node.children.flatMap(subtreeSelectableUids)];
+  return [node.row.uid, ...node.children.flatMap(subtreeSelectableUids)];
 }
 
 /**
@@ -138,12 +138,9 @@ export function searchExpandedUids(nodes: FolderNode[], query: string): string[]
 }
 
 /**
- * UIDs of every selectable folder in the tree: those that hold resources and
- * match the search themselves. This is what select-all acts on.
+ * UIDs of every selectable folder in the tree: those that match the search
+ * themselves. This is what select-all acts on.
  */
 export function selectableUids(nodes: FolderNode[]): string[] {
-  return nodes.flatMap((node) => [
-    ...(node.matches && node.row.resourceCount > 0 ? [node.row.uid] : []),
-    ...selectableUids(node.children),
-  ]);
+  return nodes.flatMap((node) => [...(node.matches ? [node.row.uid] : []), ...selectableUids(node.children)]);
 }

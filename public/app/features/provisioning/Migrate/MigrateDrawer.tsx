@@ -138,8 +138,9 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
 
   // Generating new folder UIDs never applies to an instance sync: it takes over
   // the whole instance and must preserve the existing folder UIDs. The control is
-  // hidden and the submitted value forced off for that target.
-  const folderIDsApplicable = syncTarget !== 'instance';
+  // hidden and the submitted value forced off for that target. It also waits for a
+  // repository, because picking one resets the choice.
+  const folderIDsApplicable = Boolean(selectedRepo) && syncTarget !== 'instance';
 
   // The write workflow the user picked: commit directly to the configured branch
   // or open a pull request. These are mutually exclusive, and the target branch
@@ -466,15 +467,15 @@ export function MigrateDrawer({ repos, onDismiss, onMigrated, selective, resourc
 
             {!generateNewFolderIDs && (
               <Alert
-                severity="warning"
+                severity="info"
                 title={t(
                   'provisioning.migrate.generate-folder-ids-warning-title',
                   'Existing folders will be taken over'
                 )}
               >
-                <Trans i18nKey="provisioning.migrate.generate-folder-ids-warning-body">
-                  Keeping the existing folder IDs takes over the current folders instead of creating new ones, which may
-                  leave their alerts and library panels orphaned. Only disable this if you understand the impact.
+                <Trans i18nKey="provisioning.migrate.generate-folder-ids-info-body">
+                  Keeping the existing folder IDs retains folder permissions and existing links. However, if there are
+                  resources that are not supported by GitSync and are in these folders, the resources will be orphaned.
                 </Trans>
               </Alert>
             )}

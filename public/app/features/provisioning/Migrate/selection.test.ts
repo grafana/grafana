@@ -2,8 +2,7 @@ import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
 
 import { type FolderRow } from './hooks/useMigrationData';
-import { resolveSelection, updateSelectedFolders } from './selection';
-import { type FolderRef } from './unsupported';
+import { resolveSelection } from './selection';
 
 function folder(uid: string, dashboardUids: string[], parentUid?: string): FolderRow {
   const directResources = dashboardUids.map((d) => ({ uid: d, title: d, kind: CORE_KINDS.dashboard }));
@@ -52,17 +51,16 @@ const folderRef = (name: string) => ({ name, group: 'folder.grafana.app', kind: 
 
 describe('resolveSelection', () => {
   const folders = [folder('a', ['a1', 'a2']), folder('b', ['b1'])];
-  const allFolders: FolderRef[] = [{ uid: 'a' }, { uid: 'b' }];
 
   it('returns an empty selection when nothing is picked', () => {
-    const result = resolveSelection(folders, new Set(), allFolders);
+    const result = resolveSelection(folders, [], new Set());
     expect(result.folders).toBe(0);
     expect(result.resources).toEqual([]);
     expect(result.resourceCount).toBe(0);
   });
 
   it('sends a selected folder as a folder ref, not its resources', () => {
-    const result = resolveSelection(folders, new Set(['a']), allFolders);
+    const result = resolveSelection(folders, [], new Set(['a']));
 
     expect(result.folders).toBe(1);
     expect(result.resources).toEqual([folderRef('a')]);
@@ -70,7 +68,7 @@ describe('resolveSelection', () => {
   });
 
   it('sends a folder ref for every selected folder', () => {
-    const result = resolveSelection(folders, new Set(['a', 'b']), allFolders);
+    const result = resolveSelection(folders, [], new Set(['a', 'b']));
 
     expect(result.folders).toBe(2);
     expect(result.resources).toEqual([folderRef('a'), folderRef('b')]);
@@ -79,37 +77,50 @@ describe('resolveSelection', () => {
 
   describe('nested folders', () => {
     // a
-    // └── b
-    //     └── c
-    const nested = [folder('a', ['a1']), folder('b', ['b1'], 'a'), folder('c', ['c1', 'c2'], 'b')];
-    const nestedFolders: FolderRef[] = [{ uid: 'a' }, { uid: 'b', parentUid: 'a' }, { uid: 'c', parentUid: 'b' }];
+    // ├── b
+    // └── c
+    //     └── d
+    const tree = [
+      folder('a', ['a1']),
+      folder('b', ['b1'], 'a'),
+      folder('c', ['c1'], 'a'),
+      folder('d', ['d1', 'd2'], 'c'),
+    ];
 
-    it('leaves out a folder whose parent is selected', () => {
-      const result = resolveSelection(nested, new Set(['a', 'b', 'c']), nestedFolders);
-
-      expect(result.resources).toEqual([folderRef('a')]);
-      expect(result.resourceCount).toBe(4);
-    });
-
-    it('leaves out a folder whose grandparent is selected, when the parent has no resources', () => {
-      // b only holds subfolders, so it has no row and cannot be selected on its own.
-      const withContainer = [folder('a', ['a1']), folder('c', ['c1'], 'b')];
-
-      const result = resolveSelection(withContainer, new Set(['a', 'c']), nestedFolders);
+    it('sends only the topmost folder when everything beneath it is selected', () => {
+      const result = resolveSelection(tree, [], new Set(['a', 'b', 'c', 'd']));
 
       expect(result.resources).toEqual([folderRef('a')]);
+      expect(result.folders).toBe(4);
+      expect(result.resourceCount).toBe(5);
     });
 
-    it('sends the topmost selected folder when the ones above are not selected', () => {
-      const result = resolveSelection(nested, new Set(['b', 'c']), nestedFolders);
+    it('sends selected subfolders as top-level folders, without the folder above them', () => {
+      const result = resolveSelection(tree, [], new Set(['b', 'c', 'd']));
 
-      expect(result.resources).toEqual([folderRef('b')]);
+      expect(result.resources).toEqual([folderRef('b'), folderRef('c')]);
     });
 
     it('sends a folder whose parent is not selected', () => {
-      const result = resolveSelection(nested, new Set(['c']), nestedFolders);
+      const result = resolveSelection(tree, [], new Set(['d']));
+
+      expect(result.resources).toEqual([folderRef('d')]);
+    });
+
+    it('sends one folder ref for a selected folder, whichever subfolders are selected', () => {
+      const result = resolveSelection(tree, [], new Set(['a', 'c', 'd']));
+
+      expect(result.resources).toEqual([folderRef('a')]);
+      expect(result.folders).toBe(4);
+      expect(result.resourceCount).toBe(5);
+    });
+
+    it('counts the whole subtree of a selected folder whose subfolders are not selected', () => {
+      const result = resolveSelection(tree, [], new Set(['c']));
 
       expect(result.resources).toEqual([folderRef('c')]);
+      expect(result.folders).toBe(2);
+      expect(result.resourceCount).toBe(3);
     });
 
     describe('a folder with no resources of its own', () => {
@@ -117,54 +128,50 @@ describe('resolveSelection', () => {
       // ├── april
       // └── nick
       const users = [folder('april', ['a1', 'a2'], 'users'), folder('nick', ['n1'], 'users')];
-      const usersFolders: FolderRef[] = [
-        { uid: 'users' },
-        { uid: 'april', parentUid: 'users' },
-        { uid: 'nick', parentUid: 'users' },
+      const usersContainer: FolderRow[] = [
+        { uid: 'users', title: 'users', path: [], resourceCount: 0, directResources: [] },
       ];
 
-      it('is sent as one folder ref when everything beneath it is selected', () => {
-        const result = resolveSelection(users, new Set(['april', 'nick']), usersFolders);
+      it('is sent as one folder ref when it and everything beneath it is selected', () => {
+        const result = resolveSelection(users, usersContainer, new Set(['users', 'april', 'nick']));
 
         expect(result.resources).toEqual([folderRef('users')]);
         expect(result.resourceCount).toBe(3);
       });
 
+      it('is not sent when only the folders beneath it are selected', () => {
+        const result = resolveSelection(users, usersContainer, new Set(['april', 'nick']));
+
+        expect(result.resources).toEqual([folderRef('april'), folderRef('nick')]);
+      });
+
       it('is not sent when only some of the folders beneath it are selected', () => {
-        const result = resolveSelection(users, new Set(['april']), usersFolders);
+        const result = resolveSelection(users, usersContainer, new Set(['april']));
 
         expect(result.resources).toEqual([folderRef('april')]);
       });
 
-      it('is sent in place of the folders beneath it, at the highest level that is fully selected', () => {
-        const deep = [folder('april', ['a1'], 'team')];
-        const deepFolders: FolderRef[] = [
-          { uid: 'users' },
-          { uid: 'team', parentUid: 'users' },
-          { uid: 'april', parentUid: 'team' },
-        ];
-
-        const result = resolveSelection(deep, new Set(['april']), deepFolders);
+      it('is sent as one folder ref when it is the only folder selected', () => {
+        const result = resolveSelection(users, usersContainer, new Set(['users']));
 
         expect(result.resources).toEqual([folderRef('users')]);
+        expect(result.resourceCount).toBe(3);
       });
     });
 
-    it('sends a folder ref for a folder that is missing from the folder list', () => {
-      const result = resolveSelection([folder('a', ['a1'])], new Set(['a']), []);
+    it('sends a folder ref for a folder whose parent is missing from the table', () => {
+      const result = resolveSelection([folder('a', ['a1'], 'ghost')], [], new Set(['a']));
 
       expect(result.resources).toEqual([folderRef('a')]);
     });
 
-    it('does not loop on a folder list with a parent cycle', () => {
-      const cyclic: FolderRef[] = [
-        { uid: 'a', parentUid: 'b' },
-        { uid: 'b', parentUid: 'a' },
-      ];
+    it('does not loop on folders with a parent cycle', () => {
+      const cyclic = [folder('a', ['a1'], 'b'), folder('b', ['b1'], 'a')];
 
-      const result = resolveSelection([folder('a', ['a1'])], new Set(['a']), cyclic);
+      const result = resolveSelection(cyclic, [], new Set(['a', 'b']));
 
-      expect(result.resources).toContainEqual(folderRef('a'));
+      expect(result.resources).toHaveLength(1);
+      expect(result.resources[0].kind).toBe('Folder');
     });
   });
 
@@ -172,7 +179,7 @@ describe('resolveSelection', () => {
     it('sends the root resources one by one, because the job does not accept the root folder', () => {
       const root = folder(GENERAL_FOLDER_UID, ['r1', 'r2']);
 
-      const result = resolveSelection([root], new Set([GENERAL_FOLDER_UID]), allFolders);
+      const result = resolveSelection([root], [], new Set([GENERAL_FOLDER_UID]));
 
       expect(result.resources).toEqual([
         { name: 'r1', group: 'dashboard.grafana.app', kind: 'Dashboard' },
@@ -184,7 +191,7 @@ describe('resolveSelection', () => {
     it('sends the root resources one by one even if the folder list holds a general folder', () => {
       const root = folder(GENERAL_FOLDER_UID, ['r1']);
 
-      const result = resolveSelection([root], new Set([GENERAL_FOLDER_UID]), [{ uid: GENERAL_FOLDER_UID }]);
+      const result = resolveSelection([root], [], new Set([GENERAL_FOLDER_UID]));
 
       expect(result.resources).toEqual([{ name: 'r1', group: 'dashboard.grafana.app', kind: 'Dashboard' }]);
     });
@@ -192,7 +199,7 @@ describe('resolveSelection', () => {
     it('combines folder refs with the resources of the root and kind rows', () => {
       const withPlaylists = [...folders, folder(GENERAL_FOLDER_UID, ['r1']), playlistFolder('playlists', ['p1'])];
 
-      const result = resolveSelection(withPlaylists, new Set(['a', GENERAL_FOLDER_UID, 'playlists']), allFolders);
+      const result = resolveSelection(withPlaylists, [], new Set(['a', GENERAL_FOLDER_UID, 'playlists']));
 
       expect(result.resources).toEqual([
         folderRef('a'),
@@ -205,7 +212,7 @@ describe('resolveSelection', () => {
     it('sends all the playlists of a selected playlists row', () => {
       const withPlaylists = [...folders, playlistFolder('playlists', ['p1', 'p2'])];
 
-      const result = resolveSelection(withPlaylists, new Set(['playlists']), allFolders);
+      const result = resolveSelection(withPlaylists, [], new Set(['playlists']));
 
       expect(result.folders).toBe(1);
       expect(result.resources.map((r) => r.name).sort()).toEqual(['p1', 'p2']);
@@ -217,7 +224,7 @@ describe('resolveSelection', () => {
       // k8s names are unique only within a kind.
       const withClash = [folder('f', ['shared']), playlistFolder('playlists', ['shared'])];
 
-      const result = resolveSelection(withClash, new Set(['playlists']), [{ uid: 'f' }]);
+      const result = resolveSelection(withClash, [], new Set(['playlists']));
 
       expect(result.resources).toEqual([{ name: 'shared', group: 'playlist.grafana.app', kind: 'Playlist' }]);
     });
@@ -230,7 +237,7 @@ describe('resolveSelection', () => {
         { uid: 'logs', group: 'loki.datasource.grafana.app' },
       ]);
 
-      const result = resolveSelection([datasources], new Set(['datasources']), allFolders);
+      const result = resolveSelection([datasources], [], new Set(['datasources']));
       expect(result.resources).toEqual([
         { name: 'prom', group: 'prometheus.datasource.grafana.app', kind: 'DataSource' },
         { name: 'logs', group: 'loki.datasource.grafana.app', kind: 'DataSource' },
@@ -239,41 +246,9 @@ describe('resolveSelection', () => {
 
     it('falls back to the registry group for a kind served under it', () => {
       // Playlists carry no per-resource group, so the ref comes from the kind.
-      const result = resolveSelection([playlistFolder('playlists', ['p1'])], new Set(['playlists']), allFolders);
+      const result = resolveSelection([playlistFolder('playlists', ['p1'])], [], new Set(['playlists']));
 
       expect(result.resources).toEqual([{ name: 'p1', group: 'playlist.grafana.app', kind: 'Playlist' }]);
     });
-  });
-});
-
-describe('updateSelectedFolders', () => {
-  // a
-  // └── b
-  //     └── c
-  const nestedFolders: FolderRef[] = [{ uid: 'a' }, { uid: 'b', parentUid: 'a' }, { uid: 'c', parentUid: 'b' }];
-
-  it('adds the folders when selecting', () => {
-    expect(updateSelectedFolders(new Set(['a']), ['b', 'c'], true, nestedFolders)).toEqual(new Set(['a', 'b', 'c']));
-  });
-
-  it('unticks the folder and every folder above it', () => {
-    const result = updateSelectedFolders(new Set(['a', 'b', 'c']), ['c'], false, nestedFolders);
-
-    expect(result).toEqual(new Set());
-  });
-
-  it('keeps the folders beneath and beside an unticked folder', () => {
-    const result = updateSelectedFolders(new Set(['a', 'b', 'c', 'd']), ['b'], false, [...nestedFolders, { uid: 'd' }]);
-
-    expect(result).toEqual(new Set(['c', 'd']));
-  });
-
-  it('does not loop on a folder list with a parent cycle', () => {
-    const cyclic: FolderRef[] = [
-      { uid: 'a', parentUid: 'b' },
-      { uid: 'b', parentUid: 'a' },
-    ];
-
-    expect(updateSelectedFolders(new Set(['a', 'b']), ['a'], false, cyclic)).toEqual(new Set());
   });
 });

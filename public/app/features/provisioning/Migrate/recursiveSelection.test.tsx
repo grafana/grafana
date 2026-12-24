@@ -75,10 +75,36 @@ describe('recursive folder selection', () => {
     const { user } = render(<Harness />);
 
     await user.click(screen.getByRole('checkbox', { name: /select folder users/i }));
-    expect(screen.getByTestId('folders')).toHaveTextContent('grace,misc');
+    expect(screen.getByTestId('folders')).toHaveTextContent('grace,misc,users');
 
     await user.click(screen.getByRole('checkbox', { name: /select folder users/i }));
     expect(screen.getByTestId('folders')).toBeEmptyDOMElement();
+  });
+
+  it('leaves the folders above untouched when a subfolder is ticked on its own', async () => {
+    const { user } = render(<Harness />);
+    await user.click(screen.getByRole('button', { name: /expand users/i }));
+    await user.click(screen.getByRole('button', { name: /expand grace$/i }));
+
+    await user.click(screen.getByRole('checkbox', { name: /select folder misc/i }));
+    expect(screen.getByTestId('folders')).toHaveTextContent(/^misc$/);
+
+    await user.click(screen.getByRole('checkbox', { name: /select folder misc/i }));
+    expect(screen.getByTestId('folders')).toBeEmptyDOMElement();
+  });
+
+  it('cannot clear a subfolder while the folder above it is ticked', async () => {
+    const { user } = render(<Harness />);
+    await user.click(screen.getByRole('button', { name: /expand users/i }));
+    await user.click(screen.getByRole('button', { name: /expand grace$/i }));
+    await user.click(screen.getByRole('checkbox', { name: /select folder grace$/i }));
+
+    expect(screen.getByRole('checkbox', { name: /select folder misc/i })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /select folder misc/i })).toBeDisabled();
+
+    await user.click(screen.getByRole('checkbox', { name: /select folder grace$/i }));
+    expect(screen.getByRole('checkbox', { name: /select folder misc/i })).toBeEnabled();
+    expect(screen.getByRole('checkbox', { name: /select folder misc/i })).not.toBeChecked();
   });
 
   it('select-all covers hidden subfolders and clears them on deselect', async () => {
