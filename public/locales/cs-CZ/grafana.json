@@ -14677,6 +14677,9 @@
       "count_many": "{{count}} zápisníků",
       "count_other": "{{count}} zápisníků"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Zápisník {{date}}"
     },
