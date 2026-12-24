@@ -426,4 +426,88 @@ describe('extensionSidebarLayout', () => {
       expect(getExtensionSidebarPlacement(ASSISTANT)).toBe('floating');
     });
   });
+
+  describe('the layout per plugin', () => {
+    const PATHFINDER = 'grafana-pathfinder-app';
+
+    beforeEach(() => setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true }));
+
+    it('acts for the Assistant, on the keys it always used, when no plugin is given', () => {
+      setExtensionSidebarDockSide('left');
+      setExtensionSidebarPresentation('docked');
+
+      expect(getRequestedExtensionSidebarDockSide(ASSISTANT)).toBe('left');
+      expect(getRequestedExtensionSidebarPresentation(ASSISTANT)).toBe('docked');
+      expect(store.get(DOCK_SIDE_KEY)).toBe('left');
+      expect(store.get(PRESENTATION_KEY)).toBe('docked');
+
+      setExtensionSidebarPlacement('bottom', 'plugin', ASSISTANT);
+      expect(getFloatingExtensionSidebarPlacement()).toBe('bottom');
+    });
+
+    it('keeps a plugin that cannot float on the right, docked, with nothing to pick', () => {
+      const listener = jest.fn();
+      subscribeToExtensionSidebarPresentation(listener);
+
+      setExtensionSidebarDockSide('left', PATHFINDER);
+      setExtensionSidebarPresentation('floating', PATHFINDER);
+      setExtensionSidebarPlacement('bottom', 'plugin', PATHFINDER);
+
+      expect(getRequestedExtensionSidebarDockSide(PATHFINDER)).toBe('right');
+      expect(getRequestedExtensionSidebarPresentation(PATHFINDER)).toBe('docked');
+      expect(getExtensionSidebarPlacement(PATHFINDER)).toBe('right');
+      expect(getFloatingExtensionSidebarPlacement()).toBe('floating');
+      expect(store.get(DOCK_SIDE_KEY)).toBeUndefined();
+      expect(store.get(PRESENTATION_KEY)).toBeUndefined();
+      expect(listener).not.toHaveBeenCalled();
+      expect(reportInteraction).not.toHaveBeenCalled();
+    });
+
+    it('says which sidebar moved and where it now shows', () => {
+      const listener = jest.fn();
+      subscribeToExtensionSidebarPresentation(listener);
+
+      setExtensionSidebarPlacement('left', 'chat_menu');
+      expect(listener.mock.calls).toEqual([
+        [{ pluginId: ASSISTANT, to: 'floating' }],
+        [{ pluginId: ASSISTANT, to: 'left' }],
+      ]);
+
+      listener.mockClear();
+      setExtensionSidebarDockSide('bottom');
+      setExtensionSidebarPresentation('floating');
+      expect(listener.mock.calls).toEqual([
+        [{ pluginId: ASSISTANT, to: 'bottom' }],
+        [{ pluginId: ASSISTANT, to: 'floating' }],
+      ]);
+    });
+
+    it('says where the picks put the sidebar, not where the override floats it', () => {
+      setExtensionSidebarPresentation('docked');
+      setExtensionSidebarFloatingOverride(true);
+      const listener = jest.fn();
+      subscribeToExtensionSidebarPresentation(listener);
+
+      setExtensionSidebarDockSide('bottom');
+      expect(getExtensionSidebarPlacement(ASSISTANT)).toBe('floating');
+      expect(listener).toHaveBeenLastCalledWith({ pluginId: ASSISTANT, to: 'bottom' });
+
+      // Docking ends the override, though the layout did not change.
+      setExtensionSidebarPresentation('docked');
+      expect(isExtensionSidebarFloatingOverridden()).toBe(false);
+      expect(listener).toHaveBeenLastCalledWith({ pluginId: ASSISTANT, to: 'bottom' });
+    });
+
+    it('moves no sidebar for a change that is not a move', () => {
+      const listener = jest.fn();
+      subscribeToExtensionSidebarPresentation(listener);
+
+      setExtensionSidebarFloatingOverride(true);
+      holdFloatingExtensionSidebar();
+      setFloatingExtensionSidebarHeightOptions({ minHeight: 100 });
+
+      expect(listener).toHaveBeenCalledTimes(3);
+      listener.mock.calls.forEach(([move]) => expect(move).toBeUndefined());
+    });
+  });
 });
