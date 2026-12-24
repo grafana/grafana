@@ -5,35 +5,31 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
 )
 
 // A path with an encoded slash is never served by a route, since ServeMux and
 // the API server's authorization would split it differently, so it reaches the
 // API server as it was sent. Other escapes are matched as ServeMux matches them.
 func TestWrapEscapedPaths(t *testing.T) {
-	version := app.ManifestVersion{
-		Name:  "v1",
-		Kinds: []app.ManifestVersionKind{{Kind: "Thing", Resource: "things", Scope: "Namespaced"}},
-		OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
-			"/report": {Get: &spec3.Operation{}},
-			"/namespaces/{namespace}/things/{name}/logs": {Get: &spec3.Operation{}},
-		}},
+	kinds := map[string]manifest.KindDefinition{"Thing": namespacedKind("things")}
+	paths := map[string]spec3.PathProps{
+		"/report": {Get: &spec3.Operation{}},
+		"/namespaces/{namespace}/things/{name}/logs": {Get: &spec3.Operation{}},
 	}
-	routes, problems := manifestroutes.Parse(version, manifestroutes.Options{})
+	parsed, problems := parseVersion(t, kinds, paths)
 	require.Empty(t, problems)
 	const apiServer = 299
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(apiServer) })
-	handler := Wrap("g.ext.grafana.app", []Version{{Name: "v1", Routes: routes}}, func(_ schema.GroupVersion, route manifestroutes.Route) http.Handler {
+	handler := Wrap("g.ext.grafana.app", []Version{{Name: "v1", Routes: parsed}}, func(_ schema.GroupVersion, route routes.Route) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Route", route.Declared)
-			w.Header().Set("Name", r.PathValue(manifestroutes.NameParameter))
+			w.Header().Set("Name", r.PathValue(routes.NameParameter))
 		})
 	}, next, prometheus.NewRegistry())
 
@@ -71,4 +67,25 @@ func TestWrapEscapedPaths(t *testing.T) {
 			require.Equal(t, tc.allow, rec.Header().Get("Allow"))
 		})
 	}
+}
+
+// The custom route metrics label a route by its path below the version, or
+// below the namespace, as they always have, so dashboards keep matching.
+func TestMetricPath(t *testing.T) {
+	get := spec3.PathProps{Get: &spec3.Operation{}}
+	parsed, problems := parseVersion(t, map[string]manifest.KindDefinition{"Thing": namespacedKind("things")}, map[string]spec3.PathProps{
+		"/report":                         get,
+		"/namespaces/{namespace}/widgets": get,
+		"/namespaces/{namespace}/things/{name}/reload": get,
+	})
+	require.Empty(t, problems)
+	got := map[string]string{}
+	for _, route := range parsed {
+		got[route.Declared] = metricPath(route)
+	}
+	require.Equal(t, map[string]string{
+		"/report":                         "report",
+		"/namespaces/{namespace}/widgets": "widgets",
+		"/namespaces/{namespace}/things/{name}/reload": "things/{name}/reload",
+	}, got)
 }

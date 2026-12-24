@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Salvar"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Permissão"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Conta de serviço",
       "team": "Equipe",
       "user": "Usuário"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Cancelar"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Desativar usuário",
       "delete-button": "Excluir usuário",
       "disable-button": "Desativar usuário",
-      "edit-button": "Editar",
       "enable-button": "Ativar usuário",
       "label-numerical-identifier": "Identificador numérico",
       "label-password": "Senha",
@@ -3471,6 +3468,15 @@
       "title-grafanamanaged-alert": "Esta regra não é uma regra de alerta gerenciada pela Grafana",
       "title-unknown-error": "Erro desconhecido"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Criando",
       "deleting": "Excluindo",
@@ -4990,6 +4996,22 @@
       "success-multiple": "Painéis excluídos",
       "success-single": "Painel excluído",
       "view-recently-deleted": "Visualizar painéis excluídos"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Para excluir esta pasta, remova-a do seu repositório."
@@ -8823,6 +8845,8 @@
       "editable-description": "Defina como somente leitura para desativar toda a edição. Recarregue o painel de controle para que as alterações tenham efeito",
       "editable-label": "Editável",
       "folder-label": "Pasta",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Controla as dicas e o comportamento de destaque do mouse em diferentes painéis. Recarregue o painel de controle para que as alterações tenham efeito",
       "panel-options-graph-tooltip-label": "Gráfico de dica",
       "panel-options-label": "Opções do painel",
@@ -9176,6 +9200,14 @@
       "current-value": "Valor atual: {{currentValue}} ",
       "label-state-name": "Nome do estado"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13514,6 +13546,9 @@
     },
     "clear": {
       "title": "Limpar tudo"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14384,6 +14419,9 @@
       "count_one": "{{count}} bloco de anotações",
       "count_other": "{{count}} blocos de anotações"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Bloco de anotações {{date}}"
     },
@@ -14515,6 +14553,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Criar",
       "description": "Cada organização contém seus próprios painéis, fontes de dados e configurações, que não podem ser compartilhados entre organizações. Ainda que os usuários possam pertencer a mais de uma organização, o uso de múltiplas organizações ocorre com mais frequência em implantações multilocatárias.",
@@ -14533,6 +14618,10 @@
     },
     "select-org-page": {
       "description": "Você recebeu um convite para outra organização! Selecione qual organização você deseja usar agora. Você pode alterar essa opção mais tarde e a qualquer momento."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Voltar",
@@ -16940,6 +17029,13 @@
       "turned-off": "Atualização automática desativada"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "Voltar para {{title}}"
@@ -18015,7 +18111,7 @@
           "manage-members-and-settings": "Gerenciar membros e configurações"
         },
         "text": {
-          "settings": "Configurações"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18029,7 +18125,9 @@
         }
       },
       "text": {
-        "members": "Membros"
+        "members": "Membros",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18061,12 +18159,25 @@
       "pro-tip": "Para facilitar o gerenciamento, atribua permissões de pasta e painel de controle a equipes em vez de atribuir a usuários. <2>Saiba mais</2>",
       "title": "Você ainda não criou nenhuma equipe"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Adicionar grupo",
       "add-group-button": "Adicionar grupo",
       "aria-label-remove": "Remover grupo {{groupName}}",
+      "description": "",
       "external-group-id": "ID do grupo externo",
-      "external-group-sync": "Sincronização de grupo externo",
       "label-add-external-group": "Adicionar grupo externo",
       "title-there-external-groups": "Não há grupos externos para sincronizar",
       "tooltip-add-external-group": "Exemplo de grupo LDAP: {{example}}"
@@ -18086,6 +18197,7 @@
         "delete-modal-text": "Esta ação excluirá a equipe \"<1>{{ teamName }}</1>\".",
         "title-edit-team": "Editar equipe",
         "tooltip-delete-button": "Excluir {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Editar equipe"
       },
       "failed-to-check-folders": "Falha ao verificar se a equipe é proprietária de pastas. Tente novamente.",
@@ -18104,16 +18216,15 @@
           "name": "Nome",
           "path": "Caminho completo"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Isso é opcional e é usado principalmente para definir o avatar do perfil da equipe (através do serviço Gravatar)",
-      "label-email": "E-mail",
-      "label-name": "Nome",
-      "label-numerical-identifier": "Identificador numérico",
-      "label-role": "Função",
-      "label-team-details": "Detalhes da equipe",
-      "save": "Salvar informações da equipe"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

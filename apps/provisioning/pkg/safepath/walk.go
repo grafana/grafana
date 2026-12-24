@@ -35,7 +35,7 @@ func Walk(ctx context.Context, p string, fn WalkFunc) error {
 	}
 
 	var currentPath string
-	for _, folder := range strings.Split(p, "/") {
+	for folder := range strings.SplitSeq(p, "/") {
 		if folder == "" {
 			// Trailing / leading slash?
 			continue

@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "儲存"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "權限"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "服務帳戶",
       "team": "團隊",
       "user": "使用者"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "取消"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "停用使用者",
       "delete-button": "刪除使用者",
       "disable-button": "停用使用者",
-      "edit-button": "編輯",
       "enable-button": "啟用使用者",
       "label-numerical-identifier": "數字識別碼",
       "label-password": "密碼",
@@ -3435,6 +3432,15 @@
       "title-grafanamanaged-alert": "此規則並非 Grafana 管理的警報規則",
       "title-unknown-error": "未知錯誤"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "正在建立",
       "deleting": "正在刪除",
@@ -4938,6 +4944,16 @@
       "success-multiple": "儀表板已刪除",
       "success-single": "儀表板已刪除",
       "view-recently-deleted": "檢視已刪除的儀表板"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_other": "",
+      "dashboards_other": "",
+      "library-panels_other": "",
+      "recording-rules_other": "",
+      "subfolders_other": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "若要刪除此資料夾，請從您的儲存庫中移除該資料夾。"
@@ -8748,6 +8764,8 @@
       "editable-description": "設定為唯讀以停用所有編輯。重新載入儀表板以使變更生效",
       "editable-label": "可编辑",
       "folder-label": "資料夾",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "控制不同面板上的工具提示和游標懸停醒目提示行為。重新載入儀表板以使變更生效",
       "panel-options-graph-tooltip-label": "圖形工具提示",
       "panel-options-label": "面板選項",
@@ -9100,6 +9118,14 @@
       "current-value": "目前數值：{{currentValue}}",
       "label-state-name": "狀態名稱"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13397,6 +13423,9 @@
     },
     "clear": {
       "title": "全部清除"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14261,6 +14290,9 @@
       "unknown-author": "匿名",
       "count_other": "{{count}} 個筆記本"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "筆記本 {{date}}"
     },
@@ -14392,6 +14424,52 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "建立",
       "description": "每個組織都包含自身的儀表板、資料來源及設定，這些資訊無法在組織之間共用。雖然使用者可能屬於多個組織，但多組織最常用於多租用戶部署。",
@@ -14410,6 +14488,10 @@
     },
     "select-org-page": {
       "description": "您已獲邀請加入另一個組織！請選擇您現在想要使用的組織。您可以稍後隨時變更。"
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "返回",
@@ -16784,6 +16866,13 @@
       "turned-off": "自動重新整理關閉"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "返回到{{title}}"
@@ -17857,7 +17946,7 @@
           "manage-members-and-settings": "管理成員和設定"
         },
         "text": {
-          "settings": "設定"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -17871,7 +17960,9 @@
         }
       },
       "text": {
-        "members": "會員"
+        "members": "會員",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -17903,12 +17994,25 @@
       "pro-tip": "將資料夾和儀表板權限指派給團隊而非使用者，以便簡化管理。<2>了解更多</2>",
       "title": "您尚未建立任何團隊"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "新增群組",
       "add-group-button": "新增群組",
       "aria-label-remove": "移除群組「{{groupName}}」",
+      "description": "",
       "external-group-id": "外部群組 ID",
-      "external-group-sync": "外部群組同步",
       "label-add-external-group": "新增外部群組",
       "title-there-external-groups": "沒有可同步的外部群組",
       "tooltip-add-external-group": "LDAP 群組範例：{{example}}"
@@ -17928,6 +18032,7 @@
         "delete-modal-text": "此動作將刪除團隊「<1>{{ teamName }}</1>」。",
         "title-edit-team": "編輯團隊",
         "tooltip-delete-button": "刪除 {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "編輯團隊"
       },
       "failed-to-check-folders": "無法檢查團隊是否擁有資料夾，請再試一次。",
@@ -17946,16 +18051,15 @@
           "name": "名稱",
           "path": "完整路徑"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "這是可選項目，主要用於設定團隊設定檔頭像（透過 Gravatar 服務）",
-      "label-email": "電子郵件",
-      "label-name": "名稱",
-      "label-numerical-identifier": "數字識別碼",
-      "label-role": "角色",
-      "label-team-details": "團隊詳細資料",
-      "save": "儲存團隊詳細資料"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

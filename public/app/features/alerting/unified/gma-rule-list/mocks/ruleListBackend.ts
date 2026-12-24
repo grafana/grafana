@@ -1,4 +1,4 @@
-import { HttpResponse, http } from 'msw';
+import { HttpResponse, type JsonBodyType, http } from 'msw';
 
 import { type Folder } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
@@ -67,8 +67,8 @@ export interface RuleListBackend {
   folderSearches: SearchBody[];
   /** Every rule search body, in request order. */
   ruleSearches: SearchBody[];
-  /** Fails the next matching request with `status`; later requests are answered normally. */
-  failNext: (endpoint: Endpoint, options?: InterceptOptions & { status?: number }) => void;
+  /** Fails the next matching request with `status` and `body`; later requests are answered normally. */
+  failNext: (endpoint: Endpoint, options?: InterceptOptions & { status?: number; body?: JsonBodyType }) => void;
   /** Holds the next matching request until the returned function is called. */
   holdNext: (endpoint: Endpoint, options?: InterceptOptions) => () => void;
 }
@@ -285,11 +285,11 @@ export function setupRuleListBackend({
     ...stored,
     folderSearches,
     ruleSearches,
-    failNext: (endpoint, { status = 500, ...options } = {}) => {
+    failNext: (endpoint, { status = 500, body = { message: 'request failed' }, ...options } = {}) => {
       interceptors.push({
         endpoint,
         ...options,
-        respond: async () => HttpResponse.json({ message: 'request failed' }, { status }),
+        respond: async () => HttpResponse.json(body, { status }),
       });
     },
     holdNext: (endpoint, options = {}) => {

@@ -28,9 +28,9 @@ func parseModule(mod *modfile.Require) Module {
 
 	// For each require, access the comment.
 	for _, comment := range mod.Syntax.Comments.Suffix {
-		owners := strings.Fields(comment.Token)
+		owners := strings.FieldsSeq(comment.Token)
 		// For each comment, determine if it contains owner(s).
-		for _, owner := range owners {
+		for owner := range owners {
 			if strings.Contains(owner, "indirect") {
 				m.Indirect = true
 			}
@@ -156,10 +156,8 @@ func modules(fileSystem fs.FS, logger *log.Logger, args []string) error {
 
 func hasCommonElement(a []string, b []string) bool {
 	for _, u := range a {
-		for _, v := range b {
-			if u == v {
-				return true
-			}
+		if slices.Contains(b, u) {
+			return true
 		}
 	}
 	return false

@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Mentés"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Engedély"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Szolgáltatási fiók",
       "team": "Csapat",
       "user": "Felhasználó"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Mégse"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Felhasználó letiltása",
       "delete-button": "Felhasználó törlése",
       "disable-button": "Felhasználó letiltása",
-      "edit-button": "Szerkesztés",
       "enable-button": "Felhasználó engedélyezése",
       "label-numerical-identifier": "Numerikus azonosító",
       "label-password": "Jelszó",
@@ -3471,6 +3468,15 @@
       "title-grafanamanaged-alert": "Ez a szabály nem a Grafana által felügyelt riasztási szabály",
       "title-unknown-error": "Ismeretlen hiba"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Létrehozás",
       "deleting": "Törlés",
@@ -4990,6 +4996,22 @@
       "success-multiple": "Irányítópultok törölve",
       "success-single": "Irányítópult törölve",
       "view-recently-deleted": "Törölt irányítópultok megtekintése"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "A mappa törléséhez először távolítsa el az adattárból."
@@ -8823,6 +8845,8 @@
       "editable-description": "Állítsa írásvédettre az összes szerkesztés letiltásához. Töltse be újra az irányítópultot a módosítások életbe léptetéséhez",
       "editable-label": "Szerkeszthető",
       "folder-label": "Mappa",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Szabályozza az elemleírás és az egérmutató általi kiemelés viselkedését a különböző paneleken. Töltse be újra az irányítópultot a módosítások életbe léptetéséhez",
       "panel-options-graph-tooltip-label": "Grafikon elemleírása",
       "panel-options-label": "Panelbeállítások",
@@ -9176,6 +9200,14 @@
       "current-value": "Jelenlegi érték: {{currentValue}} ",
       "label-state-name": "Állapot neve"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13514,6 +13546,9 @@
     },
     "clear": {
       "title": "Összes törlése"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14384,6 +14419,9 @@
       "count_one": "{{count}} jegyzetfüzet",
       "count_other": "{{count}} jegyzetfüzet"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Jegyzetfüzet {{date}}"
     },
@@ -14515,6 +14553,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Létrehozás",
       "description": "Minden szervezet saját irányítópultokkal, adatforrásokkal és konfigurációval rendelkezik, amelyek nem oszthatók meg a szervezetek között. Bár a felhasználók egynél több szervezethez is tartozhatnak, több szervezetet a leggyakrabban több-bérlős környezetekben használnak.",
@@ -14533,6 +14618,10 @@
     },
     "select-org-page": {
       "description": "Meghívást kapott egy másik szervezetbe! Válassza ki, hogy jelenleg melyik szervezetet szeretné használni. Ezt később bármikor módosíthatja."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Vissza",
@@ -16940,6 +17029,13 @@
       "turned-off": "Automatikus frissítés kikapcsolva"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "Vissza ide: {{title}}"
@@ -18015,7 +18111,7 @@
           "manage-members-and-settings": "Tagok és beállítások kezelése"
         },
         "text": {
-          "settings": "Beállítások"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18029,7 +18125,9 @@
         }
       },
       "text": {
-        "members": "Tagok"
+        "members": "Tagok",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18061,12 +18159,25 @@
       "pro-tip": "Az adminisztráció megkönnyítése érdekében rendeljen mappa- és irányítópult-engedélyeket a felhasználók helyett a csapatokhoz. <2>További információ</2>",
       "title": "Még nem hozott létre csapatokat"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Csoport hozzáadása",
       "add-group-button": "Csoport hozzáadása",
       "aria-label-remove": "A(z) {{groupName}} csoport eltávolítása",
+      "description": "",
       "external-group-id": "Külső csoportazonosító",
-      "external-group-sync": "Külső csoport szinkronizálása",
       "label-add-external-group": "Külső csoport hozzáadása",
       "title-there-external-groups": "Nincsenek szinkronizálandó külső csoportok",
       "tooltip-add-external-group": "Példa LDAP-csoportra: {{example}}"
@@ -18086,6 +18197,7 @@
         "delete-modal-text": "Ez a művelet törli a(z) „<1>{{ teamName }}</1>” csapatot.",
         "title-edit-team": "Csapat szerkesztése",
         "tooltip-delete-button": "A(z) {{teamName}} törlése",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Csapat szerkesztése"
       },
       "failed-to-check-folders": "Nem sikerült ellenőrizni, hogy a csapat rendelkezik-e saját mappákkal. Próbálkozzon újra.",
@@ -18104,16 +18216,15 @@
           "name": "Név",
           "path": "Teljes elérési út"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Ez nem kötelező, és elsősorban a csapatprofil avatárjának beállítására szolgál (a Gravatar szolgáltatáson keresztül)",
-      "label-email": "E-mail-cím",
-      "label-name": "Név",
-      "label-numerical-identifier": "Numerikus azonosító",
-      "label-role": "Szerepkör",
-      "label-team-details": "Csapat adatai",
-      "save": "Csapatadatok mentése"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

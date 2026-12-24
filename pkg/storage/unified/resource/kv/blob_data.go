@@ -90,7 +90,7 @@ func blobKeyFilter(opt ListOptions) ([]string, []any) {
 
 func commonPrefix(a, b string) string {
 	n := min(len(a), len(b))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if a[i] != b[i] {
 			return a[:i]
 		}

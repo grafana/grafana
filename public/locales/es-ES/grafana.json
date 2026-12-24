@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Guardar"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Permiso"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Cuenta de servicio",
       "team": "Equipo",
       "user": "Usuario"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Cancelar"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Deshabilitar usuario",
       "delete-button": "Eliminar usuario",
       "disable-button": "Deshabilitar usuario",
-      "edit-button": "Editar",
       "enable-button": "Habilitar usuario",
       "label-numerical-identifier": "Identificador numérico",
       "label-password": "Contraseña",
@@ -3471,6 +3468,15 @@
       "title-grafanamanaged-alert": "Esta regla no es una regla de alerta gestionada por Grafana",
       "title-unknown-error": "Error desconocido"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Creando",
       "deleting": "Eliminando",
@@ -4990,6 +4996,22 @@
       "success-multiple": "Dashboards eliminados",
       "success-single": "Dashboard eliminado",
       "view-recently-deleted": "Ver dashboards eliminados"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Para eliminar esta carpeta, retírala de tu repositorio."
@@ -8823,6 +8845,8 @@
       "editable-description": "Establecer como de solo lectura para desactivar toda la edición. Recargar el tablero para que los cambios surtan efecto",
       "editable-label": "Editable",
       "folder-label": "Carpeta",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Controla la descripción y el comportamiento de resaltado en diferentes paneles. Recargar el tablero para que los cambios surtan efecto",
       "panel-options-graph-tooltip-label": "Descripción gráfica",
       "panel-options-label": "Opciones del panel",
@@ -9176,6 +9200,14 @@
       "current-value": "Valor actual: {{currentValue}} ",
       "label-state-name": "Nombre del estado"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13514,6 +13546,9 @@
     },
     "clear": {
       "title": "Borrar todo"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14384,6 +14419,9 @@
       "count_one": "{{count}} cuaderno",
       "count_other": "{{count}} cuadernos"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Cuaderno {{date}}"
     },
@@ -14515,6 +14553,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Crear",
       "description": "Cada organización dispone sus propios dashboards, fuentes de datos y configuración, que no se pueden compartir entre organizaciones. Si bien los usuarios pueden pertenecer a más de una organización, las organizaciones múltiples se utilizan con mayor frecuencia en implementaciones multitenencia.",
@@ -14533,6 +14618,10 @@
     },
     "select-org-page": {
       "description": "¡Te han invitado a otra organización! Selecciona la organización que quieres utilizar en este momento. Puedes modificar esta selección en cualquier momento."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Atrás",
@@ -16940,6 +17029,13 @@
       "turned-off": "Actualización automática desactivada"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "Volver a {{title}}"
@@ -18015,7 +18111,7 @@
           "manage-members-and-settings": "Gestionar miembros y ajustes"
         },
         "text": {
-          "settings": "Configuración"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18029,7 +18125,9 @@
         }
       },
       "text": {
-        "members": "Miembros"
+        "members": "Miembros",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18061,12 +18159,25 @@
       "pro-tip": "Asigna permisos de carpeta y panel de control a los equipos en lugar de a los usuarios para facilitar la administración. <2>Más información</2>",
       "title": "Aún no has creado ningún equipo"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Añadir grupo",
       "add-group-button": "Añadir grupo",
       "aria-label-remove": "Quitar grupo {{groupName}}",
+      "description": "",
       "external-group-id": "ID de grupo externo",
-      "external-group-sync": "Sincronización de grupo externo",
       "label-add-external-group": "Añadir grupo externo",
       "title-there-external-groups": "No hay grupos externos con los que sincronizarse",
       "tooltip-add-external-group": "Ejemplo de grupo de LDAP: {{example}}"
@@ -18086,6 +18197,7 @@
         "delete-modal-text": "Esta acción eliminará el equipo «<1>{{ teamName }}</1>».",
         "title-edit-team": "Editar equipo",
         "tooltip-delete-button": "Eliminar {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Editar equipo"
       },
       "failed-to-check-folders": "Error al comprobar si el equipo es propietario de carpetas. Vuelve a intentarlo.",
@@ -18104,16 +18216,15 @@
           "name": "Nombre",
           "path": "Ruta completa"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Esto es opcional y se utiliza principalmente para establecer el avatar del perfil del equipo (a través del servicio Gravatar)",
-      "label-email": "Correo electrónico",
-      "label-name": "Nombre",
-      "label-numerical-identifier": "Identificador numérico",
-      "label-role": "Rol",
-      "label-team-details": "Detalles del equipo",
-      "save": "Guardar detalles del equipo"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

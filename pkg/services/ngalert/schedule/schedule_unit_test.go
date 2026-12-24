@@ -28,7 +28,7 @@ import (
 	datasources "github.com/grafana/grafana/pkg/services/datasources/fakes"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -149,7 +149,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1, scheduled[0].rule)
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -191,7 +191,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1, scheduled[0].rule)
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -216,7 +216,7 @@ func TestProcessTicks(t *testing.T) {
 		require.Len(t, scheduled, 2)
 		keys := make([]models.AlertRuleKey, 0, len(scheduled))
 		for _, item := range scheduled {
-			keys = append(keys, item.rule.GetKey())
+			keys = append(keys, item.rule.Key())
 			require.Equal(t, tick, item.scheduledAt)
 		}
 		require.Contains(t, keys, alertRule1.GetKey())
@@ -242,7 +242,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1, scheduled[0].rule)
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -258,7 +258,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1, scheduled[0].rule)
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -298,7 +298,7 @@ func TestProcessTicks(t *testing.T) {
 		require.Len(t, scheduled, 2)
 		keys := make([]models.AlertRuleKey, 0, len(scheduled))
 		for _, item := range scheduled {
-			keys = append(keys, item.rule.GetKey())
+			keys = append(keys, item.rule.Key())
 			require.Equal(t, tick, item.scheduledAt)
 		}
 		require.Contains(t, keys, alertRule1.GetKey())
@@ -332,7 +332,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule1, scheduled[0].rule)
+		require.Equal(t, alertRule1.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		// alertRule2 is not due on this tick, so its routine is told about the update instead.
@@ -390,7 +390,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule2, scheduled[0].rule)
+		require.Equal(t, alertRule2.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -407,7 +407,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule3, scheduled[0].rule)
+		require.Equal(t, alertRule3.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
 		require.Emptyf(t, updated, "None rules are expected to be updated")
@@ -435,7 +435,7 @@ func TestProcessTicks(t *testing.T) {
 		scheduled, stopped, updated := sched.processTick(ctx, dispatcherGroup, tick)
 
 		require.Len(t, scheduled, 1)
-		require.Equal(t, alertRule3, scheduled[0].rule)
+		require.Equal(t, alertRule3.GetKey(), scheduled[0].rule.Key())
 		require.Equal(t, tick, scheduled[0].scheduledAt)
 
 		require.Emptyf(t, stopped, "None rules are expected to be stopped")
@@ -458,7 +458,7 @@ func TestProcessTicks(t *testing.T) {
 		require.Emptyf(t, updated, "No rules are expected to be updated")
 		contains := false
 		for _, sch := range scheduled {
-			if sch.rule.Title == recordingRule1.Title {
+			if sch.rule.Title() == recordingRule1.Title {
 				contains = true
 			}
 		}
@@ -670,7 +670,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 	t.Run("grafana_alerting_rule_group_rules metric should reflect the current state", func(t *testing.T) {
 		// Without any rules there are no metrics
 		t.Run("it should not show metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -685,7 +685,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		require.NoError(t, err)
 
 		t.Run("it should show one active rule in a single group", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
@@ -706,7 +706,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		require.NoError(t, err)
 
 		t.Run("it should show two active rules in two groups", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
@@ -721,7 +721,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 
 		// Now remove the alertRule2
 		t.Run("it should show one active rules in one groups", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_group_rules The number of alert rules that are scheduled, by type, state and evaluation interval bucket (non-cumulative ranges, lower bound exclusive and upper bound inclusive).
@@ -736,7 +736,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 
 		// and remove the alertRule1 so there should be no metrics now
 		t.Run("it should show one active rules in one groups", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_group_rules")
@@ -747,7 +747,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 	t.Run("prometheus_imported_rules metric should reflect the current state", func(t *testing.T) {
 		// Without any imported rules there are no metrics
 		t.Run("it should not show metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_prometheus_imported_rules")
@@ -773,7 +773,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		).GenerateRef()
 
 		t.Run("it should show two imported rules in a single org", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2, alertRulePaused})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1, alertRule2, alertRulePaused})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_prometheus_imported_rules The number of rules imported from a Prometheus-compatible source.
@@ -792,7 +792,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		).GenerateRef()
 
 		t.Run("it should show three imported rules in two orgs", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2, alertRule3, alertRulePaused})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1, alertRule2, alertRule3, alertRulePaused})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_prometheus_imported_rules The number of rules imported from a Prometheus-compatible source.
@@ -807,7 +807,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		t.Run("after removing all rules it should not show any metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_prometheus_imported_rules")
@@ -818,7 +818,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 	t.Run("plugin_origin_rules metric should reflect the current state", func(t *testing.T) {
 		// Without any plugin-originated rules there are no metrics
 		t.Run("it should not show metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_plugin_origin_rules")
@@ -841,7 +841,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		).GenerateRef()
 
 		t.Run("it should show two rules for a single origin in a single org", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2, alertRuleNoOrigin})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1, alertRule2, alertRuleNoOrigin})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_plugin_origin_rules The number of alert rules created by a plugin, by origin.
@@ -859,7 +859,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		).GenerateRef()
 
 		t.Run("it should show rules split by origin across two orgs", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2, alertRule3, alertRuleNoOrigin})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1, alertRule2, alertRule3, alertRuleNoOrigin})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_plugin_origin_rules The number of alert rules created by a plugin, by origin.
@@ -879,7 +879,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 				models.RuleGen.WithLabel(models.PluginGrafanaOriginLabel, dirtyOrigin),
 			).GenerateRef()
 
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleDirty})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleDirty})
 
 			expectedOrigin := util.TruncateUTF8("plugin/😀weird!name_1-x"+strings.Repeat("y", maxPluginOriginLabelLen), maxPluginOriginLabelLen)
 			expectedMetric := fmt.Sprintf(
@@ -893,7 +893,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		t.Run("after removing all rules it should not show any metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_plugin_origin_rules")
@@ -907,7 +907,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 
 		// Without any rules there are no metrics
 		t.Run("it should not show metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_groups")
@@ -917,7 +917,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		alertRule1 := models.RuleGen.With(models.RuleGen.WithOrgID(firstOrgID)).GenerateRef()
 
 		t.Run("it should show one rule group in a single org", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_groups The number of alert rule groups
@@ -932,7 +932,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		alertRule2 := models.RuleGen.With(models.RuleGen.WithOrgID(secondOrgID)).GenerateRef()
 
 		t.Run("it should show two rule groups in two orgs", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_groups The number of alert rule groups
@@ -946,7 +946,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		t.Run("when the first rule is removed it should show one rule group", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_groups The number of alert rule groups
@@ -971,7 +971,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 
 		// Without any rules there are no metrics
 		t.Run("it should not show metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleWithoutNotificationSettings})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleWithoutNotificationSettings})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_simple_routing_rules")
@@ -984,7 +984,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		).GenerateRef()
 
 		t.Run("it should show one rule in a single org", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleWithoutNotificationSettings, alertRule1})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleWithoutNotificationSettings, alertRule1})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_simple_routing_rules The number of alert rules using simplified routing.
@@ -1002,7 +1002,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		).GenerateRef()
 
 		t.Run("it should show two rules in two orgs", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleWithoutNotificationSettings, alertRule1, alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleWithoutNotificationSettings, alertRule1, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_simple_routing_rules The number of alert rules using simplified routing.
@@ -1016,7 +1016,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		t.Run("after removing one of the rules it should show one present rule and two org", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleWithoutNotificationSettings, alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleWithoutNotificationSettings, alertRule2})
 
 			// Because alertRuleWithoutNotificationSettings.orgID is present,
 			// the metric is also present but set to 0 because the org has no rules with NotificationSettings.
@@ -1031,7 +1031,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		t.Run("after removing all rules it should not show any metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_simple_routing_rules")
@@ -1051,7 +1051,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 
 		// The rule does not have simplified editor enabled, should not be in the metrics
 		t.Run("it should not show metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleWithAdvancedSettings})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleWithAdvancedSettings})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_simplified_editor_rules")
@@ -1065,7 +1065,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		).GenerateRef()
 
 		t.Run("it should show one rule in a single org", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleWithAdvancedSettings, alertRule1})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleWithAdvancedSettings, alertRule1})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_simplified_editor_rules The number of alert rules using simplified editor settings.
@@ -1085,7 +1085,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		).GenerateRef()
 
 		t.Run("it should show two rules in two orgs", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleWithAdvancedSettings, alertRule1, alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleWithAdvancedSettings, alertRule1, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_simplified_editor_rules The number of alert rules using simplified editor settings.
@@ -1100,7 +1100,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		t.Run("after removing one of the rules it should show one present rule and one org", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRuleWithAdvancedSettings, alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRuleWithAdvancedSettings, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_simplified_editor_rules The number of alert rules using simplified editor settings.
@@ -1113,7 +1113,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		t.Run("after removing all rules it should not show any metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_simplified_editor_rules")
@@ -1127,7 +1127,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 
 		// Without any rules there are no metrics
 		t.Run("it should not show metrics", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{})
+			sch.updateModelRulesMetrics([]*models.AlertRule{})
 
 			expectedMetric := ""
 			err := testutil.GatherAndCompare(reg, bytes.NewBufferString(expectedMetric), "grafana_alerting_rule_groups")
@@ -1137,7 +1137,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		alertRule1 := models.RuleGen.With(models.RuleGen.WithOrgID(firstOrgID)).GenerateRef()
 
 		t.Run("it should show one rule group in a single org", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_groups The number of alert rule groups
@@ -1152,7 +1152,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		alertRule2 := models.RuleGen.With(models.RuleGen.WithOrgID(secondOrgID)).GenerateRef()
 
 		t.Run("it should show two rule groups in two orgs", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule1, alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_groups The number of alert rule groups
@@ -1166,7 +1166,7 @@ func TestSchedule_updateRulesMetrics(t *testing.T) {
 		})
 
 		t.Run("when the first rule is removed it should show one rule group", func(t *testing.T) {
-			sch.updateRulesMetrics([]*models.AlertRule{alertRule2})
+			sch.updateModelRulesMetrics([]*models.AlertRule{alertRule2})
 
 			expectedMetric := fmt.Sprintf(
 				`# HELP grafana_alerting_rule_groups The number of alert rule groups
@@ -1199,7 +1199,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 			rule := models.RuleGen.GenerateRef()
 			ruleStore.PutRule(ctx, rule)
 			key := rule.GetKey()
-			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: rule, folderTitle: ""}, ruleFactory)
+			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}, ruleFactory)
 
 			sch.deleteAlertRule(ctx, key)
 
@@ -1218,7 +1218,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 			rule := models.RuleGen.GenerateRef()
 			ruleStore.PutRule(ctx, rule)
 			key := rule.GetKey()
-			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: rule, folderTitle: ""}, ruleFactory)
+			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}, ruleFactory)
 
 			_, err := sch.updateSchedulableAlertRules(ctx)
 			require.NoError(t, err)
@@ -1241,7 +1241,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 			rule := models.RuleGen.GenerateRef()
 			ruleStore.PutRule(ctx, rule)
 			key := rule.GetKey()
-			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: rule, folderTitle: ""}, ruleFactory)
+			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}, ruleFactory)
 
 			_, err := sch.updateSchedulableAlertRules(ctx)
 			require.NoError(t, err)
@@ -1264,7 +1264,7 @@ func TestSchedule_deleteAlertRule(t *testing.T) {
 			ruleFactory := ruleFactoryFromScheduler(sch)
 			rule := models.RuleGen.GenerateRef()
 			key := rule.GetKey()
-			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: rule, folderTitle: ""}, ruleFactory)
+			info, _ := sch.registry.getOrCreate(ctx, ruleWithFolder{rule: ruleFrom(rule), folderTitle: ""}, ruleFactory)
 
 			_, err := sch.updateSchedulableAlertRules(ctx)
 			require.NoError(t, err)
@@ -1423,22 +1423,15 @@ func setupScheduler(
 	return NewScheduler(schedCfg, st)
 }
 
-// withEngine decodes the items' rules as one batch, as the registry does, and sets each item's engine rule.
-func withEngine(items []readyToRunItem) []readyToRunItem {
-	rules := make([]*models.AlertRule, len(items))
-	for i := range items {
-		rules[i] = items[i].rule
-	}
-	engines := rule.Decode(rules, nil, nil, rule.DecodeOptions{})
-	for i := range items {
-		items[i].engine = engines[i]
-	}
-	return items
+// ruleFrom decodes r on its own, without sequences, with the feature toggles of the test scheduler so its
+// routing labels match the scheduler's.
+func ruleFrom(r *models.AlertRule) *enginerule.Rule {
+	return enginerule.Decode([]*models.AlertRule{r}, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
 }
 
-// engineRule decodes r on its own, without sequences.
-func engineRule(r *models.AlertRule) *rule.Rule {
-	return rule.Decode([]*models.AlertRule{r}, nil, nil, rule.DecodeOptions{})[0]
+// updateModelRulesMetrics decodes rules, outside of any sequence, and updates the rule metrics with them.
+func (sch *schedule) updateModelRulesMetrics(rules []*models.AlertRule) {
+	sch.updateRulesMetrics(enginerule.Decode(rules, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()}))
 }
 
 func withQueryForState(t *testing.T, evalResult eval.State) models.AlertRuleMutator {
@@ -1549,7 +1542,7 @@ func assertScheduledContains(t *testing.T, scheduled []readyToRunItem, rule *mod
 
 	contains := false
 	for _, sch := range scheduled {
-		if sch.rule.GetKey() == rule.GetKey() {
+		if sch.rule.Key() == rule.GetKey() {
 			contains = true
 		}
 	}

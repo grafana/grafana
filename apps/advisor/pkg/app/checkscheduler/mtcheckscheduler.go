@@ -98,8 +98,14 @@ func (r *Runner) newNamespaceGroup() *pacedGroup {
 	return newPacedGroup(limit, maxConcurrency)
 }
 
+// pendingDeleteLabel is set by the unified storage tenant watcher on every resource
+// of a stack that was deleted and is waiting for its data to be removed. It mirrors
+// the label of the same name in the unified storage tenant watcher.
+const pendingDeleteLabel = "cloud.grafana.com/pending-delete"
+
 // discoverNamespaces lists Check metadata cluster-wide (namespace ""), paginates, and returns
 // every cloud-stack namespace that has at least one check, plus a summary of its Checks.
+// Namespaces marked as pending delete are left out.
 func (r *Runner) discoverNamespaces(ctx context.Context, log logging.Logger) ([]string, map[string]*namespaceState, error) {
 	start := time.Now()
 	var discoveryErr error
@@ -138,14 +144,23 @@ func (r *Runner) discoverNamespaces(ctx context.Context, log logging.Logger) ([]
 		return nil, nil, err
 	}
 
+	// A namespace whose stack was deleted keeps its data for a while, labelled as
+	// pending delete. Drop it here so no later step (skip lookup, plugin listing,
+	// cleanup, check creation) spends calls on a stack that no longer exists.
+	pendingDelete := 0
 	namespaces := make([]string, 0, len(states))
-	for ns := range states {
+	for ns, state := range states {
+		if state.pendingDelete {
+			delete(states, ns)
+			pendingDelete++
+			continue
+		}
 		namespaces = append(namespaces, ns)
 	}
 	sort.Strings(namespaces)
 	metrics.MTSchedulerNamespacesDiscovered.Set(float64(len(namespaces)))
 	log.Debug("checkscheduler discoverNamespaces complete", "checks_total", checksTotal,
-		"skipped_non_stack", skipped, "stack_namespace_count", len(namespaces))
+		"skipped_non_stack", skipped, "skipped_pending_delete", pendingDelete, "stack_namespace_count", len(namespaces))
 	return namespaces, states, nil
 }
 
@@ -359,12 +374,10 @@ func (p *pacedGroup) Go(ctx context.Context, fn func()) error {
 		<-p.slots
 		return err
 	}
-	p.wg.Add(1)
-	go func() {
-		defer p.wg.Done()
+	p.wg.Go(func() {
 		defer func() { <-p.slots }()
 		fn()
-	}()
+	})
 	return nil
 }
 
@@ -384,6 +397,9 @@ type namespaceState struct {
 	countByType map[string]int
 	// hasUnprocessed is true when at least one Check has no status annotation.
 	hasUnprocessed bool
+	// pendingDelete is true when at least one Check carries the pending-delete label,
+	// meaning the stack was deleted and its data is awaiting removal.
+	pendingDelete bool
 }
 
 func newNamespaceState() *namespaceState {
@@ -397,6 +413,9 @@ func (s *namespaceState) observe(item *metav1.PartialObjectMetadata) {
 	created := item.GetCreationTimestamp().Time
 	if created.After(s.lastCreated) {
 		s.lastCreated = created
+	}
+	if item.GetLabels()[pendingDeleteLabel] == "true" {
+		s.pendingDelete = true
 	}
 	if item.GetAnnotations()[checks.StatusAnnotation] == "" {
 		s.hasUnprocessed = true

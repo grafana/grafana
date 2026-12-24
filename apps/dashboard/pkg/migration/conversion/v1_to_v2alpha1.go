@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -203,6 +204,9 @@ func convertDashboardSpec_V1_to_V2alpha1(in *dashv1.DashboardSpec, out *dashv2al
 			out.Revision = &revisionUint
 		}
 	}
+	if hideControlsInKiosk, ok := dashboard["hideControlsInKiosk"].(bool); ok && hideControlsInKiosk {
+		out.HideControlsInKiosk = &hideControlsInKiosk
+	}
 
 	// Transform time settings
 	out.TimeSettings = transformTimeSettings(dashboard, timeSettingsDefaults)
@@ -313,11 +317,6 @@ func getUnionField[T ~string](m map[string]interface{}, key string) *T {
 		}
 	}
 	return nil
-}
-
-// Helper function to create int64 pointer
-func int64Ptr(i int64) *int64 {
-	return &i
 }
 
 // isTemplateVariable checks if a string is a Grafana template variable reference
@@ -601,7 +600,7 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 						element, name, err := buildElement(ctx, collapsedPanelMap, dsIndexProvider)
 						if err == nil {
 							elements[name] = element
-							rowElements = append(rowElements, buildGridItemKind(ctx, collapsedPanelMap, name, int64Ptr(yOffsetInRows(collapsedPanelMap, legacyRowY)), leIndexProvider))
+							rowElements = append(rowElements, buildGridItemKind(ctx, collapsedPanelMap, name, new(yOffsetInRows(collapsedPanelMap, legacyRowY)), leIndexProvider))
 						}
 					}
 				}
@@ -622,7 +621,7 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 				if currentRow.Spec.Layout.GridLayoutKind != nil {
 					currentRow.Spec.Layout.GridLayoutKind.Spec.Items = append(
 						currentRow.Spec.Layout.GridLayoutKind.Spec.Items,
-						buildGridItemKind(ctx, panelMap, elementName, int64Ptr(yOffsetInRows(panelMap, legacyRowY)), leIndexProvider),
+						buildGridItemKind(ctx, panelMap, elementName, new(yOffsetInRows(panelMap, legacyRowY)), leIndexProvider),
 					)
 				}
 			} else {
@@ -631,7 +630,7 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 				// The Y position does not matter for the rows layout, but it's used to calculate the position of the panels in the grid layout in the row.
 				legacyRowY = -1
 				gridItems := []dashv2alpha1.DashboardGridLayoutItemKind{
-					buildGridItemKind(ctx, panelMap, elementName, int64Ptr(0), leIndexProvider),
+					buildGridItemKind(ctx, panelMap, elementName, new(int64(0)), leIndexProvider),
 				}
 
 				hideHeader := true
@@ -2446,9 +2445,7 @@ func buildVizConfig(panelMap map[string]interface{}) dashv2alpha1.DashboardVizCo
 	options := make(map[string]interface{})
 	if opts, ok := panelMap["options"].(map[string]interface{}); ok {
 		// Deep copy options to avoid modifying the original
-		for k, v := range opts {
-			options[k] = v
-		}
+		maps.Copy(options, opts)
 	}
 
 	// Handle Angular panel migrations

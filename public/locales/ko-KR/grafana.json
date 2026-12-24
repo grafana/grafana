@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "저장"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "권한"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "서비스 계정",
       "team": "팀",
       "user": "사용자"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "취소"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "사용자 비활성화",
       "delete-button": "사용자 삭제",
       "disable-button": "사용자 비활성화",
-      "edit-button": "편집",
       "enable-button": "사용자 활성화",
       "label-numerical-identifier": "숫자 식별자",
       "label-password": "비밀번호",
@@ -3435,6 +3432,15 @@
       "title-grafanamanaged-alert": "이 규칙은 Grafana에서 관리하는 경고 규칙이 아닙니다",
       "title-unknown-error": "알 수 없는 오류"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "생성 중",
       "deleting": "삭제 중",
@@ -4938,6 +4944,16 @@
       "success-multiple": "대시보드 삭제됨",
       "success-single": "대시보드 삭제됨",
       "view-recently-deleted": "삭제된 대시보드 보기"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_other": "",
+      "dashboards_other": "",
+      "library-panels_other": "",
+      "recording-rules_other": "",
+      "subfolders_other": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "이 폴더를 삭제하려면, 리포지토리에서 폴더를 삭제하세요."
@@ -8748,6 +8764,8 @@
       "editable-description": "모든 편집을 비활성화하려면 읽기 전용으로 설정하세요. 변경 사항을 적용하려면 대시보드를 다시 불러오세요.",
       "editable-label": "편집 가능",
       "folder-label": "폴더",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "여러 패널에서 툴팁을 제어하고, 마우스 갖다대기로 강조되는 부분을 제어합니다. 변경 사항을 적용하려면 대시보드를 다시 불러오세요.",
       "panel-options-graph-tooltip-label": "그래프 툴팁",
       "panel-options-label": "패널 옵션",
@@ -9100,6 +9118,14 @@
       "current-value": "현재 값: {{currentValue}} ",
       "label-state-name": "주 이름"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13397,6 +13423,9 @@
     },
     "clear": {
       "title": "전체 초기화"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14261,6 +14290,9 @@
       "unknown-author": "익명",
       "count_other": "{{count}}개의 노트북"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "{{date}} 노트북"
     },
@@ -14392,6 +14424,52 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "생성",
       "description": "각 조직마다 고유한 대시보드, 데이터 소스 및 구성이 있으며 이는 조직 간에 공유할 수 없습니다. 사용자는 여러 조직에 속할 수 있지만, 멀티 테넌트 배포 환경에서는 다중 조직이 가장 자주 사용됩니다.",
@@ -14410,6 +14488,10 @@
     },
     "select-org-page": {
       "description": "다른 조직에 초대되었습니다! 지금 사용할 조직을 선택하세요. 나중에 언제든지 변경할 수 있습니다."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "뒤로",
@@ -16784,6 +16866,13 @@
       "turned-off": "자동 새로 고침 끄기"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "{{title}}(으)로 돌아가기"
@@ -17857,7 +17946,7 @@
           "manage-members-and-settings": "구성원 및 설정 관리"
         },
         "text": {
-          "settings": "설정"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -17871,7 +17960,9 @@
         }
       },
       "text": {
-        "members": "멤버"
+        "members": "멤버",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -17903,12 +17994,25 @@
       "pro-tip": "사용자가 아닌 팀에 폴더와 대시보드 권한을 할당하면 손쉽게 관리할 수 있습니다. <2>자세히 알아보기</2>",
       "title": "아직 생성된 팀이 없습니다."
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "그룹 추가",
       "add-group-button": "그룹 추가",
       "aria-label-remove": "{{groupName}} 그룹 제거",
+      "description": "",
       "external-group-id": "외부 그룹 ID",
-      "external-group-sync": "외부 그룹 동기화",
       "label-add-external-group": "외부 그룹 추가",
       "title-there-external-groups": "동기화할 외부 그룹이 없습니다",
       "tooltip-add-external-group": "LDAP 그룹 예: {{example}}"
@@ -17928,6 +18032,7 @@
         "delete-modal-text": "이 작업을 수행하면 '<1>{{ teamName }}</1>' 팀이 삭제됩니다.",
         "title-edit-team": "팀 편집",
         "tooltip-delete-button": "{{teamName}} 삭제",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "팀 편집"
       },
       "failed-to-check-folders": "팀이 폴더를 소유하고 있는지 확인하지 못했습니다. 다시 시도해 주세요.",
@@ -17946,16 +18051,15 @@
           "name": "이름",
           "path": "전체 경로"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "이 항목은 선택 사항이며 주로 (Gravatar 서비스를 통해) 팀 프로필 아바타를 설정하는 데 사용됩니다",
-      "label-email": "이메일",
-      "label-name": "이름",
-      "label-numerical-identifier": "숫자 식별자",
-      "label-role": "역할",
-      "label-team-details": "팀 세부 정보",
-      "save": "팀 세부 정보 저장"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

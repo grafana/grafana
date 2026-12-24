@@ -1,8 +1,9 @@
+import { findLast, findLastIndex } from 'lodash';
 import { useFormContext, useWatch } from 'react-hook-form';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { Button, Stack, Text } from '@grafana/ui';
+import { Button, Field, Input, Stack, Text } from '@grafana/ui';
 
 import { type RuleFormValues } from '../../../types/rule-form';
 import { DOCS_URL_ANNOTATION_LABEL } from '../../../utils/docs';
@@ -13,9 +14,10 @@ import { LabelsInRule } from './LabelsField';
 
 interface LabelsFieldInFormProps {
   onEditClick: () => void;
+  qualityErrors?: ReadonlyMap<string, string>;
 }
-export function LabelsFieldInForm({ onEditClick }: LabelsFieldInFormProps) {
-  const { control } = useFormContext<RuleFormValues>();
+export function LabelsFieldInForm({ onEditClick, qualityErrors }: LabelsFieldInFormProps) {
+  const { control, getValues, setValue } = useFormContext<RuleFormValues>();
 
   const [labels, type] = useWatch({ control, name: ['labels', 'type'] });
 
@@ -29,6 +31,17 @@ export function LabelsFieldInForm({ onEditClick }: LabelsFieldInFormProps) {
       );
 
   const hasLabels = Object.keys(labels).length > 0 && labels.some((label) => label.key || label.value);
+
+  function setLabelValue(key: string, value: string) {
+    const nextLabels = [...getValues('labels')];
+    const index = findLastIndex(nextLabels, (label) => label.key.trim() === key);
+    if (index < 0) {
+      nextLabels.push({ key, value });
+    } else {
+      nextLabels[index] = { key, value };
+    }
+    setValue('labels', nextLabels, { shouldDirty: true });
+  }
 
   return (
     <Stack direction="column" gap={2}>
@@ -75,6 +88,21 @@ export function LabelsFieldInForm({ onEditClick }: LabelsFieldInFormProps) {
           </Stack>
         )}
       </Stack>
+      {qualityErrors &&
+        Array.from(qualityErrors, ([key, message]) => {
+          const value = findLast(labels, (label) => label.key.trim() === key)?.value ?? '';
+          const invalid = !value.trim();
+          return (
+            <Field key={key} label={key} required error={message} invalid={invalid} noMargin>
+              <Input
+                aria-required
+                data-rule-quality-invalid={invalid || undefined}
+                value={value}
+                onChange={(event) => setLabelValue(key, event.currentTarget.value)}
+              />
+            </Field>
+          );
+        })}
     </Stack>
   );
 }

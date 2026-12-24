@@ -6,7 +6,8 @@ import { config, useChromeHeaderHeight } from '@grafana/runtime';
 import { EmptyState, LinkButton, Stack, useStyles2 } from '@grafana/ui';
 
 import { AlertingPageWrapper } from '../../components/AlertingPageWrapper';
-import { AlertingAction, useAlertingAbility } from '../../hooks/useAbilities';
+import { useGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities';
+import { RuleAction } from '../../hooks/abilities/types';
 import { useRecordingRulesNav } from '../../navigation/useAlertRulesNav';
 import { grafanaRulesNav } from '../../utils/navigation';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
@@ -79,8 +80,8 @@ function RecordingRulesPage() {
 export default withPageErrorBoundary(withSavedSearchesSetup('recording', RecordingRulesPage));
 
 function RecordingRulesPageHeader() {
-  const [createSupported, createAllowed] = useAlertingAbility(AlertingAction.CreateAlertRule);
-  const canCreate = createSupported && createAllowed && config.unifiedAlerting.recordingRulesEnabled;
+  const { granted: createAllowed } = useGlobalRuleAbility(RuleAction.Create);
+  const canCreate = createAllowed && config.unifiedAlerting.recordingRulesEnabled;
 
   if (!canCreate) {
     return null;

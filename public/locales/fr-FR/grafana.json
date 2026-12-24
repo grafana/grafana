@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Enregistrer"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Autorisation"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Compte de service",
       "team": "Équipe",
       "user": "Utilisateur"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Annuler"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Désactiver l’utilisateur",
       "delete-button": "Supprimer l'utilisateur",
       "disable-button": "Désactiver l'utilisateur",
-      "edit-button": "Modifier",
       "enable-button": "Activer l'utilisateur",
       "label-numerical-identifier": "Identificateur numérique",
       "label-password": "Mot de passe",
@@ -3471,6 +3468,15 @@
       "title-grafanamanaged-alert": "Cette règle n’est pas une règle d’alerte gérée par Grafana",
       "title-unknown-error": "Erreur inconnue"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Création",
       "deleting": "Suppression",
@@ -4990,6 +4996,22 @@
       "success-multiple": "Tableaux de bord supprimés",
       "success-single": "Tableau de bord supprimé",
       "view-recently-deleted": "Afficher les tableaux de bord supprimés"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Pour supprimer ce dossier, veuillez le retirer de votre référentiel."
@@ -8823,6 +8845,8 @@
       "editable-description": "Définissez en lecture seule pour désactiver toutes les modifications. Les modifications seront appliquées au prochain chargement du tableau de bord",
       "editable-label": "Modifiable",
       "folder-label": "Dossier",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Contrôle le comportement des infobulles et surbrillances sur différents panneaux. Les modifications seront appliquées au prochain chargement du tableau de bord",
       "panel-options-graph-tooltip-label": "Info-bulle graphique",
       "panel-options-label": "Options du panneau",
@@ -9176,6 +9200,14 @@
       "current-value": "Valeur actuelle : {{currentValue}} ",
       "label-state-name": "Nom de l’état"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13514,6 +13546,9 @@
     },
     "clear": {
       "title": "Tout effacer"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14384,6 +14419,9 @@
       "count_one": "{{count}} notebook",
       "count_other": "{{count}} notebooks"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Notebook {{date}}"
     },
@@ -14515,6 +14553,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Créer",
       "description": "Chaque organisation contient ses propres tableaux de bord, sources de données et configurations, qui ne peuvent pas être partagés entre les organisations. Bien que les utilisateurs puissent appartenir à plusieurs organisations, les organisations multiples sont le plus souvent utilisées dans les déploiements multi-locataires.",
@@ -14533,6 +14618,10 @@
     },
     "select-org-page": {
       "description": "Vous avez été invité à rejoindre une autre organisation ! Veuillez sélectionner l’organisation que vous souhaitez utiliser pour le moment. Vous pourrez modifier cela à tout moment."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Précédent",
@@ -16940,6 +17029,13 @@
       "turned-off": "Actualisation automatique désactivée"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "Retour à {{title}}"
@@ -18015,7 +18111,7 @@
           "manage-members-and-settings": "Gérer les membres et les paramètres"
         },
         "text": {
-          "settings": "Paramètres"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18029,7 +18125,9 @@
         }
       },
       "text": {
-        "members": "Membres"
+        "members": "Membres",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18061,12 +18159,25 @@
       "pro-tip": "Attribuez des autorisations de dossier et de tableau de bord aux équipes plutôt qu'aux utilisateurs pour faciliter l'administration. <2>En savoir plus</2>",
       "title": "Vous n'avez pas encore créé d'équipes"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Ajouter un groupe",
       "add-group-button": "Ajouter un groupe",
       "aria-label-remove": "Supprimer le groupe {{groupName}}",
+      "description": "",
       "external-group-id": "ID de groupe externe",
-      "external-group-sync": "Synchronisation de groupe externe",
       "label-add-external-group": "Ajouter un groupe externe",
       "title-there-external-groups": "Il n’y a pas de groupes externes avec lesquels se synchroniser",
       "tooltip-add-external-group": "Exemple de groupe LDAP : {{example}}"
@@ -18086,6 +18197,7 @@
         "delete-modal-text": "Cette action supprimera l’équipe « <1>{{ teamName }}</1> ».",
         "title-edit-team": "Modifier l’équipe",
         "tooltip-delete-button": "Supprimer {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Modifier l’équipe"
       },
       "failed-to-check-folders": "Impossible de vérifier si l’équipe est propriétaire de dossiers. Veuillez réessayer.",
@@ -18104,16 +18216,15 @@
           "name": "Nom",
           "path": "Chemin complet"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Facultatif : principalement utilisé pour définir l’avatar du profil de l’équipe (via le service Gravatar)",
-      "label-email": "Adresse e-mail",
-      "label-name": "Nom",
-      "label-numerical-identifier": "Identificateur numérique",
-      "label-role": "Rôle",
-      "label-team-details": "Détails de l’équipe",
-      "save": "Enregistrer les détails de l’équipe"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

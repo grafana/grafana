@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
+	"github.com/stretchr/testify/require"
 )
 
 // A manifest on its own is enough to render from: the app name stands in for
@@ -21,10 +21,12 @@ func TestLoadManifestStandalone(t *testing.T) {
 	require.Equal(t, "example-app", plugin.Manifests[0].AppName)
 	require.Empty(t, plugin.JSONData.Info.Version, "there is no plugin.json to take a version from")
 
-	require.Equal(t, []string{"v1alpha1"}, pluginroute.ServedVersions(plugin.Manifests[0]),
+	group, err := manifestcompat.GroupDefinition(plugin.Manifests[0])
+	require.NoError(t, err)
+	require.Equal(t, []string{"v1alpha1"}, pluginroute.ServedVersions(group),
 		"only served manifest versions are exposed")
 
-	oas, err := pluginroute.BuildOpenAPI(plugin.JSONData.ID, plugin.Manifests[0], "v1alpha1", pluginroute.OpenAPIOptions{})
+	oas, err := pluginroute.BuildOpenAPI(plugin.JSONData.ID, group, "v1alpha1", pluginroute.OpenAPIOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "example.ext.grafana.app/v1alpha1", oas.Info.Title)
 	require.Contains(t, oas.Paths.Paths, "/apis/example.ext.grafana.app/v1alpha1/namespaces/{namespace}/testkinds")
@@ -40,7 +42,9 @@ func TestLoadManifestBesidePluginJSON(t *testing.T) {
 	require.Equal(t, "4.5.6", plugin.JSONData.Info.Version)
 	require.Equal(t, "example-app", plugin.Manifests[0].AppName, "the manifest is still the one that was named")
 
-	oas, err := pluginroute.BuildOpenAPI(plugin.JSONData.ID, plugin.Manifests[0], "v1alpha1",
+	group, err := manifestcompat.GroupDefinition(plugin.Manifests[0])
+	require.NoError(t, err)
+	oas, err := pluginroute.BuildOpenAPI(plugin.JSONData.ID, group, "v1alpha1",
 		pluginroute.OpenAPIOptions{PluginInfo: plugin.JSONData.Info})
 	require.NoError(t, err)
 	require.Equal(t, "example.ext.grafana.app/v1alpha1", oas.Info.Title)

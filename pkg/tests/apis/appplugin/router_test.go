@@ -96,7 +96,7 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 	var routeCalls atomic.Int32
 	var receivedSecureValues atomic.Value
 	var receivedRoute atomic.Value // *pluginproto.CallRouteRequest
-	pluginproto.RegisterRouteServiceServer(pluginServer, routes.NewRouteHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	pluginproto.RegisterRouteServiceServer(pluginServer, routes.NewHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		req := routes.RequestFromContext(r.Context())
 		receivedRoute.Store(req)
 		parent := req.GetResource()

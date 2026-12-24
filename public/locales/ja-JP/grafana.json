@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "保存"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "権限"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "サービスアカウント",
       "team": "チーム",
       "user": "ユーザー"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "キャンセル"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "ユーザーを無効化",
       "delete-button": "ユーザーの削除",
       "disable-button": "無効のユーザー",
-      "edit-button": "編集",
       "enable-button": "ユーザーの有効化",
       "label-numerical-identifier": "数値ID",
       "label-password": "パスワード",
@@ -3435,6 +3432,15 @@
       "title-grafanamanaged-alert": "このルールはGrafana管理のアラートルールではありません",
       "title-unknown-error": "不明なエラー"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "作成中",
       "deleting": "削除しています",
@@ -4938,6 +4944,16 @@
       "success-multiple": "ダッシュボードが削除されました",
       "success-single": "ダッシュボードが削除されました",
       "view-recently-deleted": "削除済みのダッシュボードを表示"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_other": "",
+      "dashboards_other": "",
+      "library-panels_other": "",
+      "recording-rules_other": "",
+      "subfolders_other": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "このフォルダを削除するには、リポジトリからフォルダを削除してください。"
@@ -8748,6 +8764,8 @@
       "editable-description": "すべての編集を無効にするには、読み取り専用に設定します。変更を有効にするには、ダッシュボードを再読み込みしてください",
       "editable-label": "編集可能",
       "folder-label": "フォルダ",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "さまざまなパネルでヒントとホバーハイライトの動作を制御します。変更を有効にするには、ダッシュボードを再読み込みしてください",
       "panel-options-graph-tooltip-label": "グラフのツールチップ",
       "panel-options-label": "パネルオプション",
@@ -9100,6 +9118,14 @@
       "current-value": "現在の値: {{currentValue}} ",
       "label-state-name": "状態名"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13397,6 +13423,9 @@
     },
     "clear": {
       "title": "すべてをクリア"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14261,6 +14290,9 @@
       "unknown-author": "匿名",
       "count_other": "{{count}}冊のノートブック"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "ノートブック{{date}}"
     },
@@ -14392,6 +14424,52 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "作成",
       "description": "各組織には独自のダッシュボード、データソース、設定があり、これらは組織間で共有できません。ユーザーは複数の組織に所属することがありますが、複数組織はマルチテナント展開で最もよく使用されます。",
@@ -14410,6 +14488,10 @@
     },
     "select-org-page": {
       "description": "別の組織に招待されました！今使用したい組織を選択してください。この設定は後からいつでも変更できます。"
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "戻る",
@@ -16784,6 +16866,13 @@
       "turned-off": "自動更新オフ"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "{{title}}に戻る"
@@ -17857,7 +17946,7 @@
           "manage-members-and-settings": "メンバーと設定を管理"
         },
         "text": {
-          "settings": "設定"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -17871,7 +17960,9 @@
         }
       },
       "text": {
-        "members": "メンバー"
+        "members": "メンバー",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -17903,12 +17994,25 @@
       "pro-tip": "管理を容易にするために、ユーザーではなくチームにフォルダとダッシュボードの権限を割り当てます。<2>詳細はこちら</2>",
       "title": "まだチームを作成していません"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "グループを追加",
       "add-group-button": "グループを追加",
       "aria-label-remove": "グループ{{groupName}}を削除",
+      "description": "",
       "external-group-id": "外部グループID",
-      "external-group-sync": "外部グループ同期",
       "label-add-external-group": "外部グループを追加",
       "title-there-external-groups": "同期できる外部グループはありません",
       "tooltip-add-external-group": "LDAPグループの例：{{example}}"
@@ -17928,6 +18032,7 @@
         "delete-modal-text": "この操作により、チーム「<1>{{ teamName }}</1>」が削除されます。",
         "title-edit-team": "チームを編集",
         "tooltip-delete-button": "{{teamName}}を削除",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "チームを編集"
       },
       "failed-to-check-folders": "チームがフォルダを所有しているかどうかの確認に失敗しました。再度お試しください。",
@@ -17946,16 +18051,15 @@
           "name": "名前",
           "path": "完全なパス"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "これはオプションで、主にチームプロフィールのアバター設定（Gravatarサービス経由）に使用されます",
-      "label-email": "メールアドレス",
-      "label-name": "名前",
-      "label-numerical-identifier": "数値ID",
-      "label-role": "ロール",
-      "label-team-details": "チーム詳細",
-      "save": "チームの詳細を保存"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

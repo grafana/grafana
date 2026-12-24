@@ -2,7 +2,6 @@
 
 package v0alpha1
 
-// +k8s:openapi-gen=true
 type UserStorageSpec struct {
 	// Data is the key:value stored in the user storage for a service.
 	Data map[string]string `json:"data"`

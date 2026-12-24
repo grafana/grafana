@@ -6,6 +6,10 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/apiserver/endpoints/filters"
+	apiserverauthenticator "github.com/grafana/grafana/pkg/services/apiserver/auth/authenticator"
+	"github.com/grafana/grafana/pkg/util/errhttp"
 	"github.com/prometheus/client_golang/prometheus"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -16,19 +20,12 @@ import (
 	genericapifilters "k8s.io/apiserver/pkg/endpoints/filters"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	genericfilters "k8s.io/apiserver/pkg/server/filters"
-	"k8s.io/kube-openapi/pkg/spec3"
-	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana/pkg/apiserver/endpoints/filters"
-	apiserverauthenticator "github.com/grafana/grafana/pkg/services/apiserver/auth/authenticator"
-	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
-// hasKinds reports whether any served version of a manifest declares a kind.
-func hasKinds(manifest *app.ManifestData) bool {
-	for _, version := range manifest.Versions {
-		if version.Served && len(version.Kinds) > 0 {
+// hasKinds reports whether any served version of a group declares a kind.
+func hasKinds(group manifest.GroupDefinition) bool {
+	for _, version := range group.Versions {
+		if version.Served && len(group.KindNamesForVersion(version.Name)) > 0 {
 			return true
 		}
 	}
@@ -49,7 +46,7 @@ func hasKinds(manifest *app.ManifestData) bool {
 func newRoutesOnlyHandler(b *manifestBuilder, reg prometheus.Registerer) (*Handler, error) {
 	authz, err := b.unionAuthorizer()
 	if err != nil {
-		return nil, fmt.Errorf("%s: authorization: %w", b.group, err)
+		return nil, fmt.Errorf("%s: authorization: %w", b.group.Group, err)
 	}
 
 	documents, err := b.versionDocuments(b.GetGroupVersions())
@@ -95,7 +92,7 @@ func newRoutesOnlyHandler(b *manifestBuilder, reg prometheus.Registerer) (*Handl
 func (b *manifestBuilder) kindlessVersions() []schema.GroupVersion {
 	var out []schema.GroupVersion
 	for _, gv := range b.GetGroupVersions() {
-		if v := b.servedVersion(gv); v != nil && len(v.Kinds) == 0 {
+		if v := b.servedVersion(gv); v != nil && len(b.group.KindNamesForVersion(v.Name)) == 0 {
 			out = append(out, gv)
 		}
 	}
@@ -113,16 +110,16 @@ func (b *manifestBuilder) versionDocuments(versions []schema.GroupVersion) (func
 	// Looked up by exact path, since this runs ahead of the API server on every
 	// request, and a ServeMux lookup costs far more.
 	documents := map[string]http.Handler{}
-	group := APIGroup(b.manifest)
+	group := APIGroup(b.group)
 	group.TypeMeta = metav1.TypeMeta{Kind: "APIGroup", APIVersion: "v1"}
-	documents["/apis/"+b.group] = jsonDocument(group)
+	documents["/apis/"+b.group.Group] = jsonDocument(group)
 	for _, gv := range versions {
 		documents["/apis/"+gv.String()] = jsonDocument(metav1.APIResourceList{
 			TypeMeta:     metav1.TypeMeta{Kind: "APIResourceList", APIVersion: "v1"},
 			GroupVersion: gv.String(),
 			APIResources: []metav1.APIResource{},
 		})
-		oas, err := b.routesOnlyOpenAPI(gv)
+		oas, err := b.buildOpenAPI(gv.Version, nil)
 		if err != nil {
 			return nil, fmt.Errorf("%s: openapi: %w", gv, err)
 		}
@@ -139,20 +136,6 @@ func (b *manifestBuilder) versionDocuments(versions []schema.GroupVersion) (func
 			next.ServeHTTP(w, r)
 		})
 	}, nil
-}
-
-// routesOnlyOpenAPI builds the OpenAPI document of a version without kinds from
-// its routes alone, with the same post-processing as the API server's.
-func (b *manifestBuilder) routesOnlyOpenAPI(gv schema.GroupVersion) (*spec3.OpenAPI, error) {
-	return b.PostProcessOpenAPI(&spec3.OpenAPI{
-		Version: "3.0.0",
-		Info: &spec.Info{InfoProps: spec.InfoProps{
-			Title:   gv.String(),
-			Version: b.opts.BuildVersion,
-		}},
-		Paths:      &spec3.Paths{Paths: map[string]*spec3.Path{}},
-		Components: &spec3.Components{Schemas: map[string]*spec.Schema{}},
-	})
 }
 
 // jsonDocument serves a document that does not change once built.

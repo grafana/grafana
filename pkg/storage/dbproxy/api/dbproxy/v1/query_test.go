@@ -31,7 +31,7 @@ func TestQueryTransportTypedValues(t *testing.T) {
 			value:  &dbproxyv1.Value{Kind: &dbproxyv1.Value_NullValue{NullValue: structpb.NullValue_NULL_VALUE}},
 		},
 		{
-			column: &dbproxyv1.Column{Name: "zero", ValueType: dbproxyv1.ValueType_VALUE_TYPE_INT64, Nullable: proto.Bool(false)},
+			column: &dbproxyv1.Column{Name: "zero", ValueType: dbproxyv1.ValueType_VALUE_TYPE_INT64, Nullable: new(false)},
 			value:  &dbproxyv1.Value{Kind: &dbproxyv1.Value_Int64Value{Int64Value: 0}},
 		},
 		{
