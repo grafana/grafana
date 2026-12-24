@@ -4,6 +4,8 @@ import { thunkTester } from 'test/core/thunk/thunkTester';
 import {
   type AppPluginMeta,
   type CurrentUserDTO,
+  type DataSourceInstanceSettings,
+  type DataSourceJsonData,
   type DataSourceSettings,
   OrgRole,
   type PluginMetaInfo,
@@ -14,6 +16,7 @@ import {
   config,
   type DataSourceSrv,
   type FetchError,
+  getDataSourceInstanceSettings,
   HealthCheckError,
   invalidateAPIDiscovery,
   setBackendSrv,
@@ -59,9 +62,11 @@ jest.mock('app/core/app_events', () => ({
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getDataSourceSrv: jest.fn().mockReturnValue({ reload: jest.fn() }),
+  getDataSourceInstanceSettings: jest.fn().mockResolvedValue(undefined),
   getBackendSrv: jest.fn().mockReturnValue({ get: jest.fn() }),
 }));
 jest.mock('../tracking', () => ({
+  ...jest.requireActual('../tracking'),
   trackDataSourceCreated: jest.fn(),
   trackDataSourceTested: jest.fn(),
 }));
@@ -326,6 +331,66 @@ describe('testDataSource', () => {
         grafana_version: '1.0',
         success: true,
         path: '/datasources/edit/CloudWatch',
+      });
+    });
+
+    describe('auth type tracking', () => {
+      const dependenciesFor = (pluginId: string): TestDataSourceDependencies => ({
+        getDatasourceSrv: () =>
+          ({
+            get: jest.fn().mockReturnValue({
+              testDatasource: jest.fn().mockReturnValue({ status: 'success', message: '' }),
+              meta: { id: pluginId },
+              uid: 'DS1234',
+            }),
+          }) as Pick<DataSourceSrv, 'get'>,
+        getBackendSrv: getBackendSrvMock,
+      });
+      const state = { testingStatus: { status: 'success', message: '', details: {} } };
+      const test = (dependencies: TestDataSourceDependencies) =>
+        thunkTester(state)
+          .givenThunk(testDataSource)
+          .whenThunkIsDispatched('DS', DATASOURCES_ROUTES.Edit, dependencies);
+
+      beforeEach(() => {
+        jest.mocked(getDataSourceInstanceSettings).mockReset().mockResolvedValue(undefined);
+      });
+
+      it('tracks the configured auth type for supported plugins', async () => {
+        const settings: DataSourceInstanceSettings<DataSourceJsonData & { authenticationType: string }> = {
+          uid: 'DS1234',
+          type: 'stackdriver',
+          name: 'GCM',
+          meta: getMockDataSourceMeta(),
+          readOnly: false,
+          access: 'proxy',
+          jsonData: { authenticationType: 'gce' },
+        };
+        jest.mocked(getDataSourceInstanceSettings).mockResolvedValue(settings);
+
+        await test(dependenciesFor('stackdriver'));
+
+        expect(getDataSourceInstanceSettings).toHaveBeenCalledWith('DS1234');
+        expect(trackDataSourceTested).toHaveBeenCalledWith(
+          expect.objectContaining({ plugin_id: 'stackdriver', success: true, authentication_type: 'gce' })
+        );
+      });
+
+      it('still tests the datasource when the settings lookup fails', async () => {
+        jest.mocked(getDataSourceInstanceSettings).mockRejectedValue(new Error('settings unavailable'));
+
+        const dispatchedActions = await test(dependenciesFor('stackdriver'));
+
+        expect(dispatchedActions).toEqual([testDataSourceStarting(), testDataSourceSucceeded(state.testingStatus)]);
+        expect(trackDataSourceTested).toHaveBeenCalledWith(
+          expect.objectContaining({ plugin_id: 'stackdriver', success: true, authentication_type: undefined })
+        );
+      });
+
+      it('does not look up settings for plugins without a resolver', async () => {
+        await test(dependenciesFor('prometheus'));
+
+        expect(getDataSourceInstanceSettings).not.toHaveBeenCalled();
       });
     });
 
