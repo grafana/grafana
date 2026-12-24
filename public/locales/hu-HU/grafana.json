@@ -14419,6 +14419,9 @@
       "count_one": "{{count}} jegyzetfüzet",
       "count_other": "{{count}} jegyzetfüzet"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Jegyzetfüzet {{date}}"
     },
