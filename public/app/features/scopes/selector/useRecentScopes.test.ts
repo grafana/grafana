@@ -1,9 +1,10 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 
 import { type Scope } from '@grafana/data';
 import { type ScopeNode } from 'app/api/clients/scope/v0alpha1/endpoints.gen';
+import { contextSrv } from 'app/core/services/context_srv';
 
-import { readStoredRecentScopes, type StoredRecentScopeSet } from './recentScopesStorage';
+import { getRecentScopesKey, readStoredRecentScopes, type StoredRecentScopeSet } from './recentScopesStorage';
 import { useRecentScopes } from './useRecentScopes';
 import { useScopesById, useScopeNodesByName } from './useScopesApi';
 
@@ -30,11 +31,21 @@ const mockScopeNode = (name: string, title: string): ScopeNode => ({
 });
 
 describe('useRecentScopes', () => {
+  const originalOrgId = contextSrv.user.orgId;
+  const originalUserId = contextSrv.user.id;
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockReadStoredRecentScopes.mockReturnValue([]);
     mockUseScopesById.mockReturnValue({});
     mockUseScopeNodesByName.mockReturnValue({});
+    contextSrv.user.orgId = 7;
+    contextSrv.user.id = 42;
+  });
+
+  afterEach(() => {
+    contextSrv.user.orgId = originalOrgId;
+    contextSrv.user.id = originalUserId;
   });
 
   it('returns empty array when localStorage is empty', () => {
@@ -148,5 +159,37 @@ describe('useRecentScopes', () => {
     const { result } = renderHook(() => useRecentScopes([]));
 
     expect(result.current[0].scopes).toEqual([]);
+  });
+
+  it('reloads recent scopes when another tab writes the current user storage key', () => {
+    mockReadStoredRecentScopes.mockReturnValue([]);
+    const { result } = renderHook(() => useRecentScopes([]));
+    expect(result.current).toEqual([]);
+
+    mockReadStoredRecentScopes.mockReturnValue([{ scopeIds: ['scope-a'], version: '1.0' }]);
+    mockUseScopesById.mockReturnValue({ 'scope-a': mockScope('scope-a', 'Scope A') });
+
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: getRecentScopesKey() }));
+    });
+
+    expect(result.current).toHaveLength(1);
+    expect(result.current[0].scopeIds).toEqual(['scope-a']);
+    expect(result.current[0].scopes).toEqual([{ id: 'scope-a', title: 'Scope A' }]);
+  });
+
+  it('ignores storage events for another user recent scopes key', () => {
+    mockReadStoredRecentScopes.mockReturnValue([]);
+    const { result } = renderHook(() => useRecentScopes([]));
+    expect(result.current).toEqual([]);
+
+    mockReadStoredRecentScopes.mockReturnValue([{ scopeIds: ['scope-a'], version: '1.0' }]);
+    mockUseScopesById.mockReturnValue({ 'scope-a': mockScope('scope-a', 'Scope A') });
+
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'grafana.scopes.recent.7.99' }));
+    });
+
+    expect(result.current).toEqual([]);
   });
 });

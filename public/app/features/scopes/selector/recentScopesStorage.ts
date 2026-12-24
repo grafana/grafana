@@ -1,7 +1,8 @@
 import { type Scope, type Store } from '@grafana/data';
 import { config } from '@grafana/runtime';
+import { contextSrv } from 'app/core/services/context_srv';
 
-export const RECENT_SCOPES_KEY = 'grafana.scopes.recent';
+const RECENT_SCOPES_KEY_PREFIX = 'grafana.scopes.recent';
 export const RECENT_SCOPES_CHANGED_EVENT = 'grafana.scopes.recent-changed';
 export const RECENT_SCOPES_MAX = 4;
 
@@ -11,10 +12,31 @@ export interface StoredRecentScopeSet {
   version: string;
 }
 
+function toStorageId(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+// localStorage survives logout and org switches, so each user and org gets its own key.
+export function getRecentScopesKey(): string {
+  const orgId = toStorageId(contextSrv.user?.orgId);
+  const userId = toStorageId(contextSrv.user?.id);
+  return `${RECENT_SCOPES_KEY_PREFIX}.${orgId}.${userId}`;
+}
+
+function clearLegacyRecentScopesKey(store: Store): void {
+  try {
+    store.delete(RECENT_SCOPES_KEY_PREFIX);
+  } catch {
+    // Storage unavailable (e.g. SecurityError in sandboxed iframes)
+  }
+}
+
 export function readStoredRecentScopes(store: Store): StoredRecentScopeSet[] {
+  clearLegacyRecentScopesKey(store);
+
   let parsed: unknown;
   try {
-    const content = store.get(RECENT_SCOPES_KEY);
+    const content = store.get(getRecentScopesKey());
     parsed = JSON.parse(content || '[]');
   } catch {
     return [];
@@ -69,14 +91,15 @@ export function writeRecentScope(store: Store, scopes: Scope[], scopeNodeId?: st
   const fingerprint = [...scopeIds].sort().join(',');
   const current = readStoredRecentScopes(store).filter((e) => [...e.scopeIds].sort().join(',') !== fingerprint);
   const updated = [entry, ...current].slice(0, RECENT_SCOPES_MAX);
+  const key = getRecentScopesKey();
 
   try {
-    store.set(RECENT_SCOPES_KEY, JSON.stringify(updated), { throwOnFailure: true });
+    store.set(key, JSON.stringify(updated), { throwOnFailure: true });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'QuotaExceededError' && updated.length > 1) {
       // Retry once with the oldest entry dropped to reclaim space
       try {
-        store.set(RECENT_SCOPES_KEY, JSON.stringify(updated.slice(0, -1)), { throwOnFailure: true });
+        store.set(key, JSON.stringify(updated.slice(0, -1)), { throwOnFailure: true });
       } catch {
         return;
       }
