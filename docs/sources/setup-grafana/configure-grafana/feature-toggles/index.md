@@ -108,6 +108,17 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `grafana.panelOptionInterpolation`   | Enables setting panel field config options from dashboard variable expressions on v2 dashboards                                         |
 | `datasources.jsonQueryDataFormat`    | Requests the JSON data frame wire format from backend plugins for unary QueryData                                                       |
 
+## Deprecated feature toggles
+
+When features are slated for removal, they will be marked as Deprecated first.
+
+| Feature toggle name               | Description                                                                                                                                                                 |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `disableScriptedDashboards`       | Disables legacy scripted dashboards, which are deprecated and will be removed in Grafana 14. Set to false to temporarily restore them.                                      |
+| `prometheusAzureOverrideAudience` | Deprecated. Allow override default AAD audience for Azure Prometheus endpoint. Enabled by default. This feature should no longer be used and will be removed in the future. |
+| `text.newFeatures`                | Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.                                                |
+| `prometheusTypeMigration`         | Checks for deprecated Prometheus authentication methods (SigV4 and Azure), installs the relevant data source, and migrates the Prometheus data sources                      |
+
 ## Development feature toggles
 
 The following toggles require explicitly setting Grafana's [app mode](../#app_mode) to 'development' before you can enable this feature toggle. These features tend to be experimental.
