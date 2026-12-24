@@ -53,7 +53,7 @@ export class MixedDatasource extends DataSourceApi<DataQuery> {
     const batches: BatchedQueries[] = [];
 
     for (const key in sets) {
-      // dashboard ds expects to have only 1 query with const query = options.targets[0]; therefore
+      // dashboard ds only runs 1 query per request; therefore
       //   we should not batch them together
       if (sets[key][0].datasource?.uid === SHARED_DASHBOARD_QUERY) {
         sets[key].forEach((a) => {
