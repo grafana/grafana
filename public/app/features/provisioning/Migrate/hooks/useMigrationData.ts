@@ -285,10 +285,10 @@ export function useMigrationData(
     let cancelled = false;
     (async () => {
       const needsFolders = kinds.some((kind) => kind.folderScoped);
-      // Enumerate folders (for labels) and each kind independently. A single kind
-      // failing to list — an apiserver that's unavailable, a client that rejects —
-      // must not blank the whole table: keep the kinds that succeeded and only
-      // fall back to the error state when nothing could be loaded at all.
+      // Enumerate folders and each kind independently. A single kind failing to
+      // list — an apiserver that's unavailable, a client that rejects — must not
+      // blank the whole table: keep the kinds that succeeded. The error state is
+      // for when the folder list or every kind failed.
       const outcomes = await Promise.allSettled([
         // Folders list through the searcher and ignore dispatch.
         needsFolders ? listKind(CORE_KINDS.folder, { dispatch }) : Promise.resolve<ListedResource[]>([]),
@@ -311,11 +311,13 @@ export function useMigrationData(
         }
       });
 
-      // The folder request only supplies labels, so a folder-only success does
-      // not count as a successful enumeration. Surface the error fallback when
-      // there were kinds to load and every one of them failed; a partial success
-      // still renders what loaded (with failedKinds reported for awareness).
-      const isError = kinds.length > 0 && results.length === 0;
+      // Without the folder list the rows have no parents and show UIDs as titles, so the tree and
+      // the folder selection would be wrong. A failed folder list is an error on its own.
+      // The folder list alone does not count as a successful enumeration either. Surface the
+      // error fallback when every kind failed; a partial success still renders what loaded
+      // (with failedKinds reported for awareness).
+      const folderListFailed = needsFolders && folderOutcome.status === 'rejected';
+      const isError = folderListFailed || (kinds.length > 0 && results.length === 0);
       const { rows, containers } = isError ? { rows: [], containers: [] } : aggregate(folders, results);
       setState({
         data: rows,

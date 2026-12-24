@@ -459,6 +459,25 @@ describe('useMigrationData (non-folder kinds)', () => {
     expect(result.current.data).toEqual([]);
   });
 
+  it('reports an error when the folder list fails even if the dashboards load', async () => {
+    // Without the folders the rows have no parents and show UIDs as titles.
+    server.use(
+      http.get(searchRoute, ({ request }) => {
+        const types = new URL(request.url).searchParams.getAll('type');
+        if (types.includes('folder')) {
+          return HttpResponse.json({ message: 'boom' }, { status: 500 });
+        }
+        return HttpResponse.json({ totalHits: 1, hits: [dashboard('d1', 'a')] });
+      })
+    );
+
+    const { result } = renderHook(() => useMigrationData(dashboardKinds), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.isError).toBe(true);
+    expect(result.current.data).toEqual([]);
+  });
+
   it('reports an error only when nothing could be enumerated at all', async () => {
     server.use(http.get(searchRoute, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
     server.use(http.get(PLAYLISTS_ROUTE, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
