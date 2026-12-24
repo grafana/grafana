@@ -901,7 +901,7 @@ describe('TabsLayoutManager', () => {
       expect(scene.state.$variables?.state.variables).toContain(variable);
     });
 
-    it('should redo the hoist after undo by re-installing the resulting layout', () => {
+    it('should move the same tabs and variables back on undo and forward on redo', () => {
       const variable = new ConstantVariable({ name: 'env', value: 'prod' });
       const tabsLayoutManager = buildTabsLayoutManager([
         new TabItem({
@@ -918,14 +918,12 @@ describe('TabsLayoutManager', () => {
       expect(layoutAfterUngroup).toBeInstanceOf(RowsLayoutManager);
       expect(scene.state.$variables?.state.variables).toContain(variable);
 
-      // Undo detaches the hoisted layout and re-installs a clone of the pre-hoist state
       lastEditUndo!();
 
-      expect(scene.state.body).toBeInstanceOf(TabsLayoutManager);
-      expect(scene.state.body).not.toBe(tabsLayoutManager);
+      expect(scene.state.body === tabsLayoutManager).toBe(true);
+      expect(tabsLayoutManager.state.tabs.map((tab) => tab.state.title)).toEqual(['Rows tab']);
       expect(scene.state.$variables?.state.variables ?? []).not.toContain(variable);
 
-      // Redo must re-install the hoist result instead of re-running it on the detached original
       lastEditPerform!();
 
       expect(scene.state.body).toBe(layoutAfterUngroup);

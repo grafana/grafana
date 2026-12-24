@@ -80,6 +80,28 @@ describe('TabsLayoutManager undo history', () => {
     }
   );
 
+  it('undoes a tab removal made before Ungroup tabs', () => {
+    const tabs = new TabsLayoutManager({
+      tabs: ['Tab A', 'Tab B', 'Tab C'].map(
+        (title, index) =>
+          new TabItem({ title, layout: DefaultGridLayoutManager.fromVizPanels(buildPanels(`panel-${index + 1}`)) })
+      ),
+    });
+    const { dashboard, sidebar, history } = setup(tabs);
+
+    tabs.removeTab(tabs.state.tabs[1]);
+    tabs.ungroupTabs();
+    sidebar.undoAction();
+    sidebar.undoAction();
+
+    expect(summarize(dashboard.getLayout())).toEqual([
+      { title: 'Tab A', grid: 'GridLayout', panels: ['panel-1'] },
+      { title: 'Tab B', grid: 'GridLayout', panels: ['panel-2'] },
+      { title: 'Tab C', grid: 'GridLayout', panels: ['panel-3'] },
+    ]);
+    expect(history()).toEqual([]);
+  });
+
   it('undoes and redoes removing the last tab together with a panel added afterwards', () => {
     const tab = new TabItem({ title: 'Tab A', layout: DefaultGridLayoutManager.fromVizPanels(buildPanels('panel-1')) });
     const { dashboard, sidebar, history } = setup(new TabsLayoutManager({ tabs: [tab] }));
