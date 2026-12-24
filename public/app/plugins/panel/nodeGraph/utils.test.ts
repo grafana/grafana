@@ -444,6 +444,16 @@ describe('processNodes', () => {
   });
 });
 
+describe('statToString', () => {
+  it.each([
+    [undefined, '5.70 ms'],
+    [0, '6 ms'],
+    [1, '5.7 ms'],
+  ])('formats a number with decimals set to %s', (decimals, expected) => {
+    expect(statToString({ decimals, unit: 'ms' }, 5.7)).toBe(expected);
+  });
+});
+
 describe('finds connections', () => {
   it('finds connected nodes given an edge id', () => {
     const { nodes, edges } = processNodes(
