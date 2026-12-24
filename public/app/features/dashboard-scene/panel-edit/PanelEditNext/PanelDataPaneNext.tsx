@@ -1,4 +1,4 @@
-import { throttle } from 'lodash';
+import { cloneDeep, throttle } from 'lodash';
 
 import {
   CoreApp,
@@ -522,8 +522,9 @@ export class PanelDataPaneNext extends SceneObjectBase<PanelDataPaneNextState> {
 
   public duplicateQuery = (refId: string) => {
     this.mutateQuery(refId, (query, index, queries) => {
+      // Deep clone so nested objects aren't shared; some editors mutate nested fields in place.
       const duplicated = {
-        ...query,
+        ...cloneDeep(query),
         refId: getNextRefId(queries),
       };
       queries.splice(index + 1, 0, duplicated);
