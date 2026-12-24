@@ -260,7 +260,18 @@ func (l *lexer) scanNumber() bool {
 const symbols = "!<>=&|+-*/%"
 
 func lexSymbol(l *lexer) stateFn {
-	l.acceptRun(symbols)
+	// Take at most one operator, so that a unary operator can directly follow
+	// another operator, as in "$A>-1".
+	switch l.input[l.start:l.pos] {
+	case "!", "<", ">", "=":
+		l.accept("=")
+	case "&":
+		l.accept("&")
+	case "|":
+		l.accept("|")
+	case "*":
+		l.accept("*")
+	}
 	s := l.input[l.start:l.pos]
 	switch s {
 	case "!":
