@@ -22,7 +22,7 @@ export interface PluginCssOptions {
  */
 export async function loadPluginCss(options: PluginCssOptions): Promise<System.Module | void> {
   try {
-    const cssPath = config.bootData.user.theme === 'light' ? options.light : options.dark;
+    const cssPath = config.theme2.isLight ? options.light : options.dark;
     return window.System.import(cssPath);
   } catch (err) {
     console.error(err);
