@@ -422,6 +422,8 @@ export interface MeasureCellHeightEntry {
    * indicates which field indexes of the visible fields this measurer applies to.
    */
   fieldIdxs: number[];
+  /** pass the raw cell value; the measurer formats it itself (pills) */
+  rawValue?: boolean;
 }
 
 export type CellRootRenderer = (key: React.Key, props: CellRendererProps<TableRow, TableSummaryRow>) => React.ReactNode;

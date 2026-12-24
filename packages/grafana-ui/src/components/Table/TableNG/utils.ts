@@ -159,13 +159,7 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 }
 
 /**
- * @internal
- * Returns true if the field's cells actually render as pills for the given cell type (the field's
- * configured option by default). A Pill cell option on a field PillCell cannot handle (number,
- * boolean, time, enum, or `other` without array values) falls back to AutoCell in the cell
- * registry, so height measurement must follow the rendered cell, not just the configured option.
- * Callers that already selected the Pill renderer pass the requested type explicitly: the field's
- * own config may not say Pill even though the caller asked for pills.
+ * @internal true if cells render as pills (not the AutoCell fallback) for the given cell type.
  */
 export function rendersAsPill(field: Field, cellType = getCellOptions(field).type): boolean {
   return (
@@ -461,70 +455,28 @@ export function getPillCellHeightMeasurer(
   gap: number,
   pillHeight: number
 ): MeasureCellHeight {
-  // Per-pill intrinsic width, keyed by the rendered pill string — shared across values (e.g. an
-  // actor who appears in many rows) and across column widths, so a resize never re-measures pill
-  // text. Keying by the display-processed text means different mappings of the same raw pill
-  // measure separately.
+  // Width by rendered pill text, shared across rows and column widths.
   const pillWidthCache = new Map<string, number>();
-  // Per-value laid-out pill widths (intrinsic width + chip padding), keyed by the cell value and
-  // therefore width-independent: on a resize we reuse these and skip both inferPills and text
-  // measurement, redoing only the cheap wrap arithmetic below. The measurer is shared across pill
-  // columns, but value mappings are field-specific, so each field gets its own cache — a WeakMap,
-  // like the pill color resolver in PillCell.tsx — and entries die with the field. The key also
-  // records whether the display processor was applied: the header row (rowIdx -1) is measured
-  // from the raw text, mirroring getRowHeight, which skips display formatting for rowIdx -1.
-  // Neither cache needs eviction: the whole closure is rebuilt when fields/typography/maxHeight
-  // change, so they live only as long as the current table structure and are bounded by its
-  // distinct values.
-  const pillWidthsByField = new WeakMap<Field, Map<string, number[]>>();
-  // Shared cache for calls without a field, which render the raw pill text.
-  const pillWidthsByValue = new Map<string, number[]>();
+  // Pill widths by (field, rowIdx): mappings are field-specific, and this closure is
+  // rebuilt when fields change, so rowIdx identifies the value.
+  const pillWidthsByField = new WeakMap<Field, Map<number, number[]>>();
 
   return (value, width, field, rowIdx) => {
     if (value == null) {
       return 0;
     }
 
-    // PillCell renders formattedValueToString(field.display(pill)) from the raw pill tokens;
-    // measure that same text so value mappings/units are reflected in the reserved row height.
-    // Callers must pass the raw cell value: getRowHeight bypasses its whole-cell pre-formatting
-    // for pill fields so the processor runs exactly once, here. Infer pills from the raw value,
-    // not String(value): stringifying an array first would split elements that contain commas
-    // into separate pills, while PillCell keeps each array element intact.
-    const useDisplay = field?.display != null && rowIdx !== -1;
-    let byValue = pillWidthsByValue;
-    if (field != null) {
-      const cached = pillWidthsByField.get(field);
-      if (cached !== undefined) {
-        byValue = cached;
-      } else {
-        byValue = new Map<string, number[]>();
-        pillWidthsByField.set(field, byValue);
-      }
+    let byRow = field != null ? pillWidthsByField.get(field) : undefined;
+    if (field != null && byRow === undefined) {
+      byRow = new Map<number, number[]>();
+      pillWidthsByField.set(field, byRow);
     }
-    // Array and string forms can stringify identically (['a,b'] vs 'a,b') but infer different
-    // pills, so the cache key records which form the value arrived in. Array elements are keyed
-    // with their type: plain JSON.stringify would collapse [NaN], [Infinity] and [null] to the
-    // same "[null]", even though inferPills renders the first two as pills and drops the null.
-    const valueKey = Array.isArray(value)
-      ? `a\u0000${JSON.stringify(
-          value.map((element) => [
-            typeof element,
-            element === null ||
-            element === undefined ||
-            typeof element === 'bigint' ||
-            (typeof element === 'number' && !Number.isFinite(element))
-              ? String(element)
-              : element,
-          ])
-        )}`
-      : `s\u0000${String(value)}`;
-    const cacheKey = useDisplay ? `d\u0000${valueKey}` : valueKey;
-    let pillWidths = byValue.get(cacheKey);
+    let pillWidths = byRow?.get(rowIdx);
     if (pillWidths === undefined) {
+      // Measure the label PillCell renders. Infer from the raw value so array
+      // elements containing commas stay single pills.
       pillWidths = inferPills(value).map((pill) => {
-        const strPill =
-          useDisplay && field?.display != null ? formattedValueToString(field.display(pill)) : String(pill);
+        const strPill = field?.display != null ? formattedValueToString(field.display(pill)) : String(pill);
         let rawWidth = pillWidthCache.get(strPill);
         if (rawWidth === undefined) {
           rawWidth = measureWidth(strPill);
@@ -532,7 +484,7 @@ export function getPillCellHeightMeasurer(
         }
         return rawWidth + spacing;
       });
-      byValue.set(cacheKey, pillWidths);
+      byRow?.set(rowIdx, pillWidths);
     }
 
     if (pillWidths.length === 0) {
@@ -615,7 +567,7 @@ export function getRowHeight(
   // sizing the row too short and clipping the pills.
   let maxPreciseHeight = -1;
 
-  for (const { estimate, measure, fieldIdxs } of measurers) {
+  for (const { estimate, measure, fieldIdxs, rawValue } of measurers) {
     // for some of the cell height measurers, getting the precise height is expensive. those entries set
     // both "estimate" and "measure" functions. if the cell we find to be the max was estimated, we will
     // get the "true" value right before calculating the row height by keeping a reference to the measure fn.
@@ -628,18 +580,8 @@ export function getRowHeight(
       // special case: for the header, provide `-1` as the row index.
       const cellValueRaw = row.__index === -1 ? displayName : row[displayName];
       if (cellValueRaw != null) {
-        // For non-string fields (e.g. Time, Number), the raw value is a number/epoch that
-        // AutoCell formats via field.display() before rendering. A JSON cell reformats strings too,
-        // expanding compact source into an indented block. Measure the rendered string either way
-        // so the height matches what is actually displayed in the cell. Pill cells are the
-        // exception: PillCell formats each raw pill token once, and the pill measurer does the
-        // same, so pre-formatting the whole cell here would format the tokens a second time —
-        // with a non-idempotent mapping that measures a different label than the one rendered.
-        // Pass pill measurers the raw value instead.
-        // Only fields that actually render as pills skip whole-cell formatting; a Pill option
-        // on e.g. a number field falls back to AutoCell, which formats the whole value once.
-        const isPill = rendersAsPill(field);
-        const needsFormatting = !isPill && (field.type !== FieldType.string || rendersAsJson(field));
+        // Measure the rendered string, except rawValue measurers (pills), which format raw tokens themselves.
+        const needsFormatting = !rawValue && (field.type !== FieldType.string || rendersAsJson(field));
         const cellValueForMeasuring =
           needsFormatting && row.__index !== -1 && field.display != null
             ? formattedValueToString(field.display(cellValueRaw))

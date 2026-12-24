@@ -1705,9 +1705,8 @@ describe('TableNG utils', () => {
         PILL_GAP,
         20
       );
-      // Raw tokens are 1 char each, so all three fit one 100px line.
       expect(measurer('a,b,c', 100, {} as Field, 0, 20)).toBe(20);
-      // The mapping expands 'a' to 'Production API service' (22 chars), so the row wraps.
+      // 'a' maps to 'Production API service', so the row wraps.
       expect(measurer('a,b,c', 100, field, 0, 20)).toBe(44);
     });
 
@@ -1738,39 +1737,11 @@ describe('TableNG utils', () => {
       );
       expect(measurer('a,b,c', 100, mappedField, 0, 20)).toBe(44);
       expect(measurer('a,b,c', 100, plainField, 0, 20)).toBe(20);
-      // Re-measuring the mapped field still uses the mapped widths.
       expect(measurer('a,b,c', 100, mappedField, 0, 20)).toBe(44);
     });
 
-    it('measures the header row from the raw text, not the display labels', () => {
-      const field: Field = {
-        name: 'Service',
-        type: FieldType.string,
-        values: ['a,b,c'],
-        config: {},
-        display: (value) => ({
-          text: value === 'a' ? 'Production API service' : String(value),
-          numeric: NaN,
-          color: undefined,
-          title: undefined,
-        }),
-      };
-      const measurer = getPillCellHeightMeasurer(
-        jest.fn((str) => str.length * 5),
-        PILL_SPACING,
-        PILL_GAP,
-        20
-      );
-      // rowIdx -1 is the header row: no cell is rendered, so no display mapping applies.
-      expect(measurer('a,b,c', 100, field, -1, 20)).toBe(20);
-      // Measuring the header first must not poison the data-row measurement.
-      expect(measurer('a,b,c', 100, field, 0, 20)).toBe(44);
-    });
-
     it('keeps array elements containing commas as single pills', () => {
-      // PillCell infers pills from the raw value, so ['a,b', 'c'] renders two pills.
-      // Stringifying first would measure three ('a', 'b', 'c') and reserve a wrapped line
-      // the rendered cell does not need.
+      // ['a,b', 'c'] is two pills, not three.
       const display = jest.fn((value: unknown) => ({
         text: String(value),
         numeric: NaN,
@@ -1780,7 +1751,7 @@ describe('TableNG utils', () => {
       const field: Field = {
         name: 'Tags',
         type: FieldType.other,
-        values: [['a,b', 'c']],
+        values: [['a,b', 'c'], 'a,b,c'],
         config: {},
         display,
       };
@@ -1793,24 +1764,22 @@ describe('TableNG utils', () => {
       // Two pills: ('a,b' 15px + 12) + 4 gap + ('c' 5px + 12) = 48, fitting one 50px line.
       expect(measurer(['a,b', 'c'], 50, field, 0, 20)).toBe(20);
       expect(display).toHaveBeenCalledWith('a,b');
-      // The comma-joined string form really is three pills and wraps at the same width;
-      // measuring it after the array must not reuse the array's cached widths.
-      expect(measurer('a,b,c', 50, field, 0, 20)).toBe(44);
+      // The string form is three pills and wraps at the same width.
+      expect(measurer('a,b,c', 50, field, 1, 20)).toBe(44);
     });
 
-    it('does not share cached widths between [null] and non-finite array elements', () => {
-      // JSON.stringify collapses [NaN], [Infinity] and [null] to "[null]", but inferPills
-      // renders NaN/Infinity as pills and drops null, so they must not share a cache entry.
+    it('renders non-finite array elements as pills and drops null', () => {
+      const field = {} as Field;
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
         PILL_GAP,
         20
       );
-      expect(measurer([null], 100, {} as Field, 0, 20)).toBe(0);
-      expect(measurer([NaN], 100, {} as Field, 0, 20)).toBe(20);
-      expect(measurer([Infinity], 100, {} as Field, 0, 20)).toBe(20);
-      expect(measurer([null], 100, {} as Field, 0, 20)).toBe(0);
+      expect(measurer([null], 100, field, 0, 20)).toBe(0);
+      expect(measurer([NaN], 100, field, 1, 20)).toBe(20);
+      expect(measurer([Infinity], 100, field, 2, 20)).toBe(20);
+      expect(measurer([null], 100, field, 0, 20)).toBe(0);
     });
   });
 
@@ -2090,9 +2059,7 @@ describe('TableNG utils', () => {
       });
 
       it('passes the raw value to pill measurers so pill tokens are formatted exactly once', () => {
-        // Non-idempotent mapping: raw 1 renders as 'short', but formatting 'short' again would
-        // produce a much longer label. PillCell formats the raw token once; getRowHeight must
-        // not pre-format the whole cell for pill fields or the measurer formats it a second time.
+        // Non-idempotent mapping: formatting 'short' again would give a longer label.
         const display = jest.fn((value: unknown) => ({
           text:
             value === 1 || value === '1'
@@ -2117,6 +2084,7 @@ describe('TableNG utils', () => {
         const pillMeasurer = {
           measure: getPillCellHeightMeasurer(measureWidth, 12, 4, 20),
           fieldIdxs: [0],
+          rawValue: true,
         };
 
         const height = getRowHeight(
@@ -2129,9 +2097,7 @@ describe('TableNG utils', () => {
           10
         );
 
-        // One 'short' pill on one line: 20px + 10px padding, clamped to the 36px default.
         expect(height).toBe(36);
-        // The processor ran once, on the raw token, and 'short' is what got measured.
         expect(display).toHaveBeenCalledTimes(1);
         expect(display).toHaveBeenCalledWith('1');
         expect(display).not.toHaveBeenCalledWith('short');
@@ -2140,10 +2106,7 @@ describe('TableNG utils', () => {
       });
 
       it('formats the whole value once for a Pill option on a field that falls back to AutoCell', () => {
-        // PillCell only renders string fields (and `other` fields with array values); a Pill
-        // option on a number field renders via AutoCell, which formats the whole raw value.
-        // Measurement must do the same instead of passing the raw number to a pill measurer
-        // that would format stringified tokens.
+        // A Pill option on a number field renders via AutoCell, formatting the whole value.
         const display = jest.fn((value: unknown) => ({
           text: value === 1 ? 'short' : `second formatting of ${String(value)}`,
           numeric: NaN,

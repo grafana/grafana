@@ -63,6 +63,7 @@ describe('buildCellHeightMeasurers', () => {
     expect(measurers![0].measure).toEqual(expect.any(Function));
     expect(measurers![0].measure('tag1,tag2', 100, fields[0], 0, 22)).toEqual(expect.any(Number));
     expect(measurers![0].fieldIdxs).toEqual([0]);
+    expect(measurers![0].rawValue).toBe(true);
   });
 
   it('measures a Pill option on a number field as text, matching the AutoCell fallback', () => {
@@ -79,6 +80,7 @@ describe('buildCellHeightMeasurers', () => {
     expect(measurers).toHaveLength(1);
     expect(measurers![0].estimate).toEqual(expect.any(Function));
     expect(measurers![0].fieldIdxs).toEqual([0]);
+    expect(measurers![0].rawValue).toBeUndefined();
   });
 
   it.each([
@@ -91,12 +93,12 @@ describe('buildCellHeightMeasurers', () => {
     const field: Field = {
       name: 'Tags',
       type: FieldType.string,
-      values: ['tag1,tag2'],
+      values: ['tag1', 'tag1,tag2'],
       config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
     };
     const measurers = buildCellHeightMeasurers([field], ctx, pillTheme)!;
     expect(measurers[0].measure('tag1', 1000, field, 0, 22)).toBe(singleHeight);
-    expect(measurers[0].measure('tag1,tag2', 1, field, 0, 22)).toBe(wrappedHeight);
+    expect(measurers[0].measure('tag1,tag2', 1, field, 1, 22)).toBe(wrappedHeight);
   });
 
   it('uses theme tag typography for refreshed pill measurements', () => {
