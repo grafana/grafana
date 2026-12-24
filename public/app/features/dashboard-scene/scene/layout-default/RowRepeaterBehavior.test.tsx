@@ -72,6 +72,48 @@ describe('RowRepeaterBehavior', () => {
       expect(gridItemRow2.state.key!).toBe(row2.state.key! + 'grid-item-1');
     });
 
+    it.each(['into', 'out of'])('preserves panels when undoing a move %s a repeated row', (direction) => {
+      const before = grid.state.children;
+      const top = before[0] as SceneGridItem;
+      const row = before[1] as SceneGridRow;
+      const movedRow = row.clone({ key: row.state.key });
+      const panel = movedRow.state.children[0];
+
+      if (direction === 'into') {
+        movedRow.setState({ children: [panel, top.clone()] });
+        grid.setState({ children: [movedRow, ...before.slice(2)] });
+      } else {
+        movedRow.setState({ children: [] });
+        grid.setState({ children: [top, panel.clone(), movedRow, ...before.slice(2)] });
+      }
+
+      const panelKeys = () =>
+        grid.state.children.flatMap((child) => {
+          if (child instanceof SceneGridRow) {
+            return child.state.repeatSourceKey ? [] : child.state.children.map((item) => item.state.key);
+          }
+          return [child.state.key];
+        });
+
+      const deactivate = activateFullSceneTree(movedRow);
+      const after = grid.state.children;
+      grid.setState({ children: before });
+      expect(grid.state.children[1] === row).toBe(true);
+      expect(panelKeys()).toEqual(['griditem-no-row', 'grid-item-1', 'grid-item-2', 'grid-item-3']);
+
+      grid.setState({ children: after });
+      expect(grid.state.children[direction === 'into' ? 0 : 2] === movedRow).toBe(true);
+      expect(movedRow.state.children.map((item) => item.state.key)).toEqual(
+        direction === 'into' ? ['grid-item-1', 'griditem-no-row'] : []
+      );
+      expect(panelKeys()).toEqual(
+        direction === 'into'
+          ? ['grid-item-1', 'griditem-no-row', 'grid-item-2', 'grid-item-3']
+          : ['griditem-no-row', 'grid-item-1', 'grid-item-2', 'grid-item-3']
+      );
+      deactivate();
+    });
+
     it('Repeated rows should be read only', () => {
       const row1 = grid.state.children[1] as SceneGridRow;
       const row2 = grid.state.children[2] as SceneGridRow;
