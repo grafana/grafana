@@ -210,53 +210,6 @@ func TestEveryClientUsesTheRouter(t *testing.T) {
 	require.Equal(t, "Bearer token-for-setting.grafana.app", router.AccessToken(settings))
 }
 
-func TestClientsAcceptTheOldRouterKey(t *testing.T) {
-	for name, operator := range map[string]func(routerURL string) map[string]string{
-		"aggregated_server_url only": func(routerURL string) map[string]string {
-			return map[string]string{"aggregated_server_url": routerURL}
-		},
-		"router_url wins": func(routerURL string) map[string]string {
-			return map[string]string{"router_url": routerURL, "aggregated_server_url": "http://127.0.0.1:1"}
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			repositories := "/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories"
-			settings := "/apis/setting.grafana.app/v1/namespaces/default/settings"
-			dashboards := "/apis/dashboard.grafana.app/v1/namespaces/default/dashboards"
-			router := routertest.NewServer(t, map[string]string{
-				"/api":                           `{"kind":"APIVersions","versions":[]}`,
-				"/apis":                          `{"kind":"APIGroupList","apiVersion":"v1","groups":[{"name":"dashboard.grafana.app","versions":[{"groupVersion":"dashboard.grafana.app/v1","version":"v1"}],"preferredVersion":{"groupVersion":"dashboard.grafana.app/v1","version":"v1"}}]}`,
-				"/apis/dashboard.grafana.app/v1": `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"dashboard.grafana.app/v1","resources":[{"name":"dashboards","namespaced":true,"kind":"Dashboard","verbs":["list"]}]}`,
-				dashboards:                       `{"apiVersion":"dashboard.grafana.app/v1","kind":"DashboardList","items":[]}`,
-				repositories:                     `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"RepositoryList","items":[]}`,
-				settings:                         `{"apiVersion":"setting.grafana.app/v1","kind":"SettingList","metadata":{},"items":[]}`,
-			})
-			cfg := newClientsConfig(t, newStubSigner(t).URL, operator(router.URL))
-
-			provisioningClient, err := cfg.ProvisioningClient()
-			require.NoError(t, err)
-			_, err = provisioningClient.ProvisioningV0alpha1().Repositories("default").List(t.Context(), metav1.ListOptions{})
-			require.NoError(t, err)
-			settingService, err := cfg.SettingService()
-			require.NoError(t, err)
-			_, err = settingService.ListAsIni(request.WithNamespace(t.Context(), "default"), metav1.LabelSelector{})
-			require.NoError(t, err)
-			factory, err := cfg.ClientFactory()
-			require.NoError(t, err)
-			clients, err := factory.Clients(t.Context(), "default")
-			require.NoError(t, err)
-			client, _, err := clients.ForKind(t.Context(), resources.DashboardResource.GroupVersion().WithKind("Dashboard"))
-			require.NoError(t, err)
-			_, err = client.List(t.Context(), metav1.ListOptions{})
-			require.NoError(t, err)
-
-			require.Equal(t, "Bearer token-for-"+apisprovisioning.GROUP, router.AccessToken(repositories))
-			require.Equal(t, "Bearer token-for-setting.grafana.app", router.AccessToken(settings))
-			require.Equal(t, "Bearer token-for-dashboard.grafana.app", router.AccessToken(dashboards))
-		})
-	}
-}
-
 // Building the REST client fails rather than returning a nil lister, which
 // would silently fall back to the full-object re-list.
 func TestProvisioningKeysListerRequiresARESTClient(t *testing.T) {

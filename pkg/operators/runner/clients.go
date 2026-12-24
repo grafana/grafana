@@ -195,10 +195,10 @@ func (c *RemoteClients) RESTConfig(serverURLKey, audience string) (*rest.Config,
 	return config, nil
 }
 
-func (c *RemoteClients) RouterRESTConfig(serverURLKey string) (*rest.Config, error) {
-	routerURL := c.cfg.SectionWithEnvOverrides("operator").Key(serverURLKey).String()
+func (c *RemoteClients) RouterRESTConfig() (*rest.Config, error) {
+	routerURL := c.cfg.SectionWithEnvOverrides("operator").Key("router_url").String()
 	if routerURL == "" {
-		return nil, fmt.Errorf("%s is required in [operator] section", serverURLKey)
+		return nil, errors.New("router_url is required in [operator] section")
 	}
 	tlsConfig, err := c.TLSConfig()
 	if err != nil {
