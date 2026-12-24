@@ -71,6 +71,8 @@ export const StatPanel = memo(
         });
 
         const series = getSeriesLayout(size, resolveLayout(size, options.layout), count);
+        const showBasis = comparison.form === 'full';
+        const content = input && getComparisonContent(input, comparison.value, getComparisonLabels());
 
         return (
           <StatLayout
@@ -84,6 +86,8 @@ export const StatPanel = memo(
             colors={colors}
             onClick={openMenu}
             className={targetClassName}
+            fit={count <= 1}
+            comparisonText={content && { badge: content.badgeText, basis: showBasis ? content.basisText : undefined }}
             renderChart={
               sparkline &&
               ((box) => (
@@ -102,16 +106,18 @@ export const StatPanel = memo(
               ))
             }
             comparison={
-              input && (
+              content &&
+              ((badgeHeight: number) => (
                 <ComparisonBadge
-                  content={getComparisonContent(input, comparison.value, getComparisonLabels())}
+                  content={content}
                   color={comparisonColor}
                   appearance={colors.filled ? colors.badge : undefined}
                   size={size}
-                  showBasis={comparison.form === 'full'}
+                  height={badgeHeight}
+                  showBasis={showBasis}
                   inline={size !== 'large'}
                 />
-              )
+              ))
             }
           />
         );

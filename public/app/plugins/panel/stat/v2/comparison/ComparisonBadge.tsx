@@ -19,25 +19,29 @@ export interface ComparisonBadgeProps {
   showBasis: boolean;
   /** Overrides the colors, for a panel with a colored fill. Without it the badge tints `color` over the panel. */
   appearance?: { background: string; icon: string; text: string };
+  /** Overrides the size's badge height, for a stat that grows to fit its panel. */
+  height?: number;
   /** Drops the top margin, for the small size where the badge sits beside the label. */
   inline?: boolean;
 }
 
-export const ComparisonBadge = memo(({ content, color, size, showBasis, inline, appearance }: ComparisonBadgeProps) => {
-  const styles = useStyles2(getStyles, color, getTypeSpec(size).badgeHeight, Boolean(inline), appearance);
+export const ComparisonBadge = memo(
+  ({ content, color, size, height, showBasis, inline, appearance }: ComparisonBadgeProps) => {
+    const styles = useStyles2(getStyles, color, height ?? getTypeSpec(size).badgeHeight, Boolean(inline), appearance);
 
-  return (
-    <div className={styles.container}>
-      <Tooltip content={<ComparisonTooltip lines={content.tooltipLines} />} placement="bottom">
-        <div className={styles.badge} data-testid="stat-comparison-badge">
-          <Triangle direction={content.direction} className={styles.icon} />
-          <span>{content.badgeText}</span>
-        </div>
-      </Tooltip>
-      {showBasis && content.basisText && <span className={styles.basis}>{content.basisText}</span>}
-    </div>
-  );
-});
+    return (
+      <div className={styles.container}>
+        <Tooltip content={<ComparisonTooltip lines={content.tooltipLines} />} placement="bottom">
+          <div className={styles.badge} data-testid="stat-comparison-badge">
+            <Triangle direction={content.direction} className={styles.icon} />
+            <span>{content.badgeText}</span>
+          </div>
+        </Tooltip>
+        {showBasis && content.basisText && <span className={styles.basis}>{content.basisText}</span>}
+      </div>
+    );
+  }
+);
 ComparisonBadge.displayName = 'ComparisonBadge';
 
 function ComparisonTooltip({ lines }: { lines: string[] }) {
