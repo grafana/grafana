@@ -66,6 +66,23 @@ func (w *MigrationWorker) migrate(ctx context.Context, repo repository.ReaderWri
 		return fmt.Errorf("export resources: %w", err)
 	}
 
+	// A branch migration deletes the exported resources that are not folders, below.
+	// So only the folders stay, and we mark only them. With SkipResourceDeletion every
+	// exported resource stays, so we mark them all. The sync that follows the merge then
+	// claims the marked resources.
+	if branchMigration && (target == provisioning.SyncTargetTypeFolder || target == provisioning.SyncTargetTypeFolderless) {
+		toMark := collector.ExportedFolders()
+		if options.SkipResourceDeletion {
+			toMark = collector.ExportedIdentifiers()
+		}
+		if len(toMark) > 0 {
+			progress.SetMessage(ctx, "mark resources for takeover")
+			if err := w.takeoverMarker.MarkForTakeover(ctx, repo.Config(), toMark); err != nil {
+				return fmt.Errorf("mark resources for takeover: %w", err)
+			}
+		}
+	}
+
 	// On a branch migration we skip the takeover/pull phase entirely: the
 	// exported resources live on a branch that is not yet merged, so there is
 	// nothing to claim from the configured branch.

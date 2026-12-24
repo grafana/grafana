@@ -42,6 +42,52 @@ func TestExportedResourceCollector(t *testing.T) {
 		assert.False(t, allowlist.Contains(resources.ResourceIdentifier{Name: "dash-3", Group: "dashboard.grafana.app", Kind: "Dashboard"}))
 	})
 
+	t.Run("lists every exported resource in a stable order", func(t *testing.T) {
+		folder := jobs.NewGVKResult("folder-1", resources.FolderKind).
+			WithAction(repository.FileActionCreated).Build()
+		dash := jobs.NewGVKResult("dash-1", dashboardGVK).
+			WithAction(repository.FileActionCreated).Build()
+
+		inner := jobs.NewMockJobProgressRecorder(t)
+		inner.EXPECT().Record(ctx, folder)
+		inner.EXPECT().Record(ctx, dash)
+
+		collector := newExportedResourceCollector(inner)
+
+		collector.Record(ctx, folder)
+		collector.Record(ctx, dash)
+
+		require.Equal(t, []resources.ResourceIdentifier{
+			{Name: "dash-1", Group: "dashboard.grafana.app", Kind: "Dashboard"},
+			{Name: "folder-1", Group: resources.FolderKind.Group, Kind: resources.FolderKind.Kind},
+		}, collector.ExportedIdentifiers())
+	})
+
+	t.Run("lists the exported folders in a stable order", func(t *testing.T) {
+		dash := jobs.NewGVKResult("dash-1", dashboardGVK).
+			WithAction(repository.FileActionCreated).Build()
+		folderB := jobs.NewGVKResult("folder-b", resources.FolderKind).
+			WithAction(repository.FileActionCreated).Build()
+		folderA := jobs.NewGVKResult("folder-a", resources.FolderKind).
+			WithAction(repository.FileActionCreated).Build()
+
+		inner := jobs.NewMockJobProgressRecorder(t)
+		inner.EXPECT().Record(ctx, dash)
+		inner.EXPECT().Record(ctx, folderA)
+		inner.EXPECT().Record(ctx, folderB)
+
+		collector := newExportedResourceCollector(inner)
+
+		collector.Record(ctx, dash)
+		collector.Record(ctx, folderB)
+		collector.Record(ctx, folderA)
+
+		require.Equal(t, []resources.ResourceIdentifier{
+			{Name: "folder-a", Group: resources.FolderKind.Group, Kind: resources.FolderKind.Kind},
+			{Name: "folder-b", Group: resources.FolderKind.Group, Kind: resources.FolderKind.Kind},
+		}, collector.ExportedFolders())
+	})
+
 	t.Run("ignores failed exports", func(t *testing.T) {
 		dash1 := jobs.NewGVKResult("dash-1", dashboardGVK).
 			WithAction(repository.FileActionIgnored).

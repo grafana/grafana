@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"sort"
 	"sync"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -50,6 +51,42 @@ func (c *exportedResourceCollector) ExportedResources() *resources.TakeoverAllow
 	defer c.mu.Unlock()
 
 	return resources.NewTakeoverAllowlist(c.exported)
+}
+
+// ExportedIdentifiers returns the identifiers of the successfully exported resources, in a stable order.
+// Safe to call after the export phase completes.
+func (c *exportedResourceCollector) ExportedIdentifiers() []resources.ResourceIdentifier {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	ids := make([]resources.ResourceIdentifier, 0, len(c.exported))
+	for id := range c.exported {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		a, b := ids[i], ids[j]
+		if a.Group != b.Group {
+			return a.Group < b.Group
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		return a.Name < b.Name
+	})
+	return ids
+}
+
+// ExportedFolders returns the identifiers of the successfully exported folders, in a stable order.
+// Safe to call after the export phase completes.
+func (c *exportedResourceCollector) ExportedFolders() []resources.ResourceIdentifier {
+	folder := resources.FolderKind.GroupKind()
+	var folders []resources.ResourceIdentifier
+	for _, id := range c.ExportedIdentifiers() {
+		if id.Group == folder.Group && id.Kind == folder.Kind {
+			folders = append(folders, id)
+		}
+	}
+	return folders
 }
 
 // ExportedNonFolderResources returns the references of the successfully exported

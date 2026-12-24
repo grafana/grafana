@@ -42,7 +42,7 @@ func TestMigrationWorker_IsSupported(t *testing.T) {
 	}
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagProvisioningExport)
 
-	worker := NewMigrationWorker(nil, nil, nil)
+	worker := NewMigrationWorker(nil, &fakeTakeoverMarker{}, nil, nil)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -55,7 +55,7 @@ func TestMigrationWorker_IsSupported(t *testing.T) {
 func TestMigrationWorker_ProcessNotReaderWriter(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagProvisioningExport)
 
-	worker := NewMigrationWorker(nil, nil, nil)
+	worker := NewMigrationWorker(nil, &fakeTakeoverMarker{}, nil, nil)
 	job := provisioning.Job{
 		Spec: provisioning.JobSpec{
 			Action:  provisioning.JobActionMigrate,
@@ -121,7 +121,7 @@ func TestMigrationWorker_Process(t *testing.T) {
 			progressRecorder := jobs.NewMockJobProgressRecorder(t)
 			featuremgmt.WithEnabledFlags(t, featuremgmt.FlagProvisioningExport)
 
-			worker := NewMigrationWorker(NewMockNamespaceCleaner(t), exportWorker, jobs.NewMockWorker(t))
+			worker := NewMigrationWorker(NewMockNamespaceCleaner(t), &fakeTakeoverMarker{}, exportWorker, jobs.NewMockWorker(t))
 
 			if tt.setupMocks != nil {
 				tt.setupMocks(exportWorker, progressRecorder)
@@ -177,7 +177,7 @@ func TestMigrationWorker_ConfigurationDisabled(t *testing.T) {
 			}
 
 			// Create migration worker
-			worker := NewMigrationWorker(NewMockNamespaceCleaner(t), exportWorker, jobs.NewMockWorker(t))
+			worker := NewMigrationWorker(NewMockNamespaceCleaner(t), &fakeTakeoverMarker{}, exportWorker, jobs.NewMockWorker(t))
 
 			// Create a mock repository (ReaderWriter interface required)
 			mockRepo := repository.NewMockReaderWriter(t)
