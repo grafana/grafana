@@ -174,6 +174,23 @@ describe('valueFormats', () => {
       expect(disp(Number.POSITIVE_INFINITY).text).toBe(posInf);
     });
 
+    it('scaledUnits should promote to the next unit when rounding rolls the value over', () => {
+      // 999999 scales to 999.999 K, which rounds to "1000"; it should read "1 Mil".
+      const short = getValueFormat('short');
+      expect(formattedValueToString(short(999999, 0))).toBe('1 Mil');
+      expect(formattedValueToString(short(999999999, 0))).toBe('1 Bil');
+      expect(formattedValueToString(short(-999999, 0))).toBe('-1 Mil');
+
+      // Binary units roll over at 1024.
+      const bytes = getValueFormat('bytes');
+      expect(formattedValueToString(bytes(1048575, 0))).toBe('1 MiB');
+
+      // Values that already fit their unit are unchanged.
+      expect(formattedValueToString(short(1234, 0))).toBe('1 K');
+      expect(formattedValueToString(short(999, 0))).toBe('999');
+      expect(formattedValueToString(short(1500000, 1))).toBe('1.5 Mil');
+    });
+
     it.each(['cps', 'reqps', 'opm'])('%s should not show undefined for non number input', (unit) => {
       const format = getValueFormat(unit);
       const symbol = format(1).suffix;
