@@ -1,11 +1,22 @@
 import { render, screen } from '@testing-library/react';
 
-import { createDataFrame, createTheme, DataFrameType, FieldType, getDisplayProcessor } from '@grafana/data';
+import {
+  ActionType,
+  createDataFrame,
+  createTheme,
+  DataFrameType,
+  FieldType,
+  getDisplayProcessor,
+  HttpRequestMethod,
+  type InterpolateFunction,
+} from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { HeatmapCellLayout, TooltipDisplayMode } from '@grafana/schema';
+import { TemplateSrv } from 'app/features/templating/template_srv';
 
 import { HeatmapTooltip } from './HeatmapTooltip';
-import { type HeatmapData } from './fields';
+import { type HeatmapData, prepareHeatmapData } from './fields';
+import { type Options } from './panelcfg.gen';
 
 const theme = createTheme();
 
@@ -609,6 +620,197 @@ describe('HeatmapTooltip', () => {
       );
 
       expect(screen.getByTestId(selectors.components.Panels.Visualization.Tooltip.Wrapper)).toBeVisible();
+    });
+
+    it.each([
+      {
+        label: 'first row at x=0',
+        cellIdx: 0,
+        expectedHref: '/d/target?var-host=host-a&from=13600000&to=100000000',
+      },
+      {
+        label: 'second row at x=0 (past interleaved non-numeric field)',
+        cellIdx: 1,
+        expectedHref: '/d/target?var-host=host-b&from=13600000&to=100000000',
+      },
+      {
+        label: 'third row at x=0 (past two interleaved non-numeric fields)',
+        cellIdx: 2,
+        expectedHref: '/d/target?var-host=host-c&from=13600000&to=100000000',
+      },
+      {
+        label: 'third row at x=1',
+        cellIdx: 5,
+        expectedHref: '/d/target?var-host=host-c&from=113600000&to=200000000',
+      },
+    ])(
+      'resolves data links against the matching numeric row field when non-numeric fields are interleaved ($label)',
+      ({ cellIdx, expectedHref }) => {
+        const templateSrv = new TemplateSrv();
+        const replaceVariables: InterpolateFunction = (value, scopedVars, format) =>
+          templateSrv.replace(value, scopedVars, format);
+
+        const drilldownLink = {
+          title: 'Drilldown',
+          url: '/d/target?var-host=${__field.labels.host}&from=${__data.fields["prev_bucket_ms"]}&to=${__value.time}',
+        };
+
+        const makeSeriesFrame = (host: string, values: number[]) =>
+          createDataFrame({
+            fields: [
+              { name: 'Time', type: FieldType.time, values: [100000000, 200000000] },
+              {
+                name: 'Value',
+                type: FieldType.number,
+                labels: { host },
+                values,
+                config: { links: [drilldownLink] },
+              },
+              {
+                name: 'prev_bucket_ms',
+                type: FieldType.time,
+                values: [13600000, 113600000],
+                config: { links: [drilldownLink] },
+              },
+            ],
+          });
+
+        const prepared = prepareHeatmapData({
+          frames: [
+            makeSeriesFrame('host-a', [10, 20]),
+            makeSeriesFrame('host-b', [30, 40]),
+            makeSeriesFrame('host-c', [50, 60]),
+          ],
+          options: { color: {} } as Options,
+          palette: ['#000', '#fff'],
+          theme,
+          replaceVariables,
+        });
+
+        render(
+          <HeatmapTooltip
+            {...defaultProps}
+            dataRef={{ current: prepared }}
+            isPinned={true}
+            dataIdxs={[0, cellIdx, 0]}
+            replaceVariables={replaceVariables}
+          />
+        );
+
+        const link = screen.getByRole('menuitem', { name: 'Drilldown' });
+        expect(link).toHaveAttribute('href', expectedHref);
+      }
+    );
+
+    it.each([
+      {
+        label: 'first numeric row (skips numeric x-axis at index 0 and leading string field)',
+        cellIdx: 0,
+        host: 'row-a',
+      },
+      { label: 'second numeric row (skips interleaved boolean field)', cellIdx: 1, host: 'row-b' },
+    ])('skips index 0 even when x-axis is numeric and skips non-numeric fields ($label)', ({ cellIdx, host }) => {
+      const templateSrv = new TemplateSrv();
+      const replaceVariables: InterpolateFunction = (value, scopedVars, format) =>
+        templateSrv.replace(value, scopedVars, format);
+
+      const drilldownLink = {
+        title: 'Drilldown',
+        url: '/d/target?var-host=${__field.labels.host}',
+      };
+
+      const frame = createDataFrame({
+        fields: [
+          { name: 'x', type: FieldType.number, values: [1, 2], config: { links: [drilldownLink] } },
+          { name: 'note', type: FieldType.string, values: ['n1', 'n2'], config: { links: [drilldownLink] } },
+          {
+            name: 'rowA',
+            type: FieldType.number,
+            labels: { host: 'row-a' },
+            values: [10, 20],
+            config: { links: [drilldownLink] },
+          },
+          { name: 'flag', type: FieldType.boolean, values: [true, false], config: { links: [drilldownLink] } },
+          {
+            name: 'rowB',
+            type: FieldType.number,
+            labels: { host: 'row-b' },
+            values: [30, 40],
+            config: { links: [drilldownLink] },
+          },
+        ],
+      });
+
+      const prepared = prepareHeatmapData({
+        frames: [frame],
+        options: { color: {} } as Options,
+        palette: ['#000', '#fff'],
+        theme,
+        replaceVariables,
+      });
+
+      render(
+        <HeatmapTooltip
+          {...defaultProps}
+          dataRef={{ current: prepared }}
+          isPinned={true}
+          dataIdxs={[0, cellIdx, 0]}
+          replaceVariables={replaceVariables}
+        />
+      );
+
+      const link = screen.getByRole('menuitem', { name: 'Drilldown' });
+      expect(link).toHaveAttribute('href', `/d/target?var-host=${host}`);
+    });
+
+    it('resolves field actions against the matching numeric row field when non-numeric fields are interleaved', () => {
+      const templateSrv = new TemplateSrv();
+      const replaceVariables: InterpolateFunction = (value, scopedVars, format) =>
+        templateSrv.replace(value, scopedVars, format);
+
+      const action = {
+        title: 'Inspect ${__field.labels.host}',
+        type: ActionType.Fetch,
+        [ActionType.Fetch]: {
+          url: 'https://example.com/api',
+          method: HttpRequestMethod.POST,
+        },
+      };
+
+      const makeSeriesFrame = (host: string, values: number[]) => {
+        const frame = createDataFrame({
+          fields: [
+            { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+            { name: 'Value', type: FieldType.number, labels: { host }, values, config: { actions: [action] } },
+            { name: 'meta', type: FieldType.string, values: ['m1', 'm2'], config: { actions: [action] } },
+          ],
+        });
+        frame.fields.forEach((field) => {
+          field.state = { ...field.state, scopedVars: {} };
+        });
+        return frame;
+      };
+
+      const prepared = prepareHeatmapData({
+        frames: [makeSeriesFrame('host-a', [10, 20]), makeSeriesFrame('host-b', [30, 40])],
+        options: { color: {} } as Options,
+        palette: ['#000', '#fff'],
+        theme,
+        replaceVariables,
+      });
+
+      render(
+        <HeatmapTooltip
+          {...defaultProps}
+          dataRef={{ current: prepared }}
+          isPinned={true}
+          dataIdxs={[0, 1, 0]}
+          replaceVariables={replaceVariables}
+          canExecuteActions={true}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Inspect host-b' })).toBeVisible();
     });
   });
 });
