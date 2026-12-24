@@ -2068,6 +2068,83 @@ function calculateSparklineColumnRange(field: Field): NumericRange | null {
   return { min, max, delta: max - min };
 }
 
+/** @internal How widely a sparkline column shares its y range. */
+export type SparklineRangeScope = 'cell' | 'row' | 'column' | 'table';
+
+// Fields hidden from the visualization are not drawn, so they must not widen a shared range.
+function isSparklineField(field: Field): boolean {
+  if (field.config.custom?.hideFrom?.viz === true) {
+    return false;
+  }
+  const type = getCellOptions(field).type;
+  return (
+    type === TableCellDisplayMode.Sparkline ||
+    (type === TableCellDisplayMode.Auto && getAutoRendererDisplayMode(field) === TableCellDisplayMode.Sparkline)
+  );
+}
+
+function mergeSparklineRanges(
+  ranges: Array<Pick<NumericRange, 'min' | 'max'> | null | undefined>
+): NumericRange | undefined {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const range of ranges) {
+    if (!range) {
+      continue;
+    }
+    if (range.min != null && range.min < min) {
+      min = range.min;
+    }
+    if (range.max != null && range.max > max) {
+      max = range.max;
+    }
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return undefined;
+  }
+  return { min, max, delta: max - min };
+}
+
+/**
+ * The y range a sparkline shares with others, or undefined when it should be drawn on its own range
+ * ('cell', or a scope that has no frame to look at).
+ * - column: every row of the column
+ * - row: every sparkline column, for the same row
+ * - table: every row of every sparkline column
+ */
+export function getSparklineRangeForScope(
+  scope: SparklineRangeScope,
+  field: Field,
+  frame?: DataFrame,
+  rowIdx?: number
+): NumericRange | undefined {
+  switch (scope) {
+    case 'column':
+      return getSparklineColumnRange(field);
+    case 'row': {
+      if (!frame || rowIdx == null) {
+        return undefined;
+      }
+      return mergeSparklineRanges(
+        frame.fields.filter(isSparklineField).map((f) => {
+          const sparkline = prepareSparklineValue(f.values[rowIdx], f);
+          return sparkline ? getSparklineRowRange(sparkline.y) : undefined;
+        })
+      );
+    }
+    case 'table': {
+      if (!frame) {
+        return undefined;
+      }
+      // Column ranges are cached per values array, so this only merges a few cached ranges. It is not cached
+      // per frame, because a frame can keep its identity while its values or sparkline options change.
+      return mergeSparklineRanges(frame.fields.filter(isSparklineField).map((f) => getSparklineColumnRange(f)));
+    }
+    default:
+      return undefined;
+  }
+}
+
 function isPlainObject(value: unknown): value is object {
   return typeof value === 'object' && value != null && !Array.isArray(value);
 }
