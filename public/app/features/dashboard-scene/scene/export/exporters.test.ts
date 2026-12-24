@@ -7,6 +7,7 @@ import {
   type DataSourceRef,
   type PanelPluginMeta,
   type TypedVariableModel,
+  LoadingState,
 } from '@grafana/data';
 import { getDataSourceInstance, setTemplateSrv } from '@grafana/runtime';
 import { setPanelPluginMetas } from '@grafana/runtime/internal';
@@ -750,7 +751,8 @@ describe('dashboard exporter v2', () => {
     const mixed = new MixedDatasource(stubs['mixed']);
 
     await expect(mixed.query(getQueryOptions({ targets: queries }))).toEmitValuesWith((results) => {
-      expect(results.map((result) => result.data)).toEqual([['table data'], ['mapping data']]);
+      expect(results.slice(0, -1).map((result) => result.data)).toEqual([['table data'], ['mapping data']]);
+      expect(results.at(-1)).toEqual({ ...results[1], state: LoadingState.Done });
     });
     expect(getDataSourceInstance).toHaveBeenCalledWith({ type: 'testdb' }, {});
     expect(getDataSourceInstance).toHaveBeenCalledWith({ type: 'other' }, {});
