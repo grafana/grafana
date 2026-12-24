@@ -1,3 +1,6 @@
+import { renderHook } from '@testing-library/react';
+import { useState } from 'react';
+
 import { addRulePageEnrichmentSection } from '../../components/rule-viewer/tabs/extensions/RuleViewerExtension';
 import { useEnrichmentAbility } from '../../hooks/abilities/otherAbilities';
 import { Granted, NotSupported } from '../../hooks/abilities/types';
@@ -43,6 +46,30 @@ describe('rule-view-page navigation', () => {
     const tabs = getRuleViewExtensionTabs({ activeTab: 'query', setActiveTab: () => {} }, false);
     const enrichment = tabs.find((t) => t.text === 'Alert enrichment');
     expect(enrichment).toBeUndefined();
+  });
+
+  it('calls the same hooks when switching between Grafana and non-Grafana rules', () => {
+    mocks.useEnrichmentAbility.mockImplementation(() => {
+      // a stand-in for the hooks the real ability hook calls
+      useState(0);
+      return Granted;
+    });
+    addEnrichmentSection();
+    const args = { activeTab: 'query', setActiveTab: () => {} };
+
+    const { result, rerender } = renderHook(
+      ({ isGrafanaAlertRule }) => getRuleViewExtensionTabs(args, isGrafanaAlertRule),
+      {
+        initialProps: { isGrafanaAlertRule: false },
+      }
+    );
+    expect(result.current.some((t) => t.text === 'Alert enrichment')).toBe(false);
+
+    rerender({ isGrafanaAlertRule: true });
+    expect(result.current.some((t) => t.text === 'Alert enrichment')).toBe(true);
+
+    rerender({ isGrafanaAlertRule: false });
+    expect(result.current.some((t) => t.text === 'Alert enrichment')).toBe(false);
   });
 
   it('excludes Alert enrichment tab when the enrichment ability is not supported', () => {

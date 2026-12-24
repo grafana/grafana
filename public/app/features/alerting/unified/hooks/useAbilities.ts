@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
 import { useAppPluginEnabled } from '@grafana/runtime';
+import { useFlagAlertEnrichment } from '@grafana/runtime/internal';
 import { contextSrv as ctx } from 'app/core/services/context_srv';
 import { useFolder } from 'app/features/alerting/unified/hooks/useFolder';
 import { AlertmanagerChoice } from 'app/plugins/datasource/alertmanager/types';
@@ -113,6 +114,30 @@ export const useAlertingAbilities = (): Abilities<AlertingAction> => {
 export const useAlertingAbility = (action: AlertingAction): Ability => {
   const allAbilities = useAlertingAbilities();
   return allAbilities[action];
+};
+
+/**
+ * @deprecated Use `EnrichmentAction` from `hooks/abilities/types` instead.
+ * Kept only for grafana-enterprise callers until they migrate.
+ */
+export enum EnrichmentAction {
+  Read = 'read-enrichment',
+  Write = 'write-enrichment',
+}
+
+/**
+ * @deprecated Use `useEnrichmentAbility` from `hooks/abilities/otherAbilities` (returns a modular `Ability`).
+ * Kept only for grafana-enterprise callers until they migrate; returns the legacy `[supported, allowed]` tuple.
+ */
+export const useEnrichmentAbility = (action: EnrichmentAction): Ability => {
+  const userIsAdmin = isAdmin();
+  const permission =
+    action === EnrichmentAction.Read
+      ? AccessControlAction.AlertingEnrichmentsRead
+      : AccessControlAction.AlertingEnrichmentsWrite;
+  const supported = useFlagAlertEnrichment();
+
+  return [supported, userIsAdmin || ctx.hasPermission(permission)];
 };
 
 /**

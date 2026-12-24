@@ -45,10 +45,13 @@ export function DragHandle({ className }: { className?: string }) {
 
 function getStyles(theme: GrafanaTheme2) {
   return {
+    // A small icon plus padding is 22px; WCAG 2.5.8 needs 24px targets.
     handle: css({
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
+      minWidth: theme.spacing(3),
+      minHeight: theme.spacing(3),
       padding: theme.spacing(0.5),
       borderRadius: theme.shape.radius.default,
       color: theme.colors.text.secondary,

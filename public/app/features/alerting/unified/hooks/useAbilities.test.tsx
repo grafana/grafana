@@ -1,13 +1,17 @@
+import { act } from '@testing-library/react';
 import { getWrapper, render, renderHook, screen, waitFor } from 'test/test-utils';
 
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { setupMswServer } from 'app/features/alerting/unified/mockApi';
 import { setFolderAccessControl } from 'app/features/alerting/unified/mocks/server/configure';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type CombinedRule } from 'app/types/unified-alerting';
 
 import { getGrafanaRule } from '../mocks';
+import { grantPermissionsHelper } from '../test/test-utils';
 
-import { AlertRuleAction, useAlertRuleAbility } from './useAbilities';
+import { AlertRuleAction, EnrichmentAction, useAlertRuleAbility, useEnrichmentAbility } from './useAbilities';
 
 setupMswServer();
 
@@ -76,5 +80,33 @@ describe('AlertRule abilities', () => {
 
     expect(updateSupported).toBe(true);
     expect(deleteSupported).toBe(true);
+  });
+});
+
+describe('legacy useEnrichmentAbility shim', () => {
+  afterEach(async () => {
+    await act(async () => {
+      setTestFlags();
+    });
+  });
+
+  it('returns [supported, allowed] from the OpenFeature flag and permissions', () => {
+    setTestFlags({ [FlagKeys.AlertEnrichment]: true });
+    grantPermissionsHelper([AccessControlAction.AlertingEnrichmentsRead]);
+
+    const { result: read } = renderHook(() => useEnrichmentAbility(EnrichmentAction.Read), { wrapper: wrapper() });
+    const { result: write } = renderHook(() => useEnrichmentAbility(EnrichmentAction.Write), { wrapper: wrapper() });
+
+    expect(read.current).toEqual([true, true]);
+    expect(write.current).toEqual([true, false]);
+  });
+
+  it('reports not supported but keeps the permission check when the flag is off', () => {
+    setTestFlags({ [FlagKeys.AlertEnrichment]: false });
+    grantPermissionsHelper([AccessControlAction.AlertingEnrichmentsWrite]);
+
+    const { result } = renderHook(() => useEnrichmentAbility(EnrichmentAction.Write), { wrapper: wrapper() });
+
+    expect(result.current).toEqual([false, true]);
   });
 });

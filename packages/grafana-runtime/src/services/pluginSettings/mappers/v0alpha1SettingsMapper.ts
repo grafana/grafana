@@ -7,7 +7,6 @@ import {
 } from '@grafana/data';
 
 import {
-  angularMapper,
   dependenciesMapper,
   extensionsMapper,
   infoMapper,
@@ -29,8 +28,8 @@ import { isWrappedSettingsSpec } from './shared';
 
 /**
  * Returns the spec to store when `data` is applied to `stored`, with the semantics of the legacy
- * `POST /api/plugins/:id/settings` endpoint: an empty or omitted `jsonData` keeps the stored one,
- * and `pinned` is never stored. An omitted `enabled` keeps the stored value (legacy set `false`).
+ * `POST /api/plugins/:id/settings` endpoint: an empty or omitted `jsonData` keeps the stored one.
+ * An omitted `enabled` keeps the stored value (legacy set `false`).
  */
 export function settingsSpecMapper(stored: v0alpha1SettingsSpec, data: Partial<PluginMeta>): v0alpha1SettingsSpec {
   const result: v0alpha1SettingsSpec = { ...stored };
@@ -200,12 +199,8 @@ function v0alpha1SpecMapper(spec: v0alpha1Spec) {
   const { org: signatureOrg = '' } = spec.signature;
   const { path: module, hash: moduleHash } = spec.module;
   const autoEnabled = spec.pluginJson.autoEnabled ?? false;
-  const hasUpdate = false;
-  const latestVersion = '';
   const type = pluginTypeMapper(spec, logPluginSettingsWarning);
   const info = infoMapper(spec);
-  const angular = angularMapper(spec);
-  const angularDetected = false;
   const dependencies = dependenciesMapper(spec, logPluginSettingsWarning);
   const extensions = extensionsMapper(spec);
   const includes = includesMapper(spec);
@@ -217,16 +212,12 @@ function v0alpha1SpecMapper(spec: v0alpha1Spec) {
   return {
     autoEnabled,
     baseUrl,
-    hasUpdate,
     id,
     info,
-    latestVersion,
     module,
     name,
     type,
     aliasIDs,
-    angular,
-    angularDetected,
     dependencies,
     extensions,
     includes,

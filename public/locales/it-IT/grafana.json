@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Salva"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Autorizzazione"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Account del servizio",
       "team": "Team",
       "user": "Utente"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Annulla"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Disabilita utente",
       "delete-button": "Elimina utente",
       "disable-button": "Disabilita utente",
-      "edit-button": "Modifica",
       "enable-button": "Abilita utente",
       "label-numerical-identifier": "Identificatore numerico",
       "label-password": "Password",
@@ -1219,7 +1216,7 @@
     },
     "evaluation-group-creation-modal": {
       "description-group-name": "Un gruppo valuta tutte le sue regole sullo stesso intervallo di valutazione.",
-      "description-often-rules-group-evaluated": "Con quale frequenza vengono valutate tutte le regole del gruppo.",
+      "description-often-rules-group-evaluated": "",
       "message": {
         "required": "Obbligatorio."
       },
@@ -1356,7 +1353,7 @@
       }
     },
     "for-input": {
-      "description-pending": "Periodo durante il quale la condizione di soglia deve essere soddisfatta per attivare un avviso. Selezionando \"Nessuno\" si attiva l'avviso non appena viene soddisfatta la condizione."
+      "description-pending": ""
     },
     "for-validation-options": {
       "message": {
@@ -1618,6 +1615,10 @@
         "retry-rules-in-folder": "Riprova a caricare le regole in {{title}}",
         "rules-error": "Impossibile caricare le regole di registrazione",
         "search-issues": "Modifica la ricerca per visualizzare i risultati"
+      },
+      "redirect": {
+        "dropped-filters": "",
+        "loading": ""
       },
       "routing": {
         "default-policy": "Criterio predefinito",
@@ -1911,7 +1912,7 @@
         "folder-label": "Cartella",
         "group-name-label": "Nome del gruppo di valutazione",
         "group-name-required": "Il nome del gruppo è obbligatorio",
-        "interval-description": "Con quale frequenza viene valutato il gruppo",
+        "interval-description": "",
         "interval-label": "Intervallo di valutazione",
         "namespace-label": "Namespace",
         "namespace-required": "Lo spazio dei nomi è obbligatorio",
@@ -2122,6 +2123,7 @@
         "datasource": "Origine dati Alertmanager",
         "datasource-autosync-badge": "Sincronizzazione automatica",
         "datasource-prometheus-unsupported": "Non condivide la sua configurazione completa. Invece, carica il suo file YAML.",
+        "datasource-types-error": "",
         "embedded-yaml-parse-error": "Il codice YAML in \"alertmanager_config\" presenta un errore di sintassi: {{message}}",
         "heading": "Importa la configurazione delle notifiche",
         "invalid-alertmanager-config": "La chiave \"alertmanager_config\" deve essere un oggetto di configurazione di Alertmanager o una stringa YAML",
@@ -3261,6 +3263,7 @@
         "group-name": "Nome del gruppo di valutazione",
         "group-text": "Tutte le regole nel gruppo selezionato vengono valutate ogni {{evaluateEvery}}.",
         "grouped-rule-description": "",
+        "interval-description": "",
         "interval-label": "Intervallo di valutazione",
         "new-group": "Nuovo gruppo di valutazione",
         "pause": {
@@ -3285,7 +3288,7 @@
           "link-title": "Valutazione delle regole di avviso"
         },
         "keep-firing-for": {
-          "label-description": "Periodo in cui l'avviso continua a essere visualizzato come attivo anche se la condizione di soglia non è più stata superata. Selezionando \"Nessuno\" significa che l'avviso tornerà immediatamente alla normalità.",
+          "label-description": "",
           "label-text": "Mantieni attivazione per"
         },
         "pending-period": "Periodo di attesa"
@@ -3464,6 +3467,15 @@
       "title-cannot-load-modify-export": "Impossibile caricare modifica esportazione",
       "title-grafanamanaged-alert": "Questa regola non è una regola di avviso gestita da Grafana",
       "title-unknown-error": "Errore sconosciuto"
+    },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
     },
     "rule-state": {
       "creating": "Creazione",
@@ -4985,6 +4997,22 @@
       "success-single": "Dashboard eliminata",
       "view-recently-deleted": "Visualizza dashboard eliminate"
     },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
+    },
     "delete-folder": {
       "read-only-message": "Per eliminare questa cartella, rimuovila dal repository."
     },
@@ -5168,6 +5196,24 @@
         "deleted-newest": "Elementi eliminati (prima il più recente)",
         "deleted-oldest": "Elementi eliminati (prima il meno recente)"
       }
+    }
+  },
+  "browse-resources": {
+    "feedback": {
+      "find": "",
+      "layout": "",
+      "missing": "",
+      "other": "",
+      "question": "",
+      "skip": "",
+      "slow": "",
+      "thanks": ""
+    },
+    "redirect": {
+      "dashboards": "",
+      "feedback": "",
+      "notebooks": "",
+      "switch-to-classic-view": ""
     }
   },
   "candlestick": {
@@ -6354,6 +6400,8 @@
       "variable-adhoc-enable-group-by": "Modifica il raggruppamento delle variabili in base all'opzione",
       "variable-allow-custom-value": "Modifica variabile Consenti valori personalizzati",
       "variable-constant-value": "Modifica il valore variabile",
+      "variable-create-folder": "",
+      "variable-create-global": "",
       "variable-custom-all-value": "Modifica variabile Personalizza tutti i valori",
       "variable-datasource": "Modifica l'origine dati della variabile",
       "variable-datasource-name-filter": "Modifica il filtro del nome della variabile",
@@ -6604,12 +6652,6 @@
     },
     "modes": {
       "agent-edit": "Modifica dell'agente",
-      "composer": "Composer",
-      "composer-description": "Seleziona qualsiasi elemento e chiedi ad Assistant.",
-      "composer-no-permission": "Hai bisogno dell'autorizzazione per modificare questa dashboard.",
-      "composer-opening": "Apertura di Composer in corso…",
-      "composer-save-first": "Salva la dashboard prima di utilizzare Composer.",
-      "composer-unsupported": "Composer non è disponibile per questa dashboard in questo momento.",
       "current": "Modalità dashboard: {{mode}}",
       "discard": "Ignora modifiche",
       "discard-body": "Questa operazione ripristina l'ultima dashboard salvata.",
@@ -7123,6 +7165,27 @@
         },
         "remove": "Rimuovi",
         "required-by": "Richiesto da {{names}}",
+        "scope": {
+          "changed-while-creating": "",
+          "create-description": "",
+          "create-folder": "",
+          "create-global": "",
+          "creating": "",
+          "dashboard": "",
+          "dashboard-description": "",
+          "folder": "",
+          "folder-description": "",
+          "folder-note": "",
+          "global": "",
+          "global-description": "",
+          "global-note": "",
+          "keep-on-dashboard": "",
+          "label": "",
+          "name-taken-folder": "",
+          "name-taken-global": "",
+          "name-taken-in-dashboard-folder": "",
+          "not-added": ""
+        },
         "selection-options": {
           "allow-custom-values": "Consenti valori personalizzati",
           "allow-custom-values-description": "Consente agli utenti di inserire valori",
@@ -7747,16 +7810,14 @@
         "discard": "Annulla",
         "keep-working": "Continua a lavorare",
         "save": "Salva",
-        "stop-and-leave": "Interrompi ed esci",
+        "save-as-copy": "",
         "stop-and-switch": "Interrompi e passa",
         "text": {
           "composer-stop-editing": "Assistant sta ancora apportando modifiche a questa dashboard. Passando alla modalità Visualizzazione, l'operazione verrà interrotta. Le modifiche già apportate vengono mantenute.",
-          "leave-composer": "Assistant sta ancora apportando modifiche a questa dashboard. Uscendo da Composer, l'operazione verrà interrotta. Le modifiche già apportate vengono mantenute.",
           "save-changes-question": "Desideri salvare le modifiche?"
         },
         "title": {
           "composer-stop-editing": "Passare alla modalità Visualizzazione?",
-          "leave-composer": "Uscire da Composer?",
           "unsaved-changes": "Modifiche non salvate"
         }
       },
@@ -8784,6 +8845,8 @@
       "editable-description": "Imposta su Sola lettura per disabilitare tutte le modifiche. Ricarica il dashboard per rendere effettive le modifiche",
       "editable-label": "Modificabile",
       "folder-label": "Cartella",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Controlla il comportamento dei tooltip e dell'evidenziazione al passaggio del mouse su diversi pannelli. Ricarica il dashboard per rendere effettive le modifiche",
       "panel-options-graph-tooltip-label": "Tooltip grafico",
       "panel-options-label": "Opzioni pannello",
@@ -9137,6 +9200,14 @@
       "current-value": "Valore corrente: {{currentValue}} ",
       "label-state-name": "Nome stato"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13475,6 +13546,9 @@
     },
     "clear": {
       "title": "Cancella tutto"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14181,6 +14255,10 @@
       "confirm-title": "Modifiche del pannello non salvate"
     },
     "sidebar": {
+      "comments": {
+        "title": "",
+        "tooltip": ""
+      },
       "outline": {
         "title": "Schema",
         "tooltip": "Schema dei contenuti"
@@ -14341,6 +14419,9 @@
       "count_one": "{{count}} blocco appunti",
       "count_other": "{{count}} blocchi appunti"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "{{date}} notebook"
     },
@@ -14472,6 +14553,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Crea",
       "description": "Ogni organizzazione dispone delle proprie dashboard, origini dei dati e configurazioni, che non possono essere condivise tra società. Sebbene gli utenti possano appartenere a più di un'organizzazione, quelle multiple vengono utilizzate più frequentemente nelle implementazioni multi-tenant.",
@@ -14490,6 +14618,10 @@
     },
     "select-org-page": {
       "description": "Sei stato invitato in un'altra organizzazione! Seleziona l'organizzazione che desideri utilizzare in questo momento. Puoi modificare questa scelta in qualsiasi momento."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Indietro",
@@ -15026,9 +15158,38 @@
       "text-disabled": "Disabilitato"
     },
     "plugin-docs": {
+      "breadcrumb-label": "",
+      "callout": {
+        "caution": "",
+        "important": "",
+        "note": "",
+        "tip": "",
+        "warning": ""
+      },
+      "copy-code": "",
+      "empty": {
+        "title": ""
+      },
+      "error": {
+        "title": ""
+      },
+      "grafana-com-link": "",
+      "loading": "",
+      "nav-heading": "",
+      "nav-version": "",
       "newer-only": {
         "link": "",
         "title": ""
+      },
+      "not-found": {
+        "link": "",
+        "title": ""
+      },
+      "unsupported": {
+        "title": ""
+      },
+      "video": {
+        "play": ""
       }
     },
     "plugin-enterprise-badge": {
@@ -16597,6 +16758,7 @@
       "hide-time-override-tooltip": "Nasconde la sovrascrittura dell'ora visualizzata nell'intestazione del pannello quando sono impostati l'ora relativa o lo spostamento temporale.",
       "interval": "Intervallo",
       "interval-tooltip": "L'intervallo valutato che viene inviato all'origine di dati e utilizzato in $__interval e $__interval_ms.",
+      "invalid-time-span": "",
       "max-data-points": "Punti dati massimi",
       "max-data-points-tooltip": "Il numero massimo di punti dati per serie. Viene utilizzato direttamente da alcune origini di dati e nel calcolo dell'intervallo automatico.",
       "min-interval": "Intervallo minimo",
@@ -16639,15 +16801,22 @@
       "add-query": "Aggiungi query",
       "message": "Aggiungi una query, un'espressione o una trasformazione per iniziare"
     },
+    "query-name-input": "",
     "query-options-bar": {
-      "edit-option": "Modifica {{label}}",
       "inspect-queries": "Ispeziona query",
+      "interval-not-available": "",
       "label": {
         "interval": "Intervallo",
         "max-data-points": "Punti dati massimi",
         "min-interval": "Intervallo minimo",
         "relative-time": "Tempo relativo",
         "time-shift": "Spostamento temporale"
+      },
+      "option-name": {
+        "default": "",
+        "interval-computed": "",
+        "not-set": "",
+        "set": ""
       },
       "placeholder": {
         "no-limit": "Nessun limite"
@@ -16657,16 +16826,18 @@
     },
     "sidebar": {
       "add": "Aggiungi",
-      "add-below": "Aggiungi {{id}} sotto",
+      "add-below-card": "",
       "add-expression": "Aggiungi espressione",
       "add-expression-disabled": "Le espressioni non sono supportate con l'origine di dati della dashboard",
       "add-query": "Aggiungi query",
       "add-saved-query": "Aggiungi query salvata",
       "add-transformation": "Aggiungi trasformazione",
-      "add-transformation-below": "Aggiungi trasformazione sotto {{id}}",
+      "add-transformation-below-card": "",
       "alerts-loading": "Avvisi",
-      "card-click": "Seleziona scheda {{id}}",
-      "card-multi-select": "Includi la scheda {{id}} nella selezione in blocco",
+      "card-bulk-select": "",
+      "card-state-disabled": "",
+      "card-state-error": "",
+      "card-state-hidden": "",
       "data": "Dati",
       "drag-announce-cancel": "",
       "drag-announce-drop": "",
@@ -16712,7 +16883,8 @@
     },
     "transformation-name": {
       "auto-placeholder": "(Automatico)",
-      "edit": "Modifica nome trasformazione"
+      "edit": "Modifica nome trasformazione",
+      "input": ""
     },
     "validation": {
       "duplicate-name": "Il nome della query esiste già",
@@ -16856,6 +17028,13 @@
       "interval-selected": "Imposta l'intervallo di aggiornamento automatico",
       "turned-off": "Aggiornamento automatico disattivato"
     }
+  },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
   },
   "return-to-previous": {
     "button": {
@@ -17517,6 +17696,13 @@
       "label-none": "Nessuno",
       "label-value": "Valore"
     },
+    "color-style-options": {
+      "label-default": "",
+      "label-fixed": "",
+      "label-gradient": "",
+      "label-solid": "",
+      "label-wash": ""
+    },
     "comparison": {
       "basis": "",
       "down": "",
@@ -17537,6 +17723,8 @@
       "label-percent": ""
     },
     "description-graph-mode": "Grafico pannello statistiche/modalità sparkline",
+    "description-label-text": "",
+    "description-show-label": "",
     "description-text-mode": "Controlla se vengono visualizzati nome e valore o solo il nome",
     "graph-mode": {
       "options": {
@@ -17551,10 +17739,14 @@
     "name-color-modcolor-mode-options": {
       "label": "Modalità colore"
     },
+    "name-color-style": "",
     "name-comparison": "",
     "name-comparison-value": "",
+    "name-fixed-color": "",
     "name-graph-mode": "Modalità grafico",
+    "name-label-text": "",
     "name-layout": "",
+    "name-show-label": "",
     "name-show-percent-change": "Mostra variazione percentuale",
     "name-size": "",
     "name-text-alignment": "Allineamento testo",
@@ -17566,13 +17758,36 @@
       "label-same-as-value": "Uguale al valore",
       "label-standard": "Standard"
     },
+    "placeholder-label-text": "",
     "presets": {
+      "bands": "",
+      "bands-desc": "",
+      "bands-wash": "",
+      "bands-wash-desc": "",
+      "columns": "",
+      "columns-desc": "",
+      "columns-wash": "",
+      "columns-wash-desc": "",
       "horizontal-threshold-value": "Valore soglia orizzontale",
       "horizontal-threshold-value-desc": "Orizzontale, colore del valore in base alle soglie, senza grafico sparkline",
       "horizontal-threshold-value-sparkline": "Valore soglia orizzontale con grafico sparkline",
       "horizontal-threshold-value-sparkline-desc": "Orizzontale, colore del valore in base alle soglie, grafico sparkline ad area",
+      "large": "",
+      "large-desc": "",
+      "large-wash": "",
+      "large-wash-desc": "",
       "list": "Elenco",
       "list_desc": "Elenco orizzontale compatto, centrato, nome e valore, grafico sparkline",
+      "medium": "",
+      "medium-desc": "",
+      "medium-tall": "",
+      "medium-tall-desc": "",
+      "medium-wash": "",
+      "medium-wash-desc": "",
+      "small": "",
+      "small-desc": "",
+      "small-wash": "",
+      "small-wash-desc": "",
       "threshold-background": "Sfondo soglia",
       "threshold-background-desc": "Colore di sfondo in base alle soglie, senza grafico sparkline",
       "threshold-background-sparkline": "Sfondo soglia con grafico sparkline",
@@ -17587,6 +17802,10 @@
     "quick-edits": {
       "calculation": "Calcolo",
       "color": "Colore",
+      "label-from-data": "",
+      "label-hidden": "",
+      "label-text": "",
+      "show-label": "",
       "text": "Testo",
       "text-title-size": "Dimensione titolo",
       "text-value-size": "Dimensione valore"
@@ -17892,7 +18111,7 @@
           "manage-members-and-settings": "Gestisci membri e impostazioni"
         },
         "text": {
-          "settings": "Impostazioni"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -17906,7 +18125,9 @@
         }
       },
       "text": {
-        "members": "Membri"
+        "members": "Membri",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -17938,12 +18159,25 @@
       "pro-tip": "Assegna le autorizzazioni per le cartelle e i dashboard ai team anziché agli utenti per semplificare l'amministrazione. <2>Ulteriori informazioni</2>",
       "title": "Non hai ancora creato nessun team"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Aggiungi gruppo",
       "add-group-button": "Aggiungi gruppo",
       "aria-label-remove": "Rimuovi gruppo {{groupName}}",
+      "description": "",
       "external-group-id": "ID gruppo esterno",
-      "external-group-sync": "Sincronizzazione gruppo esterno",
       "label-add-external-group": "Aggiungi gruppo esterno",
       "title-there-external-groups": "Non sono presenti gruppi esterni con cui sincronizzarsi",
       "tooltip-add-external-group": "Esempio di gruppo LDAP: {{example}}"
@@ -17963,6 +18197,7 @@
         "delete-modal-text": "Questa azione eliminerà il team \"<1>{{ teamName }}</1>\".",
         "title-edit-team": "Modifica team",
         "tooltip-delete-button": "Elimina {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Modifica team"
       },
       "failed-to-check-folders": "Impossibile verificare se il team è proprietario di cartelle. Riprova.",
@@ -17981,16 +18216,15 @@
           "name": "Nome",
           "path": "Percorso completo"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Questo è facoltativo e viene utilizzato principalmente per impostare l'avatar del profilo del team (tramite il servizio Gravatar)",
-      "label-email": "E-mail",
-      "label-name": "Nome",
-      "label-numerical-identifier": "Identificatore numerico",
-      "label-role": "Ruolo",
-      "label-team-details": "Dettagli team",
-      "save": "Salva dettagli del team"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {
@@ -18030,11 +18264,15 @@
     "editor": {
       "aria-label-content": "Contenuto del testo",
       "aria-label-mode": "Modalità testo: {{mode}}",
+      "css-file": "",
+      "css-size-warning": "",
+      "edit-file": "",
       "feedback": "Lascia un feedback",
       "footer-line-numbers": "Numeri di riga",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
+      "formatting-actions": "",
       "language-plaintext": "Testo normale",
       "mode-code": "Codice",
       "mode-html": "HTML",
