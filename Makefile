@@ -39,6 +39,7 @@ GO_BUILD_ENV = \
 	GOOS=$(OS) \
 	GOARCH=$(ARCH) \
 	$(if $(ARM),GOARM=$(ARM))
+GO_BUILD_CMD ?= ./pkg/cmd/grafana
 GO_BUILD_ARGS = \
 	-buildvcs=false \
 	$(GO_BUILD_TRIMPATH_FLAG) \
@@ -47,7 +48,7 @@ GO_BUILD_ARGS = \
 	$(if $(GO_BUILD_GCFLAGS_EFFECTIVE),-gcflags "$(GO_BUILD_GCFLAGS_EFFECTIVE)") \
 	-ldflags "$(GO_LDFLAGS)" \
 	-o ./bin/$(OS)/$(ARCH)/grafana$(if $(filter windows,$(OS)),.exe) \
-	./pkg/cmd/grafana
+	$(GO_BUILD_CMD)
 ifeq ($(filter undefined environment environment\ override,$(origin OS)),)
 else
 OS := $(or $(GOOS),$(shell $(GO) env GOOS))
@@ -518,8 +519,8 @@ run: ## Build and run backend, and watch for changes. See .air.toml for configur
 
 .PHONY: run-go
 run-go: ## Build and run web server immediately.
-	$(GO) run -race $(if $(GO_BUILD_TAGS),-build-tags=$(GO_BUILD_TAGS)) \
-		./pkg/cmd/grafana -- server -profile -profile-addr=127.0.0.1 -profile-port=6000 -packaging=dev cfg:app_mode=development
+	$(GO) run -race $(if $(GO_BUILD_TAGS),-tags=$(GO_BUILD_TAGS)) \
+		$(GO_BUILD_CMD) server -profile -profile-addr=127.0.0.1 -profile-port=6000 -packaging=dev cfg:app_mode=development
 
 .PHONY: run-frontend
 run-frontend: deps-js ## Fetch js dependencies and watch frontend for rebuild.
