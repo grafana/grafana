@@ -234,7 +234,7 @@ func StripBOMFromInterface(v any) any {
 	case map[string]any:
 		result := make(map[string]any, len(val))
 		for k, v := range val {
-			result[k] = StripBOMFromInterface(v)
+			result[StripBOM(k)] = StripBOMFromInterface(v)
 		}
 		return result
 	case []any:
@@ -269,6 +269,24 @@ func stripBOMReflect(v reflect.Value) {
 		v = v.Elem()
 	}
 
+	// Handle interfaces by unwrapping to the dynamic value. Strings held in
+	// interface-typed fields, slice elements, or map values (e.g. map[string]any
+	// dashboard objects) are otherwise unreachable here.
+	if v.Kind() == reflect.Interface {
+		if v.IsNil() {
+			return
+		}
+		elem := v.Elem()
+		if elem.Kind() == reflect.String {
+			if v.CanSet() {
+				v.Set(reflect.ValueOf(StripBOM(elem.String())).Convert(v.Type()))
+			}
+			return
+		}
+		stripBOMReflect(elem)
+		return
+	}
+
 	switch v.Kind() {
 	case reflect.String:
 		// Can't set unexported fields or non-addressable values
@@ -291,20 +309,39 @@ func stripBOMReflect(v reflect.Value) {
 		}
 
 	case reflect.Map:
-		// Recurse into all map values
-		iter := v.MapRange()
-		for iter.Next() {
-			val := iter.Value()
-			// For maps, we need to handle the key-value pair
-			if val.Kind() == reflect.String && val.CanInterface() {
-				// Map string values must be replaced (not addressable)
-				cleanedVal := reflect.ValueOf(StripBOM(val.String()))
-				v.SetMapIndex(iter.Key(), cleanedVal)
-			} else {
+		// Recurse into all map entries, stripping BOMs from string keys and
+		// values. Snapshot the keys first because cleaned keys are reinserted
+		// under a new key, which mutates the map during iteration.
+		if v.IsNil() {
+			return
+		}
+		for _, k := range v.MapKeys() {
+			val := v.MapIndex(k)
+			if !val.IsValid() {
+				continue
+			}
+			newVal := val
+			switch {
+			case val.Kind() == reflect.String:
+				// Convert keeps named string element types assignable;
+				// a plain string Value panics SetMapIndex for those.
+				newVal = reflect.ValueOf(StripBOM(val.String())).Convert(val.Type())
+			case val.Kind() == reflect.Interface && !val.IsNil() && val.Elem().Kind() == reflect.String:
+				newVal = reflect.ValueOf(StripBOM(val.Elem().String())).Convert(val.Type())
+			default:
 				// For nested structures (structs, slices in map values),
 				// recurse to update their string fields in place
 				stripBOMReflect(val)
 			}
+
+			newKey := k
+			if k.Kind() == reflect.String {
+				newKey = reflect.ValueOf(StripBOM(k.String())).Convert(k.Type())
+				if newKey.String() != k.String() {
+					v.SetMapIndex(k, reflect.Value{})
+				}
+			}
+			v.SetMapIndex(newKey, newVal)
 		}
 
 	default:
