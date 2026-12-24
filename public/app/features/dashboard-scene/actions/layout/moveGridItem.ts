@@ -31,6 +31,9 @@ export function moveGridItem({
   }
   // Never move a temporary repeat copy into a persisted layout.
   if (getRepeatSourceObject(source) !== source || getRepeatSourceObject(gridItem) !== gridItem) {
+    // No insertion will run to clear the destination's placeholder and highlight.
+    destination.setDropPosition?.(null);
+    destination.setIsDropTarget?.(false);
     return;
   }
   const panel = gridItem.state.body;

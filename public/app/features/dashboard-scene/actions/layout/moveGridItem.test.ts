@@ -199,8 +199,13 @@ describe('moveGridItem', () => {
       if (!(gridItem instanceof DashboardGridItem)) {
         throw new Error('Expected a custom grid item');
       }
-      const destination = DefaultGridLayoutManager.createEmpty();
+      const destination = Object.assign(DefaultGridLayoutManager.createEmpty(), {
+        setDropPosition: jest.fn(),
+        setIsDropTarget: jest.fn(),
+      });
       act(() => moveGridItem({ source: getCopy(), destination, gridItem, originalIndex: 0 }));
+      expect(destination.setDropPosition).toHaveBeenCalledWith(null);
+      expect(destination.setIsDropTarget).toHaveBeenCalledWith(false);
       expect(destination.getVizPanels()).toHaveLength(0);
       expect(copyTitles()).toEqual(['Moved panel']);
       expect(sidebar.state.undoStack).toHaveLength(0);
