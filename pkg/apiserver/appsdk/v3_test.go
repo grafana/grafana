@@ -463,3 +463,30 @@ func TestV3AppInstaller_PluginHandlers(t *testing.T) {
 	_, err = (&defaultInstaller{}).PluginHandlers()
 	assert.ErrorIs(t, err, ErrNoPluginHandlers, "an app-sdk app")
 }
+
+func TestV3InstallerDeclarativeConversion(t *testing.T) {
+	group := widgetManifest()
+	kind := group.Kinds["Widget"]
+	kind.Hooks = sdkmanifest.KindHooks{Conversions: []sdkmanifest.ObjectConversion{
+		{Source: "v1", Target: "v0alpha1", Engine: "noop"},
+		{Source: "v0alpha1", Target: "v1", Engine: "noop"},
+	}}
+	group.Kinds["Widget"] = kind
+	installer, err := NewV3AppInstaller(group, widgetKinds, nil)
+	require.NoError(t, err)
+	require.NoError(t, installer.InitializeApp(clientrest.Config{}))
+	handlers, err := installer.PluginHandlers()
+	require.NoError(t, err)
+	require.NotNil(t, handlers.Conversion)
+	for _, version := range installer.ManifestData().Versions {
+		require.True(t, version.Kinds[0].Conversion)
+	}
+	raw := []byte(`{"kind":"Widget","apiVersion":"widget.grafana.app/v1","spec":{"title":"Mine"}}`)
+	current := raw
+	for _, version := range []string{"v0alpha1", "v1"} {
+		current, err = V3Handlers(handlers).Convert(t.Context(), current, schema.GroupVersionKind{Group: widgetGroup, Version: version, Kind: "Widget"})
+		require.NoError(t, err)
+		require.Contains(t, string(current), widgetGroup+"/"+version)
+	}
+	require.JSONEq(t, string(raw), string(current))
+}

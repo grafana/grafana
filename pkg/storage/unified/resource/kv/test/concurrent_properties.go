@@ -653,8 +653,7 @@ func concurrentBatch(kv kvpkg.KV, t propertyT, section, prefix string, pool []st
 	if err == nil {
 		return concurrentResult{batchIndex: -1}
 	}
-	var batchErr *kvpkg.BatchError
-	if errors.As(err, &batchErr) {
+	if batchErr, ok := errors.AsType[*kvpkg.BatchError](err); ok {
 		for _, sentinel := range []error{kvpkg.ErrKeyAlreadyExists, kvpkg.ErrNotFound, kvpkg.ErrCompareAndSwapFailed, kvpkg.ErrEmptyValue} {
 			if errors.Is(batchErr, sentinel) {
 				return concurrentResult{batchIndex: batchErr.Index, batchErr: sentinel, err: err.Error()}

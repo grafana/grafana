@@ -2,7 +2,6 @@
 
 package v1alpha1
 
-// +k8s:openapi-gen=true
 type StarsResource struct {
 	Group string `json:"group"`
 	Kind  string `json:"kind"`
@@ -23,7 +22,6 @@ func (StarsResource) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.collections.pkg.apis.collections.v1alpha1.StarsResource"
 }
 
-// +k8s:openapi-gen=true
 type StarsSpec struct {
 	Resource []StarsResource `json:"resource"`
 }

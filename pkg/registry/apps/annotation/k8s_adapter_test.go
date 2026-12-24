@@ -23,7 +23,6 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	registryrest "k8s.io/apiserver/pkg/registry/rest"
-	"k8s.io/utils/ptr"
 
 	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -567,7 +566,7 @@ func TestK8sAdapter_Update(t *testing.T) {
 		// Incoming object has no legacy data annotation — the omitted case.
 		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: ptr.To(int64(1000))},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: new(int64(1000))},
 		}
 		updated, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
@@ -588,7 +587,7 @@ func TestK8sAdapter_Update(t *testing.T) {
 				Namespace:   ns,
 				Annotations: map[string]string{AnnotationKeyLegacyData: ""},
 			},
-			Spec: annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: ptr.To(int64(1000))},
+			Spec: annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: new(int64(1000))},
 		}
 		_, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
@@ -607,7 +606,7 @@ func TestK8sAdapter_Update(t *testing.T) {
 				Namespace:   ns,
 				Annotations: map[string]string{AnnotationKeyLegacyData: `{"baz":"qux"}`},
 			},
-			Spec: annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: ptr.To(int64(1000))},
+			Spec: annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: new(int64(1000))},
 		}
 		_, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
@@ -645,7 +644,7 @@ func TestK8sAdapter_Update(t *testing.T) {
 				adapter, ctx := seedWithData(t)
 				incoming := &annotationv1beta1.Annotation{
 					ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-					Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: ptr.To(int64(1000))},
+					Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: new(int64(1000))},
 				}
 				tc.mutate(incoming)
 				_, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
@@ -658,7 +657,7 @@ func TestK8sAdapter_Update(t *testing.T) {
 		adapter, ctx := seedWithData(t)
 		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated text", Time: 1000, TimeEnd: ptr.To(int64(1000)), Tags: []string{"new"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated text", Time: 1000, TimeEnd: new(int64(1000)), Tags: []string{"new"}},
 		}
 		updated, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
@@ -673,7 +672,7 @@ func TestK8sAdapter_Update(t *testing.T) {
 		}
 		updated, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, ptr.To(int64(1000)), updated.(*annotationv1beta1.Annotation).Spec.TimeEnd)
+		assert.Equal(t, new(int64(1000)), updated.(*annotationv1beta1.Annotation).Spec.TimeEnd)
 	})
 }
 
@@ -915,8 +914,8 @@ func TestK8sAdapter_ValidateAnnotation(t *testing.T) {
 		{name: "region with old time but end within retention", time: now - retentionMs - second, timeEnd: timeEnd(now - second), retentionTTL: defaultTTL},
 		{name: "region ending before retention cutoff", time: now - retentionMs - 2*second, timeEnd: timeEnd(now - retentionMs - second), retentionTTL: defaultTTL, expectErr: true, errContains: "end time cannot be older than"},
 		{name: "deletionTimestamp set on create", time: now, deletionTimestamp: &deletedAt, retentionTTL: defaultTTL, expectErr: true, errContains: "metadata.deletionTimestamp cannot be set on create"},
-		{name: "dashboardUID at max length", time: now, dashboardUID: ptr.To(strings.Repeat("d", util.MaxUIDLength)), retentionTTL: defaultTTL},
-		{name: "dashboardUID too long", time: now, dashboardUID: ptr.To(strings.Repeat("d", util.MaxUIDLength+1)), retentionTTL: defaultTTL, expectErr: true, errContains: "dashboardUID cannot be longer than 40 characters"},
+		{name: "dashboardUID at max length", time: now, dashboardUID: new(strings.Repeat("d", util.MaxUIDLength)), retentionTTL: defaultTTL},
+		{name: "dashboardUID too long", time: now, dashboardUID: new(strings.Repeat("d", util.MaxUIDLength+1)), retentionTTL: defaultTTL, expectErr: true, errContains: "dashboardUID cannot be longer than 40 characters"},
 	}
 
 	for _, tc := range cases {
