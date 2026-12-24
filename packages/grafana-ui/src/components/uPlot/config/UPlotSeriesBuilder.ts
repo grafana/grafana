@@ -231,6 +231,27 @@ export class UPlotSeriesBuilder extends PlotConfigBuilder<SeriesProps, Series> {
   }
 }
 
+/** Position of a drawn bar along the x-axis, in canvas pixels. Only meaningful for horizontal plots. */
+export interface BarGeometry {
+  left: number;
+  width: number;
+}
+
+// Bar path builders are shared by all plots, so the bars they lay out are kept per plot.
+const barGeometries = new WeakMap<uPlot, BarGeometry[][]>();
+
+/** Bars of each series as of its last path build, indexed by series and then data index. */
+export function getBarGeometry(u: uPlot): BarGeometry[][] {
+  let geometry = barGeometries.get(u);
+
+  if (!geometry) {
+    geometry = [];
+    barGeometries.set(u, geometry);
+  }
+
+  return geometry;
+}
+
 interface PathBuilders {
   linear: Series.PathBuilder;
   smooth: Series.PathBuilder;
@@ -265,10 +286,19 @@ function mapDrawStyleToPathBuilder(
     let barsCfgKey = `bars|${barAlignment}|${barWidthFactor}|${barMaxWidth}`;
 
     if (!builders[barsCfgKey]) {
-      builders[barsCfgKey] = pathBuilders.bars!({
+      const barsBuilder = pathBuilders.bars!({
         size: [barWidthFactor, barMaxWidth],
         align: barAlignment,
+        each: (u, seriesIdx, dataIdx, left, _top, width) => {
+          getBarGeometry(u)[seriesIdx][dataIdx] = { left, width };
+        },
       });
+
+      builders[barsCfgKey] = (u, seriesIdx, idx0, idx1) => {
+        // drop the bars of the previous layout, which may cover points that are now out of view
+        getBarGeometry(u)[seriesIdx] = [];
+        return barsBuilder(u, seriesIdx, idx0, idx1);
+      };
     }
 
     return builders[barsCfgKey];

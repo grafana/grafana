@@ -12,7 +12,7 @@ import {
   getDisplayProcessor,
   type TimeRange,
 } from '@grafana/data';
-import { BarAlignment, GraphDrawStyle, StackingMode } from '@grafana/schema';
+import { BarAlignment, GraphDrawStyle, StackingMode, VizOrientation } from '@grafana/schema';
 import { getTheme, UPlotConfigBuilder } from '@grafana/ui';
 
 import { getXAxisConfig, preparePlotConfigBuilder, UPLOT_DEFAULT_AXIS_GAP } from './utils';
@@ -752,8 +752,8 @@ describe('show values', () => {
     }
 
     // Renders a real plot, since the bar geometry comes out of uPlot's path builder.
-    async function drawBars(frame: DataFrame, labelTexts: string[]) {
-      const builder = buildBuilder(frame, { getTimeRange: () => makeTimeRange(0, 5000) });
+    async function drawBars(frame: DataFrame, labelTexts: string[], orientation = VizOrientation.Horizontal) {
+      const builder = buildBuilder(frame, { getTimeRange: () => makeTimeRange(0, 5000), orientation });
       const rect = jest.spyOn(CanvasRenderingContext2D.prototype, 'rect');
       const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
 
@@ -775,11 +775,15 @@ describe('show values', () => {
       // the remaining rect is the clip of the whole plotting area
       const barCenters = rect.mock.calls.filter(([, , w]) => w < plot.bbox.width).map(([x, , w]) => x + w / 2);
 
+      const texts = [...fillText.mock.calls];
+
+      const pointXs = Array.from(plot.data[0], (time) => plot.valToPos(time, 'x', true));
+
       plot.destroy();
       rect.mockRestore();
       fillText.mockRestore();
 
-      return { labels, barCenters, plotLeft, plotRight };
+      return { labels, barCenters, plotLeft, plotRight, texts, pointXs };
     }
 
     it.each([
@@ -792,6 +796,15 @@ describe('show values', () => {
 
       expect(barCenters).toHaveLength(4);
       expect(labels).toEqual(barCenters);
+    });
+
+    it('leaves values at the point in vertical orientation', async () => {
+      const frame = makeBarsFrame(BarAlignment.After, [[11, 23]]);
+      const { texts, pointXs } = await drawBars(frame, [], VizOrientation.Vertical);
+      // the value labels are drawn last, after any axis tick that reads the same
+      const labels = texts.filter(([text]) => text === '11' || text === '23').slice(-2);
+
+      expect(labels.map(([, x]) => x)).toEqual(pointXs);
     });
 
     it('keeps the value of a stacked series that adds nothing at a point over the bar below it', async () => {

@@ -23,6 +23,7 @@ export {
   type UPlotConfigPrepFn,
 } from '../components/uPlot/config/UPlotConfigBuilder';
 export { type ScaleProps } from '../components/uPlot/config/UPlotScaleBuilder';
+export { type BarGeometry, getBarGeometry } from '../components/uPlot/config/UPlotSeriesBuilder';
 export {
   pluginLog,
   preparePlotData2,
