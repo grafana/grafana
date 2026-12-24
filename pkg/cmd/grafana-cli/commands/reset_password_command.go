@@ -66,7 +66,7 @@ func resetPasswordCommand(c utils.CommandLine, runner server.Runner) error {
 		}
 	}
 
-	return nil
+	return err
 }
 
 func resetPassword(adminId int64, password user.Password, userSvc user.Service) error {
