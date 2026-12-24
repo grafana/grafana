@@ -559,7 +559,6 @@ describe('RENDER_PLAN', () => {
           source: throughput,
           destination: errors,
           gridItem: requests.parent as DashboardGridItem,
-          originalIndex: 0,
         });
 
         expect(
@@ -751,7 +750,6 @@ describe('RENDER_PLAN', () => {
           source: throughput,
           destination: errors,
           gridItem: getGridItems(throughput.getLayout())[1],
-          originalIndex: 1,
         });
 
         const editable = getEditablePlan(scene);
@@ -871,7 +869,6 @@ describe('RENDER_PLAN', () => {
           source: metrics,
           destination: alpha,
           gridItem: getGridItems(metrics.getLayout())[0],
-          originalIndex: 0,
         });
 
         expect(getEditablePlan(scene)?.revision).toBe(2);
@@ -925,7 +922,6 @@ describe('RENDER_PLAN', () => {
           source: throughput,
           destination: errors,
           gridItem: getGridItems(throughput.getLayout())[1],
-          originalIndex: 1,
         });
       } finally {
         deactivateSidebar();

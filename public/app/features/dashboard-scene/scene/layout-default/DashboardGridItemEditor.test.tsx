@@ -1,15 +1,19 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from 'test/test-utils';
+import { selectOptionInTest } from 'test/helpers/selectOptionInTest';
+import { render, screen, within } from 'test/test-utils';
 
 import { getPanelPlugin } from '@grafana/data/test';
+import { selectors } from '@grafana/e2e-selectors';
 import { setPluginImportUtils } from '@grafana/runtime';
-import { VizPanel } from '@grafana/scenes';
+import { CustomVariable, SceneVariableSet, VizPanel } from '@grafana/scenes';
+import { mockComboboxRect } from '@grafana/test-utils';
 
 import { DashboardInteractions } from '../../utils/interactions';
+import { activateFullSceneTree } from '../../utils/test-utils';
 import { DashboardScene } from '../DashboardScene';
 
-import { DashboardGridItem } from './DashboardGridItem';
+import { DashboardGridItem, type DashboardGridItemState } from './DashboardGridItem';
 import { getDashboardGridItemOptions } from './DashboardGridItemEditor';
 import { DefaultGridLayoutManager } from './DefaultGridLayoutManager';
 
@@ -76,4 +80,123 @@ describe('getDashboardGridItemOptions tracking', () => {
       panel_id: 4,
     });
   });
+});
+
+describe('getDashboardGridItemOptions undo and redo', () => {
+  let deactivate: () => void;
+
+  beforeAll(() => {
+    mockComboboxRect();
+  });
+
+  afterEach(() => {
+    deactivate();
+  });
+
+  it.each([
+    {
+      name: 'repeating by a variable',
+      state: { width: 12, height: 6 },
+      change: () => pickRepeatVariable('server'),
+      before: { width: 12, height: 6 },
+      after: { variableName: 'server', repeatDirection: 'h', width: 24, height: 16 },
+    },
+    {
+      name: 'disabling repeating',
+      state: { width: 12, height: 40, variableName: 'server', repeatDirection: 'v' as const },
+      change: () => pickRepeatVariable('Disable repeating'),
+      before: { variableName: 'server', repeatDirection: 'v', width: 12, height: 40 },
+      after: { variableName: '', repeatDirection: 'v', width: 24, height: 40 },
+    },
+    {
+      name: 'changing the repeat direction',
+      state: { width: 12, height: 40, variableName: 'server', repeatDirection: 'v' as const },
+      change: () => userEvent.click(screen.getByRole('radio', { name: 'Horizontal' })),
+      before: { variableName: 'server', repeatDirection: 'v', width: 12, height: 40 },
+      after: { variableName: 'server', repeatDirection: 'h', width: 24, height: 16 },
+    },
+    {
+      name: 'changing max per row',
+      state: { width: 24, height: 16, variableName: 'server', repeatDirection: 'h' as const },
+      change: () => selectOptionInTest(getSelect('Max per row'), '2'),
+      before: { variableName: 'server', repeatDirection: 'h', width: 24, height: 16 },
+      after: { variableName: 'server', repeatDirection: 'h', maxPerRow: 2, width: 24, height: 24 },
+    },
+  ])('restore the panel and its neighbour after $name', async ({ state, change, before, after }) => {
+    const { sidebar, getOptions, neighbour } = setup(state);
+
+    await change();
+    expect(getOptions()).toEqual(after);
+    neighbour.setState({ y: 24 });
+
+    act(() => sidebar.undoAction());
+    expect(getOptions()).toEqual(before);
+    expect(neighbour.state.y).toBe(0);
+
+    act(() => sidebar.redoAction());
+    expect(getOptions()).toEqual(after);
+    expect(neighbour.state.y).toBe(24);
+  });
+
+  it('redraw the grid with the restored size', async () => {
+    const { sidebar, grid, getOptions } = setup({ width: 12, height: 6 });
+    await pickRepeatVariable('server');
+    const redraw = jest.fn(() => getOptions());
+    grid.subscribeToState(redraw);
+
+    act(() => sidebar.undoAction());
+    expect(redraw).toHaveBeenCalledTimes(1);
+    expect(redraw).toHaveReturnedWith({ width: 12, height: 6 });
+  });
+
+  async function pickRepeatVariable(name: string) {
+    await userEvent.click(getSelect('Repeat by variable'));
+    await userEvent.click(await screen.findByRole('option', { name }));
+  }
+
+  function getSelect(label: string) {
+    const field = selectors.components.PanelEditor.OptionsPane.fieldLabel(`repeat-options ${label}`);
+    return within(screen.getByTestId(field)).getByRole('combobox');
+  }
+
+  function setup(state: Partial<DashboardGridItemState>) {
+    const gridItem = new DashboardGridItem({
+      body: new VizPanel({ key: 'panel-1', pluginId: 'text' }),
+      x: 0,
+      y: 0,
+      itemHeight: 8,
+      ...state,
+    });
+    const neighbour = new DashboardGridItem({
+      body: new VizPanel({ key: 'panel-2', pluginId: 'text' }),
+      x: 12,
+      y: 0,
+      width: 12,
+      height: 8,
+    });
+    const layout = DefaultGridLayoutManager.fromGridItems([gridItem, neighbour]);
+    const values = ['a', 'b', 'c', 'd', 'e'];
+    const variable = new CustomVariable({
+      name: 'server',
+      query: values.join(),
+      isMulti: true,
+      value: values,
+      text: values,
+    });
+    const dashboard = new DashboardScene({
+      isEditing: true,
+      $variables: new SceneVariableSet({ variables: [variable] }),
+      body: layout,
+    });
+    deactivate = activateFullSceneTree(dashboard);
+
+    render(<>{getDashboardGridItemOptions(gridItem)[0].items.map((item) => item.renderElement())}</>);
+
+    const getOptions = () => {
+      const { variableName, repeatDirection, maxPerRow, width, height } = gridItem.state;
+      return { variableName, repeatDirection, maxPerRow, width, height };
+    };
+
+    return { sidebar: dashboard.state.sidebar, grid: layout.state.grid, getOptions, neighbour };
+  }
 });
