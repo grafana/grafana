@@ -3,6 +3,7 @@ package definition
 import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
@@ -18,15 +19,14 @@ type PluginDefinition struct {
 	// NOTE: this will soon be merged into ManifestData (automatically)
 	Schemas map[string]*pluginschema.PluginSchema `json:"schemas,omitempty"`
 
-	// When an app manifest is defined, we can use that
+	// Legacy fields for older readers. ApplyPluginManifest replaces them
+	// with the APIs the router serves, preserving operator webhooks.
 	Manifests []*app.ManifestData `json:"manifests,omitempty"`
+	Settings  *app.ManifestData   `json:"settings,omitempty"`
 
-	// Settings describes an app's settings API, served under the plugin ID: the
-	// app resource and the routes of its resources and proxy subresources. The
-	// loader sets it to the app manifest whose group is the plugin ID, and
-	// LoadSettings completes it, with plugin.json's routes when that declares
-	// no proxy routes.
-	Settings *app.ManifestData `json:"settings,omitempty"`
+	// Plugin is authoritative for the plugin's APIs. It comes from plugin.api.json
+	// or, when absent, from plugin.json, schemas and app-sdk-manifest.json.
+	Plugin *manifest.PluginManifest `json:"plugin,omitempty"`
 }
 
 // Internal, cloud specific type used by the router to know which MT plugins exist

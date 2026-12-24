@@ -95,6 +95,27 @@ func TestPolicyFor(t *testing.T) {
 	require.Empty(t, delegatedOnly.Permissions, "a manifest with only delegated kinds grants its own identity nothing")
 	require.Equal(t, []string{"plugins.app:access", "dashboard.grafana.app/dashboards:get"}, delegatedOnly.DelegatedPermissions)
 
+	groupWide := policyFor("example-app", []string{"grafana"}, &app.ManifestData{
+		Group: "example.ext.grafana.app",
+		ExtraPermissions: &app.Permissions{
+			AccessKinds: []app.KindPermission{
+				{Group: "folder.grafana.app", Actions: []app.KindPermissionAction{"get"}},
+			},
+			DelegatedAccessKinds: []app.KindPermission{
+				{Group: "*.datasource.grafana.app", Actions: []app.KindPermissionAction{"get", "create"}},
+			},
+		},
+	})
+	require.Equal(t, []string{"example.ext.grafana.app:*", "folder.grafana.app:get"}, groupWide.Permissions,
+		"a kind without a resource is granted for every resource of its group")
+	require.Equal(t, []string{
+		"plugins.app:access",
+		"example.ext.grafana.app:*",
+		"folder.grafana.app:get",
+		"*.datasource.grafana.app:get",
+		"*.datasource.grafana.app:create",
+	}, groupWide.DelegatedPermissions, "a delegated kind without a resource is delegated for every resource of its group")
+
 	core := policyFor("example-app", []string{"grafana"}, &app.ManifestData{Group: "dashboard.grafana.app"})
 	require.NotContains(t, core.Permissions, "dashboard.grafana.app:*", "a manifest does not own a core group")
 	require.NotContains(t, core.Audiences, "apiextensions.k8s.io", "only plugin groups are served behind that audience")

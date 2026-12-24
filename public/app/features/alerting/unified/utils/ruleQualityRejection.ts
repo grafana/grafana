@@ -1,5 +1,7 @@
 import * as z from 'zod/mini';
 
+import { t } from '@grafana/i18n';
+import { type useAppNotification } from 'app/core/copy/appNotification';
 import { parseJsonWithSchema } from 'app/core/utils/parseJsonWithSchema';
 
 function validItems<T>(schema: z.ZodMiniType<T>) {
@@ -29,6 +31,16 @@ const statusSchema = z.object({ details: z.object({ causes: validItems(causeSche
 
 export type RuleQualityRejection = z.infer<typeof rulerSchema>;
 
+/** One line naming each rejected rule and its missing fields, for places too small for the full alert. */
+function summarizeRuleQualityRejection(rejection: RuleQualityRejection): string {
+  return rejection.details
+    .map((detail) => {
+      const fields = detail.missingFields.map(({ field }) => field).join(', ');
+      return `${detail.title || detail.ruleUID}: ${fields}`;
+    })
+    .join('; ');
+}
+
 export function parseRuleQualityRejection(error: unknown): RuleQualityRejection | undefined {
   const body = typeof error === 'object' && error !== null && 'data' in error ? error.data : error;
   const ruler = rulerSchema.safeParse(body);
@@ -47,4 +59,18 @@ export function parseRuleQualityRejection(error: unknown): RuleQualityRejection 
     .filter((detail) => detail !== undefined);
 
   return details.length ? { details } : undefined;
+}
+
+/** Shows the rejection toast and returns true when the error is a rule quality rejection. */
+export function notifyRuleQualityRejection(notifyApp: ReturnType<typeof useAppNotification>, error: unknown): boolean {
+  const rejection = parseRuleQualityRejection(error);
+  if (!rejection) {
+    return false;
+  }
+
+  notifyApp.error(
+    t('alerting.rule-quality-rejection.title', 'The rule does not meet the alert rule quality policy'),
+    summarizeRuleQualityRejection(rejection)
+  );
+  return true;
 }

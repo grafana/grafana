@@ -3,11 +3,10 @@ package manifestcompat
 import (
 	"testing"
 
-	"github.com/stretchr/testify/require"
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/stretchr/testify/require"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 func TestAppManifest(t *testing.T) {
@@ -53,6 +52,38 @@ func TestAppManifest(t *testing.T) {
 	require.Equal(t, ".spec.title", kind.AdditionalPrinterColumns[0].JSONPath)
 }
 
+// Health and query are declared per version, and a settings group is invalid
+// without its health endpoint, so a round trip must keep them.
+func TestAppManifestKeepsHealthAndQuery(t *testing.T) {
+	details, err := manifest.RawSchemaFromMap(map[string]any{"HealthCheckDetails": map[string]any{"type": "object"}}, "HealthCheckDetails")
+	require.NoError(t, err)
+	group := manifest.GroupDefinition{
+		Group: "sample.ext.grafana.app", PreferredVersion: "v1",
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
+		Kinds: map[string]manifest.KindDefinition{"Widget": {
+			Resource: "widgets", Plural: "Widgets",
+			Versions: map[string]manifest.VersionedKindDefinition{"v1": {
+				Health: &manifest.Health{Endpoint: new(true), Details: details},
+				Query:  &manifest.Query{Endpoint: new(false)},
+			}},
+		}},
+	}
+	out, err := AppManifest(group)
+	require.NoError(t, err)
+	kind := out.Versions[0].Kinds[0]
+	require.NotNil(t, kind.Health)
+	require.True(t, *kind.Health.Endpoint)
+	require.Contains(t, kind.Health.Details.AsOpenAPI3SchemasMap(), "HealthCheckDetails")
+	require.NotNil(t, kind.Query)
+	require.False(t, *kind.Query.Endpoint)
+
+	back, err := GroupDefinition(out)
+	require.NoError(t, err)
+	require.Equal(t, group.Kinds["Widget"].Versions["v1"].Health.Endpoint, back.Kinds["Widget"].Versions["v1"].Health.Endpoint)
+	require.NotNil(t, back.Kinds["Widget"].Versions["v1"].Health.Details)
+	require.Equal(t, group.Kinds["Widget"].Versions["v1"].Query, back.Kinds["Widget"].Versions["v1"].Query)
+}
+
 func TestUnsupportedHooksAreNotDropped(t *testing.T) {
 	for _, hooks := range []manifest.KindHooks{
 		{Conversions: []manifest.ObjectConversion{{Engine: "risor", Source: "v1", Target: "v2", Script: "object"}}},
@@ -65,4 +96,18 @@ func TestUnsupportedHooksAreNotDropped(t *testing.T) {
 		_, err := AppManifest(group)
 		require.ErrorContains(t, err, "v1 Widget")
 	}
+}
+
+func TestAppManifestKeepsVersionRewrites(t *testing.T) {
+	group := manifest.GroupDefinition{
+		Group:    "sample.grafana.app",
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}, {Name: "v1alpha1", Rewrite: "v1"}},
+		Kinds: map[string]manifest.KindDefinition{"Widget": {
+			Resource: "widgets", Plural: "Widgets", Versions: map[string]manifest.VersionedKindDefinition{"v1": {}},
+		}},
+	}
+	out, err := AppManifest(group)
+	require.NoError(t, err)
+	require.Len(t, out.Versions, 2)
+	require.Equal(t, app.ManifestVersion{Name: "v1alpha1", Rewrite: "v1"}, out.Versions[1], "a rewrite is not served from kinds of its own")
 }
