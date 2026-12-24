@@ -170,6 +170,7 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 		return nil, err
 	}
 	b.source = sourceCustomAPIs
+	b.appInfo = manifestAppInfo(manifest)
 	return &definitionsBackend{PluginBackend: b}, nil
 }
 

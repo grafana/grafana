@@ -20,6 +20,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
@@ -500,20 +501,56 @@ func backendGroupDefinition(b Backend) (manifest.GroupDefinition, bool) {
 }
 
 // backendManifest is the backend's group as an app manifest, which discovery
-// still publishes. A group has no app name, so it is named by the first label
-// of the group, as a core app's is. It is false when the backend has no group,
-// or it does not convert.
+// still publishes, with what its AppInfoProvider says about the group's app.
+// Without one the app is named by the first label of the group, as a core
+// app is. It is false when the backend has no group, or it does not convert.
 func backendManifest(b Backend) (*app.ManifestData, bool) {
 	group, ok := backendGroupDefinition(b)
 	if !ok {
 		return nil, false
 	}
-	m, err := manifestcompat.AppManifest(group)
+	m, err := manifestcompat.AppManifest(publishedGroup(group))
 	if err != nil {
 		return nil, false
 	}
-	m.AppName, _, _ = strings.Cut(group.Group, ".")
+	if p, ok := b.(AppInfoProvider); ok {
+		if info, ok := p.AppInfo(); ok {
+			m.AppName, m.AppDisplayName = info.Name, info.Title
+			definition.ApplyPluginAccess(m, info.Access, info.Roles)
+		}
+	}
+	if m.AppName == "" {
+		m.AppName, _, _ = strings.Cut(group.Group, ".")
+	}
 	return m, true
+}
+
+// publishedGroup is group with every hook run by the plugin, which is how an
+// app manifest says a kind has one. An app manifest can't name a script or a
+// version-specific conversion, and discovery only says which hooks a kind has.
+func publishedGroup(group manifest.GroupDefinition) manifest.GroupDefinition {
+	out := group.DeepCopy()
+	asPlugin := func(hook *manifest.AdmissionHook) {
+		if hook.Default != nil {
+			hook.Default = &manifest.HookHandler{Engine: "plugin"}
+		}
+		for version := range hook.Versions {
+			hook.Versions[version] = manifest.HookHandler{Engine: "plugin"}
+		}
+	}
+	for name, kind := range out.Kinds {
+		if kind.Hooks.Mutation != nil {
+			asPlugin(kind.Hooks.Mutation)
+		}
+		for i := range kind.Hooks.Validation {
+			asPlugin(&kind.Hooks.Validation[i])
+		}
+		if len(kind.Hooks.Conversions) > 0 {
+			kind.Hooks.Conversions = []manifest.ObjectConversion{{Engine: "plugin"}}
+		}
+		out.Kinds[name] = kind
+	}
+	return out
 }
 
 // appManifestJSON renders a manifest as an apps.grafana.app/v1alpha2

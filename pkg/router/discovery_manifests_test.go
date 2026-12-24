@@ -42,6 +42,8 @@ func (b *fakeManifestBackend) GroupDefinition() (sdkmanifest.GroupDefinition, bo
 	return testGroupDefinition(b.manifest), true
 }
 
+func (b *fakeManifestBackend) AppInfo() (AppInfo, bool) { return *manifestAppInfo(b.manifest), true }
+
 // testGroupDefinition is m as the v3 group a backend serves.
 func testGroupDefinition(m *app.ManifestData) sdkmanifest.GroupDefinition {
 	group, err := manifestcompat.GroupDefinition(m)
@@ -74,9 +76,14 @@ func testManifestBackends() []Backend {
 		fakeBackend: fakeBackend{key: "widgets-key", group: testAPIGroup(manifestTestGroup, "v1")},
 		manifest: &app.ManifestData{
 			AppName:          "widgets",
+			AppDisplayName:   "Widgets",
 			Group:            manifestTestGroup,
 			PreferredVersion: "v1",
 			Operator:         &app.ManifestOperatorInfo{URL: "https://operator.internal"},
+			ExtraPermissions: &app.Permissions{
+				AccessKinds:          []app.KindPermission{{Group: "folder.grafana.app", Resource: "folders", Actions: []app.KindPermissionAction{"get"}}},
+				DelegatedAccessKinds: []app.KindPermission{{Group: "dashboard.grafana.app", Resource: "dashboards", Actions: []app.KindPermissionAction{"list"}}},
+			},
 			Versions: []app.ManifestVersion{{
 				Name:   "v1",
 				Served: true,
@@ -127,13 +134,16 @@ func TestBuildManifestDocs(t *testing.T) {
 	require.Len(t, manifest.Spec.Versions, 1)
 	require.Equal(t, "Widget", manifest.Spec.Versions[0].Kinds[0].Kind)
 	require.Nil(t, manifest.Spec.Operator, "deployment details are not published")
-	require.Nil(t, manifest.Spec.ExtraPermissions, "the document is the backend's group, which has no permissions")
+	require.NotNil(t, manifest.Spec.ExtraPermissions, "the backend's permissions are published, for whoever deploys it")
+	published, err := manifest.Spec.ToManifestData()
+	require.NoError(t, err)
+	require.Equal(t, testManifestBackends()[0].(*fakeManifestBackend).manifest.ExtraPermissions, published.ExtraPermissions)
 
 	indexDoc, _ := docs.indexDocs(false)
 	index := string(indexDoc.body)
 	require.Equal(t, "text/markdown; charset=utf-8", indexDoc.contentType)
-	require.Contains(t, index, "| `"+manifestTestGroup+"` | widgets | v1 | v1 |")
-	require.Contains(t, index, "## widgets (`"+manifestTestGroup+"`)")
+	require.Contains(t, index, "| `"+manifestTestGroup+"` | Widgets | v1 | v1 |")
+	require.Contains(t, index, "## Widgets (`"+manifestTestGroup+"`)")
 	require.Contains(t, index, "Manifest: [`/apis/discovery/v1alpha2/manifests/"+manifestTestGroup+"`](/apis/discovery/v1alpha2/manifests/"+manifestTestGroup+")")
 	require.Contains(t, index, "| Widget | `widgets` | Namespaced |")
 	require.Contains(t, index, "- `GET /apis/"+manifestTestGroup+"/v1/namespaces/{namespace}/stats`: Widget stats \\| totals per namespace\n",
@@ -564,7 +574,7 @@ func TestPublishManifestDocsReusesUnchangedWork(t *testing.T) {
 	require.Zero(t, reads)
 
 	b2 := manifestBackend("b.ext.grafana.app", "b2")
-	b2.manifest.Versions = append(b2.manifest.Versions, app.ManifestVersion{Name: "v2", Served: true})
+	b2.manifest.AppDisplayName = "B, revised"
 	r.publishManifestDocs(t.Context(), []Backend{a, b2})
 	second := r.manifestDocs.Load()
 	require.NotSame(t, first, second)
@@ -818,3 +828,42 @@ func TestServedManifestVersionsMarksTheBackendsVersionsServed(t *testing.T) {
 	require.Equal(t, "v2", got.PreferredVersion)
 	require.False(t, manifest.Versions[0].Served, "the compiled-in manifest is never changed")
 }
+
+// A group whose hooks an app manifest can't name, such as a script or a
+// version-specific conversion, is still published, with the hooks it has.
+func TestBackendManifestPublishesEveryHook(t *testing.T) {
+	group := testGroupDefinition(&app.ManifestData{Group: manifestTestGroup, Versions: []app.ManifestVersion{{
+		Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: "Namespaced"}},
+	}, {
+		Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: "Namespaced"}},
+	}}})
+	widget := group.Kinds["Widget"]
+	widget.Hooks = sdkmanifest.KindHooks{
+		Mutation:    &sdkmanifest.AdmissionHook{Operations: []sdkmanifest.AdmissionOperation{"CREATE"}, Default: &sdkmanifest.HookHandler{Engine: "cel", Script: "object"}},
+		Validation:  []sdkmanifest.AdmissionHook{{Operations: []sdkmanifest.AdmissionOperation{"UPDATE"}, Versions: map[string]sdkmanifest.HookHandler{"v2": {Engine: "cel", Script: "true"}}}},
+		Conversions: []sdkmanifest.ObjectConversion{{Engine: "cel", Source: "v1", Target: "v2"}},
+	}
+	group.Kinds["Widget"] = widget
+	backend := &fakeGroupBackend{fakeBackend: fakeBackend{key: "k", group: testAPIGroup(manifestTestGroup, "v1", "v2")}, def: group}
+
+	published, ok := backendManifest(backend)
+	require.True(t, ok)
+	require.Equal(t, "widgets", published.AppName, "without app info, the app is named by the group")
+	for _, v := range published.Versions {
+		kind := v.Kinds[0]
+		require.True(t, kind.Conversion, v.Name)
+		require.NotNil(t, kind.Admission, v.Name)
+		require.NotNil(t, kind.Admission.Mutation, v.Name)
+		require.Equal(t, v.Name == "v2", kind.Admission.Validation != nil, "%s: a hook for one version is published for it only", v.Name)
+	}
+	_, err := manifestcompat.AppManifest(group)
+	require.Error(t, err, "the served group itself does not convert")
+	require.Equal(t, "cel", group.Kinds["Widget"].Hooks.Mutation.Default.Engine, "publishing does not change the served group")
+}
+
+type fakeGroupBackend struct {
+	fakeBackend
+	def sdkmanifest.GroupDefinition
+}
+
+func (b *fakeGroupBackend) GroupDefinition() (sdkmanifest.GroupDefinition, bool) { return b.def, true }

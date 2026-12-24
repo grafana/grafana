@@ -882,6 +882,7 @@ func TestRemotePluginsServeAnEntryWithoutPluginManifest(t *testing.T) {
 			published, ok := backendManifest(backend)
 			require.True(t, ok, "the app manifest is still published")
 			require.Equal(t, group.Group, published.Group)
+			require.Equal(t, "grafana-appsdktest-app", published.AppName, "clients find a plugin's pages by its app name")
 
 			wrapped, ok := (&wrappedBackend{Backend: backend}).GroupDefinition()
 			require.True(t, ok)
@@ -891,4 +892,32 @@ func TestRemotePluginsServeAnEntryWithoutPluginManifest(t *testing.T) {
 
 	_, ok := (&wrappedBackend{Backend: &fakeBackend{}}).GroupDefinition()
 	require.False(t, ok)
+}
+
+// Discovery publishes a plugin's ID, title, access and roles with its group,
+// from the plugin manifest, as the app manifest projected from it carried them.
+func TestRemotePluginsPublishThePluginsAppInfo(t *testing.T) {
+	plugin := strings.Replace(testPluginManifest, `"server": true,`, `"server": true, "title": "Test App",
+		"access": {"kinds": [{"group": "folder.grafana.app", "resource": "folders", "actions": ["get"]}]},
+		"roles": {"declare": {"reader": {"title": "Reader", "kinds": [{"group": "appsdktest.ext.grafana.app", "kind": "Thing", "verbs": ["get"]}]},
+			"other": {"title": "Other", "kinds": [{"group": "grafana-appsdktest-app", "kind": "Settings", "verbs": ["get"]}]}}},`, 1)
+	entry := testDeploymentWithPluginManifest(t, plugin)
+	PrepareRemotePlugin(t.Context(), &entry.Definition)
+	require.NotNil(t, entry.Definition.Plugin)
+
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	backend := remoteBackend(t, p, entry, false)
+	published, ok := backendManifest(backend)
+	require.True(t, ok)
+	require.Equal(t, "grafana-appsdktest-app", published.AppName)
+	require.Equal(t, "Test App", published.AppDisplayName)
+	require.NotNil(t, published.ExtraPermissions, "whoever deploys the backend reads its access from discovery")
+	require.Equal(t, "folder.grafana.app", published.ExtraPermissions.AccessKinds[0].Group)
+	require.Contains(t, published.Roles, "reader")
+	require.NotContains(t, published.Roles, "other", "only the group's roles are published with it")
+
+	changed := strings.Replace(plugin, `"actions": ["get"]`, `"actions": ["get", "list"]`, 1)
+	moved := testDeploymentWithPluginManifest(t, changed)
+	PrepareRemotePlugin(t.Context(), &moved.Definition)
+	require.NotEqual(t, backend.Key(), remoteBackend(t, p, moved, false).Key(), "a change to the published access reloads the backend")
 }

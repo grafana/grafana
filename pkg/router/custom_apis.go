@@ -260,6 +260,7 @@ func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error)
 	}
 	b.source = sourceCustomAPIs
 	b.metricsID = customAPIPluginID
+	b.appInfo = manifestAppInfo(api.Manifest)
 	if api.Plugin != "" {
 		// The owning plugin manages the API's objects as itself.
 		b.ownedBy = func(requester identity.Requester) bool {

@@ -21,6 +21,7 @@ import (
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -355,6 +356,11 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 // groups must not invalidate each other's handlers and active watches.
 func pluginManifestKeyData(plugin definition.PluginDefinition, group *manifest.GroupDefinition, host string) ([]byte, error) {
 	settingsBackend := group == nil
+	name := plugin.JSONData.ID
+	if !settingsBackend {
+		name = group.Group
+	}
+	info := pluginAppInfo(plugin, name)
 	if settingsBackend {
 		// The settings handler serves the settings group, which its projected
 		// app manifest may not fully describe.
@@ -370,8 +376,9 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, group *manifest.G
 	return json.Marshal(struct {
 		Definition definition.PluginDefinition
 		Group      *manifest.GroupDefinition
+		App        *AppInfo
 		Host       string
-	}{plugin, group, host})
+	}{plugin, group, info, host})
 }
 
 // ErrNoServedVersions is returned for a manifest that declares no served
@@ -418,7 +425,33 @@ func newPluginBackend(plugin definition.PluginDefinition, name string, client Pl
 	if err != nil {
 		return nil, fmt.Errorf("plugin %q: fingerprinting group %q: %w", plugin.JSONData.ID, name, err)
 	}
-	return buildPluginBackend(plugin.JSONData.ID, group, client, deps, key, false)
+	backend, err := buildPluginBackend(plugin.JSONData.ID, group, client, deps, key, false)
+	if err != nil {
+		return nil, err
+	}
+	backend.appInfo = pluginAppInfo(plugin, name)
+	return backend, nil
+}
+
+// pluginAppInfo is what discovery publishes about the plugin that serves group
+// name: from its plugin manifest, or else from the group's app manifest, for an
+// entry without one.
+func pluginAppInfo(plugin definition.PluginDefinition, name string) *AppInfo {
+	if pm := plugin.Plugin; pm != nil {
+		return &AppInfo{Name: pm.ID, Title: pm.Title, Access: pm.Access, Roles: pm.Roles}
+	}
+	if m := plugin.AppManifest(name); m != nil {
+		return manifestAppInfo(m)
+	}
+	return nil
+}
+
+// manifestAppInfo is what an app manifest says about its app. Roles that a
+// plugin manifest can't hold, such as roles with routes, are left out, as a
+// plugin manifest converted from m leaves them out.
+func manifestAppInfo(m *app.ManifestData) *AppInfo {
+	access, roles, _ := manifestcompat.PluginAccess(m)
+	return &AppInfo{Name: m.AppName, Title: m.AppDisplayName, Access: access, Roles: roles}
 }
 
 // buildPluginBackend is newPluginBackend, where trusted lets the backend serve
@@ -491,6 +524,7 @@ func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginC
 		info:       plugin.JSONData.Info,
 		group:      metav1.APIGroup{Name: id, Versions: []metav1.GroupVersionForDiscovery{version}, PreferredVersion: version},
 		settings:   &plugin,
+		appInfo:    pluginAppInfo(plugin, id),
 		client:     client,
 		deps:       deps,
 		hasBackend: plugin.JSONData.Backend,
@@ -511,9 +545,11 @@ type PluginBackend struct {
 	group     metav1.APIGroup
 	// def is the group the handler serves. The settings backend has none: it
 	// serves settings.
-	def    manifest.GroupDefinition
-	client PluginClientProvider
-	deps   PluginDependencies
+	def manifest.GroupDefinition
+	// appInfo, when set, is published with def's app manifest.
+	appInfo *AppInfo
+	client  PluginClientProvider
+	deps    PluginDependencies
 
 	// settings is set for the backend that serves the plugin's settings API
 	// under its plugin ID. Its manifest, the settings manifest, is only
@@ -565,6 +601,14 @@ func (b *PluginBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
 		return *group, true
 	}
 	return b.def, b.def.Group != ""
+}
+
+// AppInfo implements [AppInfoProvider].
+func (b *PluginBackend) AppInfo() (AppInfo, bool) {
+	if b.appInfo == nil {
+		return AppInfo{}, false
+	}
+	return *b.appInfo, true
 }
 
 func (b *PluginBackend) Key() string {

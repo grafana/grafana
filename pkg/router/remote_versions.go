@@ -87,6 +87,7 @@ var (
 	_ Backend                 = (*versionSplitBackend)(nil)
 	_ DiscoveryProvider       = (*versionSplitBackend)(nil)
 	_ GroupDefinitionProvider = (*versionSplitBackend)(nil)
+	_ AppInfoProvider         = (*versionSplitBackend)(nil)
 	_ PluginStatusProvider    = (*versionSplitBackend)(nil)
 )
 
@@ -164,6 +165,14 @@ func (b *versionSplitBackend) GroupDefinition() (manifest.GroupDefinition, bool)
 		return p.GroupDefinition()
 	}
 	return manifest.GroupDefinition{}, false
+}
+
+// AppInfo implements [AppInfoProvider] for the remote.
+func (b *versionSplitBackend) AppInfo() (AppInfo, bool) {
+	if p, ok := b.remote.(AppInfoProvider); ok {
+		return p.AppInfo()
+	}
+	return AppInfo{}, false
 }
 
 // PluginStatus implements [PluginStatusProvider] for the remote.

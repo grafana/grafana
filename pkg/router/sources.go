@@ -342,6 +342,7 @@ var (
 	_ Backend                 = (*wrappedBackend)(nil)
 	_ DiscoveryProvider       = (*wrappedBackend)(nil)
 	_ GroupDefinitionProvider = (*wrappedBackend)(nil)
+	_ AppInfoProvider         = (*wrappedBackend)(nil)
 	_ PluginStatusProvider    = (*wrappedBackend)(nil)
 )
 
@@ -383,6 +384,14 @@ func (b *wrappedBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
 		return p.GroupDefinition()
 	}
 	return manifest.GroupDefinition{}, false
+}
+
+// AppInfo implements [AppInfoProvider].
+func (b *wrappedBackend) AppInfo() (AppInfo, bool) {
+	if p, ok := b.Backend.(AppInfoProvider); ok {
+		return p.AppInfo()
+	}
+	return AppInfo{}, false
 }
 
 // PluginStatus implements [PluginStatusProvider].

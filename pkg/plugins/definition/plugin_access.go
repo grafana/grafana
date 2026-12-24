@@ -7,8 +7,10 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
-// Access grants belong to the plugin. Each API carries only the roles for its group.
-func applyPluginAccess(out *app.ManifestData, access manifest.PluginAccess, roles manifest.PluginRoles) {
+// ApplyPluginAccess sets out's ExtraPermissions, Roles and RoleBindings from a
+// plugin's access and roles. Access grants belong to the plugin. Each API
+// carries only the roles for its group.
+func ApplyPluginAccess(out *app.ManifestData, access manifest.PluginAccess, roles manifest.PluginRoles) {
 	if len(access.Kinds)+len(access.Delegated) > 0 {
 		out.ExtraPermissions = &app.Permissions{AccessKinds: kindPermissions(access.Kinds), DelegatedAccessKinds: kindPermissions(access.Delegated)}
 	}

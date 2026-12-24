@@ -234,7 +234,7 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	return CoreApp{PluginID: pluginID, Group: group, Client: client}, nil
+	return CoreApp{PluginID: pluginID, Group: group, App: *manifestAppInfo(manifest), Client: client}, nil
 }
 
 // coreAppHandlers returns the handlers to serve an initialized installer's app

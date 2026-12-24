@@ -9,16 +9,6 @@ import (
 	"time"
 
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/client-go/discovery"
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -28,6 +18,15 @@ import (
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/discovery"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 const aggregatedDiscovery = "application/json;g=apidiscovery.k8s.io;v=v2;as=APIGroupDiscoveryList"
@@ -161,16 +160,16 @@ func TestIntegrationCustomApp(t *testing.T) {
 			assert.False(t, found, "another org: %s", flavor)
 		}
 
-		// The document is rendered from the served group, which has no title,
-		// so the CustomAPI's title is not published.
 		var manifest struct {
 			Spec struct {
-				Group string `json:"group"`
+				Group          string `json:"group"`
+				AppDisplayName string `json:"appDisplayName"`
 			} `json:"spec"`
 		}
 		rsp := apis.DoRequest(helper, apis.RequestParams{User: admin, Path: "/apis/discovery/v1alpha2/manifests/" + group}, &manifest)
 		require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
 		assert.Equal(t, group, manifest.Spec.Group)
+		assert.Equal(t, "Inventory", manifest.Spec.AppDisplayName)
 	})
 
 	t.Run("objects of the defined kind are stored and served", func(t *testing.T) {

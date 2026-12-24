@@ -80,6 +80,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, name string, 
 		return nil, err
 	}
 	backend.metricsID = connectionID
+	backend.appInfo = pluginAppInfo(entry.Definition, name)
 	backend.appAccess = p.appAccess
 	backend.info = entry.Definition.JSONData.Info
 	// Without a host, the deployment has no backend to call.
