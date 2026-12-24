@@ -153,14 +153,12 @@ export function isJsonObjectOrArrayString(value: string): boolean {
 /**
  * Pretty-prints a valid JSON string without converting numbers to IEEE 754 doubles,
  * preserving full precision for 64-bit integers and other large numbers.
+ * Duplicate keys keep the last value, matching JSON.parse.
  * Throws a SyntaxError if the input is not valid JSON.
  */
 export function formatJsonString(value: string, indent: string | number): string {
-  try {
-    return losslessStringify(losslessParse(value), null, indent) ?? value;
-  } catch {
-    return JSON.stringify(JSON.parse(value), null, indent);
-  }
+  const parsed = losslessParse(value, null, { onDuplicateKey: ({ newValue }) => newValue });
+  return losslessStringify(parsed, null, indent) ?? value;
 }
 
 /**

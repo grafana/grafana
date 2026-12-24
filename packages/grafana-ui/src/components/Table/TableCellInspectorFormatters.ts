@@ -78,7 +78,11 @@ const formatJsonForCodeEditor = (value: unknown): string => {
   }
   if (typeof value === 'string') {
     if (isJsonObjectOrArrayString(value)) {
-      return formatJsonString(value, '  ');
+      try {
+        return formatJsonString(value, '  ');
+      } catch {
+        // The lossless parser hits the stack limit on deeply nested JSON that JSON.parse accepts.
+      }
     }
     return value.trim();
   }
