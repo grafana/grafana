@@ -220,7 +220,7 @@ export function Migrate() {
               <Stack direction="column" gap={1} alignItems="flex-start">
                 {t(
                   'provisioning.migrate.partial-error-body',
-                  "{{kinds}} aren't shown below, so this list is incomplete. Selecting everything here migrates only the resources listed; use Migrate everything to include all unmanaged resources, or refresh to load the full list.",
+                  '{{kinds}} could not be loaded so this list is incomplete. Selecting a folder migrates everything in that folder.',
                   { kinds: failedKinds.map((kind) => kind.getPluralLabel()).join(', ') }
                 )}
                 {hasUnmanaged &&
@@ -257,7 +257,8 @@ export function Migrate() {
             onSetFoldersSelected={setFoldersSelected}
             // Selecting everything runs the legacy "migrate all unmanaged" job
             // only when the list is complete; otherwise it scopes to the picked
-            // resources so an incomplete list never migrates un-shown kinds.
+            // folders. The job takes everything inside a folder ref, so an
+            // un-shown kind in a picked folder still migrates. The alert says so.
             onMigrateSelected={() => setDrawerScope(migrateAllUnmanaged ? 'all' : 'selected')}
             submitDisabled={!canSubmit || isCheckingFolders}
             canMigrate={hasRepo}
