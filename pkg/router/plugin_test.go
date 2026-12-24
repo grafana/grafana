@@ -515,10 +515,30 @@ func TestInitPluginRolesDoesNotLoadSchemas(t *testing.T) {
 	require.NoError(t, err, "schema failures must not prevent role declaration")
 	require.Equal(t, 1, roles.calls)
 	require.Len(t, roles.roles, 2)
-	loader := &PluginLoader{deps: deps}
+	loader := &PluginLoader{deps: deps, settings: true}
 	_, err = loader.Load(ctx)
 	require.ErrorContains(t, err, "error loading schema manifest-app")
 	require.Equal(t, 1, roles.calls, "Load must not redeclare roles")
+}
+
+func TestPluginLoaderDoesNotLoadSchemasWithoutSettings(t *testing.T) {
+	source := &pluginfakes.FakeSourceRegistry{ListFunc: func(context.Context) []plugins.PluginSource {
+		return []plugins.PluginSource{&pluginfakes.FakePluginSource{DiscoverFunc: func(context.Context) ([]*plugins.FoundBundle, error) {
+			return []*plugins.FoundBundle{{Primary: plugins.FoundPlugin{
+				JSONData: plugins.JSONData{ID: "manifest-app", Type: plugins.TypeApp},
+				FS: plugins.NewInMemoryFS(map[string][]byte{
+					"schema/v0alpha1.json":  []byte(`{"targetApiVersion":`),
+					"app-sdk-manifest.json": []byte(`{"apiVersion":"apps.grafana.app/v1alpha2","spec":{"appName":"manifest","group":"manifest.ext.grafana.app","versions":[{"name":"v1","served":true,"kinds":[{"kind":"Thing","plural":"things","scope":"Namespaced"}]}]}}`),
+				}),
+			}}}, nil
+		}}}
+	}}
+	deps := PluginLoaderDependencies{PluginSources: source}
+
+	backends, err := (PluginLoader{deps: deps}).Load(t.Context())
+	require.NoError(t, err, "without settings, the schema is not read")
+	require.Len(t, backends, 1)
+	require.Equal(t, "manifest.ext.grafana.app", backends[0].Group().Name)
 }
 
 func TestInitLocalPluginsResolvesSettingsStorageWildcard(t *testing.T) {

@@ -308,7 +308,8 @@ func (pl PluginLoader) Load(ctx context.Context) ([]Backend, error) {
 	if pl.deps.PluginSources == nil {
 		return dev, nil
 	}
-	pluginDefs, err := loadLocalPluginDefinitions(ctx, pl.deps.PluginSources, true)
+	// Only the settings API uses the schemas.
+	pluginDefs, err := loadLocalPluginDefinitions(ctx, pl.deps.PluginSources, pl.settings)
 	if err != nil {
 		return nil, err
 	}
