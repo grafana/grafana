@@ -13,20 +13,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grafana/grafana-app-sdk/k8s"
+	"github.com/grafana/grafana-app-sdk/resource"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/endpoints/request"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/k8s"
-	"github.com/grafana/grafana-app-sdk/resource"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 const httpTestGroup = "widgets.ext.grafana.app"
@@ -114,30 +115,34 @@ func newHTTPTestOperator(t *testing.T) (*httptest.Server, *[]string) {
 
 func newHTTPTestClient(t *testing.T, host string) clientv3.Client {
 	t.Helper()
-	client, err := NewClient(host, httpTestManifest(), Options{RouteCredentials: httpTestCredentials})
+	client, err := NewClient(host, httpTestGroupDefinition(), definition.OperatorWebhooks{}, Options{RouteCredentials: httpTestCredentials})
 	require.NoError(t, err)
 	return client
 }
 
-func httpTestManifest() *app.ManifestData {
-	ops := []app.AdmissionOperation{app.AdmissionOperationCreate, app.AdmissionOperationUpdate}
-	return &app.ManifestData{Group: httpTestGroup, Versions: []app.ManifestVersion{{
-		Name: "v1",
-		Kinds: []app.ManifestVersionKind{{
-			Kind:   "Widget",
-			Plural: "widgets", Resource: "widgets",
-			Admission: &app.AdmissionCapabilities{
-				Validation: &app.ValidationCapability{Operations: ops},
-				Mutation:   &app.MutationCapability{Operations: ops},
-			},
-		}, {
-			Kind:   "Gadget",
-			Plural: "gadgets", Resource: "gadgets",
-			Admission: &app.AdmissionCapabilities{
-				Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationAny}},
-			},
-		}},
-	}}}
+// httpTestGroupDefinition declares the operator's hooks: widgets are mutated
+// and validated, gadgets only validated. A scripted hook is not the
+// operator's to run.
+func httpTestGroupDefinition() manifest.GroupDefinition {
+	ops := []manifest.AdmissionOperation{manifest.AdmissionOperationCreate, manifest.AdmissionOperationUpdate}
+	plugin := &manifest.HookHandler{Engine: "plugin"}
+	v1 := map[string]manifest.VersionedKindDefinition{"v1": {}}
+	return manifest.GroupDefinition{
+		Group:    httpTestGroup,
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
+		Kinds: map[string]manifest.KindDefinition{
+			"Widget": {Resource: "widgets", Plural: "Widgets", Versions: v1, Hooks: manifest.KindHooks{
+				Mutation:   &manifest.AdmissionHook{Operations: ops, Default: plugin},
+				Validation: []manifest.AdmissionHook{{Operations: ops, Default: plugin}},
+			}},
+			"Gadget": {Resource: "gadgets", Plural: "Gadgets", Versions: v1, Hooks: manifest.KindHooks{
+				Mutation: &manifest.AdmissionHook{Operations: ops, Default: &manifest.HookHandler{Engine: "cel", Script: "object"}},
+				Validation: []manifest.AdmissionHook{{
+					Operations: []manifest.AdmissionOperation{manifest.AdmissionOperationAny}, Default: plugin,
+				}},
+			}},
+		},
+	}
 }
 
 // httpTestCredentials sets the headers the router sends a route for a requester.
@@ -243,12 +248,10 @@ func TestClientWebhookPaths(t *testing.T) {
 		operator.Config.Handler.ServeHTTP(w, r)
 	}))
 	t.Cleanup(server.Close)
-	manifest := httpTestManifest()
-	manifest.Operator = &app.ManifestOperatorInfo{Webhooks: &app.ManifestOperatorWebhookProperties{
+	client, err := NewClient(server.URL, httpTestGroupDefinition(), definition.OperatorWebhooks{
 		ConversionPath: "/hooks/convert",
 		MutationPath:   "/hooks/mutate",
-	}}
-	client, err := NewClient(server.URL, manifest, Options{})
+	}, Options{})
 	require.NoError(t, err)
 
 	rsp, err := client.AdmissionReview(t.Context(), httpTestAdmissionRequest("Widget", "example"))
@@ -550,7 +553,7 @@ func TestClientCallRouteResponseHeaderTimeout(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	t.Cleanup(func() { close(release) })
-	client, err := NewClient(server.URL, nil, Options{HTTPClient: &http.Client{Transport: NewTransport(nil, timeout)}})
+	client, err := NewClient(server.URL, manifest.GroupDefinition{}, definition.OperatorWebhooks{}, Options{HTTPClient: &http.Client{Transport: NewTransport(nil, timeout)}})
 	require.NoError(t, err)
 
 	req := &pluginproto.CallRouteRequest{}
@@ -616,7 +619,29 @@ func TestIsHTTPHost(t *testing.T) {
 
 func TestNewClientRejectsInvalidHost(t *testing.T) {
 	for _, host := range []string{"http://", "ftp://example.com", "http://%zz"} {
-		_, err := NewClient(host, nil, Options{})
+		_, err := NewClient(host, manifest.GroupDefinition{}, definition.OperatorWebhooks{}, Options{})
 		require.Error(t, err, host)
 	}
+}
+
+// A hook may name the plugin for only some versions; the others send nothing.
+func TestHTTPAdmissionKindsFollowEachVersion(t *testing.T) {
+	ops := []manifest.AdmissionOperation{manifest.AdmissionOperationCreate}
+	group := manifest.GroupDefinition{
+		Group:    httpTestGroup,
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}, {Name: "v2", Served: true}},
+		Kinds: map[string]manifest.KindDefinition{"Widget": {Resource: "widgets", Plural: "Widgets",
+			Versions: map[string]manifest.VersionedKindDefinition{"v1": {}, "v2": {}},
+			Hooks: manifest.KindHooks{Validation: []manifest.AdmissionHook{{
+				Operations: ops, Versions: map[string]manifest.HookHandler{"v2": {Engine: "plugin"}},
+			}}},
+		}},
+	}
+	kinds := httpAdmissionKinds(group)
+	require.Len(t, kinds, 1)
+	v2, ok := kinds[schema.GroupVersionKind{Group: httpTestGroup, Version: "v2", Kind: "Widget"}]
+	require.True(t, ok)
+	require.Equal(t, "widgets", v2.plural)
+	require.True(t, v2.validation[pluginproto.AdmissionReviewRequest_OPERATION_CREATE])
+	require.Nil(t, v2.mutation)
 }

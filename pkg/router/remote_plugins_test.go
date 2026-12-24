@@ -16,6 +16,7 @@ import (
 	sdkbackend "github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
@@ -113,8 +114,8 @@ func TestRemotePluginsMultipleManifests(t *testing.T) {
 	entry.Definition.Manifests = []*app.ManifestData{first, &second}
 	build := func() []*PluginBackend {
 		backends := make([]*PluginBackend, 0, len(entry.Definition.Manifests))
-		for _, manifest := range entry.Definition.Manifests {
-			backend, err := p.Backend(entry, manifest, false)
+		for _, m := range entry.Definition.Manifests {
+			backend, err := p.Backend(entry, m, false)
 			require.NoError(t, err)
 			backends = append(backends, backend.(*PluginBackend))
 		}
@@ -254,13 +255,13 @@ func TestRemotePluginsRemoteClient(t *testing.T) {
 	for _, conn := range connections {
 		require.Equal(t, connectivity.Shutdown, conn.conn.GetState())
 	}
-	_, _, err := p.pluginClients("localhost:50051", "grafana-appsdktest-app", nil)
+	_, _, err := p.pluginClients("localhost:50051", "grafana-appsdktest-app", manifest.GroupDefinition{}, definition.OperatorWebhooks{})
 	require.ErrorContains(t, err, "closed")
 }
 
 func TestRemotePluginsWithoutBackendClient(t *testing.T) {
 	conns := &pluginConnections{}
-	clientV2, clientV3, err := conns.pluginClients("", "grafana-appsdktest-app", nil)
+	clientV2, clientV3, err := conns.pluginClients("", "grafana-appsdktest-app", manifest.GroupDefinition{}, definition.OperatorWebhooks{})
 	require.NoError(t, err)
 	require.Nil(t, clientV2)
 	require.Nil(t, clientV3)
@@ -414,14 +415,61 @@ func TestPrepareRemotePluginMigratesSettingsRoutes(t *testing.T) {
 // An HTTP operator gets only a v3 client, from baasbridge, and no connection.
 func TestRemotePluginsHTTPClient(t *testing.T) {
 	conns := &pluginConnections{}
-	clientV2, clientV3, err := conns.pluginClients("http://127.0.0.1:8080", "grafana-appsdktest-app", &app.ManifestData{})
+	clientV2, clientV3, err := conns.pluginClients("http://127.0.0.1:8080", "grafana-appsdktest-app", manifest.GroupDefinition{}, definition.OperatorWebhooks{})
 	require.NoError(t, err)
 	require.Nil(t, clientV2)
 	require.True(t, baasbridge.IsClient(clientV3)) //nolint:staticcheck
 	require.Empty(t, conns.connections)
 
-	_, _, err = conns.pluginClients("http://", "grafana-appsdktest-app", nil)
+	_, _, err = conns.pluginClients("http://", "grafana-appsdktest-app", manifest.GroupDefinition{}, definition.OperatorWebhooks{})
 	require.ErrorContains(t, err, "absolute http or https URL")
+}
+
+// An HTTP operator's hooks come from the group its backend serves, and its
+// webhook paths from the deployment, or else from the app manifest's operator.
+func TestRemotePluginsHTTPOperatorWebhooks(t *testing.T) {
+	var calls []string
+	operator := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.Path)
+		http.Error(w, "not an operator", http.StatusInternalServerError)
+	}))
+	t.Cleanup(operator.Close)
+
+	entry := testDeployment(operator.URL)
+	widgets := entry.Definition.Manifests[0]
+	widgets.Versions[0].Kinds = []app.ManifestVersionKind{{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: "Namespaced",
+		Admission: &app.AdmissionCapabilities{Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationCreate}}}}}
+	widgets.Operator = &app.ManifestOperatorInfo{Webhooks: &app.ManifestOperatorWebhookProperties{ValidationPath: "/from-manifest"}}
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	review := func(entry definition.PluginDeployment) string {
+		t.Helper()
+		backend := remoteBackend(t, p, entry, false)
+		_, client, err := backend.client(t.Context(), backend.pluginID)
+		require.NoError(t, err)
+		kind := &pluginproto.GroupVersionKind{}
+		kind.SetGroup(widgets.Group)
+		kind.SetVersion("v1alpha1")
+		kind.SetKind("Widget")
+		req := &pluginproto.AdmissionReviewRequest{}
+		req.SetKind(kind)
+		req.SetOperation(pluginproto.AdmissionReviewRequest_OPERATION_CREATE)
+		req.SetObjectBytes([]byte(`{"metadata":{"name":"w"}}`))
+		calls = nil
+		_, err = client.AdmissionReview(t.Context(), req)
+		require.Error(t, err, "the operator fails every call")
+		require.Len(t, calls, 1)
+		return calls[0]
+	}
+
+	require.Equal(t, "/from-manifest", review(entry), "without deployment webhooks, the manifest's operator names them")
+	before := remoteBackend(t, p, entry, false).Key()
+
+	entry.Webhooks = map[string]definition.OperatorWebhooks{widgets.Group: {ValidationPath: "/from-deployment"}}
+	require.Equal(t, "/from-deployment", review(entry))
+	require.NotEqual(t, before, remoteBackend(t, p, entry, false).Key(), "changing the paths reloads the backend")
+
+	entry.Webhooks = map[string]definition.OperatorWebhooks{widgets.Group: {}}
+	require.Equal(t, "/validate", review(entry), "a path the deployment leaves empty is the default")
 }
 
 func TestForwardRouteCredentials(t *testing.T) {
