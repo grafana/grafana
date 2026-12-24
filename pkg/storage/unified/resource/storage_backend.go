@@ -1082,8 +1082,8 @@ func (k *kvStorageBackend) acquireStorageLeases(ctx context.Context, kind string
 		// Cancellation must not prevent cleanup, especially for auto-renewed leases.
 		releaseCtx, releaseCancel := context.WithTimeout(context.WithoutCancel(ctx), persistDeadline)
 		defer releaseCancel()
-		for i := len(leases) - 1; i >= 0; i-- {
-			if err := k.leaseManager.Release(releaseCtx, leases[i]); err != nil {
+		for i, lease := range slices.Backward(leases) {
+			if err := k.leaseManager.Release(releaseCtx, lease); err != nil {
 				k.log.Warn("failed to release storage lease", "name", names[i], "error", err)
 			}
 		}
@@ -1101,15 +1101,13 @@ func (k *kvStorageBackend) acquireStorageLeases(ctx context.Context, kind string
 			return nil, nil, k.leaseAcquisitionError(ctx, requestErr, kind, name, err)
 		}
 		leases = append(leases, l)
-		watchers.Add(1)
-		go func() {
-			defer watchers.Done()
+		watchers.Go(func() {
 			select {
 			case <-l.Lost():
 				cancel()
 			case <-leaseCtx.Done():
 			}
-		}()
+		})
 	}
 
 	return leaseCtx, release, nil
@@ -1201,8 +1199,7 @@ func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
 		k.metrics.ResourceVersionClockRegression.Set(0)
 		return rv, nil
 	}
-	var failure *resourceVersionGenerationError
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*resourceVersionGenerationError](err); ok {
 		k.metrics.ResourceVersionGenerationFailures.WithLabelValues(failure.reason).Inc()
 		if failure.reason == resourceVersionClockRegression {
 			skewSeconds := float64(failure.lastMillis-failure.currentMillis) / 1000
@@ -1320,8 +1317,7 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 
 	rv, err = k.generateResourceVersionWithRetry(ctx, minimumRV)
 	if err != nil {
-		var ordering *resourceVersionOrderingError
-		if errors.As(err, &ordering) {
+		if ordering, ok := errors.AsType[*resourceVersionOrderingError](err); ok {
 			k.metrics.recordResourceVersionOrderingRejection(event, ordering.rv)
 		}
 		if ctx.Err() != nil {

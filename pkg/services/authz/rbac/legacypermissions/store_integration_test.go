@@ -134,7 +134,7 @@ func TestIntegrationPermissionStoreTenantIsolation(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	errors := make(chan error, 20)
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		for namespace := range schemas {
 			wg.Go(func() { errors <- check(namespace) })
 		}

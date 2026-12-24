@@ -98,8 +98,7 @@ func elasticsearchRPCError(err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return status.FromContextError(err).Err()
 	}
-	var httpErr *HTTPError
-	if errors.As(err, &httpErr) {
+	if httpErr, ok := errors.AsType[*HTTPError](err); ok {
 		switch httpErr.Status {
 		case http.StatusNotFound:
 			return status.Error(codes.FailedPrecondition, "configured Elasticsearch index not found")

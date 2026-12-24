@@ -2,6 +2,7 @@ package grpcplugin
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,9 +45,7 @@ func TestGrpcPluginFailedStartKillsProcess(t *testing.T) {
 			// Accept version 1 so the handshake succeeds and Grafana's own
 			// protocol check is what fails the start.
 			versions := map[int]goplugin.PluginSet{1: pluginSet[grpcplugin.ProtocolVersion]}
-			for v, set := range pluginSet {
-				versions[v] = set
-			}
+			maps.Copy(versions, pluginSet)
 			client = goplugin.NewClient(&goplugin.ClientConfig{
 				HandshakeConfig:  handshake,
 				VersionedPlugins: versions,

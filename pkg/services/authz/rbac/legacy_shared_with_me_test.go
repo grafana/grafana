@@ -252,7 +252,7 @@ func TestIntegrationLegacyCheckSharedWithMeParity(t *testing.T) {
 
 							got, err := s.LegacyCheck(legacyCheckContext(t), &authzextv1.LegacyCheckRequest{
 								Namespace:      requester.Namespace,
-								RequesterOrgId: proto.Int64(requester.GetOrgID()),
+								RequesterOrgId: new(requester.GetOrgID()),
 								Subject:        requester.GetUID(),
 								Expression:     expression,
 							})

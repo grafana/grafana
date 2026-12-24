@@ -2,6 +2,7 @@ package schemaversion
 
 import (
 	"context"
+	"maps"
 )
 
 // V23 migrates multi variables to ensure their current property is aligned with their multi property.
@@ -94,9 +95,7 @@ func alignCurrentWithMulti(current map[string]interface{}, multi bool) map[strin
 	}
 
 	result := make(map[string]interface{})
-	for k, v := range current {
-		result[k] = v
-	}
+	maps.Copy(result, current)
 
 	if multi {
 		convertToArrays(result)

@@ -26,6 +26,12 @@ func IsDeadlineExceeded(ctx context.Context, err error) bool {
 	return false
 }
 
+// apiStatusError is an error that carries its own HTTP status, such as apierrors.StatusError.
+type apiStatusError interface {
+	error
+	Status() metav1.Status
+}
+
 // ErrorStatus returns the Status for err, the failure of a request with context ctx.
 func ErrorStatus(ctx context.Context, err error) *metav1.Status {
 	failure := func(code int32, reason metav1.StatusReason, msg string) *metav1.Status {
@@ -50,11 +56,7 @@ func ErrorStatus(ctx context.Context, err error) *metav1.Status {
 	}
 	// ErrorToAPIStatus uses a non-unwrapping type switch, so unwrap any APIStatus error first
 	// to preserve its HTTP code, reason, details, and public message.
-	var statusErr interface {
-		error
-		Status() metav1.Status
-	}
-	if errors.As(err, &statusErr) {
+	if statusErr, ok := errors.AsType[apiStatusError](err); ok {
 		return responsewriters.ErrorToAPIStatus(statusErr)
 	}
 	return responsewriters.ErrorToAPIStatus(err)

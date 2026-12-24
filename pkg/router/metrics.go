@@ -117,8 +117,7 @@ func registerOrReuse[C prometheus.Collector](reg prometheus.Registerer, c C) C {
 	if err == nil {
 		return c
 	}
-	var already prometheus.AlreadyRegisteredError
-	if errors.As(err, &already) {
+	if already, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); ok {
 		if existing, ok := already.ExistingCollector.(C); ok {
 			return existing
 		}
