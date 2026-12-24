@@ -112,6 +112,34 @@ const getAdHocFiltersFallback: GetAdHocFiltersCallback = () => [];
 
 const userAgentIsMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
 
+interface AxisPlacement {
+  /** The tooltip ends at `shift` (left of or above the cursor) instead of starting there. */
+  flipped: boolean;
+  shift: number;
+}
+
+/**
+ * Places the tooltip along one axis of the window. It opens after the cursor, flips before it when there is no room
+ * after but room before, and keeps the side it is on while that still fits. When neither side has room, as with a
+ * wide tooltip on a phone, it opens on the side with more room and slides back inside the window.
+ */
+function placeTooltipOnAxis(cursorPos: number, size: number, windowSize: number, flipped: boolean): AxisPlacement {
+  const span = size + TOOLTIP_OFFSET;
+  const overflowsAfter = cursorPos + span > windowSize;
+  const fitsBefore = cursorPos - span >= 0;
+
+  if (overflowsAfter && !fitsBefore) {
+    const moreRoomAfter = windowSize - cursorPos >= cursorPos;
+    return { flipped: false, shift: moreRoomAfter ? Math.max(0, windowSize - size) : 0 };
+  }
+
+  const opensBefore = fitsBefore && (flipped ? cursorPos + span >= windowSize : overflowsAfter);
+
+  return opensBefore
+    ? { flipped: true, shift: cursorPos - TOOLTIP_OFFSET }
+    : { flipped: false, shift: cursorPos + TOOLTIP_OFFSET };
+}
+
 export const TooltipPlugin2 = ({
   config,
   hoverMode,
@@ -168,6 +196,9 @@ export const TooltipPlugin2 = ({
             size.height = entry.contentRect.height;
           }
         }
+
+        // the size changes after placement, e.g. pinning adds the footer, which can push it off-screen
+        _plot != null && updateTooltipPosition(_plot);
       }),
     };
 
@@ -206,8 +237,8 @@ export const TooltipPlugin2 = ({
       }
     };
 
-    let offsetX = 0;
-    let offsetY = 0;
+    let flippedX = false;
+    let flippedY = false;
 
     let selectedRange: TimeRange2 | null = null;
     let seriesIdxs: Array<number | null> = [];
@@ -656,47 +687,21 @@ export const TooltipPlugin2 = ({
         let clientX = u.rect.left + left;
         let clientY = u.rect.top + top;
 
-        let transform = '';
+        const { width, height } = sizeRef.current!;
 
-        let { width, height } = sizeRef.current!;
+        const x = placeTooltipOnAxis(clientX, width, winWid, flippedX);
+        const y = placeTooltipOnAxis(clientY, height, winHgt, flippedY);
 
-        width += TOOLTIP_OFFSET;
-        height += TOOLTIP_OFFSET;
+        flippedX = x.flipped;
+        flippedY = y.flipped;
 
-        if (offsetY !== 0) {
-          if (clientY + height < winHgt || clientY - height < 0) {
-            offsetY = 0;
-          } else if (offsetY !== -height) {
-            offsetY = -height;
-          }
-        } else {
-          if (clientY + height > winHgt && clientY - height >= 0) {
-            offsetY = -height;
-          }
-        }
-
-        if (offsetX !== 0) {
-          if (clientX + width < winWid || clientX - width < 0) {
-            offsetX = 0;
-          } else if (offsetX !== -width) {
-            offsetX = -width;
-          }
-        } else {
-          if (clientX + width > winWid && clientX - width >= 0) {
-            offsetX = -width;
-          }
-        }
-
-        const shiftX = clientX + (offsetX === 0 ? TOOLTIP_OFFSET : -TOOLTIP_OFFSET);
-        const shiftY = clientY + (offsetY === 0 ? TOOLTIP_OFFSET : -TOOLTIP_OFFSET);
-
-        const reflectX = offsetX === 0 ? '' : 'translateX(-100%)';
-        const reflectY = offsetY === 0 ? '' : 'translateY(-100%)';
+        const reflectX = flippedX ? 'translateX(-100%)' : '';
+        const reflectY = flippedY ? 'translateY(-100%)' : '';
 
         // TODO: to a transition only when switching sides
         // transition: transform 100ms;
 
-        transform = `translateX(${shiftX}px) ${reflectX} translateY(${shiftY}px) ${reflectY}`;
+        const transform = `translateX(${x.shift}px) ${reflectX} translateY(${y.shift}px) ${reflectY}`;
 
         if (domRef.current != null) {
           domRef.current.style.transform = transform;
