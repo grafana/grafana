@@ -2,7 +2,7 @@ import { css, cx } from '@emotion/css';
 import { memo, type MouseEventHandler, type ReactNode } from 'react';
 import useMeasure from 'react-use/lib/useMeasure';
 
-import { colorManipulator, type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
+import { colorManipulator, type DisplayValue, formattedValueToString, type GrafanaTheme2 } from '@grafana/data';
 import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { type StatColors } from '../color/statColors';
@@ -19,6 +19,7 @@ export interface StatLayoutProps {
   className?: string;
   divider?: { left?: boolean; top?: boolean };
   chartPlacement?: ChartPlacement;
+  nameOnlyFontSize?: string;
   /** Background, stat and label colors. Without it the panel keeps the theme's colors. */
   colors?: Pick<StatColors, 'background' | 'text' | 'label'>;
   /** Makes the panel a button, used as the data links menu target. */
@@ -106,6 +107,7 @@ export const StatLayout = memo(
     className,
     divider,
     chartPlacement,
+    nameOnlyFontSize,
     colors,
     onClick,
     comparison,
@@ -127,13 +129,22 @@ export const StatLayout = memo(
         ? renderChart({ ...box, width: Math.floor(box.width), height: Math.floor(box.height) })
         : null;
 
+    const centered = nameOnlyFontSize ? !chart : placement !== 'backdrop' && format !== 'tall';
+    const label = nameOnlyFontSize ? (
+      <div className={cx(styles.label, styles.name)} title={[value.title, formattedValueToString(value)].join('\n')}>
+        <span style={{ fontSize: nameOnlyFontSize }}>{value.title}</span>
+      </div>
+    ) : (
+      value.title && <div className={styles.label}>{value.title}</div>
+    );
+
     const content = (
       <>
         <Stack
           ref={textRef}
           direction="column"
           alignItems="flex-start"
-          justifyContent={placement === 'backdrop' || format === 'tall' ? 'flex-start' : 'center'}
+          justifyContent={centered ? 'center' : 'flex-start'}
           gap={0}
           minWidth={0}
           flex={placement === 'backdrop' ? '1 1 auto' : undefined}
@@ -143,18 +154,22 @@ export const StatLayout = memo(
             {badgeInHeader
               ? (value.title || comparison) && (
                   <div className={styles.header}>
-                    {value.title && <div className={styles.label}>{value.title}</div>}
+                    {label}
                     {comparison}
                   </div>
                 )
-              : value.title && <div className={styles.label}>{value.title}</div>}
-            <div className={cx(styles.stat, !value.title && !(badgeInHeader && comparison) && styles.statWithoutLabel)}>
-              <span>
-                {value.prefix}
-                {value.text}
-              </span>
-              {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
-            </div>
+              : label}
+            {!nameOnlyFontSize && (
+              <div
+                className={cx(styles.stat, !value.title && !(badgeInHeader && comparison) && styles.statWithoutLabel)}
+              >
+                <span>
+                  {value.prefix}
+                  {value.text}
+                </span>
+                {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
+              </div>
+            )}
           </div>
           {!badgeInHeader && comparison}
         </Stack>
@@ -255,6 +270,12 @@ const getStyles = (
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
+  }),
+  name: css({
+    containerType: 'inline-size',
+    flex: 1,
+    lineHeight: spec.labelLineHeight / spec.labelFontSize,
+    color: 'inherit',
   }),
   stat: css({
     display: 'flex',

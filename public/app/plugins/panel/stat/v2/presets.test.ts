@@ -50,6 +50,12 @@ describe('statV2PresetsSupplier', () => {
     }
   });
 
+  it('shows the value, so a preset looks like its card on a panel saved to show only the name', () => {
+    for (const preset of [...presetsFor(1), ...presetsFor(3), ...presetsFor(6)]) {
+      expect(preset.options).toMatchObject({ showValue: true });
+    }
+  });
+
   it('leaves the v1 text mode and percent change options alone, so they survive turning the v2 flag off', () => {
     for (const preset of [...presetsFor(1), ...presetsFor(3), ...presetsFor(6)]) {
       expect(preset.options).not.toHaveProperty('textMode');

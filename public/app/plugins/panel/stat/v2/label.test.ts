@@ -1,4 +1,6 @@
-import { mapLegacyTextMode, resolveLabel } from './label';
+import { BigValueTextMode } from '@grafana/schema';
+
+import { isNameOnly, mapLegacyTextMode, resolveLabel } from './label';
 
 const replace = (v: string) => v.replace('$host', 'web-1');
 
@@ -33,5 +35,16 @@ describe('label', () => {
   it('follows a legacy text mode until showLabel is saved', () => {
     expect(resolveLabel({ textMode: 'value' as never }, 'cpu', replace)).toBeUndefined();
     expect(resolveLabel({ textMode: 'value' as never, showLabel: true }, 'cpu', replace)).toBe('cpu');
+  });
+
+  it.each([
+    [{ textMode: BigValueTextMode.Name }, true],
+    [{ textMode: BigValueTextMode.Name, showLabel: true, showValue: false }, true],
+    [{ textMode: BigValueTextMode.Name, showValue: true }, false],
+    [{ textMode: BigValueTextMode.Name, showLabel: false }, false],
+    [{ textMode: BigValueTextMode.ValueAndName, showValue: false }, false],
+    [{}, false],
+  ])('reads %j as name only: %s', (options, expected) => {
+    expect(isNameOnly(options)).toBe(expected);
   });
 });

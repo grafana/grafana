@@ -21,6 +21,11 @@ describe('getSeriesLayout', () => {
     expect(layout.minWidth).toBeGreaterThan(0);
   });
 
+  it('lets columns that only show a name get much shorter', () => {
+    expect(getSeriesLayout('small', 'wide', 7).minHeight).toBe(144);
+    expect(getSeriesLayout('small', 'wide', 7, true).minHeight).toBe(24);
+  });
+
   it('moves the chart below the text in large columns', () => {
     expect(getSeriesLayout('large', 'wide', 2).format).toBe('tall');
   });

@@ -24,10 +24,11 @@ import { ComparisonBadge } from './comparison/ComparisonBadge';
 import { getComparisonContent, resolveComparison } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
 import { getComparisonInput } from './comparison/getComparisonInput';
-import { resolveLabel } from './label';
+import { isNameOnly, resolveLabel } from './label';
 import { StatLayout } from './layout/StatLayout';
+import { getNameAlignmentFactors, getNameFontSize } from './layout/nameFontSize';
 import { getSeriesLayout } from './layout/seriesLayout';
-import { resolveLayout, resolveSize } from './layout/typeSpec';
+import { LEGACY_SIZE, resolveLayout, resolveSize } from './layout/typeSpec';
 import { type StatV2Options } from './types';
 
 export const StatPanel = memo(
@@ -43,15 +44,16 @@ export const StatPanel = memo(
     renderCounter,
   }: PanelProps<StatV2Options>) => {
     const theme = useTheme2();
+    const nameOnly = isNameOnly(options);
+    const size = nameOnly ? LEGACY_SIZE : resolveSize(options.size);
 
     const renderComponent = useCallback(
       (
         valueProps: VizRepeaterRenderValueProps<FieldDisplay, DisplayValueAlignmentFactors>,
         menuProps: DataLinksContextMenuApi
       ): JSX.Element => {
-        const { value, width, height, index, count, columns } = valueProps;
+        const { value, width, height, index, count, columns, alignmentFactors } = valueProps;
         const { openMenu, targetClassName } = menuProps;
-        const size = resolveSize(options.size);
         const comparison = resolveComparison(options, size);
         const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
         const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
@@ -71,10 +73,13 @@ export const StatPanel = memo(
         });
 
         const series = getSeriesLayout(size, resolveLayout(size, options.layout), count);
+        const widestName =
+          nameOnly && value.display.title && resolveLabel(options, alignmentFactors.title, replaceVariables);
 
         return (
           <StatLayout
             value={{ ...value.display, title: resolveLabel(options, value.display.title, replaceVariables) }}
+            nameOnlyFontSize={widestName ? getNameFontSize(widestName, height, Boolean(sparkline)) : undefined}
             size={size}
             format={series.format}
             chartPlacement={series.chartPlacement}
@@ -116,7 +121,7 @@ export const StatPanel = memo(
           />
         );
       },
-      [options, theme, timeZone, timeRange, replaceVariables]
+      [options, nameOnly, size, theme, timeZone, timeRange, replaceVariables]
     );
 
     const renderValue = useCallback(
@@ -141,15 +146,15 @@ export const StatPanel = memo(
 
     const getLayout = useCallback(
       (count: number) => {
-        const size = resolveSize(options.size);
         const { orientation, minWidth, minHeight, wrap } = getSeriesLayout(
           size,
           resolveLayout(size, options.layout),
-          count
+          count,
+          nameOnly
         );
         return { orientation, minVizWidth: minWidth, minVizHeight: minHeight, wrap };
       },
-      [options.size, options.layout]
+      [size, options.layout, nameOnly]
     );
 
     const getValues = useCallback((): FieldDisplay[] => {
@@ -190,7 +195,7 @@ export const StatPanel = memo(
     return (
       <VizRepeater
         getValues={getValues}
-        getAlignmentFactors={getDisplayValueAlignmentFactors}
+        getAlignmentFactors={nameOnly ? getNameAlignmentFactors : getDisplayValueAlignmentFactors}
         renderValue={renderValue}
         width={width}
         height={height}
