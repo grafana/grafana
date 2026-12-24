@@ -141,8 +141,6 @@ profile.cov
 /pkg/build/cmd/artifactspage.tmpl.html
 /pkg/build/cmd/exportversion.go
 /pkg/extensions/*
-!/pkg/extensions/.keep
-!/pkg/extensions/main.go
 !/pkg/extensions/enterprise_imports.go
 /public/app/extensions
 !/public/app/extensions/.keep

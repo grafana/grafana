@@ -121,8 +121,8 @@ swagger-oss-gen: ## Generate API Swagger specification
 
 # this file only exists if enterprise is enabled
 .PHONY: swagger-enterprise-gen
-ENTERPRISE_EXT_FILE = pkg/extensions/ext.go
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
+ENTERPRISE_WIRE_FILE = pkg/server/wireexts_enterprise.go
+ifeq ("$(wildcard $(ENTERPRISE_WIRE_FILE))","") ## if enterprise is not enabled
 swagger-enterprise-gen:
 	@echo "skipping re-generating swagger for enterprise: not enabled"
 else
@@ -264,7 +264,7 @@ gen-feature-toggles:
 
 
 .PHONY: gen-go gen-enterprise-go
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
+ifeq ("$(wildcard $(ENTERPRISE_WIRE_FILE))","") ## if enterprise is not enabled
 gen-enterprise-go:
 	@echo "skipping re-generating Wire graph for enterprise: not enabled"
 else
@@ -320,7 +320,7 @@ pkg/services/preference/themes_generated.go:
 	$(MAKE) gen-themes
 
 .PHONY: generate-enterprise-imports
-ifeq ("$(wildcard $(ENTERPRISE_EXT_FILE))","") ## if enterprise is not enabled
+ifeq ("$(wildcard $(ENTERPRISE_WIRE_FILE))","") ## if enterprise is not enabled
 generate-enterprise-imports:
 	@echo "skipping generating enterprise imports file"
 else

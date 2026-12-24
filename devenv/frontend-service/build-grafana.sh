@@ -20,7 +20,7 @@ VERSION=$(jq -r .version package.json)
 # Build enterprise if it is linked in
 EXTRA_TAGS=""
 GO_BUILD_CMD=./pkg/cmd/grafana
-if [[ -f pkg/extensions/ext.go ]]; then
+if [[ -f pkg/server/wireexts_enterprise.go ]]; then
   EXTRA_TAGS="-tags enterprise"
   GO_BUILD_CMD=github.com/grafana/grafana-enterprise/cmd/grafana-enterprise
 fi
