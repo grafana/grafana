@@ -3,7 +3,6 @@ import { type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { t } from '@grafana/i18n';
 import { logWarning } from '@grafana/runtime';
 import {
   sceneGraph,
@@ -22,7 +21,6 @@ import { moveElement } from '../actions/element/moveElement';
 import { moveGridItem } from '../actions/layout/moveGridItem';
 import { moveRowToTab } from '../actions/layout/moveRowToTab';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
-import { endBatch, startBatch } from '../actions/utils/batch';
 import { ObjectsReorderedOnCanvasEvent, DashboardStateChangedEvent } from '../sidebar/events';
 import { DashboardInteractions } from '../utils/interactions';
 import { getDefaultVizPanel, getLayoutForObject } from '../utils/utils';
@@ -35,6 +33,7 @@ import { type RowItem } from './layout-rows/RowItem';
 import { RowsLayoutManager } from './layout-rows/RowsLayoutManager';
 import { TabItem } from './layout-tabs/TabItem';
 import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
+import { captureLayout } from './layouts-shared/layoutItems';
 import {
   AUTO_GRID_ITEM_DROP_TARGET_ATTR,
   DASHBOARD_DROP_TARGET_KEY_ATTR,
@@ -116,6 +115,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   private _dropNewItemPointerUpHandler: ((evt: PointerEvent) => void) | null = null;
   /** Layout-supplied callbacks for the grid item drag currently in progress, if any */
   private _dragCallbacks: GridItemDragCallbacks | null = null;
+  private _hasPendingGridItemMove = false;
 
   public constructor() {
     super({});
@@ -148,6 +148,10 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     return Boolean(
       this.state.draggingGridItem || this.state.draggingRow || this._tabDragState || this._dropNewItemPointerUpHandler
     );
+  }
+
+  public hasPendingGridItemMove(): boolean {
+    return this._hasPendingGridItemMove;
   }
 
   public startDraggingSync(
@@ -215,24 +219,19 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       // position (no-op for non-AutoGrid sources).
       this._commitSameLayoutReorder(sourceDropTarget, gridItem);
     } else if (gridItem && sourceDropTarget && effectiveDropTarget && sourceDropTarget !== effectiveDropTarget) {
-      const dashboard = this._getDashboard();
-      const typeName = t('dashboard.sidebar.elements.panel', 'Panel');
-      startBatch(dashboard, t('dashboard.edit-actions.move', 'Move {{typeName}}', { typeName }), {
-        actionId: 'panel.move',
-      });
+      const restoreSourceGrid = gridItem.parent && captureLayout(gridItem.parent);
+      this._hasPendingGridItemMove = true;
 
       // Defer is needed so the legacy grid's own native drag-stop handling finishes first.
       setTimeout(() => {
-        try {
-          moveGridItem({
-            source: sourceDropTarget,
-            destination: effectiveDropTarget,
-            gridItem,
-            destinationIndex: dropPosition ?? undefined,
-          });
-        } finally {
-          endBatch(dashboard);
-        }
+        this._hasPendingGridItemMove = false;
+        moveGridItem({
+          source: sourceDropTarget,
+          destination: effectiveDropTarget,
+          gridItem,
+          destinationIndex: dropPosition ?? undefined,
+          restoreSourceGrid,
+        });
       });
     } else if (!gridItem) {
       const warningMessage = 'No grid item to drag';

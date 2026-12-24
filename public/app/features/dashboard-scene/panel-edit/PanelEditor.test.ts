@@ -1,4 +1,5 @@
 import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createElement, Fragment } from 'react';
 import { of } from 'rxjs';
 import { render } from 'test/test-utils';
@@ -52,6 +53,7 @@ import { AutoGridItem } from '../scene/layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../scene/layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../scene/layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
+import { getDashboardGridItemOptions } from '../scene/layout-default/DashboardGridItemEditor';
 import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
 import { PanelTimeRange } from '../scene/panel-timerange/PanelTimeRange';
 import { setupPanelNotices } from '../scene/setupPanelNotices';
@@ -791,6 +793,43 @@ describe('PanelEditor', () => {
         [24, 24],
         [8, 24],
       ]);
+    });
+
+    it('resizes a repeated panel for a direction picked in the editor only after going back', async () => {
+      const { panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+        (body) =>
+          new DashboardGridItem({
+            body,
+            x: 0,
+            y: 0,
+            width: 12,
+            height: 24,
+            itemHeight: 8,
+            variableName: 'server',
+            repeatDirection: 'v',
+          })
+      );
+      const getRepeat = () => {
+        const { repeatDirection, width, height } = layoutItem.state;
+        return { repeatDirection, width, height };
+      };
+      openEditor();
+      render(
+        createElement(
+          Fragment,
+          null,
+          ...getDashboardGridItemOptions(layoutItem)[0].items.map((item) => item.renderElement())
+        )
+      );
+
+      await userEvent.click(screen.getByRole('radio', { name: 'Horizontal' }));
+      expect(getRepeat()).toEqual({ repeatDirection: 'h', width: 12, height: 24 });
+
+      act(() => {
+        panel.setState({ title: 'CPU edited' });
+        backToDashboard();
+      });
+      expect(getRepeat()).toEqual({ repeatDirection: 'h', width: 24, height: 8 });
     });
 
     it('re-renders the grid on undo and redo so it lays out the restored size', () => {

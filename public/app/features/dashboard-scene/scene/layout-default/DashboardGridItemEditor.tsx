@@ -13,7 +13,8 @@ import { edit } from '../../actions/utils/edit';
 import { getConditionalRenderingEditor } from '../../conditional-rendering/utils/getConditionalRenderingEditor';
 import { type DashboardEditActionEventPayload } from '../../sidebar/events';
 import { trackPanelSettingChange } from '../../utils/trackPanelSettingChange';
-import { runReversibly } from '../layouts-shared/runReversibly';
+import { getDashboardSceneFor } from '../../utils/utils';
+import { captureLayout } from '../layouts-shared/layoutItems';
 
 import { type DashboardGridItem } from './DashboardGridItem';
 
@@ -94,22 +95,30 @@ function editRepeatOption(
   { perform, ...action }: Pick<DashboardEditActionEventPayload, 'meta' | 'description' | 'perform'>
 ) {
   const grid = sceneGraph.getAncestor(gridItem, SceneGridLayout);
-  let nextStep = perform;
+  const isPanelEdit = Boolean(getDashboardSceneFor(gridItem).state.editPanel);
+
+  let nextStep = () => {
+    perform();
+    if (!isPanelEdit) {
+      gridItem.handleEditChange();
+    }
+  };
 
   const runNextStep = () => {
     const { variableName, repeatDirection, maxPerRow } = gridItem.state;
-    const revertLayout = runReversibly(nextStep, grid);
+    const restoreLayout = captureLayout(grid);
+    nextStep();
 
     nextStep = () => {
       gridItem.setRepeatByVariable(variableName);
       gridItem.setState({ repeatDirection, maxPerRow });
       gridItem.handleVariableName();
       gridItem.handleEditChange();
-      revertLayout();
+      restoreLayout();
     };
   };
 
-  edit({ ...action, source: gridItem, perform: runNextStep, undo: runNextStep });
+  edit({ ...action, source: isPanelEdit ? gridItem : grid, perform: runNextStep, undo: runNextStep });
 }
 
 function RepeatDirectionOption({ gridItem }: OptionComponentProps) {

@@ -6,7 +6,7 @@ import { render, screen, within } from 'test/test-utils';
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
 import { setPluginImportUtils } from '@grafana/runtime';
-import { CustomVariable, SceneVariableSet, VizPanel } from '@grafana/scenes';
+import { CustomVariable, SceneGridRow, SceneVariableSet, VizPanel } from '@grafana/scenes';
 import { mockComboboxRect } from '@grafana/test-utils';
 
 import { DashboardInteractions } from '../../utils/interactions';
@@ -122,6 +122,27 @@ describe('getDashboardGridItemOptions undo and redo', () => {
       before: { variableName: 'server', repeatDirection: 'h', width: 24, height: 16 },
       after: { variableName: 'server', repeatDirection: 'h', maxPerRow: 2, width: 24, height: 24 },
     },
+    {
+      name: 'disabling repeating of a panel that is not full width',
+      state: { width: 12, height: 16, variableName: 'server', repeatDirection: 'h' as const },
+      change: () => pickRepeatVariable('Disable repeating'),
+      before: { variableName: 'server', repeatDirection: 'h', width: 12, height: 16 },
+      after: { variableName: '', repeatDirection: 'h', width: 24, height: 16 },
+    },
+    {
+      name: 'changing the direction of a panel that is not full width',
+      state: { width: 12, height: 16, variableName: 'server', repeatDirection: 'h' as const },
+      change: () => userEvent.click(screen.getByRole('radio', { name: 'Vertical' })),
+      before: { variableName: 'server', repeatDirection: 'h', width: 12, height: 16 },
+      after: { variableName: 'server', repeatDirection: 'v', width: 12, height: 40 },
+    },
+    {
+      name: 'changing max per row of a panel that is not full width',
+      state: { width: 12, height: 16, variableName: 'server', repeatDirection: 'h' as const },
+      change: () => selectOptionInTest(getSelect('Max per row'), '2'),
+      before: { variableName: 'server', repeatDirection: 'h', width: 12, height: 16 },
+      after: { variableName: 'server', repeatDirection: 'h', maxPerRow: 2, width: 24, height: 24 },
+    },
   ])('restore the panel and its neighbour after $name', async ({ state, change, before, after }) => {
     const { sidebar, getOptions, neighbour } = setup(state);
 
@@ -136,6 +157,17 @@ describe('getDashboardGridItemOptions undo and redo', () => {
     act(() => sidebar.redoAction());
     expect(getOptions()).toEqual(after);
     expect(neighbour.state.y).toBe(24);
+  });
+
+  it('restore the panels of a legacy row', async () => {
+    const { sidebar, getOptions, neighbour } = setup({ width: 12, height: 6 }, { inLegacyRow: true });
+
+    await pickRepeatVariable('server');
+    neighbour.setState({ y: 24 });
+
+    act(() => sidebar.undoAction());
+    expect(getOptions()).toEqual({ width: 12, height: 6 });
+    expect(neighbour.state.y).toBe(0);
   });
 
   it('redraw the grid with the restored size', async () => {
@@ -159,7 +191,7 @@ describe('getDashboardGridItemOptions undo and redo', () => {
     return within(screen.getByTestId(field)).getByRole('combobox');
   }
 
-  function setup(state: Partial<DashboardGridItemState>) {
+  function setup(state: Partial<DashboardGridItemState>, { inLegacyRow = false } = {}) {
     const gridItem = new DashboardGridItem({
       body: new VizPanel({ key: 'panel-1', pluginId: 'text' }),
       x: 0,
@@ -174,7 +206,10 @@ describe('getDashboardGridItemOptions undo and redo', () => {
       width: 12,
       height: 8,
     });
-    const layout = DefaultGridLayoutManager.fromGridItems([gridItem, neighbour]);
+    const children = [gridItem, neighbour];
+    const layout = DefaultGridLayoutManager.fromGridItems(
+      inLegacyRow ? [new SceneGridRow({ title: 'Row', children })] : children
+    );
     const values = ['a', 'b', 'c', 'd', 'e'];
     const variable = new CustomVariable({
       name: 'server',

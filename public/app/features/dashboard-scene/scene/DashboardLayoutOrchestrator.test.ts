@@ -6,6 +6,7 @@ import { SceneGridLayout, VizPanel } from '@grafana/scenes';
 
 import { moveGridItem } from '../actions/layout/moveGridItem';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
+import { movePanelsToLayout } from '../mutation-api/commands/movePanelsHelper';
 import { activateFullSceneTree } from '../utils/test-utils';
 
 import { DashboardLayoutOrchestrator } from './DashboardLayoutOrchestrator';
@@ -133,6 +134,7 @@ describe('DashboardLayoutOrchestrator', () => {
           destination: tab2Manager,
           gridItem,
           destinationIndex: 2,
+          restoreSourceGrid: expect.any(Function),
         });
         expect(reorderAutoGridItemsMock).not.toHaveBeenCalled();
       } finally {
@@ -185,19 +187,25 @@ describe('dragging a panel out of a custom grid', () => {
   });
 
   it('is one undo step that restores the grid as it was before the drag', () => {
-    const { dashboard, sidebar, getUndoSteps, dragPanelToDestination } = setupCustomGridDrag();
+    const { dashboard, grid, sidebar, getUndoSteps, dragPanelToDestination } = setupCustomGridDrag();
     const layoutBefore = dashboard.state.body.serialize();
 
     dragPanelToDestination();
     const layoutAfter = dashboard.state.body.serialize();
     expect(getUndoSteps()).toEqual(['Move Panel']);
+    expect(getPositions(grid)).toEqual([['item-2', 0, 0]]);
 
     sidebar.undoAction();
     expect(getUndoSteps()).toEqual([]);
+    expect(getPositions(grid)).toEqual([
+      ['item-1', 0, 0],
+      ['item-2', 0, 8],
+    ]);
     expect(dashboard.state.body.serialize()).toEqual(layoutBefore);
 
     sidebar.redoAction();
     expect(getUndoSteps()).toEqual(['Move Panel']);
+    expect(getPositions(grid)).toEqual([['item-2', 0, 0]]);
     expect(dashboard.state.body.serialize()).toEqual(layoutAfter);
   });
 
@@ -221,6 +229,29 @@ describe('dragging a panel out of a custom grid', () => {
     dashboard.removePanel(panel);
 
     expect(getPanelKeys(source)).toEqual(['panel-2']);
+  });
+
+  it('keeps the panels that were added to the grid after the drag', () => {
+    const { source, destination, sidebar, dragPanelToDestination } = setupCustomGridDrag();
+    dragPanelToDestination();
+    movePanelsToLayout([new VizPanel({ key: 'panel-4', pluginId: 'table' })], source.getLayout());
+
+    sidebar.undoAction();
+    expect(getPanelKeys(source)).toEqual(['panel-1', 'panel-2', 'panel-4']);
+
+    sidebar.redoAction();
+    expect(getPanelKeys(source)).toEqual(['panel-2', 'panel-4']);
+    expect(getPanelKeys(destination)).toEqual(['panel-3', 'panel-1']);
+  });
+
+  it('records the next drag inside the grid as its own undo step', () => {
+    const { grid, getUndoSteps, dragPanelToDestination } = setupCustomGridDrag();
+    dragPanelToDestination();
+
+    const dropped = { i: 'item-2', x: 12, y: 0, w: 12, h: 8 };
+    grid.onDragStop([dropped], dropped, dropped, dropped, new MouseEvent('mouseup'), document.body);
+
+    expect(getUndoSteps()).toEqual(['Move Panel', 'Move panel']);
   });
 
   function setupCustomGridDrag() {
@@ -269,12 +300,16 @@ describe('dragging a panel out of a custom grid', () => {
       }
     };
 
-    return { dashboard, source, destination, panel, sidebar, getUndoSteps, undoAll, dragPanelToDestination };
+    return { dashboard, grid, source, destination, panel, sidebar, getUndoSteps, undoAll, dragPanelToDestination };
   }
 
   function findItemKey(grid: SceneGridLayout, panel: VizPanel) {
     return grid.state.children.find((child) => child instanceof DashboardGridItem && child.state.body === panel)?.state
       .key;
+  }
+
+  function getPositions(grid: SceneGridLayout) {
+    return grid.state.children.map(({ state }) => [state.key, state.x, state.y]);
   }
 
   function getPanelKeys(row: RowItem) {
