@@ -91,6 +91,8 @@ flowchart TD
 | 3        | localStorage has a resolvable UID for this dashboard | Return that `DataSourceRef`                            |
 | 4        | `config.defaultDatasource` is resolvable             | Return the default `DataSourceRef`                     |
 
+`loadDatasource` can be running more than once at the same time: activation and the subscription can both start one, and the runner's datasource can change again before a load finishes. Only the latest call writes `datasource`, `dsSettings`, `dsError` and the last used datasource. An older load that finishes later, fails or falls back to the default is dropped, so the editor can't end up on a datasource the runner has already left.
+
 ---
 
 ## Flow 2 — Per-query editor rendering (`useSelectedQueryDatasource`)
@@ -159,7 +161,72 @@ flowchart TD
 
 ---
 
-## How the three flows connect
+## Flow 4 — A query brings its own datasource (`addQuery`, `updateSelectedQuery`, `replaceQuery`)
+
+Saved queries (Add saved query and Replace), queries a plugin adds through `onAddQuery`, and anything else that hands over a query with a datasource can bring one that isn't the panel's. A non-Mixed `SceneQueryRunner` sends every non-expression query to the panel datasource, whatever the query says, so the panel datasource has to follow the queries.
+
+```mermaid
+flowchart TD
+    A1([addQuery]) --> B1{New query names a DS<br/>that isn't an expression,<br/>or panel is on Dashboard?}
+    A2([updateSelectedQuery]) --> B2{Query DS uid changed?}
+    A3([replaceQuery]) --> C
+    A4([duplicateQuery]) --> B4{Panel is on Dashboard?}
+
+    B1 -- No --> W[Write queries only]
+    B2 -- No --> W
+    B4 -- No --> W
+    B1 -- Yes --> C
+    B2 -- Yes --> C
+    B4 -- Yes --> C
+
+    C[setQueriesWithPanelDatasource] --> D[Inherited DS = panel DS,<br/>else first non-expression query DS<br/>before the change, else default]
+    D --> E{Panel already Mixed?}
+
+    E -- Yes --> F{Can one DS run all<br/>non-expression queries?}
+    F -- Yes --> G[Switch panel DS to it]
+    F -- No --> K[Write queries only<br/>panel DS unchanged]
+
+    E -- No --> H{Can the inherited DS run all<br/>non-expression queries?}
+    H -- Yes --> K
+    H -- No --> I{Can one other DS<br/>run all of them?}
+    I -- Yes --> G
+    I -- No --> J[Stamp inherited DS<br/>onto orphan queries]
+    J --> L[Set panel DS to Mixed]
+
+    G --> M[One setState<br/>queries + panel DS]
+    L --> M
+    M --> N[Subscription fires<br/>loadDatasource re-runs]
+
+    style C fill:#4a90d9,color:#fff
+    style G fill:#27ae60,color:#fff
+    style J fill:#e67e22,color:#fff
+    style L fill:#e74c3c,color:#fff
+    style N fill:#4a90d9,color:#fff
+    style W fill:#95a5a6,color:#fff
+    style K fill:#95a5a6,color:#fff
+```
+
+A datasource can run all the queries when they're all on it, except for `-- Dashboard --`. That one only runs the first query it gets, so a panel with more than one Dashboard query has to be Mixed, where each of them gets its own request. `getPanelDataSource` applies the same rule when a dashboard loads.
+
+Where the panel datasource ends up:
+
+| Datasources the queries use afterwards   | Panel datasource                                               |
+| ---------------------------------------- | -------------------------------------------------------------- |
+| Only the panel's one                     | Unchanged                                                      |
+| One other datasource                     | That datasource                                                |
+| More than one                            | `-- Mixed --`, orphans get the datasource they were running on |
+| Panel was Mixed, now only one            | That datasource                                                |
+| More than one query on `-- Dashboard --` | `-- Mixed --`, even when nothing else is in use                |
+
+Expressions don't count. On a panel without its own datasource, the panel's one is what the runner falls back to: the datasource of the first query that isn't an expression and doesn't have a `null` ref, or the default when that query has none. Orphans run on it too, so that's the datasource they get when the panel goes Mixed. Only orphans get stamped: a query that names its datasource in any form, with or without a uid, keeps its ref. Refs are compared as they're written and variables aren't resolved, so the result doesn't depend on what a variable points at when the query comes in. On a `${ds}` panel only queries on `${ds}` count as the panel's one. A saved query on Prom US makes the panel Mixed even while `${ds}` points at Prom US, so it stays on Prom US when `${ds}` changes, and the queries on `${ds}`, stamped orphans included, keep following the variable. A query that names a variable moves a panel off a fixed datasource the same way, so it keeps following that variable. Queries and the panel datasource go out in a single `setState`, so the subscription reloads the datasource once.
+
+This only runs when `addQuery` gets a query that names a datasource, when `updateSelectedQuery` changes a query's datasource, or on `replaceQuery`. Typing, blank queries and expressions leave the panel datasource alone. The one exception is a panel on `-- Dashboard --`, where a blank query or a duplicate is a second Dashboard query, so the panel goes Mixed. The loaded datasource's `getDefaultQuery()` goes into new blank queries and into queries for that same datasource, and a query for any other datasource is added as it is. Here a `${ds}` ref or a ref by name does count as the datasource it points at right now, because the defaults are only filled in once and don't decide where the query runs.
+
+Replace goes through `replaceQuery`, with one saved query or several. Unlike `updateSelectedQuery`, which typing uses too, it works out the panel datasource even when the query's datasource stays the same, because a stored query can name a datasource its panel isn't on. The first saved query takes the replaced query's place and refId, the rest go right after it with new refIds and the same defaults `addQuery` would give them. The whole list is built before anything is written, so the runner gets a single update and the panel datasource never passes through one in between.
+
+---
+
+## How the flows connect
 
 ```mermaid
 flowchart LR
@@ -172,19 +239,23 @@ flowchart LR
         CTX["QueryEditorContextWrapper<br/>(Scene → React bridge)"]
         F2["useSelectedQueryDatasource<br/>(per-query DS resolution)"]
         Sidebar["Sidebar<br/>(query list)"]
+        Incoming["Add saved query, Replace,<br/>plugin onAddQuery"]
     end
 
     QR -- "Flow 1: onActivate" --> PDP
     PDP -- "via context" --> CTX
     CTX --> F2
     CTX --> Sidebar
+    CTX --> Incoming
     Sidebar -- "Flow 3: changeDataSource" --> QR
+    Incoming -- "Flow 4: addQuery, updateSelectedQuery,<br/>replaceQuery" --> QR
 
     style QR fill:#2c3e50,color:#fff
     style PDP fill:#4a90d9,color:#fff
     style CTX fill:#7f8c8d,color:#fff
     style F2 fill:#27ae60,color:#fff
     style Sidebar fill:#7f8c8d,color:#fff
+    style Incoming fill:#7f8c8d,color:#fff
 ```
 
 ---
@@ -193,7 +264,7 @@ flowchart LR
 
 | File                                              | Role                                                                           |
 | ------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `PanelDataPaneNext.tsx`                           | Owns Flows 1 & 3. The v2 equivalent of `PanelDataQueriesTab`.                  |
+| `PanelDataPaneNext.tsx`                           | Owns Flows 1, 3 & 4. The v2 equivalent of `PanelDataQueriesTab`.               |
 | `QueryEditorContextWrapper.tsx`                   | Scene → React bridge. Passes state to all child components via context.        |
 | `QueryEditor/hooks/useSelectedQueryDatasource.ts` | Flow 2. Replaces the v1 panel-level datasource picker for each query row.      |
 | `QueryEditor/Sidebar/`                            | Query list. Each row triggers `changeDataSource` (Flow 3) on DS picker change. |
