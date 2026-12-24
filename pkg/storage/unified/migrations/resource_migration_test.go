@@ -942,11 +942,11 @@ func (c *recordingRetryResourceClient) RebuildIndexes(ctx context.Context, in *r
 // It waits briefly before retrying Migrate so the server releases the bulk lock.
 type retryAwareMigrator struct {
 	real      UnifiedMigrator
-	callCount int32
+	callCount atomic.Int32
 }
 
 func (m *retryAwareMigrator) Migrate(ctx context.Context, opts MigrateOptions) (*resourcepb.BulkResponse, error) {
-	if atomic.AddInt32(&m.callCount, 1) > 1 {
+	if m.callCount.Add(1) > 1 {
 		// The context cancellation propagates asynchronously to the server goroutine.
 		// Wait briefly for it to release the bulk lock from the previous attempt.
 		time.Sleep(200 * time.Millisecond)

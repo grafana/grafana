@@ -2,6 +2,7 @@ package kindstore
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
@@ -67,9 +68,7 @@ func selectableAttrs(selectable []string) func(runtime.Object) (labels.Set, fiel
 		}
 		set := fields.Set{fieldName: accessor.GetName(), fieldNamespace: accessor.GetNamespace()}
 		if u, ok := obj.(*unstructured.Unstructured); ok {
-			for field, value := range resource.SelectableFieldValues(u, selectable) {
-				set[field] = value
-			}
+			maps.Copy(set, resource.SelectableFieldValues(u, selectable))
 		}
 		return labels.Set(accessor.GetLabels()), set, nil
 	}

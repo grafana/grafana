@@ -23,8 +23,7 @@ func ToAPIError(resource schema.GroupResource, name string, err error) error {
 		return apierrors.NewConflict(resource, name, err)
 	case errors.Is(err, ngmodels.ErrAlertRuleFailedValidation):
 		statusErr := apierrors.NewBadRequest(err.Error())
-		var rejection *ngmodels.RuleRejection
-		if errors.As(err, &rejection) {
+		if rejection, ok := errors.AsType[*ngmodels.RuleRejection](err); ok {
 			causes, marshalErr := rejectionCauses(rejection)
 			if marshalErr != nil {
 				return marshalErr

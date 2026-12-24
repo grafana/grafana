@@ -117,8 +117,7 @@ func (r tenantMigrationLog) hasSuccessfulMigration(id string) (bool, error) {
 
 func isMySQLMissingTable(err error) bool {
 	const missingTable = 1146
-	var mysqlErr *mysql.MySQLError
-	if errors.As(err, &mysqlErr) {
+	if mysqlErr, ok := errors.AsType[*mysql.MySQLError](err); ok {
 		return mysqlErr.Number == missingTable
 	}
 	st, ok := status.FromError(err)

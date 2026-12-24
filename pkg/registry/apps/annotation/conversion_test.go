@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/utils/ptr"
 
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
 	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
@@ -35,15 +34,15 @@ func fullAnnotation(name string) annotationV0.Annotation {
 		Spec: annotationV0.AnnotationSpec{
 			Text:         "deploy",
 			Time:         1700000000000,
-			TimeEnd:      ptr.To(int64(1700000001000)),
-			DashboardUID: ptr.To("dash"),
-			PanelID:      ptr.To(int64(2)),
+			TimeEnd:      new(int64(1700000001000)),
+			DashboardUID: new("dash"),
+			PanelID:      new(int64(2)),
 			Tags:         []string{"a", "b"},
 			Scopes:       []string{"s"},
 		},
 		Status: annotationV0.AnnotationStatus{
 			OperatorStates: map[string]annotationV0.AnnotationstatusOperatorState{
-				"op": {LastEvaluation: "1", State: annotationV0.AnnotationStatusOperatorStateStateSuccess, DescriptiveState: ptr.To("done")},
+				"op": {LastEvaluation: "1", State: annotationV0.AnnotationStatusOperatorStateStateSuccess, DescriptiveState: new("done")},
 			},
 		},
 	}

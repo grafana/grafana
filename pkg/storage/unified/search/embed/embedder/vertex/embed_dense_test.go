@@ -27,7 +27,7 @@ type fakeClient struct {
 	dim       int
 	tokens    int   // tokens to report per call
 	failAfter int32 // -1 = never; otherwise fail on the Nth call (1-indexed)
-	callNum   int32
+	callNum   atomic.Int32
 	wantTask  string // last task type seen
 }
 
@@ -35,7 +35,7 @@ func (f *fakeClient) PredictEmbeddings(_ context.Context, _ string, texts []stri
 	if f.wantErr != nil {
 		return EmbeddingResult{}, f.wantErr
 	}
-	n := atomic.AddInt32(&f.callNum, 1)
+	n := f.callNum.Add(1)
 	f.mu.Lock()
 	f.calls = append(f.calls, texts)
 	f.wantTask = taskType

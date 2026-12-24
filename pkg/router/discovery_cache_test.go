@@ -163,11 +163,9 @@ func TestAggregatedDiscoverySharesConcurrentFetches(t *testing.T) {
 		router := discoveryRouter(t, cachedGroup, handler)
 		var wg sync.WaitGroup
 		for range 5 {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				aggregatedDiscovery(t, router)
-			}()
+			})
 		}
 		wg.Wait()
 		require.EqualValues(t, 1, handler.calls.Load())

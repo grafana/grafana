@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 
@@ -259,9 +260,7 @@ func (d splitDiscovery) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 	}
-	for k, v := range rec.Header() {
-		w.Header()[k] = v
-	}
+	maps.Copy(w.Header(), rec.Header())
 	w.Header().Del("Content-Length")
 	w.WriteHeader(rec.StatusCode())
 	_, _ = w.Write(body)

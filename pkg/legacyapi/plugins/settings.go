@@ -183,8 +183,7 @@ func (h *Handler) serveSettings(w http.ResponseWriter, r *http.Request, namespac
 }
 
 func writeSettingsError(w http.ResponseWriter, err error) {
-	var apiErr *apiError
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*apiError](err); ok {
 		upstream.WriteError(w, apiErr.Status, apiErr.Message)
 		return
 	}
