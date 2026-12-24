@@ -330,7 +330,7 @@ export class AppChromeService {
 }
 
 /**
- * Checks if text, url, active child url and parent are the same
+ * Checks if text, url, active child text and url, and parent are the same
  **/
 function navItemsAreTheSame(a: NavModelItem | undefined, b: NavModelItem | undefined): boolean {
   if (a === b) {
@@ -344,6 +344,7 @@ function navItemsAreTheSame(a: NavModelItem | undefined, b: NavModelItem | undef
     a?.text === b?.text &&
     a?.url === b?.url &&
     a?.highlightText === b?.highlightText &&
+    aActiveChild?.text === bActiveChild?.text &&
     aActiveChild?.url === bActiveChild?.url &&
     navItemsAreTheSame(a?.parentItem, b?.parentItem)
   );
