@@ -1,9 +1,9 @@
 import { css } from '@emotion/css';
-import { isEqual } from 'lodash';
-import { useMemo, useState } from 'react';
+import { isEqual, omit } from 'lodash';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { type GrafanaTheme2, isDateTime, rangeUtil, type TimeRange } from '@grafana/data';
-import { t, Trans } from '@grafana/i18n';
+import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
 import {
   Button,
@@ -16,27 +16,43 @@ import {
   TimeRangeInput,
   useStyles2,
 } from '@grafana/ui';
-import { type DashboardPreferences, useUpdateDashboardPreferencesMutation } from 'app/api/clients/dashboard/v2beta1';
+import {
+  type DashboardPreferences,
+  type DashboardPreferencesMergedSource,
+  useUpdateDashboardPreferencesMutation,
+} from 'app/api/clients/dashboard/v2beta1';
 
-import { PreferenceRow } from './PreferenceRow';
+import { PreferenceRow, type PreferenceSource } from './PreferenceRow';
 import {
   buildPreferencesPatch,
+  countPatchChanges,
   effectiveIntervals,
   fieldForErrorPath,
   getGrafanaDefaults,
+  type Inherited,
   isAllowedRefresh,
   isAllowedRefreshInterval,
   type PreferenceField,
   type PreferenceValues,
   rebaseOnSave,
+  resetFields,
   toPreferenceValues,
 } from './model';
 
-export const ORG_TIER_NAME = 'namespace';
-
-export interface OrgDashboardPreferencesFormProps {
+export interface DashboardPreferencesFormProps {
+  tierName: string;
+  /** Shown in "Set for {tierLabel}". */
+  tierLabel: string;
+  title: string;
+  /** Text variant of the title; sections on the profile page use h2. */
+  titleVariant?: 'h2' | 'h3';
+  intro: ReactNode;
+  /** From Grafana default to this tier. */
+  chain: string[];
+  /** What the tier inherits from the tiers above it; undefined for the org tier. */
+  inherited?: Inherited;
+  inheritedLabel: (source: DashboardPreferencesMergedSource) => string;
   stored?: DashboardPreferences;
-  orgName: string;
   readOnly: boolean;
   onSaved: () => void;
   /** Called after a conflict or a deleted tier, so the page reloads the tier and remounts the form with it. */
@@ -65,48 +81,84 @@ function readFieldErrors(error: unknown): FieldErrors | undefined {
   return Object.keys(errors).length > 0 ? errors : undefined;
 }
 
-export function OrgDashboardPreferencesForm({
+export function DashboardPreferencesForm({
+  tierName,
+  tierLabel,
+  title,
+  titleVariant = 'h3',
+  intro,
+  chain,
+  inherited,
+  inheritedLabel,
   stored,
-  orgName,
   readOnly,
   onSaved,
   onConflict,
-}: OrgDashboardPreferencesFormProps) {
+}: DashboardPreferencesFormProps) {
   const styles = useStyles2(getStyles);
   const [updatePreferences, { isLoading: isSaving }] = useUpdateDashboardPreferencesMutation();
   const [baseline, setBaseline] = useState(stored);
   const [values, setValues] = useState<PreferenceValues>(() => toPreferenceValues(stored?.spec));
+  // Reset fields whose reset the next save removes.
+  const [clearResets, setClearResets] = useState<PreferenceField[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   // Until the reload remounts the form, a second save would be built on the stale tier.
   const [reloading, setReloading] = useState(false);
 
   const saved = useMemo(() => toPreferenceValues(baseline?.spec), [baseline]);
-  const patch = buildPreferencesPatch(baseline, values);
-  const unsavedCount = Object.keys(patch?.spec.dashboard ?? {}).length;
+  const resets = resetFields(baseline?.spec).filter((field) => !clearResets.includes(field));
+  const patch = buildPreferencesPatch(baseline, values, clearResets);
+  const unsavedCount = countPatchChanges(baseline, patch);
   const defaults = getGrafanaDefaults();
-  const shown = { ...defaults, ...values };
+  // A reset field takes Grafana's default, whatever the tiers above set.
+  const shown = { ...defaults, ...omit(inherited?.values, resets), ...values };
+
+  const sourceOf = (field: PreferenceField): PreferenceSource => {
+    if (values[field] !== undefined) {
+      return { kind: 'set', tierLabel };
+    }
+    if (resets.includes(field)) {
+      return { kind: 'reset' };
+    }
+    const source = inherited?.sources[field];
+    return source ? { kind: 'inherited', fromLabel: inheritedLabel(source) } : { kind: 'default' };
+  };
 
   const setField = <F extends PreferenceField>(field: F, value: PreferenceValues[F]) => {
     setValues((current) => ({ ...current, [field]: value }));
     setErrors(({ [field]: _, ...rest }) => rest);
   };
 
-  const revertField = (field: PreferenceField) => {
+  const clearField = (field: PreferenceField) => {
     setValues(({ [field]: _, ...rest }) => rest);
     setErrors(({ [field]: _, ...rest }) => rest);
   };
 
-  const rowProps = (field: PreferenceField) => ({
-    source: values[field] === undefined ? { kind: 'default' as const } : { kind: 'set' as const, tierLabel: orgName },
-    unsaved: !isEqual(values[field], saved[field]),
-    readOnly,
-    onRevert: () => revertField(field),
-    error: errors[field],
-  });
+  const revertField = (field: PreferenceField) => {
+    if (values[field] === undefined && resets.includes(field)) {
+      setClearResets((current) => [...current, field]);
+    } else {
+      clearField(field);
+    }
+  };
 
-  const intervals = effectiveIntervals(values);
+  const rowProps = (field: PreferenceField) => {
+    const inheritedSource = inherited?.sources[field];
+    return {
+      source: sourceOf(field),
+      unsaved: !isEqual(values[field], saved[field]) || clearResets.includes(field),
+      readOnly,
+      onRevert: () => revertField(field),
+      revertTargetLabel: inheritedSource
+        ? inheritedLabel(inheritedSource)
+        : t('dashboard-preferences.row.grafana-default', 'Grafana default'),
+      error: errors[field],
+    };
+  };
+
+  const intervals = effectiveIntervals(shown);
   const refreshOptions = [
-    { label: t('org.dashboard-preferences.auto-refresh.off', 'Off'), value: '' },
+    { label: t('dashboard-preferences.form.auto-refresh.off', 'Off'), value: '' },
     // Intervals below the minimum aren't offered, but the current value always is.
     ...[...new Set([...intervals.filter(isAllowedRefresh), ...(shown.autoRefresh ? [shown.autoRefresh] : [])])].map(
       (interval) => ({
@@ -126,7 +178,7 @@ export function OrgDashboardPreferencesForm({
       setErrors((current) => ({
         ...current,
         autoRefreshIntervals: t(
-          'org.dashboard-preferences.intervals.invalid',
+          'dashboard-preferences.form.intervals.invalid',
           '{{interval}} is not a valid refresh interval, or is below the minimum refresh interval',
           { interval: invalid }
         ),
@@ -137,10 +189,11 @@ export function OrgDashboardPreferencesForm({
       return;
     }
     try {
-      const result = await updatePreferences({ name: ORG_TIER_NAME, patch }).unwrap();
+      const result = await updatePreferences({ name: tierName, patch }).unwrap();
       setBaseline(result);
-      // `values` is what this save sent; the controls stay editable while it is in flight.
+      // `values` and `clearResets` are what this save sent; the controls stay editable while it is in flight.
       setValues((current) => rebaseOnSave(values, current, toPreferenceValues(result.spec)));
+      setClearResets((current) => current.filter((field) => !clearResets.includes(field)));
       setErrors({});
       onSaved();
     } catch (error) {
@@ -162,34 +215,32 @@ export function OrgDashboardPreferencesForm({
 
   const onDiscard = () => {
     setValues(saved);
+    setClearResets([]);
     setErrors({});
   };
 
   return (
     <Stack direction="column" gap={3}>
       <div className={styles.intro}>
-        <Text element="h2" variant="h3">
-          {t('org.dashboard-preferences.title', 'Dashboard preferences for {{orgName}}', { orgName })}
+        <Text element="h2" variant={titleVariant}>
+          {title}
         </Text>
         <Text color="secondary">
-          <Trans i18nKey="org.dashboard-preferences.intro">
-            New dashboards in this organization start with these values. Folders and people can change them for the
-            dashboards they create. Existing dashboards don&apos;t change.
-          </Trans>
+          <>{intro}</>
         </Text>
         <Text color="secondary" variant="bodySmall">
-          {t('org.dashboard-preferences.chain', 'Grafana default › {{orgName}}', { orgName })}
+          {chain.join(' › ')}
         </Text>
       </div>
 
       <section className={styles.group}>
         <Text element="h3" variant="h5">
-          {t('org.dashboard-preferences.group.loading', 'Loading')}
+          {t('dashboard-preferences.form.group.loading', 'Loading')}
         </Text>
         <PreferenceRow
-          label={t('org.dashboard-preferences.preload.label', 'Preload panels')}
+          label={t('dashboard-preferences.form.preload.label', 'Preload panels')}
           description={t(
-            'org.dashboard-preferences.preload.description',
+            'dashboard-preferences.form.preload.description',
             'Load every panel when the dashboard opens, not when it scrolls into view.'
           )}
           htmlFor="dashboard-preferences-preload"
@@ -206,12 +257,12 @@ export function OrgDashboardPreferencesForm({
 
       <section className={styles.group}>
         <Text element="h3" variant="h5">
-          {t('org.dashboard-preferences.group.time', 'Time')}
+          {t('dashboard-preferences.form.group.time', 'Time')}
         </Text>
         <PreferenceRow
-          label={t('org.dashboard-preferences.time-range.label', 'Default time range')}
+          label={t('dashboard-preferences.form.time-range.label', 'Default time range')}
           description={t(
-            'org.dashboard-preferences.time-range.description',
+            'dashboard-preferences.form.time-range.description',
             'The time range a new dashboard opens with.'
           )}
           {...rowProps('timeRange')}
@@ -229,12 +280,12 @@ export function OrgDashboardPreferencesForm({
 
       <section className={styles.group}>
         <Text element="h3" variant="h5">
-          {t('org.dashboard-preferences.group.refresh', 'Refresh')}
+          {t('dashboard-preferences.form.group.refresh', 'Refresh')}
         </Text>
         <PreferenceRow
-          label={t('org.dashboard-preferences.auto-refresh.label', 'Auto refresh')}
+          label={t('dashboard-preferences.form.auto-refresh.label', 'Auto refresh')}
           description={t(
-            'org.dashboard-preferences.auto-refresh.description',
+            'dashboard-preferences.form.auto-refresh.description',
             'How often a new dashboard refreshes its data.'
           )}
           htmlFor="dashboard-preferences-auto-refresh"
@@ -250,8 +301,8 @@ export function OrgDashboardPreferencesForm({
           />
         </PreferenceRow>
         <PreferenceRow
-          label={t('org.dashboard-preferences.intervals.label', 'Refresh intervals')}
-          description={t('org.dashboard-preferences.intervals.description', 'The choices in the refresh picker.')}
+          label={t('dashboard-preferences.form.intervals.label', 'Refresh intervals')}
+          description={t('dashboard-preferences.form.intervals.description', 'The choices in the refresh picker.')}
           htmlFor="dashboard-preferences-intervals"
           {...rowProps('autoRefreshIntervals')}
         >
@@ -259,9 +310,9 @@ export function OrgDashboardPreferencesForm({
             id="dashboard-preferences-intervals"
             tags={shown.autoRefreshIntervals}
             disabled={readOnly}
-            // The API has no empty list: removing the last interval goes back to the default ones.
+            // The API has no empty list: removing the last interval clears the field.
             onChange={(tags) =>
-              tags.length ? setField('autoRefreshIntervals', tags) : revertField('autoRefreshIntervals')
+              tags.length ? setField('autoRefreshIntervals', tags) : clearField('autoRefreshIntervals')
             }
           />
         </PreferenceRow>
@@ -269,21 +320,21 @@ export function OrgDashboardPreferencesForm({
 
       <section className={styles.group}>
         <Text element="h3" variant="h5">
-          {t('org.dashboard-preferences.group.panels', 'Panels')}
+          {t('dashboard-preferences.form.group.panels', 'Panels')}
         </Text>
         <PreferenceRow
-          label={t('org.dashboard-preferences.cursor-sync.label', 'Cursor sync')}
+          label={t('dashboard-preferences.form.cursor-sync.label', 'Cursor sync')}
           description={t(
-            'org.dashboard-preferences.cursor-sync.description',
+            'dashboard-preferences.form.cursor-sync.description',
             'Share the cursor position across panels.'
           )}
           {...rowProps('cursorSync')}
         >
           <RadioButtonGroup
             options={[
-              { label: t('org.dashboard-preferences.cursor-sync.off', 'Off'), value: 'Off' },
-              { label: t('org.dashboard-preferences.cursor-sync.crosshair', 'Crosshair'), value: 'Crosshair' },
-              { label: t('org.dashboard-preferences.cursor-sync.tooltip', 'Tooltip'), value: 'Tooltip' },
+              { label: t('dashboard-preferences.form.cursor-sync.off', 'Off'), value: 'Off' },
+              { label: t('dashboard-preferences.form.cursor-sync.crosshair', 'Crosshair'), value: 'Crosshair' },
+              { label: t('dashboard-preferences.form.cursor-sync.tooltip', 'Tooltip'), value: 'Tooltip' },
             ]}
             value={shown.cursorSync}
             disabled={readOnly}
@@ -295,17 +346,17 @@ export function OrgDashboardPreferencesForm({
       {!readOnly && unsavedCount > 0 && (
         <div className={styles.saveBar}>
           <Text color="secondary">
-            {t('org.dashboard-preferences.unsaved', '', {
+            {t('dashboard-preferences.form.unsaved', '', {
               count: unsavedCount,
               defaultValue_one: '{{count}} unsaved change',
               defaultValue_other: '{{count}} unsaved changes',
             })}
           </Text>
           <Button variant="secondary" fill="outline" onClick={onDiscard} disabled={isSaving || reloading}>
-            {t('org.dashboard-preferences.discard', 'Discard')}
+            {t('dashboard-preferences.form.discard', 'Discard')}
           </Button>
           <Button onClick={onSave} disabled={isSaving || reloading}>
-            {t('org.dashboard-preferences.save', 'Save preferences')}
+            {t('dashboard-preferences.form.save', 'Save preferences')}
           </Button>
         </div>
       )}

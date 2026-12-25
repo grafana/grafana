@@ -6,6 +6,8 @@ import { defaultTimeSettingsSpec } from '@grafana/schema/apis/dashboard.grafana.
 import {
   type DashboardPreferences,
   type DashboardPreferencesDashboardDefaults,
+  type DashboardPreferencesMerged,
+  type DashboardPreferencesMergedSource,
   type DashboardPreferencesSpec,
 } from 'app/api/clients/dashboard/v2beta1';
 import { AutoRefreshInterval, contextSrv } from 'app/core/services/context_srv';
@@ -33,7 +35,17 @@ export type PreferencesPatch = {
   };
 };
 
+export const ORG_TIER_NAME = 'namespace';
+export const folderTierName = (folderUID: string) => `folder-${folderUID}`;
+export const userTierName = (userUID: string) => `user-${userUID}`;
+
 const resetPath = (field: PreferenceField) => `dashboard.${field}`;
+
+/** The dashboard fields a tier has reset to Grafana's default. */
+export function resetFields(spec?: DashboardPreferencesSpec): PreferenceField[] {
+  const reset = new Set(spec?.reset ?? []);
+  return PREFERENCE_FIELDS.filter((field) => reset.has(resetPath(field)));
+}
 
 export function getGrafanaDefaults(): DashboardDefaults {
   const timeSettings = defaultTimeSettingsSpec();
@@ -64,41 +76,86 @@ const normalize = (field: PreferenceField, value: unknown) =>
 
 /**
  * The merge patch that turns the stored tier into `values`, or undefined when nothing changed. Only
- * changed fields are sent, and `null` clears one. Setting a field the tier had reset also rewrites
- * `spec.reset`; merge patch replaces that list whole, so that patch is pinned to the tier's version.
+ * changed fields are sent, and `null` clears one. Setting a field the tier had reset, or listing it in
+ * `clearResets`, also rewrites `spec.reset`; merge patch replaces that list whole, so that patch is
+ * pinned to the tier's version.
  */
 export function buildPreferencesPatch(
   stored: DashboardPreferences | undefined,
-  values: PreferenceValues
+  values: PreferenceValues,
+  clearResets: PreferenceField[] = []
 ): PreferencesPatch | undefined {
   const current = toPreferenceValues(stored?.spec);
   const storedReset = stored?.spec.reset ?? [];
   const dashboard: Partial<Record<PreferenceField, unknown>> = {};
-  const unreset = new Set<string>();
+  const removed = new Set<string>(clearResets.map(resetPath));
 
   for (const field of PREFERENCE_FIELDS) {
     const next = normalize(field, values[field]);
     if (!isEqual(next, current[field])) {
       dashboard[field] = next ?? null;
     }
-    if (next !== undefined && storedReset.includes(resetPath(field))) {
-      unreset.add(resetPath(field));
+    if (next !== undefined) {
+      removed.add(resetPath(field));
     }
   }
 
-  if (Object.keys(dashboard).length === 0) {
+  const reset = storedReset.filter((path) => !removed.has(path));
+  const resetChanged = reset.length !== storedReset.length;
+  const hasDashboardChanges = Object.keys(dashboard).length > 0;
+  if (!hasDashboardChanges && !resetChanged) {
     return undefined;
   }
 
-  const patch: PreferencesPatch = { spec: { dashboard } };
-  if (unreset.size > 0) {
-    const reset = storedReset.filter((path) => !unreset.has(path));
+  const patch: PreferencesPatch = { spec: {} };
+  if (hasDashboardChanges) {
+    patch.spec.dashboard = dashboard;
+  }
+  if (resetChanged) {
     patch.spec.reset = reset.length > 0 ? reset : null;
     if (stored?.metadata.resourceVersion) {
       patch.metadata = { resourceVersion: stored.metadata.resourceVersion };
     }
   }
   return patch;
+}
+
+/** The number of fields a patch changes: its dashboard keys plus the fields whose reset it clears. */
+export function countPatchChanges(
+  stored: DashboardPreferences | undefined,
+  patch: PreferencesPatch | undefined
+): number {
+  if (!patch) {
+    return 0;
+  }
+  const dashboard = patch.spec.dashboard ?? {};
+  const kept = new Set(patch.spec.reset ?? []);
+  const cleared = resetFields(stored?.spec).filter(
+    (field) => patch.spec.reset !== undefined && !kept.has(resetPath(field)) && !(field in dashboard)
+  );
+  return Object.keys(dashboard).length + cleared.length;
+}
+
+export type InheritedSources = Partial<Record<PreferenceField, DashboardPreferencesMergedSource>>;
+
+/** What a tier inherits: the values a field would take if the tier did not set it, and which tier supplies each. */
+export interface Inherited {
+  values: PreferenceValues;
+  sources: InheritedSources;
+}
+
+export function toInherited(merged?: DashboardPreferencesMerged): Inherited {
+  const sources: InheritedSources = {};
+  const inherited = PREFERENCE_FIELDS.filter((field) => {
+    const source = merged?.sources[resetPath(field)];
+    // A reset upstream means Grafana's default applies, so there is nothing to show as inherited.
+    if (!source || source.reset || merged?.spec.dashboard?.[field] === undefined) {
+      return false;
+    }
+    sources[field] = source;
+    return true;
+  });
+  return { values: pick(merged?.spec.dashboard, inherited), sources };
 }
 
 /**
