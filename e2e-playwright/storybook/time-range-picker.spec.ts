@@ -2,6 +2,50 @@ import { test, expect } from '@playwright/test';
 
 import { selectors } from '@grafana/e2e-selectors';
 
+test('absolute time range controls stay reachable in a short viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 260 });
+  await page.goto('/iframe.html?id=date-time-pickers-timerangepicker--basic&viewMode=story');
+  await page.getByTestId(selectors.components.TimePicker.openButton).click();
+
+  await expect(page.getByRole('button', { name: 'Change time settings' })).toBeInViewport({ ratio: 1 });
+  const documentation = page.getByRole('link', { name: 'Read the documentation' });
+  await documentation.scrollIntoViewIfNeeded();
+  await expect(documentation).toBeInViewport({ ratio: 1 });
+});
+
+test('expanded time settings can scroll without overlapping quick range search', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 180 });
+  await page.goto('/iframe.html?id=date-time-pickers-timerangepicker--basic&viewMode=story');
+  await page.getByTestId(selectors.components.TimePicker.openButton).click();
+
+  const settings = page.getByRole('button', { name: 'Change time settings' });
+  await settings.click();
+  const search = page.getByPlaceholder('Search quick ranges');
+  await expect
+    .poll(async () => {
+      const searchBox = (await search.boundingBox())!;
+      const settingsBox = (await settings.boundingBox())!;
+      return searchBox.y + searchBox.height <= settingsBox.y;
+    })
+    .toBe(true);
+
+  const timeZone = page.getByRole('combobox', { name: 'Time zone picker' });
+  await timeZone.scrollIntoViewIfNeeded();
+  await expect(timeZone).toBeInViewport({ ratio: 1 });
+  await timeZone.click();
+  await page.getByRole('option', { name: /Coordinated Universal Time/ }).click();
+
+  await page.getByRole('tab', { name: 'Fiscal year' }).click();
+  const month = page.getByRole('combobox', { name: 'Fiscal year start month' });
+  await month.scrollIntoViewIfNeeded();
+  await expect(month).toBeInViewport({ ratio: 1 });
+  await month.click();
+  const january = page.getByRole('option', { name: 'January' });
+  await expect(january).toBeInViewport({ ratio: 1 });
+  await january.click();
+  await expect(month).toHaveValue('January');
+});
+
 for (const height of [360, 700]) {
   test(`compact picker stays anchored across tabs in an 800 by ${height} viewport`, async ({ page }) => {
     await page.setViewportSize({ width: 800, height });
