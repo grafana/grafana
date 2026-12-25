@@ -1,5 +1,6 @@
 import { localTimeFormat, systemDateFormats } from '../datetime/formats';
 import { dateTimeFormat, dateTimeFormatTimeAgo } from '../datetime/formatter';
+import { Duration } from '../datetime/luxon_moment_compat/luxon';
 import { toDuration as duration, toUtc, dateTime } from '../datetime/moment_wrapper';
 import { type DecimalCount } from '../types/displayValue';
 import { type TimeZone } from '../types/time';
@@ -378,6 +379,17 @@ export function toCompactDurationInSeconds(size: number, decimals: DecimalCount)
 
 export function toCompactDurationInMilliseconds(size: number, decimals: DecimalCount): FormattedValue {
   return toCompactDuration(size, decimals, Interval.Millisecond);
+}
+
+export function toDurationValueFormatter(format: string): ValueFormatter {
+  return (value) => {
+    if (!Number.isFinite(value)) {
+      return { text: toFixed(value) };
+    }
+
+    const text = Duration.fromObject({ seconds: Math.abs(value) }).toFormat(format);
+    return value < 0 ? { text, suffix: ' ago' } : { text };
+  };
 }
 
 export function toDurationInHoursMinutesSeconds(size: number): FormattedValue {
