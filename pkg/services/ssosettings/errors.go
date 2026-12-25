@@ -18,6 +18,14 @@ var (
 		return base
 	}
 
+	ErrBaseInvalidAuthJWTSettings = errutil.ValidationFailed("sso.invalidOauthConfig")
+
+	ErrInvalidAuthJWTSettings = func(msg string) error {
+		base := ErrBaseInvalidAuthJWTSettings.Errorf("JWT settings are invalid")
+		base.PublicMessage = msg
+		return base
+	}
+
 	ErrInvalidProvider = errutil.ValidationFailed("sso.invalidProvider", errutil.WithPublicMessage("Provider is invalid"))
 	ErrInvalidSettings = errutil.ValidationFailed("sso.settings", errutil.WithPublicMessage("Settings field is invalid"))
 	ErrEmptyClientId   = errutil.ValidationFailed("sso.emptyClientId", errutil.WithPublicMessage("ClientId cannot be empty"))
