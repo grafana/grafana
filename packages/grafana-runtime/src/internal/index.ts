@@ -110,11 +110,15 @@ export {
 export { loadDataSourceInstanceFromSettings, setDataSourcePluginImporter } from '../services/dataSource/dataSource';
 export { DataSourcePluginImportError } from '../services/dataSource/errors';
 export { clearPluginCache, getCachedPlugin, getRuntimePlugin } from '../services/dataSource/pluginCache';
+// Sync lookup for the legacy dashboard migrator and similar callers that cannot await. Delete
+// once they are async.
+export { getDataSourceRefSync, waitForDataSourceCacheFill } from '../services/dataSource/syncRef';
 // Exported so test helpers can assert a suite never resolved through the legacy fallback.
 // Delete along with the fallbacks themselves once `DataSourceSrv` is gone.
 export {
   FALLBACK_TO_LEGACY_INSTANCE_WARNING,
   FALLBACK_TO_LEGACY_LIST_WARNING,
+  FALLBACK_TO_LEGACY_REF_WARNING,
   FALLBACK_TO_LEGACY_SETTINGS_WARNING,
 } from '../services/dataSource/constants';
 export { setExpressionDataSourceInstance } from '../services/dataSource/expressionDs';
