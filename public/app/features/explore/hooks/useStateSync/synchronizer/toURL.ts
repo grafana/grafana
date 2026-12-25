@@ -9,6 +9,7 @@ import { changeCompactModeAction, changePanelsStateAction } from 'app/features/e
 import { splitClose, splitOpen } from 'app/features/explore/state/main';
 import { runQueries } from 'app/features/explore/state/query';
 import { changeRangeAction } from 'app/features/explore/state/time';
+import { variablesUpdatedAction } from 'app/features/explore/state/variables';
 import { type ExploreState } from 'app/types/explore';
 
 import { getUrlStateFromPaneState } from '../external.utils';
@@ -39,15 +40,21 @@ export function syncToURLPredicate(paused: MutableRefObject<boolean>, action: Ac
       changePanelsStateAction.type,
       changeDatasource.fulfilled.type,
       changeCompactModeAction.type,
+      variablesUpdatedAction.type,
     ].includes(action.type) && !paused.current
   );
+}
+
+export function shouldReplaceURLHistory(action: Action): boolean {
+  return variablesUpdatedAction.match(action) && action.payload.replaceHistory === true;
 }
 
 export function syncToURL(
   exploreState: ExploreState,
   prevParams: MutableRefObject<UrlQueryMap>,
   initState: MutableRefObject<InitState>,
-  location: LocationService
+  location: LocationService,
+  forceReplace = false
 ) {
   const panesQueryParams = Object.entries(exploreState.panes).reduce((acc, [id, paneState]) => {
     if (!paneState) {
@@ -65,6 +72,7 @@ export function syncToURL(
     // If the init state is 'pending' it means explore still hasn't finished initializing. in that case we skip
     // pushing a new entry in the history as the first entry will be pushed after initialization.
     const replace =
+      forceReplace ||
       (!!prevParams.current.panes && Object.values(prevParams.current.panes).filter(Boolean).length === 0) ||
       initState.current === 'pending';
 

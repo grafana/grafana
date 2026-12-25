@@ -2,6 +2,8 @@ import { isEmpty, isObject, mapValues, omitBy } from 'lodash';
 
 import { type ExploreUrlState, toURLRange } from '@grafana/data';
 import { clearQueryKeys } from 'app/core/utils/explore';
+import { isExploreVariablesEnabled } from 'app/features/explore/state/variables';
+import { serializeVariableSet } from 'app/features/explore/state/variablesSerialization';
 import { type ExploreItemState } from 'app/types/explore';
 
 export function getUrlStateFromPaneState(pane: ExploreItemState): ExploreUrlState {
@@ -14,6 +16,7 @@ export function getUrlStateFromPaneState(pane: ExploreItemState): ExploreUrlStat
     // don't include panelsState in the url unless a piece of state is actually set
     panelsState: pruneObject(pane.panelsState),
     compact: pane.compact,
+    variables: isExploreVariablesEnabled() ? serializeVariableSet(pane.variableSet) : undefined,
   };
 }
 

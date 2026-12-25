@@ -13,6 +13,9 @@ import {
   type UrlQueryMap,
 } from '@grafana/data';
 import { HistoryWrapper } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { CustomVariable } from '@grafana/scenes';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { setLastUsedDatasourceUID } from 'app/core/utils/explore';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 import { configureStore } from 'app/store/configureStore';
@@ -20,6 +23,7 @@ import { configureStore } from 'app/store/configureStore';
 import { makeDatasourceSetup } from '../../spec/helper/setup';
 import { updateEditSavedQueryRefAction } from '../../state/explorePane';
 import { splitClose, splitOpen } from '../../state/main';
+import { addExploreVariable, removeExploreVariable, variablesUpdatedAction } from '../../state/variables';
 
 import { useStateSync } from './';
 
@@ -808,6 +812,330 @@ describe('useStateSync', () => {
       const search = location.getSearchObject();
       expect(search.createSavedQuery).toBeUndefined();
       expect(search.editSavedQueryRef).toBeUndefined();
+    });
+  });
+
+  describe('variables URL synchronization', () => {
+    beforeEach(() => {
+      setTestFlags({ [FlagKeys.GrafanaExploreVariables]: true });
+    });
+
+    afterEach(() => {
+      setTestFlags({});
+    });
+
+    it('restores CSV and JSON variables from URL on initial load and skips malformed entries', async () => {
+      const jsonQuery = '[{"text":"Prod","value":"prod","cluster":"eu1"}]';
+      const { store } = setup({
+        queryParams: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: '{env="$env"}', refId: 'A' }],
+              variables: [
+                { name: 'broken', query: 12345 },
+                { name: 'env', query: 'dev,prod', value: 'prod', text: 'prod' },
+                {
+                  name: 'cluster',
+                  valuesFormat: 'json',
+                  query: jsonQuery,
+                  allowCustomValue: false,
+                  value: 'prod',
+                  text: 'Prod',
+                },
+              ],
+            },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        const pane = store.getState().explore.panes['one'];
+        expect(pane).toBeDefined();
+        const variables = pane?.variableSet.state.variables ?? [];
+        expect(variables).toHaveLength(2);
+        expect(variables[0].state.name).toBe('env');
+        const jsonVar = variables[1] as CustomVariable;
+        expect(jsonVar.state.name).toBe('cluster');
+        expect(jsonVar.state.valuesFormat).toBe('json');
+        expect(jsonVar.getValue('cluster')).toBe('eu1');
+      });
+    });
+
+    it('syncs variable additions, definition edits (rename/relabel), and deletions to the URL', async () => {
+      const { store, location } = setup({
+        queryParams: {
+          panes: JSON.stringify({
+            one: { datasource: 'loki-uid', queries: [{ expr: 'a', refId: 'A' }] },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        expect(store.getState().explore.panes['one']).toBeDefined();
+      });
+
+      const variable = new CustomVariable({ name: 'job', query: 'demo,node', value: 'demo', text: 'demo' });
+      act(() => {
+        store.dispatch(addExploreVariable({ exploreId: 'one', variable }));
+      });
+
+      await waitFor(() => {
+        const panes = JSON.parse(String(location.getSearchObject().panes));
+        expect(panes.one?.variables).toEqual([{ name: 'job', query: 'demo,node', value: 'demo', text: 'demo' }]);
+      });
+
+      act(() => {
+        variable.setState({ name: 'service', label: 'Service' });
+        store.dispatch(variablesUpdatedAction({ exploreId: 'one', replaceHistory: true }));
+      });
+
+      await waitFor(() => {
+        const panes = JSON.parse(String(location.getSearchObject().panes));
+        expect(panes.one?.variables).toEqual([
+          { name: 'service', label: 'Service', query: 'demo,node', value: 'demo', text: 'demo' },
+        ]);
+      });
+
+      act(() => {
+        store.dispatch(removeExploreVariable({ exploreId: 'one', name: 'service' }));
+      });
+
+      await waitFor(() => {
+        const panes = JSON.parse(String(location.getSearchObject().panes));
+        expect(panes.one?.variables).toBeUndefined();
+      });
+    });
+
+    it('replaces history instead of pushing a new history entry on each definition edit', async () => {
+      const { store, location } = setup({
+        queryParams: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: 'a', refId: 'A' }],
+              variables: [{ name: 'e', query: 'dev,prod', value: 'dev', text: 'dev' }],
+            },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        expect(store.getState().explore.panes['one']?.variableSet.state.variables).toHaveLength(1);
+      });
+
+      const historyLengthBeforeEdits = location.getHistory().length;
+      const variable = store.getState().explore.panes['one']!.variableSet.state.variables[0] as CustomVariable;
+
+      // Simulate slow sequential keystrokes (>200ms apart so each flushes through syncToURL)
+      for (const nextName of ['en', 'env', 'environment']) {
+        act(() => {
+          variable.setState({ name: nextName });
+          store.dispatch(variablesUpdatedAction({ exploreId: 'one', replaceHistory: true }));
+        });
+        await waitFor(() => {
+          const panes = JSON.parse(String(location.getSearchObject().panes));
+          expect(panes.one?.variables?.[0]?.name).toBe(nextName);
+        });
+      }
+
+      expect(location.getHistory().length).toBe(historyLengthBeforeEdits);
+    });
+
+    it('clears variables and reruns queries when navigating Back to a URL before variables were added', async () => {
+      const dsQuery = jest.fn().mockReturnValue({ subscribe: jest.fn() });
+      const { rerender, store } = setup({
+        queryParams: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: '{env="$env"}', refId: 'A' }],
+              variables: [{ name: 'env', query: 'dev,prod', value: 'dev', text: 'dev' }],
+            },
+          }),
+          schemaVersion: 1,
+        },
+        datasourceGetter: (datasources) => (ref) => {
+          const ds = datasources.find((d) => d.api.uid === 'loki-uid')!.api;
+          ds.query = dsQuery;
+          return Promise.resolve(ds);
+        },
+      });
+
+      await waitFor(() => {
+        expect(store.getState().explore.panes['one']?.variableSet.state.variables).toHaveLength(1);
+      });
+      const initialCalls = dsQuery.mock.calls.length;
+
+      // Simulate browser Back to a URL that omitted variables entirely
+      rerender({
+        children: null,
+        params: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: '{env="$env"}', refId: 'A' }],
+            },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        expect(store.getState().explore.panes['one']?.variableSet.state.variables).toHaveLength(0);
+        expect(dsQuery.mock.calls.length).toBeGreaterThan(initialCalls);
+      });
+    });
+
+    it('restores variable selection and reruns queries when navigating Back between selections', async () => {
+      const dsQuery = jest.fn().mockReturnValue({ subscribe: jest.fn() });
+      const { rerender, store } = setup({
+        queryParams: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: '{env="$env"}', refId: 'A' }],
+              variables: [{ name: 'env', query: 'dev,prod', value: 'prod', text: 'prod' }],
+            },
+          }),
+          schemaVersion: 1,
+        },
+        datasourceGetter: (datasources) => () => {
+          const ds = datasources.find((d) => d.api.uid === 'loki-uid')!.api;
+          ds.query = dsQuery;
+          return Promise.resolve(ds);
+        },
+      });
+
+      await waitFor(() => {
+        const v = store.getState().explore.panes['one']?.variableSet.state.variables[0];
+        expect(v?.getValue()).toBe('prod');
+      });
+      const callsBeforeBack = dsQuery.mock.calls.length;
+
+      rerender({
+        children: null,
+        params: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: '{env="$env"}', refId: 'A' }],
+              variables: [{ name: 'env', query: 'dev,prod', value: 'dev', text: 'dev' }],
+            },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        const v = store.getState().explore.panes['one']?.variableSet.state.variables[0];
+        expect(v?.getValue()).toBe('dev');
+        expect(dsQuery.mock.calls.length).toBeGreaterThan(callsBeforeBack);
+      });
+    });
+
+    it('preserves variables when browser Forward reopens a closed split pane', async () => {
+      const { rerender, store } = setup({
+        queryParams: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: 'a', refId: 'A' }],
+              variables: [{ name: 'leftVar', query: 'a,b', value: 'a', text: 'a' }],
+            },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        expect(store.getState().explore.panes['one']).toBeDefined();
+      });
+
+      // Simulate browser Forward to a history entry with a second split pane carrying variables
+      rerender({
+        children: null,
+        params: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: 'a', refId: 'A' }],
+              variables: [{ name: 'leftVar', query: 'a,b', value: 'a', text: 'a' }],
+            },
+            two: {
+              datasource: 'elastic-uid',
+              queries: [{ expr: 'b', refId: 'B' }],
+              variables: [
+                {
+                  name: 'rightVar',
+                  valuesFormat: 'json',
+                  query: '[{"text":"X","value":"x","k":"v"}]',
+                  allowCustomValue: false,
+                  value: 'x',
+                  text: 'X',
+                },
+              ],
+            },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        const paneTwo = store.getState().explore.panes['two'];
+        expect(paneTwo).toBeDefined();
+        const vars = paneTwo?.variableSet.state.variables ?? [];
+        expect(vars).toHaveLength(1);
+        const rightVar = vars[0] as CustomVariable;
+        expect(rightVar.state.name).toBe('rightVar');
+        expect(rightVar.state.valuesFormat).toBe('json');
+        expect(rightVar.getValue()).toBe('x');
+      });
+    });
+
+    it('preserves JSON-backed variables when splitting a pane', async () => {
+      const jsonQuery = '[{"text":"Prod","value":"prod","cluster":"us1"}]';
+      const { store } = setup({
+        queryParams: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: 'a', refId: 'A' }],
+              variables: [
+                {
+                  name: 'env',
+                  valuesFormat: 'json',
+                  query: jsonQuery,
+                  allowCustomValue: false,
+                  value: 'prod',
+                  text: 'Prod',
+                },
+              ],
+            },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        expect(store.getState().explore.panes['one']?.variableSet.state.variables).toHaveLength(1);
+      });
+
+      await act(async () => {
+        await store.dispatch(splitOpen());
+      });
+
+      const paneIds = Object.keys(store.getState().explore.panes);
+      expect(paneIds).toHaveLength(2);
+      const splitPane = store.getState().explore.panes[paneIds[1]]!;
+      const splitVar = splitPane.variableSet.state.variables[0] as CustomVariable;
+      expect(splitVar.state.name).toBe('env');
+      expect(splitVar.state.valuesFormat).toBe('json');
+      expect(splitVar.state.allowCustomValue).toBe(false);
+      expect(splitVar.getValue('cluster')).toBe('us1');
     });
   });
 });

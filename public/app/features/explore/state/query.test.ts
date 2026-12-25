@@ -12,12 +12,16 @@ import {
   type DataSourcePluginMeta,
   type DataSourceWithSupplementaryQueriesSupport,
   LoadingState,
+  LogsVolumeType,
   type LogRowModel,
   MutableDataFrame,
   type RawTimeRange,
   SupplementaryQueryType,
 } from '@grafana/data';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { CustomVariable, SceneVariableSet } from '@grafana/scenes';
 import { type DataQuery, type DataSourceRef } from '@grafana/schema';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import config from 'app/core/config';
 import { dataFrameToLogsModel, queryLogsSample, queryLogsVolume } from 'app/features/logs/logsModel';
 import { LokiQueryDirection, SupportingQueryType } from 'app/features/loki-helpers/types';
@@ -451,6 +455,62 @@ describe('runLoadMoreLogsQueries', () => {
     const [, , , queries, deduplicate] = jest.mocked(dataFrameToLogsModel).mock.calls.at(-1)!;
     expect(queries).toEqual([logQuery, metricQuery]);
     expect(deduplicate).toBe(true);
+  });
+
+  it('passes Explore variable scope into pagination requests just like initial runQueries', async () => {
+    setTestFlags({ [FlagKeys.GrafanaExploreVariables]: true });
+    try {
+      const query = jest.fn().mockReturnValue(of({ data: [], state: LoadingState.Done }));
+      const envVar = new CustomVariable({ name: 'env', query: 'dev,prod', value: 'prod', text: 'prod' });
+      const variableSet = new SceneVariableSet({ variables: [envVar] });
+
+      const { dispatch } = configureStore({
+        ...defaultInitialState,
+        explore: {
+          panes: {
+            left: {
+              ...defaultInitialState.explore.panes.left,
+              correlations: [],
+              variableSet,
+              datasourceInstance: {
+                ...defaultInitialState.explore.panes.left.datasourceInstance,
+                type: 'loki',
+                uid: 'loki-uid',
+                query,
+                getRef: () => ({ type: 'loki', uid: 'loki-uid' }),
+              },
+              queryResponse: {
+                state: LoadingState.Done,
+                request: { intervalMs: 1000 },
+                series: [],
+                logsFrames: [{ refId: 'A' }],
+                traceFrames: [],
+                nodeGraphFrames: [],
+                flameGraphFrames: [],
+                rawPrometheusFrames: [],
+                customFrames: [],
+                logsResult: {
+                  hasUniqueLabels: false,
+                  rows: [],
+                  queries: [{ refId: 'A', expr: '{env="$env"}' }],
+                },
+              },
+            },
+          },
+        },
+      } as unknown as Partial<StoreState>);
+
+      await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } }));
+
+      expect(query).toHaveBeenCalledTimes(1);
+      const request = query.mock.calls[0][0];
+      expect(request.scopedVars.__sceneObject).toBeDefined();
+      const { TemplateSrv } = jest.requireActual('app/features/templating/template_srv');
+      const templateSrv = new TemplateSrv();
+      expect(templateSrv.replace('{env="$env"}', request.scopedVars)).toBe('{env="prod"}');
+    } finally {
+      setTestFlags({});
+    }
   });
 });
 
@@ -1836,6 +1896,48 @@ describe('reducer', () => {
         expect(getState().explore.panes.left!.supplementaryQueries[types].data!.state).toBe(LoadingState.Done);
         expect(getState().explore.panes.left!.supplementaryQueries[types].dataProvider).toBeUndefined();
       }
+    });
+
+    it('reuses supplementary query data when variables are unchanged and reloads when a variable changes', async () => {
+      const envVar = new CustomVariable({ name: 'env', query: 'dev,prod', value: 'dev', text: 'dev' });
+      getState().explore.panes.left!.variableSet.setState({ variables: [envVar] });
+
+      const query = getState().explore.panes.left!.queries[0];
+      let subscribeCalls = 0;
+      mockDataProvider = () =>
+        new Observable((subscriber) => {
+          subscribeCalls++;
+          subscriber.next({
+            state: LoadingState.Done,
+            error: undefined,
+            data: [
+              {
+                meta: {
+                  custom: {
+                    logsVolumeType: LogsVolumeType.FullRange,
+                    sourceQuery: { ...query, datasource: undefined },
+                    absoluteRange: { from: 0, to: Number.MAX_SAFE_INTEGER },
+                  },
+                },
+              },
+            ],
+          });
+          subscriber.complete();
+        });
+
+      await dispatch(runQueries({ exploreId: 'left' }));
+      expect(subscribeCalls).toBe(2);
+
+      // Re-running with identical variables reuses existing supplementary data
+      setupQueryResponse(getState());
+      await dispatch(runQueries({ exploreId: 'left' }));
+      expect(subscribeCalls).toBe(2);
+
+      // Changing a variable invalidates the snapshot and reloads supplementary queries
+      envVar.setState({ value: 'prod', text: 'prod' });
+      setupQueryResponse(getState());
+      await dispatch(runQueries({ exploreId: 'left' }));
+      expect(subscribeCalls).toBe(4);
     });
 
     it('do not load disabled supplementary query data', async () => {

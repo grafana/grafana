@@ -234,6 +234,8 @@ export const FlagKeys = {
   GrafanaEnableScopesFirstMode: "grafana.enableScopesFirstMode",
   /** Enables the sidebar in Explore metrics (Metrics Drilldown) */
   GrafanaExploreMetricsSidebar: "grafana.exploreMetricsSidebar",
+  /** Enables custom variables in Explore panes */
+  GrafanaExploreVariables: "grafana.exploreVariables",
   /** Lets Grafana Assistant float the extension sidebar over the page instead of docking it */
   GrafanaExtensionSidebarFloating: "grafana.extensionSidebarFloating",
   /** Lets Grafana Assistant dock the extension sidebar on the left or at the bottom, or pop it up, from the Chat button's menu, its shortcuts and its own layout menu. Needs grafana.extensionSidebarFloating */
@@ -1656,6 +1658,17 @@ export const useFlagGrafanaEnableScopesFirstMode = (options?: ReactFlagEvaluatio
  */
 export const useFlagGrafanaExploreMetricsSidebar = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.exploreMetricsSidebar", false, options).value;
+};
+
+/**
+ * Enables custom variables in Explore panes
+ *
+ * **Details:**
+ * - flag key: `grafana.exploreVariables`
+ * - default value: `false`
+ */
+export const useFlagGrafanaExploreVariables = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.exploreVariables", false, options).value;
 };
 
 /**

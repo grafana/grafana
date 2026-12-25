@@ -17,6 +17,8 @@ import { withUniqueRefIds } from '../utils/queries';
 import { DEFAULT_RANGE } from './constants';
 import { initializeExplore, type InitializeExploreOptions, paneReducer } from './explorePane';
 import { makeExplorePaneState } from './utils';
+import { isExploreVariablesEnabled } from './variables';
+import { deserializeVariables, serializeVariableSet } from './variablesSerialization';
 
 //
 // Actions and Payloads
@@ -82,6 +84,11 @@ export const splitOpen = createAsyncThunk(
       newPaneId = generateExploreId();
     }
 
+    const clonedVariables =
+      isExploreVariablesEnabled() && originState?.variableSet
+        ? deserializeVariables(serializeVariableSet(originState.variableSet) ?? [])
+        : [];
+
     await dispatch(
       createNewSplitOpenPane({
         exploreId: newPaneId,
@@ -92,6 +99,7 @@ export const splitOpen = createAsyncThunk(
         correlationHelperData: options?.correlationHelperData,
         eventBridge: new EventBusSrv(),
         compact: !!options?.compact,
+        variables: clonedVariables,
       })
     );
 

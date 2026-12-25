@@ -1,12 +1,13 @@
 import { identity, isEqual } from 'lodash';
 import { type MutableRefObject } from 'react';
 
-import { EventBusSrv } from '@grafana/data';
+import { EventBusSrv, type UrlQueryMap } from '@grafana/data';
 import { type LocationService, getDataSourceInstance } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 import { initializeExplore } from 'app/features/explore/state/explorePane';
 import { clearPanes, syncTimesAction } from 'app/features/explore/state/main';
 import { fromURLRange } from 'app/features/explore/state/utils';
+import { deserializeVariables } from 'app/features/explore/state/variablesSerialization';
 import { withUniqueRefIds } from 'app/features/explore/utils/queries';
 import { type ThunkDispatch } from 'app/types/store';
 
@@ -24,6 +25,7 @@ import { type ExploreURLV1 } from '../migrators/v1';
 export function initializeFromURL(
   urlState: ExploreURLV1,
   initState: MutableRefObject<InitState>,
+  prevParams: MutableRefObject<UrlQueryMap>,
   orgId: number,
   dispatch: ThunkDispatch,
   location: LocationService
@@ -39,44 +41,54 @@ export function initializeFromURL(
   const editSavedQueryRef = location.getSearch().get('editSavedQueryRef') ?? undefined;
 
   Promise.all(
-    Object.entries(urlState.panes).map(([exploreId, { datasource, queries, range, panelsState, compact }]) => {
-      return getPaneDatasource(datasource, queries, orgId).then((paneDatasource) => {
-        return Promise.resolve(
-          // Given the Grafana datasource will always be present, this should always be defined.
-          paneDatasource
-            ? queries.length
-              ? // if we have queries in the URL, we use them
-                withUniqueRefIds(queries)
-                  // but filter out the ones that are not compatible with the pane datasource
-                  .filter(getQueryFilter(paneDatasource))
-                  .map(
-                    isMixedDatasource(paneDatasource)
-                      ? identity<DataQuery>
-                      : (query) => ({ ...query, datasource: paneDatasource.getRef() })
+    Object.entries(urlState.panes).map(
+      ([exploreId, { datasource, queries, range, panelsState, compact, variables }]) => {
+        return getPaneDatasource(datasource, queries, orgId).then((paneDatasource) => {
+          return Promise.resolve(
+            // Given the Grafana datasource will always be present, this should always be defined.
+            paneDatasource
+              ? queries.length
+                ? // if we have queries in the URL, we use them
+                  withUniqueRefIds(queries)
+                    // but filter out the ones that are not compatible with the pane datasource
+                    .filter(getQueryFilter(paneDatasource))
+                    .map(
+                      isMixedDatasource(paneDatasource)
+                        ? identity<DataQuery>
+                        : (query) => ({ ...query, datasource: paneDatasource.getRef() })
+                    )
+                : // otherwise we get a default query from the pane datasource or from the default datasource if the pane datasource is mixed
+                  getDataSourceInstance(isMixedDatasource(paneDatasource) ? undefined : paneDatasource.getRef()).then(
+                    (ds) => [getDefaultQuery(ds)]
                   )
-              : // otherwise we get a default query from the pane datasource or from the default datasource if the pane datasource is mixed
-                getDataSourceInstance(isMixedDatasource(paneDatasource) ? undefined : paneDatasource.getRef()).then(
-                  (ds) => [getDefaultQuery(ds)]
-                )
-            : []
-        ).then(async (queries) => {
-          // we remove queries that have an invalid datasources
-          let validQueries = await removeQueriesWithInvalidDatasource(queries);
+              : []
+          ).then(async (queries) => {
+            // we remove queries that have an invalid datasources
+            let validQueries = await removeQueriesWithInvalidDatasource(queries);
 
-          if (!validQueries.length && paneDatasource) {
-            // and in case there's no query left we add a default one.
-            validQueries = [
-              getDefaultQuery(isMixedDatasource(paneDatasource) ? await getDataSourceInstance() : paneDatasource),
-            ];
-          }
+            if (!validQueries.length && paneDatasource) {
+              // and in case there's no query left we add a default one.
+              validQueries = [
+                getDefaultQuery(isMixedDatasource(paneDatasource) ? await getDataSourceInstance() : paneDatasource),
+              ];
+            }
 
-          return { exploreId, compact, range, panelsState, queries: validQueries, datasource: paneDatasource };
+            return {
+              exploreId,
+              compact,
+              range,
+              panelsState,
+              queries: validQueries,
+              datasource: paneDatasource,
+              variables,
+            };
+          });
         });
-      });
-    })
+      }
+    )
   ).then(async (panes) => {
     const initializedPanes = await Promise.all(
-      panes.map(({ exploreId, range, panelsState, queries, datasource, compact }, index) => {
+      panes.map(({ exploreId, range, panelsState, queries, datasource, compact, variables }, index) => {
         return dispatch(
           initializeExplore({
             exploreId,
@@ -88,6 +100,7 @@ export function initializeFromURL(
             compact: !!compact,
             addingSavedQuery: index === 0 ? addingSavedQuery : undefined,
             editSavedQueryRef: index === 0 ? editSavedQueryRef : undefined,
+            variables: variables?.length ? deserializeVariables(variables) : undefined,
           })
         ).unwrap();
       })
@@ -119,12 +132,19 @@ export function initializeFromURL(
       defaults[key] = value;
     }
 
+    const panesJson = JSON.stringify(panesObj);
     const searchParams = new URLSearchParams({
       // we set the schemaVersion as the first parameter so that when URLs are truncated the schemaVersion is more likely to be present.
       schemaVersion: `${urlState.schemaVersion}`,
-      panes: JSON.stringify(panesObj),
+      panes: panesJson,
       ...defaults,
     });
+
+    // Record the URL we are writing so the resulting re-render does not trigger syncFromURL.
+    prevParams.current = {
+      ...prevParams.current,
+      panes: panesJson,
+    };
 
     location.replace({
       pathname: location.getLocation().pathname,
