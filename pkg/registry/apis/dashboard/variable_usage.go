@@ -1,10 +1,11 @@
 package dashboard
 
 import (
-	"cmp"
 	"context"
 	"net/http"
 	"regexp"
+	"slices"
+	"strings"
 
 	"golang.org/x/sync/errgroup"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -45,7 +46,7 @@ func (v sharedVariable) selectAll() string {
 	if v.folder == "" {
 		return "all:global"
 	}
-	return "all:folder:" + v.folder
+	return "all:folder"
 }
 
 func datasourceVariableName(spec dashv2.VariableSpec) string {
@@ -64,38 +65,64 @@ func datasourceVariableName(spec dashv2.VariableSpec) string {
 	return ""
 }
 
-type sharedVariables struct {
-	defined    sets.Set[sharedVariable]
-	dependents map[string][]sharedVariable
-}
+type reference struct{ folder, name string }
 
-func (s sharedVariables) foldersDefining(name string) []string {
-	var folders []string
-	for variable := range s.defined {
-		if variable.name == name && variable.folder != "" {
-			folders = append(folders, variable.folder)
-		}
-	}
-	return folders
+type sharedVariables struct {
+	folders    sets.Set[string]
+	defined    sets.Set[sharedVariable]
+	dependents map[reference][]sharedVariable
 }
 
 func (s sharedVariables) isVisible(variable sharedVariable, folderUID string) bool {
 	return variable.folder == folderUID || (variable.folder == "" && !s.defined.Has(sharedVariable{folderUID, variable.name}))
 }
 
-func (s sharedVariables) selectionsLoading(target sharedVariable) []string {
-	selections, seen := sets.New(target.selectAll()), sets.New(target)
-	for pending := []sharedVariable{target}; len(pending) > 0; pending = pending[1:] {
-		for _, dependent := range s.dependents[pending[0].name] {
-			folderUID := cmp.Or(dependent.folder, target.folder)
-			if !seen.Has(dependent) && s.isVisible(dependent, folderUID) && s.isVisible(target, folderUID) {
-				seen.Insert(dependent)
+func (s sharedVariables) selectionsLoading(target sharedVariable, folderUID string) sets.Set[string] {
+	selections := sets.New[string]()
+	if !s.isVisible(target, folderUID) {
+		return selections
+	}
+	selections.Insert(target.name, target.selectAll())
+	for pending := []string{target.name}; len(pending) > 0; pending = pending[1:] {
+		for _, dependent := range slices.Concat(s.dependents[reference{folderUID, pending[0]}], s.dependents[reference{"", pending[0]}]) {
+			if s.isVisible(dependent, folderUID) && !selections.Has(dependent.name) {
 				selections.Insert(dependent.name, dependent.selectAll())
-				pending = append(pending, dependent)
+				pending = append(pending, dependent.name)
 			}
 		}
 	}
-	return sets.List(selections)
+	return selections
+}
+
+type selectionsByFolder map[string]sets.Set[string]
+
+func (s selectionsByFolder) searches() [][]*resourcepb.Requirement {
+	elsewhere := s[""]
+	alike, apart, shared := selectionsByFolder{}, selectionsByFolder{}, elsewhere
+	for folderUID, selections := range s {
+		if selections.IsSuperset(elsewhere) {
+			alike[folderUID] = selections
+		} else {
+			apart[folderUID], shared = selections, shared.Intersection(selections)
+		}
+	}
+
+	folders := sets.List(sets.KeySet(apart))
+	searches := [][]*resourcepb.Requirement{{searchFilter(resource.SEARCH_FIELD_FOLDER, selection.NotIn, folders...), alike.filter(elsewhere)}}
+	if filter := apart.filter(shared); len(folders) > 0 && len(filter.Values) > 0 {
+		searches = append(searches, []*resourcepb.Requirement{searchFilter(resource.SEARCH_FIELD_FOLDER, selection.In, folders...), filter})
+	}
+	return searches
+}
+
+func (s selectionsByFolder) filter(shared sets.Set[string]) *resourcepb.Requirement {
+	values := shared.Clone()
+	for folderUID, selections := range s {
+		for value := range selections.Difference(shared) {
+			values.Insert(folderUID + "/" + value)
+		}
+	}
+	return searchFilter(crossDashboardVariablesField, selection.In, sets.List(values)...)
 }
 
 type variableReader interface {
@@ -147,20 +174,20 @@ func (r *variableUsageREST) usage(ctx context.Context, variable *dashv2.Variable
 		return nil, err
 	}
 
-	reach := searchFilter(resource.SEARCH_FIELD_FOLDER, selection.In, target.folder)
-	if target.folder == "" {
-		reach = searchFilter(resource.SEARCH_FIELD_FOLDER, selection.NotIn, variables.foldersDefining(target.name)...)
+	named, loading := selectionsByFolder{}, selectionsByFolder{}
+	for folderUID := range variables.folders.Insert("", target.folder) {
+		loading[folderUID] = variables.selectionsLoading(target, folderUID)
+		named[folderUID] = loading[folderUID].Intersection(sets.New(target.name))
 	}
 
 	usage := &dashv2.VariableUsage{}
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() (err error) {
-		usage.UsedBy, err = r.dashboards(ctx, namespace, reach, searchFilter(crossDashboardVariablesField, selection.In, target.name))
+		usage.UsedBy, err = r.dashboards(ctx, namespace, named.searches())
 		return err
 	})
 	group.Go(func() (err error) {
-		usage.MightBeUsedBy, err = r.dashboards(ctx, namespace, reach,
-			searchFilter(crossDashboardVariablesField, selection.In, variables.selectionsLoading(target)...), searchFilter(crossDashboardVariablesField, selection.NotIn, target.name))
+		usage.MightBeUsedBy, err = r.dashboards(ctx, namespace, loading.searches(), searchFilter(crossDashboardVariablesField, selection.NotIn, target.name))
 		return err
 	})
 	return usage, group.Wait()
@@ -168,7 +195,7 @@ func (r *variableUsageREST) usage(ctx context.Context, variable *dashv2.Variable
 
 func (r *variableUsageREST) sharedVariables(ctx context.Context, namespace string) (sharedVariables, error) {
 	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-	variables := sharedVariables{defined: sets.New[sharedVariable](), dependents: map[string][]sharedVariable{}}
+	variables := sharedVariables{sets.New[string](), sets.New[sharedVariable](), map[reference][]sharedVariable{}}
 	options := &internalversion.ListOptions{}
 	for {
 		page, err := r.variables.List(ctx, options)
@@ -178,9 +205,11 @@ func (r *variableUsageREST) sharedVariables(ctx context.Context, namespace strin
 		list := page.(*dashv2.VariableList)
 		for i := range list.Items {
 			variable := newSharedVariable(&list.Items[i])
+			variables.folders.Insert(variable.folder)
 			variables.defined.Insert(variable)
 			if name := datasourceVariableName(list.Items[i].Spec); name != "" {
-				variables.dependents[name] = append(variables.dependents[name], variable)
+				from := reference{variable.folder, name}
+				variables.dependents[from] = append(variables.dependents[from], variable)
 			}
 		}
 		if list.Continue == "" {
@@ -190,31 +219,38 @@ func (r *variableUsageREST) sharedVariables(ctx context.Context, namespace strin
 	}
 }
 
-func (r *variableUsageREST) dashboards(ctx context.Context, namespace string, filters ...*resourcepb.Requirement) (dashv2.VariableUsageDashboards, error) {
+func (r *variableUsageREST) dashboards(ctx context.Context, namespace string, searches [][]*resourcepb.Requirement, filters ...*resourcepb.Requirement) (dashv2.VariableUsageDashboards, error) {
 	result := dashv2.VariableUsageDashboards{Items: []dashv2.VariableUsageDashboard{}}
-	all, err := r.search(identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace), namespace, 1, filters)
-	if err != nil {
-		return result, err
-	}
-	visible, err := r.search(ctx, namespace, variableUsageMaxItems, filters)
-	if err != nil {
-		return result, err
-	}
-	for _, row := range visible.Rows {
-		values, err := resource.DecodeSearchValues(visible.Fields, row)
+	for _, search := range searches {
+		search = append(search, filters...)
+		all, err := r.search(identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace), namespace, 1, search)
 		if err != nil {
 			return result, err
 		}
-		title, _ := values[resource.SEARCH_FIELD_TITLE].(string)
-		result.Items = append(result.Items, dashv2.VariableUsageDashboard{Name: row.GetKey().GetName(), Title: title})
-	}
-	if !visible.TotalHitsExact {
-		if visible, err = r.search(ctx, namespace, 0, filters); err != nil {
+		visible, err := r.search(ctx, namespace, variableUsageMaxItems, search)
+		if err != nil {
 			return result, err
 		}
+		for _, row := range visible.Rows {
+			values, err := resource.DecodeSearchValues(visible.Fields, row)
+			if err != nil {
+				return result, err
+			}
+			title, _ := values[resource.SEARCH_FIELD_TITLE].(string)
+			result.Items = append(result.Items, dashv2.VariableUsageDashboard{Name: row.GetKey().GetName(), Title: title})
+		}
+		if !visible.TotalHitsExact {
+			if visible, err = r.search(ctx, namespace, 0, search); err != nil {
+				return result, err
+			}
+		}
+		result.Total += all.TotalHits
+		result.Hidden += max(0, all.TotalHits-visible.TotalHits)
 	}
-	result.Total = all.TotalHits
-	result.Hidden = max(0, all.TotalHits-visible.TotalHits)
+	slices.SortStableFunc(result.Items, func(a, b dashv2.VariableUsageDashboard) int {
+		return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title))
+	})
+	result.Items = result.Items[:min(len(result.Items), variableUsageMaxItems)]
 	return result, nil
 }
 

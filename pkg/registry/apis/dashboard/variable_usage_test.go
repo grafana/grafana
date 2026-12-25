@@ -32,11 +32,11 @@ func TestVariableUsage(t *testing.T) {
 		{name: "root-all", variables: []string{"all:global"}},
 		{name: "a", folder: "a", variables: []string{"env", "region"}},
 		{name: "a-hidden", folder: "a", variables: []string{"env"}, hidden: true},
-		{name: "a-all", folder: "a", variables: []string{"all:folder:a", "all:global", "env"}},
-		{name: "a-all-folder", folder: "a", variables: []string{"all:folder:a"}},
+		{name: "a-all", folder: "a", variables: []string{"all:folder", "all:global", "env"}},
+		{name: "a-all-folder", folder: "a", variables: []string{"all:folder"}},
 		{name: "b", folder: "b", variables: []string{"env"}},
-		{name: "b-all-hidden", folder: "b", variables: []string{"all:folder:b", "all:global"}, hidden: true},
-		{name: "c-all-folder", folder: "c", variables: []string{"all:folder:c"}},
+		{name: "b-all-hidden", folder: "b", variables: []string{"all:folder", "all:global"}, hidden: true},
+		{name: "c-all-folder", folder: "c", variables: []string{"all:folder"}},
 		{name: "ds", variables: []string{"ds"}},
 		{name: "query", variables: []string{"query"}},
 		{name: "groups", variables: []string{"groups"}},
@@ -44,19 +44,24 @@ func TestVariableUsage(t *testing.T) {
 		{name: "b-query", folder: "b", variables: []string{"query"}},
 		{name: "b-groups", folder: "b", variables: []string{"groups"}},
 		{name: "c-own", folder: "c", variables: []string{"own"}},
-		{name: "d-all-folder", folder: "d", variables: []string{"all:folder:d"}},
+		{name: "d-all-folder", folder: "d", variables: []string{"all:folder"}},
+		{name: "d-filters", folder: "d", variables: []string{"filters", "query"}},
+		{name: "d-groups", folder: "d", variables: []string{"groups"}},
+		{name: "filters", variables: []string{"filters"}},
 	}}
 	for i := range 3 * variableUsageMaxItems {
 		index.dashboards = append(index.dashboards, indexedDashboard{name: fmt.Sprint(i), variables: []string{"popular"}, hidden: i%3 == 0})
 	}
 
 	for variable, expected := range map[string]struct{ usedBy, mightBeUsedBy string }{
-		"env":       {usedBy: "root a a-all, 1 hidden of 4", mightBeUsedBy: "root-all, 0 hidden of 1"},
+		"env":       {usedBy: "a a-all root, 1 hidden of 4", mightBeUsedBy: "root-all, 0 hidden of 1"},
 		"env--b":    {usedBy: "b, 0 hidden of 1", mightBeUsedBy: ", 1 hidden of 1"},
 		"region--a": {usedBy: "a, 0 hidden of 1", mightBeUsedBy: "a-all a-all-folder, 0 hidden of 2"},
-		"unused":    {usedBy: ", 0 hidden of 0", mightBeUsedBy: "root-all a-all, 1 hidden of 3"},
-		"ds":        {usedBy: "ds, 0 hidden of 1", mightBeUsedBy: "root-all a-all a-all-folder query groups a-filters d-all-folder, 0 hidden of 7"},
+		"unused":    {usedBy: ", 0 hidden of 0", mightBeUsedBy: "a-all root-all, 1 hidden of 3"},
+		"ds":        {usedBy: "ds, 0 hidden of 1", mightBeUsedBy: "a-all a-all-folder a-filters d-all-folder d-filters groups query root-all, 0 hidden of 8"},
 		"ds--b":     {usedBy: ", 0 hidden of 0", mightBeUsedBy: "b-query, 1 hidden of 2"},
+		"query--d":  {usedBy: "d-filters, 0 hidden of 1", mightBeUsedBy: "d-all-folder d-groups, 0 hidden of 2"},
+		"gone--e":   {usedBy: ", 0 hidden of 0", mightBeUsedBy: ", 0 hidden of 0"},
 	} {
 		t.Run(variable, func(t *testing.T) {
 			usage, err := getVariableUsage(t, index, variable)
@@ -71,6 +76,12 @@ func TestVariableUsage(t *testing.T) {
 	require.Len(t, usage.UsedBy.Items, variableUsageMaxItems)
 	require.Equal(t, int64(3*variableUsageMaxItems), usage.UsedBy.Total)
 	require.Equal(t, int64(variableUsageMaxItems), usage.UsedBy.Hidden)
+
+	usage, err = getVariableUsage(t, index, "source")
+	require.NoError(t, err)
+	require.Len(t, usage.MightBeUsedBy.Items, variableUsageMaxItems)
+	require.Equal(t, int64(3*variableUsageMaxItems+4), usage.MightBeUsedBy.Total)
+	require.Equal(t, int64(variableUsageMaxItems+1), usage.MightBeUsedBy.Hidden)
 
 	_, err = getVariableUsage(t, index, "missing")
 	require.True(t, apierrors.IsNotFound(err))
@@ -103,12 +114,15 @@ func getVariableUsage(t *testing.T, index *fakeDashboardIndex, name string) (*da
 		folders: map[string]string{
 			"env": "general", "env--b": "b", "region--a": "a", "popular": "", "unused": "",
 			"ds": "", "ds--b": "b", "query": "", "groups": "", "groups--b": "b", "filters--a": "a", "filters--d": "d", "own--b": "b", "own--c": "c",
+			"query--d": "d", "source": "", "popular--d": "d", "spare--d": "d", "gone--e": "e",
 		},
 		specs: map[string]string{
 			"query":      `{"kind":"QueryVariable","spec":{"name":"query","query":{"datasource":{"name":"${ds}"}}}}`,
 			"groups":     `{"kind":"GroupByVariable","datasource":{"name":"[[query:raw]]"},"spec":{"name":"groups"}}`,
 			"filters--a": `{"kind":"AdhocVariable","datasource":{"name":"$ds"},"spec":{"name":"filters"}}`,
 			"filters--d": `{"kind":"AdhocVariable","datasource":{"name":"$ds"},"spec":{"name":"filters"}}`,
+			"popular":    `{"kind":"AdhocVariable","datasource":{"name":"$source"},"spec":{"name":"popular"}}`,
+			"spare--d":   `{"kind":"AdhocVariable","datasource":{"name":"$source"},"spec":{"name":"spare"}}`,
 			"own--b":     `{"kind":"AdhocVariable","datasource":{"name":"$ds"},"spec":{"name":"own"}}`,
 			"own--c":     `{"kind":"AdhocVariable","datasource":{"name":"ds"},"spec":{"name":"own"}}`,
 		},
@@ -153,7 +167,7 @@ func (f fakeVariables) List(ctx context.Context, options *internalversion.ListOp
 	page, _ := strconv.Atoi(options.Continue)
 	variable, err := f.Get(ctx, names[page], nil)
 	list := &dashv2.VariableList{}
-	if identity.IsServiceIdentity(ctx) {
+	if identity.IsServiceIdentity(ctx) && names[page] != "gone--e" {
 		list.Items = append(list.Items, *variable.(*dashv2.Variable))
 	}
 	if page+1 < len(names) {
@@ -169,9 +183,15 @@ type indexedDashboard struct {
 }
 
 func (d indexedDashboard) matches(filter *resourcepb.Requirement) bool {
-	values := d.variables
+	values := slices.Clone(d.variables)
+	for _, variable := range d.variables {
+		values = append(values, d.folder+"/"+variable)
+	}
 	if filter.Key == resource.SEARCH_FIELD_FOLDER {
 		values = []string{d.folder}
+	}
+	if filter.Operator == "in" && len(filter.Values) == 0 {
+		return true
 	}
 	found := slices.ContainsFunc(values, func(value string) bool { return slices.Contains(filter.Values, value) })
 	return found == (filter.Operator == "in")
