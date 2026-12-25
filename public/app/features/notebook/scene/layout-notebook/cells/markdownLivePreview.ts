@@ -26,6 +26,7 @@ import { t } from '@grafana/i18n';
 import { toggleSurround } from 'app/plugins/panel/text/v2/editor/editorCommands';
 
 import { headingBoldWeight, headingStyles } from './markdownHeadingStyles';
+import { markdownTablePreview } from './markdownTablePreview';
 
 // Inline marks the toolbar (and, later, other callers) can ask "is the selection already X" about.
 // Kept here, next to the decoration logic that walks the same tree, so there is one implementation of
@@ -650,9 +651,6 @@ export function buildDecorations(state: EditorState, styles: MarkdownEditorStyle
         }
         listItemDecorations(node, state, styles, ranges);
       }
-      // Deliberately out of scope for now: HorizontalRule, FencedCode, and GFM tables (the base
-      // markdown parser this editor uses doesn't include the table extension). Add a case above and a
-      // matching style if any of these get picked up as a V2 for this editor.
     },
   });
 
@@ -711,6 +709,11 @@ function buildEditorStyles(theme: GrafanaTheme2): { theme: Extension; classes: M
     // read in the same proportional font MarkdownCell.tsx's static (non-editing) render uses.
     '.cm-scroller': {
       fontFamily: theme.typography.fontFamily,
+    },
+    '.cm-md-table': {
+      overflowX: 'auto',
+      whiteSpace: 'normal',
+      cursor: 'text',
     },
     '.cm-md-task-checkbox input': {
       width: '1em',
@@ -893,6 +896,7 @@ export function markdownLivePreview(theme: GrafanaTheme2): MarkdownLivePreview {
       // include — the language and the live preview built on top of its syntax tree are one cohesive
       // unit, not two independent concerns.
       markdownLanguageSupport,
+      markdownTablePreview,
       decorationPlugin,
       // Makes CM6 skip over a hidden marker in one step (cursor movement, clicks, deletion) rather
       // than treating its characters as ordinary, just invisible, text — see BuiltDecorations.hidden.
