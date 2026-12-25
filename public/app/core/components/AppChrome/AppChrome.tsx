@@ -204,9 +204,19 @@ export function AppChrome({ children }: Props) {
 
   // Sync updates from kiosk mode query string back into app chrome
   useEffect(() => {
-    const queryParams = locationSearchToObject(search);
-    chrome.setKioskModeFromUrl(queryParams.kiosk);
-  }, [chrome, search]);
+    const syncKioskMode = (locationSearch: string) => {
+      const queryParams = locationSearchToObject(locationSearch);
+      chrome.setKioskModeFromUrl(queryParams.kiosk);
+    };
+
+    syncKioskMode(locationService.getLocation().search);
+
+    const subscription = locationService.getLocationObservable().subscribe((location) => {
+      syncKioskMode(location.search);
+    });
+
+    return () => subscription.unsubscribe();
+  }, [chrome]);
 
   // Chromeless routes are without topNav, mega menu, search & command palette
   // We check chromeless twice here instead of having a separate path so {children}

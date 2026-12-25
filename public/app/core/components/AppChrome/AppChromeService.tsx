@@ -301,7 +301,7 @@ export class AppChromeService {
   };
 
   public exitKioskMode() {
-    this.update({ kioskMode: undefined });
+    this.update({ kioskMode: null });
     locationService.partial({ kiosk: null });
     reportInteraction('grafana_kiosk_mode', {
       action: 'exit',
@@ -309,8 +309,9 @@ export class AppChromeService {
   }
 
   public setKioskModeFromUrl(kiosk: UrlQueryValue) {
-    if (isKioskMode(kiosk) && this.state.getValue().kioskMode !== KioskMode.Full) {
-      this.update({ kioskMode: KioskMode.Full });
+    const nextKioskMode = isKioskMode(kiosk) ? KioskMode.Full : null;
+    if (nextKioskMode !== this.state.getValue().kioskMode) {
+      this.update({ kioskMode: nextKioskMode });
     }
   }
 
