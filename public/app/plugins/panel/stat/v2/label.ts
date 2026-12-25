@@ -1,3 +1,5 @@
+import { BigValueTextMode } from '@grafana/schema';
+
 import { type StatV2Options } from './types';
 
 export const DEFAULT_SHOW_LABEL = true;
@@ -10,6 +12,10 @@ export function mapLegacyTextMode(textMode: string | undefined): boolean {
 
 function resolveShowLabel(options: Partial<Pick<StatV2Options, 'showLabel' | 'textMode'>>): boolean {
   return options.showLabel ?? mapLegacyTextMode(options.textMode);
+}
+
+export function isColorOnly(options: Partial<Pick<StatV2Options, 'showLabel' | 'showValue' | 'textMode'>>): boolean {
+  return options.textMode === BigValueTextMode.None && !options.showValue && !resolveShowLabel(options);
 }
 
 export function resolveLabel(
