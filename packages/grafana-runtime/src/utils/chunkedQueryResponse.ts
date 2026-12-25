@@ -12,7 +12,7 @@ import {
   LoadingState,
 } from '@grafana/data';
 
-import { type FetchResponse } from '../services';
+import { type FetchResponse, isFetchError } from '../services';
 
 import { type BackendDataSourceResponse, toDataQueryResponse } from './queryResponse';
 import { toDataQueryError } from './toDataQueryError';
@@ -473,7 +473,8 @@ export function toChunkedDataQueryResponse(
       subscription?.unsubscribe();
       // Only a request that got no response yet, or a 401 as its first response, runs as a regular query.
       // Once the server answered, it ran the query: running it again would query the datasource twice.
-      if (mode === 'unknown' && fallback) {
+      // A cancelled request is not run again.
+      if (mode === 'unknown' && fallback && !(isFetchError(err) && err.cancelled)) {
         fallbackSubscription = fallback().subscribe({
           next: (response) => subscriber.next(response),
           error: (fallbackErr) => subscriber.error(fallbackErr),
