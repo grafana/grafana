@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"time"
 
 	claims "github.com/grafana/authlib/types"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -17,17 +16,11 @@ import (
 )
 
 type sqlAdapter struct {
-	repo            annotations.Repository
-	cleaner         annotations.Cleaner
-	cleanupSettings annotations.CleanupSettings
+	repo annotations.Repository
 }
 
-func NewSQLAdapter(repo annotations.Repository, cleaner annotations.Cleaner, cleanupSettings annotations.CleanupSettings) *sqlAdapter {
-	return &sqlAdapter{
-		repo:            repo,
-		cleaner:         cleaner,
-		cleanupSettings: cleanupSettings,
-	}
+func NewSQLAdapter(repo annotations.Repository) *sqlAdapter {
+	return &sqlAdapter{repo: repo}
 }
 
 // Close is a no-op as sqlAdapter does not own the underlying sqlstore
@@ -186,15 +179,6 @@ func (a *sqlAdapter) Delete(ctx context.Context, namespace, name string) error {
 		ID:    id,
 		OrgID: orgID,
 	})
-}
-
-// Cleanup runs the legacy SQL cleaner; before is ignored because cleanupSettings carries its own cutoff.
-func (a *sqlAdapter) Cleanup(ctx context.Context, _ time.Time) (int64, error) {
-	if a.cleaner == nil {
-		return 0, nil
-	}
-	deleted, _, err := a.cleaner.Run(ctx, a.cleanupSettings)
-	return deleted, err
 }
 
 func (a *sqlAdapter) ListTags(ctx context.Context, namespace string, opts TagListOptions) ([]Tag, error) {
