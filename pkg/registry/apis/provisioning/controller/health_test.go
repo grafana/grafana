@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
@@ -969,4 +971,39 @@ func (m *mockRepository) Test(ctx context.Context) (*provisioning.TestResults, e
 		return m.testResult, nil
 	}
 	return &provisioning.TestResults{Success: true, Code: 200}, nil
+}
+
+type hangingRepository struct {
+	mockRepository
+}
+
+func (h *hangingRepository) Test(ctx context.Context) (*provisioning.TestResults, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestRefreshHealthWithPatchOps_HangingRepositoryTimesOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		mockFactory := repository.NewMockFactory(t)
+		mockFactory.EXPECT().Validate(mock.Anything, mock.Anything).Return(field.ErrorList{}).Maybe()
+		mockMetricsRecorder := NewMockHealthMetricsRecorder(t)
+		mockMetricsRecorder.EXPECT().RecordHealthCheck("repository", "error", mock.Anything, mock.Anything).Return().Once()
+		mockMetricsRecorder.EXPECT().RecordHealthCheck("repository", "success", mock.Anything, mock.Anything).Return().Once()
+		hc := NewRepositoryHealthChecker(nil, repository.NewTester(repository.NewValidator(true, mockFactory)), mockMetricsRecorder)
+
+		config := &provisioning.Repository{
+			ObjectMeta: metav1.ObjectMeta{Finalizers: []string{repository.CleanFinalizer}},
+			Spec:       provisioning.RepositorySpec{Title: "Test Repository", Type: provisioning.LocalRepositoryType},
+		}
+
+		start := time.Now()
+		_, err := hc.RefreshHealthWithPatchOps(t.Context(), &hangingRepository{mockRepository{config: config}})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorContains(t, err, "timed out after 30s")
+		require.Equal(t, healthCheckTimeout, time.Since(start))
+
+		result, err := hc.RefreshHealthWithPatchOps(t.Context(), &mockRepository{config: config})
+		require.NoError(t, err)
+		require.True(t, result.HealthStatus.Healthy)
+	})
 }
