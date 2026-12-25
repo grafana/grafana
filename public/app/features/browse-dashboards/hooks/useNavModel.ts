@@ -6,13 +6,14 @@ import { getParsedCounts } from 'app/api/clients/folder/v1beta1/counts';
 import {
   buildNavModel,
   getAlertingTabID,
+  getDashboardPreferencesTabID,
   getLibraryPanelsTabID,
   getDashboardsTabID,
   getVariablesTabID,
 } from 'app/features/folders/state/navModel';
 import type { FolderDTO } from 'app/types/folders';
 
-export type FolderActiveTab = 'dashboards' | 'panels' | 'alerts' | 'variables';
+export type FolderActiveTab = 'dashboards' | 'panels' | 'alerts' | 'variables' | 'dashboard-preferences';
 
 /**
  * Returns a memoized nav model while also resolving counts for the tabs.
@@ -55,7 +56,9 @@ export function useNavModel(folderDTO: FolderDTO | undefined, activeTab: FolderA
           ? getLibraryPanelsTabID(folderDTO.uid)
           : activeTab === 'variables'
             ? getVariablesTabID(folderDTO.uid)
-            : getAlertingTabID(folderDTO.uid);
+            : activeTab === 'dashboard-preferences'
+              ? getDashboardPreferencesTabID(folderDTO.uid)
+              : getAlertingTabID(folderDTO.uid);
     const tab = model.children?.find((child) => child.id === activeTabID);
     if (tab) {
       tab.active = true;

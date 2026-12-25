@@ -5050,6 +5050,14 @@
       "manage-permissions": "Manage permissions",
       "move": "Move this folder"
     },
+    "folder-dashboard-preferences": {
+      "folder-not-found": "Folder not found",
+      "inherited-load-error": "Couldn't load inherited values",
+      "intro": "New dashboards in this folder and its subfolders start with these values. People can still change them for the dashboards they create. Existing dashboards don't change.",
+      "load-error": "Failed to load dashboard preferences",
+      "parent-folder": "a parent folder",
+      "title": "Dashboard preferences for {{folderTitle}}"
+    },
     "folder-owners": {
       "owned-by": "Owned by:"
     },
@@ -5080,6 +5088,7 @@
     },
     "manage-folder-nav": {
       "alert-rules": "Alert rules",
+      "dashboard-preferences": "Dashboard preferences",
       "dashboards": "Dashboards",
       "panels": "Panels",
       "variables": "Variables"
@@ -7592,6 +7601,55 @@
       "delete-success": "Dashboard preferences cleared",
       "save-error": "Failed to save dashboard preferences",
       "save-success": "Dashboard preferences saved"
+    },
+    "form": {
+      "auto-refresh": {
+        "description": "How often a new dashboard refreshes its data.",
+        "label": "Auto refresh",
+        "off": "Off"
+      },
+      "cursor-sync": {
+        "crosshair": "Crosshair",
+        "description": "Share the cursor position across panels.",
+        "label": "Cursor sync",
+        "off": "Off",
+        "tooltip": "Tooltip"
+      },
+      "discard": "Discard",
+      "group": {
+        "loading": "Loading",
+        "panels": "Panels",
+        "refresh": "Refresh",
+        "time": "Time"
+      },
+      "inherited-value": "the inherited value",
+      "intervals": {
+        "description": "The choices in the refresh picker.",
+        "invalid": "{{interval}} is not a valid refresh interval, or is below the minimum refresh interval",
+        "label": "Refresh intervals"
+      },
+      "preload": {
+        "description": "Load every panel when the dashboard opens, not when it scrolls into view.",
+        "label": "Preload panels"
+      },
+      "save": "Save preferences",
+      "time-range": {
+        "description": "The time range a new dashboard opens with.",
+        "label": "Default time range"
+      },
+      "unsaved_one": "{{count}} unsaved change",
+      "unsaved_other": "{{count}} unsaved changes"
+    },
+    "row": {
+      "default": "Grafana default",
+      "default-reset": "Grafana default (reset)",
+      "inherited": "Inherited",
+      "inherited-from": "Inherited from {{fromLabel}}",
+      "inherited-unavailable-value": "Couldn't load the inherited value",
+      "inherited-unknown-value": "Inherited value, shown after you save",
+      "revert": "Revert {{label}} to {{target}}",
+      "set-for": "Set for {{tierLabel}}",
+      "unsaved": "Unsaved change"
     }
   },
   "dashboard-scene": {
@@ -14556,51 +14614,9 @@
   },
   "org": {
     "dashboard-preferences": {
-      "auto-refresh": {
-        "description": "How often a new dashboard refreshes its data.",
-        "label": "Auto refresh",
-        "off": "Off"
-      },
-      "chain": "Grafana default › {{orgName}}",
-      "cursor-sync": {
-        "crosshair": "Crosshair",
-        "description": "Share the cursor position across panels.",
-        "label": "Cursor sync",
-        "off": "Off",
-        "tooltip": "Tooltip"
-      },
-      "discard": "Discard",
-      "group": {
-        "loading": "Loading",
-        "panels": "Panels",
-        "refresh": "Refresh",
-        "time": "Time"
-      },
-      "intervals": {
-        "description": "The choices in the refresh picker.",
-        "invalid": "{{interval}} is not a valid refresh interval, or is below the minimum refresh interval",
-        "label": "Refresh intervals"
-      },
       "intro": "New dashboards in this organization start with these values. Folders and people can change them for the dashboards they create. Existing dashboards don't change.",
       "load-error": "Failed to load dashboard preferences",
-      "preload": {
-        "description": "Load every panel when the dashboard opens, not when it scrolls into view.",
-        "label": "Preload panels"
-      },
-      "row": {
-        "default": "Grafana default",
-        "revert": "Revert {{label}} to Grafana default",
-        "set-for": "Set for {{tierLabel}}",
-        "unsaved": "Unsaved change"
-      },
-      "save": "Save preferences",
-      "time-range": {
-        "description": "The time range a new dashboard opens with.",
-        "label": "Default time range"
-      },
-      "title": "Dashboard preferences for {{orgName}}",
-      "unsaved_one": "{{count}} unsaved change",
-      "unsaved_other": "{{count}} unsaved changes"
+      "title": "Dashboard preferences for {{orgName}}"
     },
     "new-org-page": {
       "create": "Create",

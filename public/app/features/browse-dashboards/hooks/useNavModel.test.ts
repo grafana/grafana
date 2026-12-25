@@ -7,6 +7,7 @@ import { folderHandlers } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import {
   getAlertingTabID,
+  getDashboardPreferencesTabID,
   getDashboardsTabID,
   getLibraryPanelsTabID,
   getVariablesTabID,
@@ -91,6 +92,13 @@ describe('useNavModel', () => {
     const { result } = renderUseNavModel(folder, 'variables');
     const variablesTab = result.current?.children?.find((c) => c.id === getVariablesTabID(folder.uid));
     expect(variablesTab?.active).toBe(true);
+  });
+
+  it('marks the dashboard preferences tab as active', () => {
+    setTestFlags({ 'grafana.dashboardPreferences': true });
+    const { result } = renderUseNavModel(folder, 'dashboard-preferences');
+    const tab = result.current?.children?.find((c) => c.id === getDashboardPreferencesTabID(folder.uid));
+    expect(tab?.active).toBe(true);
   });
 
   it('populates tab counters from the folder counts query', async () => {

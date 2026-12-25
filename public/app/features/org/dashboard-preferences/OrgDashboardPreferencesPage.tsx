@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { Navigate } from 'react-router-dom-v5-compat';
 
-import { t } from '@grafana/i18n';
+import { t, Trans } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
 import { Alert } from '@grafana/ui';
 import { useGetDashboardPreferencesQuery } from 'app/api/clients/dashboard/v2beta1';
 import { Page } from 'app/core/components/Page/Page';
 import { contextSrv } from 'app/core/services/context_srv';
+import { DashboardPreferencesForm } from 'app/features/dashboard-preferences/DashboardPreferencesForm';
+import { ORG_TIER_NAME } from 'app/features/dashboard-preferences/model';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { ORG_TIER_NAME, OrgDashboardPreferencesForm } from './OrgDashboardPreferencesForm';
 import { ORG_SETTINGS_URL, useOrgDashboardPreferencesEnabled, useOrgSettingsPageNav } from './orgSettingsNav';
 
 export default function OrgDashboardPreferencesPage() {
@@ -34,9 +35,14 @@ export default function OrgDashboardPreferencesPage() {
   const loading = isLoading && !error;
   const failed = Boolean(error) && !notFound && !data && !saved;
 
+  const orgName = contextSrv.user.orgName;
+
   const onConflict = async () => {
-    await refetch();
-    setFormKey((key) => key + 1);
+    const result = await refetch();
+    // A failed refetch keeps the last tier, so remounting would drop the edits for the same stale tier.
+    if (!result.error || (isFetchError(result.error) && result.error.status === 404)) {
+      setFormKey((key) => key + 1);
+    }
   };
 
   return (
@@ -49,10 +55,20 @@ export default function OrgDashboardPreferencesPage() {
           />
         )}
         {!loading && !failed && (
-          <OrgDashboardPreferencesForm
+          <DashboardPreferencesForm
             key={formKey}
+            tierName={ORG_TIER_NAME}
+            tierLabel={orgName}
+            title={t('org.dashboard-preferences.title', 'Dashboard preferences for {{orgName}}', { orgName })}
+            intro={
+              <Trans i18nKey="org.dashboard-preferences.intro">
+                New dashboards in this organization start with these values. Folders and people can change them for the
+                dashboards they create. Existing dashboards don&apos;t change.
+              </Trans>
+            }
+            chain={[t('dashboard-preferences.row.default', 'Grafana default'), orgName]}
+            inheritedLabel={() => orgName}
             stored={notFound ? undefined : data}
-            orgName={contextSrv.user.orgName}
             readOnly={!contextSrv.hasPermission(AccessControlAction.OrgsPreferencesWrite)}
             onSaved={() => setSaved(true)}
             onConflict={onConflict}

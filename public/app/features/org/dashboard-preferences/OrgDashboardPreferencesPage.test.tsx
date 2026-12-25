@@ -294,6 +294,34 @@ describe('OrgDashboardPreferencesPage', () => {
       expect(screen.queryByRole('button', { name: 'Save preferences' })).not.toBeInTheDocument();
     });
 
+    it('a conflict whose reload fails keeps the edits', async () => {
+      setMockDashboardPreferences('namespace', { dashboard: { preload: true } });
+      let tierUnavailable = false;
+      server.use(
+        http.get(`${DASHBOARD_PREFERENCES_URL}/namespace`, () =>
+          tierUnavailable ? HttpResponse.json({ message: 'unavailable' }, { status: 500 }) : undefined
+        ),
+        http.patch(
+          `${DASHBOARD_PREFERENCES_URL}/:name`,
+          () => {
+            tierUnavailable = true;
+            return HttpResponse.json(
+              { kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Failure', code: 409 },
+              { status: 409 }
+            );
+          },
+          { once: true }
+        )
+      );
+      const { user } = renderPage();
+
+      await user.click(await screen.findByRole('radio', { name: 'Tooltip' }));
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save preferences' })).toBeEnabled());
+      expect(screen.getByRole('radio', { name: 'Tooltip' })).toBeChecked();
+    });
+
     it('keeps save disabled while a conflict reloads the tier', async () => {
       setMockDashboardPreferences('namespace', { dashboard: { preload: true } });
       let gets = 0;
@@ -400,7 +428,8 @@ describe('OrgDashboardPreferencesPage', () => {
       setMockDashboardPreferences('namespace', { reset: ['dashboard.autoRefresh'] });
       const { user } = renderPage();
 
-      expect(await screen.findAllByText('Grafana default')).toHaveLength(5);
+      expect(await screen.findAllByText('Grafana default')).toHaveLength(4);
+      expect(screen.getByText('Grafana default (reset)')).toBeInTheDocument();
       await selectOptionInTest(screen.getByLabelText(/^Auto refresh/), '1m');
       await save(user);
 
