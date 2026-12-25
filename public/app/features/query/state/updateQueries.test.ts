@@ -577,7 +577,7 @@ describe('updateQueries with import', () => {
       });
     });
 
-    it('should preserve the query row with empty matchers when source Prometheus query only contains __name__ metric name', async () => {
+    it('should return default query without calling importer when source Prometheus query only contains __name__ metric name', async () => {
       const importSpy = jest.fn();
 
       const nonPromDS = {
@@ -626,13 +626,73 @@ describe('updateQueries with import', () => {
         promDS as unknown as DataSourceApi
       );
 
-      expect(importSpy).toHaveBeenCalledWith([{ refId: 'A', labelMatchers: [] }]);
+      expect(importSpy).not.toHaveBeenCalled();
       expect(updated).toEqual([
         {
           refId: 'A',
           datasource: { type: 'loki', uid: 'loki-uid' },
           expr: '',
         },
+      ]);
+    });
+
+    it('should preserve refId with a default query for metric-only rows alongside labeled queries', async () => {
+      const importSpy = jest.fn();
+
+      const nonPromDS = {
+        uid: 'loki-uid',
+        type: 'loki',
+        meta: { id: 'loki' },
+        getDefaultQuery: () => ({ refId: 'A', expr: '' }),
+        importFromAbstractQueries: (queries) => {
+          importSpy(queries);
+          return Promise.resolve([{ refId: 'B', expr: '{job="grafana"}' }]);
+        },
+        getRef: () => ({ uid: 'loki-uid', type: 'loki' }),
+      } as DataSourceWithQueryImportSupport<DataQuery>;
+
+      const promDS = {
+        uid: 'prom-uid',
+        type: 'prometheus',
+        meta: { id: 'prometheus' },
+        exportToAbstractQueries: () =>
+          Promise.resolve([
+            {
+              refId: 'A',
+              labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
+            },
+            {
+              refId: 'B',
+              labelMatchers: [
+                { name: '__name__', operator: AbstractLabelOperator.Equal, value: 'http_requests_total' },
+                { name: 'job', operator: AbstractLabelOperator.Equal, value: 'grafana' },
+              ],
+            },
+          ]),
+        getRef: () => ({ uid: 'prom-uid', type: 'prometheus' }),
+      } as DataSourceWithQueryExportSupport<DataQuery>;
+
+      const queries = [
+        { refId: 'A', datasource: { uid: 'prom-uid', type: 'prometheus' }, expr: 'up' },
+        { refId: 'B', datasource: { uid: 'prom-uid', type: 'prometheus' }, expr: 'http_requests_total{job="grafana"}' },
+      ];
+
+      const updated = await updateQueries(
+        nonPromDS as unknown as DataSourceApi,
+        (nonPromDS as unknown as DataSourceApi).uid,
+        queries,
+        promDS as unknown as DataSourceApi
+      );
+
+      expect(importSpy).toHaveBeenCalledWith([
+        {
+          refId: 'B',
+          labelMatchers: [{ name: 'job', operator: AbstractLabelOperator.Equal, value: 'grafana' }],
+        },
+      ]);
+      expect(updated).toEqual([
+        { refId: 'A', datasource: { type: 'loki', uid: 'loki-uid' }, expr: '' },
+        { refId: 'B', datasource: { type: 'loki', uid: 'loki-uid' }, expr: '{job="grafana"}' },
       ]);
     });
 

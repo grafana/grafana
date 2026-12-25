@@ -6,6 +6,8 @@ import { map as rxjsMap, mergeMap, switchMap, take, throttleTime } from 'rxjs/op
 
 import {
   type AbsoluteTimeRange,
+  type AbstractQuery,
+  CoreApp,
   type DataFrame,
   DataQueryErrorType,
   type DataQueryResponse,
@@ -322,16 +324,43 @@ const getImportableQueries = async (
     const shouldDropMetricName =
       matchPluginId('prometheus', sourceDataSource.meta ?? { id: sourceDataSource.type }) &&
       !matchPluginId('prometheus', targetDataSource.meta ?? { id: targetDataSource.type });
-    const cleanedAbstractQueries = abstractQueries.map((query) => {
+
+    const importableAbstractQueries: AbstractQuery[] = [];
+    const droppedRefIds = new Set<string>();
+    const orderedRefIds: string[] = [];
+
+    for (const query of abstractQueries) {
+      orderedRefIds.push(query.refId);
       if (!shouldDropMetricName || !query.labelMatchers?.some((matcher) => matcher.name === '__name__')) {
-        return query;
+        importableAbstractQueries.push(query);
+        continue;
       }
       const labelMatchers = query.labelMatchers.filter((matcher) => matcher.name !== '__name__');
-      // Keep the query with an empty matcher list so its row and refId are preserved during import.
-      return { ...query, labelMatchers };
-    });
+      if (labelMatchers.length > 0) {
+        importableAbstractQueries.push({ ...query, labelMatchers });
+      } else {
+        // Reserve a default query slot so its refId is preserved without sending empty matchers to the importer.
+        droppedRefIds.add(query.refId);
+      }
+    }
 
-    queriesOut = await targetDataSource.importFromAbstractQueries(cleanedAbstractQueries);
+    const imported =
+      importableAbstractQueries.length > 0
+        ? await targetDataSource.importFromAbstractQueries(importableAbstractQueries)
+        : [];
+
+    if (droppedRefIds.size === 0) {
+      queriesOut = imported;
+    } else {
+      const importedByRefId = new Map(imported.map((query) => [query.refId, query]));
+      queriesOut = orderedRefIds.flatMap((refId) => {
+        if (droppedRefIds.has(refId)) {
+          return [{ ...targetDataSource.getDefaultQuery?.(CoreApp.Explore), refId }];
+        }
+        const importedQuery = importedByRefId.get(refId);
+        return importedQuery ? [importedQuery] : [];
+      });
+    }
   } else if (targetDataSource.importQueries) {
     // Datasource-specific importers
     queriesOut = await targetDataSource.importQueries(queries, sourceDataSource);

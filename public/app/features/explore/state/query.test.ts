@@ -1297,7 +1297,7 @@ describe('importing queries', () => {
       }
     });
 
-    it('should preserve the query row with empty matchers when switching from Prometheus with metric name only to a non-Prometheus datasource', async () => {
+    it('should reset to default query without calling importer when switching from Prometheus with metric name only to a non-Prometheus datasource', async () => {
       const { dispatch, getState }: { dispatch: ThunkDispatch; getState: () => StoreState } = configureStore({
         ...defaultInitialState,
         explore: {
@@ -1317,18 +1317,12 @@ describe('importing queries', () => {
         },
       ]);
       jest.mocked(lokiDS.importFromAbstractQueries).mockClear();
-      jest.mocked(lokiDS.importFromAbstractQueries).mockResolvedValue([{ refId: 'A', expr: '' } as DataQuery]);
 
       await dispatch(
         importQueries('left', [{ refId: 'A', datasource: promDS.getRef(), expr: 'up' }], promDS, lokiDS)
       );
 
-      expect(lokiDS.importFromAbstractQueries).toHaveBeenCalledWith([
-        {
-          refId: 'A',
-          labelMatchers: [],
-        },
-      ]);
+      expect(lokiDS.importFromAbstractQueries).not.toHaveBeenCalled();
       const resultQueries = getState().explore.panes.left!.queries;
       expect(resultQueries).toHaveLength(1);
       expect(resultQueries[0]).toMatchObject({
@@ -1337,6 +1331,61 @@ describe('importing queries', () => {
         expr: '',
       });
       expect(resultQueries[0]).not.toHaveProperty('__name__');
+    });
+
+    it('should preserve refId with a default query for metric-only rows alongside labeled queries', async () => {
+      const { dispatch, getState }: { dispatch: ThunkDispatch; getState: () => StoreState } = configureStore({
+        ...defaultInitialState,
+        explore: {
+          panes: {
+            left: {
+              ...defaultInitialState.explore.panes.left,
+              datasourceInstance: promDS,
+            },
+          },
+        },
+      } as unknown as Partial<StoreState>);
+
+      jest.mocked(promDS.exportToAbstractQueries).mockResolvedValue([
+        {
+          refId: 'A',
+          labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
+        },
+        {
+          refId: 'B',
+          labelMatchers: [
+            { name: '__name__', operator: AbstractLabelOperator.Equal, value: 'http_requests_total' },
+            { name: 'job', operator: AbstractLabelOperator.Equal, value: 'grafana' },
+          ],
+        },
+      ]);
+      jest.mocked(lokiDS.importFromAbstractQueries).mockClear();
+      jest.mocked(lokiDS.importFromAbstractQueries).mockResolvedValue([
+        { refId: 'B', expr: '{job="grafana"}' } as DataQuery,
+      ]);
+
+      await dispatch(
+        importQueries(
+          'left',
+          [
+            { refId: 'A', datasource: promDS.getRef(), expr: 'up' },
+            { refId: 'B', datasource: promDS.getRef(), expr: 'http_requests_total{job="grafana"}' },
+          ],
+          promDS,
+          lokiDS
+        )
+      );
+
+      expect(lokiDS.importFromAbstractQueries).toHaveBeenCalledWith([
+        {
+          refId: 'B',
+          labelMatchers: [{ name: 'job', operator: AbstractLabelOperator.Equal, value: 'grafana' }],
+        },
+      ]);
+      const resultQueries = getState().explore.panes.left!.queries;
+      expect(resultQueries).toHaveLength(2);
+      expect(resultQueries[0]).toMatchObject({ refId: 'A', datasource: lokiDS.getRef(), expr: '' });
+      expect(resultQueries[1]).toMatchObject({ refId: 'B', datasource: lokiDS.getRef(), expr: '{job="grafana"}' });
     });
 
     it('should strip __name__ and import valid label matchers when switching from Prometheus with labels to a non-Prometheus datasource', async () => {
