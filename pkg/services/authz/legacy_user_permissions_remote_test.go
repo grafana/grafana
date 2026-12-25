@@ -141,7 +141,7 @@ func TestIntegrationProvideAuthZClientsInprocLegacyUserPermissionsConnection(t *
 			require.NoError(t, err)
 			sql := db.NewTestStore(t)
 			loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0),
-				cfg, &licensing.OSSLicensingService{}, nil)
+				cfg, &licensing.OSSLicensingService{})
 			service := &remoteLegacySetterService{Service: &recordingAccessControlService{}}
 			clients, err := ProvideAuthZClients(
 				cfg, featuremgmt.WithFeatures(), nil, tracing.InitializeTracerForTest(), prometheus.NewRegistry(),

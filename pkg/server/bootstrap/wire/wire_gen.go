@@ -429,32 +429,10 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	actionSetService := resourcepermissions.NewActionSetService()
 	permissionRegistry := permreg.ProvidePermissionRegistry()
 	serverLockService := serverlock.ProvideService(legacyDatabaseProvider, tracingService)
-	storeProvider := store2.ProvideDefaultStoreProvider()
-	v := authz.ProvideReconcileCRDs()
-	dbProvider, err := sql.ProvideResourceDB(cfg, sqlStore)
-	if err != nil {
-		return nil, err
-	}
-	kv, err := sql.ProvideKV(cfg, dbProvider)
-	if err != nil {
-		return nil, err
-	}
-	elector, err := authz.ProvideEmbeddedZanzanaElector(cfg, featureToggles, kv, registerer)
-	if err != nil {
-		return nil, err
-	}
-	zanzanaServer, err := authz.ProvideEmbeddedZanzanaServer(cfg, sqlStore, tracingService, featureToggles, registerer, eventualRestConfigProvider, storeProvider, v, elector)
-	if err != nil {
-		return nil, err
-	}
-	zanzanaClient, err := authz.ProvideZanzanaClient(cfg, sqlStore, zanzanaServer, featureToggles, registerer)
-	if err != nil {
-		return nil, err
-	}
 	roleCatalog := legacypermissions.NewRoleCatalog()
-	legacypermissionsLoader := legacypermissions.ProvideLoader(sqlStore, roleCatalog, actionSetService, cacheService, cfg, featureToggles, ossLicensingService, zanzanaClient, eventualRestConfigProvider, userimplService)
+	legacypermissionsLoader := legacypermissions.ProvideLoader(sqlStore, roleCatalog, actionSetService, cacheService, cfg, featureToggles, ossLicensingService, eventualRestConfigProvider)
 	legacyUserPermissionsClient := legacypermissions.ProvideClient(legacypermissionsLoader, cfg, registerer)
-	acimplService, err := acimpl.ProvideService(cfg, sqlStore, routeRegisterImpl, cacheService, accessControl, userimplService, actionSetService, featureToggles, tracingService, permissionRegistry, serverLockService, zanzanaClient, eventualRestConfigProvider, features, legacyUserPermissionsClient, roleCatalog, registerer)
+	acimplService, err := acimpl.ProvideService(cfg, sqlStore, routeRegisterImpl, cacheService, accessControl, userimplService, actionSetService, featureToggles, tracingService, permissionRegistry, serverLockService, eventualRestConfigProvider, features, legacyUserPermissionsClient, roleCatalog, registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -502,11 +480,33 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	}
 	filestoreService := filestore.ProvideService(inMemory)
 	fileStoreManager := dashboards.ProvideFileStoreManager(pluginstoreService, filestoreService)
-	v2 := publicdashboards.ProvideStore(sqlStore, cfg, featureToggles)
-	v3 := publicdashboards.ProvideServiceWrapper(v2)
+	v := publicdashboards.ProvideStore(sqlStore, cfg, featureToggles)
+	v2 := publicdashboards.ProvideServiceWrapper(v)
 	contextHandler := grpccontext.ProvideContextHandler(tracingService)
 	authenticator := interceptors.ProvideAuthenticator(apikeyService, userimplService, acimplService, contextHandler)
 	grpcserverProvider, err := grpcserver.ProvideService(cfg, authenticator, tracer, registerer)
+	if err != nil {
+		return nil, err
+	}
+	storeProvider := store2.ProvideDefaultStoreProvider()
+	v3 := authz.ProvideReconcileCRDs()
+	dbProvider, err := sql.ProvideResourceDB(cfg, sqlStore)
+	if err != nil {
+		return nil, err
+	}
+	kv, err := sql.ProvideKV(cfg, dbProvider)
+	if err != nil {
+		return nil, err
+	}
+	elector, err := authz.ProvideEmbeddedZanzanaElector(cfg, featureToggles, kv, registerer)
+	if err != nil {
+		return nil, err
+	}
+	zanzanaServer, err := authz.ProvideEmbeddedZanzanaServer(cfg, sqlStore, tracingService, featureToggles, registerer, eventualRestConfigProvider, storeProvider, v3, elector)
+	if err != nil {
+		return nil, err
+	}
+	zanzanaClient, err := authz.ProvideZanzanaClient(cfg, sqlStore, zanzanaServer, featureToggles, registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -599,7 +599,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 		return nil, err
 	}
 	sortService := sort.ProvideService()
-	folderimplService := folderimpl.ProvideService(accessControl, userimplService, featureToggles, bundleregistryService, v3, cfg, registerer, tracer, v5, sortService, eventualRestConfigProvider)
+	folderimplService := folderimpl.ProvideService(accessControl, userimplService, featureToggles, bundleregistryService, v2, cfg, registerer, tracer, v5, sortService, eventualRestConfigProvider)
 	folderPermissionsService, err := ossaccesscontrol.ProvideFolderPermissions(cfg, featureToggles, routeRegisterImpl, sqlStore, accessControl, features, ossLicensingService, folderimplService, acimplService, teamimplService, userimplService, retrieverService, actionSetService, eventualRestConfigProvider)
 	if err != nil {
 		return nil, err
@@ -642,7 +642,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 		return nil, err
 	}
 	k8sHandlerWithFallback := client.ProvideK8sClientWithFallback(cfg, eventualRestConfigProvider, userimplService, v5, featureToggles, dualwriteService, sortService, registerer)
-	dashboardServiceImpl, err := service7.ProvideDashboardServiceImpl(cfg, sqlStore, features, folderPermissionsService, accessControl, acimplService, folderimplService, registerer, quotaService, orgService, v3, dualwriteService, serverLockService, kvStore, k8sHandlerWithFallback)
+	dashboardServiceImpl, err := service7.ProvideDashboardServiceImpl(cfg, sqlStore, features, folderPermissionsService, accessControl, acimplService, folderimplService, registerer, quotaService, orgService, v2, dualwriteService, serverLockService, kvStore, k8sHandlerWithFallback)
 	if err != nil {
 		return nil, err
 	}
@@ -795,7 +795,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	secretsMigrator := migrator7.ProvideSecretsMigrator(serviceService, secretsService, sqlStore, ossImpl, featureToggles)
 	dataSourceSecretMigrationService := migrations3.ProvideDataSourceMigrationService(service13, kvStore, featureToggles)
 	secretMigrationProviderImpl := migrations3.ProvideSecretMigrationProvider(serverLockService, dataSourceSecretMigrationService)
-	v6 := publicdashboards.ProvideService(cfg, featureToggles, v2, queryServiceImpl, repositoryImpl, accessControl, v3, dashboardService, ossLicensingService)
+	v6 := publicdashboards.ProvideService(cfg, featureToggles, v, queryServiceImpl, repositoryImpl, accessControl, v2, dashboardService, ossLicensingService)
 	v7 := publicdashboards.ProvideMiddleware()
 	v8 := publicdashboards.ProvideApi(v6, routeRegisterImpl, accessControl, featureToggles, v7, cfg, ossLicensingService)
 	loginattemptimplService := loginattemptimpl.ProvideService(sqlStore, cfg, serverLockService)
@@ -842,7 +842,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	if err != nil {
 		return nil, err
 	}
-	v9, err := publicdashboards.ProvideMetricsService(v2, registerer)
+	v9, err := publicdashboards.ProvideMetricsService(v, registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -1248,21 +1248,10 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	actionSetService := resourcepermissions.NewActionSetService()
 	permissionRegistry := permreg.ProvidePermissionRegistry()
 	serverLockService := serverlock.ProvideService(legacyDatabaseProvider, tracingService)
-	storeProvider := store2.ProvideDefaultStoreProvider()
-	v := authz.ProvideReconcileCRDs()
-	defaultElector := leaderelection.NewDefaultElector()
-	zanzanaServer, err := authz.ProvideEmbeddedZanzanaServer(cfg, sqlStore, tracingService, featureToggles, registerer, eventualRestConfigProvider, storeProvider, v, defaultElector)
-	if err != nil {
-		return nil, err
-	}
-	zanzanaClient, err := authz.ProvideZanzanaClient(cfg, sqlStore, zanzanaServer, featureToggles, registerer)
-	if err != nil {
-		return nil, err
-	}
 	roleCatalog := legacypermissions.NewRoleCatalog()
-	legacypermissionsLoader := legacypermissions.ProvideLoader(sqlStore, roleCatalog, actionSetService, cacheService, cfg, featureToggles, ossLicensingService, zanzanaClient, eventualRestConfigProvider, userimplService)
+	legacypermissionsLoader := legacypermissions.ProvideLoader(sqlStore, roleCatalog, actionSetService, cacheService, cfg, featureToggles, ossLicensingService, eventualRestConfigProvider)
 	legacyUserPermissionsClient := legacypermissions.ProvideClient(legacypermissionsLoader, cfg, registerer)
-	acimplService, err := acimpl.ProvideService(cfg, sqlStore, routeRegisterImpl, cacheService, accessControl, userimplService, actionSetService, featureToggles, tracingService, permissionRegistry, serverLockService, zanzanaClient, eventualRestConfigProvider, features, legacyUserPermissionsClient, roleCatalog, registerer)
+	acimplService, err := acimpl.ProvideService(cfg, sqlStore, routeRegisterImpl, cacheService, accessControl, userimplService, actionSetService, featureToggles, tracingService, permissionRegistry, serverLockService, eventualRestConfigProvider, features, legacyUserPermissionsClient, roleCatalog, registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -1310,11 +1299,22 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	}
 	filestoreService := filestore.ProvideService(inMemory)
 	fileStoreManager := dashboards.ProvideFileStoreManager(pluginstoreService, filestoreService)
-	v2 := publicdashboards.ProvideStore(sqlStore, cfg, featureToggles)
-	v3 := publicdashboards.ProvideServiceWrapper(v2)
+	v := publicdashboards.ProvideStore(sqlStore, cfg, featureToggles)
+	v2 := publicdashboards.ProvideServiceWrapper(v)
 	contextHandler := grpccontext.ProvideContextHandler(tracingService)
 	authenticator := interceptors.ProvideAuthenticator(apikeyService, userimplService, acimplService, contextHandler)
 	grpcserverProvider, err := grpcserver.ProvideService(cfg, authenticator, tracer, registerer)
+	if err != nil {
+		return nil, err
+	}
+	storeProvider := store2.ProvideDefaultStoreProvider()
+	v3 := authz.ProvideReconcileCRDs()
+	defaultElector := leaderelection.NewDefaultElector()
+	zanzanaServer, err := authz.ProvideEmbeddedZanzanaServer(cfg, sqlStore, tracingService, featureToggles, registerer, eventualRestConfigProvider, storeProvider, v3, defaultElector)
+	if err != nil {
+		return nil, err
+	}
+	zanzanaClient, err := authz.ProvideZanzanaClient(cfg, sqlStore, zanzanaServer, featureToggles, registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -1415,7 +1415,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 		return nil, err
 	}
 	sortService := sort.ProvideService()
-	folderimplService := folderimpl.ProvideService(accessControl, userimplService, featureToggles, bundleregistryService, v3, cfg, registerer, tracer, v5, sortService, eventualRestConfigProvider)
+	folderimplService := folderimpl.ProvideService(accessControl, userimplService, featureToggles, bundleregistryService, v2, cfg, registerer, tracer, v5, sortService, eventualRestConfigProvider)
 	folderPermissionsService, err := ossaccesscontrol.ProvideFolderPermissions(cfg, featureToggles, routeRegisterImpl, sqlStore, accessControl, features, ossLicensingService, folderimplService, acimplService, teamimplService, userimplService, retrieverService, actionSetService, eventualRestConfigProvider)
 	if err != nil {
 		return nil, err
@@ -1458,7 +1458,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 		return nil, err
 	}
 	k8sHandlerWithFallback := client.ProvideK8sClientWithFallback(cfg, eventualRestConfigProvider, userimplService, v5, featureToggles, dualwriteService, sortService, registerer)
-	dashboardServiceImpl, err := service7.ProvideDashboardServiceImpl(cfg, sqlStore, features, folderPermissionsService, accessControl, acimplService, folderimplService, registerer, quotaService, orgService, v3, dualwriteService, serverLockService, kvStore, k8sHandlerWithFallback)
+	dashboardServiceImpl, err := service7.ProvideDashboardServiceImpl(cfg, sqlStore, features, folderPermissionsService, accessControl, acimplService, folderimplService, registerer, quotaService, orgService, v2, dualwriteService, serverLockService, kvStore, k8sHandlerWithFallback)
 	if err != nil {
 		return nil, err
 	}
@@ -1613,7 +1613,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	secretsMigrator := migrator7.ProvideSecretsMigrator(serviceService, secretsService, sqlStore, ossImpl, featureToggles)
 	dataSourceSecretMigrationService := migrations3.ProvideDataSourceMigrationService(service13, kvStore, featureToggles)
 	secretMigrationProviderImpl := migrations3.ProvideSecretMigrationProvider(serverLockService, dataSourceSecretMigrationService)
-	v6 := publicdashboards.ProvideService(cfg, featureToggles, v2, queryServiceImpl, repositoryImpl, accessControl, v3, dashboardService, ossLicensingService)
+	v6 := publicdashboards.ProvideService(cfg, featureToggles, v, queryServiceImpl, repositoryImpl, accessControl, v2, dashboardService, ossLicensingService)
 	v7 := publicdashboards.ProvideMiddleware()
 	v8 := publicdashboards.ProvideApi(v6, routeRegisterImpl, accessControl, featureToggles, v7, cfg, ossLicensingService)
 	loginattemptimplService := loginattemptimpl.ProvideService(sqlStore, cfg, serverLockService)
@@ -1660,7 +1660,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	if err != nil {
 		return nil, err
 	}
-	v9, err := publicdashboards.ProvideMetricsService(v2, registerer)
+	v9, err := publicdashboards.ProvideMetricsService(v, registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -2016,23 +2016,12 @@ func InitializeForCLI(ctx context.Context, cfg *setting.Cfg) (server.Runner, err
 	actionSetService := resourcepermissions.NewActionSetService()
 	permissionRegistry := permreg.ProvidePermissionRegistry()
 	serverLockService := serverlock.ProvideService(legacyDatabaseProvider, tracingService)
-	storeProvider := store2.ProvideDefaultStoreProvider()
-	v := authz.ProvideReconcileCRDs()
-	defaultElector := leaderelection.NewDefaultElector()
-	zanzanaServer, err := authz.ProvideEmbeddedZanzanaServer(cfg, sqlStore, tracingService, featureToggles, registerer, eventualRestConfigProvider, storeProvider, v, defaultElector)
-	if err != nil {
-		return server.Runner{}, err
-	}
-	zanzanaClient, err := authz.ProvideZanzanaClient(cfg, sqlStore, zanzanaServer, featureToggles, registerer)
-	if err != nil {
-		return server.Runner{}, err
-	}
 	roleCatalog := legacypermissions.NewRoleCatalog()
 	hooksService := hooks.ProvideService()
 	ossLicensingService := licensing.ProvideService(cfg, hooksService)
-	legacypermissionsLoader := legacypermissions.ProvideLoader(sqlStore, roleCatalog, actionSetService, cacheService, cfg, featureToggles, ossLicensingService, zanzanaClient, eventualRestConfigProvider, userimplService)
+	legacypermissionsLoader := legacypermissions.ProvideLoader(sqlStore, roleCatalog, actionSetService, cacheService, cfg, featureToggles, ossLicensingService, eventualRestConfigProvider)
 	legacyUserPermissionsClient := legacypermissions.ProvideClient(legacypermissionsLoader, cfg, registerer)
-	acimplService, err := acimpl.ProvideService(cfg, sqlStore, routeRegisterImpl, cacheService, accessControl, userimplService, actionSetService, featureToggles, tracingService, permissionRegistry, serverLockService, zanzanaClient, eventualRestConfigProvider, features, legacyUserPermissionsClient, roleCatalog, registerer)
+	acimplService, err := acimpl.ProvideService(cfg, sqlStore, routeRegisterImpl, cacheService, accessControl, userimplService, actionSetService, featureToggles, tracingService, permissionRegistry, serverLockService, eventualRestConfigProvider, features, legacyUserPermissionsClient, roleCatalog, registerer)
 	if err != nil {
 		return server.Runner{}, err
 	}
@@ -2202,21 +2191,10 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 	}
 	actionSetService := resourcepermissions.NewActionSetService()
 	permissionRegistry := permreg.ProvidePermissionRegistry()
-	storeProvider := store2.ProvideDefaultStoreProvider()
-	v := authz.ProvideReconcileCRDs()
-	defaultElector := leaderelection.NewDefaultElector()
-	zanzanaServer, err := authz.ProvideEmbeddedZanzanaServer(cfg, sqlStore, tracingService, featureToggles, registerer, eventualRestConfigProvider, storeProvider, v, defaultElector)
-	if err != nil {
-		return nil, err
-	}
-	zanzanaClient, err := authz.ProvideZanzanaClient(cfg, sqlStore, zanzanaServer, featureToggles, registerer)
-	if err != nil {
-		return nil, err
-	}
 	roleCatalog := legacypermissions.NewRoleCatalog()
-	legacypermissionsLoader := legacypermissions.ProvideLoader(sqlStore, roleCatalog, actionSetService, cacheService, cfg, featureToggles, ossLicensingService, zanzanaClient, eventualRestConfigProvider, userimplService)
+	legacypermissionsLoader := legacypermissions.ProvideLoader(sqlStore, roleCatalog, actionSetService, cacheService, cfg, featureToggles, ossLicensingService, eventualRestConfigProvider)
 	legacyUserPermissionsClient := legacypermissions.ProvideClient(legacypermissionsLoader, cfg, registerer)
-	acimplService, err := acimpl.ProvideService(cfg, sqlStore, routeRegisterImpl, cacheService, accessControl, userimplService, actionSetService, featureToggles, tracingService, permissionRegistry, serverLockService, zanzanaClient, eventualRestConfigProvider, features, legacyUserPermissionsClient, roleCatalog, registerer)
+	acimplService, err := acimpl.ProvideService(cfg, sqlStore, routeRegisterImpl, cacheService, accessControl, userimplService, actionSetService, featureToggles, tracingService, permissionRegistry, serverLockService, eventualRestConfigProvider, features, legacyUserPermissionsClient, roleCatalog, registerer)
 	if err != nil {
 		return nil, err
 	}
@@ -2329,8 +2307,8 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 	if err != nil {
 		return nil, err
 	}
-	v2 := _wireValue
-	decryptAuthorizer := decrypt.ProvideDecryptAuthorizer(tracer, v2)
+	v := _wireValue
+	decryptAuthorizer := decrypt.ProvideDecryptAuthorizer(tracer, v)
 	decryptStorage, err := metadata.ProvideDecryptStorage(tracer, ossKeeperService, keeperMetadataStorage, secureValueMetadataStorage, decryptAuthorizer, registerer)
 	if err != nil {
 		return nil, err

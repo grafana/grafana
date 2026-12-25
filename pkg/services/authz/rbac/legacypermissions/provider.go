@@ -6,27 +6,19 @@ import (
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/restcfg"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
-	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/legacyscopes"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/licensing"
-	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
 func ProvideLoader(sql db.DB, catalog *RoleCatalog, actions ac.ActionResolver,
 	cache *localcache.CacheService, cfg *setting.Cfg, features featuremgmt.FeatureToggles,
-	license licensing.Licensing, zanzanaClient zanzana.Client, restConfig restcfg.RestConfigProvider, users user.Service,
+	license licensing.Licensing, restConfig restcfg.RestConfigProvider,
 ) *Loader {
-	var migrated MigratedPermissions
-	// Preserve the independent enumeration-merge gate, not the Check/List engine selection.
-	//nolint:staticcheck // The existing merge toggle is not migrated by this rollout.
-	if features.IsEnabledGlobally(featuremgmt.FlagZanzanaMergeUserPermissions) && zanzanaClient != nil {
-		migrated = NewZanzanaPermissionResolver(zanzanaClient, users, restConfig, cfg.IDUseExternalGroupsForGroupsClaim)
-	}
 	scopeResolver := NewPermissionScopeResolver(features, restConfig)
-	return newEmbeddedLoader(sql, catalog, actions, cache, cfg, license, migrated, scopeResolver)
+	return newEmbeddedLoader(sql, catalog, actions, cache, cfg, license, scopeResolver)
 }
 
 func ProvideClient(loader *Loader, cfg *setting.Cfg, reg prometheus.Registerer) legacyclient.LegacyUserPermissionsClient {

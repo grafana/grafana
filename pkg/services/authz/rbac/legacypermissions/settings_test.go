@@ -28,7 +28,7 @@ func TestIntegrationLoaderReadsCurrentConfigAndLicense(t *testing.T) {
 	license := &enforcementLicense{}
 	loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(),
 		resourcepermissions.NewActionSetService(), localcache.New(0, 0),
-		cfg, license, nil)
+		cfg, license)
 	requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleNone}
 	a := ac.Permission{Action: "users:read", Scope: "users:*"}
 	b := ac.Permission{Action: "users:create"}
@@ -60,7 +60,7 @@ func TestIntegrationLoaderReadsCurrentFeatureToggle(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
 	loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(),
 		resourcepermissions.NewActionSetService(), localcache.New(0, 0),
-		loaderConfig(false), &licensing.OSSLicensingService{}, nil)
+		loaderConfig(false), &licensing.OSSLicensingService{})
 	permission := ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:one", Kind: "dashboards"}
 	seedGrant(t, sql, "managed:one", 1, 7, permission)
 	requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleNone}
@@ -124,7 +124,7 @@ func TestIntegrationLoadersUseOpenFeature(t *testing.T) {
 			ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(tc.target, nil))
 
 			loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), actions,
-				localcache.New(0, 0), loaderConfig(false), &licensing.OSSLicensingService{}, nil)
+				localcache.New(0, 0), loaderConfig(false), &licensing.OSSLicensingService{})
 			enumerated, err := loader.GetUserPermissions(ctx, requester, ac.Options{})
 			require.NoError(t, err)
 			require.ElementsMatch(t, tc.want["dashboards:read"], ac.GroupScopesByActionContext(ctx, enumerated)["dashboards:read"])

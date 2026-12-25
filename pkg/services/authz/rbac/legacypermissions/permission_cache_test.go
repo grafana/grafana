@@ -141,7 +141,7 @@ func TestClearUserPermissionCacheIsTenantScoped(t *testing.T) {
 			tenant := func(ns string) context.Context {
 				return context.WithValue(t.Context(), remoteNamespaceKey{}, ns)
 			}
-			keys := []string{ac.GetUserDirectPermissionCacheKey(requester), ac.GetZanzanaUserPermissionCacheKey(requester)}
+			keys := []string{ac.GetUserDirectPermissionCacheKey(requester)}
 			for _, ns := range []string{"stacks-1", "stacks-2"} {
 				for _, key := range keys {
 					require.NoError(t, cache.set(tenant(ns), tenantCacheKey(tenant(ns), key), []ac.Permission{{Action: ns}}, time.Hour))

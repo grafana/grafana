@@ -58,8 +58,8 @@ func TestClient_LegacyGetUserPermissionsCompleteSnapshot(t *testing.T) {
 	client := &LegacyClient{clientV1: rpc, tracer: noop.Tracer{}}
 	req := legacyRequest()
 	caller := legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get")
-	for _, flags := range []struct{ reload, skip bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
-		req.ReloadCache, req.SkipZanzanaCache = flags.reload, flags.skip
+	for _, reload := range []bool{false, true, false, true} {
+		req.ReloadCache = reload
 		got, err := client.LegacyGetUserPermissions(t.Context(), caller, req)
 		require.NoError(t, err)
 		require.Equal(t, []types.Permission{
@@ -71,7 +71,7 @@ func TestClient_LegacyGetUserPermissionsCompleteSnapshot(t *testing.T) {
 				Type: "user", Uid: "8", InternalId: req.Identity.InternalID, HasUniqueId: true,
 				OrgRole: "Viewer", IsGrafanaAdmin: true, TeamIds: []int64{10, 11}, Groups: []string{"target-group"},
 			},
-			ReloadCache: flags.reload, SkipZanzanaCache: flags.skip,
+			ReloadCache: reload,
 		}, rpc.request)
 		require.Equal(t, len(got.Permissions), cap(got.Permissions))
 	}

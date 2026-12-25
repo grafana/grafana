@@ -59,7 +59,7 @@ func TestIntegrationZanzanaMatchesLegacyFolderGrantScopes(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.RBAC.PermissionCache = false
 	cfg.ZanzanaServer.AllowInsecure = true
-	loader := legacypermissions.NewLoader(database, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &enforcementLicense{enabled: true}, nil)
+	loader := legacypermissions.NewLoader(database, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &enforcementLicense{enabled: true})
 	grants := []accesscontrol.Permission{
 		{Action: "folders:read", Scope: "folders:uid:parent"},
 		{Action: "dashboards:read", Scope: "folders:uid:parent"},

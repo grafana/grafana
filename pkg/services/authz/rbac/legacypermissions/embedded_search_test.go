@@ -38,9 +38,15 @@ func (s searchTestStore) GetUsersBasicRoles(context.Context, []int64, int64) (ma
 	return map[int64][]string{1: {"Viewer"}, 2: {"Viewer"}, 3: {"Viewer"}}, nil
 }
 
-func newSearchTestEngine(store SearchStore, resolver *ZanzanaPermissionResolver) *PermissionSearch {
+func newSearchTestEngine(store SearchStore) *PermissionSearch {
 	return NewPermissionSearch(store, func() map[string][]ac.Permission { return nil },
-		resourcepermissions.NewActionSetService(), localcache.New(0, 0), nil, resolver, log.New("test"))
+		resourcepermissions.NewActionSetService(), localcache.New(0, 0), nil, log.New("test"))
+}
+
+type searchScopeResolverFunc func(context.Context, types.NamespaceInfo, legacyscopes.ScopeReference) (string, error)
+
+func (f searchScopeResolverFunc) ResolveScope(ctx context.Context, ns types.NamespaceInfo, ref legacyscopes.ScopeReference) (string, error) {
+	return f(ctx, ns, ref)
 }
 
 func embeddedSearchTestRequest() legacyclient.LegacySearchUsersPermissionsRequest {
@@ -77,7 +83,7 @@ func TestEmbeddedSearchExecutesAuthZWithEffectivePermissions(t *testing.T) {
 		require.Equal(t, req.Options.Scope, opts.Scope)
 		return map[int64][]ac.Permission{2: {grant}, 3: grants}, nil
 	}}
-	client := NewEmbeddedClient(&Loader{license: &licensing.OSSLicensingService{}, search: newSearchTestEngine(store, nil)}, setting.NewCfg())
+	client := NewEmbeddedClient(&Loader{license: &licensing.OSSLicensingService{}, search: newSearchTestEngine(store)}, setting.NewCfg())
 	got, err := client.LegacySearchUsersPermissions(ctx, LegacySearchPermissionCaller("default"), req)
 	require.NoError(t, err)
 	require.Equal(t, map[int64][]ac.Permission{3: grants}, got.Permissions)
@@ -171,7 +177,7 @@ func TestEmbeddedSearchPreservesBackendFailureDuringCancellation(t *testing.T) {
 					<-release
 					return nil, tc.fail()
 				}}
-				client := NewEmbeddedClient(&Loader{license: &licensing.OSSLicensingService{}, search: newSearchTestEngine(store, nil)}, setting.NewCfg())
+				client := NewEmbeddedClient(&Loader{license: &licensing.OSSLicensingService{}, search: newSearchTestEngine(store)}, setting.NewCfg())
 				result := make(chan error, 1)
 				go func() {
 					_, err := client.LegacySearchUsersPermissions(ctx, LegacySearchPermissionCaller("default"), embeddedSearchTestRequest())
@@ -211,7 +217,7 @@ func TestEmbeddedSearchShadowDoesNotReadOrWriteNamedUserCache(t *testing.T) {
 		p.Scope = fmt.Sprintf("tests:id:%d", dbReads.Add(1))
 		return map[int64][]ac.Permission{2: {p}}, nil
 	}}
-	client := NewEmbeddedClient(&Loader{license: &licensing.OSSLicensingService{}, search: newSearchTestEngine(store, nil)}, setting.NewCfg())
+	client := NewEmbeddedClient(&Loader{license: &licensing.OSSLicensingService{}, search: newSearchTestEngine(store)}, setting.NewCfg())
 	caller := LegacySearchPermissionCaller(req.Namespace)
 
 	search := func(ctx context.Context, want string, reads int64) {
@@ -234,7 +240,7 @@ func TestEmbeddedSearchShadowAppliesUnlicensedOuterScopeFiltering(t *testing.T) 
 	store := searchTestStore{search: func(context.Context, int64, ac.SearchOptions) (map[int64][]ac.Permission, error) {
 		return map[int64][]ac.Permission{2: {{Action: "teams:read", Scope: "teams:id:7"}}}, nil
 	}}
-	engine := newSearchTestEngine(store, nil)
+	engine := newSearchTestEngine(store)
 	engine.scopeResolver = searchScopeResolverFunc(func(_ context.Context, _ types.NamespaceInfo, ref legacyscopes.ScopeReference) (string, error) {
 		if ref == (legacyscopes.ScopeReference{Resource: "teams", Attribute: "id", Value: "7"}) {
 			return "target-team", nil
