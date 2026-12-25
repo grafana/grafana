@@ -96,7 +96,7 @@ func (hs *HTTPServer) registerRoutes() {
 	r.Get("/", reqSignedIn, hs.Index)
 	r.Get("/profile/", reqSignedInNoAnonymous, hs.Index)
 	r.Get("/profile/password", reqSignedInNoAnonymous, hs.Index)
-	r.Get("/.well-known/change-password", redirectToChangePassword)
+	r.Get("/.well-known/change-password", hs.redirectToChangePassword)
 	r.Get("/profile/switch-org/:id", reqSignedInNoAnonymous, hs.ChangeActiveOrgAndRedirectToHome)
 	r.Get("/org/", authorize(ac.OrgPreferencesAccessEvaluator), hs.Index)
 	r.Get("/org/dashboards", authorize(ac.OrgPreferencesAccessEvaluator), hs.Index)

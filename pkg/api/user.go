@@ -590,8 +590,8 @@ func (hs *HTTPServer) ChangeUserPassword(c *contextmodel.ReqContext) response.Re
 }
 
 // redirectToChangePassword handles GET /.well-known/change-password.
-func redirectToChangePassword(c *contextmodel.ReqContext) {
-	c.Redirect("/profile/password", 302)
+func (hs *HTTPServer) redirectToChangePassword(c *contextmodel.ReqContext) {
+	c.Redirect(hs.Cfg.AppSubURL+"/profile/password", 302)
 }
 
 func (hs *HTTPServer) getUserID(c *contextmodel.ReqContext) (int64, *response.NormalResponse) {
