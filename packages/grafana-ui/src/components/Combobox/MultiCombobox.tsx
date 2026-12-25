@@ -30,7 +30,7 @@ import { getComboboxOptionId, isKeyboardEvent } from './utils';
 
 interface MultiComboboxBaseProps<T extends string | number> extends Omit<
   ComboboxBaseProps<T>,
-  'value' | 'onChange' | 'isClearable'
+  'value' | 'onChange' | 'isClearable' | 'onOptionSelect'
 > {
   value?: T[] | Array<ComboboxOption<T>>;
   onChange: (option: Array<ComboboxOption<T>>) => void;
