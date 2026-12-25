@@ -1,6 +1,12 @@
 import { of, throwError } from 'rxjs';
 
-import { type CurrentUserDTO, type DataSourceInstanceSettings, type DataSourceSettings, OrgRole } from '@grafana/data';
+import {
+  type CurrentUserDTO,
+  type DataSourceInstanceSettings,
+  type DataSourcePluginMeta,
+  type DataSourceSettings,
+  OrgRole,
+} from '@grafana/data';
 import {
   config,
   type BackendSrv as RuntimeBackendSrv,
@@ -12,14 +18,19 @@ import {
 } from '@grafana/runtime';
 import {
   FlagKeys,
+  getDataSourceConnections,
+  getDatasourcePluginInstalledCheck,
   getFeatureFlagClient,
+  isMTDataSourceFillEnabled,
   setAPIDiscoveryForTesting,
   setDataSourceInstanceSettings,
   setDatasourcePluginMetas,
 } from '@grafana/runtime/internal';
 import { type BackendSrv, getBackendSrv } from 'app/core/services/backend_srv';
+import icnDatasourceSvg from 'img/icn-datasource.svg';
 
 import {
+  getDataSources,
   getDataSourceByUid,
   createDataSourceWithK8sAPI,
   deleteDataSource,
@@ -30,6 +41,7 @@ import {
   type K8sMetadata,
   type DatasourceInstanceK8sSpec,
 } from './api';
+import { DataSourcePluginNotInstalledError } from './errors';
 import { getMockDataSourceMeta } from './mocks/dataSourcesMocks';
 
 jest.mock('app/core/services/backend_srv');
@@ -39,10 +51,22 @@ jest.mock('@grafana/runtime', () => ({
 }));
 jest.mock('@grafana/runtime/internal', () => ({
   ...jest.requireActual('@grafana/runtime/internal'),
+  getDatasourcePluginInstalledCheck: jest.fn(),
   getFeatureFlagClient: jest.fn(),
+  isMTDataSourceFillEnabled: jest.fn(),
+  getDataSourceConnections: jest.fn(),
 }));
 
 const mockGetFeatureFlagClient = jest.mocked(getFeatureFlagClient);
+const mockIsMTDataSourceFillEnabled = jest.mocked(isMTDataSourceFillEnabled);
+const mockGetDataSourceConnections = jest.mocked(getDataSourceConnections);
+const mockGetDatasourcePluginInstalledCheck = jest.mocked(getDatasourcePluginInstalledCheck);
+const orphanConnection = {
+  uid: 'orphan',
+  name: 'Orphan',
+  type: 'not-installed',
+  isDefault: false,
+};
 const getBooleanValueFn = jest.fn();
 
 // stubCRUDApisEnabled toggles only the new-CRUD-APIs flag; any other flag key
@@ -104,16 +128,72 @@ const originalNamespace = config.namespace;
 describe('Datasources / API', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // clearAllMocks keeps queued mockReturnValueOnce values, which would leak into the next test.
+    jest.mocked(getBackendSrv).mockReset();
     mockGetFeatureFlagClient.mockReturnValue({ getBooleanValue: getBooleanValueFn } as unknown as ReturnType<
       typeof getFeatureFlagClient
     >);
     stubCRUDApisEnabled(false);
+    mockIsMTDataSourceFillEnabled.mockReturnValue(false);
+    mockGetDataSourceConnections.mockResolvedValue([]);
+    mockGetDatasourcePluginInstalledCheck.mockResolvedValue((type) => type !== 'not-installed');
     setDataSourceInstanceSettings({ Marvin: marvinSettings, '-- Grafana --': grafanaSettings }, 'Marvin');
     config.namespace = 'default';
   });
 
   afterAll(() => {
     config.namespace = originalNamespace;
+  });
+
+  describe('getDataSources()', () => {
+    it('should list from the legacy API when the MT fill is disabled', async () => {
+      const legacy = [{ uid: 'abc123' }];
+      const get = jest.fn().mockResolvedValue(legacy);
+      (getBackendSrv as jest.Mock).mockReturnValueOnce({ get });
+
+      expect(await getDataSources()).toBe(legacy);
+      expect(get).toHaveBeenCalledWith('/api/datasources');
+      expect(mockGetDataSourceConnections).not.toHaveBeenCalled();
+    });
+
+    it('should list every connection, including those whose plugin is not installed, when the MT fill is enabled', async () => {
+      mockIsMTDataSourceFillEnabled.mockReturnValue(true);
+      const marvinMeta = { id: 'marvin', name: 'Marvin plugin', info: { logos: { small: 'marvin.svg' } } };
+      mockGetDataSourceConnections.mockResolvedValue([
+        {
+          uid: 'abc123',
+          name: 'Marvin',
+          type: 'marvin',
+          isDefault: true,
+          meta: marvinMeta as DataSourcePluginMeta,
+        },
+        orphanConnection,
+      ]);
+
+      const result = await getDataSources();
+
+      expect(getBackendSrv).not.toHaveBeenCalled();
+      expect(result).toEqual([
+        expect.objectContaining({
+          uid: 'abc123',
+          name: 'Marvin',
+          type: 'marvin',
+          typeName: 'Marvin plugin',
+          typeLogoUrl: 'marvin.svg',
+          url: '',
+          isDefault: true,
+        }),
+        expect.objectContaining({
+          uid: 'orphan',
+          name: 'Orphan',
+          type: 'not-installed',
+          typeName: 'not-installed',
+          typeLogoUrl: icnDatasourceSvg,
+          url: '',
+          isDefault: false,
+        }),
+      ]);
+    });
   });
 
   describe('getDataSourceByUid()', () => {
@@ -159,6 +239,39 @@ describe('Datasources / API', () => {
       stubCRUDApisEnabled(true);
 
       await expect(getDataSourceByUid('nope')).rejects.toThrow('Could not find data source group with uid: "nope"');
+    });
+
+    it('should reject with DataSourcePluginNotInstalledError when the plugin of the data source is not installed', async () => {
+      stubCRUDApisEnabled(true);
+      mockGetDataSourceConnections.mockResolvedValue([orphanConnection]);
+
+      const error = await getDataSourceByUid('orphan').catch((e) => e);
+
+      expect(error).toBeInstanceOf(DataSourcePluginNotInstalledError);
+      expect(error.dataSource).toEqual({ uid: 'orphan', name: 'Orphan', pluginType: 'not-installed' });
+    });
+
+    it('should reject as unknown when it is unknown whether the plugin is installed', async () => {
+      stubCRUDApisEnabled(true);
+      mockGetDatasourcePluginInstalledCheck.mockResolvedValue(() => undefined);
+      mockGetDataSourceConnections.mockResolvedValue([orphanConnection]);
+
+      await expect(getDataSourceByUid('orphan')).rejects.toThrow('Could not find data source group with uid: "orphan"');
+    });
+
+    it('should reject as unknown when the installed plugins cannot be loaded', async () => {
+      stubCRUDApisEnabled(true);
+      mockGetDatasourcePluginInstalledCheck.mockRejectedValue(new Error('Plugin metas failed to load'));
+      mockGetDataSourceConnections.mockResolvedValue([orphanConnection]);
+
+      await expect(getDataSourceByUid('orphan')).rejects.toThrow('Could not find data source group with uid: "orphan"');
+    });
+
+    it('should reject as unknown when the connections cannot be listed', async () => {
+      stubCRUDApisEnabled(true);
+      mockGetDataSourceConnections.mockRejectedValue(new Error('connections disabled'));
+
+      await expect(getDataSourceByUid('orphan')).rejects.toThrow('Could not find data source group with uid: "orphan"');
     });
 
     describe('when a k8s request fails and the new CRUD APIs are enabled', () => {

@@ -45,6 +45,7 @@ import {
   dataSourcePluginsLoaded,
   dataSourcesLoad,
   dataSourcesLoaded,
+  dataSourcesLoadFailed,
   initDataSourceSettingsFailed,
   initDataSourceSettingsSucceeded,
   testDataSourceFailed,
@@ -104,6 +105,8 @@ const parseHealthCheckSuccess = (response: TestDataSourceResponse): parseDataSou
   return { status, message, details };
 };
 
+let latestDataSourceSettingsInit = 0;
+
 export const initDataSourceSettings = (
   uid: string,
   dependencies: InitDataSourceSettingDependencies = {
@@ -115,6 +118,8 @@ export const initDataSourceSettings = (
   }
 ): ThunkResult<void> => {
   return async (dispatch, getState) => {
+    // After navigating to another data source, the previous page's init must not overwrite the new page's outcome.
+    const init = ++latestDataSourceSettingsInit;
     if (!uid) {
       dispatch(initDataSourceSettingsFailed(new Error('Invalid UID')));
       return;
@@ -128,9 +133,13 @@ export const initDataSourceSettings = (
       const dataSourceMeta = dependencies.getDataSourceMeta(getState().dataSources, dataSource!.type);
       const importedPlugin = await dependencies.importDataSourcePlugin(dataSourceMeta);
 
-      dispatch(initDataSourceSettingsSucceeded(importedPlugin));
+      if (init === latestDataSourceSettingsInit) {
+        dispatch(initDataSourceSettingsSucceeded(importedPlugin));
+      }
     } catch (err) {
-      dispatch(initDataSourceSettingsFailed(err instanceof Error ? err : new Error(getMessageFromError(err))));
+      if (init === latestDataSourceSettingsInit) {
+        dispatch(initDataSourceSettingsFailed(err instanceof Error ? err : new Error(getMessageFromError(err))));
+      }
     }
   };
 };
@@ -192,14 +201,26 @@ export const testDataSource = (
   };
 };
 
+let latestDataSourcesLoad = 0;
+
 export function loadDataSources(): ThunkResult<Promise<void>> {
   return async (dispatch) => {
     if (!contextSrv.hasPermission(AccessControlAction.DataSourcesRead)) {
       return;
     }
+    // Two lists can mount close together, and the older request must not overwrite the newer one's outcome.
+    const load = ++latestDataSourcesLoad;
     dispatch(dataSourcesLoad());
-    const response = await api.getDataSources();
-    dispatch(dataSourcesLoaded(response));
+    try {
+      const response = await api.getDataSources();
+      if (load === latestDataSourcesLoad) {
+        dispatch(dataSourcesLoaded(response));
+      }
+    } catch (err) {
+      if (load === latestDataSourcesLoad) {
+        dispatch(dataSourcesLoadFailed(getMessageFromError(err)));
+      }
+    }
   };
 }
 

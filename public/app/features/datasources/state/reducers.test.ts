@@ -3,6 +3,7 @@ import { reducerTester } from 'test/core/redux/reducerTester';
 import { type PluginMeta, type PluginMetaInfo, PluginType, LayoutModes } from '@grafana/data';
 import { type DataSourceSettingsState, type DataSourcesState } from 'app/types/datasources';
 
+import { DataSourcePluginNotInstalledError } from '../errors';
 import { getMockDataSource, getMockDataSources } from '../mocks/dataSourcesMocks';
 import { type GenericDataSourcePlugin } from '../types';
 
@@ -12,7 +13,9 @@ import {
   dataSourcePluginsLoad,
   dataSourcePluginsLoaded,
   dataSourceSettingsReducer,
+  dataSourcesLoad,
   dataSourcesLoaded,
+  dataSourcesLoadFailed,
   dataSourcesReducer,
   initDataSourceSettingsFailed,
   initDataSourceSettingsSucceeded,
@@ -45,6 +48,41 @@ describe('dataSourcesReducer', () => {
         .givenReducer(dataSourcesReducer, initialState)
         .whenActionIsDispatched(dataSourcesLoaded(dataSources))
         .thenStateShouldEqual({ ...initialState, isLoadingDataSources: false, dataSources, dataSourcesCount: 1 });
+    });
+  });
+
+  describe('when dataSourcesLoaded is dispatched after a failed load', () => {
+    it('then it clears the error', () => {
+      const dataSources = getMockDataSources(1);
+
+      reducerTester<DataSourcesState>()
+        .givenReducer(dataSourcesReducer, { ...initialState, dataSourcesLoadError: 'Network error' })
+        .whenActionIsDispatched(dataSourcesLoaded(dataSources))
+        .thenStateShouldEqual({
+          ...initialState,
+          isLoadingDataSources: false,
+          dataSources,
+          dataSourcesCount: 1,
+          dataSourcesLoadError: undefined,
+        });
+    });
+  });
+
+  describe('when dataSourcesLoadFailed is dispatched', () => {
+    it('then it stops loading and keeps the error', () => {
+      reducerTester<DataSourcesState>()
+        .givenReducer(dataSourcesReducer, { ...initialState, isLoadingDataSources: true })
+        .whenActionIsDispatched(dataSourcesLoadFailed('Network error'))
+        .thenStateShouldEqual({ ...initialState, isLoadingDataSources: false, dataSourcesLoadError: 'Network error' });
+    });
+  });
+
+  describe('when dataSourcesLoad is dispatched after a failed load', () => {
+    it('then it clears the error', () => {
+      reducerTester<DataSourcesState>()
+        .givenReducer(dataSourcesReducer, { ...initialState, dataSourcesLoadError: 'Network error' })
+        .whenActionIsDispatched(dataSourcesLoad())
+        .thenStateShouldEqual({ ...initialState, isLoadingDataSources: true, dataSourcesLoadError: undefined });
     });
   });
 
@@ -156,6 +194,8 @@ describe('dataSourceSettingsReducer', () => {
   });
 
   describe('when initDataSourceSettingsFailed is dispatched', () => {
+    const orphanedDataSource = { uid: 'orphan', name: 'Orphan', pluginType: 'not-installed' };
+
     it('then state should be correct', () => {
       reducerTester<DataSourceSettingsState>()
         .givenReducer(dataSourceSettingsReducer, {
@@ -170,6 +210,16 @@ describe('dataSourceSettingsReducer', () => {
             loading: false,
             plugin: null,
           });
+          return true;
+        });
+    });
+
+    it('then state should flag a data source whose plugin is not installed', () => {
+      reducerTester<DataSourceSettingsState>()
+        .givenReducer(dataSourceSettingsReducer, { ...initialDataSourceSettingsState })
+        .whenActionIsDispatched(initDataSourceSettingsFailed(new DataSourcePluginNotInstalledError(orphanedDataSource)))
+        .thenStatePredicateShouldEqual((resultingState) => {
+          expect(resultingState.orphanedDataSource).toEqual(orphanedDataSource);
           return true;
         });
     });

@@ -1,12 +1,14 @@
-import { screen, waitFor } from '@testing-library/react';
+import { renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
+import { selectors } from '@grafana/e2e-selectors';
+import { getDatasourcePluginInstalledCheck } from '@grafana/runtime/internal';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
-import { getMockDataSources } from '../mocks/dataSourcesMocks';
+import { getMockDataSource, getMockDataSources } from '../mocks/dataSourcesMocks';
 
-import { DataSourcesListView, type ViewProps } from './DataSourcesList';
+import { DataSourcesListView, useIsPluginInstalled, type ViewProps } from './DataSourcesList';
 
 // Mock the useFavoriteDatasources hook
 const mockIsFavoriteDatasource = jest.fn();
@@ -28,6 +30,11 @@ jest.mock('@grafana/runtime', () => {
     useFavoriteDatasources: () => mockUseFavoriteDatasources(),
   };
 });
+
+jest.mock('@grafana/runtime/internal', () => ({
+  ...jest.requireActual('@grafana/runtime/internal'),
+  getDatasourcePluginInstalledCheck: jest.fn(),
+}));
 
 // Mock the useQueryParams hook
 const mockUpdateQueryParams = jest.fn();
@@ -79,6 +86,46 @@ describe('<DataSourcesList>', () => {
     expect(await screen.findAllByRole('link', { name: 'Explore' })).toHaveLength(3);
   });
 
+  it('should mark the data sources whose plugin is not installed', async () => {
+    setup({
+      dataSources: [
+        ...getMockDataSources(1, { type: 'installed' }),
+        getMockDataSource({ uid: 'orphan', name: 'Orphan', type: 'not-installed' }),
+      ],
+      dataSourcesCount: 2,
+      isPluginInstalled: (type) => type === 'installed',
+    });
+
+    const orphanCard = await screen.findByTestId(selectors.pages.DataSources.dataSources('Orphan'));
+    expect(within(orphanCard).getByText('Plugin not installed')).toBeVisible();
+    expect(screen.getAllByText('Plugin not installed')).toHaveLength(1);
+  });
+
+  // Neither works without the plugin.
+  it('should not offer to build a dashboard or explore with a data source whose plugin is not installed', async () => {
+    setup({
+      dataSources: [
+        ...getMockDataSources(1, { type: 'installed' }),
+        getMockDataSource({ uid: 'orphan', name: 'Orphan', type: 'not-installed' }),
+      ],
+      dataSourcesCount: 2,
+      isPluginInstalled: (type) => type === 'installed',
+    });
+
+    const orphanCard = await screen.findByTestId(selectors.pages.DataSources.dataSources('Orphan'));
+    expect(within(orphanCard).queryByRole('link', { name: /Build a dashboard/i })).not.toBeInTheDocument();
+    expect(within(orphanCard).queryByRole('link', { name: 'Explore' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Build a dashboard/i })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: 'Explore' })).toHaveLength(1);
+  });
+
+  it('should not mark any data source while the installed plugins are unknown', async () => {
+    setup();
+
+    expect(await screen.findAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByText('Plugin not installed')).not.toBeInTheDocument();
+  });
+
   it('should virtualize long datasource lists', async () => {
     setup({
       dataSources: getMockDataSources(200),
@@ -117,6 +164,14 @@ describe('<DataSourcesList>', () => {
     expect(list).toBeInTheDocument();
     // LOADING_SKELETON_COUNT = 20
     await waitFor(() => expect(list.children).toHaveLength(20));
+  });
+
+  it('should show the load error instead of the empty state', async () => {
+    setup({ dataSources: [], dataSourcesCount: 0, loadError: 'Network error' });
+
+    expect(await screen.findByText("Couldn't load the data sources")).toBeInTheDocument();
+    expect(screen.getByText('Network error')).toBeInTheDocument();
+    expect(screen.queryByText('No data sources defined')).not.toBeInTheDocument();
   });
 
   it('should have aria-label on list elements', async () => {
@@ -170,5 +225,28 @@ describe('<DataSourcesList>', () => {
       expect(screen.getByRole('link', { name: 'dataSource-2' })).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'dataSource-1' })).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('useIsPluginInstalled', () => {
+  it('should answer with the check of the installed plugins', async () => {
+    const isInstalled = (type: string) => (type === 'unresolved' ? undefined : type === 'postgres');
+    jest.mocked(getDatasourcePluginInstalledCheck).mockResolvedValue(isInstalled);
+
+    const { result } = renderHook(() => useIsPluginInstalled());
+
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(result.current?.('postgres')).toBe(true);
+    expect(result.current?.('not-installed')).toBe(false);
+    expect(result.current?.('unresolved')).toBeUndefined();
+  });
+
+  it('should stay unknown when the installed plugins cannot be loaded', async () => {
+    jest.mocked(getDatasourcePluginInstalledCheck).mockRejectedValue(new Error('Plugin metas failed to load'));
+
+    const { result } = renderHook(() => useIsPluginInstalled());
+
+    await waitFor(() => expect(getDatasourcePluginInstalledCheck).toHaveBeenCalled());
+    expect(result.current).toBeUndefined();
   });
 });
