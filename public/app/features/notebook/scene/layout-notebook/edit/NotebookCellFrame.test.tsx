@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from 'test/test-utils';
 import { VizPanel } from '@grafana/scenes';
 
 import { NotebookCellItem } from '../NotebookCellItem';
+import { NotebookLayoutManager } from '../NotebookLayoutManager';
 
 import { getCellDropIndicator, NotebookCellFrame, type NotebookDragState } from './NotebookCellFrame';
 
@@ -120,6 +121,72 @@ describe('NotebookCellFrame', () => {
     const actions = (await screen.findByRole('button', { name: 'Block actions' })).parentElement;
 
     expect(getComputedStyle(actions!).pointerEvents).toBe('none');
+  });
+
+  describe('Markdown source toggle', () => {
+    function buildCellInLayout(content: NotebookCellItem['state']['content']) {
+      const cell = new NotebookCellItem({ elementName: 'md1', source: 'user', content });
+      const layout = new NotebookLayoutManager({ cells: [cell] });
+      return { cell, layout };
+    }
+
+    const markdown = { kind: 'Markdown', spec: { text: 'Some **bold** text' } } as const;
+    const sourceToggle = () => screen.getByRole('button', { name: 'Markdown source' });
+    // The cell's controls only take the pointer on hover, which jsdom can't do, so press it the
+    // keyboard way: focusing inside the cell reveals them too.
+    async function pressSourceToggle(user: { keyboard: (keys: string) => Promise<void> }) {
+      act(() => sourceToggle().focus());
+      await user.keyboard('{Enter}');
+    }
+
+    it('shows the raw Markdown of this block only while pressed', async () => {
+      const { cell, layout } = buildCellInLayout(markdown);
+      const reported = jest.spyOn(layout, 'reportMarkdownSourceToggled').mockImplementation(() => {});
+      const { user } = renderFrame({ cell, isEditing: true, onDuplicate: () => {}, onDelete: () => {} });
+      const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+
+      expect(sourceToggle()).toHaveAttribute('aria-pressed', 'false');
+      expect(editor).not.toHaveTextContent('**bold**');
+
+      await pressSourceToggle(user);
+      expect(sourceToggle()).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveTextContent('Some **bold** text');
+      expect(reported).toHaveBeenLastCalledWith(true);
+
+      await pressSourceToggle(user);
+      expect(sourceToggle()).toHaveAttribute('aria-pressed', 'false');
+      expect(reported).toHaveBeenLastCalledWith(false);
+    });
+
+    it('goes back to the preview once editing ends', async () => {
+      const { cell, layout } = buildCellInLayout(markdown);
+      jest.spyOn(layout, 'reportMarkdownSourceToggled').mockImplementation(() => {});
+      const props = { cell, onDuplicate: () => {}, onDelete: () => {} };
+      const { user, rerender } = renderFrame({ ...props, isEditing: true });
+
+      await pressSourceToggle(user);
+      rerender(frameTree({ ...props, isEditing: false }));
+      rerender(frameTree({ ...props, isEditing: true }));
+
+      expect(sourceToggle()).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('leaves focus, and the selection, in the editor when clicked', () => {
+      const { cell } = buildCellInLayout(markdown);
+      renderFrame({ cell, isEditing: true, onDuplicate: () => {}, onDelete: () => {} });
+
+      // fireEvent returns false when the handler cancelled the default, which is what stops the button taking focus.
+      expect(fireEvent.mouseDown(sourceToggle())).toBe(false);
+    });
+
+    it('is not offered on a code block', async () => {
+      const { cell } = buildCellInLayout({ kind: 'Code', spec: { language: '', code: 'x' } });
+      renderFrame({ cell, isEditing: true, onDuplicate: () => {}, onDelete: () => {} });
+
+      expect(await screen.findByRole('textbox')).toBeInTheDocument();
+
+      expect(screen.queryByRole('button', { name: 'Markdown source' })).not.toBeInTheDocument();
+    });
   });
 
   // A Panel or Collapsed cell has no caret of its own to hand ArrowUp/Down or a focus grant to, so

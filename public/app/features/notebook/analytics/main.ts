@@ -57,6 +57,7 @@ import {
   type NotebookLeavePromptResolution,
   type NotebookLeavePromptResolvedProperties,
   type NotebookLinkCopiedProperties,
+  type NotebookMarkdownSourceModeToggledProperties,
   type NotebookLinkCopySource,
   type NotebookListFilteredProperties,
   type NotebookListFilterState,
@@ -117,6 +118,10 @@ const createExportedEvent = createNotebookEvent<NotebookExportedProperties>('exp
 
 /** Fired once a copy-link click actually put the link on the clipboard. */
 const createLinkCopiedEvent = createNotebookEvent<NotebookLinkCopiedProperties>('link_copied');
+
+/** Fired when a text block switches between the live preview and its raw Markdown source. */
+const createMarkdownSourceModeToggledEvent =
+  createNotebookEvent<NotebookMarkdownSourceModeToggledProperties>('markdown_source_mode_toggled');
 
 /** Fired when an IRM action is picked from the notebook's menu, as its form opens. */
 const createIncidentActionClickedEvent =
@@ -298,6 +303,10 @@ export const NotebookAnalytics = {
 
   linkCopied(notebookUid: string, source: NotebookLinkCopySource): void {
     createLinkCopiedEvent({ notebookUid, source });
+  },
+
+  markdownSourceModeToggled(notebookUid: string, enabled: boolean): void {
+    createMarkdownSourceModeToggledEvent({ notebookUid, enabled });
   },
 
   incidentActionClicked(notebookUid: string, action: NotebookIncidentAction): void {

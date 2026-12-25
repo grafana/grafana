@@ -10,13 +10,24 @@ import { NOTEBOOK_CELL_CONTROLS_PINNED_CLASS } from './cellClassNames';
 interface Props {
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Whether a Markdown cell shows its raw source. The source toggle shows only with onToggleSource. */
+  sourceMode?: boolean;
+  onToggleSource?: () => void;
   /** The frame's hover class, so these reveal with the rest of the cell's controls. */
   className?: string;
   inline?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
 
-export function NotebookCellActions({ onDuplicate, onDelete, className, inline = false, onOpenChange }: Props) {
+export function NotebookCellActions({
+  onDuplicate,
+  onDelete,
+  sourceMode = false,
+  onToggleSource,
+  className,
+  inline = false,
+  onOpenChange,
+}: Props) {
   const styles = useStyles2(getStyles);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   useEffect(() => {
@@ -33,6 +44,20 @@ export function NotebookCellActions({ onDuplicate, onDelete, className, inline =
         isMenuOpen && [styles.revealed, NOTEBOOK_CELL_CONTROLS_PINNED_CLASS]
       )}
     >
+      {onToggleSource && (
+        <IconButton
+          name="arrow"
+          size="sm"
+          variant="secondary"
+          className={cx(styles.sourceToggle, sourceMode && styles.sourceToggleOn)}
+          // The tooltip is also the button's name, so it stays the same and aria-pressed says the state.
+          tooltip={t('notebook.cell.markdown-source', 'Markdown source')}
+          aria-pressed={sourceMode}
+          // Keeps focus in the editor: moving it here would make the format toolbar collapse the selection.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onToggleSource}
+        />
+      )}
       <Dropdown
         placement="bottom-end"
         onVisibleChange={setIsMenuOpen}
@@ -74,6 +99,18 @@ const getStyles = (theme: GrafanaTheme2) => ({
     },
     [theme.transitions.handleMotion('no-preference', 'reduce')]: {
       transition: theme.transitions.create('opacity'),
+    },
+  }),
+  // Each hover fill reaches 4px past its icon, so this leaves a visible gap between the two fills.
+  sourceToggle: css({
+    marginRight: theme.spacing(1.25),
+  }),
+  // A quiet selected fill: the primary variant is a solid block that outweighs the text beside it.
+  sourceToggleOn: css({
+    color: theme.colors.text.primary,
+    '&:before': {
+      opacity: 1,
+      backgroundColor: theme.colors.action.selected,
     },
   }),
   revealed: css({

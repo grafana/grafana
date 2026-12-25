@@ -14,6 +14,7 @@ import { backspaceKeymap, navigationKeymap, scrollMarginExtension } from './focu
 import {
   enclosingListKind,
   markdownLivePreview,
+  markdownSource,
   newlineInsertionPoint,
   nextListContinuation,
 } from './markdownLivePreview';
@@ -49,6 +50,8 @@ export interface MarkdownCellEditorProps {
   /** Backspace on an empty document asks the layout to delete this cell and move the caret. */
   onBackspace?: () => void;
   focusExtension?: Extension[];
+  /** Edit the raw Markdown instead of the live preview. Enter then adds a line instead of a new cell. */
+  sourceMode?: boolean;
 }
 
 export function MarkdownCellEditor({
@@ -59,9 +62,13 @@ export function MarkdownCellEditor({
   onNavigate,
   onBackspace,
   focusExtension,
+  sourceMode = false,
 }: MarkdownCellEditorProps) {
   const theme = useTheme2();
-  const livePreview = useMemo(() => markdownLivePreview(theme), [theme]);
+  const editorMode = useMemo(
+    () => (sourceMode ? markdownSource(theme) : markdownLivePreview(theme)),
+    [theme, sourceMode]
+  );
   const scrollMargin = useMemo(() => scrollMarginExtension(theme), [theme]);
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
@@ -123,7 +130,9 @@ export function MarkdownCellEditor({
       },
     ];
 
-    if (hasOnSubmit) {
+    // In source mode Enter is an ordinary new line, as in any text editor, so typing raw Markdown such as a
+    // fenced code block works. A new cell then comes from the add buttons.
+    if (hasOnSubmit && !sourceMode) {
       bindings.push({
         key: 'Enter',
         run: (view) => {
@@ -157,7 +166,7 @@ export function MarkdownCellEditor({
     }
 
     return [Prec.highest(keymap.of(bindings))];
-  }, [hasOnSubmit]);
+  }, [hasOnSubmit, sourceMode]);
 
   // Same ref-backed pattern as onSubmitRef above: onNavigate's identity changes every render, but
   // whether this cell has the behavior at all doesn't.
@@ -192,9 +201,9 @@ export function MarkdownCellEditor({
         // which holds the keyboard inside the editor with no way out.
         indentWithTab={false}
         placeholder={placeholder}
-        theme={livePreview.theme}
+        theme={editorMode.theme}
         extensions={[
-          livePreview.extensions,
+          editorMode.extensions,
           scrollMargin,
           ...enterExt,
           ...navigateExt,

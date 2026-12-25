@@ -204,6 +204,14 @@ export class NotebookLayoutManager
     return undefined;
   }
 
+  /** Reports a text block switched between the live preview and its raw source. */
+  public reportMarkdownSourceToggled(enabled: boolean): void {
+    const scene = this.notebookScene;
+    if (scene) {
+      NotebookAnalytics.markdownSourceModeToggled(scene.state.uid ?? '', enabled);
+    }
+  }
+
   /**
    * Reports a block somebody chose to insert. Nothing goes out for a manager with no scene above it,
    * which has no notebook to name.

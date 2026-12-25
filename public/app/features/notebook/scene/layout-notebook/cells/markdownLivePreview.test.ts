@@ -17,6 +17,7 @@ import {
   LINK_NODE,
   markdownLanguageSupport,
   markdownLivePreview,
+  markdownSource,
   nextListContinuation,
   toggleChecklist,
   toggleBulletedList,
@@ -728,5 +729,48 @@ describe('inlineMarkRange', () => {
 
   it('keeps a quote marker that is part of the heading text', () => {
     expect(inlineMarkRange(stateWith('## > Title', 0, 10))).toEqual({ from: 3, to: 10 });
+  });
+});
+
+describe('markdownSource', () => {
+  const views: EditorView[] = [];
+  function createView(doc: string, extensions: ReturnType<typeof markdownSource>['extensions'], anchor = doc.length) {
+    const view = new EditorView({
+      state: EditorState.create({ doc, selection: { anchor }, extensions: [extensions, history()] }),
+      parent: document.body.appendChild(document.createElement('div')),
+    });
+    views.push(view);
+    return view;
+  }
+
+  afterEach(() => {
+    for (const view of views.splice(0)) {
+      const parent = view.dom.parentElement;
+      view.destroy();
+      parent?.remove();
+    }
+  });
+
+  const doc = '## Title\n\nSome **bold** and `code`.';
+
+  it('shows every marker, wherever the caret is', () => {
+    const view = createView(doc, markdownSource(createTheme()).extensions, 0);
+
+    expect(view.contentDOM.textContent).toBe(doc.replace(/\n/g, ''));
+  });
+
+  it('hides markers away from the caret in live preview, for contrast', () => {
+    const view = createView(doc, markdownLivePreview(createTheme()).extensions, 0);
+
+    expect(view.contentDOM.textContent).not.toContain('**');
+  });
+
+  it('keeps the formatting shortcuts, editing the raw text', () => {
+    const view = createView('word', markdownSource(createTheme()).extensions);
+    view.dispatch({ selection: EditorSelection.range(0, 4) });
+
+    fireEvent.keyDown(view.contentDOM, { key: 'b', ctrlKey: true });
+
+    expect(view.state.doc.toString()).toBe('**word**');
   });
 });

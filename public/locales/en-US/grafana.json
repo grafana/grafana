@@ -14157,7 +14157,7 @@
       "label": "Click to add above",
       "more-visualization-options": "More visualization options",
       "new-from-saved-queries": "New from Saved Queries",
-      "paragraph": "Paragraph",
+      "paragraph": "Text",
       "prompt": "Type to start writing — press / for blocks",
       "saved-query-no-suggestion": "No visualization found",
       "saved-query-no-suggestion-detail": "The query did not return enough data to suggest a visualization type.",
@@ -14199,6 +14199,7 @@
         "tooltip-numbered-list": "Numbered list",
         "tooltip-strikethrough": "Strikethrough"
       },
+      "markdown-source": "Markdown source",
       "query": {
         "add": "Add query",
         "run": "Run query"

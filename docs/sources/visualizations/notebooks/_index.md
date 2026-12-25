@@ -86,7 +86,7 @@ To create a notebook from the **Notebooks** page, follow these steps:
 1. (Optional) Add tags to further define the subject of your notebook.
 1. Start typing to create a text block or click one of the following buttons below the block:
    - **Heading**: Adds an H1 heading.
-   - **Paragraph**: Adds a text block that you can format with Markdown.
+   - **Text**: Adds a text block that you can format with Markdown.
    - **Code**: Adds a code block. Select a language, like Go, SQL, or plain text.
    - **Visualization**: Adds an empty visualization with its query editor below it. For more details on configuring visualizations in notebooks, refer to the [Visualization blocks](#visualization-blocks) section of this page. To start from a saved query instead, refer to [Add a visualization from a saved query](#add-a-visualization-from-a-saved-query).
 
@@ -138,6 +138,15 @@ To edit a notebook, follow these steps:
 1. When you've finished updating the notebook, click **View** to leave edit mode.
 
 Notebooks automatically save your changes.
+
+### Edit text as raw Markdown
+
+Text blocks show formatting as you type and hide Markdown characters, such as `#` and `**`, away from the cursor.
+To edit the Markdown itself, hover over a text block while you edit a notebook and click **Markdown source** at the top-right corner of the block.
+The block shows its raw Markdown in a fixed-width font. Click **Markdown source** again to go back to the formatted view.
+
+While a block shows its source, Enter adds a new line instead of a new block, so you can type multi-line Markdown such as fenced code blocks.
+Each block switches on its own, and every block goes back to the formatted view when you leave edit mode.
 
 ### Add checklists
 

@@ -43,6 +43,20 @@ jest.mock('@grafana/ui/internal', () => {
           data-native-history={basicSetup?.history === false ? 'disabled' : 'enabled'}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
+            // Enter goes through the real keymaps, highest precedence first, so a test sees whether the
+            // cell's own binding or the markdown language's newline handles it.
+            if (e.key === 'Enter' && !e.shiftKey && extensions) {
+              const state = EditorState.create({ doc: value, selection: { anchor: value.length }, extensions });
+              const view = { state, dispatch: () => {} };
+              for (const bindings of state.facet(keymap)) {
+                for (const binding of bindings) {
+                  if (binding.key === 'Enter' && binding.run?.(view)) {
+                    e.preventDefault();
+                    return;
+                  }
+                }
+              }
+            }
             if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && extensions) {
               const state = EditorState.create({ doc: value, extensions });
               for (const bindings of state.facet(keymap)) {
@@ -124,5 +138,43 @@ describe('MarkdownCellEditor', () => {
     await user.type(screen.getByLabelText('Markdown'), '!');
 
     expect(onChange).toHaveBeenLastCalledWith({ kind: 'Markdown', spec: { text: '**bold**!', extra: 'kept' } });
+  });
+
+  describe('Enter', () => {
+    it('starts a new cell in live preview', async () => {
+      const onSubmit = jest.fn();
+      const { user } = render(<MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} />);
+
+      await user.click(screen.getByLabelText('Markdown'));
+      await user.keyboard('{Enter}');
+
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays in the cell in source mode, so raw Markdown such as a code fence can be typed', async () => {
+      const onSubmit = jest.fn();
+      const { user } = render(
+        <MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} sourceMode />
+      );
+
+      await user.click(screen.getByLabelText('Markdown'));
+      await user.keyboard('{Enter}');
+
+      expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('follows the mode when it changes while the cell is open', async () => {
+      const onSubmit = jest.fn();
+      const { user, rerender } = render(
+        <MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} />
+      );
+
+      rerender(<MarkdownCellEditor content={content} onChange={jest.fn()} onSubmit={onSubmit} sourceMode />);
+      await user.click(screen.getByLabelText('Markdown'));
+      await user.keyboard('{Enter}');
+
+      expect(onSubmit).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('Markdown')).toHaveValue('**bold**');
+    });
   });
 });
