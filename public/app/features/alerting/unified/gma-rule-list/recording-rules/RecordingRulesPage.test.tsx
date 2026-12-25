@@ -8,7 +8,14 @@ import { AccessControlAction } from 'app/types/accessControl';
 import { setupMswServer } from '../../mockApi';
 import { grantPermissionsHelper } from '../../test/test-utils';
 import { folderFactory, folderItem, recordingRuleFactory, ruleItem } from '../mocks/factories';
-import { FOLDER_SEARCH_URL, failFirstCall, mockFolderParents, mockRuleSearch, ruleSearchUrl } from '../mocks/handlers';
+import {
+  FOLDER_SEARCH_URL,
+  dismissWelcomeScreen,
+  failFirstCall,
+  mockFolderParents,
+  mockRuleSearch,
+  ruleSearchUrl,
+} from '../mocks/handlers';
 import { type RuleListBackend, setupRuleListBackend } from '../mocks/ruleListBackend';
 
 import RecordingRulesPage from './RecordingRulesPage';
@@ -25,6 +32,7 @@ jest.mock('@grafana/runtime', () => {
 const reportInteractionMock = jest.mocked(reportInteraction);
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 /** Folders is the default view; List tests open the page with `view=list`. */
 function renderInListMode() {

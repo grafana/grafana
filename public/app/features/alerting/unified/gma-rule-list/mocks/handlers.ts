@@ -7,6 +7,7 @@ import {
   type AlertRule,
   type RecordingRule,
 } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+import { UserStorage } from '@grafana/runtime/internal';
 import server from '@grafana/test-utils/server';
 
 import { mockK8sAlertRule } from '../../mocks/server/handlers/k8s/alertRules.k8s';
@@ -164,4 +165,9 @@ export function makeDeletedRecordingRule(overrides: Partial<RecordingRule> = {})
     },
     ...overrides,
   };
+}
+
+/** Page tests start with the welcome screen dismissed, so its dialog doesn't cover the page. */
+export function dismissWelcomeScreen() {
+  return new UserStorage('alerting').setItem('gmaOnlyListWelcomeDismissed', 'true');
 }

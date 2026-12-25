@@ -1785,6 +1785,58 @@
         "recording": "Recording",
         "recovering": "Recovering",
         "unavailable": "Status unavailable"
+      },
+      "welcome": {
+        "aria-label": "What's new in the alert rule list",
+        "badge": "NEW ALERTING RULE LIST",
+        "close": "Close",
+        "data-source-rules": {
+          "bullet-import": "Import them to Grafana to manage them here",
+          "bullet-plugin": "Or install the Prometheus Alerting plugin to see them",
+          "subtitle": "Your data sources keep running them, but you can't view or edit them here",
+          "title": "Data source-managed rules are no longer supported"
+        },
+        "folders": {
+          "bullet-list": "Switch to the list view to search across all folders",
+          "bullet-open": "Open a folder to see its rules and subfolders",
+          "subtitle": "Folders are now the way to organize and find your rules",
+          "title": "Browse your rules by folder"
+        },
+        "get-started": "Get started",
+        "import": "Import to Grafana",
+        "install-plugin": "Install the plugin",
+        "intervals": {
+          "bullet-kept": "Every rule keeps the interval of the group it was in",
+          "bullet-legacy": "Admins can turn groups into folders on the Legacy groups tab",
+          "subtitle": "Each rule now has its own evaluation interval",
+          "title": "Evaluation groups are gone"
+        },
+        "intro": {
+          "bullet-features": "Browse by folder, filter your search, and save searches you use often",
+          "bullet-next": "The next slides explain what changed",
+          "subtitle": "Alert rules and recording rules now have a list built for Grafana-managed rules",
+          "title": "Meet the new alert rule list"
+        },
+        "pages": {
+          "bullet-filters": "Each page has its own search and filters",
+          "subtitle": "Alert rules and recording rules no longer share a list",
+          "title": "One page each for alert rules and recording rules"
+        },
+        "read-whats-new": "Read what's new",
+        "rule-sequences": {
+          "badge": "NEW FEATURE · PUBLIC PREVIEW",
+          "bullet-interval": "The sequence's interval replaces the interval of each rule in it",
+          "bullet-list": "Set them up with the API or Terraform, then find them in the list",
+          "bullet-order": "Recording rules run first, then the alert rules that query their results",
+          "docs": "Read the docs",
+          "subtitle": "A sequence evaluates rules that build on each other, in a set order, on one interval",
+          "title": "Rule sequences"
+        },
+        "saved-searches": {
+          "bullet-match": "Each search lands on the page for the kind of rule it finds",
+          "subtitle": "Compatible saved searches are copied to the new pages",
+          "title": "Your saved searches carry over"
+        }
       }
     },
     "grafana-alertmanager-delivery-warning": {

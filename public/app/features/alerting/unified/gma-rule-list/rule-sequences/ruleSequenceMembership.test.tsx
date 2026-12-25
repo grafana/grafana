@@ -9,11 +9,17 @@ import { setupMswServer } from '../../mockApi';
 import { RULE_SEQUENCE_SEARCH_URL } from '../../mocks/server/handlers/k8s/ruleSequences.k8s';
 import AlertRulesPage from '../alert-rules/AlertRulesPage';
 import { ruleItem } from '../mocks/factories';
-import { getRuleSequenceSearchHandler, mockFolderParents, mockRuleSearch } from '../mocks/handlers';
+import {
+  dismissWelcomeScreen,
+  getRuleSequenceSearchHandler,
+  mockFolderParents,
+  mockRuleSearch,
+} from '../mocks/handlers';
 import RecordingRulesPage from '../recording-rules/RecordingRulesPage';
 import { type RuleKind } from '../shared/ruleKind';
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 function ruleSequence(name: string, interval: string, recordingRules: string[], alertingRules: string[]): RuleSequence {
   return {
