@@ -19,8 +19,10 @@ VERSION=$(jq -r .version package.json)
 
 # Build enterprise if it is linked in
 EXTRA_TAGS=""
+GO_BUILD_CMD=./pkg/cmd/grafana
 if [[ -f pkg/extensions/ext.go ]]; then
   EXTRA_TAGS="-tags enterprise"
+  GO_BUILD_CMD=github.com/grafana/grafana-enterprise/cmd/grafana-enterprise
 fi
 
 # EXTRA_TAGS is intentionally unquoted to build the command
@@ -29,4 +31,4 @@ go build -v \
   -ldflags "-X main.version=${VERSION}" \
   -gcflags "all=-N -l" \
   ${EXTRA_TAGS} \
-  -o ./devenv/frontend-service/build/grafana ./pkg/cmd/grafana
+  -o ./devenv/frontend-service/build/grafana "$GO_BUILD_CMD"
