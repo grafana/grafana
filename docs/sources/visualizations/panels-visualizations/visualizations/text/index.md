@@ -182,6 +182,18 @@ For example, the following HTML shows a card with the theme's background, border
 The variable works in Markdown and HTML modes, and in the output of Handlebars templates.
 For example, use `{{#if}}` to choose a success or error color for each row.
 
+## Link to services next to Grafana
+
+Use the [`$__url` variable](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/variables/built-in-variables/#__url) to link to services that run on the same host as Grafana, like a Prometheus server or a web application, without hard-coding a hostname or port.
+The variable reads the browser address bar, so the links keep working when you reach Grafana through an IP address, a different hostname, or a sub-path.
+
+For example, the following Markdown links to Prometheus on the same host and to another dashboard:
+
+```markdown
+- [Prometheus](${__url.protocol}://${__url.hostname}:9090)
+- [Overview dashboard](${__url.origin}${__url.subPath}/d/overview)
+```
+
 ## Content size limits
 
 To keep dashboards responsive, a text visualization renders at most 100,000 characters and 1,000 rows of query data.
