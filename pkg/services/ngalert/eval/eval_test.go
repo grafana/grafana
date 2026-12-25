@@ -817,6 +817,44 @@ func TestQueryDataResponseToExecutionResults(t *testing.T) {
 		require.True(t, result.Values["A"].IsDatasourceNode)
 		require.False(t, result.Values["B"].IsDatasourceNode)
 	})
+
+	t.Run("should capture a single string value beside the condition", func(t *testing.T) {
+		c := models.Condition{
+			Condition: "B",
+			Data: []models.AlertQuery{
+				{RefID: "B", DatasourceUID: expr.DatasourceUID},
+				{RefID: "D", DatasourceUID: "test-ds"},
+			},
+		}
+		execResp := &backend.QueryDataResponse{
+			Responses: backend.Responses{
+				"B": {Frames: []*data.Frame{{
+					RefID:  "B",
+					Fields: []*data.Field{data.NewField("Value", data.Labels{}, []*float64{new(1.0)})},
+				}}},
+				"D": {Frames: []*data.Frame{{
+					RefID: "D",
+					Fields: []*data.Field{
+						data.NewField("time", nil, []time.Time{time.Unix(1, 0)}),
+						data.NewField("value", data.Labels{}, []*string{new("error log line")}),
+					},
+				}}},
+			},
+		}
+
+		results := queryDataResponseToExecutionResults(c, execResp)
+		evaluatedResults := evaluateExecutionResult(results, time.Now(), time.Now())
+
+		require.Len(t, evaluatedResults, 1)
+		result := evaluatedResults[0]
+		require.Equal(t, Alerting, result.State)
+		require.Contains(t, result.Values, "D")
+		require.Nil(t, result.Values["D"].Value)
+		require.NotNil(t, result.Values["D"].StringValue)
+		require.Equal(t, "error log line", *result.Values["D"].StringValue)
+		require.True(t, result.Values["D"].IsDatasourceNode)
+		require.Contains(t, result.EvaluationString, "error log line")
+	})
 }
 
 func TestEvaluate(t *testing.T) {

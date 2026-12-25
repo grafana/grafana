@@ -118,4 +118,38 @@ func TestConvertDataFramesToResults(t *testing.T) {
 			}
 		})
 	})
+	t.Run("should keep a single string table frame as table data", func(t *testing.T) {
+		cases := []struct {
+			name  string
+			frame *data.Frame
+		}{{
+			name:  "string only",
+			frame: data.NewFrame("test", data.NewField("value", nil, []string{"error log line"})),
+		}, {
+			name: "time and string",
+			frame: data.NewFrame("test",
+				data.NewField("time", nil, []time.Time{time.Unix(1, 0)}),
+				data.NewField("value", nil, []*string{new("error log line")})),
+		}}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				resultType, res, err := converter.Convert(t.Context(), "clickhouse", data.Frames{tc.frame})
+				require.NoError(t, err)
+				assert.Equal(t, "string table", resultType)
+				require.Len(t, res.Values, 1)
+				table, ok := res.Values[0].(mathexp.TableData)
+				require.True(t, ok)
+				assert.Same(t, tc.frame, table.Frame)
+			})
+		}
+	})
+
+	t.Run("should still reject a frame with two string fields", func(t *testing.T) {
+		frame := data.NewFrame("test",
+			data.NewField("first", nil, []string{"one"}),
+			data.NewField("second", nil, []string{"two"}))
+		_, _, err := converter.Convert(t.Context(), "clickhouse", data.Frames{frame})
+		require.ErrorIs(t, err, ErrSeriesMustBeWide)
+	})
+
 }
