@@ -1,37 +1,28 @@
 package schedule
 
 import (
-	"time"
-
-	"github.com/benbjohnson/clock"
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 )
 
-const retryStop = backoff.Stop
-
-type exponentialBackoffRetryer struct {
-	backoff.BackOff
-}
-
-func newExponentialBackoffRetryer(
-	maxRetries int64,
-	initialRetryDelay time.Duration,
-	maxRetryDelay time.Duration,
-	randomizationFactor float64,
-	clock clock.Clock,
-) *exponentialBackoffRetryer {
-	b := backoff.NewExponentialBackOff(
-		backoff.WithClockProvider(clock),
-		backoff.WithMaxInterval(maxRetryDelay),
-		backoff.WithInitialInterval(initialRetryDelay),
-		backoff.WithRandomizationFactor(randomizationFactor),
-	)
-
-	return &exponentialBackoffRetryer{
-		BackOff: backoff.WithMaxRetries(b, uint64(maxRetries)),
+func retryOptions(cfg RetryConfig) []backoff.RetryOption {
+	var b backoff.BackOff = &backoff.ZeroBackOff{}
+	if cfg.InitialRetryDelay > 0 {
+		exp := backoff.NewExponentialBackOff()
+		exp.InitialInterval = cfg.InitialRetryDelay
+		exp.MaxInterval = cfg.MaxRetryDelay
+		if exp.MaxInterval <= 0 {
+			exp.MaxInterval = cfg.InitialRetryDelay
+		}
+		exp.RandomizationFactor = cfg.RandomizationFactor
+		b = exp
 	}
-}
 
-func (b *exponentialBackoffRetryer) NextAttemptIn() time.Duration {
-	return b.NextBackOff()
+	// MaxAttempts is the only limit: the evaluation loops decide on the last
+	// attempt by counting, so an elapsed-time limit would stop retrying before
+	// the attempt that applies the final state.
+	return []backoff.RetryOption{
+		backoff.WithBackOff(b),
+		backoff.WithMaxTries(uint(max(cfg.MaxAttempts, 1))),
+		backoff.WithMaxElapsedTime(0),
+	}
 }
