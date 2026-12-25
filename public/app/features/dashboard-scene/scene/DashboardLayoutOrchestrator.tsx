@@ -1,4 +1,4 @@
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -13,6 +13,8 @@ import {
   type SceneObjectState,
   VizPanel,
   type SceneGridItemLike,
+  type SceneVariable,
+  SceneVariableSet,
 } from '@grafana/scenes';
 import { useStyles2 } from '@grafana/ui';
 import { getLayoutType } from 'app/features/dashboard/utils/tracking';
@@ -21,7 +23,11 @@ import { moveElement } from '../actions/element/moveElement';
 import { moveGridItem } from '../actions/layout/moveGridItem';
 import { moveRowToTab } from '../actions/layout/moveRowToTab';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
+import { isSectionOwner, resolveVariableMoveTarget, type VariableDropPosition } from '../actions/variable/moveVariable';
+import { requestVariableMove } from '../actions/variable/requestVariableMove';
+import { getVariableMoveTargetLabel } from '../actions/variable/validateVariableMove';
 import { ObjectsReorderedOnCanvasEvent, DashboardStateChangedEvent } from '../sidebar/events';
+import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { DashboardInteractions } from '../utils/interactions';
 import { getDefaultVizPanel, getLayoutForObject } from '../utils/utils';
 
@@ -36,6 +42,7 @@ import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
 import {
   AUTO_GRID_ITEM_DROP_TARGET_ATTR,
   DASHBOARD_DROP_TARGET_KEY_ATTR,
+  SECTION_DROP_TARGET_KEY_ATTR,
   type DashboardDropTarget,
   isDashboardDropTarget,
 } from './types/DashboardDropTarget';
@@ -61,8 +68,40 @@ interface DashboardLayoutOrchestratorState extends SceneObjectState {
     offsetX: number;
     offsetY: number;
     label: string;
-    type: 'panel' | 'row';
+    type: 'panel' | 'row' | 'variable';
   };
+  /** Insertion line shown while dragging a variable over other variable controls */
+  variableDropIndicator?: VariableDropIndicator;
+}
+
+interface VariableDragState {
+  variable: SceneVariable;
+  /** Row, tab or dashboard the variable would move to, or null when the drop would do nothing */
+  target: SceneObject | null;
+  /** Where in the target's variables it would be inserted; the end when unset */
+  position?: VariableDropPosition;
+  /** The section currently highlighted as the drop target */
+  highlighted: SceneObject | null;
+}
+
+interface VariableDropIndicator {
+  left: number;
+  top: number;
+  height: number;
+}
+
+interface VariableDrop {
+  target: SceneObject;
+  position?: VariableDropPosition;
+  indicator?: VariableDropIndicator;
+}
+
+function isSameIndicator(a?: VariableDropIndicator, b?: VariableDropIndicator): boolean {
+  return a?.left === b?.left && a?.top === b?.top && a?.height === b?.height;
+}
+
+function isSceneVariableLike(obj: SceneObject): obj is SceneVariable {
+  return 'getValue' in obj && 'type' in obj.state;
 }
 
 export type TabDragState = {
@@ -91,7 +130,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   /** Cached label for the preview */
   private _previewLabel = '';
   /** Cached type for the preview */
-  private _previewType: 'panel' | 'row' = 'panel';
+  private _previewType: 'panel' | 'row' | 'variable' = 'panel';
   /** Cached dimensions for the preview */
   private _previewWidth = 0;
   private _previewHeight = 0;
@@ -116,6 +155,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   private _dropNewItemPointerUpHandler: ((evt: PointerEvent) => void) | null = null;
   /** Layout-supplied callbacks for the grid item drag currently in progress, if any */
   private _dragCallbacks: GridItemDragCallbacks | null = null;
+  private _variableDrag: VariableDragState | null = null;
 
   public constructor() {
     super({});
@@ -137,6 +177,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       document.body.removeEventListener('pointerup', this._stopDraggingSync, true);
       document.body.removeEventListener('pointerup', this._onRowDragPointerUp, true);
       document.body.removeEventListener('pointerup', this._onTabDragPointerUp, true);
+      this._finalizeVariableDrag();
       this._clearTabActivationTimer();
       this._clearDragPreview();
       this._cleanupDragState();
@@ -146,7 +187,11 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
 
   public isDragging(): boolean {
     return Boolean(
-      this.state.draggingGridItem || this.state.draggingRow || this._tabDragState || this._dropNewItemPointerUpHandler
+      this.state.draggingGridItem ||
+      this.state.draggingRow ||
+      this._tabDragState ||
+      this._dropNewItemPointerUpHandler ||
+      this._variableDrag
     );
   }
 
@@ -182,6 +227,214 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     this._dropNewItemPointerUpHandler = (evt: PointerEvent) => this._dropNew(evt, action);
     document.body.addEventListener('pointermove', this._onNewPanelPointerMove, true);
     document.body.addEventListener('pointerup', this._dropNewItemPointerUpHandler, true);
+  }
+
+  /**
+   * Starts dragging a variable (from its control's label). Dropping on another variable control inserts it next to
+   * that control, reordering within the same scope; dropping on a row or tab moves it into that section, and
+   * dropping elsewhere on the dashboard moves it to the dashboard level.
+   */
+  public startDraggingVariable(variable: SceneVariable): void {
+    this._finalizeVariableDrag();
+    this._variableDrag = { variable, target: null, highlighted: null };
+    this._previewType = 'variable';
+    this._previewWidth = 0;
+    this._previewHeight = 0;
+    this._dragOffsetX = -12;
+    this._dragOffsetY = -16;
+    document.body.addEventListener('pointermove', this._onVariableDragPointerMove, true);
+    document.body.addEventListener('pointerup', this._onVariableDragPointerUp, true);
+    document.body.addEventListener('pointercancel', this.cancelVariableDrag, true);
+    document.addEventListener('keydown', this._onVariableDragKeyDown, true);
+  }
+
+  public cancelVariableDrag = (): void => {
+    this._finalizeVariableDrag();
+  };
+
+  private _onVariableDragKeyDown = (evt: KeyboardEvent): void => {
+    if (evt.key === 'Escape') {
+      evt.stopPropagation();
+      this.cancelVariableDrag();
+    }
+  };
+
+  private _onVariableDragPointerMove = (evt: PointerEvent): void => {
+    const drag = this._variableDrag;
+    if (!drag) {
+      return;
+    }
+
+    this._lastCursorX = evt.clientX;
+    this._lastCursorY = evt.clientY;
+    this._checkTabHover(evt.clientX, evt.clientY);
+
+    const drop = this._keepIndicatorInGaps(drag, this._getVariableDropUnderMouse(evt.clientX, evt.clientY));
+    const isSameScope = drop?.target === drag.variable.parent?.parent;
+    // Dropping in its own scope without a new position does nothing, so show nothing.
+    const effectiveTarget = drop && (!isSameScope || drop.position) ? drop.target : null;
+
+    const highlighted = effectiveTarget && !isSameScope ? effectiveTarget : null;
+    if (highlighted !== drag.highlighted) {
+      this._setVariableTargetHighlight(drag.highlighted, false);
+      this._setVariableTargetHighlight(highlighted, true);
+      drag.highlighted = highlighted;
+    }
+    drag.target = effectiveTarget;
+    drag.position = effectiveTarget ? drop?.position : undefined;
+
+    const indicator = effectiveTarget ? drop?.indicator : undefined;
+    if (!isSameIndicator(indicator, this.state.variableDropIndicator)) {
+      this.setState({ variableDropIndicator: indicator });
+    }
+
+    if (!effectiveTarget) {
+      this._clearDragPreview();
+      return;
+    }
+
+    const name = `$${drag.variable.state.name}`;
+    this._previewLabel = isSameScope ? name : `${name} → ${getVariableMoveTargetLabel(effectiveTarget)}`;
+    if (this.state.dragPreview) {
+      this._updateDragPreview(evt.clientX, evt.clientY);
+    } else {
+      this._showDragPreview();
+    }
+  };
+
+  private _onVariableDragPointerUp = (evt: PointerEvent): void => {
+    const drag = this._variableDrag;
+    if (!drag) {
+      return;
+    }
+
+    // Fall back to the last resolved drop when nothing changed since the last move (e.g. a gap between controls).
+    const drop = this._keepIndicatorInGaps(drag, this._getVariableDropUnderMouse(evt.clientX, evt.clientY));
+    const { variable } = drag;
+    this._finalizeVariableDrag();
+
+    if (drop) {
+      // Defer so the drop doesn't re-render the controls while the pointerup is still being dispatched.
+      requestAnimationFrame(() => requestVariableMove(variable, drop.target, drop.position));
+    }
+  };
+
+  /**
+   * Gaps between controls resolve to the scope without a position. Keep the previous insertion point while the
+   * pointer stays on the same line of controls, so the indicator doesn't flicker and the drop lands where shown.
+   */
+  private _keepIndicatorInGaps(drag: VariableDragState, drop: VariableDrop | null): VariableDrop | null {
+    const indicator = this.state.variableDropIndicator;
+    if (
+      drop &&
+      !drop.position &&
+      drag.position &&
+      indicator &&
+      drop.target === drag.target &&
+      this._lastCursorY >= indicator.top &&
+      this._lastCursorY <= indicator.top + indicator.height
+    ) {
+      return { target: drag.target, position: drag.position, indicator };
+    }
+    return drop;
+  }
+
+  private _finalizeVariableDrag(): void {
+    document.body.removeEventListener('pointermove', this._onVariableDragPointerMove, true);
+    document.body.removeEventListener('pointerup', this._onVariableDragPointerUp, true);
+    document.body.removeEventListener('pointercancel', this.cancelVariableDrag, true);
+    document.removeEventListener('keydown', this._onVariableDragKeyDown, true);
+    if (!this._variableDrag) {
+      return;
+    }
+    this._setVariableTargetHighlight(this._variableDrag.highlighted, false);
+    this._variableDrag = null;
+    this._lastHoveredTabKey = null;
+    this._lastDropTarget = null;
+    this._clearTabActivationTimer();
+    this._clearDragPreview();
+    this.setState({ hoverTabKey: undefined, variableDropIndicator: undefined });
+  }
+
+  private _setVariableTargetHighlight(target: SceneObject | null, highlight: boolean): void {
+    if (target && isSectionOwner(target)) {
+      target.setIsDropTarget(highlight);
+    }
+  }
+
+  private _getVariableDropUnderMouse(clientX: number, clientY: number): VariableDrop | null {
+    const elementsUnderPoint = document.elementsFromPoint(clientX, clientY);
+    if (elementsUnderPoint.some((el) => el.getAttribute('id') === 'sidebar-container')) {
+      return null;
+    }
+
+    const control = elementsUnderPoint.find(
+      (el) =>
+        el.getAttribute('data-dashboard-element-type') === 'variable' && el.getAttribute('data-dashboard-element-key')
+    );
+    const nextToControl = control ? this._getDropNextToControl(control, clientX) : null;
+    if (nextToControl) {
+      return nextToControl;
+    }
+
+    return { target: this._getVariableTargetFromElements(elementsUnderPoint) };
+  }
+
+  /** Dropping on a variable control inserts before or after it, in that control's scope. */
+  private _getDropNextToControl(control: Element, clientX: number): VariableDrop | null {
+    const dashboard = this._getDashboard();
+    const key = control.getAttribute('data-dashboard-element-key');
+    const anchor = sceneGraph.findObject(dashboard, (o) => o.state.key === key);
+    const set = anchor?.parent;
+    const owner = set instanceof SceneVariableSet ? set.parent : undefined;
+    if (!anchor || !owner || !isSceneVariableLike(anchor)) {
+      return null;
+    }
+
+    const target = resolveVariableMoveTarget(owner);
+    const dragged = this._variableDrag?.variable;
+    // Controls of a repeat clone render clones of the source's variables; position against the source's.
+    const targetSet = target.state.$variables;
+    const sourceAnchor =
+      target === owner
+        ? anchor
+        : targetSet instanceof SceneVariableSet
+          ? targetSet.getByName(anchor.state.name)
+          : undefined;
+
+    if (!sourceAnchor || sourceAnchor === dragged) {
+      return { target };
+    }
+
+    const rect = control.getBoundingClientRect();
+    const side = clientX > rect.left + rect.width / 2 ? 'after' : 'before';
+    return {
+      target,
+      position: { anchor: sourceAnchor, side },
+      indicator: { left: side === 'after' ? rect.right : rect.left, top: rect.top, height: rect.height },
+    };
+  }
+
+  private _getVariableTargetFromElements(elementsUnderPoint: Element[]): SceneObject {
+    const dashboard = this._getDashboard();
+    const keyAttrs = [SECTION_DROP_TARGET_KEY_ATTR, DASHBOARD_DROP_TARGET_KEY_ATTR, 'data-tab-activation-key'];
+
+    // Innermost element first, so a row nested in a tab wins over the tab.
+    for (const el of elementsUnderPoint) {
+      for (const attr of keyAttrs) {
+        const key = el.getAttribute(attr);
+        if (!key) {
+          continue;
+        }
+        const obj = sceneGraph.findObject(dashboard, (o) => o.state.key === key);
+        const owner = dashboardSceneGraph.findSectionOwner(obj ?? undefined);
+        if (owner) {
+          return resolveVariableMoveTarget(owner);
+        }
+      }
+    }
+
+    return dashboard;
   }
 
   private _stopDraggingSync(evt: PointerEvent) {
@@ -1060,32 +1313,52 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
  * Renders a floating drag preview when an item is detached during cross-tab drag
  */
 function DragPreviewRenderer({ model }: SceneComponentProps<DashboardLayoutOrchestrator>) {
-  const { dragPreview } = model.useState();
+  const { dragPreview, variableDropIndicator } = model.useState();
   const styles = useStyles2(getPreviewStyles);
 
+  const indicator = variableDropIndicator
+    ? createPortal(
+        <div
+          className={styles.variableDropIndicator}
+          style={{
+            left: variableDropIndicator.left - 1,
+            top: variableDropIndicator.top,
+            height: variableDropIndicator.height,
+          }}
+        />,
+        document.body
+      )
+    : null;
+
   if (!dragPreview) {
-    return null;
+    return indicator;
   }
 
   // Position preview so cursor maintains same relative position as when drag started
   const previewLeft = dragPreview.x - dragPreview.offsetX;
   const previewTop = dragPreview.y - dragPreview.offsetY;
 
+  const isVariable = dragPreview.type === 'variable';
   const preview = (
     <div
-      className={styles.preview}
+      className={cx(styles.preview, isVariable && styles.variablePreview)}
       style={{
         left: previewLeft,
         top: previewTop,
-        width: dragPreview.width,
-        height: dragPreview.height,
+        width: isVariable ? undefined : dragPreview.width,
+        height: isVariable ? undefined : dragPreview.height,
       }}
     >
       <span className={styles.label}>{dragPreview.label}</span>
     </div>
   );
 
-  return createPortal(preview, document.body);
+  return (
+    <>
+      {indicator}
+      {createPortal(preview, document.body)}
+    </>
+  );
 }
 
 const getPreviewStyles = (theme: GrafanaTheme2) => ({
@@ -1099,6 +1372,19 @@ const getPreviewStyles = (theme: GrafanaTheme2) => ({
     zIndex: theme.zIndex.tooltip,
     overflow: 'hidden',
     opacity: 0.9,
+  }),
+  variableDropIndicator: css({
+    position: 'fixed',
+    width: 2,
+    background: theme.colors.primary.main,
+    borderRadius: theme.shape.radius.default,
+    pointerEvents: 'none',
+    zIndex: theme.zIndex.tooltip,
+  }),
+  variablePreview: css({
+    borderStyle: 'solid',
+    padding: theme.spacing(0, 0.5),
+    maxWidth: 360,
   }),
   label: css({
     // Match panel header styling

@@ -6,6 +6,9 @@ export const AUTO_GRID_ITEM_DROP_TARGET_ATTR = 'data-auto-grid-item-drop-target'
 /** Data attribute used to identify dashboard layout elements as drop targets */
 export const DASHBOARD_DROP_TARGET_KEY_ATTR = 'data-dashboard-drop-target-key';
 
+/** Marks the whole area of a row or tab, so things other than grid items (e.g. variables) can be dropped on it */
+export const SECTION_DROP_TARGET_KEY_ATTR = 'data-section-drop-target-key';
+
 export interface DashboardDropTarget extends SceneObject {
   isDashboardDropTarget: Readonly<true>;
   setIsDropTarget?(isDropTarget: boolean): void;

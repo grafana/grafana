@@ -8188,6 +8188,25 @@
       "target-path-label": "Target path",
       "title-this-repository-is-read-only": "This repository is read only"
     },
+    "move-variable": {
+      "confirm-text": "Move ${{name}} to {{target}}?",
+      "confirm-title": "Move variable",
+      "confirm-yes": "Move",
+      "dashboard-target": "Dashboard",
+      "dependent-other": "another dashboard item",
+      "dependent-panel": "panel {{title}}",
+      "dependent-row": "row title {{title}}",
+      "dependent-tab": "tab title {{title}}",
+      "dependent-variable": "variable ${{name}}",
+      "items-and-more": "{{listed}} and {{remaining}} more",
+      "lost-references": "Moving ${{name}} to {{target}} breaks references outside it in: {{items}}.",
+      "name-conflict": "A variable named {{name}} already exists in {{target}}.",
+      "repeat-by-self": "{{target}} repeats by ${{name}}, so ${{name}} cannot be moved into it.",
+      "shadowed-by-section": "A section inside {{target}} has its own {{name}} variable, which will keep overriding the moved one there.",
+      "shadows-ancestor": "A variable named {{name}} already exists above {{target}}. The moved variable will override it there.",
+      "unresolved-dependencies": "${{name}} depends on {{deps}}, which is not available in {{target}}.",
+      "untitled-section": "Untitled section"
+    },
     "on-open-snapshot-original-dashboard": {
       "confirmText": {
         "proceed": "Proceed"
