@@ -3,6 +3,7 @@ import { createDataFrame, FieldType } from '@grafana/data';
 import {
   CollapsedMapBuilder,
   FlameGraphDataContainer,
+  getMatchedTicks,
   type LevelItem,
   nestedSetToLevels,
   CollapsedMap,
@@ -267,5 +268,46 @@ describe('CollapsedMap', () => {
     expect(collapsedMap.get(items[1][2])?.collapsed).toBe(true);
     expect(newMap.get(items[1][0])?.collapsed).toBe(false);
     expect(newMap.get(items[1][2])?.collapsed).toBe(false);
+  });
+});
+
+describe('getMatchedTicks', () => {
+  // [root 10-------------------------------]
+  // [svc.A 5-----------][other 4----------]
+  // [lib 3-----][x 1]   [lib 3--------]
+  // [svc.B 1]           [svc.B 2-]
+  //                     [svc.A 1]
+  const container = new FlameGraphDataContainer(
+    createDataFrame({
+      fields: [
+        { name: 'level', values: [0, 1, 2, 3, 2, 1, 2, 3, 4] },
+        { name: 'value', values: [10, 5, 3, 1, 1, 4, 3, 2, 1] },
+        {
+          name: 'label',
+          values: ['root', 'svc.A', 'lib', 'svc.B', 'x', 'other', 'lib', 'svc.B', 'svc.A'],
+          type: FieldType.string,
+        },
+        { name: 'self', values: [1, 1, 2, 1, 1, 1, 1, 1, 1] },
+      ],
+    }),
+    { collapsing: false }
+  );
+  const root = container.getLevels()[0][0];
+
+  it('sums a label that appears in several stacks', () => {
+    expect(getMatchedTicks(root, container, new Set(['lib']))).toBe(6);
+  });
+
+  it('counts nested matches only once, at the outermost matched frame', () => {
+    expect(getMatchedTicks(root, container, new Set(['svc.A', 'svc.B']))).toBe(7);
+  });
+
+  it('returns the whole profile when the root matches', () => {
+    expect(getMatchedTicks(root, container, new Set(['root', 'svc.A']))).toBe(10);
+  });
+
+  it('returns 0 when nothing matches or there is no data', () => {
+    expect(getMatchedTicks(root, container, new Set())).toBe(0);
+    expect(getMatchedTicks(undefined, container, new Set(['lib']))).toBe(0);
   });
 });
