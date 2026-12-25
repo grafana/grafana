@@ -264,6 +264,22 @@ describe('picking', () => {
     });
   });
 
+  it('keeps the hover outline of a partly visible panel inside the overlay', () => {
+    const { startPick } = setup();
+    panelRect = { left: 700, top: 600, width: 400, height: 300 };
+    startPick();
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+
+    fireEvent.pointerMove(overlay, { clientX: 800, clientY: 650 });
+
+    expect(screen.getByTestId('composer-hover')).toHaveStyle({
+      top: '600px',
+      left: '700px',
+      width: '324px',
+      height: '168px',
+    });
+  });
+
   it('keeps Composer open on Escape', async () => {
     const { scene, session, startPick } = setup();
     const modeBefore = scene.state.mode;
@@ -1097,6 +1113,34 @@ describe('regions', () => {
       width: '200px',
       height: '1650px',
     });
+    body.remove();
+  });
+
+  it('forces no minimum size on the overlay while the content fits its container', async () => {
+    const { startPick } = setup();
+    startPick();
+    const overlayRoot = screen.getByTestId('dashboard-composer-overlay');
+    const container = overlayRoot.parentElement!;
+    Object.defineProperties(container, {
+      clientHeight: { value: 768, configurable: true },
+      clientWidth: { value: 1024, configurable: true },
+    });
+    const body = document.createElement('div');
+    Object.defineProperties(body, {
+      offsetTop: { value: 64 },
+      offsetHeight: { value: 704 },
+      scrollHeight: { value: 704 },
+      offsetLeft: { value: 0 },
+      offsetWidth: { value: 1024 },
+      scrollWidth: { value: 1024 },
+    });
+    container.appendChild(body);
+
+    fireEvent.scroll(window);
+    await nextFrame();
+
+    expect(overlayRoot.style.minHeight).toBe('');
+    expect(overlayRoot.style.minWidth).toBe('');
     body.remove();
   });
 
@@ -3018,6 +3062,18 @@ describe('pick hint', () => {
 
     // A 200x24 hint left of and above the pointer: 950 - 12 - 200 and 750 - 12 - 24.
     expect(hint()!.style.transform).toBe('translate(738px, 714px)');
+  });
+
+  it('flips at the overlay edge when it is narrower than the viewport', () => {
+    const { startPick } = setup();
+    contentRect = { left: 0, top: 0, width: 800, height: 768 };
+    startPick();
+    document.elementsFromPoint = () => [screen.getByTestId('dashboard-composer-overlay')];
+
+    move(700, 300);
+    frame();
+
+    expect(hint()!.style.transform).toBe('translate(488px, 312px)');
   });
 
   it('hides while dragging and when the pointer leaves the dashboard, then comes back', () => {
