@@ -1,4 +1,5 @@
 import { AppPlugin, DataSourceApi, DataSourcePlugin, PanelPlugin, dateMath } from '@grafana/data';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import TableModel from 'app/core/TableModel';
 import { appEvents } from 'app/core/app_events';
 import config from 'app/core/config';
@@ -35,16 +36,24 @@ export const sharedDependenciesMap = {
   '@grafana/runtime/unstable': () => import('@grafana/runtime/unstable'),
   '@grafana/slate-react': () => import('slate-react'),
   // Load the complete namespace before plugin execution, without retaining plugin-only UI in the initial bundle.
-  '@grafana/ui': () =>
-    Promise.all([import('@grafana/ui'), import('./PluginTable')]).then(([module, { PluginTable }]) => ({
+  '@grafana/ui': async () => {
+    const preview = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDeprecationsV14, false);
+    const [module, { PluginTable }, slider] = await Promise.all([
+      import('@grafana/ui'),
+      import('./PluginTable'),
+      preview ? import('@grafana/ui/unstable').then(({ RangeSliderG14 }) => RangeSliderG14) : undefined,
+    ]);
+    return {
       ...module,
       Table: PluginTable,
+      RangeSlider: slider ?? module.RangeSlider,
       // These classes moved to @grafana/data in 6.5 but remain available to older plugins.
       PanelPlugin,
       DataSourcePlugin,
       AppPlugin,
       DataSourceApi,
-    })),
+    };
+  },
   '@grafana/ui/unstable': () => import('@grafana/ui/unstable'),
   '@kusto/monaco-kusto': () => import('@kusto/monaco-kusto'),
   'app/core/app_events': {
