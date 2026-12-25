@@ -1,15 +1,12 @@
 import { CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
-import { EditorState, type Extension } from '@codemirror/state';
+import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
-import { createTheme, DataLinkBuiltInVars, VariableOrigin, type VariableSuggestion } from '@grafana/data';
+import { DataLinkBuiltInVars, VariableOrigin, type VariableSuggestion } from '@grafana/data';
 
-import {
-  createDataLinkHighlighter,
-  createDataLinkTheme,
-  dataLinkAutocompletion,
-  type DataLinkInterpolationMode,
-} from './codemirrorUtils';
+import { createVariableCompletionSource } from '../CodeMirror/variableCompletion';
+
+import { dataLinkVariableCompletionOptions, type DataLinkInterpolationMode } from './codemirrorUtils';
 
 const mockSuggestions: VariableSuggestion[] = [
   {
@@ -50,66 +47,25 @@ describe('codemirrorUtils', () => {
     document.body.removeChild(container);
   });
 
-  function createEditor(text: string, extensions: Extension | Extension[]) {
-    const state = EditorState.create({ doc: text, extensions });
+  function createEditor(text: string) {
+    const state = EditorState.create({ doc: text });
     return new EditorView({ state, parent: container });
   }
 
-  function createMockContext(text: string, pos: number, explicit = false): CompletionContext {
-    return new CompletionContext(EditorState.create({ doc: text }), pos, explicit);
+  function createMockContext(text: string, pos: number): CompletionContext {
+    return new CompletionContext(EditorState.create({ doc: text }), pos, false);
   }
-
-  // The text content of every `.cm-variable` decoration the highlighter rendered.
-  function highlightedTokens(view: EditorView): string[] {
-    return Array.from(view.dom.querySelectorAll('.cm-variable')).map((el) => el.textContent ?? '');
-  }
-
-  describe('createDataLinkTheme', () => {
-    it('colors the variable token with the theme success color', () => {
-      const theme = createTheme({ colors: { mode: 'light' } });
-      const view = createEditor('${variable}', [createDataLinkTheme(theme), createDataLinkHighlighter()]);
-      const token = view.dom.querySelector('.cm-variable');
-      expect(token).not.toBeNull();
-      // The theme rule targets `.cm-variable`; assert it actually applies a color.
-      expect(getComputedStyle(token!).color).not.toBe('');
-      view.destroy();
-    });
-  });
-
-  describe('createDataLinkHighlighter', () => {
-    it('decorates a single variable', () => {
-      const view = createEditor('${variable}', [createDataLinkHighlighter()]);
-      expect(highlightedTokens(view)).toEqual(['${variable}']);
-      view.destroy();
-    });
-
-    it('decorates each variable when several are present, including in URLs', () => {
-      const view = createEditor('https://x.com?id=${id}&name=${name}', [createDataLinkHighlighter()]);
-      expect(highlightedTokens(view)).toEqual(['${id}', '${name}']);
-      view.destroy();
-    });
-
-    it('does not decorate an incomplete variable', () => {
-      const view = createEditor('${incomplete', [createDataLinkHighlighter()]);
-      expect(highlightedTokens(view)).toEqual([]);
-      view.destroy();
-    });
-
-    it('updates decorations when the document changes', () => {
-      const view = createEditor('initial', [createDataLinkHighlighter()]);
-      expect(highlightedTokens(view)).toEqual([]);
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: '${newVar}' } });
-      expect(highlightedTokens(view)).toEqual(['${newVar}']);
-      view.destroy();
-    });
-  });
 
   // Triggering, filtering and option metadata are `createVariableCompletionSource`'s
   // behaviour and are covered by its own tests. What is data-link-specific, and
   // tested here, is which separator and which encoding each mode wires up.
-  describe('dataLinkAutocompletion', () => {
+  describe('dataLinkVariableCompletionOptions', () => {
+    function createSource(mode: DataLinkInterpolationMode = 'url') {
+      return createVariableCompletionSource(mockSuggestions, dataLinkVariableCompletionOptions[mode]);
+    }
+
     function applyOption(doc: string, pos: number, result: CompletionResult, label: string): string {
-      const view = createEditor(doc, []);
+      const view = createEditor(doc);
       const option = result.options.find((o) => o.label === label);
       if (!option || typeof option.apply !== 'function') {
         throw new Error(`no applicable option labelled ${label}`);
@@ -119,9 +75,8 @@ describe('codemirrorUtils', () => {
       return view.state.doc.toString();
     }
 
-    function complete(doc: string, mode?: DataLinkInterpolationMode, explicit = false) {
-      const source = dataLinkAutocompletion(mockSuggestions, mode ? { mode } : {});
-      const result = source(createMockContext(doc, doc.length, explicit));
+    function complete(doc: string, mode?: DataLinkInterpolationMode) {
+      const result = createSource(mode)(createMockContext(doc, doc.length));
       if (!result) {
         throw new Error(`no completion offered for ${doc}`);
       }
@@ -154,7 +109,7 @@ describe('codemirrorUtils', () => {
       it('replaces a reference the cursor sits inside rather than doubling its brace', () => {
         const doc = 'url?p=${myVar:queryparam}';
         const pos = 'url?p=${myV'.length;
-        const result = dataLinkAutocompletion(mockSuggestions)(createMockContext(doc, pos));
+        const result = createSource()(createMockContext(doc, pos));
 
         expect(applyOption(doc, pos, result!, 'myVar')).toBe('url?p=${myVar:queryparam}');
       });
@@ -162,7 +117,7 @@ describe('codemirrorUtils', () => {
 
     describe("mode: 'text'", () => {
       it('does not treat = as a separator', () => {
-        expect(dataLinkAutocompletion(mockSuggestions, { mode: 'text' })(createMockContext('param=', 6))).toBeNull();
+        expect(createSource('text')(createMockContext('param=', 6))).toBeNull();
       });
 
       it('inserts a plain ${var} with no query encoding', () => {
@@ -173,14 +128,10 @@ describe('codemirrorUtils', () => {
       it('replaces a reference the cursor sits inside rather than doubling its brace', () => {
         const doc = 'title ${myVar} tail';
         const pos = 'title ${myV'.length;
-        const result = dataLinkAutocompletion(mockSuggestions, { mode: 'text' })(createMockContext(doc, pos));
+        const result = createSource('text')(createMockContext(doc, pos));
 
         expect(applyOption(doc, pos, result!, 'myVar')).toBe('title ${myVar} tail');
       });
-    });
-
-    it('offers nothing when there are no suggestions', () => {
-      expect(dataLinkAutocompletion([])(createMockContext('$', 1, true))).toBeNull();
     });
   });
 });
