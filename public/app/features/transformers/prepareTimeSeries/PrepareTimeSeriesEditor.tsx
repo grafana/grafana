@@ -46,8 +46,8 @@ export function PrepareTimeSeriesEditor(props: TransformerUIProps<PrepareTimeSer
     ),
     value: timeSeriesFormat.TimeSeriesMulti,
     description: t(
-      'transformers.prepare-time-series-editor.multi-info.description.creates-frame-timenumber',
-      'Creates a new frame for each time/number pair'
+      'transformers.prepare-time-series-editor.multi-info.description.creates-frame-time-value',
+      'Creates a new frame for each time/value pair'
     ),
     info: (
       <ul>
@@ -68,7 +68,7 @@ export function PrepareTimeSeriesEditor(props: TransformerUIProps<PrepareTimeSer
           </Trans>
         </li>
         <li>
-          <Trans i18nKey="transformers.multi-info.all-values-are-numeric">All values are numeric</Trans>
+          <Trans i18nKey="transformers.multi-info.numeric-or-enum">Values can be numeric or enum</Trans>
         </li>
       </ul>
     ),

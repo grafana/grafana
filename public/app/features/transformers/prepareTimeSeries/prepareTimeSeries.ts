@@ -40,66 +40,88 @@ export type PrepareTimeSeriesOptions = {
   format: timeSeriesFormat;
 };
 
-/**
- * Convert to [][time,number]
- */
+function getTimeOrder(time: Field): number[] | undefined {
+  const compare = (a: number, b: number) =>
+    (time.values[a] ?? Infinity) - (time.values[b] ?? Infinity) || (time.nanos?.[a] ?? 0) - (time.nanos?.[b] ?? 0);
+
+  for (let i = 1; i < time.values.length; i++) {
+    if (compare(i - 1, i) > 0) {
+      return Array.from({ length: time.values.length }, (_, index) => index).sort(compare);
+    }
+  }
+  return undefined;
+}
+
 function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
   if (!Array.isArray(data) || data.length === 0) {
     return data;
   }
 
   const result: DataFrame[] = [];
-  for (const frame of toTimeSeriesLong(data)) {
-    const timeField = frame.fields[0];
-    if (!timeField || timeField.type !== FieldType.time) {
+  for (const source of data) {
+    // Long conversion merges values by name, but each enum field owns its own index-to-text mapping.
+    const hasEnum = source.fields.some((field) => field.type === FieldType.enum);
+    const frame = hasEnum ? source : toTimeSeriesLong([source])[0];
+    const timeField = frame?.fields.find((field) => field.type === FieldType.time);
+    if (!timeField) {
       continue;
     }
+    const order = hasEnum ? getTimeOrder(timeField) : undefined;
     const valueFields: Field[] = [];
     const labelFields: Field[] = [];
     for (const field of frame.fields) {
       switch (field.type) {
+        case FieldType.enum:
         case FieldType.number:
-        case FieldType.boolean:
           valueFields.push(field);
           break;
+        case FieldType.boolean:
         case FieldType.string:
-          labelFields.push(field);
+          // Match long conversion's first dimension per name.
+          if (!labelFields.some((label) => label.name === field.name)) {
+            labelFields.push(field);
+          }
           break;
       }
     }
 
     for (const field of valueFields) {
-      if (labelFields.length) {
-        // new frame for each label key
+      // As in long conversion, field labels override dimensions of the same name.
+      const dimensions = labelFields.filter((label) => !Object.hasOwn(field.labels ?? {}, label.name));
+      if (hasEnum || dimensions.length) {
         type frameBuilder = {
           time: number[];
+          nanos?: number[];
           value: number[];
-          key: string;
           labels: Labels;
         };
         const builders = new Map<string, frameBuilder>();
-        for (let i = 0; i < frame.length; i++) {
+        for (let row = 0; row < frame.length; row++) {
+          const i = order?.[row] ?? row;
           const time = timeField.values[i];
           const value = field.values[i];
           if (value === undefined || time == null) {
             continue; // skip values left over from join
           }
 
-          const key = labelFields.map((f) => f.values[i]).join('/');
+          const key = dimensions.length ? JSON.stringify(dimensions.map((label) => label.values[i])) : '';
           let builder = builders.get(key);
           if (!builder) {
             builder = {
-              key,
               time: [],
+              nanos: timeField.nanos ? [] : undefined,
               value: [],
-              labels: {},
+              labels: { ...field.labels },
             };
-            for (const label of labelFields) {
-              builder.labels[label.name] = label.values[i];
+            for (const label of dimensions) {
+              builder.labels[label.name] = label.type === FieldType.boolean ? String(label.values[i]) : label.values[i];
             }
             builders.set(key, builder);
           }
           builder.time.push(time);
+          if (timeField.nanos) {
+            builder.nanos?.push(timeField.nanos[i]);
+          }
           builder.value.push(value);
         }
 
@@ -116,11 +138,12 @@ function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
               {
                 ...timeField,
                 values: b.time,
+                ...(b.nanos && { nanos: b.nanos }),
               },
               {
                 ...field,
                 values: b.value,
-                labels: b.labels,
+                labels: dimensions.length ? b.labels : field.labels,
               },
             ],
             length: b.time.length,
