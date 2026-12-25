@@ -596,6 +596,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private _activationHandler() {
     this._modePickerShown = false;
     this._modePickerOpened = false;
+    this._urlSync.resumeEditPanel();
     let prevSceneContext = window.__grafanaSceneContext;
     const { pathname } = locationService.getLocation();
     const isNew = pathname === '/dashboard/new';
