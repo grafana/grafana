@@ -272,6 +272,68 @@ describe('PageHistorySrv', () => {
     });
   });
 
+  it('stamps the title the dashboard reports for its viewed panel onto its row, after or without its nav', async () => {
+    // A reload in view panel mode: the panel reports its title, and the nav it set first does not clear it.
+    const srv = startAt('/d/abc/slug?viewPanel=panel-3');
+    await srv.getEntries();
+    srv.recordPanelTitle('abc', 'panel-3', 'CPU usage');
+    renderPage('Dashboards', 'Dashboards', 'View panel');
+
+    expect(await srv.getEntries()).toEqual([
+      expect.objectContaining({ pathname: '/d/abc/slug', title: 'View panel', panelTitle: 'CPU usage' }),
+    ]);
+    await jest.advanceTimersByTimeAsync(PAGE_HISTORY_PERSIST_MS);
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).entries).toEqual([
+      expect.objectContaining({ search: '?viewPanel=panel-3', panelTitle: 'CPU usage' }),
+    ]);
+
+    // Leaving view panel mode: the row no longer views a panel, so it drops the panel's title.
+    locationService.partial({ viewPanel: null });
+    renderPage('Dashboards', 'Dashboards', 'Ops');
+
+    expect((await srv.getEntries())[0]).toEqual(
+      expect.objectContaining({ search: '', title: 'Ops', panelTitle: undefined })
+    );
+  });
+
+  it('ignores a panel title once the URL no longer views that panel', async () => {
+    const srv = startAt('/d/abc/slug?viewPanel=panel-3');
+    await srv.getEntries();
+
+    srv.recordPanelTitle('abc', 'panel-4', 'Memory');
+    srv.recordPanelTitle('other', 'panel-3', 'Disk');
+    locationService.push('/d/def/slug?viewPanel=panel-3');
+    srv.recordPanelTitle('abc', 'panel-3', 'CPU usage');
+
+    expect((await srv.getEntries()).map((entry) => entry.panelTitle)).toEqual([undefined, undefined]);
+  });
+
+  it('loads a stored panel title, and rows stored without one', async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        clearedAt: 0,
+        entries: [
+          { pathname: '/d/abc', search: '?viewPanel=3', lastVisited: T0 - 1, panelTitle: 'CPU usage' },
+          { pathname: '/d/def', search: '?viewPanel=4', lastVisited: T0 - 2 },
+        ],
+      })
+    );
+    const srv = startAt('/dashboards');
+
+    expect(await srv.getEntries()).toEqual([
+      {
+        kind: 'dashboard',
+        uid: 'abc',
+        pathname: '/d/abc',
+        search: '?viewPanel=3',
+        lastVisited: T0 - 1,
+        panelTitle: 'CPU usage',
+      },
+      { kind: 'dashboard', uid: 'def', pathname: '/d/def', search: '?viewPanel=4', lastVisited: T0 - 2 },
+    ]);
+  });
+
   it('leaves a new row within one route untitled until its own page sets its nav', async () => {
     const srv = startAt('/a/grafana-irm-app/incidents/1');
     await srv.getEntries();
