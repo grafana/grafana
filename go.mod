@@ -94,7 +94,7 @@ require (
 	github.com/blevesearch/zapx/v16 v16.3.4 // @grafana/grafana-search-and-storage
 	github.com/bradfitz/gomemcache v0.0.0-20260422231931-4d751bb6e37c // @grafana/grafana-backend-group
 	github.com/bwmarrin/snowflake v0.3.0 // @grafana/grafana-app-platform-squad
-	github.com/cenkalti/backoff/v7 v7.1.2 // @grafana/alerting-backend
+	github.com/cenkalti/backoff/v7 v7.1.3 // @grafana/alerting-backend
 	github.com/centrifugal/centrifuge v0.40.1 // @grafana/grafana-app-platform-squad
 	github.com/cespare/xxhash/v2 v2.3.0 // @grafana/identity-access-team
 	github.com/charmbracelet/bubbles v1.0.0 // @grafana/grafana-app-platform-squad
