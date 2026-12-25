@@ -19,6 +19,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	"github.com/grafana/grafana/pkg/services/quota/quotatest"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"github.com/grafana/grafana/pkg/services/supportbundles/supportbundlestest"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/userimpl"
@@ -1213,4 +1214,127 @@ func TestStore_ExpandActions(t *testing.T) {
 			require.ElementsMatch(t, tt.expectedPermissions, permissions)
 		})
 	}
+}
+
+func TestIntegrationGetOrCreateManagedRoleReusesExistingRole(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	store, sql, _ := setupTestEnv(t)
+	const orgID int64 = 1
+	const userID int64 = 42
+	roleName := accesscontrol.ManagedUserRoleName(userID)
+
+	var firstID int64
+	err := sql.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
+		role, created, err := store.getOrCreateManagedRole(sess, orgID, roleName, store.userAdder(sess, orgID, userID))
+		require.NoError(t, err)
+		require.True(t, created)
+		require.Equal(t, roleName, role.Name)
+		firstID = role.ID
+		return nil
+	})
+	require.NoError(t, err)
+
+	err = sql.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
+		role, created, err := store.getOrCreateManagedRole(sess, orgID, roleName, store.userAdder(sess, orgID, userID))
+		require.NoError(t, err)
+		require.False(t, created)
+		require.Equal(t, firstID, role.ID)
+		return nil
+	})
+	require.NoError(t, err)
+}
+
+// Forces the managed role insert race: A creates the role and holds its
+// transaction open, B passes the existence check and blocks on the insert, then
+// A commits. B's insert must skip the conflicting row and reuse A's role.
+func TestIntegrationSetUserResourcePermissionManagedRoleInsertRace(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	store, sql, _ := setupTestEnv(t)
+	driver := sql.GetDialect().DriverName()
+	if driver == migrator.SQLite {
+		t.Skip("SQLite serializes writers, so the insert race cannot happen")
+	}
+
+	const orgID int64 = 1
+	const userID int64 = 77
+	roleName := accesscontrol.ManagedUserRoleName(userID)
+
+	var aRole *accesscontrol.Role
+	aCreated := make(chan struct{})
+	aCommit := make(chan struct{})
+	aDone := make(chan error, 1)
+	go func() {
+		aDone <- sql.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
+			var err error
+			if aRole, _, err = store.getOrCreateManagedRole(sess, orgID, roleName, store.userAdder(sess, orgID, userID)); err != nil {
+				return err
+			}
+			close(aCreated)
+			<-aCommit
+			return nil
+		})
+	}()
+	<-aCreated
+
+	bDone := make(chan error, 1)
+	go func() {
+		// Mirrors service account creation, which sets the permission inside an
+		// outer transaction.
+		bDone <- sql.InTransaction(t.Context(), func(ctx context.Context) error {
+			_, err := store.SetUserResourcePermission(ctx, orgID, accesscontrol.User{ID: userID}, SetResourcePermissionCommand{
+				Actions:           []string{"serviceaccounts:read"},
+				Resource:          "serviceaccounts",
+				ResourceID:        "1",
+				ResourceAttribute: "id",
+				Permission:        "View",
+			}, nil)
+			return err
+		})
+	}()
+
+	require.Eventually(t, func() bool { return lockWaiters(t, sql, driver) > 0 }, 10*time.Second, 10*time.Millisecond,
+		"B should block on the role insert until A commits")
+	close(aCommit)
+	require.NoError(t, <-aDone)
+	require.NoError(t, <-bDone)
+
+	var roles []accesscontrol.Role
+	var permissions, assignments int64
+	err := sql.WithDbSession(t.Context(), func(sess *db.Session) error {
+		var err error
+		if err = sess.Where("org_id = ? AND name = ?", orgID, roleName).Find(&roles); err != nil {
+			return err
+		}
+		permissions, err = sess.Where("role_id = ? AND scope = ?", aRole.ID, "serviceaccounts:id:1").Count(&accesscontrol.Permission{})
+		if err != nil {
+			return err
+		}
+		assignments, err = sess.Where("org_id = ? AND user_id = ?", orgID, userID).Count(&accesscontrol.UserRole{})
+		return err
+	})
+	require.NoError(t, err)
+	require.Len(t, roles, 1)
+	require.Equal(t, aRole.UID, roles[0].UID, "B should reuse A's role")
+	require.Equal(t, int64(1), permissions, "B's permission should be granted on A's role")
+	require.Equal(t, int64(1), assignments, "only A should assign the role")
+}
+
+// lockWaiters counts this database's sessions waiting on a lock, using views
+// that need no extra privileges for the test user's own sessions.
+func lockWaiters(t *testing.T, sql db.DB, driver string) int64 {
+	query := `SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+	if driver == migrator.MySQL {
+		query = `SELECT COUNT(*) FROM information_schema.processlist WHERE db = DATABASE() AND command IN ('Query', 'Execute') AND state = 'update'`
+	}
+	var counts []int64
+	err := sql.WithDbSession(t.Context(), func(sess *db.Session) error {
+		return sess.SQL(query).Find(&counts)
+	})
+	require.NoError(t, err)
+	if len(counts) == 0 {
+		return 0
+	}
+	return counts[0]
 }

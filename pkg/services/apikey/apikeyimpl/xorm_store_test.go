@@ -11,10 +11,12 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/db/dbtest"
+	"github.com/grafana/grafana/pkg/services/apikey"
 	"github.com/grafana/grafana/pkg/services/quota"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
+	"github.com/grafana/grafana/pkg/util/sqlite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/grafana/grafana/pkg/util/xorm"
 	"github.com/grafana/grafana/pkg/util/xorm/core"
@@ -120,5 +122,43 @@ func TestStoreUsesProviderTables(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, 3, calls)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestAddAPIKeyInsertUniqueViolationReturnsDuplicate(t *testing.T) {
+	registerAPIKeySQLMockXormDriverOnce.Do(func() {
+		if core.QueryDriver("sqlmock") == nil {
+			core.RegisterDriver("sqlmock", apiKeySQLMockXormDriver{})
+		}
+	})
+
+	dsn := "apikeyimpl-store-add-race"
+	mockDB, mock, err := sqlmock.NewWithDSN(dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = mockDB.Close() })
+
+	engine, err := xorm.NewEngine("sqlmock", dsn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = engine.Close() })
+
+	legacyDB := &sqlmockAPIKeyDB{engine: engine}
+	provider := func(context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		return &legacysql.LegacyDatabaseHelper{
+			DB: legacyDB,
+			Table: func(name string) string {
+				return "test_schema." + name
+			},
+		}, nil
+	}
+	store := &sqlStore{sql: provider}
+
+	mock.ExpectQuery(regexp.QuoteMeta("FROM `test_schema`.`api_key`")).
+		WithArgs(int64(1), "token").
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	mock.ExpectExec(regexp.QuoteMeta("INSERT INTO `test_schema`.`api_key`")).
+		WillReturnError(sqlite.ErrTestUniqueConstraintViolation)
+
+	_, err = store.AddAPIKey(t.Context(), &apikey.AddCommand{OrgID: 1, Name: "token", Key: "secret"})
+	require.ErrorIs(t, err, apikey.ErrDuplicate)
 	require.NoError(t, mock.ExpectationsWereMet())
 }

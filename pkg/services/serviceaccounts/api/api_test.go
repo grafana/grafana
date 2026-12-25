@@ -76,6 +76,14 @@ func TestServiceAccountsAPI_CreateServiceAccount(t *testing.T) {
 			body:         `{"name": "", "isDisabled": false, "role": "Viewer"}`,
 			expectedCode: http.StatusBadRequest,
 		},
+		{
+			desc:         "should return bad request when service account already exists",
+			basicRole:    org.RoleViewer,
+			permissions:  []accesscontrol.Permission{{Action: serviceaccounts.ActionCreate}},
+			body:         `{"name": "test", "isDisabled": false, "role": "Viewer"}`,
+			expectedErr:  serviceaccounts.ErrServiceAccountAlreadyExists.Errorf("service account with login test already exists"),
+			expectedCode: http.StatusBadRequest,
+		},
 	}
 
 	for _, tt := range tests {

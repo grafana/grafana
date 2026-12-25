@@ -98,6 +98,15 @@ func TestServiceAccountsAPI_CreateToken(t *testing.T) {
 			expectedCode: http.StatusNotFound,
 		},
 		{
+			desc:         "should return bad request when token with the same name already exists",
+			id:           1,
+			body:         `{"name": "test"}`,
+			tokenTTL:     -1,
+			permissions:  []accesscontrol.Permission{{Action: serviceaccounts.ActionWrite, Scope: "serviceaccounts:id:1"}},
+			expectedErr:  serviceaccounts.ErrDuplicateToken.Errorf("service account token with name test already exists in the organization"),
+			expectedCode: http.StatusBadRequest,
+		},
+		{
 			desc:         "should not be able to create token for service account if max ttl is configured but not set in body",
 			id:           1,
 			body:         `{"name": "test"}`,
