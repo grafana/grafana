@@ -132,14 +132,23 @@ interface ChildProps {
   children?: React.ReactNode;
 }
 
+interface HeadingProps extends ChildProps {
+  'aria-label'?: string;
+  'aria-describedby'?: string;
+  'data-testid'?: string;
+  /** Render the heading as a heading element, so people can move through the page by headings. Choose the level that fits the page outline. */
+  element?: 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+}
+
 /** Main heading for the card */
 const Heading = ({
   children,
   className,
+  element,
   'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedByProp,
   'data-testid': testId,
-}: ChildProps & { 'aria-label'?: string; 'aria-describedby'?: string; 'data-testid'?: string }) => {
+}: HeadingProps) => {
   const context = useContext(CardContext);
   const styles = useStyles2(getHeadingStyles);
 
@@ -150,9 +159,10 @@ const Heading = ({
   const radioId = useId();
   const headingHref = disabled ? undefined : href;
   const hasHeadingLabel = React.Children.count(children) > 0 || Boolean(disabled && href && ariaLabel?.trim());
+  const Element = element ?? 'div';
 
   return (
-    <div data-testid={selectors.components.Card.heading} className={cx(styles.heading, className)}>
+    <Element data-testid={selectors.components.Card.heading} className={cx(styles.heading, className)}>
       {href ? (
         <a
           id={headingId}
@@ -192,7 +202,7 @@ const Heading = ({
           checked={isSelected}
         />
       )}
-    </div>
+    </Element>
   );
 };
 Heading.displayName = 'Heading';
@@ -205,7 +215,7 @@ const getHeadingStyles = (theme: GrafanaTheme2) => ({
     justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
-    marginBottom: 0,
+    margin: 0,
     fontSize: theme.typography.size.md,
     letterSpacing: 'inherit',
     lineHeight: theme.typography.body.lineHeight,
