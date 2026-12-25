@@ -200,12 +200,7 @@ function buildV2Dashboard({
 }
 
 function setDashboardResponse(resource: unknown) {
-  mockBackendGet.mockImplementation((url: string) => {
-    if (url === '/apis/dashboard.grafana.app/') {
-      return Promise.reject({ status: 404, data: { message: 'not found' } });
-    }
-    return Promise.resolve(resource);
-  });
+  mockBackendGet.mockImplementation(() => Promise.resolve(resource));
 }
 
 let dataSourceFallbacks: DataSourceFallbackWatcher;
