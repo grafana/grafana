@@ -334,6 +334,21 @@ ORDER BY time
 
 For grouped time series with epoch columns, use `$__unixEpochGroupAlias` and `$__unixEpochFilter`. Refer to the [Macros](#macros) table for details.
 
+### Cell limit for time series results
+
+The plugin converts a time series result into one series for each combination of label values. The converted result has one row for each distinct timestamp and one field for each series, so it can be much larger than the query result. Its size in cells is the number of rows multiplied by the number of fields.
+
+By default, the conversion has no limit. A Grafana administrator can set a limit with `long_to_wide_cell_limit` in the `[plugin.grafana-postgresql-datasource]` section of the Grafana configuration:
+
+```ini
+[plugin.grafana-postgresql-datasource]
+long_to_wide_cell_limit = 10000000
+```
+
+Grafana passes the setting to the plugin as the `GF_PLUGIN_LONG_TO_WIDE_CELL_LIMIT` environment variable. A value of 0 or less removes the limit.
+
+A query whose converted result is larger than the limit fails with an error that asks you to add filters or aggregation. To stay under the limit, increase the `$__timeGroup` interval or reduce the number of label values that the query returns.
+
 ## EXPLAIN queries
 
 You can run `EXPLAIN` and `EXPLAIN ANALYZE` queries in Code mode to inspect query execution plans. The results are returned as a table, which is useful for diagnosing slow queries directly within Grafana.
