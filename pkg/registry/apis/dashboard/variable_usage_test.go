@@ -3,6 +3,7 @@ package dashboard
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -31,10 +32,19 @@ func TestVariableUsage(t *testing.T) {
 		{name: "root-all", variables: []string{"all:global"}},
 		{name: "a", folder: "a", variables: []string{"env", "region"}},
 		{name: "a-hidden", folder: "a", variables: []string{"env"}, hidden: true},
-		{name: "a-all", folder: "a", variables: []string{"all:folder", "all:global", "env"}},
-		{name: "a-all-folder", folder: "a", variables: []string{"all:folder"}},
+		{name: "a-all", folder: "a", variables: []string{"all:folder:a", "all:global", "env"}},
+		{name: "a-all-folder", folder: "a", variables: []string{"all:folder:a"}},
 		{name: "b", folder: "b", variables: []string{"env"}},
-		{name: "b-all-hidden", folder: "b", variables: []string{"all:folder", "all:global"}, hidden: true},
+		{name: "b-all-hidden", folder: "b", variables: []string{"all:folder:b", "all:global"}, hidden: true},
+		{name: "c-all-folder", folder: "c", variables: []string{"all:folder:c"}},
+		{name: "ds", variables: []string{"ds"}},
+		{name: "query", variables: []string{"query"}},
+		{name: "groups", variables: []string{"groups"}},
+		{name: "a-filters", folder: "a", variables: []string{"filters"}},
+		{name: "b-query", folder: "b", variables: []string{"query"}},
+		{name: "b-groups", folder: "b", variables: []string{"groups"}},
+		{name: "c-own", folder: "c", variables: []string{"own"}},
+		{name: "d-all-folder", folder: "d", variables: []string{"all:folder:d"}},
 	}}
 	for i := range 3 * variableUsageMaxItems {
 		index.dashboards = append(index.dashboards, indexedDashboard{name: fmt.Sprint(i), variables: []string{"popular"}, hidden: i%3 == 0})
@@ -45,6 +55,8 @@ func TestVariableUsage(t *testing.T) {
 		"env--b":    {usedBy: "b, 0 hidden of 1", mightBeUsedBy: ", 1 hidden of 1"},
 		"region--a": {usedBy: "a, 0 hidden of 1", mightBeUsedBy: "a-all a-all-folder, 0 hidden of 2"},
 		"unused":    {usedBy: ", 0 hidden of 0", mightBeUsedBy: "root-all a-all, 1 hidden of 3"},
+		"ds":        {usedBy: "ds, 0 hidden of 1", mightBeUsedBy: "root-all a-all a-all-folder query groups a-filters d-all-folder, 0 hidden of 7"},
+		"ds--b":     {usedBy: ", 0 hidden of 0", mightBeUsedBy: "b-query, 1 hidden of 2"},
 	} {
 		t.Run(variable, func(t *testing.T) {
 			usage, err := getVariableUsage(t, index, variable)
@@ -87,7 +99,20 @@ func describeUsage(dashboards dashv2.VariableUsageDashboards) string {
 
 func getVariableUsage(t *testing.T, index *fakeDashboardIndex, name string) (*dashv2.VariableUsage, error) {
 	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{UserID: 1, OrgID: 1})
-	variables := fakeVariables{folders: map[string]string{"env": "", "env--b": "b", "region--a": "a", "popular": "", "unused": ""}}
+	variables := fakeVariables{
+		folders: map[string]string{
+			"env": "general", "env--b": "b", "region--a": "a", "popular": "", "unused": "",
+			"ds": "", "ds--b": "b", "query": "", "groups": "", "groups--b": "b", "filters--a": "a", "filters--d": "d", "own--b": "b", "own--c": "c",
+		},
+		specs: map[string]string{
+			"query":      `{"kind":"QueryVariable","spec":{"name":"query","query":{"datasource":{"name":"${ds}"}}}}`,
+			"groups":     `{"kind":"GroupByVariable","datasource":{"name":"[[query:raw]]"},"spec":{"name":"groups"}}`,
+			"filters--a": `{"kind":"AdhocVariable","datasource":{"name":"$ds"},"spec":{"name":"filters"}}`,
+			"filters--d": `{"kind":"AdhocVariable","datasource":{"name":"$ds"},"spec":{"name":"filters"}}`,
+			"own--b":     `{"kind":"AdhocVariable","datasource":{"name":"$ds"},"spec":{"name":"own"}}`,
+			"own--c":     `{"kind":"AdhocVariable","datasource":{"name":"ds"},"spec":{"name":"own"}}`,
+		},
+	}
 	responder := &usageResponder{}
 	handler, err := (&variableUsageREST{variables: variables, index: index}).Connect(ctx, name, nil, responder)
 	if err != nil {
@@ -107,7 +132,7 @@ func (r *usageResponder) Error(err error)                  { r.err = err }
 
 type fakeVariables struct {
 	rest.Lister
-	folders map[string]string
+	folders, specs map[string]string
 }
 
 func (f fakeVariables) Get(_ context.Context, name string, _ *metav1.GetOptions) (runtime.Object, error) {
@@ -117,21 +142,24 @@ func (f fakeVariables) Get(_ context.Context, name string, _ *metav1.GetOptions)
 	}
 	variable := newCustomVariableV2(strings.TrimSuffix(name, "--"+folderUID), name)
 	variable.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
+	if spec, ok := f.specs[name]; ok {
+		return variable, json.Unmarshal([]byte(spec), &variable.Spec)
+	}
 	return variable, nil
 }
 
 func (f fakeVariables) List(ctx context.Context, options *internalversion.ListOptions) (runtime.Object, error) {
 	names := slices.Sorted(maps.Keys(f.folders))
 	page, _ := strconv.Atoi(options.Continue)
-	variable, _ := f.Get(ctx, names[page], nil)
+	variable, err := f.Get(ctx, names[page], nil)
 	list := &dashv2.VariableList{}
-	if _, fields, _ := VariableGetAttrs(variable); identity.IsServiceIdentity(ctx) && options.FieldSelector.Matches(fields) {
+	if identity.IsServiceIdentity(ctx) {
 		list.Items = append(list.Items, *variable.(*dashv2.Variable))
 	}
 	if page+1 < len(names) {
 		list.Continue = strconv.Itoa(page + 1)
 	}
-	return list, nil
+	return list, err
 }
 
 type indexedDashboard struct {

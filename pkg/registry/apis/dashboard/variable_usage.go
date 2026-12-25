@@ -1,17 +1,20 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"net/http"
+	"regexp"
 
 	"golang.org/x/sync/errgroup"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/utils/ptr"
 
 	dashv2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -25,6 +28,75 @@ const (
 	crossDashboardVariablesField = "cross_dashboard_variables"
 	variableUsageMaxItems        = 100
 )
+
+var datasourceVariablePattern = regexp.MustCompile(`(?:\$\{?|\[\[)(\w+)`)
+
+type sharedVariable struct{ folder, name string }
+
+func newSharedVariable(variable *dashv2.Variable) sharedVariable {
+	folderUID := variable.Annotations[utils.AnnoKeyFolder]
+	if folder.IsRootFolderUID(folderUID) {
+		folderUID = ""
+	}
+	return sharedVariable{folderUID, getVariableName(variable.Spec)}
+}
+
+func (v sharedVariable) selectAll() string {
+	if v.folder == "" {
+		return "all:global"
+	}
+	return "all:folder:" + v.folder
+}
+
+func datasourceVariableName(spec dashv2.VariableSpec) string {
+	var name *string
+	switch {
+	case spec.QueryVariableKind != nil && spec.QueryVariableKind.Spec.Query.Datasource != nil:
+		name = spec.QueryVariableKind.Spec.Query.Datasource.Name
+	case spec.AdhocVariableKind != nil && spec.AdhocVariableKind.Datasource != nil:
+		name = spec.AdhocVariableKind.Datasource.Name
+	case spec.GroupByVariableKind != nil && spec.GroupByVariableKind.Datasource != nil:
+		name = spec.GroupByVariableKind.Datasource.Name
+	}
+	if match := datasourceVariablePattern.FindStringSubmatch(ptr.Deref(name, "")); match != nil {
+		return match[1]
+	}
+	return ""
+}
+
+type sharedVariables struct {
+	defined    sets.Set[sharedVariable]
+	dependents map[string][]sharedVariable
+}
+
+func (s sharedVariables) foldersDefining(name string) []string {
+	var folders []string
+	for variable := range s.defined {
+		if variable.name == name && variable.folder != "" {
+			folders = append(folders, variable.folder)
+		}
+	}
+	return folders
+}
+
+func (s sharedVariables) isVisible(variable sharedVariable, folderUID string) bool {
+	return variable.folder == folderUID || (variable.folder == "" && !s.defined.Has(sharedVariable{folderUID, variable.name}))
+}
+
+func (s sharedVariables) selectionsLoading(target sharedVariable) []string {
+	selections, seen := sets.New(target.selectAll()), sets.New(target)
+	for pending := []sharedVariable{target}; len(pending) > 0; pending = pending[1:] {
+		for _, dependent := range s.dependents[pending[0].name] {
+			folderUID := cmp.Or(dependent.folder, target.folder)
+			if !seen.Has(dependent) && s.isVisible(dependent, folderUID) && s.isVisible(target, folderUID) {
+				seen.Insert(dependent)
+				selections.Insert(dependent.name, dependent.selectAll())
+				pending = append(pending, dependent)
+			}
+		}
+	}
+	return sets.List(selections)
+}
 
 type variableReader interface {
 	rest.Getter
@@ -69,48 +141,50 @@ func (r *variableUsageREST) Connect(ctx context.Context, name string, _ runtime.
 }
 
 func (r *variableUsageREST) usage(ctx context.Context, variable *dashv2.Variable) (*dashv2.VariableUsage, error) {
-	namespace, folderUID, name := variable.Namespace, variable.Annotations[utils.AnnoKeyFolder], getVariableName(variable.Spec)
+	namespace, target := variable.Namespace, newSharedVariable(variable)
+	variables, err := r.sharedVariables(ctx, namespace)
+	if err != nil {
+		return nil, err
+	}
 
-	all, reach := "all:folder", searchFilter(resource.SEARCH_FIELD_FOLDER, selection.In, folderUID)
-	if folder.IsRootFolderUID(folderUID) {
-		overriding, err := r.foldersDefining(ctx, namespace, name)
-		if err != nil {
-			return nil, err
-		}
-		all, reach = "all:global", searchFilter(resource.SEARCH_FIELD_FOLDER, selection.NotIn, overriding...)
+	reach := searchFilter(resource.SEARCH_FIELD_FOLDER, selection.In, target.folder)
+	if target.folder == "" {
+		reach = searchFilter(resource.SEARCH_FIELD_FOLDER, selection.NotIn, variables.foldersDefining(target.name)...)
 	}
 
 	usage := &dashv2.VariableUsage{}
 	group, ctx := errgroup.WithContext(ctx)
 	group.Go(func() (err error) {
-		usage.UsedBy, err = r.dashboards(ctx, namespace, reach, searchFilter(crossDashboardVariablesField, selection.In, name))
+		usage.UsedBy, err = r.dashboards(ctx, namespace, reach, searchFilter(crossDashboardVariablesField, selection.In, target.name))
 		return err
 	})
 	group.Go(func() (err error) {
 		usage.MightBeUsedBy, err = r.dashboards(ctx, namespace, reach,
-			searchFilter(crossDashboardVariablesField, selection.In, all), searchFilter(crossDashboardVariablesField, selection.NotIn, name))
+			searchFilter(crossDashboardVariablesField, selection.In, variables.selectionsLoading(target)...), searchFilter(crossDashboardVariablesField, selection.NotIn, target.name))
 		return err
 	})
 	return usage, group.Wait()
 }
 
-func (r *variableUsageREST) foldersDefining(ctx context.Context, namespace, name string) ([]string, error) {
+func (r *variableUsageREST) sharedVariables(ctx context.Context, namespace string) (sharedVariables, error) {
 	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-	options := &internalversion.ListOptions{FieldSelector: fields.OneTermEqualSelector("spec.spec.name", name)}
-	var folders []string
+	variables := sharedVariables{defined: sets.New[sharedVariable](), dependents: map[string][]sharedVariable{}}
+	options := &internalversion.ListOptions{}
 	for {
 		page, err := r.variables.List(ctx, options)
 		if err != nil {
-			return nil, err
+			return variables, err
 		}
 		list := page.(*dashv2.VariableList)
-		for _, variable := range list.Items {
-			if uid := variable.Annotations[utils.AnnoKeyFolder]; !folder.IsRootFolderUID(uid) {
-				folders = append(folders, uid)
+		for i := range list.Items {
+			variable := newSharedVariable(&list.Items[i])
+			variables.defined.Insert(variable)
+			if name := datasourceVariableName(list.Items[i].Spec); name != "" {
+				variables.dependents[name] = append(variables.dependents[name], variable)
 			}
 		}
 		if list.Continue == "" {
-			return folders, nil
+			return variables, nil
 		}
 		options.Continue = list.Continue
 	}
