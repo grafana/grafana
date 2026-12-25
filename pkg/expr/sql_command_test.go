@@ -200,13 +200,18 @@ func TestHandleSqlInput(t *testing.T) {
 		converted   bool
 	}{
 		{
-			name:        "single frame with no fields and no type is passed through",
-			frames:      data.Frames{data.NewFrame("")},
-			expectFrame: true,
+			name:      "single frame with no fields and no type returns an error",
+			frames:    data.Frames{data.NewFrame("")},
+			expectErr: "returned a frame with no schema",
 		},
 		{
-			name:        "single frame with no fields but type timeseries-multi is passed through",
-			frames:      data.Frames{data.NewFrame("").SetMeta(&data.FrameMeta{Type: data.FrameTypeTimeSeriesMulti})},
+			name:      "single frame with no fields but type timeseries-multi returns an error",
+			frames:    data.Frames{data.NewFrame("").SetMeta(&data.FrameMeta{Type: data.FrameTypeTimeSeriesMulti})},
+			expectErr: "returned a frame with no schema",
+		},
+		{
+			name:        "single frame with fields but no rows passes through",
+			frames:      data.Frames{data.NewFrame("", data.NewField("job", nil, []string{}))},
 			expectFrame: true,
 		},
 		{
