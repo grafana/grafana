@@ -191,6 +191,20 @@ You can save dashboard-specific values for query, custom, data source, interval,
 
 When you save a copy of the dashboard with **Save as**, the copy keeps the values currently selected on the dashboard.
 
+## Rename, move, or delete cross-dashboard variables
+
+Dashboards select cross-dashboard variables by name, and Grafana doesn't update them when you change a variable.
+If you rename or delete a variable, the dashboards that use it lose it.
+If you move a global variable to a folder, only the dashboards in that folder can use it.
+
+Before you confirm one of these changes, Grafana lists the following dashboards:
+
+- Dashboards that use the variable.
+- Dashboards that might use the variable, because they have **All global** or **All folder** selected.
+
+Dashboards that you don't have access to are counted, but not listed.
+If Grafana can't check which dashboards use the variable, you see a warning instead, and dashboards might still use it.
+
 ## Find and promote shared variables
 
 {{< admonition type="note" >}}

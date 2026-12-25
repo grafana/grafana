@@ -15,7 +15,7 @@ import {
   type SceneVariable,
   SceneVariableSet,
 } from '@grafana/scenes';
-import { Alert, Button, ConfirmModal, Field, Spinner, Stack, useStyles2 } from '@grafana/ui';
+import { Alert, Button, Field, Spinner, Stack, useStyles2 } from '@grafana/ui';
 import {
   useCreateVariableMutation,
   useDeleteVariableMutation,
@@ -41,6 +41,7 @@ import { AccessControlAction } from 'app/types/accessControl';
 
 import { recreateVariable } from './api';
 import { invalidatePredefinedVariableCaches } from './cache';
+import { ConfirmVariableChangeModal } from './components/VariablesUsage';
 import { useVariableNameCollisionCheck } from './useVariableNameCollisionCheck';
 import {
   buildVariableResource,
@@ -164,6 +165,7 @@ function VariableEditorLoaded({ source, onBack, initialVariable }: VariableEdito
   const [isRecreating, setIsRecreating] = useState(false);
   const [hasNameError, setHasNameError] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showSaveModal, setShowSaveModal] = useState(false);
   // Keep delete out of isSaving so the Save button doesn't flash "Saving..." mid-delete.
   const isSaving = isCreating || isUpdating || isRecreating;
   const isBusy = isSaving || isDeleting;
@@ -198,6 +200,7 @@ function VariableEditorLoaded({ source, onBack, initialVariable }: VariableEdito
       : undefined;
 
   const sourceFolderUid = source ? getVariableFolderUid(source) : undefined;
+  const savedName = source && getVariableSpecName(source);
   // Folder CanEdit gates mutations the same way admission does. Skip the root/global
   // uid ('' / undefined) — those use allowGlobalScope instead.
   const { data: selectedFolder } = useGetCombinedFolderQuery(folderUid ? folderUid : undefined);
@@ -434,7 +437,7 @@ function VariableEditorLoaded({ source, onBack, initialVariable }: VariableEdito
       )}
 
       <Stack gap={2}>
-        <Button variant="primary" onClick={onSave} disabled={!canSave}>
+        <Button variant="primary" onClick={isRecreate ? () => setShowSaveModal(true) : onSave} disabled={!canSave}>
           {isSaving
             ? t('variables-management.editor.saving', 'Saving...')
             : t('variables-management.editor.save', 'Save')}
@@ -449,12 +452,35 @@ function VariableEditorLoaded({ source, onBack, initialVariable }: VariableEdito
         )}
       </Stack>
 
-      {showDeleteModal && (
-        <ConfirmModal
-          isOpen
+      {source && showSaveModal && (
+        <ConfirmVariableChangeModal
+          variables={[source]}
+          targetFolderUid={folderUid === sourceFolderUid ? undefined : folderUid}
+          title={t('variables-management.editor.save-modal-title', 'Save changes to "{{name}}"?', { name: savedName })}
+          body={
+            logicalName !== savedName &&
+            t(
+              'variables-management.editor.save-modal-rename',
+              'Dashboards that use "{{name}}" won\'t switch to "{{newName}}". You need to update them yourself.',
+              { name: savedName, newName: logicalName }
+            )
+          }
+          confirmText={t('variables-management.editor.save', 'Save')}
+          confirmVariant="primary"
+          onConfirm={() => {
+            setShowSaveModal(false);
+            onSave();
+          }}
+          onDismiss={() => setShowSaveModal(false)}
+        />
+      )}
+
+      {source && showDeleteModal && (
+        <ConfirmVariableChangeModal
+          variables={[source]}
           title={t('variables-management.editor.delete-modal-title', 'Delete variable')}
           body={t('variables-management.editor.delete-modal-body', 'Are you sure you want to delete "{{name}}"?', {
-            name: sceneVariable.state.name,
+            name: savedName,
           })}
           confirmText={t('variables-management.editor.delete-modal-confirm', 'Delete')}
           onConfirm={() => {
