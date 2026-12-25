@@ -76,7 +76,7 @@ export function buildCellHeightMeasurers(
         measure: guard(clampByMaxHeight(measure, maxHeight)),
         estimate: estimate != null ? guard(clampByMaxHeight(estimate, maxHeight)) : undefined,
         fieldIdxs: [],
-        ...(measurerFactoryKey === TableCellDisplayMode.Pill ? { rawValue: true } : null),
+        rawValue: measurerFactoryKey === TableCellDisplayMode.Pill || undefined,
       };
     }
     result[measurerFactoryKey].fieldIdxs.push(fieldIdx);
