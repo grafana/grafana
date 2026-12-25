@@ -58,5 +58,5 @@ func NewJobInformer(subscriber nats.Subscriber, client versioned.Interface, name
 			return c.Jobs(namespace).List(ctx, opts)
 		})
 	}
-	return usinformer.NewInformer(subscriber, provisioningapis.JobResourceInfo.GroupVersionResource(), namespace, resync, queueGroup, store, newObject, list)
+	return usinformer.NewInformer(subscriber, provisioningapis.JobResourceInfo.GroupVersionResource(), namespace, resync, QueueGroup, store, newObject, list)
 }

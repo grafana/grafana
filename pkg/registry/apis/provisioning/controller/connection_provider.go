@@ -35,17 +35,7 @@ func ProvideConnectionController(deps ConnectionControllerDeps) (*ConnectionCont
 }
 
 func newConnectionControllerRunner(source informer.DeltaSource, getter informer.ConnectionGetter, deps ConnectionControllerDeps) (*ConnectionControllerRunner, error) {
-	controller := NewConnectionController(
-		getter,
-		appcontroller.NewConnectionStatusPatcher(deps.Client.ProvisioningV0alpha1()),
-		NewConnectionHealthChecker(connection.NewSimpleConnectionTester(deps.ConnectionFactory), NewHealthMetricsRecorder(deps.Registry)),
-		deps.ConnectionFactory,
-		deps.ResyncInterval,
-		deps.DrainTimeout,
-		deps.Registry,
-		deps.Tracer,
-		nats.Enabled(deps.Subscriber),
-	)
+	controller := buildConnectionController(getter, deps)
 
 	// The handler must be registered before the source runs: the NATS-backed
 	// source has no cache to replay for late handlers.
@@ -59,6 +49,20 @@ func newConnectionControllerRunner(source informer.DeltaSource, getter informer.
 		registration: registration,
 		controller:   controller,
 	}, nil
+}
+
+func buildConnectionController(getter informer.ConnectionGetter, deps ConnectionControllerDeps) *ConnectionController {
+	return NewConnectionController(
+		getter,
+		appcontroller.NewConnectionStatusPatcher(deps.Client.ProvisioningV0alpha1()),
+		NewConnectionHealthChecker(connection.NewSimpleConnectionTester(deps.ConnectionFactory), NewHealthMetricsRecorder(deps.Registry)),
+		deps.ConnectionFactory,
+		deps.ResyncInterval,
+		deps.DrainTimeout,
+		deps.Registry,
+		deps.Tracer,
+		nats.Enabled(deps.Subscriber),
+	)
 }
 
 // Run starts the delta source, waits until the controller has handled the

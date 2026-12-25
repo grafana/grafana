@@ -39,6 +39,20 @@ type mockConnectionWithToken struct {
 	connection.TokenConnection
 }
 
+func TestConnectionAppWorkersSyncError(t *testing.T) {
+	syncErr := errors.New("bus informer stopped before syncing")
+	workers := connectionAppWorkers{
+		waitForSync: func(context.Context) error { return syncErr },
+		run:         func(context.Context) { t.Fatal("workers started before sync") },
+	}
+	require.ErrorIs(t, workers.Run(t.Context()), syncErr)
+
+	ctx, cancel := context.WithCancelCause(t.Context())
+	shutdown := errors.New("operator shut down")
+	cancel(shutdown)
+	require.ErrorIs(t, workers.Run(ctx), shutdown)
+}
+
 func TestConnectionController_process(t *testing.T) {
 	testCases := []struct {
 		name          string

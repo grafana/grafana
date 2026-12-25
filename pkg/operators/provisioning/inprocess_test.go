@@ -3,16 +3,23 @@ package provisioning
 import (
 	"context"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/grafana/dskit/services"
+	"github.com/grafana/grafana-app-sdk/resourcebus"
+	sdknats "github.com/grafana/grafana-app-sdk/resourcebus/nats"
+	natsserver "github.com/nats-io/nats-server/v2/server"
+	natsclient "github.com/nats-io/nats.go"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,14 +29,19 @@ import (
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
+	"github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
+	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcewatch"
 )
 
 const testTimeout = 10 * time.Second
@@ -180,6 +192,437 @@ func TestConnectionControllerService_Run(t *testing.T) {
 	})
 }
 
+func TestConnectionControllerSDKBusPilot(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		withKeys   bool
+		keysError  error
+		projection string
+	}{
+		{name: "no keys lister", projection: "full"},
+		{name: "keys", withKeys: true, projection: "keys"},
+		{name: "keys unsupported", withKeys: true, keysError: keysapi.ErrUnsupported, projection: "full"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				reg := prometheus.NewRegistry()
+				api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
+				subscriber := &connectionPilotSubscriber{
+					messages: make(chan func(context.Context, resourcebus.Event), 1),
+					ready:    make(chan struct{}),
+				}
+				var keys sdkPilotKeysLister
+				keys.err = tc.keysError
+				if tc.projection == "keys" {
+					keys.items = []keysapi.Key{{Namespace: "listed-namespace", Name: "listed-connection", ResourceVersion: "1"}}
+				}
+				const resync = time.Minute
+				const listedConnectionPath = "/apis/provisioning.grafana.app/v0alpha1/namespaces/listed-namespace/connections/listed-connection"
+				config := &clientrest.Config{Host: "https://loopback", Transport: api}
+				client, err := versioned.NewForConfig(config)
+				require.NoError(t, err)
+				_, freshness := informer.NewControllerMetrics(reg).Get()
+				deps := controller.ConnectionControllerDeps{
+					Deps:              controller.Deps{Client: client, Registry: reg, Tracer: tracing.NewNoopTracerService()},
+					Informer:          controller.Informer{FreshnessMetrics: freshness, ResyncInterval: resync},
+					ConnectionFactory: connection.NewMockFactory(t),
+				}
+				if tc.withKeys {
+					deps.Keys = &keys
+				}
+				provisioning := &ProvisioningRunner{
+					Runtime:             &runner.Runtime{Registerer: reg, Options: runner.Options{Workers: 1}},
+					provisioningRESTCfg: config,
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				done := make(chan error, 1)
+				go func() { done <- runSDKConnectionController(ctx, provisioning, deps, subscriber, func() {}) }()
+				defer func() {
+					cancel()
+					require.NoError(t, <-done)
+				}()
+				synctest.Wait()
+				require.Empty(t, api.listed, "LIST must wait for subscription readiness")
+				require.Zero(t, keys.calls.Load(), "keys LIST must wait for subscription readiness")
+				require.Len(t, subscriber.messages, 1)
+				handler := <-subscriber.messages
+				require.Equal(t, apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), subscriber.gvr)
+				require.Empty(t, subscriber.namespace)
+
+				close(subscriber.ready)
+				synctest.Wait()
+				if tc.withKeys {
+					require.EqualValues(t, 1, keys.calls.Load())
+				}
+				if tc.projection == "full" {
+					require.Len(t, api.listed, 1, "fallback LIST must use the operator API client")
+					require.Equal(t, "loopback", <-api.listed)
+				} else {
+					require.Empty(t, api.listed, "supported projection must use the host's keys lister")
+					require.Len(t, api.read, 1, "the listed key must start reconciliation before any live event")
+					require.Equal(t, listedConnectionPath, <-api.read)
+				}
+
+				handler(ctx, resourcebus.Event{
+					Verb: resourcebus.VerbAdded, Namespace: "default", Name: "connection",
+					ResourceVersion: strconv.FormatInt(time.Now().Add(-time.Second).UnixMicro(), 10),
+				})
+				synctest.Wait()
+				require.Len(t, api.read, 1, "the live event must start reconciliation")
+				require.Equal(t, "connection", path.Base(<-api.read))
+				require.Empty(t, api.listed, "the live event did not need another LIST")
+
+				if tc.projection == "keys" {
+					// The SDK jitters the scheduled LIST by up to ten percent.
+					time.Sleep(resync + resync/10)
+					synctest.Wait()
+					require.EqualValues(t, 2, keys.calls.Load(), "periodic recovery uses keys too")
+					require.Empty(t, api.listed)
+					require.Len(t, api.read, 1, "the scheduled LIST must reconcile the listed key again")
+					require.Equal(t, listedConnectionPath, <-api.read)
+				}
+			})
+		})
+	}
+}
+
+func TestConnectionControllerSDKBusPilotListsAfterSubscriptionDenial(t *testing.T) {
+	conn := connectConnectionPilotBroker(t, startConnectionPilotBroker(t, &natsserver.Permissions{
+		Subscribe: &natsserver.SubjectPermission{Deny: []string{">"}},
+	}))
+	bus, err := sdknats.NewSubscriber(conn, resourcewatch.Subject, func(string, []byte) (resourcebus.Event, error) {
+		return resourcebus.Event{}, nil
+	})
+	require.NoError(t, err)
+	api := &fakeConnectionsAPI{listed: make(chan string, 1)}
+	ready, done := runConnectionPilotTest(t, api, bus, 100*time.Millisecond)
+	receive(t, ready, done)
+	require.Len(t, api.listed, 1, "the initial LIST must complete before readiness")
+	<-api.listed
+	require.Equal(t, "loopback", receive(t, api.listed, done), "LISTs continue after the denial")
+}
+
+func TestConnectionRecoveryIgnoresDenialFromDiscardedSubscription(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		initial := &connectionPilotAttempt{}
+		discarded := &connectionPilotAttempt{}
+		healthy := &connectionPilotAttempt{}
+		var initialDenial func(error)
+		var attempts int
+		bus := connectionPilotSubscribeFunc(func(config resourcebus.SubscribeConfig) resourcebus.Subscription {
+			attempts++
+			switch attempts {
+			case 1:
+				initialDenial = config.OnTerminalError
+				return initial
+			case 2:
+				discarded.waitReady = func() error {
+					// A reconnect denial ends this subscription before WaitReady observes it.
+					config.OnTerminalError(natsclient.ErrPermissionViolation)
+					return context.Canceled
+				}
+				return discarded
+			default:
+				return healthy
+			}
+		})
+		reconnected := make(chan struct{}, 1)
+		recovery := connectionRecoverySubscriber{bus}
+		sub, err := recovery.Subscribe(t.Context(), apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "",
+			func(context.Context, resourcebus.Event) {},
+			resourcebus.WithOnReconnect(func() { reconnected <- struct{}{} }))
+		require.NoError(t, err)
+		defer func() { require.NoError(t, sub.Close()) }()
+		require.NoError(t, sub.WaitReady(t.Context()))
+		initialDenial(natsclient.ErrPermissionViolation)
+
+		select {
+		case <-reconnected:
+		case <-time.After(15 * time.Second):
+			t.Fatal("the healthy replacement never became active")
+		}
+		synctest.Wait()
+		require.True(t, discarded.closed.Load())
+		require.False(t, healthy.closed.Load(), "a discarded subscription's denial must not close its replacement")
+	})
+}
+
+type connectionPilotSubscribeFunc func(resourcebus.SubscribeConfig) resourcebus.Subscription
+
+func (f connectionPilotSubscribeFunc) Subscribe(_ context.Context, _ schema.GroupVersionResource, _ string,
+	_ func(context.Context, resourcebus.Event), opts ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
+	return f(resourcebus.NewSubscribeConfig(opts...)), nil
+}
+
+type connectionPilotAttempt struct {
+	waitReady func() error
+	closed    atomic.Bool
+}
+
+func (s *connectionPilotAttempt) WaitReady(context.Context) error {
+	if s.waitReady != nil {
+		return s.waitReady()
+	}
+	return nil
+}
+
+func (s *connectionPilotAttempt) Close() error {
+	s.closed.Store(true)
+	return nil
+}
+
+func TestConnectionControllerSDKBusPilotRecoversAfterReconnectDenial(t *testing.T) {
+	t.Run("scheduled LIST during denial", func(t *testing.T) {
+		testConnectionPilotReconnectDenial(t, true)
+	})
+	t.Run("catch-up LIST and live delivery after access returns", func(t *testing.T) {
+		testConnectionPilotReconnectDenial(t, false)
+	})
+}
+
+func testConnectionPilotReconnectDenial(t *testing.T, expectWhileDenied bool) {
+	t.Helper()
+	allowed := startConnectionPilotBroker(t, nil)
+	denied := startConnectionPilotBroker(t, &natsserver.Permissions{Subscribe: &natsserver.SubjectPermission{Deny: []string{">"}}})
+	conn := connectConnectionPilotBroker(t, allowed)
+	failures := make(chan error, 1)
+	bus, err := sdknats.NewSubscriber(conn, resourcewatch.Subject, func(_ string, data []byte) (resourcebus.Event, error) {
+		return resourcebus.Event{Verb: resourcebus.VerbAdded, Namespace: "default", Name: string(data), ResourceVersion: "4"}, nil
+	}, sdknats.WithSubscriptionErrorHandler(func(err error) {
+		select {
+		case failures <- err:
+		default:
+		}
+	}))
+	require.NoError(t, err)
+	replacementErrors := make(chan error, 1)
+	api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
+	// Keep scheduled LISTs outside the catch-up test window.
+	resync := time.Hour
+	if expectWhileDenied {
+		resync = 100 * time.Millisecond
+	}
+	ready, done := runConnectionPilotTest(t, api, connectionPilotReadinessRecorder{bus, replacementErrors}, resync)
+	receive(t, ready, done)
+	subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "default")
+	require.NoError(t, conn.Publish(subject, []byte("before-reconnect")))
+	require.Equal(t, "before-reconnect", path.Base(receive(t, api.read, done)))
+
+	require.NoError(t, conn.SetServerPool([]string{denied.ClientURL()}))
+	require.NoError(t, conn.ForceReconnect())
+	require.ErrorIs(t, receive(t, failures, done), natsclient.ErrPermissionViolation)
+
+	// Storage gains a Connection while the subscription is denied. The worker
+	// can only discover it from a LIST because we never publish a notification.
+	list := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"ConnectionList","metadata":{"resourceVersion":"3"},"items":[
+		{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"Connection","metadata":{"namespace":"default","name":"missed-during-denial","resourceVersion":"3"}}
+	]}`
+	api.listBody.Store(&list)
+	if expectWhileDenied {
+		require.Equal(t, "missed-during-denial", path.Base(receive(t, api.read, done)), "a scheduled LIST reconciles while access is denied")
+		require.Equal(t, denied.ClientURL(), conn.ConnectedUrl())
+		return
+	}
+
+	// Keep the denied broker in place until it has also rejected a fresh SUB.
+	require.ErrorIs(t, receive(t, replacementErrors, done), natsclient.ErrPermissionViolation)
+	require.NoError(t, conn.SetServerPool([]string{allowed.ClientURL()}))
+	require.NoError(t, conn.ForceReconnect())
+	require.Equal(t, "missed-during-denial", path.Base(receive(t, api.read, done)), "restoring access triggers a catch-up LIST")
+	require.NoError(t, conn.Publish(subject, []byte("after-reconnect")))
+	require.Equal(t, "after-reconnect", path.Base(receive(t, api.read, done)))
+}
+
+type connectionPilotReadinessRecorder struct {
+	resourcebus.Subscriber
+	errors chan<- error
+}
+
+func (s connectionPilotReadinessRecorder) Subscribe(ctx context.Context, gvr schema.GroupVersionResource, namespace string,
+	handler func(context.Context, resourcebus.Event), opts ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
+	sub, err := s.Subscriber.Subscribe(ctx, gvr, namespace, handler, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return connectionPilotRecordedSubscription{sub, s.errors}, nil
+}
+
+type connectionPilotRecordedSubscription struct {
+	resourcebus.Subscription
+	errors chan<- error
+}
+
+func (s connectionPilotRecordedSubscription) WaitReady(ctx context.Context) error {
+	err := s.Subscription.WaitReady(ctx)
+	if err != nil {
+		select {
+		case s.errors <- err:
+		default:
+		}
+	}
+	return err
+}
+
+func startConnectionPilotBroker(t *testing.T, permissions *natsserver.Permissions) *natsserver.Server {
+	t.Helper()
+	broker, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: -1, NoLog: true, NoSigs: true,
+		Users: []*natsserver.User{{Username: "grafana", Password: "test", Permissions: permissions}},
+	})
+	require.NoError(t, err)
+	go broker.Start()
+	t.Cleanup(broker.Shutdown)
+	require.True(t, broker.ReadyForConnections(testTimeout))
+	return broker
+}
+
+func connectConnectionPilotBroker(t *testing.T, broker *natsserver.Server) *natsclient.Conn {
+	t.Helper()
+	conn, err := natsclient.Connect(broker.ClientURL(), natsclient.UserInfo("grafana", "test"), natsclient.PermissionErrOnSubscribe(true))
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+	return conn
+}
+
+func runConnectionPilotTest(t *testing.T, api *fakeConnectionsAPI, bus resourcebus.Subscriber, resync time.Duration) (<-chan struct{}, <-chan error) {
+	t.Helper()
+	config := &clientrest.Config{Host: "https://loopback", Transport: api}
+	client, err := versioned.NewForConfig(config)
+	require.NoError(t, err)
+	reg := prometheus.NewRegistry()
+	deps := controller.ConnectionControllerDeps{
+		Deps:              controller.Deps{Client: client, Registry: reg, Tracer: tracing.NewNoopTracerService()},
+		Informer:          controller.Informer{ResyncInterval: resync},
+		ConnectionFactory: connection.NewMockFactory(t),
+	}
+	r := &ProvisioningRunner{
+		Runtime:             &runner.Runtime{Registerer: reg, Options: runner.Options{Workers: 1}},
+		provisioningRESTCfg: config,
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	ready, stopped := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		defer close(stopped)
+		done <- runSDKConnectionController(ctx, r, deps, bus, func() { close(ready) })
+	}()
+	t.Cleanup(func() { cancel(); <-stopped })
+	return ready, done
+}
+
+func TestConnectionControllerSelectsInformerFromSDKFlag(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		flag bool
+	}{
+		{name: "sdk", flag: true},
+		{name: "legacy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			featuremgmt.WithFlagValues(t, map[string]any{featuremgmt.FlagAppPlatformSdkNatsInformers: tc.flag})
+			broker := startConnectionPilotBroker(t, nil)
+			source := &connectionSelectionSubscriber{
+				conn: connectConnectionPilotBroker(t, broker), selected: make(chan string, 2),
+			}
+			api := &fakeConnectionsAPI{listed: make(chan string, 1)}
+			config := &clientrest.Config{Host: "https://loopback", Transport: api}
+			client, err := versioned.NewForConfig(config)
+			require.NoError(t, err)
+			r := &ProvisioningRunner{
+				Runtime:            &runner.Runtime{Subscriber: source, Registerer: prometheus.NewRegistry(), Tracer: tracing.NewNoopTracerService(), Options: runner.Options{Workers: 1}},
+				provisioningClient: client, provisioningRESTCfg: config, connectionFactory: connection.NewMockFactory(t),
+				keysLister: func(schema.GroupVersionResource) keysapi.Lister { return nil },
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			ready, stopped := make(chan struct{}), make(chan struct{})
+			done := make(chan error, 1)
+			go func() {
+				defer close(stopped)
+				done <- runConnectionController(ctx, r, func() { close(ready) })
+			}()
+			t.Cleanup(func() { cancel(); <-stopped })
+			receive(t, ready, done)
+			require.Equal(t, tc.name, receive(t, source.selected, done))
+			require.Empty(t, source.selected)
+			if tc.flag {
+				subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "default")
+				subs, err := broker.Subsz(&natsserver.SubszOptions{Subscriptions: true, Test: subject})
+				require.NoError(t, err)
+				require.Len(t, subs.Subs, 1)
+				require.Equal(t, "provisioning-informer", subs.Subs[0].Queue, "SDK and legacy workers must share one queue during rollout")
+			}
+		})
+	}
+}
+
+type connectionSelectionSubscriber struct {
+	nats.Subscriber
+	conn     *natsclient.Conn
+	selected chan string
+}
+
+func (*connectionSelectionSubscriber) Enabled() bool { return true }
+
+func (s *connectionSelectionSubscriber) Connection(context.Context) (*natsclient.Conn, error) {
+	s.selected <- "sdk"
+	return s.conn, nil
+}
+
+func (s *connectionSelectionSubscriber) Subscribe(context.Context, string, nats.MessageHandler, ...nats.SubscribeOption) (nats.Subscription, error) {
+	s.selected <- "legacy"
+	return connectionSelectionSubscription{}, nil
+}
+
+type connectionSelectionSubscription struct{}
+
+func (connectionSelectionSubscription) WaitReady(context.Context) error { return nil }
+func (connectionSelectionSubscription) Unsubscribe() error              { return nil }
+
+type sdkPilotKeysLister struct {
+	calls atomic.Int64
+	err   error
+	items []keysapi.Key
+}
+
+func (l *sdkPilotKeysLister) ListKeys(context.Context) (int64, iter.Seq2[keysapi.Key, error]) {
+	l.calls.Add(1)
+	return 1, func(yield func(keysapi.Key, error) bool) {
+		if l.err != nil {
+			yield(keysapi.Key{}, l.err)
+			return
+		}
+		for _, key := range l.items {
+			if !yield(key, nil) {
+				return
+			}
+		}
+	}
+}
+
+type connectionPilotSubscriber struct {
+	messages  chan func(context.Context, resourcebus.Event)
+	ready     chan struct{}
+	gvr       schema.GroupVersionResource
+	namespace string
+}
+
+func (s *connectionPilotSubscriber) Subscribe(_ context.Context, gvr schema.GroupVersionResource, namespace string,
+	handler func(context.Context, resourcebus.Event), _ ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
+	s.gvr, s.namespace = gvr, namespace
+	s.messages <- handler
+	return s, nil
+}
+
+func (s *connectionPilotSubscriber) WaitReady(ctx context.Context) error {
+	select {
+	case <-s.ready:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (*connectionPilotSubscriber) Close() error { return nil }
+
 func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Context) (*clientrest.Config, error)) *inprocess.Service {
 	t.Helper()
 	reg := prometheus.NewRegistry()
@@ -193,13 +636,27 @@ func newTestConnectionControllerService(t *testing.T, awaitStart func(context.Co
 	return runInProcess(setting.NewCfg(), reg, provisioningapis.ConnectionControllerServiceName, op, awaitStart, inprocess.Options{Tracer: tracing.NewNoopTracerService()})
 }
 
-// fakeConnectionsAPI records the host of the first request, serves an empty
-// connection list and holds watches open until the request is cancelled.
+// fakeConnectionsAPI records LIST requests and holds watches open until cancelled.
 type fakeConnectionsAPI struct {
-	listed chan string
+	listed   chan string
+	read     chan string
+	listBody atomic.Pointer[string]
 }
 
 func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error) {
+	if f.read != nil && path.Base(req.URL.Path) != "connections" {
+		select {
+		case f.read <- req.URL.Path:
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+		return &http.Response{
+			StatusCode: http.StatusNotFound,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(`{"apiVersion":"v1","kind":"Status","status":"Failure","reason":"NotFound","code":404}`)),
+			Request:    req,
+		}, nil
+	}
 	select {
 	case f.listed <- req.URL.Host:
 	default:
@@ -209,6 +666,9 @@ func (f *fakeConnectionsAPI) RoundTrip(req *http.Request) (*http.Response, error
 		return nil, req.Context().Err()
 	}
 	body := `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"ConnectionList","metadata":{"resourceVersion":"1"},"items":[]}`
+	if list := f.listBody.Load(); list != nil {
+		body = *list
+	}
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": []string{"application/json"}},

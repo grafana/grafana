@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-app-sdk/operator"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
@@ -85,7 +86,11 @@ func historyCleanup(ctx context.Context, logger logging.Logger, r *ProvisioningR
 	if err != nil {
 		return nil, err
 	}
-	cleanup, err := controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, common.Client, expiration, r.sdkAppConfig())
+	config := runner.NewSDKAppConfig(
+		*r.provisioningRESTCfg,
+		operator.NewPeriodicList(operator.PeriodicListOptions{}),
+	)
+	cleanup, err := controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, common.Client, expiration, config)
 	if err != nil {
 		return nil, err
 	}
