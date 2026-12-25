@@ -213,7 +213,7 @@ func TestRootFolderSentinels(t *testing.T) {
 }
 
 func TestRootScopedResourcesPreserveFolderPermissionTarget(t *testing.T) {
-	for _, resource := range []string{"variables", "librarypanels"} {
+	for _, resource := range []string{"variables", "librarypanels", "notebooks"} {
 		for _, verb := range []string{utils.VerbCreate, utils.VerbGet, utils.VerbUpdate, utils.VerbDelete} {
 			for _, parent := range []string{"", "general", "parent"} {
 				t.Run(resource+"/"+verb+"/"+parent, func(t *testing.T) {
