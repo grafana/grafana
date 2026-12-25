@@ -1,4 +1,5 @@
 import { waitFor } from '@testing-library/react';
+import { lastValueFrom } from 'rxjs';
 
 import {
   type AdHocFiltersVariable,
@@ -6,6 +7,7 @@ import {
   ConstantVariable,
   type CustomVariable,
   type IntervalVariable,
+  type QueryVariable,
   type SceneVariable,
   SceneVariableSet,
   SceneVariableValueChangedEvent,
@@ -19,10 +21,12 @@ import {
   defaultCustomVariableSpec,
   defaultGroupByVariableKind,
   defaultIntervalVariableSpec,
+  defaultQueryVariableKind,
   defaultSwitchVariableSpec,
   defaultTextVariableSpec,
   type VariableKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
 
 import { createSceneVariablesFromVariableKinds } from '../serialization/transformSaveModelSchemaV2ToScene';
@@ -92,6 +96,11 @@ function filters(defaults: AdhocVariableSpec['filters'], label?: string): Variab
   };
 }
 
+function query(): VariableKind {
+  const kind = defaultQueryVariableKind();
+  return { ...kind, spec: { ...kind.spec, name: 'v', query: { ...kind.spec.query, spec: { expr: 'up' } }, origin } };
+}
+
 function groupBy(defaultKey: string): VariableKind {
   const kind = defaultGroupByVariableKind();
   return {
@@ -126,29 +135,24 @@ describe('reconcilePredefinedVariable', () => {
   describe('when the definition is unchanged', () => {
     it.each<[string, () => VariableKind]>([
       ['custom', () => custom('a,b', 'a')],
+      ['custom without options', () => custom('', 'a')],
       ['text', () => text('a')],
       ['interval', () => interval('1m,5m', '1m')],
       ['switch', () => toggle('false')],
       ['constant', () => constant('a')],
     ])('keeps the %s variable', (_, definition) => {
       const previous = build(definition());
+      open(previous)();
 
       expect(reconcile(previous, build(definition()))).toBe('kept');
-    });
-
-    it('keeps the filters while the dashboard is open', () => {
-      const definition = () => filters([{ key: 'env', operator: '=', value: 'prod', origin: 'dashboard' }]);
-      const previous = build(definition());
-      const close = open(previous);
-
-      expect(reconcile(previous, build(definition()))).toBe('kept');
-      close();
     });
 
     it('keeps the added filters, and brings back the default group by that leaving the dashboard cleared', () => {
       const definition = () => filters([{ key: 'job', operator: 'groupBy', value: '' }]);
       const previous = build(definition()) as AdHocFiltersVariable;
+      const leave = open(previous);
       previous.updateFilters([...previous.state.filters, { key: 'env', operator: '=', value: 'prod' }]);
+      leave();
       previous.restoreOriginalGroupBy();
       expect(previous.state.filters.map((f) => f.key)).toEqual(['env']);
 
@@ -156,6 +160,71 @@ describe('reconcilePredefinedVariable', () => {
 
       expect(next.state.filters.map((f) => f.key)).toEqual(['env', 'job']);
       expect(next.state.filterExpression).toBe('env="prod"');
+    });
+
+    it('keeps added and edited filters that leaving the dashboard did not clear, as in the controls menu', () => {
+      const definition = () =>
+        filters([
+          { key: 'job', operator: 'groupBy', value: '' },
+          { key: 'env', operator: '=', value: 'prod', origin: 'dashboard' },
+        ]);
+      const previous = build(definition()) as AdHocFiltersVariable;
+      const leave = open(previous);
+      previous.updateFilters([...previous.state.filters, { key: 'host', operator: 'groupBy', value: '' }]);
+      previous._updateFilter(previous.state.originFilters![0], { value: 'dev', valueLabels: ['dev'] });
+      leave();
+
+      const next = reconcilePredefinedVariable(previous, build(definition())) as AdHocFiltersVariable;
+
+      expect(next.state.filters.map((f) => f.key)).toEqual(['job', 'host']);
+      expect(next.state.filterExpression).toBe('env="dev"');
+    });
+
+    it.each<[string, (definition: VariableKind) => SceneVariable]>([
+      ['was just loaded', (definition) => build(definition)],
+      [
+        'was opened again',
+        (definition) => {
+          const previous = build(definition);
+          open(previous)();
+          return reconcilePredefinedVariable(previous, build(definition));
+        },
+      ],
+      [
+        'got new defaults',
+        (definition) => {
+          const previous = build(filters([]));
+          open(previous);
+          return reconcilePredefinedVariable(previous, build(definition));
+        },
+      ],
+    ])('leaves open filters alone when scenes marks a default in a dashboard that %s', (_, load) => {
+      const definition = () =>
+        filters([
+          { key: 'env', operator: '=', value: 'prod' },
+          { key: 'job', operator: 'groupBy', value: '' },
+        ]);
+      const saved = definition();
+      const previous = load(saved) as AdHocFiltersVariable;
+      const close = previous.parent?.isActive ? undefined : open(previous);
+      previous.state.filters.forEach((filter) => Object.assign(filter, { nonApplicable: true }));
+      const { state } = previous;
+
+      reconcile(previous, build(saved));
+      reconcile(previous, build(definition()));
+
+      expect(previous.state === state).toBe(true);
+      close?.();
+    });
+
+    it('keeps a query variable after its data source changed the query it was given', () => {
+      const definition = query();
+      const previous = build(definition) as QueryVariable;
+      previous.setState({ loading: false });
+      Object.assign(previous.state.query, { refId: 'A' });
+
+      expect(reconcile(previous, build(definition))).toBe('kept');
+      expect(reconcile(previous, build(query()))).toBe('kept');
     });
 
     it('keeps a copy of the variable, as discarding changes leaves behind', () => {
@@ -176,6 +245,7 @@ describe('reconcilePredefinedVariable', () => {
   it.each([
     ['failed to load', { error: 'Bad gateway' }],
     ['never finished loading', { loading: true }],
+    ['never started loading', { loading: undefined }],
   ])('replaces a variable that %s, so that it is loaded again', (_, state) => {
     const previous = build(custom('a,b', 'a')) as CustomVariable;
     previous.changeValueTo('b', 'b');
@@ -187,6 +257,8 @@ describe('reconcilePredefinedVariable', () => {
   });
 
   describe('when the definition changed', () => {
+    afterEach(() => setTestFlags({}));
+
     it('keeps the picked dropdown option', () => {
       const previous = build(custom('a,b', 'a')) as CustomVariable;
       previous.changeValueTo('b', 'b');
@@ -194,6 +266,25 @@ describe('reconcilePredefinedVariable', () => {
 
       expect(reconcile(previous, next)).toBe('replaced');
       expect(next.state).toMatchObject({ query: 'a,b,c', value: 'b', text: 'b' });
+    });
+
+    it.each<[string, boolean, string[], string | string[]]>([
+      ['multi-value is turned off', false, ['b'], 'b'],
+      ['multi-value is turned off with several options picked', false, ['b', 'c'], 'b'],
+      ['multi-value stays on', true, ['b', 'c'], ['b', 'c']],
+    ])('keeps the picked options when %s', async (_, multi, picked, expected) => {
+      const definition = (isMulti: boolean, label: string) => {
+        const kind = custom('a,b,c', 'a', label);
+        return { ...kind, spec: { ...kind.spec, multi: isMulti } } as VariableKind;
+      };
+      const previous = build(definition(true, 'Old label')) as CustomVariable;
+      previous.changeValueTo(picked, picked);
+      const next = build(definition(multi, 'New label')) as CustomVariable;
+
+      expect(reconcile(previous, next)).toBe('replaced');
+      await lastValueFrom(next.validateAndUpdate());
+
+      expect(next.state).toMatchObject({ value: expected, text: expected });
     });
 
     it('keeps the typed text', () => {
@@ -313,21 +404,14 @@ describe('reconcilePredefinedVariable', () => {
       expect(next.state.filterExpression).toBe('env="staging",job="api"');
     });
 
-    it('takes the new value of a constant', () => {
-      const next = build(constant('b'));
-
-      expect(reconcile(build(constant('a')), next)).toBe('replaced');
-      expect(next).toBeInstanceOf(ConstantVariable);
-      expect(next.getValue()).toBe('b');
-    });
-
-    it('starts from the new default when the variable type changed', () => {
+    it('starts from the new default when only the variable type changed', () => {
       const previous = build(text('a')) as TextBoxVariable;
       previous.setValue('typed');
-      const next = build(custom('x,y', 'x'));
+      const next = build({ ...text('a'), kind: 'ConstantVariable' } as VariableKind);
 
       expect(reconcile(previous, next)).toBe('replaced');
-      expect(next.state).toMatchObject({ value: 'x' });
+      expect(next).toBeInstanceOf(ConstantVariable);
+      expect(next.getValue()).toBe('a');
     });
 
     it('updates the data source of open filters, and the operators it supports', async () => {
@@ -339,6 +423,35 @@ describe('reconcilePredefinedVariable', () => {
       expect(reconcile(previous, next)).toBe('kept');
       expect(previous.state.datasource).toEqual({ type: 'loki', uid: 'logs' });
       await waitFor(() => expect(previous.state.supportsMultiValueOperators).toBe(false));
+      close();
+    });
+
+    it.each<[string, AdhocVariableSpec['filters']]>([
+      ['stay the same', [{ key: 'env', operator: '=', value: 'prod', origin: 'dashboard' }]],
+      ['change too', [{ key: 'env', operator: '=', value: 'dev', origin: 'dashboard' }]],
+    ])('tells the panels once when open filters move to another data source and %s', (_, after) => {
+      const previous = build(filters([{ key: 'env', operator: '=', value: 'prod', origin: 'dashboard' }]));
+      const close = open(previous);
+      const changed = jest.fn();
+      previous.subscribeToEvent(SceneVariableValueChangedEvent, changed);
+
+      reconcile(previous, build({ ...filters(after), datasource: { name: 'other' } } as VariableKind));
+
+      expect(changed).toHaveBeenCalledTimes(1);
+      close();
+    });
+
+    it('checks again which open filters apply', async () => {
+      setTestFlags({ perPanelNonApplicableDrilldowns: true });
+      const previous = build(filters([{ key: 'env', operator: '=', value: 'prod' }])) as AdHocFiltersVariable;
+      const close = open(previous);
+      jest
+        .spyOn(previous, 'getFiltersApplicabilityForQueries')
+        .mockResolvedValue([{ key: 'cluster', applicable: false }]);
+
+      reconcile(previous, build(filters([{ key: 'cluster', operator: '=', value: 'a' }])));
+
+      await waitFor(() => expect(previous.state.filterExpression).toBe(''));
       close();
     });
 
@@ -357,10 +470,13 @@ describe('reconcilePredefinedVariable', () => {
       ['text', text('a'), text('b'), 'b'],
       ['interval', interval('1m,5m', '1m'), interval('1m,5m', '5m'), '5m'],
       ['switch', toggle('false'), toggle('true'), 'true'],
+      ['constant', constant('a'), constant('b'), 'b'],
     ])('uses the new default for a %s variable nobody changed', (_, before, after, expected) => {
+      const previous = build(before);
+      open(previous)();
       const next = build(after);
 
-      expect(reconcile(build(before), next)).toBe('replaced');
+      expect(reconcile(previous, next)).toBe('replaced');
       expect(next.state).toMatchObject({ value: expected });
     });
 
@@ -396,6 +512,141 @@ describe('reconcilePredefinedVariable', () => {
 
       expect(reconcile(previous, next)).toBe('replaced');
       expect(next.getValue()).toBe('a');
+    });
+  });
+
+  describe('when a variable of the dashboard hides it', () => {
+    function hide(variable: SceneVariable) {
+      const set = new SceneVariableSet({ variables: [variable] });
+      const close = set.activate();
+      set.setState({ variables: [] });
+      const onChange = jest.fn();
+      set.subscribeToEvent(SceneVariableValueChangedEvent, onChange);
+      return { close, onChange };
+    }
+
+    it.each<[string, string | undefined, string]>([
+      ['uses the new default when nobody changed it', undefined, 'b'],
+      ['keeps the typed text', 'typed', 'typed'],
+    ])('%s', (_, typed, expected) => {
+      const previous = build(text('a')) as TextBoxVariable;
+      if (typed) {
+        previous.setValue(typed);
+      }
+      const { close } = hide(previous);
+      const next = build(text('b'));
+
+      expect(reconcile(previous, next)).toBe('replaced');
+      expect(next.getValue()).toBe(expected);
+      close();
+    });
+
+    it('keeps added and edited filters next to the new defaults, without telling the panels', () => {
+      const env = { key: 'env', operator: '=', value: 'prod', origin: 'dashboard' as const };
+      const region = { ...env, key: 'region', value: 'eu' };
+      const previous = build(filters([env, region])) as AdHocFiltersVariable;
+      const [envFilter] = previous.state.originFilters ?? [];
+      previous._updateFilter(envFilter, { value: 'dev', valueLabels: ['dev'] });
+      previous.updateFilters([
+        { key: 'job', operator: '=', value: 'api' },
+        { key: 'host', operator: 'groupBy', value: '' },
+      ]);
+      const { close, onChange } = hide(previous);
+
+      const hidden = [region, { ...region, value: 'us' }, { ...region, value: 'asia' }].reduce(
+        (variable, newDefault) => reconcilePredefinedVariable(variable, build(filters([env, newDefault]))),
+        previous as SceneVariable
+      ) as AdHocFiltersVariable;
+
+      expect(hidden.state.filterExpression).toBe('env="dev",region="asia",job="api"');
+      expect(hidden.state.filters.map(({ key }) => key)).toEqual(['job', 'host']);
+      expect(onChange).not.toHaveBeenCalled();
+      close();
+    });
+
+    it('does not bring back a default group by that was removed', () => {
+      const definition = (label: string) => build(filters([{ key: 'job', operator: 'groupBy', value: '' }], label));
+      const previous = definition('Old label') as AdHocFiltersVariable;
+      previous._removeFilter(previous.state.filters[0]);
+      const { close } = hide(previous);
+
+      const first = reconcilePredefinedVariable(previous, definition('New label'));
+      const second = reconcilePredefinedVariable(first, definition('Newer label'));
+
+      expect(second.state).toMatchObject({ label: 'Newer label', filters: [] });
+      expect(reconcile(second, definition('Newer label'))).toBe('kept');
+      close();
+    });
+  });
+
+  describe('when default filters changed on an open dashboard', () => {
+    type Filters = AdhocVariableSpec['filters'];
+    const env = { key: 'env', operator: '=', value: 'prod', origin: 'dashboard' as const };
+    const region = { ...env, key: 'region', value: 'eu' };
+    const notEnv = { ...env, operator: '!=' };
+    const byPod = { ...env, key: 'pod', operator: 'groupBy', value: '' };
+    const byNode = { ...byPod, key: 'node' };
+    const plainByPod = { ...byPod, origin: undefined };
+    const added: AdHocFilterWithLabels = { key: 'job', operator: '=', value: 'api', meta: { from: 'data source' } };
+
+    type Change = (variable: AdHocFiltersVariable) => void;
+    const edit: Change = (variable) => variable._updateFilter(variable.state.originFilters![0], { value: 'dev' });
+    const clear: Change = (variable) => variable.updateToMatchAll(variable.state.originFilters![0]);
+    const add: Change = (variable) => variable.updateFilters([...variable.state.filters, added]);
+    const remove: Change = (variable) => variable._removeFilter(variable.state.filters[0]);
+    const addGroupBy: Change = (variable) => variable._addGroupByFilter({ value: 'job' });
+
+    it.each<[string, Filters, Filters, Change, string[]]>([
+      ['keeps an edited default', [env, region], [{ ...env, value: 'a' }, region], edit, ['env = dev', 'region = eu']],
+      ['keeps an edited default that is gone', [env], [region], edit, ['region = eu', 'env = dev']],
+      ['drops a cleared default that is gone', [env], [region], clear, ['region = eu']],
+      ['keeps a default cleared', [env], [{ ...env, value: 'a' }, region], clear, ['region = eu']],
+      [
+        'keeps the other default on an edited key',
+        [notEnv, { ...notEnv, value: 'b' }],
+        [notEnv, { ...notEnv, value: 'c' }],
+        edit,
+        ['env != dev', 'env != c'],
+      ],
+      [
+        'takes a new group by next to an added one',
+        [byPod],
+        [byPod, byNode],
+        addGroupBy,
+        ['pod groupBy', 'node groupBy', 'job groupBy'],
+      ],
+      ['replaces a group by next to an added one', [byPod], [byNode], addGroupBy, ['node groupBy', 'job groupBy']],
+      ['takes a new group by next to a cleared one', [byPod], [byPod, byNode], clear, ['node groupBy']],
+      ['drops a cleared group by that is gone', [byPod], [byNode], clear, ['node groupBy']],
+      ['does not bring back a removed group by', [plainByPod], [plainByPod, region], remove, ['region = eu']],
+    ])('%s', (_, before, after, change, expected) => {
+      const definition = (defaults: Filters) => {
+        const kind = filters(defaults);
+        return { ...kind, spec: { ...kind.spec, enableGroupBy: true } } as VariableKind;
+      };
+      const previous = build(definition(before)) as AdHocFiltersVariable;
+      const close = open(previous);
+      change(previous);
+
+      expect(reconcile(previous, build(definition(after)))).toBe('kept');
+
+      const { originFilters = [], filters: ownFilters } = previous.state;
+      const active = [...originFilters, ...ownFilters].filter((f) => !f.dismissedGroupBy && !f.matchAllFilter);
+      expect(active.map((f) => `${f.key} ${f.operator} ${f.value}`.trim())).toEqual(expected);
+      expect(ownFilters.filter((f) => f.origin || f.matchAllFilter || f.dismissedGroupBy)).toEqual([]);
+      close();
+    });
+
+    it('does not touch the filters you added', () => {
+      const previous = build(filters([env])) as AdHocFiltersVariable;
+      const close = open(previous);
+      add(previous);
+
+      reconcile(previous, build(filters([region])));
+
+      expect(previous.state.filters).toHaveLength(1);
+      expect(previous.state.filters[0] === added).toBe(true);
+      close();
     });
   });
 
@@ -440,14 +691,19 @@ describe('reconcilePredefinedVariable', () => {
       ['tells a group by from a filter on the same key', [groupByJob], [groupByHost], add, [groupByHost, job]],
     ])('%s', (_, before, after, change, expected) => {
       const previous = build(filters(before)) as AdHocFiltersVariable;
-      const close = dashboard === 'open' ? open(previous) : undefined;
+      const close = open(previous);
       change(previous);
+      if (dashboard === 'closed') {
+        close();
+      }
 
       const result = reconcilePredefinedVariable(previous, build(filters(after, 'New label'))) as AdHocFiltersVariable;
 
       expect(result.state.label).toBe('New label');
       expect(result.state.filters).toMatchObject(expected);
-      close?.();
+      if (dashboard === 'open') {
+        close();
+      }
     });
   });
 });

@@ -120,7 +120,7 @@ import { buildGridItemForPanel, transformSaveModelToScene } from '../serializati
 import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
 import { normalizeTransformation } from '../serialization/transformationCompat';
 import { getDashboardTemplateExtension } from '../settings/enterprise-components/DashboardTemplateExtension';
-import { replaceShadowedPredefinedVariables } from '../settings/variables/utils';
+import { getShadowedPredefinedVariables, replaceShadowedPredefinedVariables } from '../settings/variables/utils';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
 import { type DashboardActionMeta, DashboardStateChangedEvent } from '../sidebar/events';
 import { type DashboardSidebarState } from '../sidebar/types';
@@ -780,8 +780,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    */
   public setPredefinedVariables(predefinedVariables: VariableKind[]) {
     const variableSet = sceneGraph.getVariables(this);
+    const hiddenVars = variableSet instanceof SceneVariableSet ? getShadowedPredefinedVariables(variableSet) : [];
     const previousByName = new Map(
-      variableSet.state.variables.filter((v) => isPredefinedOrigin(v.state.origin)).map((v) => [v.state.name, v])
+      [...hiddenVars, ...variableSet.state.variables]
+        .filter((v) => isPredefinedOrigin(v.state.origin))
+        .map((v) => [v.state.name, v])
     );
     const keptVars = variableSet.state.variables.filter((v) => !isPredefinedOrigin(v.state.origin));
     const keptNames = new Set(keptVars.map((v) => v.state.name));
@@ -796,7 +799,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     // previously injected variables are new objects with those names, so load them here.
     this._validateReplacedVariables(
       variableSet,
-      predefinedVarObjects.filter((v) => previousByName.has(v.state.name) && previousByName.get(v.state.name) !== v)
+      predefinedVarObjects.filter((v) => previousByName.get(v.state.name) !== v)
     );
   }
 

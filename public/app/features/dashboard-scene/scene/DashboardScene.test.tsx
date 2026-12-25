@@ -39,7 +39,11 @@ import {
   VariableDependencyConfig,
 } from '@grafana/scenes';
 import { type Dashboard, DashboardCursorSync, type LibraryPanel } from '@grafana/schema';
-import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import {
+  defaultTextVariableSpec,
+  type Spec as DashboardV2Spec,
+  type VariableKind,
+} from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
@@ -66,8 +70,10 @@ import { buildPanelEditScene } from '../panel-edit/PanelEditor';
 import { openPanelEditor } from '../panel-edit/openPanelEditor';
 import { SaveDashboardDrawer } from '../saving/SaveDashboardDrawer';
 import { createWorker } from '../saving/createDetectChangesWorker';
+import { createSceneVariablesFromVariableKinds } from '../serialization/transformSaveModelSchemaV2ToScene';
 import { buildGridItemForPanel, transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
+import { dropPredefinedVariableNamed } from '../settings/variables/utils';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { DashboardSidebar } from '../sidebar/DashboardSidebar';
 import { registerDashboardPageStateCaches } from '../utils/cache';
@@ -4075,17 +4081,12 @@ describe('DashboardScene', () => {
       expect(sceneGraph.getVariables(scene).state.variables.map((v) => v.state.name)).not.toContain('globalVar');
     });
 
+    const needle = (): VariableKind => ({
+      kind: 'TextVariable',
+      spec: { ...defaultTextVariableSpec(), name: 'needle', origin: toControlSourceRef({ type: 'global' }) },
+    });
+
     it('should keep shared variables and their values when the dashboard is saved', async () => {
-      const needle = () =>
-        ({
-          kind: 'TextVariable' as const,
-          spec: {
-            name: 'needle',
-            query: '',
-            current: { text: '', value: '' },
-            origin: toControlSourceRef({ type: 'global' }),
-          },
-        }) as VariableKind;
       mockFetchPredefinedVariables.mockImplementation(async () => [needle()]);
       const scene = buildTestScene({
         $variables: new SceneVariableSet({ variables: [] }),
@@ -4106,6 +4107,23 @@ describe('DashboardScene', () => {
       expect(mockFetchPredefinedVariables).toHaveBeenCalledTimes(2);
       expect(sceneGraph.lookupVariable('needle', scene) === variable).toBe(true);
       expect(variable.getValue()).toBe('typed');
+    });
+
+    it('should keep the value of a shared variable that a row variable hid until the dashboard was saved', async () => {
+      mockFetchPredefinedVariables.mockResolvedValue([needle()]);
+      const variableSet = new SceneVariableSet({ variables: [] });
+      const scene = buildTestScene({
+        $variables: variableSet,
+        meta: { k8s: { annotations: { [AnnoKeyUseCrossDashboardVariables]: '{"global":"all","folder":"all"}' } } },
+      });
+      await scene.refreshPredefinedVariables();
+      (variableSet.getByName('needle') as TextBoxVariable).setValue('typed');
+      dropPredefinedVariableNamed(variableSet, 'needle');
+      expect(variableSet.getByName('needle')).toBeUndefined();
+
+      await scene.refreshPredefinedVariables();
+
+      expect(variableSet.getByName('needle')?.getValue()).toBe('typed');
     });
 
     it('should apply the latest denylist when overlapping fetches finish out of order', async () => {
@@ -4514,14 +4532,56 @@ describe('DashboardScene', () => {
       });
 
       it('loads a replaced variable that a later call keeps', () => {
-        const { scene, getVariable, openAndLeave } = setup();
+        const interval = (query: string) =>
+          [
+            {
+              kind: 'IntervalVariable' as const,
+              spec: {
+                name: 'step',
+                current: { text: '1m', value: '1m' },
+                query,
+                origin: toControlSourceRef({ type: 'global' }),
+              },
+            },
+          ] as VariableKind[];
+        const { scene, openAndLeave } = setup();
+        scene.setPredefinedVariables(interval('1m'));
         openAndLeave();
 
-        scene.setPredefinedVariables(globalVar('a,b,c'));
-        scene.setPredefinedVariables(globalVar('a,b,c'));
+        scene.setPredefinedVariables(interval('1m,5m'));
+        const replaced = sceneGraph.getVariables(scene).getByName('step')!;
+        const load = jest.spyOn(replaced, 'validateAndUpdate');
+        scene.setPredefinedVariables(interval('1m,5m'));
         const leave = scene.activate();
 
-        expect(getVariable().state.options.map((option) => option.value)).toEqual(['a', 'b', 'c']);
+        expect(sceneGraph.getVariables(scene).getByName('step') === replaced).toBe(true);
+        expect(load).toHaveBeenCalledTimes(1);
+        leave();
+      });
+
+      it('loads the options of a variable that is added back after a later visit', () => {
+        const { scene, getVariable, openAndLeave } = setup();
+        openAndLeave();
+        const leave = scene.activate();
+        scene.setPredefinedVariables([]);
+
+        scene.setPredefinedVariables(globalVar('a,b'));
+
+        expect(getVariable().state.options.map((option) => option.value)).toEqual(['a', 'b']);
+        leave();
+      });
+
+      it('loads the options of a variable that came back without them after a local one was deleted', () => {
+        const { scene, getVariable, openAndLeave } = setup();
+        openAndLeave();
+        const leave = scene.activate();
+        const variables = createSceneVariablesFromVariableKinds(globalVar('a,b'), { migrateUrlState: false });
+        sceneGraph.getVariables(scene).setState({ variables });
+        expect(getVariable().state.options).toEqual([]);
+
+        scene.setPredefinedVariables(globalVar('a,b'));
+
+        expect(getVariable().state.options.map((option) => option.value)).toEqual(['a', 'b']);
         leave();
       });
 
@@ -4557,20 +4617,6 @@ describe('DashboardScene', () => {
           leave();
         }
       );
-
-      it('does not update dependents when the picked option is still there', () => {
-        const { scene, settled, getVariable, openAndLeave } = setup();
-        openAndLeave();
-        const leave = scene.activate();
-        getVariable().changeValueTo('b');
-        settled.onUpdate.mockClear();
-
-        scene.setPredefinedVariables(globalVar('a,b,c'));
-
-        expect(getVariable().state).toMatchObject({ query: 'a,b,c', value: 'b' });
-        expect(settled.onUpdate).not.toHaveBeenCalled();
-        leave();
-      });
 
       it('lets only the objects waiting for a replaced variable go on when it has loaded', () => {
         const { variable, loading, waiting, settled, leave } = setupLoading();

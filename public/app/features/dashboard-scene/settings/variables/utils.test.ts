@@ -670,14 +670,14 @@ describe('Predefined variable name shadowing', () => {
   });
 
   it('replaceShadowedPredefinedVariables keeps the text typed into a hidden variable', () => {
-    const predefined = (label: string) =>
-      new TextBoxVariable({ name: 'env', value: '', label, origin: toControlSourceRef({ type: 'global' }) });
-    const typed = predefined('Env');
+    const predefined = () =>
+      new TextBoxVariable({ name: 'env', value: '', origin: toControlSourceRef({ type: 'global' }) });
+    const typed = predefined();
     const set = new SceneVariableSet({ variables: [typed, new CustomVariable({ name: 'env', query: 'a,b' })] });
     typed.setValue('typed');
     dropPredefinedVariableNamed(set, 'env');
 
-    replaceShadowedPredefinedVariables(set, [predefined('Env')]);
+    replaceShadowedPredefinedVariables(set, [predefined()]);
 
     expect(getShadowedPredefinedVariables(set).map((v) => v.getValue())).toEqual(['typed']);
   });

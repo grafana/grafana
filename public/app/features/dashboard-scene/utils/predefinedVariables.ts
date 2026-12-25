@@ -1,3 +1,5 @@
+import { cloneDeep } from 'lodash';
+
 import { BASE_URL } from '@grafana/api-clients/rtkq/dashboard/v2beta1';
 import { getBackendSrv } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
@@ -176,5 +178,5 @@ function toVariableKindWithOrigin(kind: VariableKind, origin: PredefinedControlS
 
 export function withPredefinedDefinition(variable: VariableKind): VariableKind {
   const origin = getPredefinedOrigin(variable.spec.origin);
-  return origin ? toVariableKindWithOrigin(variable, { ...origin, definition: variable }) : variable;
+  return origin ? toVariableKindWithOrigin(cloneDeep(variable), { ...origin, definition: variable }) : variable;
 }

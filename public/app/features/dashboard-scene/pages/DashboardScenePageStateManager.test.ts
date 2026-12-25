@@ -6,7 +6,7 @@ import { createFetchResponse } from 'test/helpers/createFetchResponse';
 
 import { store } from '@grafana/data';
 import { type BackendSrv, config, locationService, setBackendSrv } from '@grafana/runtime';
-import { type SceneVariableSet, type TextBoxVariable } from '@grafana/scenes';
+import { type CustomVariable, type SceneVariableSet, type TextBoxVariable } from '@grafana/scenes';
 import {
   type Spec as DashboardV2Spec,
   defaultCustomVariableSpec,
@@ -1315,6 +1315,22 @@ describe('DashboardScenePageStateManager v2', () => {
 
         const relabeled = await visit('Needle');
         expect(relabeled.state).toMatchObject({ label: 'Needle', value: 'typed' });
+      });
+
+      it('should keep predefined variables on a cached scene when the request for them fails', async () => {
+        mockFetchPredefinedVariables.mockResolvedValueOnce([predefinedVariable]).mockResolvedValueOnce(null);
+        setupDashboardAPI(v2Response(optedInAnnotations()), jest.fn());
+        const loader = new DashboardScenePageStateManagerV2({});
+        const visit = async () => {
+          loader.clearState();
+          await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+          return loader.state.dashboard!.state.$variables!.getByName('injectedGlobalVar') as CustomVariable;
+        };
+        const variable = await visit();
+        variable.changeValueTo('b');
+
+        expect((await visit()) === variable).toBe(true);
+        expect(variable.getValue()).toBe('b');
       });
 
       it('should clear predefined variables from a cached scene when none remain', async () => {

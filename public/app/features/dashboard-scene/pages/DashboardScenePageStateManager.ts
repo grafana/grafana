@@ -1159,8 +1159,8 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     }
 
     // Fail open on initial load: a null fetch (error) is treated as no predefined variables.
-    const candidates = (await fetchPredefinedVariables(folderUid)) ?? [];
-    const predefinedVariables = resolvePredefinedVariablesForDashboard(candidates, resolutionInput);
+    const candidates = await fetchPredefinedVariables(folderUid);
+    const predefinedVariables = resolvePredefinedVariablesForDashboard(candidates ?? [], resolutionInput);
     // Count what the user selected, not the datasource dependencies injected alongside it.
     const counts = countPredefinedVariableOrigins(
       selection ? applyUseCrossDashboardVariables(predefinedVariables, selection) : []
@@ -1176,7 +1176,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     return {
       ...options,
       defaultVariables: [...predefinedVariables, ...(options.defaultVariables ?? [])],
-      predefinedVariableCandidates: candidates,
+      predefinedVariableCandidates: candidates ?? undefined,
     };
   }
 
@@ -1200,10 +1200,8 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
       if (fromCache && fromCache.state.version === rsp?.metadata.generation) {
         // Scene cache has no TTL. Re-apply predefined variables fetched by enrichLoadOptions
         // so revisits pick up changes after the 30s predefined-variables cache expires.
-        if (options.defaultVariables !== undefined) {
-          fromCache.setPredefinedVariables(options.defaultVariables);
-        }
         if (options.predefinedVariableCandidates) {
+          fromCache.setPredefinedVariables(options.defaultVariables ?? []);
           fromCache.stashShadowedPredefinedVariables(options.predefinedVariableCandidates);
         }
 
