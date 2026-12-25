@@ -1,0 +1,170 @@
+{
+  "title": "Grafana 14 removal usage",
+  "uid": "grafana-v14-removal-usage",
+  "schemaVersion": 40,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "loki",
+        "type": "datasource",
+        "query": "loki"
+      },
+      {
+        "name": "streams",
+        "type": "textbox",
+        "query": "{job=~\".*faro.+\"}",
+        "current": {
+          "text": "{job=~\".*faro.+\"}",
+          "value": "{job=~\".*faro.+\"}"
+        }
+      },
+      {
+        "name": "api",
+        "type": "custom",
+        "query": "GraphNG,TimeSeries,useGraphNGContext,preparePlotFrame,buildScaleKey,ZoomPlugin,TooltipPlugin,TableInputCSV,TimeRangeProvider,RadialGauge,CanvasPanel",
+        "current": {
+          "text": "GraphNG",
+          "value": "GraphNG"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Observed page loads",
+      "description": "One coverage event per flag-enabled Grafana startup with Faro. A missing build has no observed coverage.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "sum by (app_version, event_data_build) (count_over_time(${streams:raw} |= \"grafana_removal_\" | logfmt | app_name=\"grafana-frontend\" | event_data_targetMajor=\"14\" | event_data_build!=\"\" | event_name=\"grafana_removal_coverage\" | __error__=\"\" [$__range]))",
+          "queryType": "instant",
+          "legendFormat": "{{app_version}} \u00b7 {{event_data_build}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No coverage",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "value_and_name",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Distinct affected plugins \u00b7 $api",
+      "description": "Distinct attributed plugin IDs in the selected interval. Zero requires observed coverage for the build.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "count by (app_version, event_data_build) (sum by (app_version, event_data_build, event_data_pluginId) (count_over_time(${streams:raw} |= \"grafana_removal_\" | logfmt | app_name=\"grafana-frontend\" | event_data_targetMajor=\"14\" | event_data_build!=\"\" | event_name=\"grafana_removal_usage\" | event_data_api=\"${api}\" | event_data_pluginId!=\"\" | __error__=\"\" [$__range]))) or (sum by (app_version, event_data_build) (count_over_time(${streams:raw} |= \"grafana_removal_\" | logfmt | app_name=\"grafana-frontend\" | event_data_targetMajor=\"14\" | event_data_build!=\"\" | event_name=\"grafana_removal_coverage\" | __error__=\"\" [$__range])) * 0)",
+          "queryType": "instant",
+          "legendFormat": "{{app_version}} \u00b7 {{event_data_build}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No coverage",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "value_and_name",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Unattributed uses \u00b7 $api",
+      "description": "Page loads that reported this API without plugin metadata. These uses cannot contribute to a distinct plugin count.",
+      "type": "stat",
+      "datasource": {
+        "type": "loki",
+        "uid": "${loki}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${loki}"
+          },
+          "expr": "sum by (app_version, event_data_build) (count_over_time(${streams:raw} |= \"grafana_removal_\" | logfmt | app_name=\"grafana-frontend\" | event_data_targetMajor=\"14\" | event_data_build!=\"\" | event_name=\"grafana_removal_usage\" | event_data_api=\"${api}\" | event_data_pluginId=\"\" | __error__=\"\" [$__range])) or (sum by (app_version, event_data_build) (count_over_time(${streams:raw} |= \"grafana_removal_\" | logfmt | app_name=\"grafana-frontend\" | event_data_targetMajor=\"14\" | event_data_build!=\"\" | event_name=\"grafana_removal_coverage\" | __error__=\"\" [$__range])) * 0)",
+          "queryType": "instant",
+          "legendFormat": "{{app_version}} \u00b7 {{event_data_build}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No coverage",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "value_and_name",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        }
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import { TextArea } from '../../components/TextArea/TextArea';
 import { withTheme2 } from '../../themes/ThemeContext';
 import { stylesFactory } from '../../themes/stylesFactory';
 import { type Themeable2 } from '../../types/theme';
+import { useRemovalUsage } from '../removalUsage';
 
 interface Props extends Themeable2 {
   config?: CSVConfig;
@@ -107,7 +108,12 @@ class UnThemedTableInputCSV extends PureComponent<Props, State> {
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/inputs-deprecated-tableinputcsv--docs
  */
-export const TableInputCSV = withTheme2(UnThemedTableInputCSV);
+export const TableInputCSV = withTheme2(function TableInputCSV(
+  props: React.ComponentProps<typeof UnThemedTableInputCSV>
+) {
+  useRemovalUsage('TableInputCSV');
+  return <UnThemedTableInputCSV {...props} />;
+});
 TableInputCSV.displayName = 'TableInputCSV';
 
 const getStyles = stylesFactory((theme: GrafanaTheme2) => {
