@@ -58,6 +58,13 @@ func ProvideService(cfg *setting.Cfg, pluginAuth *pluginauth.Config, rr routing.
 		// Callers authenticate with their access policy token, not as a Grafana
 		// user, so the route is not behind sign-in.
 		rr.Post(pluginauth.TokenExchangePath, routing.Wrap(s.signAccessToken))
+		if pluginAuth.Hybrid {
+			// The callers' tokens a plugin exchanges are the real signer's.
+			err := v3.SetRealSigningKeys(authnlib.NewKeyRetriever(authnlib.KeyRetrieverConfig{SigningKeysURL: cfg.ExtJWTAuth.JWKSUrl}))
+			if err != nil {
+				s.log.Error("Failed to trust the real signer's keys for on-behalf-of plugin exchanges", "error", err)
+			}
+		}
 	}
 	return s
 }
