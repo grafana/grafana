@@ -96,8 +96,12 @@ export const EventBusPlugin = ({ config, eventBus, frame }: EventBusPluginProps)
 
     function syncCursor(left: number, top: number) {
       const { cursor } = u!;
-      // @ts-ignore
-      const isPinned = cursor._lock && cursor.event != null && cursor.left! >= 0;
+      // @ts-expect-error _lock is internal to uPlot and missing from its types
+      const isLocked: boolean = cursor._lock;
+
+      // TooltipPlugin2 can keep the lock for up to 100 ms after its tooltip is dismissed, so a locked cursor isn't
+      // always pinned. In that time it's either hidden (left < 0) or already moved by another panel (no event).
+      const isPinned = isLocked && cursor.event != null && cursor.left! >= 0;
 
       if (!isPinned) {
         cursor.event = undefined;
