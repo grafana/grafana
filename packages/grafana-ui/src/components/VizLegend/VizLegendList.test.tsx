@@ -40,16 +40,22 @@ describe('VizLegendList', () => {
     expect(screen.getAllByTestId('filter')).toHaveLength(1);
   });
 
-  it.each<LegendPlacement>(['bottom', 'right'])(
-    'keeps the right axis items of a %s legend expanded when the left axis items go away',
-    async (placement) => {
+  it.each<{ from: LegendPlacement; to: LegendPlacement }>([
+    { from: 'bottom', to: 'right' },
+    { from: 'right', to: 'bottom' },
+  ])(
+    'keeps the right axis items of a $from legend expanded when the left axis items go away and it moves to the $to',
+    async ({ from, to }) => {
       const rightAxisItems = [makeItem('B', 2), makeItem('C', 2)];
       const { rerender } = render(
-        <VizLegendList placement={placement} items={[makeItem('A', 1), ...rightAxisItems]} limit={1} />
+        <VizLegendList placement={from} items={[makeItem('A', 1), ...rightAxisItems]} limit={1} />
       );
       await userEvent.click(screen.getByRole('button', { name: /show all/ }));
 
-      rerender(<VizLegendList placement={placement} items={rightAxisItems} limit={1} />);
+      rerender(<VizLegendList placement={from} items={rightAxisItems} limit={1} />);
+      expect(screen.getAllByRole('list').map((list) => list.textContent)).toEqual(['BC']);
+
+      rerender(<VizLegendList placement={to} items={rightAxisItems} limit={1} />);
       expect(screen.getAllByRole('list').map((list) => list.textContent)).toEqual(['BC']);
     }
   );

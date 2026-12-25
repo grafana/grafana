@@ -43,21 +43,27 @@ export const VizLegendList = <T extends unknown>({
 
   const isRight = placement === 'right';
   const itemClassName = isRight ? styles.itemRight : styles.itemBottom;
-  const [stackedKey] = useState(() => (items.some((item) => item.yAxis === 1) ? 'leftAxis' : 'rightAxis'));
+  const [listKeys, setListKeys] = useState({ isRight, leftAxis: 1, rightAxis: 2 });
+
+  if (listKeys.isRight !== isRight) {
+    const { leftAxis, rightAxis } = listKeys;
+    const hasLeftAxis = items.some((item) => item.yAxis === 1);
+    setListKeys(hasLeftAxis ? { isRight, leftAxis, rightAxis } : { isRight, leftAxis: rightAxis, rightAxis: leftAxis });
+  }
 
   const sections = useMemo(
     () =>
       isRight
-        ? [{ key: stackedKey, items, className: undefined }]
+        ? [{ key: listKeys.leftAxis, items, className: undefined }]
         : [
-            { key: 'leftAxis', items: items.filter((item) => item.yAxis === 1), className: styles.section },
+            { key: listKeys.leftAxis, items: items.filter((item) => item.yAxis === 1), className: styles.section },
             {
-              key: 'rightAxis',
+              key: listKeys.rightAxis,
               items: items.filter((item) => item.yAxis !== 1),
               className: cx(styles.section, styles.sectionRight),
             },
           ].filter((section) => section.items.length > 0),
-    [isRight, items, stackedKey, styles]
+    [isRight, items, listKeys, styles]
   );
 
   const getItemKey = (item: VizLegendItem<T>) => `${item.getItemKey ? item.getItemKey() : item.label}`;
