@@ -1,3 +1,4 @@
+import GeoJSON from 'ol/format/GeoJSON';
 import { type Geometry, GeometryCollection, LineString, Point } from 'ol/geom';
 import { fromLonLat } from 'ol/proj';
 
@@ -42,6 +43,37 @@ export function pointFieldFromLonLat(lon: Field, lat: Field): Field<Geometry | u
     name: 'Point',
     type: FieldType.geo,
     values: buffer,
+    config: hiddenTooltipField,
+  };
+}
+
+/**
+ * Build a geometry field from a string field whose values are GeoJSON geometry
+ * (e.g. produced by PostGIS `ST_AsGeoJSON()`). Unparseable or non-string entries
+ * become `undefined` so a single bad row does not break the whole layer.
+ */
+export function geometryFieldFromGeoJSON(field: Field): Field<Geometry | undefined> {
+  const format = new GeoJSON();
+  const values = field.values.map((v) => {
+    if (typeof v !== 'string') {
+      return undefined;
+    }
+    try {
+      return (
+        format.readGeometry(v, {
+          dataProjection: 'EPSG:4326',
+          featureProjection: 'EPSG:3857',
+        }) ?? undefined
+      );
+    } catch {
+      return undefined;
+    }
+  });
+
+  return {
+    name: field.name ?? 'Geometry',
+    type: FieldType.geo,
+    values,
     config: hiddenTooltipField,
   };
 }

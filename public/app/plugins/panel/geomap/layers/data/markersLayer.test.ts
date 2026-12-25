@@ -1,7 +1,9 @@
+import Feature from 'ol/Feature';
 import type OpenLayersMap from 'ol/Map';
 import { Group as LayerGroup } from 'ol/layer';
 import VectorImage from 'ol/layer/VectorImage';
 import WebGLPointsLayer from 'ol/layer/WebGLPoints.js';
+import { Style } from 'ol/style';
 
 import {
   createTheme,
@@ -50,6 +52,23 @@ async function setup(config: Partial<MarkersConfig> = {}) {
   const handler = await markersLayer.create({} as OpenLayersMap, options, new EventBusSrv(), createTheme());
   return { handler, group: ensureInstanceOf(handler.init(), LayerGroup) };
 }
+
+async function setupGeoJSON() {
+  const options: MapLayerOptions<MarkersConfig> = {
+    type: 'markers',
+    name: 'Markers',
+    location: { mode: FrameGeometrySourceMode.GeoJSON, geojson: 'geojson' },
+    config: { style: defaultStyleConfig, showLegend: false },
+  };
+  const handler = await markersLayer.create({} as OpenLayersMap, options, new EventBusSrv(), createTheme());
+  return { handler, group: ensureInstanceOf(handler.init(), LayerGroup) };
+}
+
+const geoJSONData = (values: string[]): PanelData => ({
+  state: LoadingState.Done,
+  timeRange: getDefaultTimeRange(),
+  series: [toDataFrame({ fields: [{ name: 'geojson', type: FieldType.string, values }] })],
+});
 
 const textStyle = {
   ...defaultStyleConfig,
@@ -102,6 +121,28 @@ describe('markersLayer', () => {
 
     const source = ensureInstanceOf(group.getLayers().item(0), WebGLPointsLayer).getSource()!;
     expect(source.getFeatures()).toHaveLength(0);
+  });
+
+  it('update() keeps point features off the vector layer when the data also has polygons', async () => {
+    const { handler, group } = await setupGeoJSON();
+    handler.update!(
+      geoJSONData([
+        '{"type":"Point","coordinates":[6,46]}',
+        '{"type":"Point","coordinates":[6,46]}',
+        '{"type":"Polygon","coordinates":[[[6,46],[7,46],[7,47],[6,46]]]}',
+      ])
+    );
+
+    const layers = group.getLayers().getArray();
+    expect(layers[1]).toBeInstanceOf(VectorImage);
+    const [point, duplicatePoint, polygon] = ensureInstanceOf(layers[1], VectorImage).getSource()!.getFeatures();
+    expect(ensureInstanceOf(polygon, Feature).getStyle()).toBeInstanceOf(Style);
+    // Without a style of its own, the vector layer would draw OpenLayers' default circle on top of the WebGL marker
+    for (const feature of [point, duplicatePoint]) {
+      const pointStyle = ensureInstanceOf(ensureInstanceOf(feature, Feature).getStyle(), Style);
+      expect(pointStyle.getImage()).toBeNull();
+      expect(pointStyle.getText()).toBeNull();
+    }
   });
 
   it('only builds a legend when one is configured', async () => {
