@@ -13,6 +13,7 @@ import {
   type SceneObjectState,
   VizPanel,
   type SceneGridItemLike,
+  type StateCommittedPayload,
 } from '@grafana/scenes';
 import { useStyles2 } from '@grafana/ui';
 import { getLayoutType } from 'app/features/dashboard/utils/tracking';
@@ -33,6 +34,7 @@ import { type RowItem } from './layout-rows/RowItem';
 import { RowsLayoutManager } from './layout-rows/RowsLayoutManager';
 import { TabItem } from './layout-tabs/TabItem';
 import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
+import { captureLayout } from './layouts-shared/layoutItems';
 import {
   AUTO_GRID_ITEM_DROP_TARGET_ATTR,
   DASHBOARD_DROP_TARGET_KEY_ATTR,
@@ -109,13 +111,12 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   private _currentDropPosition: number | null = null;
   /** Last hovered AutoGrid item key (to prevent flickering) */
   private _lastHoveredAutoGridItemKey: string | null = null;
-  /** Original child index of the dragged item before it was detached from its source layout */
-  private _sourceOriginalIndex: number | null = null;
   private _tabDragState: TabDragState | undefined;
   /** Stored pointerup handler for new-panel drag so we can remove it */
   private _dropNewItemPointerUpHandler: ((evt: PointerEvent) => void) | null = null;
   /** Layout-supplied callbacks for the grid item drag currently in progress, if any */
   private _dragCallbacks: GridItemDragCallbacks | null = null;
+  private _pendingGridItem: SceneGridItemLike | null = null;
 
   public constructor() {
     super({});
@@ -150,6 +151,20 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     );
   }
 
+  public absorbGridCommit({ source, revert }: StateCommittedPayload): boolean {
+    const gridItem = this._pendingGridItem;
+    if (!gridItem) {
+      return false;
+    }
+
+    const isStillOnDashboard = sceneGraph.findObject(source, (object) => object === gridItem) !== null;
+    if (!isStillOnDashboard) {
+      revert();
+    }
+
+    return true;
+  }
+
   public startDraggingSync(
     evt: ReactPointerEvent,
     gridItem: SceneGridItemLike,
@@ -163,7 +178,6 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
 
     this._sourceDropTarget = dropTarget;
     this._lastDropTarget = dropTarget;
-    this._sourceOriginalIndex = this._captureSourceGridState(gridItem);
     this._dragCallbacks = callbacks ?? null;
 
     // Capture the offset from cursor to item's top-left corner
@@ -190,7 +204,6 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     const sourceDropTarget = this._sourceDropTarget;
     const lastDropTarget = this._lastDropTarget;
     const dropPosition = this._currentDropPosition;
-    const sourceOriginalIndex = this._sourceOriginalIndex;
 
     // Fresh target under the pointer at drop time takes priority over
     // lastDropTarget which may be stale if pointermove events were coalesced.
@@ -217,14 +230,18 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
       // position (no-op for non-AutoGrid sources).
       this._commitSameLayoutReorder(sourceDropTarget, gridItem);
     } else if (gridItem && sourceDropTarget && effectiveDropTarget && sourceDropTarget !== effectiveDropTarget) {
+      const restoreSourceGrid = gridItem.parent && captureLayout(gridItem.parent, gridItem);
+      this._pendingGridItem = gridItem;
+
       // Defer is needed so the legacy grid's own native drag-stop handling finishes first.
       setTimeout(() => {
+        this._pendingGridItem = null;
         moveGridItem({
           source: sourceDropTarget,
           destination: effectiveDropTarget,
           gridItem,
-          originalIndex: sourceOriginalIndex,
           destinationIndex: dropPosition ?? undefined,
+          restoreSourceGrid,
         });
       });
     } else if (!gridItem) {
@@ -255,7 +272,6 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
     this._lastDropTarget = null;
     this._sourceDropTarget = null;
     this._crossTabRowDrag = false;
-    this._sourceOriginalIndex = null;
     this.setState({ draggingGridItem: undefined, sourceTabKey: undefined, hoverTabKey: undefined });
   }
 
@@ -833,19 +849,6 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
         }
       }
     }
-  }
-
-  /**
-   * Captures the dragged item's index within its source AutoGridLayout's children, so a
-   * cross-layout move can reinsert it at the same spot on undo. No-op for non-AutoGrid sources.
-   */
-  private _captureSourceGridState(gridItem: SceneGridItemLike): number | null {
-    if (this._sourceDropTarget instanceof AutoGridLayoutManager) {
-      const children = this._sourceDropTarget.state.layout.state.children;
-      const idx = children.findIndex((child) => child === gridItem);
-      return idx >= 0 ? idx : null;
-    }
-    return null;
   }
 
   private _getItemLabel(gridItem: SceneGridItemLike): string {

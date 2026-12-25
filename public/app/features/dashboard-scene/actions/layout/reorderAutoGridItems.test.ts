@@ -191,14 +191,12 @@ describe('reorderAutoGridItems', () => {
 
       // Drag A (now at index 1) from the auto grid into the custom grid tab. This rewraps the
       // panel in a DashboardGridItem, so itemA is no longer the panel's wrapper.
-      moveGridItem({ source: tab1, destination: tab2, gridItem: itemA, originalIndex: 1 });
+      moveGridItem({ source: tab1, destination: tab2, gridItem: itemA });
       expect(layout.state.children.map((c) => c.state.key)).toEqual(['item-b']);
 
-      // Undo the move: the panel comes back into the auto grid, wrapped in a new AutoGridItem
-      // (not itemA).
       dashboard.state.sidebar.undoAction();
-      const wrapperAfterFirstUndo = panelA.parent;
-      expect(layout.state.children.some((c) => (c as unknown) === wrapperAfterFirstUndo)).toBe(true);
+      expect(layout.state.children.map((c) => c.state.key)).toEqual(['item-b', 'item-a']);
+      expect(panelA.parent === itemA).toBe(true);
 
       // Undo the swap: this should just move panel A back to its original position, without
       // leaving the layout holding a stale wrapper that no longer matches panelA.parent.

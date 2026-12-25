@@ -150,6 +150,7 @@ export class RowRepeaterBehavior extends SceneObjectBase<RowRepeaterBehaviorStat
         $variables: getLocalVariableValueSet(variable, variableValues[rowIndex], variableTexts[rowIndex]),
         children: [],
       });
+      maxYOfRows = Math.max(maxYOfRows, (rowClone.state.y ?? 0) + 1);
 
       const children: SceneGridItemLike[] = [];
 
