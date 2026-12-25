@@ -450,6 +450,17 @@ func newVariableCascade(store grafanarest.Storage, searcher resourcepb.ResourceI
 	return s, dyn
 }
 
+func newNotebookCascade(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, objs ...runtime.Object) (*cascadeDeleteStorage, *dynamicfake.FakeDynamicClient) {
+	gvr := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{gvr: "NotebookList"}, objs...)
+	s := &cascadeDeleteStorage{Storage: store, searcher: searcher, notebookClient: func(context.Context) (*dynamic.NamespaceableResourceInterface, error) {
+		c := dyn.Resource(gvr)
+		return &c, nil
+	}, dashboardClient: nilDashboardClient, variableClient: nilVariableClient}
+	return s, dyn
+}
+
 // newDashboardPreferencesCascade wires a cascade storage to a fake dashboard preferences apiserver
 // client holding tiers in namespace default.
 func newDashboardPreferencesCascade(t *testing.T, store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, tiers ...string) (*cascadeDeleteStorage, *dynamicfake.FakeDynamicClient) {
@@ -866,6 +877,7 @@ type fakeCascadeSearcher struct {
 	childrenByParent   map[string][]string
 	dashboardsByFolder map[string][]string
 	variablesByFolder  map[string][]string
+	notebooksByFolder  map[string][]string
 	// errByResource fails searches for a resource with a nil response, as a unified storage server does.
 	errByResource map[string]error
 	searchCtx     context.Context
@@ -887,6 +899,8 @@ func (s *fakeCascadeSearcher) Search(ctx context.Context, req *resourcepb.Resour
 			names = append(names, s.dashboardsByFolder[uid]...)
 		case dashv2beta1.VariableResourceInfo.GroupVersionResource().Resource:
 			names = append(names, s.variablesByFolder[uid]...)
+		case dashv2beta1.NotebookResourceInfo.GroupVersionResource().Resource:
+			names = append(names, s.notebooksByFolder[uid]...)
 		}
 	}
 	rows := make([]*resourcepb.ResourceSearchRow, 0, len(names))
@@ -1410,6 +1424,52 @@ func TestCascadeDelete_DeletesAllVariablesInFolder(t *testing.T) {
 		_, err := dyn.Resource(gvr).Namespace("default").Get(ctxWithNamespace(), name, metav1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err), "variable %s should be deleted", name)
 	}
+}
+
+func TestCascadeDelete_DeletesAllNotebooksInFolder(t *testing.T) {
+	setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagKubernetesFolderCascadeDelete: true, featuremgmt.FlagDashboardNotebooks: true})
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+	// The index still lists nb-moved in "root" although it has since moved elsewhere.
+	searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"root": {"nb-1", "nb-2", "nb-moved"}}}
+	notebook := func(name, folderUID string) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{}
+		u.SetGroupVersionKind(dashv2beta1.NotebookResourceInfo.GroupVersionKind())
+		u.SetNamespace("default")
+		u.SetName(name)
+		u.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
+		return u
+	}
+	s, dyn := newNotebookCascade(store, searcher, notebook("nb-1", "root"), notebook("nb-2", "root"), notebook("nb-moved", "other"))
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.NoError(t, err)
+
+	gvr := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	for _, name := range []string{"nb-1", "nb-2"} {
+		_, err := dyn.Resource(gvr).Namespace("default").Get(ctxWithNamespace(), name, metav1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err), "notebook %s should be deleted", name)
+	}
+	_, err = dyn.Resource(gvr).Namespace("default").Get(ctxWithNamespace(), "nb-moved", metav1.GetOptions{})
+	require.NoError(t, err, "a notebook that moved out of the folder must survive")
+}
+
+func TestCascadeDelete_LeavesNotebooksAloneWhenNotebooksAreOff(t *testing.T) {
+	setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagKubernetesFolderCascadeDelete: true, featuremgmt.FlagDashboardNotebooks: false})
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+	searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"root": {"nb-1"}}}
+	nb := &unstructured.Unstructured{}
+	nb.SetGroupVersionKind(dashv2beta1.NotebookResourceInfo.GroupVersionKind())
+	nb.SetNamespace("default")
+	nb.SetName("nb-1")
+	nb.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "root"})
+	s, dyn := newNotebookCascade(store, searcher, nb)
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.NoError(t, err)
+
+	gvr := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	_, err = dyn.Resource(gvr).Namespace("default").Get(ctxWithNamespace(), "nb-1", metav1.GetOptions{})
+	require.NoError(t, err, "the notebook apiserver rejects deletes while notebooks are off, so the sweep must not try")
 }
 
 // recordingContentsDeleter records the folders whose contents were requested for deletion, the
@@ -2004,7 +2064,7 @@ func TestCascadeDelete_ForwardsOptionalInterfaces(t *testing.T) {
 	setKubernetesFolderCascadeDeleteToggle(t, false)
 
 	inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-	s := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil)
+	s := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil)
 
 	watcher, ok := s.(rest.Watcher)
 	require.True(t, ok, "watch must be exposed when the wrapped store supports it")
@@ -2026,7 +2086,7 @@ func TestCascadeDelete_RejectsForcedCollectionDelete(t *testing.T) {
 			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagKubernetesFolderCascadeDelete: enabled, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 
 			inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
+			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
 
 			_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, forceDelete(), nil)
 			require.True(t, apierrors.IsBadRequest(err))
@@ -2045,7 +2105,7 @@ func TestCascadeDelete_CollectionDeleteNotSupportedWithAsyncCascade(t *testing.T
 		t.Run(name, func(t *testing.T) {
 			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: true})
 			inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"a": newFolder("a")}}}
-			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
+			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
 
 			_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, opts, nil)
 			require.True(t, apierrors.IsMethodNotSupported(err), "got %v", err)
@@ -2056,7 +2116,7 @@ func TestCascadeDelete_CollectionDeleteNotSupportedWithAsyncCascade(t *testing.T
 	t.Run("flag off still forwards", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 		inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-		deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
+		deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
 		_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
 		require.NoError(t, err)
 		require.True(t, inner.deletedCollection)
@@ -2084,7 +2144,7 @@ func TestCascadeDelete_RejectsCollectionDeleteOfFinalizerFolders(t *testing.T) {
 	}
 	deleter := func(t *testing.T, store *watchableFolderStorage) rest.CollectionDeleter {
 		setAsyncCascadeDeleteOff(t)
-		return newCascadeDeleteStorage(store, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
+		return newCascadeDeleteStorage(store, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
 	}
 
 	t.Run("a selection with a finalizer folder is rejected before anything is deleted", func(t *testing.T) {
@@ -2324,7 +2384,7 @@ func (failingLister) List(context.Context, *metainternalversion.ListOptions) (ru
 
 func TestCascadeDelete_OptionalInterfacesNotExposedWhenUnsupported(t *testing.T) {
 	// Wrapped store lacks Watcher/CollectionDeleter: the wrapper must not advertise those verbs.
-	s := newCascadeDeleteStorage(&fakeFolderStorage{}, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil)
+	s := newCascadeDeleteStorage(&fakeFolderStorage{}, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil)
 
 	_, isWatcher := s.(rest.Watcher)
 	require.False(t, isWatcher)
@@ -3018,6 +3078,96 @@ func TestCheckFolderContentsAccess(t *testing.T) {
 		}, ac.checks)
 	})
 
+	nbGVR := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	nbDeleteCheck := contentsAccessCheck{authlib.CheckRequest{Namespace: "default", Verb: utils.VerbDelete, Group: nbGVR.Group, Resource: nbGVR.Resource}, "folder"}
+	denyNotebooks := func(req authlib.CheckRequest, _ string) bool { return req.Resource != nbGVR.Resource }
+
+	t.Run("with notebooks in the folder, also checks notebooks:delete on it", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		ac := &recordingAccessClient{}
+		searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"folder": {"nb-1"}}}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
+		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
+		require.Equal(t, nbDeleteCheck, ac.checks[len(ac.checks)-1])
+	})
+
+	t.Run("denies when notebooks:delete is not allowed and the folder holds notebooks", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		ac := &recordingAccessClient{allow: denyNotebooks}
+		searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"folder": {"nb-1"}}}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
+		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
+		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+	})
+
+	t.Run("a subtree without notebooks does not need notebooks:delete", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		ac := &recordingAccessClient{allow: denyNotebooks}
+		// A notebook elsewhere must not count.
+		searcher := &fakeCascadeSearcher{
+			childrenByParent:  map[string][]string{"folder": {"child"}, "child": {"grandchild"}},
+			notebooksByFolder: map[string][]string{"unrelated": {"nb-1"}},
+		}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
+		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
+		for _, c := range ac.checks {
+			require.NotEqual(t, nbGVR.Resource, c.req.Resource, "no notebooks:delete check")
+		}
+	})
+
+	t.Run("a notebook only in a deeper subfolder still needs notebooks:delete", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		ac := &recordingAccessClient{allow: denyNotebooks}
+		searcher := &fakeCascadeSearcher{
+			childrenByParent:  map[string][]string{"folder": {"child"}, "child": {"grandchild"}},
+			notebooksByFolder: map[string][]string{"grandchild": {"nb-deep"}},
+		}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
+		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
+		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+	})
+
+	t.Run("finds notebooks across several pages of child folders", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		prev := childFolderPageSize
+		childFolderPageSize = 2
+		t.Cleanup(func() { childFolderPageSize = prev })
+		ac := &recordingAccessClient{allow: denyNotebooks}
+		searcher := &fakeCascadeSearcher{
+			childrenByParent:  map[string][]string{"folder": {"c1", "c2", "c3", "c4", "c5"}},
+			notebooksByFolder: map[string][]string{"c5": {"nb-last"}},
+		}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
+		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
+		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+	})
+
+	t.Run("searches as the service identity so notebooks the requester cannot read still count", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		searcher := &fakeCascadeSearcher{}
+		s := &cascadeDeleteStorage{accessClient: &recordingAccessClient{}, searcher: searcher}
+		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
+		require.True(t, identity.IsServiceIdentity(searcher.searchCtx), "the probe must not run as the requester")
+	})
+
+	t.Run("fails closed when the notebook search fails", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		searcher := &fakeCascadeSearcher{errByResource: map[string]error{nbGVR.Resource: errors.New("search down")}}
+		s := &cascadeDeleteStorage{accessClient: &recordingAccessClient{allow: denyNotebooks}, searcher: searcher}
+		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
+		require.ErrorContains(t, err, "search down")
+	})
+
+	t.Run("does not check notebooks:delete while notebooks are disabled, so roles without it are not refused", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: false})
+		nbGVR := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+		ac := &recordingAccessClient{allow: func(req authlib.CheckRequest, _ string) bool {
+			return req.Resource != nbGVR.Resource
+		}}
+		s := &cascadeDeleteStorage{accessClient: ac}
+		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
+	})
+
 	t.Run("root folder uses General as the folders:write parent, folder UID for variables", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: true})
 		ac := &recordingAccessClient{}
@@ -3348,6 +3498,59 @@ func TestCascadeDelete_NonFolderObjectFailsClosed(t *testing.T) {
 		_, _, err := s.Delete(ctxWithNamespace(), "f", nil, &metav1.DeleteOptions{})
 		require.Error(t, err, "async=%v", async)
 		require.Empty(t, inner.deleted, "no mode is guessed for an unexpected object, async=%v", async)
+	}
+}
+
+func TestCascadeDelete_AsyncNotebookAuthorizationWhileDisabled(t *testing.T) {
+	nb := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	for _, tc := range []struct {
+		name           string
+		notebookFolder string
+		searchErr      error
+		wantAllowed    bool
+	}{
+		{name: "direct notebook", notebookFolder: "root"},
+		{name: "nested notebook", notebookFolder: "child"},
+		{name: "empty subtree", notebookFolder: "unrelated", wantAllowed: true},
+		{name: "failed probe", searchErr: errors.New("search down")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setOpenFeatureToggles(t, map[string]bool{
+				featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: true,
+				featuremgmt.FlagDashboardNotebooks:                        false,
+			})
+			store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+			searcher := &fakeCascadeSearcher{
+				childrenByParent:  map[string][]string{"root": {"child"}},
+				notebooksByFolder: map[string][]string{tc.notebookFolder: {"nb"}},
+				errByResource:     map[string]error{nb.Resource: tc.searchErr},
+			}
+			access := &recordingAccessClient{allow: func(req authlib.CheckRequest, _ string) bool {
+				return req.Resource != nb.Resource
+			}}
+			waker, wakes := &CascadeWaker{}, &wakeRecorder{}
+			waker.Register(wakes.wake)
+			s := &cascadeDeleteStorage{Storage: store, accessClient: access, searcher: searcher, waker: waker}
+			ctx := ctxWithNamespace()
+			_, _, err := s.Delete(ctx, "root", nil, forceDelete())
+			if tc.wantAllowed {
+				require.NoError(t, err)
+				require.Equal(t, []string{"root"}, store.deleteCalls)
+				return
+			}
+			if tc.searchErr != nil {
+				require.ErrorContains(t, err, tc.searchErr.Error())
+			} else {
+				require.True(t, apierrors.IsForbidden(err), "got %v", err)
+				user, err := identity.GetRequester(ctx)
+				require.NoError(t, err)
+				require.Same(t, user, access.users[len(access.users)-1])
+			}
+			require.Empty(t, store.deleteCalls)
+			require.Zero(t, store.updates)
+			require.Empty(t, store.existing["root"].Finalizers)
+			require.Empty(t, wakes.got())
+		})
 	}
 }
 

@@ -39,6 +39,16 @@ func folderPendingDeletionWritesEnabled(ctx context.Context) bool {
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderPendingDeletionWrites, false, openfeature.TransactionContext(ctx))
 }
 
+// dashboardNotebooksEnabled gates synchronous notebook cleanup.
+func dashboardNotebooksEnabled(ctx context.Context) bool {
+	return openfeature.NewDefaultClient().Boolean(
+		ctx,
+		featuremgmt.FlagDashboardNotebooks,
+		false,
+		openfeature.TransactionContext(ctx),
+	)
+}
+
 // folderAsyncCascadeDeleteEnabled selects the delete mode: on hands folder deletes to the cascade
 // controller through the finalizer, off deletes synchronously.
 func folderAsyncCascadeDeleteEnabled(ctx context.Context) bool {

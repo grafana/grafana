@@ -46,9 +46,13 @@ func (c *capturingStatsClient) VectorSearch(ctx context.Context, in *resourcepb.
 func (c *capturingStatsClient) HybridSearch(ctx context.Context, in *resourcepb.HybridSearchRequest, opts ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
 	return nil, nil
 }
-func TestSubCount_RequestIncludesRecordingRules(t *testing.T) {
+func TestSubCount_RequestedKindsAndNotebookCount(t *testing.T) {
 	getter := &stubGetter{obj: &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "parent"}}}
-	search := &capturingStatsClient{resp: &resourcepb.ResourceStatsResponse{}}
+	search := &capturingStatsClient{resp: &resourcepb.ResourceStatsResponse{
+		Stats: []*resourcepb.ResourceStatsResponse_Stats{
+			{Group: "dashboard.grafana.app", Resource: "notebooks", Count: 3},
+		},
+	}}
 	rest := &subCountREST{getter: getter, searcher: search}
 
 	resp := &recordingResponder{}
@@ -61,6 +65,11 @@ func TestSubCount_RequestIncludesRecordingRules(t *testing.T) {
 	require.Contains(t, search.lastReq.Kinds, "rules.alerting.grafana.app/recordingrules")
 	require.Contains(t, search.lastReq.Kinds, "rules.alerting.grafana.app/alertrules")
 	require.Contains(t, search.lastReq.Kinds, "dashboard.grafana.app/variables")
+	require.Contains(t, search.lastReq.Kinds, "dashboard.grafana.app/notebooks")
+	counts := resp.obj.(*folders.DescendantCounts)
+	require.Len(t, counts.Counts, 1)
+	require.Equal(t, "notebooks", counts.Counts[0].Resource)
+	require.Equal(t, int64(3), counts.Counts[0].Count)
 }
 
 func TestSubCount_SurfacesBothAlertAndRecordingRuleCounts(t *testing.T) {

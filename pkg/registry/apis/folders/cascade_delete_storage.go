@@ -12,6 +12,7 @@ import (
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	"k8s.io/apiserver/pkg/registry/rest"
@@ -56,6 +57,9 @@ type cascadeDeleteStorage struct {
 	// variableClient resolves the variable apiserver client; nil when none is configured, in which
 	// case variable cleanup is skipped.
 	variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
+	// notebookClient resolves the notebook apiserver client; nil when none is configured, in which
+	// case notebook cleanup is skipped.
+	notebookClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
 	// dashboardPreferencesClient resolves the dashboard preferences apiserver client; nil when none is
 	// configured, in which case dashboard preferences cleanup is skipped.
 	dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
@@ -72,8 +76,8 @@ type cascadeDeleteStorage struct {
 // newCascadeDeleteStorage wraps store, re-exposing the watch/deletecollection interfaces the wrapper
 // would otherwise hide. The wrapped store implements both (MT generic store) or neither
 // (folderStorage), so one check keeps the advertised verbs unchanged.
-func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient, waker *CascadeWaker) grafanarest.Storage {
-	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, dashboardPreferencesClient: dashboardPreferencesClient, contentsDeleter: contentsDeleter, accessClient: accessClient, waker: waker}
+func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), notebookClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient, waker *CascadeWaker) grafanarest.Storage {
+	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, notebookClient: notebookClient, dashboardPreferencesClient: dashboardPreferencesClient, contentsDeleter: contentsDeleter, accessClient: accessClient, waker: waker}
 	watcher, hasWatch := store.(rest.Watcher)
 	collectionDeleter, hasCollectionDelete := store.(rest.CollectionDeleter)
 	if hasWatch && hasCollectionDelete {
@@ -446,6 +450,11 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 		return nil, false, err
 	}
 
+	// Remove the notebooks contained directly in this folder.
+	if err := s.deleteNotebooksInFolder(ctx, namespace, name, options); err != nil {
+		return nil, false, err
+	}
+
 	// Then the alert rules and library elements in this folder. Runs in the request path so a
 	// failure aborts the cascade, same as the dashboard sweep above. Skipped on dry-run: the
 	// RegistryService cleanups mutate the DB directly and have no dry-run mode.
@@ -674,6 +683,55 @@ func (s *cascadeDeleteStorage) deleteVariablesInFolder(ctx context.Context, name
 	return nil
 }
 
+func (s *cascadeDeleteStorage) deleteNotebooksInFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error {
+	// Skipped while notebooks are off: their apiserver rejects every delete, which would leave the
+	// cascade half done.
+	if s.notebookClient == nil || !dashboardNotebooksEnabled(ctx) {
+		return nil
+	}
+	svc, err := s.notebookClient(ctx)
+	if err != nil {
+		return fmt.Errorf("get notebook client: %w", err)
+	}
+	if svc == nil {
+		// No notebook apiserver client configured (e.g. legacy mode); nothing to clean up here.
+		return nil
+	}
+	client := (*svc).Namespace(namespace)
+
+	// options are already the sanitized cascade options (dry-run + grace period only).
+	nbOpts := cascadeDeleteOptions(options)
+
+	// Enumerate fully before deleting: offset paging is only valid against a stable collection, and
+	// deleting mid-pagination would shift later pages and skip notebooks.
+	names, err := s.notebooksInFolder(ctx, namespace, folderUID)
+	if err != nil {
+		return err
+	}
+
+	for _, name := range names {
+		// The index can lag a move, so confirm the notebook still sits in this folder and pin the
+		// delete to the version just read.
+		nb, err := client.Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("get notebook %q: %w", name, err)
+		}
+		if nb.GetAnnotations()[utils.AnnoKeyFolder] != folderUID {
+			continue
+		}
+		delOpts := *nbOpts
+		uid, rv := nb.GetUID(), nb.GetResourceVersion()
+		delOpts.Preconditions = &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}
+		if err := client.Delete(ctx, name, delOpts); err != nil && !apierrors.IsNotFound(err) {
+			return fmt.Errorf("delete notebook %q: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func (s *cascadeDeleteStorage) deleteDashboardPreferencesOfFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error {
 	if s.dashboardPreferencesClient == nil {
 		return nil
@@ -697,8 +755,79 @@ func (s *cascadeDeleteStorage) deleteDashboardPreferencesOfFolder(ctx context.Co
 }
 
 func (s *cascadeDeleteStorage) variablesInFolder(ctx context.Context, namespace, folderUID string) ([]string, error) {
-	gvr := dashboardV2beta1.VariableResourceInfo.GroupVersionResource()
+	return s.namesInFolder(ctx, namespace, folderUID, dashboardV2beta1.VariableResourceInfo.GroupVersionResource(), "variables")
+}
 
+func (s *cascadeDeleteStorage) notebooksInFolder(ctx context.Context, namespace, folderUID string) ([]string, error) {
+	return s.namesInFolder(ctx, namespace, folderUID, dashboardV2beta1.NotebookResourceInfo.GroupVersionResource(), "notebooks")
+}
+
+// subtreeHasNotebooks reports whether folderUID or any folder below it holds a notebook. It searches as
+// the service identity: the requester's search only returns what they can read, while the delete removes
+// every notebook, so one they cannot see must still count. Without a searcher it cannot tell, so it
+// answers yes and the caller keeps the check.
+func (s *cascadeDeleteStorage) subtreeHasNotebooks(ctx context.Context, namespace, folderUID string) (bool, error) {
+	if s.searcher == nil {
+		return true, nil
+	}
+	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
+	gvr := dashboardV2beta1.NotebookResourceInfo.GroupVersionResource()
+	seen := map[string]bool{folderUID: true}
+	for level := []string{folderUID}; len(level) > 0; {
+		resp, err := s.searcher.Search(ctx, &resourcepb.ResourceSearchRequest{
+			Options: &resourcepb.ListOptions{
+				Key: &resourcepb.ResourceKey{Namespace: namespace, Group: gvr.Group, Resource: gvr.Resource},
+				Fields: []*resourcepb.Requirement{{
+					Key:      resource.SEARCH_FIELD_FOLDER,
+					Operator: string(selection.In),
+					Values:   level,
+				}},
+			},
+			Fields:       []string{resource.SEARCH_FIELD_NAME},
+			Limit:        1,
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		})
+		if err := resource.StatusErrorFromGRPC(err); err != nil {
+			logging.FromContext(ctx).Error("Failed to search notebooks in folder subtree", "namespace", namespace, "folder", folderUID, "error", err)
+			return false, err
+		}
+		if resp.GetTotalHits() > 0 {
+			return true, nil
+		}
+		children, err := s.childFoldersOf(ctx, namespace, level)
+		if err != nil {
+			return false, err
+		}
+		level = level[:0:0]
+		for _, child := range children {
+			if !seen[child] {
+				seen[child] = true
+				level = append(level, child)
+			}
+		}
+	}
+	return false, nil
+}
+
+// childFoldersOf returns the direct child folders of all parents.
+func (s *cascadeDeleteStorage) childFoldersOf(ctx context.Context, namespace string, parents []string) ([]string, error) {
+	var (
+		all    []string
+		offset int64
+	)
+	for hasMore := true; hasMore; {
+		children, more, err := getChildrenBatch(ctx, s.searcher, namespace, parents, childFolderPageSize, offset)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, children...)
+		hasMore = more
+		offset += int64(len(children))
+	}
+	return all, nil
+}
+
+func (s *cascadeDeleteStorage) namesInFolder(ctx context.Context, namespace, folderUID string, gvr schema.GroupVersionResource, kind string) ([]string, error) {
 	var (
 		names  []string
 		offset int64
@@ -723,12 +852,12 @@ func (s *cascadeDeleteStorage) variablesInFolder(ctx context.Context, namespace,
 			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		})
 		if err := resource.StatusErrorFromGRPC(err); err != nil {
-			logging.FromContext(ctx).Error("Failed to search variables in folder", "namespace", namespace, "folder", folderUID, "error", err)
+			logging.FromContext(ctx).Error("Failed to search "+kind+" in folder", "namespace", namespace, "folder", folderUID, "error", err)
 			return nil, err
 		}
 		rows, err := decodeSearchRows(resp)
 		if err != nil {
-			return nil, fmt.Errorf("decode variables in folder %q: %w", folderUID, err)
+			return nil, fmt.Errorf("decode %s in folder %q: %w", kind, folderUID, err)
 		}
 		if len(rows) == 0 {
 			return names, nil
@@ -972,8 +1101,6 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	terminating := f.DeletionTimestamp != nil
 	if !terminating && !isCascadeSubfolderDelete {
-		// The controller decides whether to delete variables on each pass, after this check, so the
-		// requester needs variables:delete whatever the flag is now.
 		if err := s.checkContentsAccess(ctx, user, ns.Value, f.Name, parentUID, true); err != nil {
 			return nil, false, err
 		}
@@ -1180,24 +1307,7 @@ var errFolderMovedOut = errors.New("the folder moved out of the folder being del
 // childFolders returns the UIDs of all direct child folders of parentUID, paging through the search
 // results.
 func (s *cascadeDeleteStorage) childFolders(ctx context.Context, namespace, parentUID string) ([]string, error) {
-	var (
-		all     []string
-		offset  int64
-		hasMore = true
-	)
-
-	for hasMore {
-		children, more, err := getChildrenBatch(ctx, s.searcher, namespace, []string{parentUID}, childFolderPageSize, offset)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, children...)
-		hasMore = more
-		// Advance by the rows actually returned so a short page doesn't skip the remainder.
-		offset += int64(len(children))
-	}
-
-	return all, nil
+	return s.childFoldersOf(ctx, namespace, []string{parentUID})
 }
 
 // Legacy folder delete gated contained resources on alert.rules:delete and folders:write; the authz
@@ -1220,18 +1330,17 @@ type contentsAccessCheck struct {
 //   - folders:delete on folderUID, since the folder itself is deleted under the service identity
 //   - folders:write on folderUID, which covers the library elements; parentUID only resolves inheritance (General for a root folder)
 //   - variables:delete on folderUID, only when global variables are enabled
+//   - notebooks:delete on folderUID, only when notebooks are enabled and the subtree holds a notebook
 //
 // parentUID lets folder permissions resolve through inheritance. No-op when no access client is wired
 // (e.g. tests).
 func (s *cascadeDeleteStorage) checkFolderContentsAccess(ctx context.Context, user identity.Requester, namespace, folderUID, parentUID string) error {
-	if s.accessClient == nil {
-		return nil
-	}
-	return s.checkContentsAccess(ctx, user, namespace, folderUID, parentUID, grafanaDashboardGlobalVariablesEnabled(ctx))
+	return s.checkContentsAccess(ctx, user, namespace, folderUID, parentUID, false)
 }
 
-// checkContentsAccess is checkFolderContentsAccess with variables:delete checked only when variables is set.
-func (s *cascadeDeleteStorage) checkContentsAccess(ctx context.Context, user identity.Requester, namespace, folderUID, parentUID string, variables bool) error {
+// The async controller re-evaluates feature flags on every pass. Authorize the requester
+// up front for resources that could be enabled after the folder starts terminating.
+func (s *cascadeDeleteStorage) checkContentsAccess(ctx context.Context, user identity.Requester, namespace, folderUID, parentUID string, async bool) error {
 	if s.accessClient == nil {
 		return nil
 	}
@@ -1252,12 +1361,25 @@ func (s *cascadeDeleteStorage) checkContentsAccess(ctx context.Context, user ide
 		{authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: dashGVR.Group, Resource: dashGVR.Resource}, folderUID},
 		{authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: folderGVR.Group, Resource: folderGVR.Resource, Name: folderUID}, writeParent},
 	}
-	if variables {
+	if async || grafanaDashboardGlobalVariablesEnabled(ctx) {
 		varGVR := dashboardV2beta1.VariableResourceInfo.GroupVersionResource()
 		checks = append(checks, contentsAccessCheck{
 			req:    authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: varGVR.Group, Resource: varGVR.Resource},
 			folder: folderUID,
 		})
+	}
+	if async || dashboardNotebooksEnabled(ctx) {
+		hasNotebooks, err := s.subtreeHasNotebooks(ctx, namespace, folderUID)
+		if err != nil {
+			return err
+		}
+		if hasNotebooks {
+			nbGVR := dashboardV2beta1.NotebookResourceInfo.GroupVersionResource()
+			checks = append(checks, contentsAccessCheck{
+				req:    authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: nbGVR.Group, Resource: nbGVR.Resource},
+				folder: folderUID,
+			})
+		}
 	}
 	for _, c := range checks {
 		resp, err := s.accessClient.Check(ctx, user, c.req, c.folder)
