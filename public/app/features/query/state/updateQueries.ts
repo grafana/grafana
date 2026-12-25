@@ -33,20 +33,16 @@ export async function updateQueries(
       const shouldDropMetricName =
         matchPluginId('prometheus', currentDS.meta ?? { id: currentDS.type }) &&
         !matchPluginId('prometheus', nextDS.meta ?? { id: nextDS.type });
-      const cleanedAbstractQueries = abstractQueries.flatMap((query) => {
+      const cleanedAbstractQueries = abstractQueries.map((query) => {
         if (!shouldDropMetricName || !query.labelMatchers?.some((matcher) => matcher.name === '__name__')) {
-          return [query];
+          return query;
         }
         const labelMatchers = query.labelMatchers.filter((matcher) => matcher.name !== '__name__');
-        // A query that only matched on the metric name has nothing left to import.
-        return labelMatchers.length > 0 ? [{ ...query, labelMatchers }] : [];
+        // Keep the query with an empty matcher list so its row and refId are preserved during import.
+        return { ...query, labelMatchers };
       });
 
-      if (cleanedAbstractQueries.length > 0) {
-        nextQueries = await nextDS.importFromAbstractQueries(cleanedAbstractQueries);
-      } else {
-        nextQueries = [];
-      }
+      nextQueries = await nextDS.importFromAbstractQueries(cleanedAbstractQueries);
     }
     // when datasource supports query import
     else if (currentDS && nextDS.importQueries) {

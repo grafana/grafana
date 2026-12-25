@@ -577,7 +577,7 @@ describe('updateQueries with import', () => {
       });
     });
 
-    it('should return default query when source Prometheus query only contains __name__ metric name', async () => {
+    it('should preserve the query row with empty matchers when source Prometheus query only contains __name__ metric name', async () => {
       const importSpy = jest.fn();
 
       const nonPromDS = {
@@ -589,7 +589,7 @@ describe('updateQueries with import', () => {
         getDefaultQuery: () => ({ refId: 'A', expr: '' }),
         importFromAbstractQueries: (queries) => {
           importSpy(queries);
-          return Promise.resolve(queries);
+          return Promise.resolve(queries.map((q) => ({ refId: q.refId, expr: '' })));
         },
         getRef: () => ({ uid: 'loki-uid', type: 'loki' }),
       } as DataSourceWithQueryImportSupport<DataQuery>;
@@ -626,7 +626,7 @@ describe('updateQueries with import', () => {
         promDS as unknown as DataSourceApi
       );
 
-      expect(importSpy).not.toHaveBeenCalled();
+      expect(importSpy).toHaveBeenCalledWith([{ refId: 'A', labelMatchers: [] }]);
       expect(updated).toEqual([
         {
           refId: 'A',

@@ -1297,7 +1297,7 @@ describe('importing queries', () => {
       }
     });
 
-    it('should reset to empty query without __name__ or expr when switching from Prometheus with metric name only to a non-Prometheus datasource', async () => {
+    it('should preserve the query row with empty matchers when switching from Prometheus with metric name only to a non-Prometheus datasource', async () => {
       const { dispatch, getState }: { dispatch: ThunkDispatch; getState: () => StoreState } = configureStore({
         ...defaultInitialState,
         explore: {
@@ -1316,12 +1316,19 @@ describe('importing queries', () => {
           labelMatchers: [{ name: '__name__', operator: AbstractLabelOperator.Equal, value: 'up' }],
         },
       ]);
+      jest.mocked(lokiDS.importFromAbstractQueries).mockClear();
+      jest.mocked(lokiDS.importFromAbstractQueries).mockResolvedValue([{ refId: 'A', expr: '' } as DataQuery]);
 
       await dispatch(
         importQueries('left', [{ refId: 'A', datasource: promDS.getRef(), expr: 'up' }], promDS, lokiDS)
       );
 
-      expect(lokiDS.importFromAbstractQueries).not.toHaveBeenCalled();
+      expect(lokiDS.importFromAbstractQueries).toHaveBeenCalledWith([
+        {
+          refId: 'A',
+          labelMatchers: [],
+        },
+      ]);
       const resultQueries = getState().explore.panes.left!.queries;
       expect(resultQueries).toHaveLength(1);
       expect(resultQueries[0]).toMatchObject({
