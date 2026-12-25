@@ -3,6 +3,7 @@ import {
   type ConfigOverrideRule,
   type DataFrame,
   type DynamicConfigValue,
+  type Field,
   type FieldConfigSource,
   FieldMatcherID,
   fieldMatchers,
@@ -151,6 +152,11 @@ const getExistingDisplayNames = (rule: SystemConfigOverrideRule): string[] => {
   return [...names];
 };
 
+// Time series also draws boolean and enum fields as series; skipping them here makes
+// isolating or appending a numeric series hide or reveal them as a side effect
+const isSeriesField = (field: Field): boolean =>
+  field.type === FieldType.number || field.type === FieldType.boolean || field.type === FieldType.enum;
+
 const allFieldsAreExcluded = (override: SystemConfigOverrideRule, data: DataFrame[]): boolean => {
   return getExistingDisplayNames(override).length === getDisplayNames(data).length;
 };
@@ -160,7 +166,7 @@ const getDisplayNames = (data: DataFrame[], excludeName?: string): string[] => {
 
   for (const frame of data) {
     for (const field of frame.fields) {
-      if (field.type !== FieldType.number) {
+      if (!isSeriesField(field)) {
         continue;
       }
 
@@ -193,7 +199,7 @@ const getNamesOfHiddenFields = (overrides: ConfigOverrideRule[], data: DataFrame
 
       for (const frame of data) {
         for (const field of frame.fields) {
-          if (field.type !== FieldType.number) {
+          if (!isSeriesField(field)) {
             continue;
           }
 
