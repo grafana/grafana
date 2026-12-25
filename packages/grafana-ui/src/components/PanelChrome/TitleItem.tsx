@@ -57,6 +57,12 @@ export const TitleItem = forwardRef<TitleItemElement, TitleItemProps>(
           {children}
         </Button>
       );
+    } else if (rest['aria-label']) {
+      return (
+        <button ref={ref} type="button" className={cx(styles.item, slotClassName, className)} {...rest}>
+          {children}
+        </button>
+      );
     } else {
       return (
         <span ref={ref} className={cx(styles.item, slotClassName, className)} {...rest}>
@@ -74,6 +80,7 @@ const getStyles = (theme: GrafanaTheme2) => {
     color: `${theme.colors.text.secondary}`,
     label: 'panel-header-item',
     border: 'none',
+    background: 'transparent',
     borderRadius: `${theme.shape.radius.default}`,
     padding: `${theme.spacing(0, 0.5)}`,
     height: `${theme.spacing(theme.components.height.sm)}`,

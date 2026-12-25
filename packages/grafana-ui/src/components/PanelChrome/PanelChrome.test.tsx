@@ -103,6 +103,30 @@ it('renders panel with title in place if prop title', () => {
   expect(screen.getByText('Test Panel Header')).toBeInTheDocument();
 });
 
+describe('panel description info icon', () => {
+  it('is a focusable button named after the panel title', () => {
+    setup({ title: 'CPU usage', description: 'Shows CPU usage' });
+
+    const info = screen.getByRole('button', { name: 'More information about CPU usage' });
+    expect(info).toBeInstanceOf(HTMLButtonElement);
+    act(() => info.focus());
+    expect(info).toHaveFocus();
+  });
+
+  it('falls back to a generic name when the title is not a string', () => {
+    setup({ title: <span>CPU usage</span>, description: 'Shows CPU usage' });
+
+    expect(screen.getByRole('button', { name: 'More information' })).toBeInTheDocument();
+  });
+
+  it('shows the description in a tooltip on hover', async () => {
+    const { user } = setup({ title: 'CPU usage', description: 'Shows CPU usage' });
+
+    await user.hover(screen.getByRole('button', { name: 'More information about CPU usage' }));
+    expect(await screen.findByText('Shows CPU usage')).toBeInTheDocument();
+  });
+});
+
 // Check for backwards compatibility
 it('renders panel with a header if prop leftItems', () => {
   setup({
