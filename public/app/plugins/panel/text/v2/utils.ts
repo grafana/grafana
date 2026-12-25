@@ -1,4 +1,4 @@
-import { renderTextPanelMarkdown, textUtil, type DataFrame } from '@grafana/data';
+import { renderTextPanelMarkdown, textUtil, type DataFrame, type FilteredMarkup } from '@grafana/data';
 import { type CodeMirrorEditorLanguage, type CodeMirrorThemeOverrides } from '@grafana/ui/unstable';
 
 import { CodeLanguage, TextMode } from '../panelcfg.gen';
@@ -25,22 +25,38 @@ export function getInterpolateFormat(mode: TextMode, codeLanguage?: CodeLanguage
 
 /** Shared by the panel and the edit-time preview so they can't diverge. */
 export function transformContent(mode: TextMode, content: string, disableSanitizeHtml: boolean): string {
+  return transformContentWithReport(mode, content, disableSanitizeHtml).html;
+}
+
+/**
+ * transformContent, plus the tags and attributes the sanitizer removed, for the edit-mode diagnostic.
+ * Markdown is rendered unsanitized and then sanitized here, which is what renderTextPanelMarkdown does.
+ */
+export function transformContentWithReport(
+  mode: TextMode,
+  content: string,
+  disableSanitizeHtml: boolean
+): { html: string; filtered: FilteredMarkup[] } {
+  let html = content;
+  let filtered: FilteredMarkup[] = [];
+
   switch (mode) {
     case TextMode.Code:
       break;
     case TextMode.HTML:
       if (!disableSanitizeHtml) {
-        content = textUtil.sanitizeTextPanelContent(content);
+        ({ html, filtered } = textUtil.sanitizeTextPanelContentWithReport(content));
       }
       break;
     case TextMode.Markdown:
     default:
-      content = renderTextPanelMarkdown(content, {
-        noSanitize: disableSanitizeHtml,
-      });
+      html = renderTextPanelMarkdown(content, { noSanitize: true });
+      if (!disableSanitizeHtml) {
+        ({ html, filtered } = textUtil.sanitizeTextPanelContentWithReport(html));
+      }
   }
 
-  return content || EMPTY_CONTENT;
+  return { html: html || EMPTY_CONTENT, filtered };
 }
 
 /** Maps the panel's CodeLanguage option to CodeMirrorEditor's lazy-loaded language names. */
