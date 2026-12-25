@@ -12,6 +12,8 @@ Use this component when an individual element or section within an already-rende
 - A specific section of the page is fetching data independently
 - An inline element needs a transient loading state
 
+While a list is being fetched, show a loading indicator with a short message such as "Loading folders…" so users know the request is in progress. After the request succeeds with no results, show [EmptyState](?path=/docs/information-emptystate--docs).
+
 ## Never use for
 
 For cases where the entire page or view is not yet ready to display, use [PageLoader](?path=/docs/information-pageloader--docs) instead.
