@@ -19664,6 +19664,8 @@
       "moved": "Variable moved",
       "name-exists": "A variable with this name already exists in the selected folder",
       "save": "Save",
+      "save-modal-rename": "Dashboards that use \"{{name}}\" won't switch to \"{{newName}}\". You need to update them yourself.",
+      "save-modal-title": "Save changes to \"{{name}}\"?",
       "saving": "Saving...",
       "updated": "Variable updated"
     },
@@ -19703,6 +19705,18 @@
       "select-all": "Select all variables",
       "select-folder": "Select all variables in folder {{title}}",
       "select-variable": "Select variable {{name}}"
+    },
+    "usage": {
+      "checking": "Checking dashboards...",
+      "hidden": "You don't have access: {{number}}",
+      "might-be-used-by_one": "Might be used by {{count}} dashboard through \"{{option}}\" or another variable:",
+      "might-be-used-by_other": "Might be used by {{count}} dashboards through \"{{option}}\" or another variable:",
+      "move": "Dashboards outside the selected folder lose access after the move.",
+      "unknown": "Couldn't check which dashboards use this variable",
+      "unlisted": "Not listed: {{number}}",
+      "unused": "No dashboards use this variable.",
+      "used-by_one": "Used by {{count}} dashboard:",
+      "used-by_other": "Used by {{count}} dashboards:"
     }
   },
   "visual-refresh": {

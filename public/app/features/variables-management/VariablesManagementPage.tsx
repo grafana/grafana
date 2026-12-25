@@ -6,7 +6,7 @@ import { type GrafanaTheme2, locationUtil, type NavModelItem } from '@grafana/da
 import { Trans, t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
 import { useFlagGrafanaDashboardGlobalVariables } from '@grafana/runtime/internal';
-import { Alert, Button, ConfirmModal, EmptyState, Stack, Text, useStyles2 } from '@grafana/ui';
+import { Alert, Button, EmptyState, Stack, Text, useStyles2 } from '@grafana/ui';
 import { type Variable } from 'app/api/clients/dashboard/v2beta1';
 import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks';
 import { extractErrorMessage } from 'app/api/utils';
@@ -32,6 +32,7 @@ import {
 } from './api';
 import { MoveVariablesModal } from './components/MoveVariablesModal';
 import { VariablesTable } from './components/VariablesTable';
+import { ConfirmVariableChangeModal } from './components/VariablesUsage';
 import {
   getSharedVariablesEntryPoint,
   SharedVariablesEntryPoint,
@@ -358,8 +359,8 @@ export default function VariablesManagementPage() {
         )}
 
         {pendingAction === 'delete' && (
-          <ConfirmModal
-            isOpen
+          <ConfirmVariableChangeModal
+            variables={selectedVariables}
             title={t('variables-management.delete-modal.title', 'Delete variables')}
             body={t('variables-management.delete-modal.body', '', {
               count: selectedVariables.length,
@@ -375,7 +376,7 @@ export default function VariablesManagementPage() {
 
         {pendingAction === 'move' && (
           <MoveVariablesModal
-            count={selectedVariables.length}
+            variables={selectedVariables}
             isMoving={isProcessing}
             onConfirm={onBulkMove}
             onDismiss={() => setPendingAction(undefined)}

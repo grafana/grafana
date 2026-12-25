@@ -1,5 +1,7 @@
+import { chunk } from 'lodash';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { generatedAPI as dashboardAPIv2 } from '@grafana/api-clients/rtkq/dashboard/v2';
 import { BASE_URL } from '@grafana/api-clients/rtkq/dashboard/v2beta1';
 import { t } from '@grafana/i18n';
 import { getBackendSrv } from '@grafana/runtime';
@@ -15,6 +17,18 @@ import { invalidateAfterVariableMutation, variableListTag } from './cache';
 import { buildVariableResource, getVariableFolderUid, getVariableKind, getVariableSpecName } from './utils';
 
 const LIST_PAGE_SIZE = 500;
+const USAGE_BATCH_SIZE = 5;
+
+export interface VariableUsageDashboards {
+  total: number;
+  hidden: number;
+  items: Array<{ name: string; title: string }>;
+}
+
+export interface VariableUsage {
+  usedBy: VariableUsageDashboards;
+  mightBeUsedBy: VariableUsageDashboards;
+}
 
 /**
  * Lists every Variable resource by paging through the k8s-style list endpoint with
@@ -59,6 +73,27 @@ export const variablesManagementAPI = dashboardAPIv2beta1.injectEndpoints({
 });
 
 export const { useListAllVariablesQuery } = variablesManagementAPI;
+
+export const { useGetVariablesUsageQuery } = dashboardAPIv2.injectEndpoints({
+  endpoints: (build) => ({
+    getVariablesUsage: build.query<Record<string, VariableUsage | undefined>, string[]>({
+      queryFn: async (names, _api, _extraOptions, baseQuery) => {
+        const usage: Record<string, VariableUsage | undefined> = {};
+        for (const batch of chunk(names, USAGE_BATCH_SIZE)) {
+          await Promise.all(
+            batch.map(async (name) => {
+              const { data } = await baseQuery({ url: `/variables/${encodeURIComponent(name)}/usage` });
+              // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+              usage[name] = data as VariableUsage | undefined;
+            })
+          );
+        }
+        return { data: usage };
+      },
+      keepUnusedDataFor: 0,
+    }),
+  }),
+});
 
 /** Resolves folder titles for the given folder UIDs, falling back to the UID itself. */
 export function useFolderTitles(folderUids: string[]): Record<string, string> {
