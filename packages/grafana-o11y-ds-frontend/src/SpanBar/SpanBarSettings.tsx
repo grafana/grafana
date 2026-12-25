@@ -13,6 +13,8 @@ import { InlineField, InlineFieldRow, Input, Select, useStyles2 } from '@grafana
 export interface SpanBarOptions {
   type?: string;
   tag?: string;
+  colorBy?: string;
+  colorTag?: string;
 }
 
 export interface SpanBarOptionsData extends DataSourceJsonData {
@@ -22,12 +24,16 @@ export interface SpanBarOptionsData extends DataSourceJsonData {
 export const NONE = 'None';
 export const DURATION = 'Duration';
 export const TAG = 'Tag';
+export const SERVICE = 'Service';
+export const SPAN_KIND = 'Span kind';
+export const LIBRARY_NAME = 'Library name';
 
 interface Props extends DataSourcePluginOptionsEditorProps<SpanBarOptionsData> {}
 
 export default function SpanBarSettings({ options, onOptionsChange }: Props) {
   const styles = useStyles2(getStyles);
   const selectOptions = [NONE, DURATION, TAG].map(toOption);
+  const colorByOptions = [SERVICE, SPAN_KIND, LIBRARY_NAME, TAG].map(toOption);
 
   return (
     <div className={css({ width: '100%' })}>
@@ -72,6 +78,47 @@ export default function SpanBarSettings({ options, onOptionsChange }: Props) {
           </InlineField>
         </InlineFieldRow>
       )}
+      <InlineFieldRow className={styles.row}>
+        <InlineField label="Color by" labelWidth={26} tooltip="Default: service" grow>
+          <Select
+            inputId="color-by"
+            options={colorByOptions}
+            value={options.jsonData.spanBar?.colorBy || ''}
+            onChange={(v) => {
+              updateDatasourcePluginJsonDataOption({ onOptionsChange, options }, 'spanBar', {
+                ...options.jsonData.spanBar,
+                colorBy: v?.value ?? '',
+              });
+            }}
+            placeholder="Service"
+            isClearable
+            aria-label={'select-color-by'}
+            width={40}
+          />
+        </InlineField>
+      </InlineFieldRow>
+      {options.jsonData.spanBar?.colorBy === TAG && (
+        <InlineFieldRow className={styles.row}>
+          <InlineField
+            label="Color tag key"
+            labelWidth={26}
+            tooltip="Tag key whose value sets the span color, such as db.system. A span's attributes and resources are searched for the key, and a span without it keeps its service color"
+          >
+            <Input
+              type="text"
+              placeholder="Enter tag key"
+              onChange={(v) =>
+                updateDatasourcePluginJsonDataOption({ onOptionsChange, options }, 'spanBar', {
+                  ...options.jsonData.spanBar,
+                  colorTag: v.currentTarget.value,
+                })
+              }
+              value={options.jsonData.spanBar?.colorTag || ''}
+              width={40}
+            />
+          </InlineField>
+        </InlineFieldRow>
+      )}
     </div>
   );
 }
@@ -85,7 +132,7 @@ export const SpanBarSection = ({ options, onOptionsChange }: DataSourcePluginOpt
       title="Span bar"
       description={
         <ConfigDescriptionLink
-          description="Add additional info next to the service and operation on a span bar row in the trace view."
+          description="Add additional info next to the service and operation on a span bar row in the trace view, and choose what sets its color."
           suffix={suffix}
           feature="the span bar"
         />
