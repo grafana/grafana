@@ -8,6 +8,7 @@ import { usePullRequestParam } from 'app/features/provisioning/hooks/usePullRequ
 import { configureStore } from 'app/store/configureStore';
 
 import { RepoViewStatus, type RepositoryViewData } from '../../hooks/useGetResourceRepositoryView';
+import { usePRBranch } from '../../hooks/usePRBranch';
 import { setupProvisioningMswServer } from '../../mocks/server';
 
 import { NewProvisionedFolderForm } from './NewProvisionedFolderForm';
@@ -593,8 +594,7 @@ describe('NewProvisionedFolderForm commit message template', () => {
         ...mockView,
         repository: {
           ...mockView.repository!,
-          // write is the default workflow, so only the enforcement can move the form onto branch
-          workflows: ['write', 'branch'],
+          workflows: ['branch', 'write'],
           branchOptions: { enforceTemplate: true, nameTemplate: 'grafana/enforced-folder' },
         },
       }
@@ -604,13 +604,39 @@ describe('NewProvisionedFolderForm commit message template', () => {
     await user.clear(folderNameInput);
     await user.type(folderNameInput, 'Enforced Folder');
 
-    // The branch field is read-only and pre-filled from the template.
-    const branch = await screen.findByRole('textbox', { name: /branch/i });
+    // The branch field is pre-filled from the template; the configured branch is the only alternative.
+    const branch = await screen.findByRole('combobox', { name: /branch/i });
     await waitFor(() => expect(branch).toHaveValue('grafana/enforced-folder'));
 
     await user.click(screen.getByRole('button', { name: /^create$/i }));
 
     await waitFor(() => expect(capturedRequest).not.toBeNull());
     expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBe('grafana/enforced-folder');
+  });
+
+  it('starts on the pull-request branch it was opened from and creates the folder there', async () => {
+    jest.mocked(usePRBranch).mockReturnValue('someone/external-pr');
+    server.use(
+      http.post(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+        capturedRequest = { url: new URL(request.url), body: await request.json() };
+        return HttpResponse.json({ resource: { upsert: { metadata: { name: 'new-folder' } } } });
+      })
+    );
+
+    try {
+      // Write-first, so without the pull-request branch the form would start on the configured branch.
+      const { user } = setup();
+
+      const branch = await screen.findByRole('combobox', { name: /branch/i });
+      expect(branch).toHaveValue('someone/external-pr');
+
+      await user.type(screen.getByRole('textbox', { name: /folder name/i }), 'PR Folder');
+      await user.click(screen.getByRole('button', { name: /^create$/i }));
+
+      await waitFor(() => expect(capturedRequest).not.toBeNull());
+      expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBe('someone/external-pr');
+    } finally {
+      jest.mocked(usePRBranch).mockReturnValue(undefined);
+    }
   });
 });

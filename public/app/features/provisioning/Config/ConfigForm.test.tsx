@@ -210,6 +210,54 @@ describe('ConfigForm', () => {
     await waitFor(() => expect(bodies.put).toBeDefined());
   });
 
+  describe('default branch when saving', () => {
+    const withWorkflows = (workflows: RepositorySpec['workflows']): Repository => {
+      const repository = buildRepository(true);
+      return { ...repository, spec: { ...repository.spec!, workflows } };
+    };
+
+    it('keeps a branch-first order when saving without edits', async () => {
+      const bodies = captureRepositoryWrites();
+      const { user } = setup(withWorkflows(['branch', 'write']));
+
+      expect(screen.getByRole('radio', { name: 'New branch' })).toBeChecked();
+
+      const saveButton = screen.getByRole('button', { name: /Save/ });
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      await user.click(saveButton);
+
+      await waitFor(() => expect(bodies.put).toBeDefined());
+      expect(bodies.put?.spec?.workflows).toEqual(['branch', 'write']);
+    });
+
+    it('puts the picked default first in workflows', async () => {
+      const bodies = captureRepositoryWrites();
+      const { user } = setup(withWorkflows(['branch', 'write']));
+
+      await user.click(screen.getByRole('radio', { name: 'Synchronized branch' }));
+      const saveButton = screen.getByRole('button', { name: /Save/ });
+      await waitFor(() => expect(saveButton).toBeEnabled());
+      await user.click(saveButton);
+
+      await waitFor(() => expect(bodies.put).toBeDefined());
+      expect(bodies.put?.spec?.workflows).toEqual(['write', 'branch']);
+    });
+
+    it('is only offered while both workflows are enabled', async () => {
+      const { user } = setup(withWorkflows(['write', 'branch']));
+
+      expect(screen.getByRole('radio', { name: 'Synchronized branch' })).toBeChecked();
+
+      await user.click(screen.getByRole('checkbox', { name: /Enable push to synchronized branch/ }));
+      expect(screen.queryByText('Default branch when saving')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('checkbox', { name: /Enable push to synchronized branch/ }));
+      expect(screen.getByText('Default branch when saving')).toBeInTheDocument();
+      await user.click(screen.getByRole('checkbox', { name: /Enable merge request option when saving/ }));
+      expect(screen.queryByText('Default branch when saving')).not.toBeInTheDocument();
+    });
+  });
+
   describe('delete', () => {
     it('redirects without the unsaved changes prompt when the form has edits', async () => {
       let deletedName: string | undefined;

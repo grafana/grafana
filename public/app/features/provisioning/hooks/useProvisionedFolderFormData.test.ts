@@ -5,8 +5,8 @@ import { type RepositoryViewData, RepoViewStatus } from 'app/features/provisioni
 
 import { useProvisionedFolderFormData } from './useProvisionedFolderFormData';
 
-function renderFolderFormData(view: Partial<RepositoryViewData> = {}, title?: string) {
-  return renderHook(() => useProvisionedFolderFormData({ view: repositoryViewData(view), title }));
+function renderFolderFormData(view: Partial<RepositoryViewData> = {}, title?: string, loadedFromRef?: string) {
+  return renderHook(() => useProvisionedFolderFormData({ view: repositoryViewData(view), title, loadedFromRef }));
 }
 
 const repoView = (overrides: Partial<RepositoryView> = {}): RepositoryView => ({
@@ -76,6 +76,26 @@ describe('useProvisionedFolderFormData', () => {
       const { result } = renderFolderFormData({ repository: repoView({ target: 'folderless' }) }, 'My Team');
 
       expect(result.current.initialValues).toMatchObject({ repo: 'my-repo', path: '' });
+    });
+
+    it('starts on the pull-request branch the form was opened from', () => {
+      // Write-first, so without it the form would start on the configured branch.
+      const { result } = renderFolderFormData(
+        { repository: repoView({ workflows: ['write', 'branch'] }) },
+        'My folder',
+        'someone/external-pr'
+      );
+
+      expect(result.current.initialValues?.ref).toBe('someone/external-pr');
+    });
+
+    it('starts on the configured branch without a pull-request branch on a write-first repository', () => {
+      const { result } = renderFolderFormData(
+        { repository: repoView({ workflows: ['write', 'branch'] }) },
+        'My folder'
+      );
+
+      expect(result.current.initialValues?.ref).toBe('main');
     });
 
     it('is populated from the repository once loaded', () => {

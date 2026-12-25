@@ -6,6 +6,7 @@ import server from '@grafana/test-utils/server';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { type FolderDTO } from 'app/types/folders';
 
+import { usePRBranch } from '../../hooks/usePRBranch';
 import {
   type ProvisionedFolderFormDataResult,
   useProvisionedFolderFormData,
@@ -413,6 +414,54 @@ describe('RenameProvisionedFolderForm', () => {
       expect(screen.getByRole('button', { name: /^rename$/i })).toBeInTheDocument();
       expect(onDismiss).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('RenameProvisionedFolderForm opened from a pull-request branch', () => {
+  let capturedRequest: { url: URL; body: unknown } | null = null;
+
+  afterEach(() => {
+    jest.mocked(usePRBranch).mockReturnValue(undefined);
+  });
+
+  it('defaults to the pull-request branch and renames there, though the branch template is enforced', async () => {
+    // The pull request may have been opened outside Grafana, so its branch needn't match the template.
+    jest.mocked(usePRBranch).mockReturnValue('someone/external-pr');
+    server.use(
+      http.get(`${BASE}/repositories/:name/refs`, () =>
+        HttpResponse.json({ items: [{ name: 'main' }, { name: 'someone/external-pr' }] })
+      ),
+      http.put(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+        capturedRequest = { url: new URL(request.url), body: await request.json() };
+        return HttpResponse.json(successResponse);
+      })
+    );
+
+    const { user } = setup(
+      {},
+      {
+        ...defaultHookData,
+        repository: {
+          ...mockRepository,
+          type: 'github',
+          branchOptions: { nameTemplate: 'grafana/{{action}}-{{title}}', enforceTemplate: true },
+        },
+        // What useProvisionedFolderFormData derives from loadedFromRef (asserted below).
+        initialValues: { ...mockFormData, ref: 'someone/external-pr' },
+      }
+    );
+
+    expect(useProvisionedFolderFormData).toHaveBeenCalledWith(
+      expect.objectContaining({ loadedFromRef: 'someone/external-pr' })
+    );
+    const branch = await screen.findByRole('combobox', { name: /branch/i });
+    // Give the template effect a chance to run; it must leave the pull-request branch alone.
+    await waitFor(() => expect(branch).toHaveValue('someone/external-pr'));
+
+    await user.click(screen.getByRole('button', { name: /^rename$/i }));
+
+    await waitFor(() => expect(capturedRequest).not.toBeNull());
+    expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBe('someone/external-pr');
   });
 });
 

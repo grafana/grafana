@@ -139,6 +139,29 @@ describe('FinishStep', () => {
     });
   });
 
+  describe('default branch when saving', () => {
+    const DEFAULT_BRANCH_LABEL = 'Default branch when saving';
+
+    it('is only offered while both the pull request and direct push workflows are enabled', async () => {
+      const { user } = setup('github');
+
+      const prWorkflow = await screen.findByRole('checkbox', { name: /Enable pull request option when saving/ });
+      const directPush = screen.getByRole('checkbox', { name: /Enable push to synchronized branch/ });
+      expect(screen.queryByText(DEFAULT_BRANCH_LABEL)).not.toBeInTheDocument();
+
+      await user.click(prWorkflow);
+      expect(screen.queryByText(DEFAULT_BRANCH_LABEL)).not.toBeInTheDocument();
+
+      await user.click(directPush);
+      expect(screen.getByText(DEFAULT_BRANCH_LABEL)).toBeInTheDocument();
+      await user.click(screen.getByRole('radio', { name: 'New branch' }));
+      expect(screen.getByRole('radio', { name: 'New branch' })).toBeChecked();
+
+      await user.click(prWorkflow);
+      expect(screen.queryByText(DEFAULT_BRANCH_LABEL)).not.toBeInTheDocument();
+    });
+  });
+
   describe('commit signing', () => {
     it('renders the signing method selector for github with signing off by default', async () => {
       const { user } = setup('github');
