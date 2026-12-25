@@ -224,6 +224,7 @@ declare module "@openfeature/core" {
     | "grafana.dashboardQuestions"
     | "grafana.bootdataAnalytics"
     | "grafana.pluginCatalogDocs"
+    | "grafana.drilldownFrontDoor"
     | "grafana.cujTracking";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
