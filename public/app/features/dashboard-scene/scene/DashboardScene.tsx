@@ -2543,6 +2543,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       panelName: panel?.state?.title,
       panelPluginId: panel?.state.pluginId,
       dashboardTitle: this.state.title,
+      // Panels show data as it arrives. The variable query runner, which takes the first complete response, is not
+      // affected: partial responses have LoadingState.Loading.
+      partialResults: true,
     };
   }
 

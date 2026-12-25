@@ -948,4 +948,144 @@ describe('toChunkedDataQueryResponse', () => {
       expect(fallbackSource.observed).toBe(false);
     });
   });
+
+  describe('partial results', () => {
+    const queries = [{ refId: 'A' }, { refId: 'B' }];
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    function run(options = { partialResults: true }) {
+      const chunks = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const responses: DataQueryResponse[] = [];
+      let completed = false;
+      const subscription = toChunkedDataQueryResponse(chunks, queries, undefined, options).subscribe({
+        next: (r) => responses.push(r),
+        complete: () => (completed = true),
+      });
+      return { chunks, responses, subscription, isCompleted: () => completed };
+    }
+
+    it('emits the frames received so far as loading responses, then the complete response, all with one key', () => {
+      const { chunks, responses, isCompleted } = run();
+
+      chunks.next(response(frameEvent('A', [1, 2], { frameId: '0' })));
+      expect(responses).toHaveLength(0);
+      jest.advanceTimersByTime(0);
+      expect(responses).toHaveLength(1);
+      expect(responses[0].state).toBe(LoadingState.Loading);
+      expect(responses[0].data[0].fields[0].values).toEqual([1, 2]);
+
+      chunks.next(response(line({ refId: 'A', frameId: '0', frame: { data: { values: [[3]] } } })));
+      chunks.next(response(frameEvent('B', [7])));
+      chunks.complete();
+
+      expect(isCompleted()).toBe(true);
+      expect(responses).toHaveLength(2);
+      expect(responses[1].state).toBe(LoadingState.Done);
+      expect(responses[1].data.map((f) => f.fields[0].values)).toEqual([[1, 2, 3], [7]]);
+      expect(new Set(responses.map((r) => r.key))).toEqual(new Set(['chunked-A,B']));
+    });
+
+    it('emits at most one partial response per interval, with the records of every chunk until then', () => {
+      const { chunks, responses } = run();
+
+      chunks.next(response(frameEvent('A', [1], { frameId: '0' })));
+      jest.advanceTimersByTime(0);
+      expect(responses).toHaveLength(1);
+
+      chunks.next(response(line({ refId: 'A', frameId: '0', frame: { data: { values: [[2]] } } })));
+      jest.advanceTimersByTime(100);
+      chunks.next(response(line({ refId: 'A', frameId: '0', frame: { data: { values: [[3]] } } })));
+      jest.advanceTimersByTime(399);
+      expect(responses).toHaveLength(1);
+
+      jest.advanceTimersByTime(1);
+      expect(responses).toHaveLength(2);
+      expect(responses[1].data[0].fields[0].values).toEqual([1, 2, 3]);
+    });
+
+    it('does not change a frame it emitted when more rows of that frame arrive', () => {
+      const { chunks, responses } = run();
+
+      chunks.next(response(frameEvent('A', [1], { frameId: '0' })));
+      jest.advanceTimersByTime(0);
+      const emitted = responses[0].data[0];
+
+      chunks.next(response(line({ refId: 'A', frameId: '0', frame: { data: { values: [[2]] } } })));
+      chunks.complete();
+
+      expect(emitted.length).toBe(1);
+      expect(emitted.fields[0].values).toEqual([1]);
+      expect(responses.at(-1)!.data[0].fields[0].values).toEqual([1, 2]);
+    });
+
+    it('does not change an emitted frame that a later frame continues with more fields', () => {
+      const { chunks, responses } = run();
+      const twoFields = { fields: [schema!.fields[0], { name: 'other', type: FieldType.number }] };
+
+      chunks.next(response(frameEvent('A', [1], { frameId: '0' })));
+      jest.advanceTimersByTime(0);
+      const emitted = responses[0].data[0];
+
+      chunks.next(
+        response(
+          line({
+            refId: 'A',
+            frameId: '1',
+            frame: {
+              schema: { ...twoFields, meta: { continues: { frameId: '0', fields: [0, -1] } } },
+              data: { values: [[2], [5]] },
+            },
+          })
+        )
+      );
+      chunks.complete();
+
+      expect(emitted.fields).toHaveLength(1);
+      expect(emitted.fields[0].values).toEqual([1]);
+      expect((responses.at(-1)!.data[0] as DataFrame).fields.map((f) => f.values)).toEqual([
+        [1, 2],
+        [0, 5],
+      ]);
+    });
+
+    it('reports a query error only in the complete response', () => {
+      const { chunks, responses } = run();
+
+      chunks.next(response(frameEvent('A', [1], { frameId: '0' }) + line({ refId: 'B', error: 'boom', status: 500 })));
+      jest.advanceTimersByTime(0);
+      expect(responses[0].state).toBe(LoadingState.Loading);
+      expect(responses[0].errors).toBeUndefined();
+
+      chunks.complete();
+      expect(responses.at(-1)!.state).toBe(LoadingState.Error);
+      expect(responses.at(-1)!.errors?.[0].message).toContain('boom');
+    });
+
+    it('emits nothing after the complete response, and nothing after unsubscribing', () => {
+      const first = run();
+      first.chunks.next(response(frameEvent('A', [1], { frameId: '0' })));
+      first.chunks.complete();
+      jest.advanceTimersByTime(1000);
+      expect(first.responses.map((r) => r.state)).toEqual([LoadingState.Done]);
+
+      const second = run();
+      second.chunks.next(response(frameEvent('A', [1], { frameId: '0' })));
+      second.subscription.unsubscribe();
+      jest.advanceTimersByTime(1000);
+      expect(second.responses).toHaveLength(0);
+    });
+
+    it('emits one response without a key when partial results are off', () => {
+      const { chunks, responses } = run({ partialResults: false });
+
+      chunks.next(response(frameEvent('A', [1], { frameId: '0' })));
+      jest.advanceTimersByTime(1000);
+      chunks.complete();
+
+      expect(responses).toHaveLength(1);
+      expect(responses[0].key).toBeUndefined();
+    });
+  });
 });
