@@ -200,7 +200,7 @@ func (s *DashboardDocumentBuilder) BuildDocument(ctx context.Context, key *resou
 		doc.Fields[DASHBOARD_TRANSFORMATIONS] = slices.Compact(transformations) // distinct values
 	}
 
-	variables := crossDashboardVariables(obj.GetAnnotations()[utils.AnnoKeyUseCrossDashboardVariables], summary.TemplateVars)
+	variables := crossDashboardVariables(obj.GetAnnotations()[utils.AnnoKeyUseCrossDashboardVariables], doc.Folder, summary.TemplateVars)
 	if len(variables) > 0 {
 		doc.Fields[DASHBOARD_CROSS_DASHBOARD_VARIABLES] = variables
 	}
@@ -212,19 +212,19 @@ func (s *DashboardDocumentBuilder) BuildDocument(ctx context.Context, key *resou
 	return doc, nil
 }
 
-func crossDashboardVariables(annotation string, ownVariables []string) []string {
+func crossDashboardVariables(annotation, folderUID string, ownVariables []string) []string {
 	var selection map[string]any
 	if json.Unmarshal([]byte(annotation), &selection) != nil {
 		return nil
 	}
 	var names []string
-	for _, scope := range []string{"folder", "global"} {
+	for scope, all := range map[string]string{"folder": "all:folder:" + folderUID, "global": "all:global"} {
 		value, ok := selection[scope]
 		if !ok || value == "none" {
 			continue
 		}
 		if value == "all" {
-			names = append(names, "all:"+scope)
+			names = append(names, all)
 			continue
 		}
 		entries, ok := value.([]any)

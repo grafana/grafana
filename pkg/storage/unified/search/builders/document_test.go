@@ -279,7 +279,7 @@ func TestDashboardDocumentBuilderCrossDashboardVariables(t *testing.T) {
 		`{"global":"none","folder":[]}`: nil,
 		`{"global":["region","env"],"folder":["team","env"]}`: []string{"env", "region", "team"},
 		`{"global":"all","folder":["env"]}`:                   []string{"all:global", "env"},
-		`{"folder":"all"}`:                                    []string{"all:folder"},
+		`{"folder":"all"}`:                                    []string{"all:folder:team"},
 		`{"global":["cluster","env"],"values":{"region":{}}}`: []string{"env"},
 		`{"global":["env"]`:                                   nil,
 		`["env"]`:                                             nil,
@@ -290,7 +290,7 @@ func TestDashboardDocumentBuilderCrossDashboardVariables(t *testing.T) {
 		t.Run(annotation, func(t *testing.T) {
 			value := fmt.Appendf(nil, `{
 				"apiVersion":"dashboard.grafana.app/v2beta1","kind":"Dashboard",
-				"metadata":{"name":"example","namespace":"default","annotations":{%q:%q}},
+				"metadata":{"name":"example","namespace":"default","annotations":{"grafana.app/folder":"team",%q:%q}},
 				"spec":{"title":"example","variables":[{"kind":"CustomVariable","spec":{"name":"cluster"}}]}
 			}`, utils.AnnoKeyUseCrossDashboardVariables, annotation)
 			doc, err := builder.BuildDocument(t.Context(), key, 1, value)

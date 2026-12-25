@@ -128,7 +128,7 @@ var appManifestData = app.ManifestData{
 							Type:         "string",
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
-							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder:<uid> when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",
@@ -301,7 +301,7 @@ var appManifestData = app.ManifestData{
 							Type:         "string",
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
-							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder:<uid> when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",
@@ -459,7 +459,7 @@ var appManifestData = app.ManifestData{
 							Type:         "string",
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
-							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder:<uid> when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",
@@ -630,7 +630,7 @@ var appManifestData = app.ManifestData{
 							Type:         "string",
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
-							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder:<uid> when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",
@@ -817,7 +817,7 @@ var appManifestData = app.ManifestData{
 							Type:         "string",
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
-							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder:<uid> when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",
@@ -975,7 +975,7 @@ var appManifestData = app.ManifestData{
 							Type:         "string",
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
-							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder:<uid> when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",
