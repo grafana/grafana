@@ -204,13 +204,20 @@ const getStyles = <T extends unknown>(
 
   return (theme: GrafanaTheme2) => ({
     container: css({
+      display: 'grid',
+      gridTemplateColumns: sizes.join(' '),
       border: `1px solid ${theme.colors.border.weak}`,
       borderRadius: theme.shape.radius[containerBorderRadius],
       color: theme.colors.text.secondary,
+
+      [theme.breakpoints.down('sm')]: {
+        display: 'block',
+      },
     }),
     row: css({
       display: 'grid',
-      gridTemplateColumns: sizes.join(' '),
+      gridColumn: '1 / -1',
+      gridTemplateColumns: 'subgrid',
       gridTemplateRows: '1fr auto',
 
       '&:first-child': {
@@ -234,6 +241,7 @@ const getStyles = <T extends unknown>(
       },
 
       [theme.breakpoints.down('sm')]: {
+        gridColumn: 'auto',
         gridTemplateColumns: 'auto 1fr',
         gridTemplateAreas: 'left right',
         padding: `0 ${theme.spacing(0.5)}`,
@@ -255,6 +263,7 @@ const getStyles = <T extends unknown>(
       css({
         display: 'flex',
         alignItems: 'center',
+        overflowWrap: 'break-word',
         padding: theme.spacing(1),
         justifyContent: alignColumn || 'initial',
 
@@ -264,7 +273,9 @@ const getStyles = <T extends unknown>(
         },
       }),
     bodyCell: css({
+      minWidth: 0,
       overflow: 'hidden',
+      overflowWrap: 'anywhere',
 
       [theme.breakpoints.down('sm')]: {
         gridColumnEnd: 'right',
