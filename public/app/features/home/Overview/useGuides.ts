@@ -3,7 +3,7 @@ import { useAsync } from 'react-use';
 
 import { t } from '@grafana/i18n';
 import { useTheme2 } from '@grafana/ui';
-import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
+import { APP_OBSERVABILITY_APP_ID, SETUPGUIDE_APP_ID, SYNTHETIC_MONITORING_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { isPluginEnabled, probePlugin } from 'app/features/alerting/unified/hooks/pluginBridgeProbe';
 import { canAccessPluginPage } from 'app/features/alerting/unified/hooks/usePluginBridge';
@@ -30,7 +30,7 @@ export function useGuides() {
         icon: 'apps',
         color: theme.visualization.getColorByName('orange'),
         cta: t('home.overview.get-started.cards.app-monitoring.cta', 'Start setup'),
-        href: '/a/grafana-app-observability-app/landing',
+        href: `/a/${APP_OBSERVABILITY_APP_ID}/landing`,
       },
       {
         id: 'infra-monitoring',
@@ -66,7 +66,7 @@ export function useGuides() {
         icon: 'monitor',
         color: theme.visualization.getColorByName('green'),
         cta: t('home.overview.get-started.cards.website-monitoring.cta', 'Start setup'),
-        href: '/a/grafana-synthetic-monitoring-app/checks/new/api-endpoint',
+        href: `/a/${SYNTHETIC_MONITORING_APP_ID}/checks/new/api-endpoint`,
       },
       {
         id: 'cloud-monitoring',
