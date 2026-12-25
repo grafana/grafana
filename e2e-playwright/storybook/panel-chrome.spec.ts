@@ -1,3 +1,5 @@
+import type { Locator } from '@playwright/test';
+
 import { selectors } from '@grafana/e2e-selectors';
 import { test, expect } from '@grafana/plugin-e2e';
 
@@ -106,4 +108,64 @@ test('an open header popover keeps its anchor while its search input is used', a
   await toggle.focus();
   await toggle.hover();
   await expect(groupBy).toBeHidden();
+});
+
+type ContentGeometry = {
+  topOffset: number;
+  height: number;
+};
+
+async function getContentGeometry(panel: Locator): Promise<ContentGeometry> {
+  const content = panel.getByTestId(selectors.components.Panels.Panel.content);
+  await expect(content).toBeVisible();
+  const panelBox = await panel.boundingBox();
+  const contentBox = await content.boundingBox();
+  if (!panelBox || !contentBox) {
+    throw new Error('Expected the panel and its content to be visible');
+  }
+  return { topOffset: contentBox.y - panelBox.y, height: contentBox.height };
+}
+
+// PanelChrome measures the subheader's height with a ResizeObserver after mount. Wait for the
+// content geometry to stop changing so a stale first paint cannot hide a taller empty subheader.
+async function getSettledContentGeometry(panel: Locator): Promise<ContentGeometry> {
+  let previous = await getContentGeometry(panel);
+  let stableReads = 0;
+  await expect
+    .poll(
+      async () => {
+        const current = await getContentGeometry(panel);
+        const unchanged =
+          Math.abs(current.topOffset - previous.topOffset) < 0.01 && Math.abs(current.height - previous.height) < 0.01;
+        stableReads = unchanged ? stableReads + 1 : 0;
+        previous = current;
+        return stableReads;
+      },
+      { intervals: [50], timeout: 3000 }
+    )
+    .toBeGreaterThanOrEqual(3);
+  return previous;
+}
+
+test('an empty subheader does not change the panel content position or height', async ({ page }) => {
+  await page.goto('/iframe.html?id=plugins-panelchrome--empty-sub-header&viewMode=story');
+
+  const title = 'Panel title';
+  const panelWithoutSubheader = page
+    .getByTestId('panel-without-subheader')
+    .getByTestId(selectors.components.Panels.Panel.title(title));
+  const panelWithEmptySubheader = page
+    .getByTestId('panel-with-empty-subheader')
+    .getByTestId(selectors.components.Panels.Panel.title(title));
+  await expect(panelWithoutSubheader).toBeVisible();
+  await expect(panelWithEmptySubheader).toBeVisible();
+
+  const withoutSubheader = await getSettledContentGeometry(panelWithoutSubheader);
+  const withEmptySubheader = await getSettledContentGeometry(panelWithEmptySubheader);
+
+  expect(withoutSubheader.topOffset).toBeGreaterThan(0);
+  expect(withoutSubheader.height).toBeGreaterThan(0);
+  // Allow for subpixel rounding in the measured boxes; a padded empty subheader row costs 8px.
+  expect(Math.abs(withEmptySubheader.topOffset - withoutSubheader.topOffset)).toBeLessThan(1);
+  expect(Math.abs(withEmptySubheader.height - withoutSubheader.height)).toBeLessThan(1);
 });
