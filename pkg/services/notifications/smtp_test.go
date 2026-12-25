@@ -171,7 +171,7 @@ func TestBuildMail(t *testing.T) {
 		require.NoError(t, err)
 
 		assert.Contains(t, buf.String(), "Foo-Header: foo_value")
-		assert.Contains(t, buf.String(), "From: Mr. Foo <from@address.com>")
+		assert.Contains(t, buf.String(), "From: \"Mr. Foo\" <from@address.com>")
 		assert.Regexp(t, "Message-ID: <.*@address.com>", buf.String())
 		assert.Contains(t, buf.String(), "Some HTML body")
 		assert.Contains(t, buf.String(), "Some plain text body")
@@ -1081,4 +1081,54 @@ func TestDialAndSendClosesConnectionAfterSendPanic(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the connection was not closed after the send panicked")
 	}
+}
+
+func TestBuildEmailFormatsNonASCIIRecipient(t *testing.T) {
+	t.Parallel()
+	sc := &SmtpClient{}
+	msg := &Message{
+		To:   []string{"Jörg Müller <joerg.mueller@example.com>"},
+		From: "from@example.com",
+	}
+	m := sc.buildEmail(context.Background(), setting.SmtpSettings{}, msg)
+	to := m.GetHeader("To")
+	require.Len(t, to, 1)
+	// The raw address must stay readable; only the display name is encoded.
+	assert.Contains(t, to[0], "<joerg.mueller@example.com>")
+	assert.Contains(t, to[0], "J=C3=B6rg")
+	// The buggy form encoded the whole "Name <address>" as one encoded-word.
+	assert.NotContains(t, to[0], "ller_<")
+}
+
+func TestBuildEmailFormatsPlainRecipientAndFrom(t *testing.T) {
+	t.Parallel()
+	sc := &SmtpClient{}
+	msg := &Message{
+		To:   []string{"user@example.com", "Jörg Müller <joerg.mueller@example.com>"},
+		From: "Grüße Sender <sender@example.com>",
+	}
+	m := sc.buildEmail(context.Background(), setting.SmtpSettings{}, msg)
+	to := m.GetHeader("To")
+	require.Len(t, to, 2)
+	// A plain address has no display name: it must stay exactly as written.
+	assert.Equal(t, "user@example.com", to[0])
+	assert.Contains(t, to[1], "<joerg.mueller@example.com>")
+	// From had the same bug: the whole "Name <address>" was encoded as one word.
+	from := m.GetHeader("From")
+	require.Len(t, from, 1)
+	assert.Contains(t, from[0], "<sender@example.com>")
+	assert.NotContains(t, from[0], "ender_<")
+}
+
+func TestBuildEmailKeepsUnparsableAddress(t *testing.T) {
+	t.Parallel()
+	sc := &SmtpClient{}
+	msg := &Message{
+		To:   []string{"not an address"},
+		From: "also not an address",
+	}
+	m := sc.buildEmail(context.Background(), setting.SmtpSettings{}, msg)
+	// ParseAddress fails: the raw value is kept instead of being dropped.
+	assert.Equal(t, []string{"not an address"}, m.GetHeader("To"))
+	assert.Equal(t, []string{"also not an address"}, m.GetHeader("From"))
 }
