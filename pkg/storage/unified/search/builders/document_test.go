@@ -278,11 +278,12 @@ func TestDashboardDocumentBuilderCrossDashboardVariables(t *testing.T) {
 		folder, annotation string
 		expected           any
 	}{
-		{"", `{"global":["region","env"],"folder":["team","env"]}`, []string{"env", "region", "team"}},
-		{"a", `{"global":["region","env"],"folder":["team","env"]}`, []string{"a/env", "a/region", "a/team", "env", "region", "team"}},
-		{"a", `{"global":"all","folder":["env"]}`, []string{"a/all:global", "a/env", "all:global", "env"}},
-		{"a", `{"folder":"all"}`, []string{"a/all:folder", "all:folder"}},
-		{"a", `{"global":["cluster","env"],"values":{"region":{}}}`, []string{"a/env", "env"}},
+		{"", `{"global":["region","env"],"folder":["team","env"]}`, []string{"env", "own:cluster", "region", "team"}},
+		{"a", `{"global":["region","env"],"folder":["team","env"]}`, []string{"a/env", "a/region", "a/team", "env", "own:cluster", "region", "team"}},
+		{"a", `{"global":"all","folder":["env"]}`, []string{"a/all:global", "a/env", "all:global", "env", "own:cluster"}},
+		{"a", `{"folder":"all"}`, []string{"a/all:folder", "all:folder", "own:cluster"}},
+		{"a", `{"global":["cluster","env"],"values":{"region":{}}}`, []string{"a/env", "env", "own:cluster"}},
+		{"a", `{"global":["cluster"]}`, nil},
 		{"a", ``, nil},
 		{"a", `{"global":"none","folder":[]}`, nil},
 		{"a", `{"global":["env"]`, nil},

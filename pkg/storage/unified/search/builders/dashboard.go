@@ -241,10 +241,16 @@ func crossDashboardVariables(annotation, folderUID string, ownVariables []string
 			}
 		}
 	}
+	if len(names) == 0 {
+		return nil
+	}
 	if folderUID != "" {
 		for _, name := range names {
 			names = append(names, folderUID+"/"+name)
 		}
+	}
+	for _, name := range ownVariables {
+		names = append(names, "own:"+name)
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
