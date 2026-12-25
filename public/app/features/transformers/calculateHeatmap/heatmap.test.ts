@@ -1,4 +1,4 @@
-import { FieldType, toDataFrame } from '@grafana/data';
+import { FieldType, getFieldDisplayName, toDataFrame } from '@grafana/data';
 import { type HeatmapCalculationOptions, HeatmapCellLayout, ScaleDistribution } from '@grafana/schema';
 
 import { rowsToCellsHeatmap, calculateHeatmapFromData, calculateBucketFactor } from './heatmap';
@@ -107,6 +107,29 @@ describe('Heatmap transformer', () => {
         2,
       ]
     `);
+  });
+
+  it('does not carry the first series display name into the heatmap value field', () => {
+    const firstSeriesConfig = {
+      unit: 'm/s',
+      displayName: 'service-a',
+      displayNameFromDS: 'service-a',
+    };
+    const frame = toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1] },
+        { name: 'service-a', type: FieldType.number, config: firstSeriesConfig, values: [10] },
+        { name: 'service-b', type: FieldType.number, config: { displayName: 'service-b' }, values: [20] },
+      ],
+    });
+    const originalConfig = { ...frame.fields[1].config };
+
+    const heatmap = rowsToCellsHeatmap({ frame });
+    const valueField = heatmap.fields.find((field) => field.name === 'Value')!;
+
+    expect(getFieldDisplayName(valueField, heatmap)).toBe('Value');
+    expect(valueField.config).toEqual({ unit: 'm/s' });
+    expect(frame.fields[1].config).toEqual(originalConfig);
   });
 
   it('throws error if no numeric fields are present', async () => {
