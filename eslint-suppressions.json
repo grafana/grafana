@@ -22,15 +22,15 @@
   },
   "packages/grafana-data/src/dataframe/StreamingDataFrame.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 3
+      "count": 2
     }
   },
   "packages/grafana-data/src/dataframe/processDataFrame.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 9
+      "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 1
     }
   },
   "packages/grafana-data/src/events/types.ts": {
@@ -72,9 +72,6 @@
     }
   },
   "packages/grafana-data/src/table/amendTimeSeries.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 5
-    },
     "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
@@ -250,14 +247,6 @@
       "count": 2
     }
   },
-  "packages/grafana-data/src/utils/csv.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "packages/grafana-data/src/utils/datasource.ts": {
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
@@ -281,7 +270,7 @@
   },
   "packages/grafana-data/src/vector/FunctionalVector.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 8
+      "count": 1
     }
   },
   "packages/grafana-e2e-selectors/src/resolver.ts": {

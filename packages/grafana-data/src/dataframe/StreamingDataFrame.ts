@@ -452,7 +452,7 @@ export class StreamingDataFrame implements DataFrame {
       });
     } else {
       for (let i = 1; i < this.schemaFields.length; i++) {
-        let proto = this.schemaFields[i] as Field;
+        const proto = this.schemaFields[i];
         const config = proto.config ?? {};
         if (displayNameFormat) {
           const labels = { [PROM_STYLE_METRIC_LABEL]: proto.name, ...parsedLabels };
@@ -460,6 +460,7 @@ export class StreamingDataFrame implements DataFrame {
         }
         this.fields.push({
           ...proto,
+          type: proto.type ?? FieldType.other,
           config,
           labels: parsedLabels,
           values: Array(this.length).fill(undefined),
