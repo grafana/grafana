@@ -15,6 +15,7 @@ import { getLogger } from '@grafana/runtime/unstable';
 import { type GenericDataSourcePlugin } from 'app/features/datasources/types';
 import { getPanelPluginLoadError } from 'app/features/panel/components/PanelPluginError';
 
+import { redactCDNToken } from '../cdn/utils';
 import { getPluginExtensionRegistries } from '../extensions/registry/setup';
 
 import { importPluginModule } from './importPluginModule';
@@ -165,7 +166,7 @@ const importPlugin = <M extends PluginMeta, P extends PanelPlugin | GenericDataS
   if (cached) {
     if (process.env.NODE_ENV !== 'test') {
       getLogger('features.plugins').logDebug(`Retrieving plugin from cache`, {
-        path: meta.module,
+        path: redactCDNToken(meta.module),
         pluginId: meta.id,
         pluginVersion: meta.info?.version ?? '',
         expectedHash: meta.moduleHash ?? '',
@@ -178,7 +179,7 @@ const importPlugin = <M extends PluginMeta, P extends PanelPlugin | GenericDataS
   if (promisesCache.has(meta.id)) {
     if (process.env.NODE_ENV !== 'test') {
       getLogger('features.plugins').logDebug(`Retrieving plugin from inflight plugin load request`, {
-        path: meta.module,
+        path: redactCDNToken(meta.module),
         pluginId: meta.id,
         pluginVersion: meta.info?.version ?? '',
         expectedHash: meta.moduleHash ?? '',
