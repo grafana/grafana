@@ -107,6 +107,10 @@ func (hs *HTTPServer) LoginView(c *contextmodel.ReqContext) {
 	}()
 	viewData, err := setIndexViewData(hs, c)
 	if err != nil {
+		if errors.Is(err, context.Canceled) && errors.Is(c.Req.Context().Err(), context.Canceled) {
+			c.Resp.WriteHeader(errutil.HTTPStatusClientClosedRequest)
+			return
+		}
 		c.Handle(hs.Cfg, http.StatusInternalServerError, "Failed to get settings", err)
 		return
 	}

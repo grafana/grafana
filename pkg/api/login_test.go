@@ -22,6 +22,7 @@ import (
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/api/routing"
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/metrics/metricutil"
@@ -165,6 +166,52 @@ func TestLoginErrorCookieAPIEndpoint(t *testing.T) {
 	responseString, err := getBody(sc.resp)
 	require.NoError(t, err)
 	assert.True(t, strings.Contains(responseString, oauthError.Error()))
+}
+
+func TestLoginViewSettingsError(t *testing.T) {
+	original := setIndexViewData
+	t.Cleanup(func() { setIndexViewData = original })
+
+	for _, tc := range []struct {
+		name          string
+		method        string
+		cancelRequest bool
+		err           error
+		wantStatus    int
+	}{
+		{"client disconnected", http.MethodHead, true, context.Canceled, errutil.HTTPStatusClientClosedRequest},
+		{"wrapped cancellation", http.MethodGet, true, fmt.Errorf("settings: %w", context.Canceled), errutil.HTTPStatusClientClosedRequest},
+		{"only lookup canceled", http.MethodGet, false, context.Canceled, http.StatusInternalServerError},
+		{"lookup timed out", http.MethodGet, false, context.DeadlineExceeded, http.StatusInternalServerError},
+		{"lookup failed during disconnect", http.MethodGet, true, errors.New("database unavailable"), http.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sc := setupScenarioContext(t, "/login")
+			sc.cfg.ErrTemplateName = "error"
+			_, duration := setupHTMLHandlerMetrics()
+			hs := &HTTPServer{Cfg: sc.cfg, htmlHandlerRequestsDuration: duration}
+			sc.m.Get(sc.url, hs.LoginView)
+			sc.fakeReq(tc.method, sc.url)
+			ctx, cancel := context.WithCancel(sc.req.Context())
+			t.Cleanup(cancel)
+			sc.req = sc.req.WithContext(ctx)
+			setIndexViewData = func(*HTTPServer, *contextmodel.ReqContext) (*dtos.IndexViewData, error) {
+				if tc.cancelRequest {
+					cancel()
+				}
+				return nil, tc.err
+			}
+
+			sc.exec()
+
+			assert.Equal(t, tc.wantStatus, sc.resp.Code)
+			if tc.wantStatus == errutil.HTTPStatusClientClosedRequest {
+				assert.Empty(t, sc.resp.Body.String())
+			} else {
+				assert.Contains(t, sc.resp.Body.String(), "Failed to get settings")
+			}
+		})
+	}
 }
 
 func TestLoginViewRedirect(t *testing.T) {
