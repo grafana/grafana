@@ -19,6 +19,7 @@ export {
   type VarMappingKind,
 } from '../field/overrides/processors';
 export { setVarMappingsEnabledResolver } from '../field/fieldOverrides';
+export { hasValidFieldMatcherOptions } from '../transformations/matchers/fieldMatcherOptions';
 export {
   clearCustomFieldConfig,
   clearCustomVarMappings,
