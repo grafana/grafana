@@ -1,4 +1,4 @@
-import { castArray, isEqual, omit, reject } from 'lodash';
+import { castArray, differenceWith, isEqual, omit, reject, xorWith } from 'lodash';
 
 import {
   AdHocFiltersVariable,
@@ -58,12 +58,33 @@ function hasDefaultValue(variable: SceneVariable): boolean {
 }
 
 function carryAddedFiltersOver(from: AdHocFiltersVariable, to: AdHocFiltersVariable): void {
-  const spec = getDefinition(from)?.spec;
-  const defaultFilters = spec && 'filters' in spec ? spec.filters.filter((f) => !f.origin && !isGroupByFilter(f)) : [];
-  const filters = from.state.filters.filter((f) => !isGroupByFilter(f));
-  if (!isEqual(filters, defaultFilters)) {
-    to.setState({ filters: [...filters, ...to.state.filters.filter(isGroupByFilter)] });
+  const defaultGroupBys = getDefaultFilters(from).filter(isGroupByFilter);
+  const filters = [...reject(from.state.filters, isGroupByFilter), ...defaultGroupBys];
+  to.setState({ filters: mergeFilters(filters, from, to) });
+}
+
+function mergeFilters(filters: AdHocFilterWithLabels[], from: AdHocFiltersVariable, to: AdHocFiltersVariable) {
+  const newDefaults = getDefaultFilters(to);
+  const changed = xorWith(filters, getDefaultFilters(from), isSameFilter);
+  if (!changed.length) {
+    return newDefaults;
   }
+  const isKeyChanged = (filter: AdHocFilterWithLabels) =>
+    changed.some((other) => other.key === filter.key && isGroupByFilter(other) === isGroupByFilter(filter));
+  return [
+    ...differenceWith(reject(newDefaults, isKeyChanged), filters, isSameFilter),
+    ...filters.filter((filter) => isKeyChanged(filter) || newDefaults.some((other) => isSameFilter(filter, other))),
+  ];
+}
+
+function getDefaultFilters(variable: AdHocFiltersVariable): AdHocFilterWithLabels[] {
+  const spec = getDefinition(variable)?.spec;
+  return spec && 'filters' in spec ? reject(spec.filters, 'origin') : [];
+}
+
+function isSameFilter(a: AdHocFilterWithLabels, b: AdHocFilterWithLabels): boolean {
+  const getValues = ({ value, values }: AdHocFilterWithLabels) => (values?.length ? values : [value]);
+  return a.key === b.key && a.operator === b.operator && isEqual(getValues(a), getValues(b));
 }
 
 function updateOpenFilters(open: AdHocFiltersVariable, next: AdHocFiltersVariable): void {
@@ -76,6 +97,7 @@ function updateOpenFilters(open: AdHocFiltersVariable, next: AdHocFiltersVariabl
     error: undefined,
     defaultKeys: undefined,
     ...omit(next.state, ['key', '$behaviors', 'filterExpression', 'supportsMultiValueOperators']),
+    filters: mergeFilters(next.state.filters, open, next),
     originFilters: [...originFilters.filter(isFromScope), ...reject(next.state.originFilters, isFromScope)],
   });
   resolveMultiValueOperatorsOnActivate(open);

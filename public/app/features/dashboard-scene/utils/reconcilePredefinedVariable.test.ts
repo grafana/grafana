@@ -378,14 +378,6 @@ describe('reconcilePredefinedVariable', () => {
       expect(next.state).toMatchObject({ value: 'b' });
     });
 
-    it('uses the new default filters when nobody added any', () => {
-      const previous = build(filters([{ key: 'env', operator: '=', value: 'prod' }]));
-      const next = build(filters([{ key: 'env', operator: '=', value: 'staging' }])) as AdHocFiltersVariable;
-
-      expect(reconcile(previous, next)).toBe('replaced');
-      expect(next.state.filterExpression).toBe('env="staging"');
-    });
-
     it('keeps the value on screen while the dashboard is open', () => {
       const previous = build(text('a'));
       const close = open(previous);
@@ -404,6 +396,58 @@ describe('reconcilePredefinedVariable', () => {
 
       expect(reconcile(previous, next)).toBe('replaced');
       expect(next.getValue()).toBe('a');
+    });
+  });
+
+  describe.each(['open', 'closed'])('when default filters without an origin changed (%s dashboard)', (dashboard) => {
+    const prod = { key: 'env', operator: '=', value: 'prod' };
+    const staging = { ...prod, value: 'staging' };
+    const dev = { ...prod, value: 'dev' };
+    const notProd = { ...prod, operator: '!=' };
+    const oneOf = (...values: string[]) => ({ key: 'env', operator: '=|', value: values[0], values });
+    const eu = { key: 'region', operator: '=', value: 'eu' };
+    const job = { key: 'job', operator: '=', value: 'api' };
+    const groupByJob = { key: 'job', operator: 'groupBy', value: '' };
+    const groupByHost = { ...groupByJob, key: 'host' };
+
+    type Change = (variable: AdHocFiltersVariable) => void;
+    const nothing: Change = () => {};
+    const reload: Change = ({ urlSync }) => urlSync?.updateFromUrl(urlSync.getUrlState());
+    const add: Change = (variable) => variable.updateFilters([...variable.state.filters, job]);
+    const remove: Change = (variable) => variable._removeFilter(variable.state.filters[0]);
+    const edit = (to: AdHocFilterWithLabels): Change => {
+      return (variable) => variable._updateFilter(variable.state.filters[0], to);
+    };
+
+    type Filters = AdhocVariableSpec['filters'];
+    it.each<[string, Filters, Filters, Change, Filters]>([
+      ['takes the new defaults when nobody changed them', [prod, eu], [eu, staging], nothing, [eu, staging]],
+      ['takes the new default when the old one was read from the URL', [prod], [staging], reload, [staging]],
+      ['keeps an added filter next to the new default', [prod], [staging], add, [staging, job]],
+      ['keeps an added filter when the defaults are the same', [prod, eu], [prod, eu], add, [prod, eu, job]],
+      ['keeps an edited default in its place', [prod, eu], [staging, eu], edit(dev), [dev, eu]],
+      ['keeps a default with another operator', [prod], [staging], edit(notProd), [notProd]],
+      [
+        'keeps a default with another second value',
+        [oneOf('a', 'b')],
+        [prod],
+        edit(oneOf('a', 'c')),
+        [oneOf('a', 'c')],
+      ],
+      ['does not bring back a removed default', [prod, eu], [staging, eu], remove, [eu]],
+      ['drops a default that is gone', [prod], [], add, [job]],
+      ['leaves out defaults that have an origin', [prod], [prod, { ...eu, origin: 'dashboard' }], add, [prod, job]],
+      ['tells a group by from a filter on the same key', [groupByJob], [groupByHost], add, [groupByHost, job]],
+    ])('%s', (_, before, after, change, expected) => {
+      const previous = build(filters(before)) as AdHocFiltersVariable;
+      const close = dashboard === 'open' ? open(previous) : undefined;
+      change(previous);
+
+      const result = reconcilePredefinedVariable(previous, build(filters(after, 'New label'))) as AdHocFiltersVariable;
+
+      expect(result.state.label).toBe('New label');
+      expect(result.state.filters).toMatchObject(expected);
+      close?.();
     });
   });
 });
