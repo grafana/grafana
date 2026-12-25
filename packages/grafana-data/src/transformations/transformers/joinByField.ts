@@ -25,6 +25,11 @@ export interface JoinByFieldOptions {
    * one that belongs to a different join.
    */
   keepUnjoinedFrames?: boolean;
+  /**
+   * Optional tolerance for numeric/time join field matching. When > 0, values within
+   * `tolerance` (inclusive) of an existing join key are treated as matching.
+   */
+  tolerance?: number;
 }
 
 export const joinByFieldTransformer: SynchronousDataTransformerInfo<JoinByFieldOptions> = {
@@ -70,7 +75,7 @@ export const joinByFieldTransformer: SynchronousDataTransformerInfo<JoinByFieldO
           frames = participants;
         }
 
-        const joined = joinDataFrames({ frames, joinBy, mode: options.mode });
+        const joined = joinDataFrames({ frames, joinBy, mode: options.mode, tolerance: options.tolerance });
         if (joined) {
           const refId = options.refId ?? getTransformationDynamicRefId(DataTransformerID.joinByField, frames);
           // With a single participant joinDataFrames returns the input frame itself, so copy
