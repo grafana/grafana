@@ -369,6 +369,7 @@ providers:
 ```
 
 When Grafana starts, it updates or creates all dashboards found in the configured path.
+To delay this sync until the local HTTP server passes its health checks, set [`[classic_provisioning] dashboards_wait_for_ready`](../../setup-grafana/configure-grafana/#dashboards_wait_for_ready) to `true`.
 These files can define the dashboard using the dashboard JSON:
 
 ```json
