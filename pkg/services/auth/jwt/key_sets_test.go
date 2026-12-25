@@ -175,3 +175,45 @@ func TestKeySetMultipleReturnsErrorWhenKeyNotFoundAndSourceFails(t *testing.T) {
 	assert.Empty(t, keys)
 	assert.ErrorContains(t, err, "source unavailable")
 }
+
+type blockingKeySet struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (m *blockingKeySet) Key(ctx context.Context, kid string) ([]jose.JSONWebKey, error) {
+	m.entered <- struct{}{}
+	<-m.release
+	return []jose.JSONWebKey{{KeyID: kid}}, nil
+}
+
+func TestKeySetMultipleQueriesSourcesConcurrently(t *testing.T) {
+	entered := make(chan struct{}, 2)
+	release := make(chan struct{})
+	done := make(chan struct{})
+
+	multiple := &keySetMultiple{
+		keySets: []keySet{
+			&blockingKeySet{entered: entered, release: release},
+			&blockingKeySet{entered: entered, release: release},
+		},
+	}
+
+	go func() {
+		defer close(done)
+		_, _ = multiple.Key(context.Background(), "key-1")
+	}()
+
+	for i := 0; i < 2; i++ {
+		select {
+		case <-entered:
+		case <-time.After(time.Second):
+			close(release)
+			<-done
+			t.Fatal("key set sources were not queried concurrently")
+		}
+	}
+
+	close(release)
+	<-done
+}

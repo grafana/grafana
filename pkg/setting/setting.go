@@ -1821,7 +1821,9 @@ func (cfg *Cfg) parseINIFile(iniFile *ini.File) error {
 	cfg.readLDAPConfig()
 	cfg.handleAWSConfig()
 	cfg.readAzureSettings()
-	cfg.readAuthJWTSettings()
+	if err := cfg.readAuthJWTSettings(); err != nil {
+		return err
+	}
 	cfg.readAuthExtJWTSettings()
 	cfg.readAuthProxySettings()
 	cfg.readSessionConfig()

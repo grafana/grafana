@@ -17,6 +17,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -42,27 +43,43 @@ type keySetMultiple struct {
 }
 
 func (m *keySetMultiple) Key(ctx context.Context, kid string) ([]jose.JSONWebKey, error) {
+	type result struct {
+		keys []jose.JSONWebKey
+		err  error
+	}
+
+	results := make([]result, len(m.keySets))
+
+	var wg sync.WaitGroup
+
+	for i, ks := range m.keySets {
+		wg.Add(1)
+
+		go func(i int, ks keySet) {
+			defer wg.Done()
+			results[i].keys, results[i].err = ks.Key(ctx, kid)
+		}(i, ks)
+	}
+
+	wg.Wait()
+
 	var keys []jose.JSONWebKey
 	var errs []error
 
-	for _, ks := range m.keySets {
-		foundKeys, err := ks.Key(ctx, kid)
-		if err != nil {
-			errs = append(errs, err)
+	for _, res := range results {
+		if res.err != nil {
+			errs = append(errs, res.err)
 			continue
 		}
-
-		keys = append(keys, foundKeys...)
+		keys = append(keys, res.keys...)
 	}
 
 	if len(keys) > 0 {
 		return keys, nil
 	}
-
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
-
 	return keys, nil
 }
 
