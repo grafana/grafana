@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -351,6 +352,17 @@ func TestIsMarkForDeleteOnly(t *testing.T) {
 		require.True(t, isMarkForDeleteOnly(managedObject(t, repoManager, "folders/f.json", terminating), labeled))
 	})
 
+	t.Run("the cascade's walk token with the terminating label", func(t *testing.T) {
+		obj := managedObject(t, repoManager, "folders/f.json", terminating)
+		obj.SetAnnotation(utils.AnnoKeyFolderTerminatingWalk, "walk-1")
+		require.True(t, isMarkForDeleteOnly(obj, previous))
+	})
+
+	t.Run("removing the terminating label after a failed delete", func(t *testing.T) {
+		labeled := managedObject(t, repoManager, "folders/f.json", terminating)
+		require.True(t, isMarkForDeleteOnly(managedObject(t, repoManager, "folders/f.json", nil), labeled))
+	})
+
 	t.Run("deletion timestamp", func(t *testing.T) {
 		now := v1.Now()
 		require.True(t, isMarkForDeleteOnly(managedObject(t, repoManager, "folders/f.json", func(d *dashboard.Dashboard) {
@@ -513,9 +525,7 @@ func managedUnstructured(t *testing.T, managed, terminating bool, extra map[stri
 		"metadata":   map[string]any{"name": "test", "namespace": "default", "uid": "u1"},
 		"spec":       map[string]any{"title": "a"},
 	}}
-	for key, value := range extra {
-		obj.Object[key] = value
-	}
+	maps.Copy(obj.Object, extra)
 	if terminating {
 		obj.SetLabels(map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating})
 	}

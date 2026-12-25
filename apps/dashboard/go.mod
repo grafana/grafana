@@ -4,9 +4,9 @@ go 1.27.5
 
 require (
 	cuelang.org/go v0.17.1
-	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
-	github.com/grafana/grafana-app-sdk v0.68.1
-	github.com/grafana/grafana-app-sdk/logging v0.68.1
+	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
+	github.com/grafana/grafana-app-sdk v0.68.2
+	github.com/grafana/grafana-app-sdk/logging v0.68.2
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/hashicorp/golang-lru/v2 v2.0.7
@@ -19,7 +19,6 @@ require (
 	k8s.io/apiserver v0.37.4
 	k8s.io/client-go v0.37.4
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098
-	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab
 )
 
 require (
@@ -63,7 +62,7 @@ require (
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // indirect
+	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect
@@ -78,7 +77,7 @@ require (
 	github.com/jaegertracing/jaeger-idl v0.14.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/jszwedko/go-datemath v0.1.1-0.20260113213115-7f666eef0523 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/lib/pq v1.12.3 // indirect
 	github.com/mattetti/filebuffer v1.0.1 // indirect
@@ -136,6 +135,7 @@ require (
 	k8s.io/api v0.37.4 // indirect
 	k8s.io/apiextensions-apiserver v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
+	k8s.io/utils v0.0.0-20261023123148-ca04ba58ecab // indirect
 	sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect

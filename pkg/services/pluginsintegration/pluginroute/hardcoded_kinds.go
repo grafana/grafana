@@ -3,7 +3,7 @@ package pluginroute
 import (
 	"strings"
 
-	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 )
 
 // What the router still knows about the kinds it authorizes by name, because

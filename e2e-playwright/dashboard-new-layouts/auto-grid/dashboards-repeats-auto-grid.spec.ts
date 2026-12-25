@@ -7,7 +7,6 @@ import {
   dragAndDrop,
   getPanelBox,
 } from '../helpers';
-import { PINNED_FLAGS } from '../pinnedFlags';
 
 import { buildDashboardRepeatsSpec } from './fixtures/dashboard-repeats-spec';
 
@@ -16,7 +15,6 @@ const NEW_TITLE_BASE = 'edited rep - ';
 const REPEAT_OPTIONS = [1, 2, 3, 4];
 
 test.use({
-  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -37,7 +35,7 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.selectByIndex(0);
+        await panels.editActionsByIndex(0).openSettings();
         await sidebar.panelOptions.setTitle(`${REPEAT_TITLE_BASE}$c1`);
         await sidebar.panelOptions.repeatOptions.repeatByVariable('c1');
 
@@ -61,7 +59,7 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.selectByTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+        await panels.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
         await sidebar.panelOptions.repeatOptions.disableRepeatByVariable();
 
         await expect(panels.getPanel(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.join(' + ')}`)).toBeVisible();
@@ -107,7 +105,7 @@ test.describe(
         await controls.enterEditMode();
 
         // select first/original repeat panel to activate sidebar
-        await panels.selectByTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
+        await panels.editActions(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`).openSettings();
 
         await sidebar.panelOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
 

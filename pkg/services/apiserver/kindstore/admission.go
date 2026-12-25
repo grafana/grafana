@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -14,13 +17,62 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/warning"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
 )
 
 // admissionOps is the set of operations one admission capability is declared for.
 type admissionOps map[admission.Operation]bool
+
+// kindHooks are the hooks a kind declares for one version.
+type kindHooks struct {
+	conversion           bool
+	mutation, validation []manifest.AdmissionOperation
+}
+
+// versionHooks reads the hooks that apply to version. The store can only call
+// the plugin, so it refuses a scripted hook rather than skip it, and a
+// conversion between two named versions rather than send every conversion to
+// the plugin.
+func versionHooks(hooks manifest.KindHooks, version string) (kindHooks, error) {
+	var out kindHooks
+	for _, rule := range hooks.Conversions {
+		if rule.Engine != "plugin" || rule.Source != "" || rule.Target != "" {
+			return out, errors.New("conversion rule requires native plugin SDK hook execution")
+		}
+		out.conversion = true
+	}
+	if hooks.Mutation != nil {
+		ops, err := hookOperations(*hooks.Mutation, version)
+		if err != nil {
+			return out, err
+		}
+		out.mutation = ops
+	}
+	for _, rule := range hooks.Validation {
+		ops, err := hookOperations(rule, version)
+		if err != nil {
+			return out, err
+		}
+		for _, op := range ops {
+			if !slices.Contains(out.validation, op) {
+				out.validation = append(out.validation, op)
+			}
+		}
+	}
+	return out, nil
+}
+
+// hookOperations are the operations rule applies to in version, or none when
+// it does not apply to that version.
+func hookOperations(rule manifest.AdmissionHook, version string) ([]manifest.AdmissionOperation, error) {
+	handler, ok := rule.Handler(version)
+	if !ok {
+		return nil, nil
+	}
+	if handler.Engine != "plugin" {
+		return nil, errors.New("admission rule requires native plugin SDK hook execution")
+	}
+	return rule.Operations, nil
+}
 
 // newAdmissionOps expands a manifest capability's operations. CONNECT is dropped:
 // the v3 admission request cannot express it, connect requests reach the plugin
@@ -28,21 +80,21 @@ type admissionOps map[admission.Operation]bool
 // requests name a subresource, which the plugin route admission dispatcher skips.
 // Recording it would only fail a kind that declares nothing else at startup, for
 // a hook that could never be called.
-func newAdmissionOps(ops []app.AdmissionOperation) admissionOps {
+func newAdmissionOps(ops []manifest.AdmissionOperation) admissionOps {
 	out := admissionOps{}
 	for _, op := range ops {
 		switch op {
-		case app.AdmissionOperationAny:
+		case manifest.AdmissionOperationAny:
 			out[admission.Create] = true
 			out[admission.Update] = true
 			out[admission.Delete] = true
-		case app.AdmissionOperationCreate:
+		case manifest.AdmissionOperationCreate:
 			out[admission.Create] = true
-		case app.AdmissionOperationUpdate:
+		case manifest.AdmissionOperationUpdate:
 			out[admission.Update] = true
-		case app.AdmissionOperationDelete:
+		case manifest.AdmissionOperationDelete:
 			out[admission.Delete] = true
-		case app.AdmissionOperationConnect:
+		case manifest.AdmissionOperationConnect:
 			// Dropped: see above.
 		}
 	}

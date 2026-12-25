@@ -1,5 +1,5 @@
 import { skipToken } from '@reduxjs/toolkit/query';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useFlagKubernetesTeamsApi } from '@grafana/runtime/internal';
 import {
@@ -13,29 +13,22 @@ import {
 } from 'app/api/clients/iam/v0alpha1';
 import {
   type TeamDto,
-  type UpdateTeamCommand,
-  useDeleteTeamByIdMutation,
   useGetTeamByIdQuery,
   useLazyGetTeamByIdQuery as useLazyGetTeamByIdQueryLegacy,
   useLazySearchTeamsQuery as useLazySearchTeamsQueryLegacy,
   useSearchTeamsQuery as useLegacySearchTeamsQuery,
   useListTeamsRolesQuery,
-  useUpdateTeamMutation,
 } from 'app/api/clients/legacy';
-import { updateNavIndex } from 'app/core/reducers/navModel';
 import { contextSrv } from 'app/core/services/context_srv';
 import { addFilteredDisplayName } from 'app/core/utils/roles';
 import { AccessControlAction } from 'app/types/accessControl';
-import { useDispatch } from 'app/types/store';
-
-import { buildNavModel } from './state/navModel';
 
 const rolesEnabled =
   contextSrv.licensedAccessControlEnabled() && contextSrv.hasPermission(AccessControlAction.ActionTeamsRolesList);
 
 export const canUpdateRoles = () =>
-  contextSrv.hasPermission(AccessControlAction.ActionUserRolesAdd) &&
-  contextSrv.hasPermission(AccessControlAction.ActionUserRolesRemove);
+  contextSrv.hasPermission(AccessControlAction.ActionTeamsRolesAdd) &&
+  contextSrv.hasPermission(AccessControlAction.ActionTeamsRolesRemove);
 
 /**
  * Get list of teams and their associated roles (if roles are enabled)
@@ -88,48 +81,9 @@ export const useGetTeams = ({
 };
 
 /**
- * Get a single team by UID
+ * Get a single team by UID, with the viewer's permissions on it
  */
-export const useGetTeam = ({ uid }: { uid: string }) => {
-  const response = useGetTeamByIdQuery({ teamId: uid, accesscontrol: true });
-  const dispatch = useDispatch();
-
-  // TODO: Eventually remove and handle nav index logic elsewhere
-  useEffect(() => {
-    if (response.data) {
-      dispatch(updateNavIndex(buildNavModel(response.data)));
-    }
-  }, [response.data, dispatch]);
-
-  return response;
-};
-
-/**
- * Update a team by UID
- */
-export const useUpdateTeam = () => {
-  const [updateTeam, response] = useUpdateTeamMutation();
-
-  const trigger = async ({ uid, team }: { uid: string; team: UpdateTeamCommand }) => {
-    const mutationResult = await updateTeam({
-      teamId: uid,
-      updateTeamCommand: team,
-    });
-
-    return mutationResult;
-  };
-
-  return [trigger, response] as const;
-};
-
-/**
- * Delete a team by UID
- */
-export const useDeleteTeam = () => {
-  const [deleteTeam, response] = useDeleteTeamByIdMutation();
-
-  return [({ uid }: { uid: string }) => deleteTeam({ teamId: uid }), response] as const;
-};
+export const useGetTeam = ({ uid }: { uid: string }) => useGetTeamByIdQuery({ teamId: uid, accesscontrol: true });
 
 /**
  * Transform a legacy TeamDto to the IAM Team (k8s) shape.

@@ -38,15 +38,15 @@ require (
 	github.com/gogo/googleapis v1.4.1 // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // indirect
-	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.68.1 // indirect
+	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec // indirect
+	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.68.2 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-version v1.9.0 // indirect
 	github.com/jaegertracing/jaeger-idl v0.14.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
