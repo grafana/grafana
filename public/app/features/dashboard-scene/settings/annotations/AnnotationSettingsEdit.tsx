@@ -41,6 +41,8 @@ type Props = {
   editIndex: number;
   panels: VizPanel[];
   onUpdate: (annotation: AnnotationQuery, editIndex: number) => void;
+  // Called for edits made in the query editor, which should not run the annotation on every keystroke
+  onQueryUpdate: (annotation: AnnotationQuery, editIndex: number) => void;
   onBackToList: () => void;
   onDelete: (index: number) => void;
 };
@@ -53,7 +55,15 @@ enum AnnotationControlsDisplay {
   InControlsMenu,
 }
 
-export const AnnotationSettingsEdit = ({ annotation, editIndex, panels, onUpdate, onBackToList, onDelete }: Props) => {
+export const AnnotationSettingsEdit = ({
+  annotation,
+  editIndex,
+  panels,
+  onUpdate,
+  onQueryUpdate,
+  onBackToList,
+  onDelete,
+}: Props) => {
   const styles = useStyles2(getStyles);
   const showInId = useId();
 
@@ -406,7 +416,7 @@ export const AnnotationSettingsEdit = ({ annotation, editIndex, panels, onUpdate
             datasource={ds}
             datasourceInstanceSettings={dsi}
             annotation={annotation}
-            onChange={(annotation) => onUpdate(annotation, editIndex)}
+            onChange={(annotation) => onQueryUpdate(annotation, editIndex)}
           />
         )}
       </FieldSet>
