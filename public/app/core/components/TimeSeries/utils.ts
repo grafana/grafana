@@ -297,10 +297,6 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
   let indexByName: Map<string, number> | undefined;
   let seriesIdx = 0;
 
-  // The options that set a series' bar width and shift. A series that draws no bar in the current view
-  // takes the offset of a series laid out with the same options.
-  const barLayoutKeys: string[] = [];
-
   for (let i = 1; i < frame.fields.length; i++) {
     const field = frame.fields[i];
 
@@ -594,15 +590,6 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
       }
     }
 
-    if (customConfig.drawStyle === GraphDrawStyle.Bars) {
-      barLayoutKeys[seriesIdx + 1] = [
-        customConfig.barAlignment,
-        customConfig.barWidthFactor,
-        customConfig.barMaxWidth,
-        customConfig.lineWidth,
-      ].join();
-    }
-
     let dynamicSeriesColor: ((seriesIdx: number) => string | undefined) | undefined = undefined;
 
     if (colorMode.id === FieldColorModeId.Thresholds) {
@@ -665,8 +652,6 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
 
   builder.setStackingGroups(stackingGroups);
 
-  const stackingGroupOf = (seriesIdx: number) => stackingGroups.findIndex((group) => group.series.includes(seriesIdx));
-
   const mightShowValues = frame.fields.some((field, i) => {
     if (i === 0) {
       return false;
@@ -718,27 +703,16 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
           const yScale = series.scale!;
           // labels follow the bars in horizontal plots only, vertical ones keep them at the point
           const barGeometry = isHorizontal ? getBarGeometry(u) : [];
-          const seriesBars = barGeometry[seriesIdx];
-          // a series with no bar at all borrows the layout of a sibling
-          const layoutIdx = seriesBars?.length
-            ? seriesIdx
-            : barGeometry.findIndex(
-                (bars, i) =>
-                  bars?.length > 0 &&
-                  u.series[i].show &&
-                  barLayoutKeys[i] === barLayoutKeys[seriesIdx] &&
-                  // bar width follows the spacing of the points a stacking group has values at
-                  stackingGroupOf(i) === stackingGroupOf(seriesIdx)
-              );
-          const layoutBars = barGeometry[layoutIdx] ?? [];
-          const layoutDataIdx = layoutBars.findIndex((bar) => bar != null);
-          // distance from a point to the left edge of its bar, for points uPlot draws no bar for
+          const seriesBars = barGeometry[seriesIdx] ?? [];
+          const refDataIdx = seriesBars.findIndex((bar) => bar != null);
+          // uPlot draws no bar where a stacked series adds nothing, so those labels reuse the offset
+          // of the series' other bars. A series with no bars at all keeps its labels at the point.
           const barOffset =
-            layoutDataIdx < 0
+            refDataIdx < 0
               ? undefined
               : {
-                  left: layoutBars[layoutDataIdx].left - u.valToPos(xData[layoutDataIdx], 'x', true),
-                  width: layoutBars[layoutDataIdx].width,
+                  left: seriesBars[refDataIdx].left - u.valToPos(xData[refDataIdx], 'x', true),
+                  width: seriesBars[refDataIdx].width,
                 };
           const plotLeft = u.bbox.left;
           const plotRight = plotLeft + u.bbox.width;
@@ -763,7 +737,7 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
                     ? getVisibleBarCenter(u, pointX + barOffset.left, barOffset.width)
                     : pointX + barOffset.left + barOffset.width / 2;
               }
-              const bar = seriesBars?.[dataIdx];
+              const bar = seriesBars[dataIdx];
               const x = bar ? getVisibleBarCenter(u, bar.left, bar.width) : fallbackX;
               const y = u.valToPos(yVal, yScale, true);
 

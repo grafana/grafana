@@ -286,17 +286,19 @@ function mapDrawStyleToPathBuilder(
     let barsCfgKey = `bars|${barAlignment}|${barWidthFactor}|${barMaxWidth}`;
 
     if (!builders[barsCfgKey]) {
+      let currentBars: BarGeometry[] = [];
+
       const barsBuilder = pathBuilders.bars!({
         size: [barWidthFactor, barMaxWidth],
         align: barAlignment,
-        each: (u, seriesIdx, dataIdx, left, _top, width) => {
-          getBarGeometry(u)[seriesIdx][dataIdx] = { left, width };
+        each: (_u, _seriesIdx, dataIdx, left, _top, width) => {
+          currentBars[dataIdx] = { left, width };
         },
       });
 
       builders[barsCfgKey] = (u, seriesIdx, idx0, idx1) => {
         // drop the bars of the previous layout, which may cover points that are now out of view
-        getBarGeometry(u)[seriesIdx] = [];
+        currentBars = getBarGeometry(u)[seriesIdx] = [];
         return barsBuilder(u, seriesIdx, idx0, idx1);
       };
     }

@@ -717,16 +717,14 @@ describe('show values', () => {
       barAlignment: BarAlignment,
       series: Array<Array<number | undefined>>,
       stacked = false,
-      times?: number[],
-      showValues?: boolean[],
-      groups?: string[]
+      times?: number[]
     ): DataFrame {
-      const custom = (i: number) => ({
+      const custom = {
         drawStyle: GraphDrawStyle.Bars,
         barAlignment,
-        showValues: showValues?.[i] ?? true,
-        stacking: stacked ? { mode: StackingMode.Normal, group: groups?.[i] ?? 'A' } : undefined,
-      });
+        showValues: true,
+        stacking: stacked ? { mode: StackingMode.Normal, group: 'A' } : undefined,
+      };
       const frame = createDataFrame({
         fields: [
           {
@@ -738,7 +736,7 @@ describe('show values', () => {
           ...series.map((values, i) => ({
             name: `S${i}`,
             type: FieldType.number,
-            config: { custom: custom(i) },
+            config: { custom },
             values,
           })),
         ],
@@ -825,7 +823,7 @@ describe('show values', () => {
       expect(labels[2]).toBeCloseTo(barCenters[0], 0);
     });
 
-    it('keeps the values of a stacked series that draws no bar over the bars below it', async () => {
+    it('leaves the values of a stacked series that draws no bar at the point', async () => {
       const frame = makeBarsFrame(
         BarAlignment.After,
         [
@@ -834,12 +832,11 @@ describe('show values', () => {
         ],
         true
       );
-      const { labels, barCenters } = await drawBars(frame, ['11', '23']);
+      const { labels, barCenters, pointXs } = await drawBars(frame, ['11', '23']);
 
       expect(barCenters).toHaveLength(2);
       expect(labels.slice(0, 2)).toEqual(barCenters);
-      expect(labels[2]).toBeCloseTo(barCenters[0], 0);
-      expect(labels[3]).toBeCloseTo(barCenters[1], 0);
+      expect(labels.slice(2)).toEqual(pointXs);
     });
 
     it('keeps the label of a bar that is clipped at the edge of the axis inside the plot', async () => {
@@ -870,48 +867,6 @@ describe('show values', () => {
       // the center of the whole bar and the plot edge are both left of the center of its visible part
       expect(labels[0]).toBeGreaterThan(Math.max(barCenters[0], plotLeft) + 1);
       expect(labels[2]).toBeCloseTo(labels[0], 0);
-    });
-
-    it('takes the bar offset of a stacked series from a sibling that draws no values', async () => {
-      // the second series draws its values but no bar of its own, the first draws bars and no values
-      const frame = makeBarsFrame(
-        BarAlignment.After,
-        [
-          [11, 23],
-          [0, 0],
-        ],
-        true,
-        undefined,
-        [false, true]
-      );
-      const { labels, barCenters } = await drawBars(frame, ['11', '23']);
-
-      expect(barCenters).toHaveLength(2);
-      expect(labels).toHaveLength(2);
-      expect(labels[0]).toBeCloseTo(barCenters[0], 0);
-      expect(labels[1]).toBeCloseTo(barCenters[1], 0);
-    });
-
-    it('takes the bar offset of a stacked series from its own stacking group', async () => {
-      // the second group has a value at every other point, so its bars are wider than the first group's
-      const frame = makeBarsFrame(
-        BarAlignment.After,
-        [
-          [11, 23, 37, 41],
-          [13, undefined, 17, undefined],
-          [0, undefined, 0, undefined],
-        ],
-        true,
-        undefined,
-        undefined,
-        ['A', 'B', 'B']
-      );
-      const { labels, barCenters } = await drawBars(frame, ['11', '23', '37', '41', '13', '17']);
-
-      expect(barCenters).toHaveLength(6);
-      expect(labels.slice(0, 6)).toEqual(barCenters);
-      expect(labels[6]).toBeCloseTo(barCenters[4], 0);
-      expect(labels[7]).toBeCloseTo(barCenters[5], 0);
     });
   });
 });
