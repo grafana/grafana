@@ -14,6 +14,17 @@ export interface PluginDashboard {
   slug: string;
   title: string;
   uid: string;
+  /** Data sources, other than the plugin's own, the dashboard needs. Declared in the dashboard's __inputs. */
+  dataSources?: PluginDashboardDataSource[];
+}
+
+export interface PluginDashboardDataSource {
+  /** Name of the __inputs entry, used as the input name when importing */
+  name: string;
+  label?: string;
+  /** Plugin id of the required data source, for example "cloudwatch" */
+  pluginId: string;
+  pluginName?: string;
 }
 
 interface PanelPluginsIndex {
