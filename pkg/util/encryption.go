@@ -84,6 +84,9 @@ func decryptGCM(block cipher.Block, payload []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(payload) < saltLength+gcm.NonceSize() {
+		return nil, errors.New("payload too short")
+	}
 
 	nonce := payload[saltLength : saltLength+gcm.NonceSize()]
 	ciphertext := payload[saltLength+gcm.NonceSize():]
@@ -93,7 +96,7 @@ func decryptGCM(block cipher.Block, payload []byte) ([]byte, error) {
 func decryptCFB(block cipher.Block, payload []byte) ([]byte, error) {
 	// The IV needs to be unique, but not secure. Therefore it's common to
 	// include it at the beginning of the ciphertext.
-	if len(payload) < aes.BlockSize {
+	if len(payload) < saltLength+aes.BlockSize {
 		return nil, errors.New("payload too short")
 	}
 
