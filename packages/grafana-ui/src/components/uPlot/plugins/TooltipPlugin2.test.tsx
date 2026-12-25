@@ -584,10 +584,151 @@ describe('TooltipPlugin2', () => {
 
       initCallback(mockUPlot);
 
-      expect(addSpy).toHaveBeenCalledWith('click', expect.any(Function));
+      expect(addSpy).toHaveBeenCalledWith('click', expect.any(Function), {
+        signal: expect.any(AbortSignal),
+      });
 
       addSpy.mockRestore();
       view.unmount();
+    });
+
+    const hookTypes = [
+      'init',
+      'setSelect',
+      'setData',
+      'setSeries',
+      'setLegend',
+      'ready',
+      'setCursor',
+      'setSize',
+    ] as const;
+
+    it('registers each hook once under StrictMode effect replay', () => {
+      const view = render(
+        <React.StrictMode>
+          <TooltipPlugin2
+            config={config}
+            hoverMode={TooltipHoverMode.xOne}
+            render={() => <span>Tooltip content</span>}
+          />
+        </React.StrictMode>
+      );
+
+      const hooks = config.getConfig().hooks!;
+      for (const type of hookTypes) {
+        expect(hooks[type]).toHaveLength(1);
+      }
+
+      view.unmount();
+
+      for (const type of hookTypes) {
+        expect(hooks[type]).toHaveLength(0);
+      }
+    });
+
+    it('resets a y zoom on double click after a StrictMode replay', async () => {
+      const setCursorSpy = jest.spyOn(config, 'setCursor');
+      render(
+        <React.StrictMode>
+          <TooltipPlugin2
+            config={config}
+            hoverMode={TooltipHoverMode.xOne}
+            render={() => <span>Tooltip content</span>}
+            clientZoom
+          />
+        </React.StrictMode>
+      );
+
+      // the cursor binding is stateless, so the one Plot cached from the first run doesn't hold stale zoom state
+      const firstCursor = setCursorSpy.mock.calls[0][0]!;
+      expect(firstCursor.bind!.dblclick!({} as uPlot, document.createElement('div'), () => null)).toBeNull();
+
+      const hooks = config.getConfig().hooks!;
+      const { mockUPlot } = createMockUPlot({
+        cursor: { ...createDefaultMockCursor(), event: new MouseEvent('mousedown') },
+        select: { left: 0, top: 10, width: 0, height: 50 },
+        posToVal: identityPosToVal(),
+        scales: { x: { ori: 0 }, y: {} },
+      });
+
+      await act(async () => {
+        (hooks.init![0] as (u: uPlot) => void)(mockUPlot);
+        mockUPlot.over.dispatchEvent(
+          new MouseEvent('mousedown', { button: 0, shiftKey: true, clientX: 100, clientY: 100 })
+        );
+        (hooks.setSelect![0] as (u: uPlot) => void)(mockUPlot);
+      });
+      expect(mockUPlot.setScale).toHaveBeenCalledWith('y', { min: 60, max: 10 });
+
+      mockUPlot.over.dispatchEvent(new MouseEvent('dblclick'));
+
+      expect(mockUPlot.setScale).toHaveBeenCalledWith('y', { min: null, max: null });
+      setCursorSpy.mockRestore();
+    });
+
+    it('does not run its hooks on a plot that outlives the tooltip', () => {
+      const queryZoom = jest.fn();
+      const view = render(
+        <TooltipPlugin2
+          config={config}
+          hoverMode={TooltipHoverMode.xOne}
+          render={() => <span>Tooltip content</span>}
+          queryZoom={queryZoom}
+        />
+      );
+
+      // uPlot copies the hook arrays when it's built, so a plot that already exists keeps these after cleanup
+      const setSelect = config.getConfig().hooks!.setSelect![0] as (u: uPlot) => void;
+      const { mockUPlot } = createMockUPlot({
+        cursor: { ...createDefaultMockCursor(), event: new MouseEvent('mouseup') },
+        select: { left: 10, top: 0, width: 50, height: 0 },
+        posToVal: identityPosToVal(),
+        scales: { x: { ori: 0 }, y: {} },
+      });
+
+      view.unmount();
+      setSelect(mockUPlot);
+
+      expect(queryZoom).not.toHaveBeenCalled();
+      expect(mockUPlot.setSelect).not.toHaveBeenCalled();
+    });
+
+    it('removes the plot listeners added in init on unmount', () => {
+      const { view, initCallback, mockUPlot } = setUp(undefined, { clientZoom: true });
+      mockUPlot.root.appendChild(mockUPlot.over);
+      initCallback(mockUPlot);
+
+      view.unmount();
+
+      mockUPlot.over.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, shiftKey: true }));
+      expect(mockUPlot.syncRect).not.toHaveBeenCalled();
+      expect(mockUPlot.cursor.drag!.y).toBe(false);
+    });
+
+    it('does not pin from a click handled before unmount', async () => {
+      jest.useFakeTimers();
+      try {
+        const { view, mockUPlot, initCallback, setSeriesCallback, setLegendCallback } = setUp();
+
+        await act(async () => {
+          initCallback(mockUPlot);
+          setSeriesCallback(mockUPlot, 1);
+          setLegendCallback(mockUPlot);
+          mockUPlot.over.dispatchEvent(new MouseEvent('click'));
+        });
+
+        const addSpy = jest.spyOn(document, 'addEventListener');
+        view.unmount();
+        act(() => jest.runAllTimers());
+
+        // the pin was scheduled with setTimeout; after cleanup it must not lock the cursor or add document listeners
+        expect(addSpy).not.toHaveBeenCalledWith('mousedown', expect.any(Function), true);
+        // @ts-ignore
+        expect(mockUPlot.cursor._lock).toBeUndefined();
+        addSpy.mockRestore();
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('should dismiss tooltip on window scroll', async () => {
@@ -616,26 +757,75 @@ describe('TooltipPlugin2', () => {
       view.unmount();
     });
 
-    it('should clean up mouseup listener (onUp)', () => {
-      const docAddSpy = jest.spyOn(document, 'addEventListener');
-      const docRemoveSpy = jest.spyOn(document, 'removeEventListener');
-
+    it('ends a drag on mouseup and stops listening for it', () => {
       const { view, initCallback, mockUPlot } = setUp(undefined, { clientZoom: true });
 
       initCallback(mockUPlot);
 
-      docAddSpy.mockClear();
-      docRemoveSpy.mockClear();
+      mockUPlot.over.dispatchEvent(new MouseEvent('mousedown', { shiftKey: true }));
+      expect(mockUPlot.over).toHaveClass('zoom-drag');
+      expect(mockUPlot.cursor.drag!.y).toBe(true);
 
-      mockUPlot.over.dispatchEvent(new MouseEvent('mousedown'));
       document.dispatchEvent(new MouseEvent('mouseup'));
+      expect(mockUPlot.over).not.toHaveClass('zoom-drag');
+      expect(mockUPlot.cursor.drag!.x).toBe(true);
+      expect(mockUPlot.cursor.drag!.y).toBe(false);
 
-      expect(docRemoveSpy).toHaveBeenCalledWith('mouseup', expect.any(Function), true);
-
-      docAddSpy.mockRestore();
-      docRemoveSpy.mockRestore();
+      // the mouseup listeners ran once and were removed
+      mockUPlot.over.classList.add('zoom-drag');
+      document.dispatchEvent(new MouseEvent('mouseup'));
+      expect(mockUPlot.over).toHaveClass('zoom-drag');
 
       view.unmount();
+    });
+
+    it('ends a drag still in progress when it unmounts', () => {
+      const { view, initCallback, mockUPlot } = setUp(undefined, { clientZoom: true });
+
+      initCallback(mockUPlot);
+
+      mockUPlot.over.dispatchEvent(new MouseEvent('mousedown', { shiftKey: true }));
+      expect(mockUPlot.over).toHaveClass('zoom-drag');
+      expect(mockUPlot.cursor.drag!.y).toBe(true);
+
+      view.unmount();
+
+      // the plot outlives the tooltip, so it must not stay in y-drag mode with the drag class
+      expect(mockUPlot.over).not.toHaveClass('zoom-drag');
+      expect(mockUPlot.cursor.drag!.x).toBe(true);
+      expect(mockUPlot.cursor.drag!.y).toBe(false);
+
+      // and the selection the drag leaves is hidden once it ends
+      jest.mocked(mockUPlot.setSelect).mockClear();
+      document.dispatchEvent(new MouseEvent('mouseup'));
+      expect(mockUPlot.setSelect).toHaveBeenCalledWith({ left: 0, width: 0, top: 0, height: 0 }, false);
+
+      // only for that drag
+      jest.mocked(mockUPlot.setSelect).mockClear();
+      document.dispatchEvent(new MouseEvent('mouseup'));
+      expect(mockUPlot.setSelect).not.toHaveBeenCalled();
+    });
+
+    it('unlocks the cursor when it unmounts with the tooltip pinned', async () => {
+      const { view, mockUPlot, initCallback, setSeriesCallback, setLegendCallback } = setUp();
+
+      await act(async () => {
+        initCallback(mockUPlot);
+        setSeriesCallback(mockUPlot, 1);
+        setLegendCallback(mockUPlot);
+        mockUPlot.over.dispatchEvent(new MouseEvent('click'));
+      });
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+      });
+      // @ts-ignore
+      expect(mockUPlot.cursor._lock).toBe(true);
+
+      view.unmount();
+
+      // @ts-ignore
+      expect(mockUPlot.cursor._lock).toBe(false);
     });
   });
 
