@@ -59,6 +59,7 @@ export const AutoRefreshIntervals = ({
 
   return (
     <Field
+      noMargin
       label={t('dashboard-settings.general.auto-refresh-label', 'Auto refresh')}
       description={t(
         'dashboard-settings.general.auto-refresh-description',
