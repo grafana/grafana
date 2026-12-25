@@ -45,6 +45,7 @@ func TestVariableUsage(t *testing.T) {
 		{name: "b-groups", folder: "b", variables: []string{"groups"}},
 		{name: "c-own", folder: "c", variables: []string{"own"}},
 		{name: "d-all-folder", folder: "d", variables: []string{"all:folder"}},
+		{name: "own-ds", variables: []string{"all:global", "own:ds"}},
 		{name: "d-filters", folder: "d", variables: []string{"filters", "query"}},
 		{name: "d-groups", folder: "d", variables: []string{"groups"}},
 		{name: "filters", variables: []string{"filters"}},
@@ -54,10 +55,10 @@ func TestVariableUsage(t *testing.T) {
 	}
 
 	for variable, expected := range map[string]struct{ usedBy, mightBeUsedBy string }{
-		"env":       {usedBy: "a a-all root, 1 hidden of 4", mightBeUsedBy: "root-all, 0 hidden of 1"},
+		"env":       {usedBy: "a a-all root, 1 hidden of 4", mightBeUsedBy: "own-ds root-all, 0 hidden of 2"},
 		"env--b":    {usedBy: "b, 0 hidden of 1", mightBeUsedBy: ", 1 hidden of 1"},
 		"region--a": {usedBy: "a, 0 hidden of 1", mightBeUsedBy: "a-all a-all-folder, 0 hidden of 2"},
-		"unused":    {usedBy: ", 0 hidden of 0", mightBeUsedBy: "a-all root-all, 1 hidden of 3"},
+		"unused":    {usedBy: ", 0 hidden of 0", mightBeUsedBy: "a-all own-ds root-all, 1 hidden of 4"},
 		"ds":        {usedBy: "ds, 0 hidden of 1", mightBeUsedBy: "a-all a-all-folder a-filters d-all-folder d-filters groups query root-all, 0 hidden of 8"},
 		"ds--b":     {usedBy: ", 0 hidden of 0", mightBeUsedBy: "b-query, 1 hidden of 2"},
 		"query--d":  {usedBy: "d-filters, 0 hidden of 1", mightBeUsedBy: "d-all-folder d-groups, 0 hidden of 2"},
@@ -80,7 +81,7 @@ func TestVariableUsage(t *testing.T) {
 	usage, err = getVariableUsage(t, index, "source")
 	require.NoError(t, err)
 	require.Len(t, usage.MightBeUsedBy.Items, variableUsageMaxItems)
-	require.Equal(t, int64(3*variableUsageMaxItems+4), usage.MightBeUsedBy.Total)
+	require.Equal(t, int64(3*variableUsageMaxItems+5), usage.MightBeUsedBy.Total)
 	require.Equal(t, int64(variableUsageMaxItems+1), usage.MightBeUsedBy.Hidden)
 
 	_, err = getVariableUsage(t, index, "missing")

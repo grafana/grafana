@@ -187,7 +187,7 @@ func (r *variableUsageREST) usage(ctx context.Context, variable *dashv2.Variable
 		return err
 	})
 	group.Go(func() (err error) {
-		usage.MightBeUsedBy, err = r.dashboards(ctx, namespace, loading.searches(), searchFilter(crossDashboardVariablesField, selection.NotIn, target.name))
+		usage.MightBeUsedBy, err = r.dashboards(ctx, namespace, loading.searches(), searchFilter(crossDashboardVariablesField, selection.NotIn, target.name, "own:"+target.name))
 		return err
 	})
 	return usage, group.Wait()
