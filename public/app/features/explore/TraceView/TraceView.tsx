@@ -39,10 +39,11 @@ import { TracePageHeader } from './components/TracePageHeader/TracePageHeader';
 import TraceTimelineViewer from './components/TraceTimelineViewer';
 import { spanHasAdaptiveTraceRestoredTag } from './components/TraceTimelineViewer/SpanBarRow';
 import { type TraceFlameGraphs } from './components/TraceTimelineViewer/SpanDetail';
+import { adjustTraceClockSkew, traceHasClockSkewAdjustment } from './components/model/adjust-clock-skew';
 import { type SpanBarOptionsData } from './components/settings/SpanBarSettings';
 import type TTraceTimeline from './components/types/TTraceTimeline';
 import { type SpanLinkFunc } from './components/types/links';
-import { type Trace } from './components/types/trace';
+import { type Trace, type TraceSpan } from './components/types/trace';
 import { isSummarySpan } from './components/utils/summary-span';
 import { createSpanLinkFactory } from './createSpanLink';
 import { createTraceLogsLink } from './createTraceLink';
@@ -80,6 +81,7 @@ type Props = {
   spanFilters?: TraceSearchProps;
   timeRange: TimeRange;
   hideHeaderDetails?: boolean;
+  clockSkewAdjustmentEnabled?: boolean;
 };
 
 export function TraceView(props: Props) {
@@ -93,6 +95,7 @@ export function TraceView(props: Props) {
     createFocusSpanLink: createFocusSpanLinkFromProps,
     spanFilters,
     hideHeaderDetails = false,
+    clockSkewAdjustmentEnabled = false,
   } = props;
 
   const {
@@ -116,7 +119,19 @@ export function TraceView(props: Props) {
     useChildrenState();
   const { app = CoreApp.Unknown } = usePanelContext();
 
-  const criticalPath = useMemo(() => memoizedTraceCriticalPath(traceProp), [traceProp]);
+  const [clockSkewOverride, setClockSkewOverride] = useState<boolean>();
+  const adjustClockSkew = clockSkewOverride ?? clockSkewAdjustmentEnabled;
+  const adjustedTrace = useMemo(() => (traceProp ? adjustTraceClockSkew(traceProp) : null), [traceProp]);
+  const clockSkewAdjustmentAvailable = useMemo(
+    () => Boolean(adjustedTrace && traceHasClockSkewAdjustment(adjustedTrace)),
+    [adjustedTrace]
+  );
+  const displayTrace = adjustClockSkew ? adjustedTrace : traceProp;
+  const sourceSpansById = useMemo(
+    () => new Map(traceProp?.spans.map((span) => [span.spanID, span]) ?? []),
+    [traceProp?.spans]
+  );
+  const criticalPath = useMemo(() => (displayTrace ? memoizedTraceCriticalPath(displayTrace) : []), [displayTrace]);
   const { value: isAdaptiveTracesAppInstalled } = useAppPluginInstalled(ADAPTIVE_TRACES_APP_PLUGIN_ID);
 
   const isRestoredByAdaptiveTraces = useMemo(() => {
@@ -126,7 +141,12 @@ export function TraceView(props: Props) {
 
     return traceProp?.spans?.some((span) => spanHasAdaptiveTraceRestoredTag(span.tags ?? []));
   }, [isAdaptiveTracesAppInstalled, traceProp]);
-  const { search, setSearch, spanFilterMatches } = useSearch(exploreId, traceProp?.spans, spanFilters, criticalPath);
+  const { search, setSearch, spanFilterMatches } = useSearch(
+    exploreId,
+    displayTrace?.spans ?? [],
+    spanFilters,
+    criticalPath
+  );
 
   // Search next/prev re-applies the current match whenever the matches Set is rebuilt
   // (every filter keystroke). Reuse the object when the id is unchanged so the timeline
@@ -201,8 +221,8 @@ export function TraceView(props: Props) {
 
   const dataLinksContext = useDataLinksContext();
 
-  const createSpanLink = useMemo(
-    () =>
+  const createSpanLink = useMemo(() => {
+    const sourceCreateSpanLink =
       createSpanLinkFromProps ??
       createSpanLinkFactory({
         splitOpenFn: props.splitOpenFn!,
@@ -216,22 +236,26 @@ export function TraceView(props: Props) {
         logsDataSourceSettings,
         metricsDataSourceSettings,
         profilesDataSourceSettings,
-      }),
-    [
-      props.splitOpenFn,
-      traceToLogsOptions,
-      traceToMetricsOptions,
-      traceToProfilesOptions,
-      props.dataFrames,
-      createFocusSpanLink,
-      traceProp,
-      createSpanLinkFromProps,
-      dataLinksContext?.dataLinkPostProcessor,
-      logsDataSourceSettings,
-      metricsDataSourceSettings,
-      profilesDataSourceSettings,
-    ]
-  );
+      });
+
+    return sourceCreateSpanLink
+      ? (span: TraceSpan) => sourceCreateSpanLink(sourceSpansById.get(span.spanID) ?? span)
+      : undefined;
+  }, [
+    props.splitOpenFn,
+    traceToLogsOptions,
+    traceToMetricsOptions,
+    traceToProfilesOptions,
+    props.dataFrames,
+    createFocusSpanLink,
+    traceProp,
+    createSpanLinkFromProps,
+    dataLinksContext?.dataLinkPostProcessor,
+    logsDataSourceSettings,
+    metricsDataSourceSettings,
+    profilesDataSourceSettings,
+    sourceSpansById,
+  ]);
 
   const logsLinkModel = useMemo(
     () =>
@@ -268,7 +292,7 @@ export function TraceView(props: Props) {
     (spanID: string) => {
       const isOpening = !detailStates.has(spanID);
       if (isOpening) {
-        const span = traceProp?.spans.find((s) => s.spanID === spanID);
+        const span = displayTrace?.spans.find((s) => s.spanID === spanID);
         if (span && isSummarySpan(span)) {
           reportInteraction('grafana_traces_summary_span_detail_opened', {
             datasourceType,
@@ -279,7 +303,7 @@ export function TraceView(props: Props) {
       }
       toggleDetail(spanID);
     },
-    [detailStates, toggleDetail, traceProp, datasourceType]
+    [detailStates, toggleDetail, displayTrace?.spans, datasourceType]
   );
 
   // Navigating to a span has to line up three independent pieces of state: its ancestors must be
@@ -298,7 +322,7 @@ export function TraceView(props: Props) {
       }
       refocusSpanForSearch(spanID, fromLink);
     },
-    [openDetail, refocusSpanForSearch, revealSpan, search, setSearch, spanFilterMatches, traceProp]
+    [openDetail, refocusSpanForSearch, revealSpan, search, setSearch, spanFilterMatches, traceProp?.spans]
   );
 
   const lastLinkedSpan = useRef<{ frame: DataFrame | undefined; spanId: string } | undefined>(undefined);
@@ -343,7 +367,8 @@ export function TraceView(props: Props) {
           {isRestoredByAdaptiveTraces && <AdaptiveTracesRestoredBanner key={traceProp.traceID} />}
 
           <TracePageHeader
-            trace={traceProp}
+            trace={displayTrace ?? traceProp}
+            sourceTrace={traceProp}
             data={props.dataFrames[0]}
             timeZone={timeZone}
             search={search}
@@ -363,11 +388,14 @@ export function TraceView(props: Props) {
             viewRange={viewRange}
             hideHeaderDetails={hideHeaderDetails}
             logsLinkModel={logsLinkModel}
+            clockSkewAdjustmentEnabled={adjustClockSkew}
+            clockSkewAdjustmentAvailable={clockSkewAdjustmentAvailable}
+            onClockSkewAdjustmentChange={setClockSkewOverride}
           />
 
           <TraceTimelineViewer
             findMatchesIDs={spanFilterMatches}
-            trace={traceProp}
+            trace={displayTrace ?? traceProp}
             traceToProfilesOptions={traceToProfilesOptions}
             datasourceType={datasourceType}
             datasourceUid={datasourceUid}
