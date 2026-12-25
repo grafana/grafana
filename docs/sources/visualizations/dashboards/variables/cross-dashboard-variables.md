@@ -200,7 +200,7 @@ If you move a global variable to a folder, only the dashboards in that folder ca
 Before you confirm one of these changes, Grafana lists the following dashboards:
 
 - Dashboards that use the variable.
-- Dashboards that might use the variable, because they have **All global** or **All folder** selected.
+- Dashboards that might use the variable, because they have **All global** or **All folder** selected, or use another variable that gets its data source from it.
 
 Dashboards that you don't have access to are counted, but not listed.
 If Grafana can't check which dashboards use the variable, you see a warning instead, and dashboards might still use it.

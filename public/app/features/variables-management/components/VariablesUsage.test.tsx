@@ -1,4 +1,4 @@
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { render, screen, waitFor, within } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
@@ -17,8 +17,7 @@ setupMockServer();
 
 function setup(usage: Record<string, VariableUsage>, folders = ['']) {
   server.use(
-    http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables/:name/usage', async ({ params }) => {
-      await delay(20);
+    http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables/:name/usage', ({ params }) => {
       const body = usage[String(params.name)];
       return body ? HttpResponse.json(body) : HttpResponse.json({ message: 'not indexed yet' }, { status: 503 });
     }),
@@ -55,7 +54,9 @@ describe('ConfirmVariableChangeModal', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus());
 
     expect(await screen.findByText('Used by 104 dashboards:')).toBeInTheDocument();
-    expect(screen.getByText('Might be used by 1 dashboard set to "All global":')).toBeInTheDocument();
+    expect(
+      screen.getByText('Might be used by 1 dashboard through "All global" or another variable:')
+    ).toBeInTheDocument();
     const [usedBy, mightBeUsedBy] = screen.getAllByRole('list');
     expect(within(usedBy).getByRole('link', { name: /Shop overview/ })).toHaveAttribute('href', '/d/shop');
     expect(usedBy).toHaveTextContent("Not listed: 100You don't have access: 3");
@@ -86,6 +87,8 @@ describe('ConfirmVariableChangeModal', () => {
     expect(await screen.findByText('Folder A')).toBeInTheDocument();
     expect(screen.getAllByText('env')).toHaveLength(2);
     expect(screen.getAllByText('No dashboards use this variable.')).toHaveLength(1);
-    expect(screen.getByText('Might be used by 2 dashboards set to "All folder":')).toBeInTheDocument();
+    expect(
+      screen.getByText('Might be used by 2 dashboards through "All folder" or another variable:')
+    ).toBeInTheDocument();
   });
 });

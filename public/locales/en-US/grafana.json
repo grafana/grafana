@@ -19709,8 +19709,8 @@
     "usage": {
       "checking": "Checking dashboards...",
       "hidden": "You don't have access: {{number}}",
-      "might-be-used-by_one": "Might be used by {{count}} dashboard set to \"{{option}}\":",
-      "might-be-used-by_other": "Might be used by {{count}} dashboards set to \"{{option}}\":",
+      "might-be-used-by_one": "Might be used by {{count}} dashboard through \"{{option}}\" or another variable:",
+      "might-be-used-by_other": "Might be used by {{count}} dashboards through \"{{option}}\" or another variable:",
       "move": "Dashboards outside the selected folder lose access after the move.",
       "unknown": "Couldn't check which dashboards use this variable",
       "unlisted": "Not listed: {{number}}",

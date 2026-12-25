@@ -108,8 +108,8 @@ function DashboardList(props: { dashboards?: VariableUsageDashboards; selectedOp
           ? t('variables-management.usage.might-be-used-by', '', {
               count: total,
               option: props.selectedOption,
-              defaultValue_one: 'Might be used by {{count}} dashboard set to "{{option}}":',
-              defaultValue_other: 'Might be used by {{count}} dashboards set to "{{option}}":',
+              defaultValue_one: 'Might be used by {{count}} dashboard through "{{option}}" or another variable:',
+              defaultValue_other: 'Might be used by {{count}} dashboards through "{{option}}" or another variable:',
             })
           : t('variables-management.usage.used-by', '', {
               count: total,
