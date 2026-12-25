@@ -121,6 +121,11 @@ export const getCardContainerStyles = (
       borderRadius: theme.shape.radius.lg,
       marginBottom: theme.spacing(noMargin ? 0 : 1),
       pointerEvents: disabled ? 'none' : 'auto',
+      // The title and description span flexible grid tracks, so a card in a narrow row can shrink below
+      // its longest word. Break the word so the text stays inside the card.
+      // A card with tags keeps the default wrapping. The tags track takes its full width first, so breaking
+      // words there shrinks the title track to one character.
+      ...(!hasTagsComponent && { overflowWrap: 'anywhere' }),
       [theme.transitions.handleMotion('no-preference', 'reduce')]: {
         transition: theme.transitions.create(['background-color', 'box-shadow', 'border-color', 'color'], {
           duration: theme.transitions.duration.short,
