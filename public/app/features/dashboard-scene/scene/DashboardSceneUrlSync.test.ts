@@ -141,6 +141,35 @@ describe('DashboardSceneUrlSync', () => {
       layout.state.grid.setState({ UNSAFE_fitPanels: true });
       expect(scene.urlSync?.getUrlState().autofitpanels).toBe('true');
     });
+
+    it('Should sync autofitpanels for nested grids inside RowsLayoutManager', () => {
+      const firstGrid = DefaultGridLayoutManager.createEmpty();
+      const secondGrid = DefaultGridLayoutManager.createEmpty();
+      const scene = new DashboardScene({
+        title: 'rows-autofit',
+        uid: 'rows-autofit-1',
+        body: new RowsLayoutManager({
+          rows: [
+            new RowItem({ title: 'Row 1', layout: firstGrid }),
+            new RowItem({ title: 'Row 2', layout: secondGrid }),
+          ],
+        }),
+      });
+
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBeUndefined();
+
+      scene.urlSync?.updateFromUrl({ autofitpanels: '' });
+
+      expect(firstGrid.state.grid.state.UNSAFE_fitPanels).toBe(true);
+      expect(secondGrid.state.grid.state.UNSAFE_fitPanels).toBe(true);
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBe('true');
+
+      scene.urlSync?.updateFromUrl({ autofitpanels: undefined });
+
+      expect(firstGrid.state.grid.state.UNSAFE_fitPanels).toBe(false);
+      expect(secondGrid.state.grid.state.UNSAFE_fitPanels).toBe(false);
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBeUndefined();
+    });
   });
 
   describe('Scroll to row', () => {
