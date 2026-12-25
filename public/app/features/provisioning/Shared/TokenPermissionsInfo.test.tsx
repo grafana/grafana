@@ -10,11 +10,27 @@ describe('TokenPermissionsInfo', () => {
     expect(row).toHaveTextContent('Administration: Read-only');
   });
 
-  it('does not list the Administration permission for non-GitHub providers', async () => {
+  it('lists fine-grained GitLab token permissions', async () => {
     render(<TokenPermissionsInfo type="gitlab" />);
 
-    // Wait for the GitLab list to render before asserting the negative.
-    expect(await screen.findByText(/Repository/)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'GitLab Personal Access Token' })).toHaveAttribute(
+      'href',
+      'https://gitlab.com/-/user_settings/personal_access_tokens'
+    );
+    expect(screen.getByText(/Fine-grained token/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Under Group and project access, include the project you're connecting. Legacy, project, and group access tokens use the api, read_user, and write_repository scopes."
+      )
+    ).toBeInTheDocument();
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Code: Download, Push',
+      'Project: Read',
+      'Webhook: Create, Read, Update, Delete',
+      'Repository: Read',
+      'Work Item: Create',
+    ]);
     expect(screen.queryByText(/Administration/)).not.toBeInTheDocument();
   });
 
