@@ -41,6 +41,7 @@ import {
   type NotebookCreatedProperties,
   type NotebookDeletedProperties,
   type NotebookDeleteSource,
+  type NotebookDuplicateSource,
   type NotebookEditSessionEndReason,
   type NotebookEditSessionEndedProperties,
   type NotebookEditSessionSource,
@@ -90,7 +91,7 @@ const createEditSessionStartedEvent = createNotebookEvent<NotebookEditSessionSta
  */
 const createEditSessionEndedEvent = createNotebookEvent<NotebookEditSessionEndedProperties>('edit_session_ended');
 
-/** Fired the moment a notebook first exists: autosave's first write, or the add-panel modal's create route. */
+/** Fired the moment a notebook first exists, including when it was created by duplicating another. */
 const createCreatedEvent = createNotebookEvent<NotebookCreatedProperties>('created');
 
 /** Fired once a delete has actually landed, from either the list row menu or the notebook's own toolbar. */
@@ -273,6 +274,10 @@ export const NotebookAnalytics = {
       // first save, not around one panel.
       ...(addedPanel && addedPanelProperties(addedPanel)),
     });
+  },
+
+  createdFromDuplicate(notebookUid: string, source: NotebookDuplicateSource, cellCount: number): void {
+    createCreatedEvent({ notebookUid, source, cellCount, creation_method: 'duplicate' });
   },
 
   deleted(notebookUid: string, source: NotebookDeleteSource): void {
