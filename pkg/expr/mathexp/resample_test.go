@@ -52,6 +52,20 @@ func TestResampleSeries(t *testing.T) {
 			}),
 		},
 		{
+			name:        "resample series: zero interval",
+			interval:    0,
+			downsampler: "mean",
+			upsampler:   "fillna",
+			timeRange: backend.TimeRange{
+				From: time.Unix(0, 0),
+				To:   time.Unix(16, 0),
+			},
+			seriesToResample: makeSeries("", nil, tp{
+				time.Unix(2, 0), new(2.0),
+			}),
+			expectedError: "the series cannot be sampled further; the time range is shorter than the interval",
+		},
+		{
 			name:        "resample series: downsampling (mean / pad)",
 			interval:    time.Second * 5,
 			downsampler: "mean",
@@ -310,5 +324,20 @@ func TestResampleSeries(t *testing.T) {
 				assert.Equal(t, tt.series, series)
 			}
 		})
+	}
+}
+
+func TestResampleSeriesLengthForLongRange(t *testing.T) {
+	week := 7 * 24 * time.Hour
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	// The range is longer than 2^53 ns and ends 1 ns before a multiple of the
+	// interval, so the length must not be rounded up by a float64 conversion.
+	to := from.Add(15*week - 1)
+
+	series, err := NewSeries("A", nil, 0).Resample("B", week, ReducerLast, UpsamplerFillNA, from, to)
+	require.NoError(t, err)
+	require.Equal(t, 15, series.Len())
+	for i := 0; i < series.Len(); i++ {
+		assert.Equal(t, from.Add(time.Duration(i)*week), series.GetTime(i), "point %d", i)
 	}
 }
