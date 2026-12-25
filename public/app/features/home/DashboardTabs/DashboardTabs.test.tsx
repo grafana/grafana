@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { makeDataSourceSettings } from 'test/helpers/makeDataSourceSettings';
 import { testWithAppKind } from 'test/helpers/testWithAppKind';
+import { NOTEBOOK_KIND, testWithNotebooks } from 'test/helpers/testWithNotebooks';
 import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { render, screen, waitFor, within } from 'test/test-utils';
 
@@ -155,7 +156,7 @@ describe('DashboardTabs', () => {
     expect(screen.getByText('Starred Dashboard 3')).toBeInTheDocument();
   });
 
-  it('lists a starred object of an app kind among the starred dashboards, linking into the plugin', async () => {
+  it('lists a starred object of an app kind among the starred dashboards, under its kind and linking into the plugin', async () => {
     setMockStarredDashboards(['starred-1']);
     setMockStarred(MOCK_APP_KIND.group, MOCK_APP_KIND.kind, ['t1']);
     server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: 't1', title: 'Capacity review' }]));
@@ -163,13 +164,28 @@ describe('DashboardTabs', () => {
     render(<DashboardTabs />);
 
     // Recent is empty, so the card lands on Starred.
-    expect(await screen.findByRole('link', { name: 'Capacity review' })).toHaveAttribute(
-      'href',
-      '/a/test-things-app/things/t1'
-    );
+    const row = await screen.findByRole('link', { name: /^Capacity review/ });
+    expect(row).toHaveAttribute('href', '/a/test-things-app/things/t1');
+    // The kind is outside folders, so its list stands where a dashboard's folder would
+    expect(within(row).getByText('Things')).toBeInTheDocument();
     // The two searches answer in either order
     expect(await screen.findByText('Starred Dashboard 1')).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: /starred.*2/i })).toBeInTheDocument();
+  });
+
+  describe('with notebooks', () => {
+    testWithNotebooks();
+
+    it('shows "Notebooks" under a starred notebook, which has no folder to show', async () => {
+      setMockStarred(NOTEBOOK_KIND.group, NOTEBOOK_KIND.kind, ['nb-1']);
+      server.use(getKindSearchHandler(NOTEBOOK_KIND, [{ name: 'nb-1', title: 'Q2 latency regression' }]));
+
+      render(<DashboardTabs />);
+
+      // Recent is empty, so the card lands on Starred.
+      const row = await screen.findByRole('link', { name: /^Q2 latency regression/ });
+      expect(within(row).getByText('Notebooks')).toBeInTheDocument();
+    });
   });
 
   it('lists the starred objects that loaded under a retryable warning when the dashboard search fails', async () => {
@@ -183,7 +199,7 @@ describe('DashboardTabs', () => {
     const { user } = render(<DashboardTabs />);
 
     // Recent is empty, so the card lands on Starred.
-    expect(await screen.findByRole('link', { name: 'Capacity review' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /^Capacity review/ })).toBeInTheDocument();
     // The dashboard search may fail after the app row shows
     expect(await screen.findByText('Could not load starred dashboards')).toBeInTheDocument();
     expect(screen.queryByText('Starred Dashboard 1')).not.toBeInTheDocument();
@@ -193,7 +209,7 @@ describe('DashboardTabs', () => {
 
     expect(await screen.findByText('Starred Dashboard 1')).toBeInTheDocument();
     expect(screen.queryByText('Could not load starred dashboards')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Capacity review' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Capacity review/ })).toBeInTheDocument();
   });
 
   it('offers the full dashboard list from the dashboard tabs only', async () => {

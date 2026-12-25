@@ -1,6 +1,14 @@
-import { getWrapper, renderHook } from 'test/test-utils';
+import { NOTEBOOK_KIND, testWithNotebooks } from 'test/helpers/testWithNotebooks';
+import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
+import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
+import { setBackendSrv } from '@grafana/runtime';
+import { getKindSearchHandler } from '@grafana/test-utils/handlers';
+import server, { setupMockServer } from '@grafana/test-utils/server';
+import { setMockStarred, setMockStarredDashboards } from '@grafana/test-utils/unstable';
 import { useDeleteNotebookMutation } from 'app/api/clients/dashboard/v2beta1';
+import { backendSrv } from 'app/core/services/backend_srv';
+import { useStarredSearch } from 'app/features/stars/hooks';
 
 import { NotebookAnalytics } from '../analytics/main';
 import { NOTEBOOK_DELETE_SOURCE, type NotebookDeleteSource } from '../analytics/types';
@@ -15,6 +23,9 @@ jest.mock('app/api/clients/dashboard/v2beta1', () => ({
 jest.mock('../analytics/main', () => ({ NotebookAnalytics: { deleted: jest.fn() } }));
 
 const mockUseDeleteNotebookMutation = jest.mocked(useDeleteNotebookMutation);
+
+// The starred lists read the stars through the app's own backend service.
+setBackendSrv(backendSrv);
 
 /** The toasts dispatch for real, so the hook needs the store around it. */
 function setupHook(source: NotebookDeleteSource) {
@@ -62,5 +73,31 @@ describe('useDeleteNotebook', () => {
     await expect(result.current.remove('nb1', 'Q2 latency regression')).resolves.toBe(false);
 
     expect(NotebookAnalytics.deleted).not.toHaveBeenCalled();
+  });
+
+  describe('of a starred notebook', () => {
+    setupMockServer();
+    testWithStarsUser();
+    testWithNotebooks();
+
+    it('takes the notebook off the starred lists', async () => {
+      setMockStarredDashboards([]);
+      setMockStarred(NOTEBOOK_KIND.group, NOTEBOOK_KIND.kind, ['nb1']);
+      server.use(getKindSearchHandler(NOTEBOOK_KIND, [{ name: 'nb1', title: 'Q2 latency regression' }]));
+      setupDelete();
+      const { result } = renderHook(
+        () => ({ ...useDeleteNotebook(NOTEBOOK_DELETE_SOURCE.NOTEBOOK_LIST), starred: useStarredSearch().rows }),
+        { wrapper: getWrapper({ renderWithRouter: false }) }
+      );
+      await waitFor(() => expect(result.current.starred?.map((row) => row.name)).toEqual(['Q2 latency regression']));
+
+      // The server no longer finds the notebook. Its star stays stored, so only a new search drops the row
+      server.use(getKindSearchHandler(NOTEBOOK_KIND, []));
+      await act(async () => {
+        await result.current.remove('nb1', 'Q2 latency regression');
+      });
+
+      await waitFor(() => expect(result.current.starred).toEqual([]));
+    });
   });
 });

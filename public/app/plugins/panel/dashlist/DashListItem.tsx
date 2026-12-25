@@ -25,6 +25,9 @@ export function DashListItem({ dashboard, url, showFolderNames, locationInfo, la
   const starButton = starredKind ? (
     <StarToolbarButton title={dashboard.name} group={starredKind.group} kind={starredKind.kind} id={dashboard.uid} />
   ) : null;
+  // A kind outside folders has no folder to name; its objects live in the kind's own list, under the kind's icon
+  const inKindList = starredKind !== undefined && !starredKind.folderScoped;
+  const location = inKindList ? starredKind.getPluralLabel() : locationInfo?.name;
 
   const onCardLinkClick = () => {
     reportInteraction('grafana_browse_dashboards_page_click_list_item', {
@@ -40,7 +43,7 @@ export function DashListItem({ dashboard, url, showFolderNames, locationInfo, la
       {layoutMode === 'list' ? (
         <ListRow
           title={dashboard.name}
-          subtitle={showFolderNames && locationInfo ? locationInfo.name : undefined}
+          subtitle={showFolderNames ? location : undefined}
           href={url}
           onClick={onCardLinkClick}
           trailing={
@@ -66,18 +69,17 @@ export function DashListItem({ dashboard, url, showFolderNames, locationInfo, la
             >
               <div className={css.dashlistCardLink}>{dashboard.name}</div>
 
-              {showFolderNames && locationInfo && (
+              {showFolderNames && location && (
                 <Stack alignItems="start" direction="row" gap={0.5}>
-                  <Icon name="folder" size="sm" className={css.dashlistCardIcon} aria-hidden="true" />
+                  <Icon
+                    name={inKindList ? starredKind.icon : 'folder'}
+                    size="sm"
+                    className={css.dashlistCardIcon}
+                    aria-hidden="true"
+                  />
                   <div className={css.dashlistCardFolder}>
-                    <Text
-                      color="secondary"
-                      variant="bodySmall"
-                      element="p"
-                      aria-label={locationInfo?.name}
-                      title={locationInfo?.name}
-                    >
-                      {locationInfo?.name}
+                    <Text color="secondary" variant="bodySmall" element="p" aria-label={location} title={location}>
+                      {location}
                     </Text>
                   </div>
                 </Stack>

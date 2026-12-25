@@ -1,11 +1,16 @@
 import { createMemoryHistory } from 'history';
+import { NOTEBOOK_KIND } from 'test/helpers/testWithNotebooks';
+import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, fireEvent, render, screen, waitFor, within } from 'test/test-utils';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { HistoryWrapper, config, locationService, setLocationService } from '@grafana/runtime';
+import { HistoryWrapper, config, locationService, setBackendSrv, setLocationService } from '@grafana/runtime';
 import { SceneRefreshPicker, SceneTimePicker, SceneTimeRange, VizPanel } from '@grafana/scenes';
+import { setupMockServer } from '@grafana/test-utils/server';
+import { setMockStarred } from '@grafana/test-utils/unstable';
 import { useDeleteNotebookMutation } from 'app/api/clients/dashboard/v2beta1';
 import { AppNotificationList } from 'app/core/components/AppNotifications/AppNotificationList';
+import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { NotebookAnalytics } from '../analytics/main';
@@ -23,7 +28,7 @@ import { NotebookScene } from '../scene/NotebookScene';
 import { NotebookCellItem } from '../scene/layout-notebook/NotebookCellItem';
 import { NotebookLayoutManager } from '../scene/layout-notebook/NotebookLayoutManager';
 
-import { NotebookToolbar } from './NotebookToolbar';
+import { NotebookStarButton, NotebookToolbar } from './NotebookToolbar';
 
 jest.mock('app/api/clients/dashboard/v2beta1', () => ({
   useDeleteNotebookMutation: jest.fn(),
@@ -56,6 +61,9 @@ const mockUseNotebookIncidents = jest.mocked(useNotebookIncidents);
 const mockLinkCopied = jest.mocked(NotebookAnalytics.linkCopied);
 const mockExported = jest.mocked(NotebookAnalytics.exported);
 const mockIncidentActionClicked = jest.mocked(NotebookAnalytics.incidentActionClicked);
+
+// The star button reads and writes the stars through the app's own backend service.
+setBackendSrv(backendSrv);
 
 /** Whether IRM's exposed incident components are there for the toolbar to render. */
 function setIrmAvailable(available: boolean) {
@@ -503,6 +511,34 @@ describe('NotebookToolbar', () => {
     });
   });
 
+  describe('the star button', () => {
+    setupMockServer();
+    testWithStarsUser();
+
+    // Seeded under the notebook kind: the star shows, and goes, only if the button reads and writes that kind.
+    it('shows a starred notebook as a favorite, and unstars it', async () => {
+      setMockStarred(NOTEBOOK_KIND.group, NOTEBOOK_KIND.kind, ['nb1']);
+      const { user } = render(<NotebookStarButton uid="nb1" title="Q2 latency regression" />);
+
+      await user.click(await screen.findByRole('button', { name: 'Unmark "Q2 latency regression" as favorite' }));
+
+      expect(
+        await screen.findByRole('button', { name: 'Mark "Q2 latency regression" as favorite' })
+      ).toBeInTheDocument();
+    });
+
+    it('is disabled before the notebook exists, and says why on hover', async () => {
+      const { user } = render(<NotebookStarButton uid={undefined} title="Q2 latency regression" />);
+      const star = screen.getByRole('button', { name: 'Mark as favorite' });
+
+      expect(star).toBeDisabled();
+
+      await user.hover(star);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Available once you write something');
+    });
+  });
+
   /**
    * A notebook created by typing gets its uid part way through the first sentence. The bar has to be
    * there before that, or it appears under the writer and pushes the document down.
@@ -514,20 +550,23 @@ describe('NotebookToolbar', () => {
       return render(<NotebookToolbar uid={undefined} scene={scene} />);
     }
 
-    it('still renders both actions, so nothing moves when the notebook is created', () => {
+    it('renders copy link and the kebab, holding the place of the real ones', () => {
       setupUnsaved();
 
       expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
     });
 
-    // aria-disabled rather than the disabled attribute: Grafana's Button switches to it when there is
-    // a tooltip, so that the reason is reachable on an element a pointer can still reach.
-    it('disables them and says why', () => {
-      setupUnsaved();
+    it('disables them and says why on hover', async () => {
+      const { user } = setupUnsaved();
+      const copyLink = screen.getByRole('button', { name: 'Copy link' });
 
-      expect(screen.getByRole('button', { name: 'Copy link' })).toHaveAttribute('aria-disabled', 'true');
-      expect(screen.getByRole('button', { name: 'More actions' })).toHaveAttribute('aria-disabled', 'true');
+      expect(copyLink).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'More actions' })).toBeDisabled();
+
+      await user.hover(copyLink);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Available once you write something');
     });
 
     it('opens no menu, since there is nothing to act on yet', async () => {
