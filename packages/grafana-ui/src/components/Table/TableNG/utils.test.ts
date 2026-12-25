@@ -1740,6 +1740,23 @@ describe('TableNG utils', () => {
       expect(measurer('a,b,c', 100, mappedField, 0, 20)).toBe(44);
     });
 
+    it('does not share cached widths between different values at the same rowIdx', () => {
+      // Nested tables can repeat a rowIdx on the same field with a different value.
+      const field = {} as Field;
+      const measurer = getPillCellHeightMeasurer(
+        jest.fn((str) => str.length * 5),
+        PILL_SPACING,
+        PILL_GAP,
+        20
+      );
+      expect(measurer('a,b,c', 100, field, 0, 20)).toBe(20);
+      expect(measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, field, 0, 20)).toBe(68);
+      expect(measurer('a,b,c', 100, field, 0, 20)).toBe(20);
+      // 'a,b' and ['a,b'] are distinct cache keys: one pill vs two.
+      expect(measurer(['a,b'], 30, field, 0, 20)).toBe(20);
+      expect(measurer('a,b', 30, field, 0, 20)).toBe(44);
+    });
+
     it('keeps array elements containing commas as single pills', () => {
       // ['a,b', 'c'] is two pills, not three.
       const display = jest.fn((value: unknown) => ({

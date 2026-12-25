@@ -457,21 +457,21 @@ export function getPillCellHeightMeasurer(
 ): MeasureCellHeight {
   // Width by rendered pill text, shared across rows and column widths.
   const pillWidthCache = new Map<string, number>();
-  // Pill widths by (field, rowIdx): mappings are field-specific, and this closure is
-  // rebuilt when fields change, so rowIdx identifies the value.
-  const pillWidthsByField = new WeakMap<Field, Map<number, number[]>>();
+  // Pill widths by (field, raw value): mappings are field-specific, and nested
+  // tables can repeat a rowIdx, so rowIdx does not identify the value.
+  const pillWidthsByField = new WeakMap<Field, Map<unknown, number[]>>();
 
-  return (value, width, field, rowIdx) => {
+  return (value, width, field, _rowIdx) => {
     if (value == null) {
       return 0;
     }
 
-    let byRow = field != null ? pillWidthsByField.get(field) : undefined;
-    if (field != null && byRow === undefined) {
-      byRow = new Map<number, number[]>();
-      pillWidthsByField.set(field, byRow);
+    let byValue = field != null ? pillWidthsByField.get(field) : undefined;
+    if (field != null && byValue === undefined) {
+      byValue = new Map<unknown, number[]>();
+      pillWidthsByField.set(field, byValue);
     }
-    let pillWidths = byRow?.get(rowIdx);
+    let pillWidths = byValue?.get(value);
     if (pillWidths === undefined) {
       // Measure the label PillCell renders. Infer from the raw value so array
       // elements containing commas stay single pills.
@@ -484,7 +484,7 @@ export function getPillCellHeightMeasurer(
         }
         return rawWidth + spacing;
       });
-      byRow?.set(rowIdx, pillWidths);
+      byValue?.set(value, pillWidths);
     }
 
     if (pillWidths.length === 0) {
