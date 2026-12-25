@@ -119,6 +119,73 @@ func TestSQLService(t *testing.T) {
 	})
 }
 
+func TestTransformDataHiddenSQLExpression(t *testing.T) {
+	newFrame := func() *data.Frame {
+		return data.NewFrame("",
+			data.NewField("time", nil, []time.Time{time.Unix(1, 0)}),
+			data.NewField("value", data.Labels{"host": "a"}, []*float64{new(2.0)}),
+		).SetMeta(&data.FrameMeta{Type: data.FrameTypeTimeSeriesMulti})
+	}
+	queryA := Query{
+		RefID:      "A",
+		DataSource: &datasources.DataSource{OrgID: 1, UID: "test", Type: "test"},
+		JSON:       json.RawMessage(`{ "datasource": { "uid": "1" }, "intervalMs": 1000, "maxDataPoints": 1000 }`),
+		TimeRange:  AbsoluteTimeRange{},
+	}
+	hiddenSQL := Query{
+		RefID:      "B",
+		DataSource: dataSourceModel(),
+		JSON:       json.RawMessage(`{ "datasource": { "uid": "__expr__", "type": "__expr__"}, "type": "sql", "expression": "SELECT * FROM A", "hide": true }`),
+		TimeRange:  AbsoluteTimeRange{},
+	}
+	math := Query{
+		RefID:      "C",
+		DataSource: dataSourceModel(),
+		JSON:       json.RawMessage(`{ "datasource": { "uid": "__expr__", "type": "__expr__"}, "type": "math", "expression": "$A * 2" }`),
+		TimeRange:  AbsoluteTimeRange{},
+	}
+
+	transform := func(t *testing.T, queries ...Query) backend.Responses {
+		t.Helper()
+		s, req := newMockQueryService(map[string]backend.DataResponse{"A": {Frames: data.Frames{newFrame()}}}, queries)
+		s.features = featuremgmt.WithFeatures(featuremgmt.FlagSqlExpressions)
+		s.cfg.ExpressionsEnabled = true
+
+		res, err := s.TransformData(t.Context(), time.Now(), req)
+		require.NoError(t, err)
+		require.Len(t, req.Queries, len(queries), "the caller's request should not be changed")
+		return res.Responses
+	}
+
+	t.Run("does not change the data of its input", func(t *testing.T) {
+		want := transform(t, queryA)
+		got := transform(t, queryA, hiddenSQL)
+
+		require.NotContains(t, got, "B")
+		require.NoError(t, got["A"].Error)
+		if diff := cmp.Diff(want["A"].Frames, got["A"].Frames, data.FrameTestCompareOptions()...); diff != "" {
+			require.FailNowf(t, "Result mismatch", "(-want +got):%s", diff)
+		}
+	})
+
+	t.Run("does not break other expressions that use its input", func(t *testing.T) {
+		got := transform(t, queryA, hiddenSQL, math)
+
+		require.NotContains(t, got, "B")
+		require.NoError(t, got["C"].Error)
+		require.Len(t, got["C"].Frames, 1)
+		value, ok := got["C"].Frames[0].Fields[1].ConcreteAt(0)
+		require.True(t, ok)
+		require.Equal(t, 4.0, value)
+	})
+
+	t.Run("returns no responses when it is the only query", func(t *testing.T) {
+		only := hiddenSQL
+		only.JSON = json.RawMessage(`{ "datasource": { "uid": "__expr__", "type": "__expr__"}, "type": "sql", "expression": "SELECT 1", "hide": true }`)
+		require.Empty(t, transform(t, only))
+	})
+}
+
 func TestSQLServiceErrors(t *testing.T) {
 	tsMulti := data.NewFrame("",
 		data.NewField("time", nil, []time.Time{time.Unix(1, 0)}),
