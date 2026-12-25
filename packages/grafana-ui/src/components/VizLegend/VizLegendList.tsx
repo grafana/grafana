@@ -1,11 +1,10 @@
 import { css, cx } from '@emotion/css';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 
 import { useStyles2 } from '../../themes/ThemeContext';
-import { InlineList } from '../List/InlineList';
-import { List } from '../List/List';
+import { AbstractList } from '../List/AbstractList';
 
 import { VizLegendListItem } from './VizLegendListItem';
 import { type VizLegendBaseProps, type VizLegendItem } from './types';
@@ -42,54 +41,47 @@ export const VizLegendList = <T extends unknown>({
       />
     ));
 
-  const leftItems = useMemo(
-    () => (placement === 'right' ? items : items.filter((item) => item.yAxis === 1)),
-    [placement, items]
-  );
-  const rightItems = useMemo(
-    () => (placement === 'right' ? [] : items.filter((item) => item.yAxis !== 1)),
-    [placement, items]
+  const isRight = placement === 'right';
+  const itemClassName = isRight ? styles.itemRight : styles.itemBottom;
+  const [stackedKey] = useState(() => (items.some((item) => item.yAxis === 1) ? 'leftAxis' : 'rightAxis'));
+
+  const sections = useMemo(
+    () =>
+      isRight
+        ? [{ key: stackedKey, items, className: undefined }]
+        : [
+            { key: 'leftAxis', items: items.filter((item) => item.yAxis === 1), className: styles.section },
+            {
+              key: 'rightAxis',
+              items: items.filter((item) => item.yAxis !== 1),
+              className: cx(styles.section, styles.sectionRight),
+            },
+          ].filter((section) => section.items.length > 0),
+    [isRight, items, stackedKey, styles]
   );
 
   const getItemKey = (item: VizLegendItem<T>) => `${item.getItemKey ? item.getItemKey() : item.label}`;
 
-  switch (placement) {
-    case 'right': {
-      const renderItem = (item: VizLegendItem<T>, index: number) => {
-        return <span className={styles.itemRight}>{itemRenderer(item, index)}</span>;
-      };
+  const renderItem = (item: VizLegendItem<T>, index: number) => {
+    return <span className={itemClassName}>{itemRenderer(item, index)}</span>;
+  };
 
-      return (
-        <div className={cx(styles.rightWrapper, className)}>
-          {filterAction && <span className={styles.itemRight}>{filterAction}</span>}
-          <List items={leftItems} renderItem={renderItem} getItemKey={getItemKey} limit={limit} />
+  return (
+    <div className={cx(isRight ? styles.rightWrapper : styles.bottomWrapper, className)}>
+      {sections.map((section, index) => (
+        <div key={section.key} className={section.className}>
+          {index === 0 && filterAction && <span className={itemClassName}>{filterAction}</span>}
+          <AbstractList
+            inline={!isRight}
+            items={section.items}
+            renderItem={renderItem}
+            getItemKey={getItemKey}
+            limit={limit}
+          />
         </div>
-      );
-    }
-    case 'bottom':
-    default: {
-      const renderItem = (item: VizLegendItem<T>, index: number) => {
-        return <span className={styles.itemBottom}>{itemRenderer(item, index)}</span>;
-      };
-
-      return (
-        <div className={cx(styles.bottomWrapper, className)}>
-          {leftItems.length > 0 && (
-            <div className={styles.section}>
-              {filterAction && <span className={styles.itemBottom}>{filterAction}</span>}
-              <InlineList items={leftItems} renderItem={renderItem} getItemKey={getItemKey} limit={limit} />
-            </div>
-          )}
-          {rightItems.length > 0 && (
-            <div className={cx(styles.section, styles.sectionRight)}>
-              {!leftItems.length && filterAction && <span className={styles.itemBottom}>{filterAction}</span>}
-              <InlineList items={rightItems} renderItem={renderItem} getItemKey={getItemKey} limit={limit} />
-            </div>
-          )}
-        </div>
-      );
-    }
-  }
+      ))}
+    </div>
+  );
 };
 
 VizLegendList.displayName = 'VizLegendList';
