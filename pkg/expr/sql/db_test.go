@@ -245,6 +245,29 @@ func TestQueryFramesSampleAggregates(t *testing.T) {
 	require.InDelta(t, 1.6666666666666667, variance, 1e-12)
 }
 
+func TestQueryFramesEncodingFunctions(t *testing.T) {
+	for expression, want := range map[string]string{
+		`HEX('Grafana')`:              "47726166616E61",
+		`HEX(255)`:                    "FF",
+		`UNHEX('47726166616E61')`:     "Grafana",
+		`TO_BASE64('Grafana')`:        "R3JhZmFuYQ==",
+		`FROM_BASE64('R3JhZmFuYQ==')`: "Grafana",
+		`BIN(12)`:                     "1100",
+		`OCT(12)`:                     "14",
+	} {
+		t.Run(expression, func(t *testing.T) {
+			db := DB{}
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "a", "SELECT "+expression+" AS v", nil)
+			require.NoError(t, err)
+			require.Len(t, frame.Fields, 1)
+
+			got, ok := frame.Fields[0].ConcreteAt(0)
+			require.True(t, ok)
+			require.Equal(t, want, got)
+		})
+	}
+}
+
 func TestQueryFramesDateTimeSelect(t *testing.T) {
 	expectedFrame := &data.Frame{
 		RefID: "a",

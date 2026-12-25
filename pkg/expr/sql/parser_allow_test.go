@@ -515,6 +515,11 @@ SELECT
   CHAR(65) as char_val,
   ELT(2, 'one', 'two', 'three') as elt_val,
   FROM_BASE64('SGVsbG8sIFdvcmxkIQ==') as from_base64_val,
+  TO_BASE64('Hello, World!') as to_base64_val,
+  HEX('Grafana') as hex_val,
+  UNHEX('47726166616E61') as unhex_val,
+  BIN(12) as bin_val,
+  OCT(12) as oct_val,
   FORMAT(12332.123456, 4) as format_val,
   QUOTE('hello') as quote_val,
 
