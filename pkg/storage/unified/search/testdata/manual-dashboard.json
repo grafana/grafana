@@ -55,6 +55,11 @@
       "is_array":  true
     },
     {
+      "name":  "cross_dashboard_variables",
+      "type":  "STRING",
+      "is_array":  true
+    },
+    {
       "name":  "errors_today",
       "type":  "INT64"
     },
@@ -212,13 +217,13 @@
           ]
         },
         {
-          "field_index":  12,
+          "field_index":  13,
           "int64_values":  [
             "40"
           ]
         },
         {
-          "field_index":  23,
+          "field_index":  24,
           "int64_values":  [
             "100"
           ]
@@ -283,13 +288,13 @@
           ]
         },
         {
-          "field_index":  12,
+          "field_index":  13,
           "int64_values":  [
             "25"
           ]
         },
         {
-          "field_index":  23,
+          "field_index":  24,
           "int64_values":  [
             "50"
           ]

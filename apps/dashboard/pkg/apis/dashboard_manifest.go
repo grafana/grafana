@@ -124,6 +124,13 @@ var appManifestData = app.ManifestData{
 							Description:  "Transformation IDs used in this dashboard's panels",
 						},
 						{
+							Name:         "cross_dashboard_variables",
+							Type:         "string",
+							Array:        true,
+							Capabilities: []string{"filter", "retrieve"},
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+						},
+						{
 							Name:         "errors_today",
 							Type:         "int64",
 							Capabilities: []string{"sort", "retrieve"},
@@ -290,6 +297,13 @@ var appManifestData = app.ManifestData{
 							Description:  "Transformation IDs used in this dashboard's panels",
 						},
 						{
+							Name:         "cross_dashboard_variables",
+							Type:         "string",
+							Array:        true,
+							Capabilities: []string{"filter", "retrieve"},
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+						},
+						{
 							Name:         "errors_today",
 							Type:         "int64",
 							Capabilities: []string{"sort", "retrieve"},
@@ -439,6 +453,13 @@ var appManifestData = app.ManifestData{
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
 							Description:  "Transformation IDs used in this dashboard's panels",
+						},
+						{
+							Name:         "cross_dashboard_variables",
+							Type:         "string",
+							Array:        true,
+							Capabilities: []string{"filter", "retrieve"},
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",
@@ -603,6 +624,13 @@ var appManifestData = app.ManifestData{
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
 							Description:  "Transformation IDs used in this dashboard's panels",
+						},
+						{
+							Name:         "cross_dashboard_variables",
+							Type:         "string",
+							Array:        true,
+							Capabilities: []string{"filter", "retrieve"},
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",
@@ -785,6 +813,13 @@ var appManifestData = app.ManifestData{
 							Description:  "Transformation IDs used in this dashboard's panels",
 						},
 						{
+							Name:         "cross_dashboard_variables",
+							Type:         "string",
+							Array:        true,
+							Capabilities: []string{"filter", "retrieve"},
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
+						},
+						{
 							Name:         "errors_today",
 							Type:         "int64",
 							Capabilities: []string{"sort", "retrieve"},
@@ -934,6 +969,13 @@ var appManifestData = app.ManifestData{
 							Array:        true,
 							Capabilities: []string{"filter", "retrieve"},
 							Description:  "Transformation IDs used in this dashboard's panels",
+						},
+						{
+							Name:         "cross_dashboard_variables",
+							Type:         "string",
+							Array:        true,
+							Capabilities: []string{"filter", "retrieve"},
+							Description:  "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope",
 						},
 						{
 							Name:         "errors_today",

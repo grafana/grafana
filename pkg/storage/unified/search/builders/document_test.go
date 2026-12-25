@@ -270,6 +270,36 @@ func TestDashboardDocumentBuilderResolvesV2DefaultDatasourceSelector(t *testing.
 	}, doc.References)
 }
 
+func TestDashboardDocumentBuilderCrossDashboardVariables(t *testing.T) {
+	key := &resourcepb.ResourceKey{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "example"}
+	builder := &DashboardDocumentBuilder{DatasourceLookup: dashboard.CreateDatasourceLookup(nil)}
+
+	for annotation, expected := range map[string]any{
+		``:                              nil,
+		`{"global":"none","folder":[]}`: nil,
+		`{"global":["region","env"],"folder":["team","env"]}`: []string{"env", "region", "team"},
+		`{"global":"all","folder":["env"]}`:                   []string{"all:global", "env"},
+		`{"folder":"all"}`:                                    []string{"all:folder"},
+		`{"global":["cluster","env"],"values":{"region":{}}}`: []string{"env"},
+		`{"global":["env"]`:                                   nil,
+		`["env"]`:                                             nil,
+		`{"global":"some","folder":["env"]}`:                  nil,
+		`{"global":["env"],"folder":null}`:                    nil,
+		`{"global":["env"],"folder":[1]}`:                     nil,
+	} {
+		t.Run(annotation, func(t *testing.T) {
+			value := fmt.Appendf(nil, `{
+				"apiVersion":"dashboard.grafana.app/v2beta1","kind":"Dashboard",
+				"metadata":{"name":"example","namespace":"default","annotations":{%q:%q}},
+				"spec":{"title":"example","variables":[{"kind":"CustomVariable","spec":{"name":"cluster"}}]}
+			}`, utils.AnnoKeyUseCrossDashboardVariables, annotation)
+			doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+			require.NoError(t, err)
+			assert.Equal(t, expected, doc.Fields[DASHBOARD_CROSS_DASHBOARD_VARIABLES])
+		})
+	}
+}
+
 func TestDashboardDocumentBuilderStoredSurrogateEscapes(t *testing.T) {
 	key := &resourcepb.ResourceKey{
 		Namespace: "default",
