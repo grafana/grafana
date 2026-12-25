@@ -455,6 +455,51 @@ describe('reconcilePredefinedVariable', () => {
       close();
     });
 
+    it.each([
+      ['open', 'prom', ' (missing)'],
+      ['closed', 'prom', ' (missing)'],
+      ['open', 'other', ''],
+      ['closed', 'other', ''],
+    ])('remembers which filters do not apply (%s dashboard, data source %s)', async (dashboard, name, mark) => {
+      setTestFlags({ perPanelNonApplicableDrilldowns: true });
+      const env = { key: 'env', operator: '=', value: 'prod', origin: 'dashboard' as const };
+      const zone = { ...env, key: 'zone' };
+      const region = { ...env, key: 'region' };
+      const defaults = [env, zone, { ...zone, operator: '!=' }, { ...env, operator: '!=', origin: undefined }];
+      const previous = build(filters([...defaults, region])) as AdHocFiltersVariable;
+      const close = open(previous);
+      previous.updateToMatchAll(previous.state.originFilters![1]);
+      previous._updateFilter(previous.state.originFilters![3], { value: 'eu' });
+      previous.updateFilters([...previous.state.filters, { key: 'job', operator: '=', value: 'api' }]);
+      const missing = { applicable: false, reason: 'missing' };
+      const applicability = jest
+        .spyOn(previous, 'getFiltersApplicabilityForQueries')
+        .mockResolvedValue([
+          { key: 'env', applicable: true },
+          { key: 'job', ...missing },
+          ...['env', 'zone', 'region'].map((key) => ({ key, origin: 'dashboard', ...missing })),
+        ]);
+      await previous._verifyApplicability();
+      applicability.mockResolvedValue(undefined);
+      if (dashboard === 'closed') {
+        close();
+      }
+      const changed = jest.fn();
+      previous.subscribeToEvent(SceneVariableValueChangedEvent, changed);
+
+      const next = build({ ...filters(defaults, 'New label'), datasource: { name } } as VariableKind);
+      const result = reconcilePredefinedVariable(previous, next) as AdHocFiltersVariable;
+
+      const shown = [...(result.state.originFilters ?? []), ...result.state.filters];
+      expect(shown.map((f) => `${f.key} ${f.operator}${f.nonApplicable ? ` (${f.nonApplicableReason})` : ''}`)).toEqual(
+        [`env =${mark}`, 'zone =~', `zone !=${mark}`, `region =${mark}`, 'env !=', `job =${mark}`]
+      );
+      expect(changed).toHaveBeenCalledTimes(dashboard === 'open' && name === 'other' ? 1 : 0);
+      if (dashboard === 'open') {
+        close();
+      }
+    });
+
     it('notices a change in the group by variable merged into the filters', () => {
       const previous = build([filters([]), groupBy('job')]);
       const next = build([filters([]), groupBy('instance')]) as AdHocFiltersVariable;
@@ -584,6 +629,9 @@ describe('reconcilePredefinedVariable', () => {
     const env = { key: 'env', operator: '=', value: 'prod', origin: 'dashboard' as const };
     const region = { ...env, key: 'region', value: 'eu' };
     const notEnv = { ...env, operator: '!=' };
+    const min = { ...env, key: 'latency', operator: '>', value: '1' };
+    const max = { ...min, operator: '<', value: '10' };
+    const plainDev = { ...env, value: 'dev', origin: undefined };
     const byPod = { ...env, key: 'pod', operator: 'groupBy', value: '' };
     const byNode = { ...byPod, key: 'node' };
     const plainByPod = { ...byPod, origin: undefined };
@@ -591,6 +639,7 @@ describe('reconcilePredefinedVariable', () => {
 
     type Change = (variable: AdHocFiltersVariable) => void;
     const edit: Change = (variable) => variable._updateFilter(variable.state.originFilters![0], { value: 'dev' });
+    const editSecond: Change = (variable) => variable._updateFilter(variable.state.originFilters![1], { value: '90' });
     const clear: Change = (variable) => variable.updateToMatchAll(variable.state.originFilters![0]);
     const add: Change = (variable) => variable.updateFilters([...variable.state.filters, added]);
     const remove: Change = (variable) => variable._removeFilter(variable.state.filters[0]);
@@ -607,6 +656,83 @@ describe('reconcilePredefinedVariable', () => {
         [notEnv, { ...notEnv, value: 'c' }],
         edit,
         ['env != dev', 'env != c'],
+      ],
+      [
+        'keeps an edit on the second default of a key',
+        [min, max],
+        [min, max, region],
+        editSecond,
+        ['latency > 1', 'latency < 90', 'region = eu'],
+      ],
+      ['keeps that edit when the first default is gone', [min, max], [max], editSecond, ['latency < 90']],
+      [
+        'keeps that edit when the first default changed',
+        [min, max],
+        [{ ...min, value: '2' }, max],
+        editSecond,
+        ['latency > 2', 'latency < 90'],
+      ],
+      [
+        'keeps that edit when both defaults changed and moved',
+        [min, max],
+        [
+          { ...max, value: '20' },
+          { ...min, value: '2' },
+        ],
+        editSecond,
+        ['latency < 90', 'latency > 2'],
+      ],
+      [
+        'keeps another operator on the second default when the first one is gone',
+        [min, max],
+        [max],
+        (variable) => variable._updateFilter(variable.state.originFilters![1], { operator: '!=', value: '5' }),
+        ['latency != 5'],
+      ],
+      [
+        'keeps an edit when its default has another operator',
+        [env, region],
+        [notEnv, region],
+        edit,
+        ['env = dev', 'region = eu'],
+      ],
+      [
+        'keeps an edit next to unfinished defaults',
+        [{ ...max, value: '' }, { ...max, operator: '' }, min, max],
+        [min, max, region],
+        editSecond,
+        ['latency > 1', 'latency < 90', 'region = eu'],
+      ],
+      [
+        'keeps an edit that matches the other default on the key',
+        [
+          { ...notEnv, value: 'a' },
+          { ...notEnv, value: 'dev' },
+        ],
+        [{ ...notEnv, value: 'a' }, { ...notEnv, value: 'dev' }, region],
+        edit,
+        ['env != dev', 'env != dev', 'region = eu'],
+      ],
+      [
+        'keeps a default that a link changed',
+        [env, region],
+        [env, { ...region, value: 'us' }],
+        ({ urlSync }) => urlSync?.updateFromUrl({ 'var-v': ['env|=|dev#dashboard'] }),
+        ['env = dev', 'region = us'],
+      ],
+      [
+        'keeps the other default when the edited one is gone',
+        [notEnv, { ...notEnv, value: 'b' }],
+        [{ ...notEnv, value: 'b' }],
+        edit,
+        ['env != b', 'env != dev'],
+      ],
+      [
+        'keeps an edit that looks like a default you removed',
+        [env, plainDev],
+        [region],
+        (variable) => [edit, remove].forEach((change) => change(variable)),
+        ['region = eu', 'env = dev'],
       ],
       [
         'takes a new group by next to an added one',
@@ -637,6 +763,18 @@ describe('reconcilePredefinedVariable', () => {
       close();
     });
 
+    it('puts back the right default when leaving the dashboard drops an edit', () => {
+      const previous = build(filters([min, max])) as AdHocFiltersVariable;
+      const close = open(previous);
+      previous._updateFilter(previous.state.originFilters![0], { value: '5' });
+      close();
+      previous.restoreOriginalFilter(previous.state.originFilters![0]);
+
+      const result = reconcilePredefinedVariable(previous, build(filters([min, max]))) as AdHocFiltersVariable;
+
+      expect(result.state.filterExpression).toBe('latency>"1",latency<"10"');
+    });
+
     it('does not touch the filters you added', () => {
       const previous = build(filters([env])) as AdHocFiltersVariable;
       const close = open(previous);
@@ -655,8 +793,11 @@ describe('reconcilePredefinedVariable', () => {
     const staging = { ...prod, value: 'staging' };
     const dev = { ...prod, value: 'dev' };
     const notProd = { ...prod, operator: '!=' };
+    const notDev = { ...dev, operator: '!=' };
+    const fixed = { ...prod, origin: 'dashboard' as const };
     const oneOf = (...values: string[]) => ({ key: 'env', operator: '=|', value: values[0], values });
     const eu = { key: 'region', operator: '=', value: 'eu' };
+    const named = { ...eu, keyLabel: 'Region', valueLabels: ['Europe'] };
     const job = { key: 'job', operator: '=', value: 'api' };
     const groupByJob = { key: 'job', operator: 'groupBy', value: '' };
     const groupByHost = { ...groupByJob, key: 'host' };
@@ -665,6 +806,7 @@ describe('reconcilePredefinedVariable', () => {
     const nothing: Change = () => {};
     const reload: Change = ({ urlSync }) => urlSync?.updateFromUrl(urlSync.getUrlState());
     const add: Change = (variable) => variable.updateFilters([...variable.state.filters, job]);
+    const addCopy: Change = (variable) => variable.updateFilters([...variable.state.filters, prod]);
     const remove: Change = (variable) => variable._removeFilter(variable.state.filters[0]);
     const edit = (to: AdHocFilterWithLabels): Change => {
       return (variable) => variable._updateFilter(variable.state.filters[0], to);
@@ -687,8 +829,11 @@ describe('reconcilePredefinedVariable', () => {
       ],
       ['does not bring back a removed default', [prod, eu], [staging, eu], remove, [eu]],
       ['drops a default that is gone', [prod], [], add, [job]],
-      ['leaves out defaults that have an origin', [prod], [prod, { ...eu, origin: 'dashboard' }], add, [prod, job]],
+      ['leaves out defaults that have an origin', [eu], [eu, fixed], add, [eu, job]],
       ['tells a group by from a filter on the same key', [groupByJob], [groupByHost], add, [groupByHost, job]],
+      ['takes a new label next to an added filter', [prod, eu], [prod, named], add, [prod, named, job]],
+      ['keeps a second copy of a default', [prod, eu], [staging, eu], addCopy, [prod, eu, prod]],
+      ['follows a default next to one that has an origin', [fixed, notProd], [fixed, notDev], nothing, [notDev]],
     ])('%s', (_, before, after, change, expected) => {
       const previous = build(filters(before)) as AdHocFiltersVariable;
       const close = open(previous);
