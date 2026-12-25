@@ -64,7 +64,7 @@ _dashboardSearchFields: [
 		type:  "string"
 		array: true
 		capabilities: ["filter", "retrieve"]
-		description: "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder:<uid> when it selects every variable in a scope"
+		description: "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope. In a folder, each entry is repeated with the folder UID in front, such as team-a/region"
 	},
 	// Usage-insights counters, populated by DashboardStats. Kept in the
 	// historical errors/queries/views order so the wire-API column metadata

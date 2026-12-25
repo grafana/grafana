@@ -218,7 +218,7 @@ func crossDashboardVariables(annotation, folderUID string, ownVariables []string
 		return nil
 	}
 	var names []string
-	for scope, all := range map[string]string{"folder": "all:folder:" + folderUID, "global": "all:global"} {
+	for scope, all := range map[string]string{"folder": "all:folder", "global": "all:global"} {
 		value, ok := selection[scope]
 		if !ok || value == "none" {
 			continue
@@ -239,6 +239,11 @@ func crossDashboardVariables(annotation, folderUID string, ownVariables []string
 			if !slices.Contains(ownVariables, name) {
 				names = append(names, name)
 			}
+		}
+	}
+	if folderUID != "" {
+		for _, name := range names {
+			names = append(names, folderUID+"/"+name)
 		}
 	}
 	slices.Sort(names)
