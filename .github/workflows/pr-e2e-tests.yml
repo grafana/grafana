@@ -342,6 +342,8 @@ jobs:
         env:
           NO_SOURCEMAP: '1'
         run: pnpm run build:stats
+      - name: Audit shared ECharts chunks
+        run: node scripts/echarts/audit.mjs
       - name: Extract and publish metrics
         run: ./scripts/ci-frontend-metrics.sh | node .github/workflows/scripts/publish-frontend-metrics.mts
         env:
