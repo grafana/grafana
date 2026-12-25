@@ -12,6 +12,7 @@ import HandleTooltip from './HandleTooltip';
 import { getStyles } from './styles';
 import { type RangeSliderG14Props } from './types';
 
+/** Renders `data-*` attributes (for example `data-analytics-id`) on each slider handle. */
 export const RangeSliderG14 = ({
   min,
   max,

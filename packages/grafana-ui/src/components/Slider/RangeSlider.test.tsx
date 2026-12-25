@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createElement } from 'react';
 
 import { RangeSlider } from './RangeSlider';
 
@@ -62,5 +63,21 @@ describe('RangeSlider', () => {
       .getAllByRole('slider')
       .forEach((handle) => expect(handle).toHaveAttribute('data-analytics-id', 'price_range'));
     expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
+  });
+
+  // The check is that this compiles. An interface has no implicit index signature, so it fails type checking
+  // if RangeSliderProps declares a `data-*` index signature again.
+  it('accepts interface-typed props passed to createElement', () => {
+    interface Bounds {
+      min: number;
+      max: number;
+      defaultValue: number[];
+    }
+    const bounds: Bounds = { min: 10, max: 20, defaultValue: [12, 18] };
+    render(createElement(RangeSlider, bounds));
+
+    const [minimum, maximum] = screen.getAllByRole('slider');
+    expect(minimum).toHaveAttribute('aria-valuenow', '12');
+    expect(maximum).toHaveAttribute('aria-valuenow', '18');
   });
 });

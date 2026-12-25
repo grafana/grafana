@@ -72,6 +72,8 @@ function clampToAllowedValue(min: number, max: number, step: number, n: number):
 /**
  * @public
  *
+ * Renders `data-*` attributes (for example `data-analytics-id`) on the slider handle.
+ *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/inputs-slider--docs
  */
 export const Slider = ({
