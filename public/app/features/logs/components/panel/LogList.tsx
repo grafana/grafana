@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { type Align, VariableSizeList } from 'react-window';
 
 import {
-  CoreApp,
+  type CoreApp,
   type DataFrame,
   type EventBus,
   EventBusSrv,
@@ -295,7 +295,6 @@ const LogListComponent = ({
   timeZone,
 }: LogListComponentProps) => {
   const {
-    app,
     displayedFields,
     dedupStrategy,
     filterLevels,
@@ -320,7 +319,7 @@ const LogListComponent = ({
   const { detailsMode, enableLogDetails, showDetails, toggleDetails } = useLogDetailsContext();
   const { setSearch, showSearch } = useLogListSearchContext();
   const [processedLogs, setProcessedLogs] = useState<LogListModel[]>([]);
-  const [listHeight, setListHeight] = useState(getListHeight(containerElement, app));
+  const [listHeight, setListHeight] = useState(getListHeight(containerElement));
   const theme = useTheme2();
   const listRef = useRef<VariableSizeList | null>(null);
   const widthRef = useRef(containerElement.clientWidth);
@@ -474,7 +473,7 @@ const LogListComponent = ({
 
   useLayoutEffect(() => {
     const handleResize = (entry: ResizeObserverEntry) => {
-      setListHeight(getListHeight(containerElement, app, searchVisible));
+      setListHeight(getListHeight(containerElement, searchVisible));
       if (widthRef.current !== entry.contentRect.width) {
         widthRef.current = entry.contentRect.width;
       }
@@ -486,7 +485,7 @@ const LogListComponent = ({
     });
     observer.observe(containerElement);
     return () => observer.disconnect();
-  }, [app, containerElement, searchVisible]);
+  }, [containerElement, searchVisible]);
 
   const overflowIndexRef = useRef(Infinity);
   const handleOverflow = useCallback(
@@ -716,10 +715,6 @@ function handleScrollToEvent(event: ScrollToLogsEvent, logs: LogListModel[], lis
   }
 }
 
-function getListHeight(containerElement: HTMLDivElement, app: CoreApp, searchVisible = false) {
-  return (
-    (app === CoreApp.Explore
-      ? Math.max(window.innerHeight * 0.8, containerElement.clientHeight)
-      : containerElement.clientHeight) - (searchVisible ? LOG_LIST_SEARCH_HEIGHT : 0)
-  );
+function getListHeight(containerElement: HTMLDivElement, searchVisible = false) {
+  return containerElement.clientHeight - (searchVisible ? LOG_LIST_SEARCH_HEIGHT : 0);
 }

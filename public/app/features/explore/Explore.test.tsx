@@ -1,6 +1,7 @@
 import { OpenFeatureProvider } from '@openfeature/react-sdk';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { type ComponentProps } from 'react';
 import { type Props as AutoSizerProps } from 'react-virtualized-auto-sizer';
 import { TestProvider } from 'test/helpers/TestProvider';
 
@@ -170,6 +171,20 @@ jest.mock('./QueryRows', () => ({
   },
 }));
 
+const logsContainerMock = jest.fn();
+jest.mock('./Logs/LogsContainer', () => {
+  const actual = jest.requireActual('./Logs/LogsContainer');
+  const { createElement } = jest.requireActual('react');
+  return {
+    __esModule: true,
+    ...actual,
+    default: (props: ComponentProps<typeof actual.default>) => {
+      logsContainerMock(props);
+      return createElement(actual.default, props);
+    },
+  };
+});
+
 const usePluginLinksMock = jest.mocked(usePluginLinks);
 const useMetricCatalogMock = jest.mocked(useMetricCatalog);
 
@@ -242,6 +257,66 @@ describe('Explore', () => {
     await screen.findByTestId(selectors.components.DataSourcePicker.container);
 
     expect(screen.getByRole('button', { name: 'Add' })).toBeVisible();
+  });
+
+  describe('fitting the logs to the pane', () => {
+    const logsOnly: Partial<Props> = {
+      // A running query, so the result panels render.
+      queryResponse: makeEmptyQueryResponse(LoadingState.Loading),
+      showNodeGraph: false,
+      showFlameGraph: false,
+      showTrace: false,
+      showCustom: false,
+      showLogsSample: false,
+    };
+
+    it('lets the logs fill the pane when they are the last panel', async () => {
+      logsContainerMock.mockClear();
+      setup(logsOnly);
+      await screen.findByTestId(selectors.components.DataSourcePicker.container);
+
+      expect(screen.getByRole('main')).toHaveStyle({ flexGrow: '1' });
+      expect(logsContainerMock).toHaveBeenLastCalledWith(expect.objectContaining({ fillPane: true }));
+    });
+
+    it.each(['showNodeGraph', 'showFlameGraph', 'showTrace', 'showCustom', 'showLogsSample'] as const)(
+      'does not fill the pane when %s renders a panel after the logs',
+      async (panelAfterLogs) => {
+        logsContainerMock.mockClear();
+        setup({ ...logsOnly, [panelAfterLogs]: true });
+        await screen.findByTestId(selectors.components.DataSourcePicker.container);
+
+        expect(screen.getByRole('main')).toBeInTheDocument();
+        expect(screen.getByRole('main')).not.toHaveStyle({ flexGrow: '1' });
+        expect(logsContainerMock).toHaveBeenLastCalledWith(expect.objectContaining({ fillPane: false }));
+      }
+    );
+
+    it('does not fill the pane when the results have no logs', async () => {
+      logsContainerMock.mockClear();
+      setup({ ...logsOnly, showLogs: false });
+      await screen.findByTestId(selectors.components.DataSourcePicker.container);
+
+      expect(screen.getByRole('main')).toBeInTheDocument();
+      expect(screen.getByRole('main')).not.toHaveStyle({ flexGrow: '1' });
+      expect(logsContainerMock).not.toHaveBeenCalled();
+    });
+
+    it('does not fill the pane when the query returns no data', async () => {
+      setup({ ...logsOnly, queryResponse: makeEmptyQueryResponse(LoadingState.Done) });
+      await screen.findByTestId(selectors.components.DataSourcePicker.container);
+
+      expect(screen.getByTestId('explore-no-data')).toBeInTheDocument();
+      expect(screen.getByRole('main')).not.toHaveStyle({ flexGrow: '1' });
+    });
+
+    it('does not fill the pane before a query has run', async () => {
+      setup({ ...logsOnly, queryResponse: makeEmptyQueryResponse(LoadingState.NotStarted) });
+      await screen.findByTestId(selectors.components.DataSourcePicker.container);
+
+      expect(screen.getByRole('main')).toBeInTheDocument();
+      expect(screen.getByRole('main')).not.toHaveStyle({ flexGrow: '1' });
+    });
   });
 
   describe('On small screens', () => {
