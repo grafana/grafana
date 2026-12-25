@@ -1,4 +1,4 @@
-import { type Field, type GrafanaTheme2 } from '@grafana/data';
+import { type Field, FieldType, type GrafanaTheme2 } from '@grafana/data';
 
 import { TableCellDisplayMode } from '../types';
 
@@ -90,6 +90,11 @@ export function buildCellHeightMeasurers(
       const cellType = getCellOptions(field).type;
       if (cellType === TableCellDisplayMode.DataLinks) {
         setupMeasurerForIdx(TableCellDisplayMode.DataLinks, fieldIdx);
+      } else if (cellType === TableCellDisplayMode.Pill && field.type === FieldType.other) {
+        // Pill vs Auto rendering depends on whether the frame holds arrays, but nested
+        // measurers are built from the first frame only, so measure both ways (max wins).
+        setupMeasurerForIdx(TableCellDisplayMode.Pill, fieldIdx);
+        setupMeasurerForIdx(TableCellDisplayMode.Auto, fieldIdx);
       } else if (rendersAsPill(field)) {
         setupMeasurerForIdx(TableCellDisplayMode.Pill, fieldIdx);
       } else if (rendersAsJson(field) || getCellRenderer(field, getCellOptions(field)) === AutoCellRenderer) {
