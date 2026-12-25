@@ -279,6 +279,7 @@ func TestDashboardDocumentBuilderCrossDashboardVariables(t *testing.T) {
 		expected           any
 	}{
 		{"", `{"global":["region","env"],"folder":["team","env"]}`, []string{"env", "own:cluster", "region", "team"}},
+		{"general", `{"global":["env"]}`, []string{"env", "own:cluster"}},
 		{"a", `{"global":["region","env"],"folder":["team","env"]}`, []string{"a/env", "a/region", "a/team", "env", "own:cluster", "region", "team"}},
 		{"a", `{"global":"all","folder":["env"]}`, []string{"a/all:global", "a/env", "all:global", "env", "own:cluster"}},
 		{"a", `{"folder":"all"}`, []string{"a/all:folder", "all:folder", "own:cluster"}},

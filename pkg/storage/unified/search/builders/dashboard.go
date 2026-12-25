@@ -13,6 +13,7 @@ import (
 	dashboardapp "github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	dashV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/store/kind/dashboard"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -244,7 +245,7 @@ func crossDashboardVariables(annotation, folderUID string, ownVariables []string
 	if len(names) == 0 {
 		return nil
 	}
-	if folderUID != "" {
+	if !folder.IsRootFolderUID(folderUID) {
 		for _, name := range names {
 			names = append(names, folderUID+"/"+name)
 		}
