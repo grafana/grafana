@@ -7,6 +7,7 @@ import {
   describeTextRange,
   describeTimeRange,
   isRelativeTimeRange,
+  isValidTimeSpan,
   relativeToTimeRange,
   roundInterval,
   timeRangeToRelative,
@@ -322,6 +323,11 @@ describe('Range Utils', () => {
       ['now-24h', 'now', 'Last 24 hours'],
       ['now-7d', 'now', 'Last 7 days'],
       ['now-30d', 'now', 'Last 30 days'],
+      ['now-5m ', 'now', 'Last 5 minutes'],
+      ['now-5m/1d', 'now', 'Last 5 minutes'],
+      ['now-2d-1d', 'now', 'now-2d-1d to now'],
+      ['now-1h-30m', 'now', 'now-1h-30m to now'],
+      ['now-2d+1h', 'now', 'now-2d+1h to now'],
       ['now', 'now+30m', 'Next 30 minutes'],
       ['now/d', 'now/d', 'Today'],
       ['now/d', 'now', 'Today so far'],
@@ -448,6 +454,12 @@ describe('Range Utils', () => {
 
     it('should handle null custom ranges', () => {
       expect(describeTimeRange({ from: 'now-5m', to: 'now' }, undefined, undefined)).toBe('Last 5 minutes');
+    });
+  });
+
+  describe('isValidTimeSpan', () => {
+    it.each(['now-2d-1d', 'now-1h-30m'])('accepts compound relative expression "%s"', (expression) => {
+      expect(isValidTimeSpan(expression)).toBe(true);
     });
   });
 
