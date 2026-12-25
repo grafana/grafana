@@ -714,15 +714,21 @@ func (r *xormRepositoryImpl) CleanAnnotations(ctx context.Context, cfg setting.A
 		// This may under-delete when concurrent inserts happen, but any such annotations will simply be cleaned on the next cycle.
 		//
 		// We execute the following batched operation repeatedly until either we run out of objects, the context is cancelled, or there is an error.
-		affected, err := untilDoneOrCancelled(ctx, func() (int64, error) {
-			cond := fmt.Sprintf(`%s AND created < %v ORDER BY id DESC %s`, annotationType, cutoffDate, r.db.GetDialect().Limit(r.cfg.AnnotationCleanupJobBatchSize))
-			ids, err := r.fetchIDs(ctx, "annotation", cond)
-			if err != nil {
-				return 0, err
-			}
+		var affected int64
+		var err error
+		if r.db.GetDBType() == migrator.Postgres {
+			affected, err = r.cleanExpiredAnnotationsPostgres(ctx, annotationType, cutoffDate)
+		} else {
+			affected, err = untilDoneOrCancelled(ctx, func() (int64, error) {
+				cond := fmt.Sprintf(`%s AND created < %v ORDER BY id DESC %s`, annotationType, cutoffDate, r.db.GetDialect().Limit(r.cfg.AnnotationCleanupJobBatchSize))
+				ids, err := r.fetchIDs(ctx, "annotation", cond)
+				if err != nil {
+					return 0, err
+				}
 
-			return r.deleteByIDs(ctx, "annotation", ids)
-		})
+				return r.deleteByIDs(ctx, "annotation", ids)
+			})
+		}
 		totalAffected += affected
 		if err != nil {
 			return totalAffected, err
@@ -749,6 +755,50 @@ func (r *xormRepositoryImpl) CleanAnnotations(ctx context.Context, cfg setting.A
 	return totalAffected, nil
 }
 
+func (r *xormRepositoryImpl) cleanExpiredAnnotationsPostgres(ctx context.Context, annotationType string, cutoffDate int64) (int64, error) {
+	var totalAffected int64
+	// Seek to each distinct org in the annotation index. Reading the org table
+	// would miss annotations that remain after their org has been deleted.
+	nextOrg := "SELECT org_id FROM annotation ORDER BY org_id LIMIT 1"
+	var nextOrgArgs []any
+	condition := fmt.Sprintf("org_id = ? AND %s AND created < ? ORDER BY created %s",
+		annotationType, r.db.GetDialect().Limit(r.cfg.AnnotationCleanupJobBatchSize))
+	for {
+		if err := ctx.Err(); err != nil {
+			return totalAffected, err
+		}
+		var orgIDs []int64
+		err := r.db.WithDbSession(ctx, func(session *db.Session) error {
+			return session.SQL(nextOrg, nextOrgArgs...).Find(&orgIDs)
+		})
+		if err != nil || len(orgIDs) == 0 {
+			return totalAffected, err
+		}
+		orgID := orgIDs[0]
+		// Within an org the existing (org_id, created) index can read only the
+		// expired range. Keep going if a replica deleted our selected rows first.
+		for {
+			if err := ctx.Err(); err != nil {
+				return totalAffected, err
+			}
+			ids, err := r.fetchIDs(ctx, "annotation", condition, orgID, cutoffDate)
+			if err != nil {
+				return totalAffected, err
+			}
+			if len(ids) == 0 {
+				break
+			}
+			affected, err := r.deleteByIDs(ctx, "annotation", ids)
+			totalAffected += affected
+			if err != nil {
+				return totalAffected, err
+			}
+		}
+		nextOrg = "SELECT org_id FROM annotation WHERE org_id > ? ORDER BY org_id LIMIT 1"
+		nextOrgArgs = []any{orgID}
+	}
+}
+
 func (r *xormRepositoryImpl) CleanOrphanedAnnotationTags(ctx context.Context) (int64, error) {
 	return untilDoneOrCancelled(ctx, func() (int64, error) {
 		cond := fmt.Sprintf(`NOT EXISTS (SELECT 1 FROM annotation a WHERE annotation_id = a.id) %s`, r.db.GetDialect().Limit(r.cfg.AnnotationCleanupJobBatchSize))
@@ -761,7 +811,7 @@ func (r *xormRepositoryImpl) CleanOrphanedAnnotationTags(ctx context.Context) (i
 	})
 }
 
-func (r *xormRepositoryImpl) fetchIDs(ctx context.Context, table, condition string) ([]int64, error) {
+func (r *xormRepositoryImpl) fetchIDs(ctx context.Context, table, condition string, args ...any) ([]int64, error) {
 	sql := fmt.Sprintf(`SELECT id FROM %s`, table)
 	if condition == "" {
 		return nil, fmt.Errorf("condition must be supplied; cannot fetch IDs from entire table")
@@ -769,7 +819,7 @@ func (r *xormRepositoryImpl) fetchIDs(ctx context.Context, table, condition stri
 	sql += fmt.Sprintf(` WHERE %s`, condition)
 	ids := make([]int64, 0)
 	err := r.db.WithDbSession(ctx, func(session *db.Session) error {
-		return session.SQL(sql).Find(&ids)
+		return session.SQL(sql, args...).Find(&ids)
 	})
 	return ids, err
 }
