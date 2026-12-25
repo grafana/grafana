@@ -149,84 +149,11 @@ export class PanelTimeRange extends SceneTimeRangeTransformerBase<PanelTimeRange
   }
 
   private getTimeOverride(parentTimeRange: TimeRange): TimeOverrideResult {
-    const { timeFrom, timeShift, compareWith } = this.state;
-    const infoBlocks = [];
-    const newTimeData = { timeInfo: '', timeRange: parentTimeRange };
-
-    if (timeFrom) {
-      const timeFromInterpolated = sceneGraph.interpolate(this, this.state.timeFrom);
-      const timeFromInfo = rangeUtil.describeTextRange(timeFromInterpolated);
-
-      if (timeFromInfo.invalid) {
-        newTimeData.timeInfo = 'invalid time override';
-        return newTimeData;
-      }
-
-      // Only evaluate if the timeFrom if parent time is relative
-      if (rangeUtil.isRelativeTimeRange(parentTimeRange.raw)) {
-        const timezone = this.getTimeZone();
-        const fiscalYearStartMonth = this.getFiscalYearStartMonth();
-        newTimeData.timeRange = {
-          from: dateMath.toDateTime(timeFromInfo.from, { timezone, fiscalYearStartMonth })!,
-          to: dateMath.toDateTime(timeFromInfo.to, { timezone, fiscalYearStartMonth })!,
-          raw: { from: timeFromInfo.from, to: timeFromInfo.to },
-        };
-        infoBlocks.push(timeFromInfo.display);
-      }
-    }
-
-    if (timeShift) {
-      const timeShiftInterpolated = sceneGraph.interpolate(this, this.state.timeShift);
-      const timeShiftInfo = rangeUtil.describeTextRange(timeShiftInterpolated);
-
-      if (timeShiftInfo.invalid) {
-        newTimeData.timeInfo = 'invalid timeshift';
-        return newTimeData;
-      }
-
-      const shift = '-' + timeShiftInterpolated;
-      infoBlocks.push('timeshift ' + shift);
-
-      if (rangeUtil.isRelativeTimeRange(newTimeData.timeRange.raw)) {
-        const timezone = this.getTimeZone();
-        const fiscalYearStartMonth = this.getFiscalYearStartMonth();
-
-        const rawFromShifted = `${newTimeData.timeRange.raw.from}${shift}`;
-        const rawToShifted = `${newTimeData.timeRange.raw.to}${shift}`;
-
-        const from = dateMath.toDateTime(rawFromShifted, { timezone, fiscalYearStartMonth });
-        const to = dateMath.toDateTime(rawToShifted, { timezone, fiscalYearStartMonth, roundUp: true });
-
-        if (!from || !to) {
-          newTimeData.timeInfo = 'invalid timeshift';
-          return newTimeData;
-        }
-
-        newTimeData.timeRange = {
-          from,
-          to,
-          raw: { from: rawFromShifted, to: rawToShifted },
-        };
-      } else {
-        const fiscalYearStartMonth = this.getFiscalYearStartMonth();
-        const from = dateMath.parseDateMath(shift, newTimeData.timeRange.from, false, fiscalYearStartMonth);
-        const to = dateMath.parseDateMath(shift, newTimeData.timeRange.to, true, fiscalYearStartMonth);
-
-        if (!from || !to) {
-          newTimeData.timeInfo = 'invalid timeshift';
-          return newTimeData;
-        }
-
-        newTimeData.timeRange = { from, to, raw: { from, to } };
-      }
-    }
-
-    if (compareWith) {
-      infoBlocks.push(getCompareTimeInfoText(compareWith));
-    }
-
-    newTimeData.timeInfo = upperFirst(infoBlocks.join(' + '));
-    return newTimeData;
+    return getPanelTimeOverride(this.state, parentTimeRange, {
+      interpolate: (text) => sceneGraph.interpolate(this, text),
+      getTimeZone: () => this.getTimeZone(),
+      getFiscalYearStartMonth: () => this.getFiscalYearStartMonth(),
+    });
   }
 
   public onOpenSettings = () => {
@@ -236,6 +163,101 @@ export class PanelTimeRange extends SceneTimeRangeTransformerBase<PanelTimeRange
       dashboard.showModal(new PanelTimeRangeDrawer({ panelRef: panel.getRef() }));
     }
   };
+}
+
+export interface PanelTimeOverrideScope {
+  /** Interpolates timeFrom and timeShift, which can be variables. */
+  interpolate: (text: string) => string;
+  getTimeZone: () => string;
+  getFiscalYearStartMonth: () => number | undefined;
+}
+
+/**
+ * The window a panel with these time settings shows inside the given parent range. Exported so the window can be
+ * worked out for a panel that isn't on screen, whose PanelTimeRange holds a placeholder until it activates.
+ */
+export function getPanelTimeOverride(
+  { timeFrom, timeShift, compareWith }: Pick<PanelTimeRangeState, 'timeFrom' | 'timeShift' | 'compareWith'>,
+  parentTimeRange: TimeRange,
+  scope: PanelTimeOverrideScope
+): TimeOverrideResult {
+  const infoBlocks = [];
+  const newTimeData = { timeInfo: '', timeRange: parentTimeRange };
+
+  if (timeFrom) {
+    const timeFromInterpolated = scope.interpolate(timeFrom);
+    const timeFromInfo = rangeUtil.describeTextRange(timeFromInterpolated);
+
+    if (timeFromInfo.invalid) {
+      newTimeData.timeInfo = 'invalid time override';
+      return newTimeData;
+    }
+
+    // Only evaluate if the timeFrom if parent time is relative
+    if (rangeUtil.isRelativeTimeRange(parentTimeRange.raw)) {
+      const timezone = scope.getTimeZone();
+      const fiscalYearStartMonth = scope.getFiscalYearStartMonth();
+      newTimeData.timeRange = {
+        from: dateMath.toDateTime(timeFromInfo.from, { timezone, fiscalYearStartMonth })!,
+        to: dateMath.toDateTime(timeFromInfo.to, { timezone, fiscalYearStartMonth })!,
+        raw: { from: timeFromInfo.from, to: timeFromInfo.to },
+      };
+      infoBlocks.push(timeFromInfo.display);
+    }
+  }
+
+  if (timeShift) {
+    const timeShiftInterpolated = scope.interpolate(timeShift);
+    const timeShiftInfo = rangeUtil.describeTextRange(timeShiftInterpolated);
+
+    if (timeShiftInfo.invalid) {
+      newTimeData.timeInfo = 'invalid timeshift';
+      return newTimeData;
+    }
+
+    const shift = '-' + timeShiftInterpolated;
+    infoBlocks.push('timeshift ' + shift);
+
+    if (rangeUtil.isRelativeTimeRange(newTimeData.timeRange.raw)) {
+      const timezone = scope.getTimeZone();
+      const fiscalYearStartMonth = scope.getFiscalYearStartMonth();
+
+      const rawFromShifted = `${newTimeData.timeRange.raw.from}${shift}`;
+      const rawToShifted = `${newTimeData.timeRange.raw.to}${shift}`;
+
+      const from = dateMath.toDateTime(rawFromShifted, { timezone, fiscalYearStartMonth });
+      const to = dateMath.toDateTime(rawToShifted, { timezone, fiscalYearStartMonth, roundUp: true });
+
+      if (!from || !to) {
+        newTimeData.timeInfo = 'invalid timeshift';
+        return newTimeData;
+      }
+
+      newTimeData.timeRange = {
+        from,
+        to,
+        raw: { from: rawFromShifted, to: rawToShifted },
+      };
+    } else {
+      const fiscalYearStartMonth = scope.getFiscalYearStartMonth();
+      const from = dateMath.parseDateMath(shift, newTimeData.timeRange.from, false, fiscalYearStartMonth);
+      const to = dateMath.parseDateMath(shift, newTimeData.timeRange.to, true, fiscalYearStartMonth);
+
+      if (!from || !to) {
+        newTimeData.timeInfo = 'invalid timeshift';
+        return newTimeData;
+      }
+
+      newTimeData.timeRange = { from, to, raw: { from, to } };
+    }
+  }
+
+  if (compareWith) {
+    infoBlocks.push(getCompareTimeInfoText(compareWith));
+  }
+
+  newTimeData.timeInfo = upperFirst(infoBlocks.join(' + '));
+  return newTimeData;
 }
 
 function PanelTimeRangeRenderer({ model }: SceneComponentProps<PanelTimeRange>) {

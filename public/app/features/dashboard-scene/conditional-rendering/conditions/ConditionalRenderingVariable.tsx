@@ -85,7 +85,7 @@ export class ConditionalRenderingVariable extends SceneObjectBase<ConditionalRen
   }
 
   public _check() {
-    const result = this._evaluate();
+    const result = this.evaluate();
 
     if (result !== this.state.result) {
       this.setState({ result });
@@ -93,7 +93,8 @@ export class ConditionalRenderingVariable extends SceneObjectBase<ConditionalRen
     }
   }
 
-  private _evaluate(): boolean | undefined {
+  /** The result for the current state, without storing it. */
+  public evaluate(): boolean | undefined {
     if (!this.state.variable) {
       return undefined;
     }
