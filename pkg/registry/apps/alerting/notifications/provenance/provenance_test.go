@@ -68,6 +68,28 @@ func TestFromAnnotations(t *testing.T) {
 		assert.Equal(t, utils.ManagerProperties{}, manager)
 	})
 
+	t.Run("none from v12 means no manager", func(t *testing.T) {
+		obj := &model.TimeInterval{}
+		obj.SetProvenanceStatus("none")
+
+		manager, err := FromAnnotations(obj)
+
+		require.NoError(t, err)
+		assert.Equal(t, utils.ManagerProperties{}, manager)
+	})
+
+	t.Run("none from v12 does not conflict with manager annotations", func(t *testing.T) {
+		obj := &model.TimeInterval{}
+		terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf-id"}
+		SetAnnotations(obj, terraform)
+		obj.SetProvenanceStatus("none")
+
+		manager, err := FromAnnotations(obj)
+
+		require.NoError(t, err)
+		assert.Equal(t, terraform, manager)
+	})
+
 	t.Run("rejects a provenance annotation that disagrees with the manager", func(t *testing.T) {
 		obj := &model.TimeInterval{}
 		SetAnnotations(obj, utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf-id"})

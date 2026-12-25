@@ -12,6 +12,8 @@ import (
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
+const v12ProvenanceNone = "none"
+
 // Object is a Kubernetes object that carries the provenance status annotation.
 type Object interface {
 	metav1.Object
@@ -47,6 +49,10 @@ func FromAnnotations(obj Object) (utils.ManagerProperties, error) {
 	if err != nil {
 		return utils.ManagerProperties{}, fmt.Errorf("failed to get metadata: %w", err)
 	}
+	source := obj.GetProvenanceStatus()
+	if source == v12ProvenanceNone {
+		source = string(ngmodels.ProvenanceNone)
+	}
 	if mp, ok := meta.GetManagerProperties(); ok {
 		// A manager identity without a recognized kind would be stored as an orphaned identity on an
 		// unmanaged resource, so reject it rather than silently accept it.
@@ -57,14 +63,14 @@ func FromAnnotations(obj Object) (utils.ManagerProperties, error) {
 			return utils.ManagerProperties{}, fmt.Errorf("manager identity must be at most %d characters, got %d", ngmodels.ManagerIdentityMaxLength, n)
 		}
 		derived := ngmodels.ManagerPropertiesToProvenance(mp)
-		if source := obj.GetProvenanceStatus(); source != "" && source != string(ngmodels.ProvenanceNone) && source != string(derived) {
+		if source != string(ngmodels.ProvenanceNone) && source != string(derived) {
 			return utils.ManagerProperties{}, fmt.Errorf("manager properties (kind=%s) and provenance annotation (%s) are inconsistent: manager properties imply provenance %q",
 				mp.Kind, source, derived)
 		}
 		return mp, nil
 	}
 
-	prov, err := ngmodels.ProvenanceFromString(obj.GetProvenanceStatus())
+	prov, err := ngmodels.ProvenanceFromString(source)
 	if err != nil {
 		return utils.ManagerProperties{}, err
 	}
