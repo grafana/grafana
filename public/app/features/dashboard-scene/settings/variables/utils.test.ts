@@ -43,8 +43,10 @@ import {
   isSceneVariableInstance,
   isVariableEditable,
   getPredefinedVariableShadowWarning,
+  getShadowedPredefinedVariables,
   dropPredefinedVariableNamed,
   dropShadowedPredefinedVariables,
+  replaceShadowedPredefinedVariables,
   restoreUnshadowedPredefinedVariables,
   restoreVariableSetSnapshots,
   snapshotSetsWithPredefinedNamed,
@@ -665,6 +667,19 @@ describe('Predefined variable name shadowing', () => {
     expect(snapshotsAtEnv2).toHaveLength(0);
     dropShadowedPredefinedVariables(local, 'env2');
     expect(set.state.variables).toEqual([predefined, local]);
+  });
+
+  it('replaceShadowedPredefinedVariables keeps the text typed into a hidden variable', () => {
+    const predefined = () =>
+      new TextBoxVariable({ name: 'env', value: '', origin: toControlSourceRef({ type: 'global' }) });
+    const typed = predefined();
+    const set = new SceneVariableSet({ variables: [typed, new CustomVariable({ name: 'env', query: 'a,b' })] });
+    typed.setValue('typed');
+    dropPredefinedVariableNamed(set, 'env');
+
+    replaceShadowedPredefinedVariables(set, [predefined()]);
+
+    expect(getShadowedPredefinedVariables(set).map((v) => v.getValue())).toEqual(['typed']);
   });
 
   it('restoreUnshadowedPredefinedVariables re-injects after a shadowing local is renamed away', () => {

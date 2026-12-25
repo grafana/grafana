@@ -77,6 +77,7 @@ import { DashboardReloadBehavior } from '../scene/DashboardReloadBehavior';
 import { DashboardScene } from '../scene/DashboardScene';
 import { ReportInteractionBehavior } from '../scene/ReportInteractionBehavior';
 import { type DashboardLayoutManager } from '../scene/types/DashboardLayoutManager';
+import { withPredefinedDefinition } from '../utils/predefinedVariables';
 import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
 import { getIntervalsFromQueryString } from '../utils/utils';
 
@@ -336,7 +337,7 @@ export function createSceneVariablesFromVariableKinds(
     migrateGroupByVariablesV2(variables, options)
       .map((v) => {
         try {
-          return createSceneVariableFromVariableModel(v);
+          return createSceneVariableFromVariableModel(withPredefinedDefinition(v));
         } catch (err) {
           console.error(err);
           return null;
