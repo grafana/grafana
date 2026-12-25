@@ -159,7 +159,7 @@ describe('EventBusPlugin', () => {
     });
     it('DataHoverClearEvent: unlocked', () => {
       render(<EventBusPlugin config={config} eventBus={eventBus} />);
-      initUPlot();
+      initUPlot({ cursor: { _lock: false, event: new MouseEvent('mousemove'), left } } as unknown as uPlot);
       eventBus.publish(new DataHoverClearEvent());
       expect(setCursor).toHaveBeenCalledWith({ left: -10, top: -10 });
     });
