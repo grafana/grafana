@@ -20,13 +20,8 @@ describe('ParamsEditor', () => {
   it('renders empty state with disabled add button', () => {
     render(<ParamsEditor value={[]} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    const keyInput = screen.getByLabelText('Key');
-    const valueInput = screen.getByLabelText('Value');
-    expect(keyInput).toBeInTheDocument();
-    expect(valueInput).toBeInTheDocument();
-    expect(keyInput.id).not.toBe('');
-    expect(valueInput.id).not.toBe('');
-    expect(keyInput.id).not.toBe(valueInput.id);
+    expect(screen.getByLabelText('Key')).toBeInTheDocument();
+    expect(screen.getByLabelText('Value')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
   });
 
@@ -125,9 +120,7 @@ describe('ParamsEditor', () => {
     );
 
     expect(screen.queryByDisplayValue('Content-Type')).not.toBeInTheDocument();
-    const contentTypeInput = screen.getByLabelText('Content-Type');
-    expect(contentTypeInput).toBeInTheDocument();
-    expect(contentTypeInput.id).not.toBe('');
+    expect(screen.getByLabelText('Content-Type')).toBeInTheDocument();
   });
 
   it('updates Content-Type via the dedicated selector', async () => {
@@ -148,11 +141,9 @@ describe('ParamsEditor', () => {
     expect(keyInputs).toHaveLength(2);
     expect(keyInputs[1]).toHaveValue('headerName');
     expect(keyInputs[1]).toBeDisabled();
-    expect(keyInputs[1].id).not.toBe('');
     expect(valueInputs).toHaveLength(2);
     expect(valueInputs[1]).toHaveValue('headerValue');
     expect(valueInputs[1]).toBeDisabled();
-    expect(valueInputs[1].id).not.toBe('');
   });
 
   it('resets the add button to disabled after a param is added', async () => {

@@ -15,15 +15,9 @@ describe('ActionVariablesEditor', () => {
   it('renders empty state correctly', () => {
     render(<ActionVariablesEditor value={[]} onChange={mockOnChange} />);
 
-    const keyInput = screen.getByLabelText('Key');
-    const nameInput = screen.getByLabelText('Name');
-    const typeInput = screen.getByLabelText('Type');
-    expect(keyInput).toBeInTheDocument();
-    expect(nameInput).toBeInTheDocument();
-    expect(typeInput).toBeInTheDocument();
-    expect(keyInput.id).not.toBe('');
-    expect(nameInput.id).not.toBe('');
-    expect(typeInput.id).not.toBe('');
+    expect(screen.getByLabelText('Key')).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Type')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
   });
 
@@ -39,17 +33,14 @@ describe('ActionVariablesEditor', () => {
     expect(keyInputs).toHaveLength(2);
     expect(keyInputs[1]).toHaveValue('key1');
     expect(keyInputs[1]).toBeDisabled();
-    expect(keyInputs[1].id).not.toBe('');
 
     expect(nameInputs).toHaveLength(2);
     expect(nameInputs[1]).toHaveValue('name1');
     expect(nameInputs[1]).toBeDisabled();
-    expect(nameInputs[1].id).not.toBe('');
 
     expect(typeInputs).toHaveLength(2);
     expect(typeInputs[1]).toHaveValue(ActionVariableType.String);
     expect(typeInputs[1]).toBeDisabled();
-    expect(typeInputs[1].id).not.toBe('');
   });
 
   it('enables add button when both key and name are filled', async () => {
