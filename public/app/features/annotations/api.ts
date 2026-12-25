@@ -1,4 +1,4 @@
-import { type AnnotationEvent, type DataFrame, toDataFrame } from '@grafana/data';
+import { type AnnotationEvent, arrayToDataFrame, type DataFrame } from '@grafana/data';
 import { getBackendSrv } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { annotationK8sClient } from 'app/api/clients/annotation/v1beta1';
@@ -16,11 +16,15 @@ export interface AnnotationServer {
   tags(): Promise<Array<{ term: string; count: number }>>;
 }
 
+// Annotations omit empty fields, so take field names from every item, not just the first.
+function annotationsToDataFrame(annotations: AnnotationEvent[]): DataFrame {
+  const names = new Set(annotations.flatMap((annotation) => Object.keys(annotation)));
+  return arrayToDataFrame(annotations, [...names]);
+}
+
 class LegacyAnnotationServer implements AnnotationServer {
   query(params: unknown, requestId: string): Promise<DataFrame> {
-    return getBackendSrv()
-      .get('/api/annotations', params, requestId)
-      .then((v) => toDataFrame(v));
+    return getBackendSrv().get<AnnotationEvent[]>('/api/annotations', params, requestId).then(annotationsToDataFrame);
   }
 
   forAlert(alertUID: string) {
@@ -90,7 +94,7 @@ class K8sAnnotationServer implements AnnotationServer {
       annotationK8sClient.search(params, requestId),
       wantsAlertAnnotations ? fetchLegacyAlertAnnotations(params, requestId) : Promise.resolve<AnnotationEvent[]>([]),
     ]);
-    return toDataFrame([...manualEvents, ...alertEvents]);
+    return annotationsToDataFrame([...manualEvents, ...alertEvents]);
   }
 
   forAlert(alertUID: string): Promise<StateHistoryItem[]> {

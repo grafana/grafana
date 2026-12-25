@@ -92,6 +92,17 @@ describe('annotationServer with FE flag OFF', () => {
     await expect(detached()).resolves.toEqual([{ term: 't', count: 2 }]);
   });
 
+  it('query keeps fields that are missing from the first annotation', async () => {
+    getFn.mockResolvedValue([
+      { id: 1, time: 100, text: 'no tags' },
+      { id: 2, time: 200, text: 'tagged', tags: ['deploy'] },
+    ]);
+
+    const frame = await annotationServer().query({ from: 1, to: 2 }, 'req-1');
+
+    expect(frame.fields.find((f) => f.name === 'tags')?.values).toEqual([undefined, ['deploy']]);
+  });
+
   it('does not consult discovery when FE flag is off', async () => {
     await annotationServer().save({ time: 1, text: 'x', dashboardUID: 'd', panelId: 1 });
     expect(mockIsAnnotationApiAvailable).not.toHaveBeenCalled();
@@ -219,6 +230,20 @@ describe('annotationServer with FE flag ON and API group available', () => {
 
     expect(getFn).toHaveBeenCalledTimes(1);
     expect(getFn).toHaveBeenCalledWith(`${baseURL}/search`, expect.any(Object), 'req-1');
+  });
+
+  it('query keeps fields that are missing from the first annotation', async () => {
+    getFn.mockResolvedValue({
+      kind: 'AnnotationList',
+      items: [
+        { metadata: { name: 'a-1' }, spec: { text: 'no tags', time: 100 } },
+        { metadata: { name: 'a-2' }, spec: { text: 'tagged', time: 200, tags: ['deploy'] } },
+      ],
+    });
+
+    const frame = await annotationServer().query({ from: 1, to: 2, type: 'annotation' }, 'req-1');
+
+    expect(frame.fields.find((f) => f.name === 'tags')?.values).toEqual([undefined, ['deploy']]);
   });
 
   it('forAlert stays on the legacy /api/annotations endpoint', async () => {
