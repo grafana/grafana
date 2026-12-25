@@ -517,12 +517,17 @@ function getCumulativeCreator(options: CumulativeOptions, allFrames: DataFrame[]
     const vals: number[] = [];
 
     let total = 0;
+    let count = 0;
     for (let i = 0; i < frame.length; i++) {
-      total += selectedField.values[i] ?? 0;
+      const value = selectedField.values[i];
+      if (value != null) {
+        total += value;
+        count++;
+      }
       if (options.reducer === ReducerID.sum) {
         vals.push(total);
       } else if (options.reducer === ReducerID.mean) {
-        vals.push(total / (i + 1));
+        vals.push(count === 0 ? 0 : total / count);
       }
     }
 
