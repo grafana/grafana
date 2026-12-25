@@ -3166,7 +3166,10 @@ func (b *bleveIndex) validateSearchRequest(req *resourcepb.ResourceSearchRequest
 	if err := validateTrashRequest(req); err != nil {
 		return err
 	}
-	return b.rejectUnmappedSelectableFields(req)
+	if err := b.rejectUnmappedSelectableFields(req); err != nil {
+		return err
+	}
+	return b.rejectUnmappedSearchFields(req)
 }
 
 // bleveAllStoredFields goes in bleve.SearchRequest.Fields to load every stored
@@ -3714,6 +3717,21 @@ func (b *bleveIndex) rejectUnmappedSelectableFields(req *resourcepb.ResourceSear
 		return nil
 	}
 	return resource.NewSelectableFieldNotIndexedError(unmapped)
+}
+
+func (b *bleveIndex) rejectUnmappedSearchFields(req *resourcepb.ResourceSearchRequest) *resourcepb.ErrorResult {
+	for _, f := range req.GetOptions().GetFields() {
+		var name string
+		if field, ok := b.keywordFieldFor(f.Key); ok && field.filterable {
+			name = field.name
+		} else if field, ok := b.numberOrBoolFieldFor(f.Key); ok && field.filterable {
+			name = field.name
+		}
+		if strings.HasPrefix(name, resource.SEARCH_FIELD_PREFIX) && !b.index.Mapping().FieldMappingForPath(name).Index {
+			return resource.NewServiceUnavailableError(fmt.Sprintf("filtering by %s is not available for this resource until its search index has been rebuilt", f.Key))
+		}
+	}
+	return nil
 }
 
 // resolveFieldName maps a public field name to its physical index name. Clients

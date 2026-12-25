@@ -5,6 +5,11 @@
     "panel-tests",
     "all-panels"
   ],
+  "templateVars": [
+    "query0",
+    "query1",
+    "text"
+  ],
   "datasource": [
     {
       "type": "grafana-testdata-datasource"

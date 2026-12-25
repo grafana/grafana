@@ -59,6 +59,13 @@ _dashboardSearchFields: [
 		capabilities: ["filter", "retrieve"]
 		description: "Transformation IDs used in this dashboard's panels"
 	},
+	{
+		name:  "cross_dashboard_variables"
+		type:  "string"
+		array: true
+		capabilities: ["filter", "retrieve"]
+		description: "Names of the cross-dashboard variables this dashboard selects, or all:global and all:folder when it selects every variable in a scope. In a folder, each entry is repeated with the folder UID in front, such as team-a/region. The dashboard's own variables follow as own:<name>"
+	},
 	// Usage-insights counters, populated by DashboardStats. Kept in the
 	// historical errors/queries/views order so the wire-API column metadata
 	// derived from these fields keeps the sequence clients have always seen.

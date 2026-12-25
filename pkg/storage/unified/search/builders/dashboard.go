@@ -13,6 +13,7 @@ import (
 	dashboardapp "github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	dashV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/store/kind/dashboard"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -24,6 +25,7 @@ const DASHBOARD_PANEL_TYPES = "panel_types"
 const DASHBOARD_PANEL_TITLE = "panel_title"
 const DASHBOARD_DS_TYPES = "ds_types"
 const DASHBOARD_TRANSFORMATIONS = "transformation"
+const DASHBOARD_CROSS_DASHBOARD_VARIABLES = "cross_dashboard_variables"
 const DASHBOARD_LIBRARY_PANEL_REFERENCE = "reference.LibraryPanel"
 
 const DASHBOARD_VIEWS_LAST_1_DAYS = "views_last_1_days"
@@ -199,11 +201,60 @@ func (s *DashboardDocumentBuilder) BuildDocument(ctx context.Context, key *resou
 		doc.Fields[DASHBOARD_TRANSFORMATIONS] = slices.Compact(transformations) // distinct values
 	}
 
+	variables := crossDashboardVariables(obj.GetAnnotations()[utils.AnnoKeyUseCrossDashboardVariables], doc.Folder, summary.TemplateVars)
+	if len(variables) > 0 {
+		doc.Fields[DASHBOARD_CROSS_DASHBOARD_VARIABLES] = variables
+	}
+
 	for k, v := range s.Stats[summary.UID] {
 		doc.Fields[k] = v
 	}
 
 	return doc, nil
+}
+
+func crossDashboardVariables(annotation, folderUID string, ownVariables []string) []string {
+	var selection map[string]any
+	if json.Unmarshal([]byte(annotation), &selection) != nil {
+		return nil
+	}
+	var names []string
+	for scope, all := range map[string]string{"folder": "all:folder", "global": "all:global"} {
+		value, ok := selection[scope]
+		if !ok || value == "none" {
+			continue
+		}
+		if value == "all" {
+			names = append(names, all)
+			continue
+		}
+		entries, ok := value.([]any)
+		if !ok {
+			return nil
+		}
+		for _, entry := range entries {
+			name, ok := entry.(string)
+			if !ok {
+				return nil
+			}
+			if !slices.Contains(ownVariables, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	if !folder.IsRootFolderUID(folderUID) {
+		for _, name := range names {
+			names = append(names, folderUID+"/"+name)
+		}
+	}
+	for _, name := range ownVariables {
+		names = append(names, "own:"+name)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // unmarshalMetadataOnly parses a K8s resource JSON and returns an
