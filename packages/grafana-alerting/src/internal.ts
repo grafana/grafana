@@ -22,8 +22,12 @@ export { type AlertManagerDataSourceJsonData, AlertManagerImplementation } from 
 export { getDataSourcesManagingAlerts, getDataSourcesWithValidRecordingTarget } from './grafana/dataSources/narrowings';
 export { getRulesSourceDataSources, type RulesSourceDataSource } from './grafana/dataSources/rulesSources';
 export {
+  type Alertmanager,
   type AlertmanagerDataSourceInstance,
+  type BuiltInAlertmanager,
+  GRAFANA_BUILT_IN_ALERTMANAGER,
   getAlertmanagerDataSources,
+  isGrafanaBuiltInAlertmanager,
   isVanillaPrometheusAlertmanager,
   isVanillaPrometheusAlertmanagerInSettings,
 } from './grafana/dataSources/alertmanagers';
