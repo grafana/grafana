@@ -1,13 +1,29 @@
 import { t } from '@grafana/i18n';
 
+import { canCreateNotebooks, canEditNotebooks } from '../permissions';
+
 /**
- * Deliberately free of any heavy imports. Both entry points load with the app and need these two
+ * Deliberately free of any heavy imports. Both entry points load with the app and need these
  * values before the picker itself is loaded, so anything imported here lands in the main bundle.
  */
 
 /** Shared so the dashboard's own Modal and Explore's plugin-extension modal carry the same title. */
 export function addPanelToNotebookTitle(): string {
   return t('notebooks.add-panel.title', 'Add panel to notebook');
+}
+
+export function addPanelToNotebookMenuLabel(): string {
+  if (!canCreateNotebooks()) {
+    return t('notebooks.add-panel.menu-add-to-existing', 'Add to existing notebook');
+  }
+  if (!canEditNotebooks()) {
+    return t('notebooks.add-panel.menu-add-to-new', 'Add to new notebook');
+  }
+  return t('panel.header-menu.add-to-notebook', 'Add to notebook');
+}
+
+export function addPanelToLastNotebookMenuLabel(title: string): string {
+  return t('notebooks.add-panel.menu-add-to-named-notebook', 'Add to “{{title}}”', { title });
 }
 
 /**

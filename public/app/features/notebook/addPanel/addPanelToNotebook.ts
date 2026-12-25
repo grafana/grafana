@@ -6,6 +6,7 @@ import {
   NOTEBOOK_ADD_FAILED_REASON,
   NOTEBOOK_EDIT_SESSION_SOURCE,
   type NotebookAddFailedReason,
+  type NotebookAddVia,
   type NotebookEntryPoint,
 } from '../analytics/types';
 import {
@@ -137,7 +138,8 @@ export async function addToExistingNotebook(
   source: AppendedCellSource = 'user',
   lockTimeRange = false,
   hasText = false,
-  originPluginId?: string
+  originPluginId?: string,
+  via?: NotebookAddVia
 ): Promise<AddedToNotebook> {
   const { spec, firstPosition } = await appendToExistingNotebook(uid, cells, source);
 
@@ -154,7 +156,8 @@ export async function addToExistingNotebook(
       cell.kind === 'panel' ? addedPanel(cell) : undefined,
       lockTimeRange,
       hasText,
-      originPluginId
+      originPluginId,
+      ...(via ? ([via] as const) : [])
     );
   });
 

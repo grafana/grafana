@@ -15,7 +15,6 @@ import {
   SceneQueryRunner,
   SceneVariableSet,
   VizPanel,
-  VizPanelMenu,
 } from '@grafana/scenes';
 import { type Dashboard, type Panel, type RowPanel } from '@grafana/schema';
 import { createLogger } from '@grafana/ui';
@@ -31,7 +30,7 @@ import { type DashboardLayoutOrchestrator } from '../scene/DashboardLayoutOrches
 import { DashboardScene } from '../scene/DashboardScene';
 import { LibraryPanelBehavior } from '../scene/LibraryPanelBehavior';
 import { VizPanelLinks, VizPanelLinksMenu } from '../scene/PanelLinks';
-import { panelMenuBehavior } from '../scene/PanelMenuBehavior';
+import { createDashboardPanelMenu } from '../scene/PanelMenuBehavior';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from '../scene/UnconfiguredPanel';
 import { VizPanelHeaderActions } from '../scene/VizPanelHeaderActions';
 import { VizPanelSubHeader } from '../scene/VizPanelSubHeader';
@@ -233,9 +232,7 @@ export async function getDefaultVizPanel(): Promise<VizPanel> {
     $behaviors: [],
     subHeader: new VizPanelSubHeader({}),
     extendPanelContext: setDashboardPanelContext,
-    menu: new VizPanelMenu({
-      $behaviors: [panelMenuBehavior],
-    }),
+    menu: createDashboardPanelMenu(),
     headerActions: new VizPanelHeaderActions({}),
     $data: datasourceSettings
       ? new SceneDataTransformer({
