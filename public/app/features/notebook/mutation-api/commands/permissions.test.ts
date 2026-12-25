@@ -1,5 +1,6 @@
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { NOTEBOOKS_FLAG } from '../test-utils';
@@ -13,10 +14,12 @@ function grant(...actions: AccessControlAction[]) {
 
 describe('notebook mutation command permissions', () => {
   beforeEach(() => {
+    notebookCreatePermission.inGeneral = true;
     setTestFlags({ [NOTEBOOKS_FLAG]: true });
   });
 
   afterEach(() => {
+    notebookCreatePermission.inGeneral = false;
     setTestFlags({});
     jest.restoreAllMocks();
   });

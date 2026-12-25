@@ -5,6 +5,7 @@ import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { getAppRoutes } from './routes';
@@ -70,6 +71,7 @@ describe('notebooks route guards', () => {
 
   afterEach(() => {
     contextSrv.user.permissions = previousPermissions;
+    notebookCreatePermission.inGeneral = false;
   });
 
   function getRouteRolesGuard(path: string) {
@@ -103,10 +105,17 @@ describe('notebooks route guards', () => {
 
   // The route creates a notebook, which the apiserver authorizes with its own action — write alone
   // would admit a user whose save is then denied.
-  it('allows /notebooks/new with notebooks:create', () => {
+  it('allows /notebooks/new with notebooks:create in General', () => {
     contextSrv.user.permissions = { [AccessControlAction.NotebooksCreate]: true };
+    notebookCreatePermission.inGeneral = true;
 
     expect(getRouteRolesGuard('/notebooks/new')()).toEqual([]);
+  });
+
+  it('rejects /notebooks/new when only a team folder allows creation', () => {
+    contextSrv.user.permissions = { [AccessControlAction.NotebooksCreate]: true };
+
+    expect(getRouteRolesGuard('/notebooks/new')()).toEqual(['Reject']);
   });
 
   it('rejects /notebooks/new for a writer who cannot create', () => {
@@ -228,11 +237,13 @@ describe('create routes of the core kinds', () => {
 
   // A user who can create every kind, so each kind gives its path
   beforeEach(() => {
+    notebookCreatePermission.inGeneral = true;
     setTestFlags({ [FlagKeys.DashboardNotebooks]: true, [FlagKeys.PlaylistsRBAC]: true });
     hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
   });
 
   afterEach(() => {
+    notebookCreatePermission.inGeneral = false;
     setTestFlags({});
     hasPermission.mockRestore();
   });
