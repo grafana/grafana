@@ -153,11 +153,14 @@ You have a variety of options on how to specify where the keys are located.
 
 For more information on JWKS endpoints, refer to [Auth0 docs](https://auth0.com/docs/tokens/json-web-tokens/json-web-key-sets).
 
+To use multiple JWKS endpoints, configure `jwk_set_urls` with a JSON array of URLs. Grafana retrieves keys from all configured endpoints when verifying JWTs.
+
 ```ini
 # [auth.jwt]
 # ...
 
 jwk_set_url = https://your-auth-provider.example.com/.well-known/jwks.json
+# jwk_set_urls = ["https://provider1.example.com/.well-known/jwks.json", "https://provider2.example.com/.well-known/jwks.json"]
 
 # When the JWKS url requires an 'Authorization: Bearer <TOKEN>' header
 # jwk_set_bearer_token_file = /path/to/bearer_token
@@ -219,7 +222,7 @@ jwk_set_value = <base64-encoded JWKS JSON>
 To generate a value from an existing file, run `base64 < key.pem | tr -d '\n'`. The `key_id` option applies to `key_value` just as it does to `key_file`.
 
 {{< admonition type="note" >}}
-Configure the key set with exactly one of `key_file`, `key_value`, `jwk_set_file`, `jwk_set_value`, or `jwk_set_url`. Setting more than one is an error.
+Configure the key set with exactly one of `key_file`, `key_value`, `jwk_set_file`, `jwk_set_value`, `jwk_set_url`, or `jwk_set_urls`. Setting more than one is an error. The `jwk_set_url` and `jwk_set_urls` options cannot be used together.
 {{< /admonition >}}
 
 ## Validate claims

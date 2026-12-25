@@ -20,6 +20,7 @@ type AuthJWTSettings struct {
 	UsernameClaim           string
 	ExpectClaims            string
 	JWKSetURL               string
+	JWKSetURLs              []string
 	JWKSetBearerTokenFile   string
 	CacheTTL                time.Duration
 	KeyFile                 string
@@ -65,7 +66,7 @@ func (cfg *Cfg) readAuthExtJWTSettings() {
 	cfg.ExtJWTAuth = jwtSettings
 }
 
-func (cfg *Cfg) readAuthJWTSettings() {
+func (cfg *Cfg) readAuthJWTSettings() error {
 	jwtSettings := AuthJWTSettings{}
 	authJWT := cfg.Raw.Section("auth.jwt")
 	jwtSettings.Enabled = authJWT.Key("enabled").MustBool(false)
@@ -75,6 +76,11 @@ func (cfg *Cfg) readAuthJWTSettings() {
 	jwtSettings.UsernameClaim = valueAsString(authJWT, "username_claim", "")
 	jwtSettings.ExpectClaims = valueAsString(authJWT, "expect_claims", "{}")
 	jwtSettings.JWKSetURL = valueAsString(authJWT, "jwk_set_url", "")
+	jwkSetURLs, err := util.SplitStringWithError(valueAsString(authJWT, "jwk_set_urls", ""))
+	if err != nil {
+		return err
+	}
+	jwtSettings.JWKSetURLs = jwkSetURLs
 	jwtSettings.JWKSetBearerTokenFile = valueAsString(authJWT, "jwk_set_bearer_token_file", "")
 	jwtSettings.CacheTTL = authJWT.Key("cache_ttl").MustDuration(time.Minute * 60)
 	jwtSettings.KeyFile = valueAsString(authJWT, "key_file", "")
@@ -96,4 +102,5 @@ func (cfg *Cfg) readAuthJWTSettings() {
 	jwtSettings.OrgMapping = util.SplitString(valueAsString(authJWT, "org_mapping", ""))
 
 	cfg.JWTAuth = jwtSettings
+	return nil
 }
