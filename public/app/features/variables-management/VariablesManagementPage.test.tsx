@@ -1,4 +1,4 @@
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { act } from 'react';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
@@ -138,10 +138,12 @@ describe('VariablesManagementPage', () => {
   it.each(['Delete', 'Move'])(
     'lists the dashboards that use the selected variables before a bulk %s',
     async (action) => {
+      let releaseUsage = () => {};
+      const released = new Promise<void>((resolve) => (releaseUsage = resolve));
       jest.spyOn(contextSrv, 'hasRole').mockReturnValue(true);
       server.use(
         http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables/env--folder-a/usage', async () => {
-          await delay(20);
+          await released;
           const usedBy = { total: 1, hidden: 0, items: [{ name: 'shop', title: 'Shop overview' }] };
           return HttpResponse.json({ usedBy, mightBeUsedBy: { total: 0, hidden: 0, items: [] } });
         })
@@ -152,6 +154,7 @@ describe('VariablesManagementPage', () => {
 
       const dialog = within(await screen.findByRole('dialog'));
       expect(dialog.getByRole('button', { name: action })).toBeDisabled();
+      releaseUsage();
       expect(await dialog.findByRole('link', { name: /Shop overview/ })).toBeInTheDocument();
       expect(dialog.getByRole('button', { name: action })).toBeEnabled();
     }
