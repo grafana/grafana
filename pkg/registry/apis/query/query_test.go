@@ -24,6 +24,7 @@ import (
 	dataapi "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	queryapi "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
+	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/expr/metrics"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -342,6 +343,72 @@ func (m *mockLegacyDataSourceLookup) GetDataSourceFromDeprecatedFields(ctx conte
 		UID:  "demo-prom",
 		Type: "prometheus",
 	}, nil
+}
+
+func TestRuleRequests(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	instance := mockInstanceProvider{stubbedFrame: data.NewFrame("", data.NewField("Value", nil, []float64{7}))}
+	builder, err := NewQueryAPIBuilder(featuremgmt.WithFeatures(), instance, nil, nil, reg,
+		tracing.InitializeTracerForTest(), &mockLegacyDataSourceLookup{}, nil, 4, func(context.Context, int) {})
+	require.NoError(t, err)
+	ctx := claims.WithAuthInfo(identity.WithRequester(t.Context(), mockUser{}), &mockAuthInfo{})
+	const body = `{
+		"queries": [
+			{"refId":"A","datasource":{"uid":"demo-prom"},"instant":true,"expr":"7","hide":true},
+			{"refId":"B","datasource":{"uid":"__expr__"},"type":"math","expression":"$A * 3"}
+		],
+		"from":"now-1h","to":"now"
+	}`
+	for _, ruleType := range []string{"alerting", "recording", "untrusted-header"} {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/query", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("FromAlert", "true")
+		req.Header.Set("X-Rule-Type", ruleType)
+		if ruleType == "recording" {
+			// This request must fall back to buffered execution because it has an expression.
+			req.Header.Set("Accept", "application/jsonl")
+		}
+		rec := httptest.NewRecorder()
+		builder.QueryDatasources(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NotContains(t, rec.Header().Get("Content-Type"), "jsonl")
+	}
+	require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(`
+		# HELP grafana_ds_querier_rule_requests_total Rule query requests prepared for execution by rule type, datasource inputs and explicit server-side expression type.
+		# TYPE grafana_ds_querier_rule_requests_total counter
+		grafana_ds_querier_rule_requests_total{expression="math",inputs="single_prometheus_instant",rule_type="alerting"} 1
+		grafana_ds_querier_rule_requests_total{expression="math",inputs="single_prometheus_instant",rule_type="recording"} 1
+		grafana_ds_querier_rule_requests_total{expression="math",inputs="single_prometheus_instant",rule_type="unknown"} 1
+	`), "grafana_ds_querier_rule_requests_total"))
+}
+
+func TestRuleQueryShape(t *testing.T) {
+	prom := simplejson.MustJson([]byte(`{"datasource":{"uid":"prom","type":"prometheus"},"instant":true,"expr":"a * on (job) group_left b"}`))
+	rangeQuery := simplejson.MustJson([]byte(`{"datasource":{"uid":"prom","type":"prometheus"},"instant":true,"range":true}`))
+	other := simplejson.MustJson([]byte(`{"datasource":{"uid":"foo","type":"custom-plugin"},"type":"math"}`))
+	reduce := simplejson.MustJson([]byte(`{"datasource":{"uid":"-100"},"type":"reduce"}`))
+	threshold := simplejson.MustJson([]byte(`{"datasource":{"uid":"__expr__"},"type":"threshold"}`))
+	unknown := simplejson.MustJson([]byte(`{"datasource":{"uid":"__expr__"},"type":"untrusted-type"}`))
+
+	for _, tc := range []struct {
+		name               string
+		queries            []*simplejson.Json
+		inputs, expression string
+	}{
+		{"PromQL join", []*simplejson.Json{prom}, "single_prometheus_instant", "none"},
+		{"range", []*simplejson.Json{rangeQuery}, "single_prometheus_other", "none"},
+		{"plugin with a type field", []*simplejson.Json{other}, "single_other", "none"},
+		{"same datasource twice", []*simplejson.Json{prom, prom}, "multiple", "none"},
+		{"same expression twice", []*simplejson.Json{reduce, prom, reduce}, "single_prometheus_instant", "reduce"},
+		{"multiple commands", []*simplejson.Json{other, reduce, threshold, prom}, "multiple", "mixed"},
+		{"unknown command", []*simplejson.Json{unknown}, "none", "unknown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inputs, expression := ruleQueryShape(tc.queries)
+			require.Equal(t, tc.inputs, inputs)
+			require.Equal(t, tc.expression, expression)
+		})
+	}
 }
 
 func TestMergeHeaders(t *testing.T) {
