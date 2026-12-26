@@ -329,7 +329,6 @@ func TestKindManifestSearchAndExtensions(t *testing.T) {
 
 	def.Spec.Search = &customv0alpha1.CustomKindKindSearch{Endpoint: new(false), Trash: new(false)}
 	def.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{
-		Provisioning: &customv0alpha1.CustomKindKindProvisioning{Enabled: new(false)},
 		Ui: &customv0alpha1.CustomKindKindUI{
 			Icon:        new("cube"),
 			Route:       new("/a/inventory-app/widgets/{name}"),
@@ -343,7 +342,6 @@ func TestKindManifestSearchAndExtensions(t *testing.T) {
 	assert.False(t, kind.HasSearchEndpoint())
 	assert.False(t, kind.HasTrashEndpoint())
 	assert.Equal(t, &app.ManifestVersionKindExtensions{
-		Provisioning: &app.ManifestVersionKindProvisioning{Enabled: new(false)},
 		UI: &app.ManifestVersionKindUI{
 			Icon:        "cube",
 			Route:       "/a/inventory-app/widgets/{name}",

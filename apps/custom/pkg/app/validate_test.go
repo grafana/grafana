@@ -239,8 +239,7 @@ func TestValidateCustomKind(t *testing.T) {
 			// Labels and icon need no plugin: they don't link anywhere.
 			mutate: func(k *customv0alpha1.CustomKind) {
 				k.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{
-					Provisioning: &customv0alpha1.CustomKindKindProvisioning{Enabled: new(false)},
-					Ui:           &customv0alpha1.CustomKindKindUI{Icon: new("cube"), Label: new("widget"), LabelPlural: new("widgets")},
+					Ui: &customv0alpha1.CustomKindKindUI{Icon: new("cube"), Label: new("widget"), LabelPlural: new("widgets")},
 				}
 			},
 		},

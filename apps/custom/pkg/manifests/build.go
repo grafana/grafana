@@ -276,9 +276,6 @@ func kindExtensions(e *customv0alpha1.CustomKindKindExtensions) *app.ManifestVer
 		return nil
 	}
 	out := &app.ManifestVersionKindExtensions{}
-	if e.Provisioning != nil {
-		out.Provisioning = &app.ManifestVersionKindProvisioning{Enabled: e.Provisioning.Enabled}
-	}
 	if ui := e.Ui; ui != nil {
 		out.UI = &app.ManifestVersionKindUI{
 			Icon:        deref(ui.Icon),

@@ -57,16 +57,8 @@ customKindv0alpha1: customKindKind & {
 }
 
 #KindExtensions: {
-	// provisioning declares whether provisioning (Git Sync) manages the kind.
-	provisioning?: #KindProvisioning
 	// ui declares how user interfaces display the kind.
 	ui?: #KindUI
-}
-
-#KindProvisioning: {
-	// enabled declares whether provisioning manages objects of the kind.
-	// Defaults to true.
-	enabled?: bool
 }
 
 #KindUI: {

@@ -86,8 +86,6 @@ func (CustomKindKindSearch) OpenAPIModelName() string {
 
 // +k8s:openapi-gen=true
 type CustomKindKindExtensions struct {
-	// provisioning declares whether provisioning (Git Sync) manages the kind.
-	Provisioning *CustomKindKindProvisioning `json:"provisioning,omitempty"`
 	// ui declares how user interfaces display the kind.
 	Ui *CustomKindKindUI `json:"ui,omitempty"`
 }
@@ -100,23 +98,6 @@ func NewCustomKindKindExtensions() *CustomKindKindExtensions {
 // OpenAPIModelName returns the OpenAPI model name for CustomKindKindExtensions.
 func (CustomKindKindExtensions) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindKindExtensions"
-}
-
-// +k8s:openapi-gen=true
-type CustomKindKindProvisioning struct {
-	// enabled declares whether provisioning manages objects of the kind.
-	// Defaults to true.
-	Enabled *bool `json:"enabled,omitempty"`
-}
-
-// NewCustomKindKindProvisioning creates a new CustomKindKindProvisioning object.
-func NewCustomKindKindProvisioning() *CustomKindKindProvisioning {
-	return &CustomKindKindProvisioning{}
-}
-
-// OpenAPIModelName returns the OpenAPI model name for CustomKindKindProvisioning.
-func (CustomKindKindProvisioning) OpenAPIModelName() string {
-	return "com.github.grafana.grafana.apps.custom.pkg.apis.custom.v0alpha1.CustomKindKindProvisioning"
 }
 
 // +k8s:openapi-gen=true

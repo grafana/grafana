@@ -98,8 +98,8 @@ cover every kind.
   - `global`: storage builds the namespace-wide index from the router's published manifests,
     which leave out runtime groups, and checks its results by RBAC roles, which runtime groups
     don't have.
-  There are no search fields yet, for the first of those reasons: storage wouldn't index them.
-- `spec.extensions`: optional `{ provisioning: { enabled }, ui: { icon, route, createRoute, label,
+    There are no search fields yet, for the first of those reasons: storage wouldn't index them.
+- `spec.extensions`: optional `{ ui: { icon, route, createRoute, label,
   labelPlural } }`, the manifest kind's `extensions`. The UI routes must be pages of the
   CustomAPI's plugin, under `/a/<plugin>/`, because that's the only place user interfaces follow a
   kind's routes to; `route` must contain `{name}`. An API without a plugin can have the icon and
