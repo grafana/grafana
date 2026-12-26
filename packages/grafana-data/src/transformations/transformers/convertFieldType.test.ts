@@ -223,6 +223,20 @@ describe('field convert types transformer', () => {
   beforeAll(() => {
     mockTransformationsRegistry([convertFieldTypeTransformer]);
   });
+
+  it('shares automatic enum indexes across matching frames only within a refresh', () => {
+    const conversions = [{ targetField: 'status', destinationType: FieldType.enum, autoGenerateEnum: true }];
+    const first = toDataFrame({ fields: [{ name: 'status', values: ['up', 'new'] }] });
+    const second = toDataFrame({ fields: [{ name: 'status', values: ['new', 'down'] }] });
+    const [a, b] = convertFieldTypes({ conversions }, [first, second]);
+
+    expect(a.fields[0].values).toEqual([0, 1]);
+    expect(b.fields[0].values).toEqual([1, 2]);
+    expect(a.fields[0].config.type?.enum?.text).toEqual(['up', 'new', 'down']);
+    expect(b.fields[0].config.type?.enum).toEqual(a.fields[0].config.type?.enum);
+    expect(convertFieldTypes({ conversions }, [second])[0].fields[0].values).toEqual([0, 1]);
+  });
+
   it('can convert multiple fields', () => {
     const options = {
       conversions: [

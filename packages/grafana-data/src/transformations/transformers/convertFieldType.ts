@@ -39,7 +39,7 @@ export interface ConvertFieldTypeOptions {
    * When converting to an enumeration, this is the target config
    */
   enumConfig?: EnumFieldConfig;
-  /** Derive enum indexes from each input field without changing the saved mapping. */
+  /** Derive enum indexes across matching fields per refresh without changing the saved mapping. */
   autoGenerateEnum?: boolean;
 }
 
@@ -81,10 +81,12 @@ export function convertFieldTypes(options: ConvertFieldTypeTransformerOptions, f
       continue;
     }
     const matches = fieldMatchers.get(FieldMatcherID.byName).get(conversion.targetField);
+    const autoEnum =
+      conversion.destinationType === FieldType.enum && conversion.autoGenerateEnum ? createAutoEnum() : undefined;
     for (const frame of framesCopy) {
       frame.fields = frame.fields.map((field) => {
         if (matches(field, frame, framesCopy)) {
-          return convertFieldType(field, conversion);
+          return autoEnum ? fieldToEnumField(field, conversion, autoEnum) : convertFieldType(field, conversion);
         }
         return field;
       });
@@ -291,17 +293,22 @@ function ensureTimeFieldWithTimeZone(field: Field, dateFormat?: string, timeZone
   return fieldToTimeFieldWithTimeZone(field, dateFormat, timeZone);
 }
 
-function fieldToEnumField(field: Field, opts: ConvertFieldTypeOptions): Field {
-  const lookup = new Map<unknown, number>();
+function createAutoEnum() {
+  return { lookup: new Map<unknown, number>(), text: [] as string[] };
+}
+
+function fieldToEnumField(field: Field, opts: ConvertFieldTypeOptions, autoEnum = createAutoEnum()): Field {
+  const { lookup, text } = autoEnum;
   let enumConfig: EnumFieldConfig;
   if (opts.autoGenerateEnum) {
     // Match raw values before formatting labels so numbers and booleans keep their identity.
     for (const value of field.values) {
       if (value != null && !lookup.has(value)) {
         lookup.set(value, lookup.size);
+        text.push(String(value));
       }
     }
-    enumConfig = { text: Array.from(lookup.keys(), String) };
+    enumConfig = { text };
   } else {
     if (!opts.enumConfig?.text?.length) {
       return field;
