@@ -101,16 +101,26 @@ func TestRules(t *testing.T) {
 		_, err := rule.mapToModel(1)
 		require.Error(t, err)
 	})
-	t.Run("a rule's annotations should have environment variables interpolated, same as its labels", func(t *testing.T) {
-		t.Setenv("TEST_RULE_ANNOTATION_VALUE", "annotation from env")
-		t.Setenv("TEST_RULE_LABEL_VALUE", "label from env")
+	t.Run("a rule's annotations should expand braced environment variables only", func(t *testing.T) {
+		t.Setenv("TEST_RULE_ANNOTATION_VALUE", "from env")
+		t.Setenv("labels", "must not be used")
 		rule := validRuleV1(t)
-		rule.Annotations = stringMapToStringMapValue(t, map[string]string{"summary": "$TEST_RULE_ANNOTATION_VALUE"})
-		rule.Labels = stringMapToStringMapValue(t, map[string]string{"severity": "$TEST_RULE_LABEL_VALUE"})
+		rule.Annotations = stringMapToStringMapValue(t, map[string]string{
+			"braced":   "${TEST_RULE_ANNOTATION_VALUE}",
+			"provider": "$__env{TEST_RULE_ANNOTATION_VALUE}",
+			"template": "{{ $labels.instance }} is {{ $values.A.Value }}",
+			"bare":     "costs $5 and $TEST_RULE_ANNOTATION_VALUE, $$ stays",
+			"escaped":  "$${TEST_RULE_ANNOTATION_VALUE}",
+		})
 		ruleMapped, err := rule.mapToModel(1)
 		require.NoError(t, err)
-		require.Equal(t, "annotation from env", ruleMapped.Annotations["summary"])
-		require.Equal(t, "label from env", ruleMapped.Labels["severity"])
+		require.Equal(t, map[string]string{
+			"braced":   "from env",
+			"provider": "from env",
+			"template": "{{ $labels.instance }} is {{ $values.A.Value }}",
+			"bare":     "costs $5 and $TEST_RULE_ANNOTATION_VALUE, $$ stays",
+			"escaped":  "${TEST_RULE_ANNOTATION_VALUE}",
+		}, ruleMapped.Annotations)
 	})
 	t.Run("a rule without a for duration should default to 0s", func(t *testing.T) {
 		rule := validRuleV1(t)
