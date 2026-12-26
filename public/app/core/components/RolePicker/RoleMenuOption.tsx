@@ -59,6 +59,7 @@ export const RoleMenuOption = forwardRef<HTMLDivElement, React.PropsWithChildren
         onClick={onChangeInternal}
       >
         <Checkbox
+          aria-label={(useFilteredDisplayName && data.filteredDisplayName) || data.displayName || data.name}
           value={isSelected}
           className={customStyles.menuOptionCheckbox}
           onChange={onChangeInternal}
