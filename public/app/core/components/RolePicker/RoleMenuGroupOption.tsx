@@ -91,7 +91,7 @@ export const RoleMenuGroupOption = memo(
             aria-label={t('role-picker.menu-group-option-aria-label', 'Role picker option')}
             onClick={onClickInternal}
           >
-            <Checkbox
+            <Checkbox aria-label={name}
               value={isSelected}
               className={cx(customStyles.menuOptionCheckbox, {
                 [customStyles.checkboxPartiallyChecked]: partiallySelected,
