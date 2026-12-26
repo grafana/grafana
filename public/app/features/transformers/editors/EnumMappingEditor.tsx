@@ -1,12 +1,12 @@
 import { css } from '@emotion/css';
 import { DragDropContext, Droppable, type DropResult } from '@hello-pangea/dnd';
 import { isEqual } from 'lodash';
-import { useEffect, useState } from 'react';
+import { useEffect, useId } from 'react';
 
-import { type DataFrame, type EnumFieldConfig, type GrafanaTheme2 } from '@grafana/data';
+import { type DataFrame, type GrafanaTheme2 } from '@grafana/data';
 import { type ConvertFieldTypeTransformerOptions } from '@grafana/data/internal';
-import { Trans } from '@grafana/i18n';
-import { Button, Stack, useStyles2 } from '@grafana/ui';
+import { t, Trans } from '@grafana/i18n';
+import { Button, Checkbox, Stack, useStyles2 } from '@grafana/ui';
 
 import EnumMappingRow from './EnumMappingRow';
 
@@ -19,20 +19,42 @@ type EnumMappingEditorProps = {
 
 export const EnumMappingEditor = ({ input, options, transformIndex, onChange }: EnumMappingEditorProps) => {
   const styles = useStyles2(getStyles);
+  const toggleId = useId();
+  const conversion = options.conversions[transformIndex];
+  const updateConversion = (changes: Partial<typeof conversion>) => {
+    const conversions = [...options.conversions];
+    conversions[transformIndex] = { ...conversion, ...changes };
+    onChange({ ...options, conversions });
+  };
 
-  const [enumRows, updateEnumRows] = useState<string[]>(options.conversions[transformIndex].enumConfig?.text ?? []);
+  const toggle = (
+    <Checkbox
+      id={toggleId}
+      label={t('transformers.enum-mapping-editor.auto-generate', 'Automatically generate enum values from data')}
+      description={t(
+        'transformers.enum-mapping-editor.auto-generate-description',
+        'Use values in order of appearance on each refresh. Turn off to use saved mappings.'
+      )}
+      value={!!conversion.autoGenerateEnum}
+      onChange={(event) => updateConversion({ autoGenerateEnum: event.currentTarget.checked })}
+    />
+  );
+
+  const enumRows = conversion.enumConfig?.text ?? [];
+  // Manual edits replace the mapping because metadata is indexed by row.
+  const updateEnumRows = (text: string[]) => updateConversion({ enumConfig: { text } });
 
   const generateEnumValues = () => {
     // Loop through all fields in provided data frames to find the target field
     const targetField = input
       .flatMap((inputItem) => inputItem?.fields ?? [])
-      .find((field) => field.name === options.conversions[transformIndex].targetField);
+      .find((field) => field.name === conversion.targetField);
 
-    if (!targetField) {
+    if (!targetField || !targetField.values.length) {
       return;
     }
 
-    const enumValues = new Set(targetField?.values);
+    const enumValues = new Set(targetField.values);
 
     if (enumRows.length > 0 && !isEqual(enumRows, Array.from(enumValues))) {
       const confirmed = window.confirm(
@@ -46,32 +68,17 @@ export const EnumMappingEditor = ({ input, options, transformIndex, onChange }: 
     updateEnumRows([...enumValues]);
   };
 
-  // Generate enum values from scratch when none exist in save model
+  // Seed empty manual mappings when input arrives, just as in existing dashboards.
   useEffect(() => {
-    // TODO: consider case when changing target field
-    if (!options.conversions[transformIndex].enumConfig?.text?.length && input.length) {
+    if (!conversion.autoGenerateEnum && !enumRows.length && input.length) {
       generateEnumValues();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input]);
+  }, [input, conversion.targetField, conversion.autoGenerateEnum]);
 
-  // Apply enum config to save model when enumRows change
-  useEffect(() => {
-    const applyEnumConfig = () => {
-      const textValues = enumRows.map((value) => value);
-      const conversions = [...options.conversions];
-      const enumConfig: EnumFieldConfig = { text: textValues };
-      conversions[transformIndex] = { ...conversions[transformIndex], enumConfig };
-
-      onChange({
-        ...options,
-        conversions: conversions,
-      });
-    };
-
-    applyEnumConfig();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [transformIndex, enumRows]);
+  if (conversion.autoGenerateEnum) {
+    return toggle;
+  }
 
   const onChangeEnumMapping = (index: number, enumRow: string) => {
     const newList = [...enumRows];
@@ -103,7 +110,7 @@ export const EnumMappingEditor = ({ input, options, transformIndex, onChange }: 
   };
 
   const onDragEnd = (result: DropResult) => {
-    if (!result.destination) {
+    if (!result.destination || result.destination.index === result.source.index) {
       return;
     }
 
@@ -120,6 +127,7 @@ export const EnumMappingEditor = ({ input, options, transformIndex, onChange }: 
 
   return (
     <Stack direction="column" rowGap={0.5}>
+      {toggle}
       <Stack>
         <Button size="sm" icon="plus" onClick={() => generateEnumValues()} className={styles.button}>
           <Trans i18nKey="transformers.enum-mapping-editor.generate-enum-values-from-data">
