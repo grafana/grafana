@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -187,6 +188,37 @@ func (val *StringMapValue) UnmarshalYAML(unmarshal func(interface{}) error) erro
 // Value returns the wrapped map[string]string value
 func (val *StringMapValue) Value() map[string]string {
 	return val.value
+}
+
+// bracedVarRegex matches ${VAR}, $__provider{VAR}, and the escaped form $${
+var bracedVarRegex = regexp.MustCompile(`\$\$\{|\$(__\w+)?\{[^}]+\}`)
+
+// ValueExpandingBraced returns the map with only ${VAR} and $__provider{VAR}
+// expanded, and $${ unescaped to ${. A bare $name is left as it is, so that
+// template variables such as {{ $labels.instance }} are preserved.
+func (val *StringMapValue) ValueExpandingBraced() (map[string]string, error) {
+	if val.Raw == nil {
+		return nil, nil
+	}
+	result := make(map[string]string, len(val.Raw))
+	for key, raw := range val.Raw {
+		var expandErr error
+		result[key] = bracedVarRegex.ReplaceAllStringFunc(raw, func(match string) string {
+			if match == "$${" {
+				return "${"
+			}
+			expanded, err := setting.ExpandVar(match)
+			if err != nil {
+				expandErr = fmt.Errorf("failed to interpolate value '%s': %w", raw, err)
+				return match
+			}
+			return expanded
+		})
+		if expandErr != nil {
+			return nil, expandErr
+		}
+	}
+	return result, nil
 }
 
 // JSONSliceValue represents a slice value in a YAML
