@@ -242,6 +242,7 @@ export const TimeSeriesPanel = ({
                   annotations={data.annotations}
                   config={uplotConfig}
                   timeZone={timeZone}
+                  enableClickToAnnotate={enableAnnotationCreation && options.tooltip.mode === TooltipDisplayMode.None}
                   newRange={newAnnotationRange}
                   setNewRange={setNewAnnotationRange}
                 />

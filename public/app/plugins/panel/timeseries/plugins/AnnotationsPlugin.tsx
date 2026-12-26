@@ -34,6 +34,7 @@ interface AnnotationsPluginProps {
   options: VizAnnotations | undefined;
   annotations?: DataFrame[];
   timeZone: TimeZone;
+  enableClickToAnnotate?: boolean;
   newRange: TimeRange2 | null;
   setNewRange: (newRange: TimeRange2 | null) => void;
   canvasRegionRendering?: boolean;
@@ -77,6 +78,7 @@ export const AnnotationsPlugin = ({
   annotations,
   timeZone,
   config,
+  enableClickToAnnotate,
   newRange,
   setNewRange,
   replaceVariables,
@@ -103,6 +105,22 @@ export const AnnotationsPlugin = ({
     // if the plot hasn't defined the time range yet, we don't want to cluster until it does
     timeRange: plotRange,
   });
+
+  useEffect(() => {
+    if (!plot || !enableClickToAnnotate) {
+      return;
+    }
+
+    const onClick = (event: MouseEvent) => {
+      if (event.target === plot.over && (event.metaKey || event.ctrlKey)) {
+        const time = plot.posToVal(event.clientX - plot.over.getBoundingClientRect().left, 'x');
+        setNewRange({ from: time, to: time });
+      }
+    };
+
+    plot.over.addEventListener('click', onClick);
+    return () => plot.over.removeEventListener('click', onClick);
+  }, [plot, enableClickToAnnotate, setNewRange]);
 
   const exitWipEdit = useCallback(() => {
     setNewRange(null);
