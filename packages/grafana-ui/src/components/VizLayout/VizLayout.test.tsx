@@ -1,6 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { selectors } from '@grafana/e2e-selectors';
+import { LegendDisplayMode, type LegendPlacement } from '@grafana/schema';
+
+import { VizLegend } from '../VizLegend/VizLegend';
 
 import { VizLayout } from './VizLayout';
 
@@ -386,6 +390,104 @@ describe('VizLayout', () => {
         </VizLayout>
       );
       expect(screen.getByTestId(selectors.components.VizLayout.container)).toHaveStyle({ flexDirection: 'column' });
+    });
+
+    describe('with a VizLegend', () => {
+      const stacked = ['cpu, memory, requests'];
+      const splitByAxis = ['cpu, memory', 'requests'];
+
+      const setBodyWidth = (value: number) =>
+        Object.defineProperty(document.body, 'clientWidth', { value, configurable: true });
+
+      const getLists = () =>
+        screen.getAllByRole('list').map((list) =>
+          within(list)
+            .getAllByRole('button')
+            .map((button) => button.textContent)
+            .join(', ')
+        );
+
+      const getLegend = (
+        layoutPlacement: LegendPlacement,
+        legendPlacement: LegendPlacement,
+        { limit, yAxis = 1 }: { limit?: number; yAxis?: number } = {}
+      ) => (
+        <VizLayout.Legend placement={layoutPlacement}>
+          <VizLegend
+            placement={legendPlacement}
+            displayMode={LegendDisplayMode.List}
+            limit={limit}
+            items={[
+              { label: 'cpu', yAxis },
+              { label: 'memory', yAxis },
+              { label: 'requests', yAxis: 2 },
+            ]}
+          />
+        </VizLayout.Legend>
+      );
+
+      const getLayout = (width: number, legend: ReturnType<typeof getLegend>) => (
+        <VizLayout width={width} height={600} legend={legend}>
+          {() => null}
+        </VizLayout>
+      );
+
+      it.each<{ desc: string; bodyWidth: number; layout: LegendPlacement; legend: LegendPlacement; lists: string[] }>([
+        {
+          desc: 'draws a right legend that moved to the bottom as a bottom legend',
+          bodyWidth: 991,
+          layout: 'right',
+          legend: 'right',
+          lists: splitByAxis,
+        },
+        {
+          desc: 'draws a right legend that did not move as a right legend',
+          bodyWidth: 992,
+          layout: 'right',
+          legend: 'right',
+          lists: stacked,
+        },
+        {
+          desc: 'keeps the placement of a legend that was already at the bottom',
+          bodyWidth: 991,
+          layout: 'bottom',
+          legend: 'right',
+          lists: stacked,
+        },
+      ])('$desc', ({ bodyWidth, layout, legend, lists }) => {
+        setBodyWidth(bodyWidth);
+        render(getLayout(800, getLegend(layout, legend)));
+        expect(getLists()).toEqual(lists);
+      });
+
+      it('redraws an unchanged legend element when a resize crosses the breakpoint in either direction', () => {
+        const legend = getLegend('right', 'right');
+        const { rerender } = render(getLayout(1100, legend));
+        expect(getLists()).toEqual(stacked);
+
+        setBodyWidth(900);
+        rerender(getLayout(800, legend));
+        expect(getLists()).toEqual(splitByAxis);
+
+        setBodyWidth(1300);
+        rerender(getLayout(1100, legend));
+        expect(getLists()).toEqual(stacked);
+      });
+
+      it.each([
+        { desc: 'both axes', yAxis: 1, lists: splitByAxis },
+        { desc: 'the right axis only', yAxis: 2, lists: stacked },
+      ])('keeps the focus and the expanded items on $desc when a resize moves the legend', async ({ yAxis, lists }) => {
+        const legend = getLegend('right', 'right', { limit: 1, yAxis });
+        const { rerender } = render(getLayout(1100, legend));
+        await userEvent.click(screen.getByRole('button', { name: '...show all 3 items' }));
+        act(() => screen.getByRole('button', { name: 'memory' }).focus());
+
+        setBodyWidth(900);
+        rerender(getLayout(800, legend));
+        expect(getLists()).toEqual(lists);
+        expect(screen.getByRole('button', { name: 'memory' })).toHaveFocus();
+      });
     });
   });
 });

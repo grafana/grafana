@@ -42,6 +42,19 @@ describe('VizLegend', () => {
       );
       expect(screen.getByRole('table')).toBeInTheDocument();
     });
+
+    it('keeps the items of a right legend in one list on a narrow screen when it is not in a VizLayout', () => {
+      const clientWidth = jest.spyOn(document.body, 'clientWidth', 'get').mockReturnValue(100);
+      renderWithContext(
+        <VizLegend
+          displayMode={LegendDisplayMode.List}
+          items={[makeItem('A', { yAxis: 1 }), makeItem('B', { yAxis: 2 })]}
+          placement="right"
+        />
+      );
+      clientWidth.mockRestore();
+      expect(screen.getAllByRole('list').map((list) => list.textContent)).toEqual(['AB']);
+    });
   });
 
   describe('list mode - threshold and mapping items', () => {
