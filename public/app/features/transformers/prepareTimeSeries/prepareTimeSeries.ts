@@ -69,12 +69,24 @@ function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
     const order = hasEnum ? getTimeOrder(timeField) : undefined;
     const valueFields: Field[] = [];
     const labelFields: Field[] = [];
+    const numericIndices = new Map<string, number>();
     for (const field of frame.fields) {
       switch (field.type) {
         case FieldType.enum:
-        case FieldType.number:
           valueFields.push(field);
           break;
+        case FieldType.number: {
+          if (!hasEnum) {
+            valueFields.push(field);
+            break;
+          }
+          // Long conversion keeps the last value for each numeric name and label set.
+          const key = JSON.stringify([field.name, field.labels]);
+          const index = numericIndices.get(key) ?? valueFields.length;
+          numericIndices.set(key, index);
+          valueFields[index] = field;
+          break;
+        }
         case FieldType.boolean:
         case FieldType.string:
           // Match long conversion's first dimension per name.
@@ -114,7 +126,7 @@ function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
               labels: { ...field.labels },
             };
             for (const label of dimensions) {
-              builder.labels[label.name] = label.type === FieldType.boolean ? String(label.values[i]) : label.values[i];
+              builder.labels[label.name] = label.values[i];
             }
             builders.set(key, builder);
           }
@@ -125,7 +137,13 @@ function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
           builder.value.push(value);
         }
 
-        // Add a frame for each distinct value
+        let config = field.config;
+        if (hasEnum && builders.size > 1 && (config.displayName || config.displayNameFromDS)) {
+          config = { ...config };
+          delete config.displayName;
+          delete config.displayNameFromDS;
+        }
+
         for (const b of builders.values()) {
           result.push({
             name: frame.name,
@@ -142,6 +160,7 @@ function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
               },
               {
                 ...field,
+                config,
                 values: b.value,
                 labels: dimensions.length ? b.labels : field.labels,
               },

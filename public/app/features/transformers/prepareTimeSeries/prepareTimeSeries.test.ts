@@ -185,6 +185,58 @@ describe('Prepare time series transformer', () => {
     ]);
   });
 
+  it.each([false, true])('keeps raw boolean dimensions with enum=%s', (withEnum) => {
+    const source = toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1, 2] },
+        { name: 'active', type: FieldType.boolean, values: [false, true] },
+        { name: 'value', type: FieldType.number, values: [10, 20] },
+        ...(withEnum ? [{ name: 'state', type: FieldType.enum, values: [0, 1] }] : []),
+      ],
+    });
+
+    const transform = prepareTimeSeriesTransformer.transformer({ format: timeSeriesFormat.TimeSeriesMulti }, ctx);
+    const labels = transform([source]).map((frame) => frame.fields[1].labels?.active);
+    expect(labels).toEqual(withEnum ? [false, true, false, true] : [false, true]);
+  });
+
+  it('keeps the last duplicate numeric field per label set alongside enums', () => {
+    const source = toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1, 1] },
+        { name: 'value', type: FieldType.number, labels: { id: 'a' }, values: [2, 1] },
+        { name: 'value', type: FieldType.number, labels: { id: 'b' }, values: [4, 3] },
+        { name: 'value', type: FieldType.number, labels: { id: 'a' }, values: [6, 5] },
+        { name: 'value', type: FieldType.enum, values: [1, 0] },
+      ],
+    });
+    source.fields[0].nanos = [20, 10];
+
+    const transform = prepareTimeSeriesTransformer.transformer({ format: timeSeriesFormat.TimeSeriesMulti }, ctx);
+    expect(transform([source]).map((frame) => frame.fields[1])).toMatchObject([
+      { labels: { id: 'a' }, values: [5, 6] },
+      { labels: { id: 'b' }, values: [3, 4] },
+      { type: FieldType.enum, values: [0, 1] },
+    ]);
+  });
+
+  it('drops fixed display names only when a field splits into multiple partitions', () => {
+    const config = { displayName: 'Status', displayNameFromDS: 'State', type: { enum: { text: ['OFF', 'ON'] } } };
+    const source = toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1, 2] },
+        { name: 'sensor', type: FieldType.string, values: ['a', 'b'] },
+        { name: 'state', type: FieldType.enum, config, values: [0, 1] },
+        { name: 'other', type: FieldType.enum, config, values: [1, undefined] },
+      ],
+    });
+
+    const transform = prepareTimeSeriesTransformer.transformer({ format: timeSeriesFormat.TimeSeriesMulti }, ctx);
+    const fields = transform([source]).map((frame) => frame.fields[1]);
+    expect(fields.map((field) => field.config)).toEqual([{ type: config.type }, { type: config.type }, config]);
+    expect(source.fields[2].config).toMatchObject({ displayName: 'Status', displayNameFromDS: 'State' });
+  });
+
   it('uses the first duplicate dimension for both grouping and labels', () => {
     const source = toDataFrame({
       fields: [
