@@ -32,8 +32,49 @@ customKindv0alpha1: customKindKind & {
 			// CustomAPI, for writes of the declared kind's objects. Only allowed when
 			// the CustomAPI has a plugin.
 			admission?: #KindAdmission
+			// search declares which search endpoints the declared kind serves.
+			search?: #KindSearch
+			// extensions declare how other Grafana features treat the declared kind.
+			extensions?: #KindExtensions
 		}
 	}
+}
+
+// Each unset endpoint keeps its default.
+#KindSearch: {
+	// endpoint declares whether the kind serves /search. Defaults to true.
+	endpoint?: bool
+	// trash declares whether the kind serves /trash. Not supported yet, since
+	// only kinds storage allows can serve it: admission refuses true.
+	trash?: bool
+	// hybrid declares whether the kind serves /search/hybrid. Not supported
+	// yet, since runtime kinds have no embeddings: admission refuses true.
+	hybrid?: bool
+	// global declares whether the kind is in the namespace-wide search index.
+	// Not supported yet, since storage neither indexes runtime kinds there nor
+	// has roles to check their results by: admission refuses true.
+	global?: bool
+}
+
+#KindExtensions: {
+	// ui declares how user interfaces display the kind.
+	ui?: #KindUI
+}
+
+#KindUI: {
+	// icon is the name of a Grafana UI icon for the kind.
+	icon?: string
+	// route is the path of the page of one object, such as
+	// /a/my-plugin/widgets/{name}. It must contain {name} and be a page of the
+	// CustomAPI's plugin, so only an API with a plugin can have one.
+	route?: string
+	// createRoute is the path of the page that creates an object, such as
+	// /a/my-plugin/widgets/new. It must be a page of the CustomAPI's plugin.
+	createRoute?: string
+	// label is the English name of the kind inside a sentence, such as widget.
+	label?: string
+	// labelPlural is the plural of label, such as widgets.
+	labelPlural?: string
 }
 
 #KindVersion: {

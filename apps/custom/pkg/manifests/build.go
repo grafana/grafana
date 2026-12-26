@@ -255,7 +255,44 @@ func KindManifest(def *customv0alpha1.CustomKind) (app.ManifestVersionKind, erro
 		FolderScoped: &folderScoped,
 		Schema:       schema,
 		Admission:    admission,
+		Search:       kindSearch(def.Spec.Search),
+		Extensions:   kindExtensions(def.Spec.Extensions),
 	}, nil
+}
+
+// kindSearch is the search endpoints a CustomKind declares, or nil to keep
+// every default. Admission refuses trash, hybrid and global, which runtime
+// kinds can't serve yet.
+func kindSearch(s *customv0alpha1.CustomKindKindSearch) *app.ManifestVersionKindSearch {
+	if s == nil {
+		return nil
+	}
+	return &app.ManifestVersionKindSearch{Endpoint: s.Endpoint, Trash: s.Trash, Hybrid: s.Hybrid, Global: s.Global}
+}
+
+// kindExtensions is the extensions a CustomKind declares, or nil for none.
+func kindExtensions(e *customv0alpha1.CustomKindKindExtensions) *app.ManifestVersionKindExtensions {
+	if e == nil {
+		return nil
+	}
+	out := &app.ManifestVersionKindExtensions{}
+	if ui := e.Ui; ui != nil {
+		out.UI = &app.ManifestVersionKindUI{
+			Icon:        deref(ui.Icon),
+			Route:       deref(ui.Route),
+			CreateRoute: deref(ui.CreateRoute),
+			Label:       deref(ui.Label),
+			LabelPlural: deref(ui.LabelPlural),
+		}
+	}
+	return out
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // kindAdmission is the admission capabilities a CustomKind declares, or nil
