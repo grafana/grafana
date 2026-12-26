@@ -561,14 +561,8 @@ export function doStandardCalcs(field: Field, ignoreNulls: boolean, nullAsZero: 
             calcs.step = step; // the minimum interval
           }
 
-          if (calcs.lastNotNull! > currentValue) {
-            // counter reset
-            calcs.previousDeltaUp = false;
-          } else {
-            if (calcs.previousDeltaUp) {
-              calcs.delta += step; // normal increment
-            }
-            calcs.previousDeltaUp = true;
+          if (step > 0) {
+            calcs.delta += step; // only increments count
           }
         }
 

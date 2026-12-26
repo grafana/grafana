@@ -312,6 +312,11 @@ describe('fieldReducer.ts', () => {
       expect(reduce(someNulls, ReducerID.delta)).toEqual(4);
     });
 
+    it('delta should count every increment after a drop', () => {
+      expect(reduce(createField('y', [10, 20, 15, 30, 25, 40]), ReducerID.delta)).toEqual(40);
+      expect(reduce(createField('y', [5, 0, 100]), ReducerID.delta)).toEqual(100);
+    });
+
     it('can reduce to percentiles', () => {
       // This `Array.from` will build an array of elements from 1 to 99
       const percentiles = [...Array.from({ length: 99 }, (_, i) => i + 1)];
