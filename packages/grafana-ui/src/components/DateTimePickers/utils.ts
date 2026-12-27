@@ -8,6 +8,7 @@ import {
   type TimeRange,
   type TimeZone,
 } from '@grafana/data';
+import { t } from '@grafana/i18n';
 
 export function isValid(value: string, roundUp?: boolean, timeZone?: TimeZone): boolean {
   if (isDateTime(value)) {
@@ -49,4 +50,47 @@ export function formatWithOptionalMs(
     fullDate.includes('ss') &&
     !fullDate.includes('S');
   return dateTimeFormat(value, { timeZone, format: showMs ? fullDate.replace('ss', 'ss.SSS') : undefined });
+}
+
+export function formatElapsedDuration(milliseconds: number): string {
+  const days = Math.floor(milliseconds / 86_400_000);
+  const hours = Math.floor(milliseconds / 3_600_000) % 24;
+  const minutes = Math.floor(milliseconds / 60_000) % 60;
+  const seconds = Math.floor(milliseconds / 1000) % 60;
+  const millis = milliseconds % 1000;
+
+  return [
+    days > 0 &&
+      t('time-picker.range-picker.duration-day', '', {
+        count: days,
+        defaultValue_one: '{{count}} day',
+        defaultValue_other: '{{count}} days',
+      }),
+    hours > 0 &&
+      t('time-picker.range-picker.duration-hour', '', {
+        count: hours,
+        defaultValue_one: '{{count}} hour',
+        defaultValue_other: '{{count}} hours',
+      }),
+    minutes > 0 &&
+      t('time-picker.range-picker.duration-minute', '', {
+        count: minutes,
+        defaultValue_one: '{{count}} minute',
+        defaultValue_other: '{{count}} minutes',
+      }),
+    seconds > 0 &&
+      t('time-picker.range-picker.duration-second', '', {
+        count: seconds,
+        defaultValue_one: '{{count}} second',
+        defaultValue_other: '{{count}} seconds',
+      }),
+    (millis > 0 || milliseconds === 0) &&
+      t('time-picker.range-picker.duration-millisecond', '', {
+        count: millis,
+        defaultValue_one: '{{count}} millisecond',
+        defaultValue_other: '{{count}} milliseconds',
+      }),
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
