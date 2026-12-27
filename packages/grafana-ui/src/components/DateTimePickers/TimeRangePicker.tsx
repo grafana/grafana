@@ -247,7 +247,7 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
 
       <Tooltip
         ref={buttonRef}
-        content={<TimePickerTooltip timeRange={value} timeZone={timeZone} />}
+        content={<TimePickerTooltip timeRange={value} timeZone={timeZone} showDuration={!props.hideText} />}
         placement="bottom"
         interactive
       >
@@ -346,7 +346,16 @@ const ZoomOutTooltip = () => {
   );
 };
 
-export const TimePickerTooltip = ({ timeRange, timeZone }: { timeRange: TimeRange; timeZone?: TimeZone }) => {
+export const TimePickerTooltip = ({
+  timeRange,
+  timeZone,
+  showDuration = false,
+}: {
+  timeRange: TimeRange;
+  timeZone?: TimeZone;
+  /** Show elapsed time for absolute ranges when the trigger already displays both endpoints. */
+  showDuration?: boolean;
+}) => {
   const styles = useStyles2(getLabelStyles);
   const [now] = useState(Date.now);
 
@@ -358,7 +367,7 @@ export const TimePickerTooltip = ({ timeRange, timeZone }: { timeRange: TimeRang
 
   return (
     <Stack alignItems="center" direction="column" gap={0}>
-      {isAbsolute && elapsed >= 0 ? (
+      {showDuration && isAbsolute && elapsed >= 0 ? (
         <div>{formatElapsedDuration(elapsed)}</div>
       ) : (
         <div className="text-center">
