@@ -13,6 +13,10 @@ interface DashboardPageErrorProps {
 
 export function DashboardPageError({ error, type, isProvisioned }: DashboardPageErrorProps) {
   const message = getMessageFromError(error);
+  const traceId =
+    typeof error === 'object' && error !== null && 'traceId' in error && typeof error.traceId === 'string'
+      ? error.traceId
+      : undefined;
 
   if (isProvisioned) {
     return (
@@ -28,6 +32,11 @@ export function DashboardPageError({ error, type, isProvisioned }: DashboardPage
             <Text element="p" color="secondary">
               {message}
             </Text>
+            {traceId && (
+              <Text element="p" color="secondary">
+                {t('dashboard.dashboard-page-error.trace-id', 'Trace ID: {{traceId}}', { traceId })}
+              </Text>
+            )}
             <TextLink href="/dashboards">
               {t('dashboard.dashboard-page-error.back-to-dashboards', 'Back to dashboards')}
             </TextLink>
@@ -56,6 +65,11 @@ export function DashboardPageError({ error, type, isProvisioned }: DashboardPage
             data-testid="dashboard-page-error"
           >
             {message}
+            {traceId && (
+              <Text element="p" color="secondary">
+                {t('dashboard.dashboard-page-error.trace-id', 'Trace ID: {{traceId}}', { traceId })}
+              </Text>
+            )}
           </Alert>
         )}
       </Box>
