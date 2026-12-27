@@ -1,4 +1,5 @@
 import { act, screen, waitFor } from '@testing-library/react';
+import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 import { render } from 'test/test-utils';
 
 import { getPanelPlugin } from '@grafana/data/test';
@@ -6,8 +7,10 @@ import { config, setPluginImportUtils, setPluginLinksHook } from '@grafana/runti
 import { FlagKeys } from '@grafana/runtime/internal';
 import { CustomVariable, SceneVariableSet, VizPanel } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
+import { GrafanaContext } from 'app/core/context/GrafanaContext';
 import { contextSrv, RedirectToUrlKey } from 'app/core/services/context_srv';
 import { getLoginSectionTitle } from 'app/core/services/loginSectionTitle';
+import { KioskMode } from 'app/types/dashboard';
 
 import { ComposerSession } from '../composer/ComposerSession';
 
@@ -280,6 +283,26 @@ describe('DashboardSceneRenderer a11y heading', () => {
     const heading = await screen.findByRole('heading', { level: 1, name: 'Accessible Dashboard' });
     expect(heading).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'New dashboard' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('keeps the h1 for screen readers but hides it visually in kiosk mode', async () => {
+    const grafanaContext = getGrafanaContextMock();
+    grafanaContext.chrome.update({ kioskMode: KioskMode.Full });
+    const dashboard = new DashboardScene({ uid: 'abc', title: 'Accessible Dashboard' });
+
+    render(
+      <GrafanaContext.Provider value={grafanaContext}>
+        <DashboardSceneRenderer model={dashboard} />
+      </GrafanaContext.Provider>,
+      {
+        historyOptions: { initialEntries: ['/d/abc/accessible-dashboard?kiosk'] },
+        preloadedState: { navIndex: { 'dashboards/browse': { id: 'dashboards/browse', text: 'Dashboards' } } },
+      }
+    );
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Accessible Dashboard' });
+    expect(heading).toHaveClass('sr-only');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 });
