@@ -19,6 +19,28 @@ func IsMemberOf(memberOf []string, group string) bool {
 	return false
 }
 
+// isSameDN reports whether two distinguished names refer to the same entry.
+// Attribute types and values are compared without regard to case, and spaces
+// around the separators are not significant. A string that is not a DN is
+// only equal to itself.
+func isSameDN(a, b string) bool {
+	if a == b {
+		return true
+	}
+
+	dnA, err := ldap.ParseDN(a)
+	if err != nil {
+		return false
+	}
+
+	dnB, err := ldap.ParseDN(b)
+	if err != nil {
+		return false
+	}
+
+	return dnA.EqualFold(dnB)
+}
+
 func appendIfNotEmpty(slice []string, values ...string) []string {
 	for _, v := range values {
 		if v != "" {
