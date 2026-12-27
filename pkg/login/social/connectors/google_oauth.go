@@ -364,7 +364,7 @@ func (s *SocialGoogle) getGroupsPage(ctx context.Context, client *http.Client, u
 }
 
 func (s *SocialGoogle) isHDAllowed(hd string) error {
-	if s.validateHD {
+	if !s.validateHD {
 		return nil
 	}
 
