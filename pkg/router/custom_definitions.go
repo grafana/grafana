@@ -19,9 +19,9 @@ import (
 	custommanifest "github.com/grafana/grafana/apps/custom/pkg/apis/manifestdata"
 	customapp "github.com/grafana/grafana/apps/custom/pkg/app"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
+	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/util/errhttp"
@@ -161,7 +161,7 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 		return nil, client, nil
 	}
 	// custom.grafana.app is a core group, built from Grafana's own app.
-	group, err := manifestcompat.GroupDefinition(manifest)
+	group, err := definition.GroupFromAppManifest(manifest)
 	if err != nil {
 		return nil, err
 	}

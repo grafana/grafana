@@ -106,7 +106,7 @@ func TestPluginSettingsKeyFollowsTheSettingsGroup(t *testing.T) {
 	before, err := pluginManifestKeyData(plugin, nil, "")
 	require.NoError(t, err)
 
-	settings.Kinds = map[string]manifest.KindDefinition{"Settings": {Resource: "app", Plural: "Settings",
+	settings.Kinds = map[string]manifest.KindDefinition{"Settings": {Resource: "app",
 		Versions: map[string]manifest.VersionedKindDefinition{"v0alpha1": {
 			Routes: map[string]spec3.PathProps{"/resources/ping": {Get: &spec3.Operation{}}},
 		}}}}

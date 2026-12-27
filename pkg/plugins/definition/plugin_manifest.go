@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/app/pluginmanifest"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
@@ -159,7 +160,7 @@ func (p PluginDefinition) APIGroup(name string) (manifest.GroupDefinition, error
 	if m == nil {
 		return manifest.GroupDefinition{}, fmt.Errorf("plugin %q does not declare group %q", p.JSONData.ID, name)
 	}
-	group, err := manifestcompat.GroupDefinition(m)
+	group, err := GroupFromAppManifest(m)
 	if err != nil {
 		return manifest.GroupDefinition{}, fmt.Errorf("plugin %q: %w", p.JSONData.ID, err)
 	}
@@ -191,7 +192,7 @@ func (p PluginDefinition) SettingsGroup() (*manifest.GroupDefinition, bool, erro
 	if p.Settings == nil {
 		return nil, false, nil
 	}
-	group, err := manifestcompat.GroupDefinition(p.Settings)
+	group, err := GroupFromAppManifest(p.Settings)
 	if err != nil {
 		return nil, false, fmt.Errorf("plugin %q: settings manifest: %w", p.JSONData.ID, err)
 	}
@@ -259,12 +260,12 @@ func convertPluginManifest(p PluginDefinition) (manifest.PluginManifest, []error
 		if m == nil {
 			continue
 		}
-		if group, err := manifestcompat.GroupDefinition(m); err != nil {
+		if group, err := GroupFromAppManifest(m); err != nil {
 			errs = append(errs, fmt.Errorf("group %q is left out: %w", m.Group, err))
 		} else {
 			pm.APIs = append(pm.APIs, group)
 		}
-		access, roles, err := manifestcompat.PluginAccess(m)
+		access, roles, err := pluginmanifest.AccessFromAppManifest(*m)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("the access and roles of group %q are left out: %w", m.Group, err))
 			continue

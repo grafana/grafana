@@ -196,7 +196,7 @@ func TestWriteOpenAPICommand(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "unserved.json")
 		require.NoError(t, os.WriteFile(path, []byte(unserved), 0o600)) // #nosec G703 -- fixed filename inside t.TempDir().
 		out := filepath.Join(t.TempDir(), "specs")
-		require.ErrorContains(t, writeOpenAPICommand(writeOpenAPIContext(t, []string{path, "-o", out})), "no served versions")
+		require.ErrorContains(t, writeOpenAPICommand(writeOpenAPIContext(t, []string{path, "-o", out})), "must be served")
 		_, err := os.Stat(out)
 		require.ErrorIs(t, err, os.ErrNotExist)
 	})
@@ -208,9 +208,9 @@ func TestWriteOpenAPIPluginManifest(t *testing.T) {
 	raw := `{"apiVersion":"app.grafana.app/v1alpha1","kind":"PluginManifest","spec":{
  "id":"example-app","server":true,"apis":[
  {"group":"example-app","versions":[{"name":"v1","served":true}],"kinds":{"Settings":{
- "resource":"app","plural":"Settings","versions":{"v1":{"health":{"endpoint":true},"schemas":{"Settings":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}}}}}}},
+ "resource":"app","versions":{"v1":{"health":{},"schemas":{"Settings":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}}}}}}},
  {"group":"example.ext.grafana.app","versions":[{"name":"v1","served":true}],"kinds":{"Widget":{
- "resource":"widgets","plural":"Widgets","versions":{"v1":{"schemas":{"Widget":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}},"routes":{"/describe":{"get":{"operationId":"describe"}}}}}}}}
+ "resource":"widgets","versions":{"v1":{"schemas":{"Widget":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}},"routes":{"/describe":{"get":{"operationId":"describe"}}}}}}}}
  ]}}`
 	require.NoError(t, os.WriteFile(path, []byte(raw), 0o600))
 	out := filepath.Join(dir, "specs")

@@ -13,6 +13,7 @@ import (
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -627,14 +628,19 @@ func TestPluginManifestKeyDataLeavesOutSettings(t *testing.T) {
 func TestPluginLoaderIsolatesFingerprintFailure(t *testing.T) {
 	good := &app.ManifestData{AppName: "example", Group: "good.ext.grafana.app",
 		Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}
-	bad := *good
+	goodGroup, err := definition.GroupFromAppManifest(good)
+	require.NoError(t, err)
+	// A plugin manifest is not converted, so only fingerprinting reaches the
+	// value that cannot be encoded.
+	bad := goodGroup
 	bad.Group = "bad.ext.grafana.app"
-	bad.Versions = append([]app.ManifestVersion(nil), good.Versions...)
+	bad.Versions = append([]manifest.VersionDefinition(nil), goodGroup.Versions...)
 	path := spec3.PathProps{Post: &spec3.Operation{}}
 	path.Post.AddExtension("x-unencodable", func() {})
 	bad.Versions[0].OpenAPI.Paths = map[string]spec3.PathProps{"/namespaces/{namespace}/bad": path}
 	defs := []definition.PluginDefinition{
-		{JSONData: plugins.JSONData{ID: "example-app"}, Manifests: []*app.ManifestData{&bad, good}},
+		{JSONData: plugins.JSONData{ID: "example-app"},
+			Plugin: &manifest.PluginManifest{ID: "example-app", APIs: []manifest.GroupDefinition{bad, goodGroup}}},
 		{JSONData: plugins.JSONData{ID: "other-app"}, Manifests: []*app.ManifestData{good}},
 	}
 	group, err := defs[0].APIGroup(bad.Group)

@@ -23,7 +23,6 @@ import (
 	collectionsapp "github.com/grafana/grafana/apps/collections/pkg/app"
 	userstoragemanifest "github.com/grafana/grafana/apps/userstorage/pkg/apis/manifestdata"
 	userstorageapp "github.com/grafana/grafana/apps/userstorage/pkg/app"
-	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/plugins/definition"
@@ -230,7 +229,7 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	group, err := manifestcompat.GroupDefinition(manifest)
+	group, err := definition.GroupFromAppManifest(manifest)
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}

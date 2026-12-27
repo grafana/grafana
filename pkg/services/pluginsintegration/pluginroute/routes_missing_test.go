@@ -26,7 +26,7 @@ func TestRouteHandlerMissingParent(t *testing.T) {
 	gr := schema.GroupResource{Group: gv.Group, Resource: "testkinds"}
 	route := routes.Route{
 		Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
-		Kind:     &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+		Kind:     &manifest.KindDefinition{Resource: "testkinds"},
 		KindName: "TestKind",
 	}
 

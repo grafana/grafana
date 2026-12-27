@@ -131,11 +131,11 @@ func httpTestGroupDefinition() manifest.GroupDefinition {
 		Group:    httpTestGroup,
 		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
 		Kinds: map[string]manifest.KindDefinition{
-			"Widget": {Resource: "widgets", Plural: "Widgets", Versions: v1, Hooks: manifest.KindHooks{
+			"Widget": {Resource: "widgets", Versions: v1, Hooks: manifest.KindHooks{
 				Mutation:   &manifest.AdmissionHook{Operations: ops, Default: plugin},
 				Validation: []manifest.AdmissionHook{{Operations: ops, Default: plugin}},
 			}},
-			"Gadget": {Resource: "gadgets", Plural: "Gadgets", Versions: v1, Hooks: manifest.KindHooks{
+			"Gadget": {Resource: "gadgets", Versions: v1, Hooks: manifest.KindHooks{
 				Mutation: &manifest.AdmissionHook{Operations: ops, Default: &manifest.HookHandler{Engine: "cel", Script: "object"}},
 				Validation: []manifest.AdmissionHook{{
 					Operations: []manifest.AdmissionOperation{manifest.AdmissionOperationAny}, Default: plugin,
@@ -630,7 +630,7 @@ func TestHTTPAdmissionKindsFollowEachVersion(t *testing.T) {
 	group := manifest.GroupDefinition{
 		Group:    httpTestGroup,
 		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}, {Name: "v2", Served: true}},
-		Kinds: map[string]manifest.KindDefinition{"Widget": {Resource: "widgets", Plural: "Widgets",
+		Kinds: map[string]manifest.KindDefinition{"Widget": {Resource: "widgets",
 			Versions: map[string]manifest.VersionedKindDefinition{"v1": {}, "v2": {}},
 			Hooks: manifest.KindHooks{Validation: []manifest.AdmissionHook{{
 				Operations: ops, Versions: map[string]manifest.HookHandler{"v2": {Engine: "plugin"}},

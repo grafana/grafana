@@ -679,14 +679,14 @@ const testPluginManifest = `{
 		"apis": [{
 			"group": "grafana-appsdktest-app",
 			"versions": [{"name": "v1", "served": true}],
-			"kinds": {"Settings": {"plural": "Settings", "resource": "app", "versions": {"v1": {"health": {"endpoint": true},
-				"schemas": {"Settings": {"type": "object"}}
+			"kinds": {"Settings": {"resource": "app", "versions": {"v1": {"health": {},
+				"schemas": {"Settings": {"type": "object", "properties": {"spec": {"type": "object"}}}}
 			}}}}
 		}, {
 			"group": "appsdktest.ext.grafana.app",
 			"versions": [{"name": "v1alpha1", "served": true}],
-			"kinds": {"Thing": {"plural": "Things", "resource": "things", "versions": {"v1alpha1": {
-				"schemas": {"Thing": {"type": "object"}}
+			"kinds": {"Thing": {"resource": "things", "versions": {"v1alpha1": {
+				"schemas": {"Thing": {"type": "object", "properties": {"spec": {"type": "object"}}}}
 			}}}}
 		}]
 	}

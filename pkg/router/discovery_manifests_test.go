@@ -16,8 +16,9 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
+	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -38,15 +39,15 @@ type fakeManifestBackend struct {
 	manifest *app.ManifestData
 }
 
-func (b *fakeManifestBackend) GroupDefinition() (sdkmanifest.GroupDefinition, bool) {
+func (b *fakeManifestBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
 	return testGroupDefinition(b.manifest), true
 }
 
 func (b *fakeManifestBackend) AppInfo() (AppInfo, bool) { return *manifestAppInfo(b.manifest), true }
 
 // testGroupDefinition is m as the v3 group a backend serves.
-func testGroupDefinition(m *app.ManifestData) sdkmanifest.GroupDefinition {
-	group, err := manifestcompat.GroupDefinition(m)
+func testGroupDefinition(m *app.ManifestData) manifest.GroupDefinition {
+	group, err := definition.GroupFromAppManifest(m)
 	if err != nil {
 		panic(err)
 	}
@@ -542,7 +543,7 @@ type countingManifestBackend struct {
 	reads *int
 }
 
-func (b *countingManifestBackend) GroupDefinition() (sdkmanifest.GroupDefinition, bool) {
+func (b *countingManifestBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
 	*b.reads++
 	return testGroupDefinition(b.manifest), true
 }
@@ -835,10 +836,10 @@ func TestBackendManifestPublishesEveryHook(t *testing.T) {
 		Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: "Namespaced"}},
 	}}})
 	widget := group.Kinds["Widget"]
-	widget.Hooks = sdkmanifest.KindHooks{
-		Mutation:    &sdkmanifest.AdmissionHook{Operations: []sdkmanifest.AdmissionOperation{"CREATE"}, Default: &sdkmanifest.HookHandler{Engine: "cel", Script: "object"}},
-		Validation:  []sdkmanifest.AdmissionHook{{Operations: []sdkmanifest.AdmissionOperation{"UPDATE"}, Versions: map[string]sdkmanifest.HookHandler{"v2": {Engine: "cel", Script: "true"}}}},
-		Conversions: []sdkmanifest.ObjectConversion{{Engine: "cel", Source: "v1", Target: "v2"}},
+	widget.Hooks = manifest.KindHooks{
+		Mutation:    &manifest.AdmissionHook{Operations: []manifest.AdmissionOperation{"CREATE"}, Default: &manifest.HookHandler{Engine: "cel", Script: "object"}},
+		Validation:  []manifest.AdmissionHook{{Operations: []manifest.AdmissionOperation{"UPDATE"}, Versions: map[string]manifest.HookHandler{"v2": {Engine: "cel", Script: "true"}}}},
+		Conversions: []manifest.ObjectConversion{{Engine: "cel", Source: "v1", Target: "v2"}},
 	}
 	group.Kinds["Widget"] = widget
 	backend := &fakeGroupBackend{fakeBackend: fakeBackend{key: "k", group: testAPIGroup(manifestTestGroup, "v1", "v2")}, def: group}
@@ -860,7 +861,7 @@ func TestBackendManifestPublishesEveryHook(t *testing.T) {
 
 type fakeGroupBackend struct {
 	fakeBackend
-	def sdkmanifest.GroupDefinition
+	def manifest.GroupDefinition
 }
 
-func (b *fakeGroupBackend) GroupDefinition() (sdkmanifest.GroupDefinition, bool) { return b.def, true }
+func (b *fakeGroupBackend) GroupDefinition() (manifest.GroupDefinition, bool) { return b.def, true }
