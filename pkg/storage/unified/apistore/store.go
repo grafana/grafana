@@ -327,6 +327,8 @@ func (s *Storage) cleanupSecretsAfterFailedPreparation(ctx context.Context, v ob
 	return err
 }
 
+const createRollbackTimeout = 10 * time.Second
+
 // Create adds a new object at a key unless it already exists. 'ttl' is time-to-live
 // in seconds (0 means forever). If no error is returned and out is not nil, out will be
 // set to the read value from database.
@@ -396,7 +398,41 @@ func (s *Storage) Create(ctx context.Context, key string, obj runtime.Object, ou
 		})
 	}
 
-	return v.finish(ctx, nil, s.opts.SecureValues)
+	if err := v.finish(ctx, nil, s.opts.SecureValues); err != nil {
+		s.rollbackCreate(ctx, rkey, rsp.ResourceVersion, v)
+		return err
+	}
+	return nil
+}
+
+// rollbackCreate removes an object whose default permissions could not be set. Without this,
+// only admins can open the object and retrying the create fails because it already exists.
+func (s *Storage) rollbackCreate(ctx context.Context, key *resourcepb.ResourceKey, rv int64, v objectForStorage) {
+	logger := logging.FromContext(ctx)
+
+	ns, err := authtypes.ParseNamespace(key.Namespace)
+	if err != nil {
+		logger.Error("failed to roll back create", "key", key, "err", err)
+		return
+	}
+
+	// The request may already be canceled, and the creator has no permission to delete the object yet.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), createRollbackTimeout)
+	defer cancel()
+	ctx, _ = identity.WithServiceIdentity(ctx, ns.OrgID, func(r *identity.StaticRequester) {
+		r.Namespace = ns.Value
+	})
+
+	if _, err := s.store.Delete(ctx, &resourcepb.DeleteRequest{Key: key, ResourceVersion: rv}); err != nil {
+		logger.Error("failed to roll back create", "key", key, "err", err)
+		return
+	}
+
+	for _, name := range v.createdSecureValues {
+		if err := s.opts.SecureValues.DeleteWhenOwnedByResource(ctx, v.ref, name); err != nil {
+			logger.Warn("unable to clean up new secure value", "name", name, "err", err)
+		}
+	}
 }
 
 // createWithRetry distinguishes an existing object from a temporarily busy write lease.
