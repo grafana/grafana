@@ -22,11 +22,13 @@ const extRegExp: FieldExtractor = {
   name: 'RegExp',
   description: 'Parse with RegExp',
   getParser: (options) => {
-    let regex: RegExp | null = /(?<NewField>.*)/;
+    let regex = /(?<NewField>.*)/;
 
     if (stringStartsAsRegEx(options.regExp!)) {
       try {
-        regex = stringToJsRegex(options.regExp!);
+        const parsed = stringToJsRegex(options.regExp!);
+        // match() does not return the named groups with the g flag
+        regex = new RegExp(parsed.source, parsed.flags.replace('g', ''));
       } catch (error) {
         if (error instanceof Error) {
           console.warn(error.message);
@@ -34,7 +36,11 @@ const extRegExp: FieldExtractor = {
       }
     }
 
-    return (v: string) => v.match(regex)?.groups;
+    return (v: string) => {
+      // With the y flag, match() resumes from the previous value's match
+      regex.lastIndex = 0;
+      return v.match(regex)?.groups;
+    };
   },
 };
 

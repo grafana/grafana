@@ -223,4 +223,10 @@ describe('Extract fields from text', () => {
       `);
     });
   });
+
+  it.each(['/(?<level>\\w+):/g', '/(?<level>\\w+):/y'])('extracts named groups from every value with %s', (regExp) => {
+    const parse = fieldExtractors.get(FieldExtractorID.RegExp).getParser({ regExp });
+
+    expect([parse('error: a'), parse('warning: b')]).toEqual([{ level: 'error' }, { level: 'warning' }]);
+  });
 });
