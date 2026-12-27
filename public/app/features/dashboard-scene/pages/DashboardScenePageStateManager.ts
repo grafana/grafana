@@ -113,6 +113,7 @@ export interface LoadError {
   status?: number;
   messageId?: string;
   message: string;
+  traceId?: string;
 }
 
 export interface DashboardScenePageState {
@@ -332,6 +333,7 @@ abstract class DashboardScenePageStateManagerBase<T>
           status,
           message,
           messageId,
+          traceId: isFetchError(err) ? err.traceId : undefined,
         },
       });
       // If the error is a DashboardVersionError, we want to throw it so that the error boundary is triggered
@@ -556,6 +558,7 @@ abstract class DashboardScenePageStateManagerBase<T>
           status,
           message,
           messageId,
+          traceId: isFetchError(err) ? err.traceId : undefined,
         },
       });
 
