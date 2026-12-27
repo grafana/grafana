@@ -1,4 +1,4 @@
-import { type AnnotationEvent, type DataFrame, toDataFrame } from '@grafana/data';
+import { type AnnotationEvent, arrayToDataFrame, type DataFrame } from '@grafana/data';
 import { getBackendSrv } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { annotationK8sClient } from 'app/api/clients/annotation/v1beta1';
@@ -16,11 +16,20 @@ export interface AnnotationServer {
   tags(): Promise<Array<{ term: string; count: number }>>;
 }
 
+function annotationsToDataFrame(events: AnnotationEvent[]): DataFrame {
+  // First-row inference misses alert fields when a manual annotation comes first.
+  const fieldNames = new Set<string>();
+  for (const event of events) {
+    for (const name of Object.keys(event)) {
+      fieldNames.add(name);
+    }
+  }
+  return arrayToDataFrame(events, [...fieldNames]);
+}
+
 class LegacyAnnotationServer implements AnnotationServer {
   query(params: unknown, requestId: string): Promise<DataFrame> {
-    return getBackendSrv()
-      .get('/api/annotations', params, requestId)
-      .then((v) => toDataFrame(v));
+    return getBackendSrv().get<AnnotationEvent[]>('/api/annotations', params, requestId).then(annotationsToDataFrame);
   }
 
   forAlert(alertUID: string) {
@@ -90,7 +99,7 @@ class K8sAnnotationServer implements AnnotationServer {
       annotationK8sClient.search(params, requestId),
       wantsAlertAnnotations ? fetchLegacyAlertAnnotations(params, requestId) : Promise.resolve<AnnotationEvent[]>([]),
     ]);
-    return toDataFrame([...manualEvents, ...alertEvents]);
+    return annotationsToDataFrame([...manualEvents, ...alertEvents]);
   }
 
   forAlert(alertUID: string): Promise<StateHistoryItem[]> {
