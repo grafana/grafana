@@ -282,6 +282,24 @@ func TestSocialGitHub_UserInfo(t *testing.T) {
 			},
 		},
 		{
+			name:             "should return error when a team id is not a number",
+			userRawJSON:      testGHUserJSON,
+			userTeamsRawJSON: testGHUserTeamsJSON,
+			oAuthExtraInfo: map[string]string{
+				"team_ids": "99,abc",
+			},
+			wantErr: true,
+		},
+		{
+			name:             "should return error when team ids is a malformed JSON list",
+			userRawJSON:      testGHUserJSON,
+			userTeamsRawJSON: testGHUserTeamsJSON,
+			oAuthExtraInfo: map[string]string{
+				"team_ids": `["99"`,
+			},
+			wantErr: true,
+		},
+		{
 			name:             "should map role when only org mapping is set",
 			orgMapping:       []string{"@github/justice-league:Org4:Editor", "*:Org5:Viewer"},
 			userRawJSON:      testGHUserJSON,
@@ -706,6 +724,54 @@ func TestSocialGitHub_Reload(t *testing.T) {
 			require.EqualValues(t, tc.expectedConfig, s.Config)
 		})
 	}
+}
+
+func TestSocialGitHub_UnparsableTeamIds(t *testing.T) {
+	testCases := []struct {
+		name    string
+		teamIds string
+	}{
+		{name: "one entry is not a number", teamIds: "99,abc"},
+		{name: "no entry is a number", teamIds: "abc"},
+		{name: "malformed JSON list", teamIds: `["99"`},
+		{name: "JSON list of bare numbers", teamIds: `[99,100]`},
+	}
+
+	for _, tc := range testCases {
+		t.Run("configured at startup: "+tc.name, func(t *testing.T) {
+			s := mustNewGitHubProvider(t,
+				&social.OAuthInfo{Extra: map[string]string{"team_ids": tc.teamIds}},
+				&setting.Cfg{}, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures())
+
+			require.Empty(t, s.teamIds)
+			require.False(t, s.isTeamMember(t.Context(), http.DefaultClient))
+		})
+
+		t.Run("applied on reload: "+tc.name, func(t *testing.T) {
+			s := mustNewGitHubProvider(t,
+				&social.OAuthInfo{Extra: map[string]string{"team_ids": ""}},
+				setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures())
+			require.True(t, s.isTeamMember(t.Context(), http.DefaultClient))
+
+			err := s.Reload(t.Context(), ssoModels.SSOSettings{Settings: map[string]any{"team_ids": tc.teamIds}})
+			require.NoError(t, err)
+
+			require.Empty(t, s.teamIds)
+			require.False(t, s.isTeamMember(t.Context(), http.DefaultClient))
+		})
+	}
+
+	t.Run("reload with a valid list lifts the restriction again", func(t *testing.T) {
+		s := mustNewGitHubProvider(t,
+			&social.OAuthInfo{Extra: map[string]string{"team_ids": "99,abc"}},
+			setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures())
+		require.False(t, s.isTeamMember(t.Context(), http.DefaultClient))
+
+		err := s.Reload(t.Context(), ssoModels.SSOSettings{Settings: map[string]any{"team_ids": ""}})
+		require.NoError(t, err)
+
+		require.True(t, s.isTeamMember(t.Context(), http.DefaultClient))
+	})
 }
 
 func TestGitHub_Reload_ExtraFields(t *testing.T) {

@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/configprovider"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -36,6 +37,9 @@ type SocialGithub struct {
 	*SocialBase
 	allowedOrganizations []string
 	teamIds              []int
+	// An empty teamIds list means that no team is required. A team_ids value that
+	// cannot be parsed must not be read as that, so it is tracked separately.
+	teamIdsInvalid bool
 }
 
 type GithubTeam struct {
@@ -67,11 +71,7 @@ func NewGitHubProvider(ctx context.Context, info *social.OAuthInfo, cfgProvider 
 		return nil, err
 	}
 
-	teamIdsSplitted, err := util.SplitStringWithError(info.Extra[teamIdsKey])
-	if err != nil {
-		s.log.Error("Invalid auth configuration setting", "config", teamIdsKey, "provider", social.GitHubProviderName, "error", err)
-	}
-	teamIds := mustInts(teamIdsSplitted)
+	teamIds, teamIdsInvalid := parseTeamIds(s.log, info.Extra[teamIdsKey])
 
 	allowedOrganizations, err := util.SplitStringWithError(info.Extra[allowedOrganizationsKey])
 	if err != nil {
@@ -81,11 +81,8 @@ func NewGitHubProvider(ctx context.Context, info *social.OAuthInfo, cfgProvider 
 	provider := &SocialGithub{
 		SocialBase:           s,
 		teamIds:              teamIds,
+		teamIdsInvalid:       teamIdsInvalid,
 		allowedOrganizations: allowedOrganizations,
-	}
-
-	if len(teamIdsSplitted) != len(teamIds) {
-		provider.log.Warn("Failed to parse team ids. Team ids must be a list of numbers.", "teamIds", teamIdsSplitted)
 	}
 
 	if ssoSettings != nil {
@@ -135,19 +132,11 @@ func (s *SocialGithub) Reload(ctx context.Context, settings ssoModels.SSOSetting
 		return ssosettings.ErrInvalidSettings.Errorf("SSO settings map cannot be converted to OAuthInfo: %v", err)
 	}
 
-	teamIdsSplitted, err := util.SplitStringWithError(newInfo.Extra[teamIdsKey])
-	if err != nil {
-		s.log.Error("Invalid auth configuration setting", "config", teamIdsKey, "provider", social.GitHubProviderName, "error", err)
-	}
-	teamIds := mustInts(teamIdsSplitted)
+	teamIds, teamIdsInvalid := parseTeamIds(s.log, newInfo.Extra[teamIdsKey])
 
 	allowedOrganizations, err := util.SplitStringWithError(newInfo.Extra[allowedOrganizationsKey])
 	if err != nil {
 		s.log.Error("Invalid auth configuration setting", "config", allowedOrganizationsKey, "provider", social.GitHubProviderName, "error", err)
-	}
-
-	if len(teamIdsSplitted) != len(teamIds) {
-		s.log.Warn("Failed to parse team ids. Team ids must be a list of numbers.", "teamIds", teamIdsSplitted)
 	}
 
 	s.reloadMutex.Lock()
@@ -158,12 +147,36 @@ func (s *SocialGithub) Reload(ctx context.Context, settings ssoModels.SSOSetting
 	}
 
 	s.teamIds = teamIds
+	s.teamIdsInvalid = teamIdsInvalid
 	s.allowedOrganizations = allowedOrganizations
 
 	return nil
 }
 
+// parseTeamIds returns the configured team ids. The second return value is true when
+// the setting has a value that is not a list of numbers.
+func parseTeamIds(logger log.Logger, raw string) ([]int, bool) {
+	teamIdsSplitted, err := util.SplitStringWithError(raw)
+	if err != nil {
+		logger.Error("Invalid auth configuration setting", "config", teamIdsKey, "provider", social.GitHubProviderName, "error", err)
+		return []int{}, true
+	}
+
+	teamIds := mustInts(teamIdsSplitted)
+	if len(teamIdsSplitted) != len(teamIds) {
+		logger.Error("Failed to parse team ids. Team ids must be a list of numbers. Logins are denied until the setting is corrected.", "teamIds", teamIdsSplitted)
+		return []int{}, true
+	}
+
+	return teamIds, false
+}
+
 func (s *SocialGithub) isTeamMember(ctx context.Context, client *http.Client) bool {
+	if s.teamIdsInvalid {
+		s.log.FromContext(ctx).Warn("Denying login because the team_ids setting could not be parsed")
+		return false
+	}
+
 	if len(s.teamIds) == 0 {
 		return true
 	}
