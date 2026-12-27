@@ -18,8 +18,11 @@ import (
 const placeholderOperationID = "grafana-unnamed-route:"
 
 // GroupFromAppManifest converts m to the v3 group it declares with app-sdk, and
-// keeps three things app-sdk would change:
+// keeps four things app-sdk would change:
 //
+//   - A manifest that serves no version converts, to a group that serves
+//     none, so a caller can tell it has nothing to route. Its preferred
+//     version is dropped, which app-sdk would refuse as unserved.
 //   - A kind whose resource or scope differs between versions is refused.
 //     app-sdk takes the first version's, which would serve the other versions
 //     at a resource their operator does not.
@@ -36,7 +39,11 @@ func GroupFromAppManifest(m *app.ManifestData) (manifest.GroupDefinition, error)
 	if err := kindsAgreeAcrossVersions(m); err != nil {
 		return manifest.GroupDefinition{}, err
 	}
-	group, err := pluginmanifest.GroupFromAppManifest(withPlaceholderOperationIDs(*m))
+	converted := withPlaceholderOperationIDs(*m)
+	if !servesAnyVersion(converted) {
+		converted.PreferredVersion = ""
+	}
+	group, err := pluginmanifest.GroupFromAppManifest(converted)
 	if err != nil {
 		return manifest.GroupDefinition{}, err
 	}
@@ -54,6 +61,15 @@ func GroupFromAppManifest(m *app.ManifestData) (manifest.GroupDefinition, error)
 		group.Kinds[name] = kind
 	}
 	return group, nil
+}
+
+func servesAnyVersion(m app.ManifestData) bool {
+	for _, v := range m.Versions {
+		if v.Served {
+			return true
+		}
+	}
+	return false
 }
 
 func kindsAgreeAcrossVersions(m *app.ManifestData) error {

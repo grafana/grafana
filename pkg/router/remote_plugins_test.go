@@ -106,7 +106,7 @@ func TestRemotePluginsBackendRejects(t *testing.T) {
 	require.NoError(t, err, "a trusted caller may serve a core group")
 
 	for _, versions := range [][]app.ManifestVersion{nil, {{Name: "v1", Served: false}}} {
-		err = backend(&app.ManifestData{AppName: "app", Group: "example.ext.grafana.app", Versions: versions}, false)
+		err = backend(&app.ManifestData{AppName: "app", Group: "example.ext.grafana.app", PreferredVersion: "v1", Versions: versions}, false)
 		require.ErrorIs(t, err, ErrNoServedVersions)
 	}
 }

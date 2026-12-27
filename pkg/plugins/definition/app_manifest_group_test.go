@@ -72,3 +72,21 @@ func TestGroupFromAppManifestRefusesAKindThatMovesBetweenVersions(t *testing.T) 
 		})
 	}
 }
+
+func TestGroupFromAppManifestServingNoVersion(t *testing.T) {
+	for name, versions := range map[string][]app.ManifestVersion{
+		"no versions":   nil,
+		"only unserved": {{Name: "v1", Served: false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			group, err := GroupFromAppManifest(&app.ManifestData{
+				AppName: "things", Group: "things.ext.grafana.app", PreferredVersion: "v1", Versions: versions,
+			})
+			require.NoError(t, err)
+			require.Empty(t, group.PreferredVersion)
+			for _, v := range group.Versions {
+				require.False(t, v.Served)
+			}
+		})
+	}
+}
