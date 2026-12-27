@@ -54,23 +54,19 @@ func TestGroupFromAppManifestMissing(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestGroupFromAppManifestRefusesAKindThatMovesBetweenVersions(t *testing.T) {
-	version := func(name, plural, scope string) app.ManifestVersion {
-		return app.ManifestVersion{Name: name, Served: true,
-			Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: plural, Scope: scope}}}
-	}
-	for name, v2 := range map[string]app.ManifestVersion{
-		"resource": version("v2", "Widgets", "Namespaced"),
-		"scope":    version("v2", "Things", "Cluster"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := GroupFromAppManifest(&app.ManifestData{
-				AppName: "things", Group: "things.ext.grafana.app", PreferredVersion: "v1",
-				Versions: []app.ManifestVersion{version("v1", "Things", "Namespaced"), v2},
-			})
-			require.ErrorContains(t, err, `kind "Thing"`)
-		})
-	}
+// A kind whose resource or scope differs between versions is still served, as
+// app-sdk converts it, from its first version's.
+func TestGroupFromAppManifestServesAKindThatMovesBetweenVersions(t *testing.T) {
+	group, err := GroupFromAppManifest(&app.ManifestData{
+		AppName: "things", Group: "things.ext.grafana.app", PreferredVersion: "v1",
+		Versions: []app.ManifestVersion{
+			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Things", Scope: "Namespaced"}}},
+			{Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Widgets", Scope: "Cluster"}}},
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "things", group.Kinds["Thing"].Resource)
+	require.Len(t, group.Kinds["Thing"].Versions, 2)
 }
 
 func TestGroupFromAppManifestServingNoVersion(t *testing.T) {

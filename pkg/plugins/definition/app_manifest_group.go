@@ -2,7 +2,6 @@ package definition
 
 import (
 	"errors"
-	"fmt"
 	"maps"
 	"net/http"
 	"strings"
@@ -18,14 +17,11 @@ import (
 const placeholderOperationID = "grafana-unnamed-route:"
 
 // GroupFromAppManifest converts m to the v3 group it declares with app-sdk, and
-// keeps four things app-sdk would change:
+// keeps three things app-sdk would change:
 //
 //   - A manifest that serves no version converts, to a group that serves
 //     none, so a caller can tell it has nothing to route. Its preferred
 //     version is dropped, which app-sdk would refuse as unserved.
-//   - A kind whose resource or scope differs between versions is refused.
-//     app-sdk takes the first version's, which would serve the other versions
-//     at a resource their operator does not.
 //   - A custom route without an operationId is still served. app-sdk refuses a
 //     whole group with one, so each gets a placeholder operationId for the
 //     conversion, which is then cleared.
@@ -35,9 +31,6 @@ const placeholderOperationID = "grafana-unnamed-route:"
 func GroupFromAppManifest(m *app.ManifestData) (manifest.GroupDefinition, error) {
 	if m == nil {
 		return manifest.GroupDefinition{}, errors.New("the AppManifest is missing")
-	}
-	if err := kindsAgreeAcrossVersions(m); err != nil {
-		return manifest.GroupDefinition{}, err
 	}
 	converted := withPlaceholderOperationIDs(*m)
 	if !servesAnyVersion(converted) {
@@ -70,25 +63,6 @@ func servesAnyVersion(m app.ManifestData) bool {
 		}
 	}
 	return false
-}
-
-func kindsAgreeAcrossVersions(m *app.ManifestData) error {
-	type shape struct{ resource, scope string }
-	seen := map[string]shape{}
-	for _, v := range m.Versions {
-		for _, k := range v.Kinds {
-			resource := k.Resource
-			if resource == "" {
-				resource = strings.ToLower(k.Plural)
-			}
-			got := shape{resource: resource, scope: k.Scope}
-			if first, ok := seen[k.Kind]; ok && first != got {
-				return fmt.Errorf("kind %q: its resource and scope must be the same in every version", k.Kind)
-			}
-			seen[k.Kind] = got
-		}
-	}
-	return nil
 }
 
 // withPlaceholderOperationIDs is m with a placeholder operationId on each

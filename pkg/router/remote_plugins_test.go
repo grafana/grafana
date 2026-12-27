@@ -837,13 +837,12 @@ func TestPrepareRemotePluginFallsBackFromUnreadablePluginManifest(t *testing.T) 
 // with what cannot be converted left out and the rest still served.
 func TestPrepareRemotePluginFillsPluginManifest(t *testing.T) {
 	entry := testDeployment(testDeploymentHost)
-	// Its kind's plural differs between versions, which a group definition,
-	// with one plural for every version, cannot hold.
+	// Its preferred version is not served, which a group definition refuses.
 	mismatched := &app.ManifestData{
-		AppName: "grafana-appsdktest-app", Group: "mismatched.ext.grafana.app", PreferredVersion: "v1",
+		AppName: "grafana-appsdktest-app", Group: "mismatched.ext.grafana.app", PreferredVersion: "v2",
 		Versions: []app.ManifestVersion{
 			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Things", Scope: "Namespaced"}}},
-			{Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Widgets", Scope: "Namespaced"}}},
+			{Name: "v2", Served: false, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Things", Scope: "Namespaced"}}},
 		},
 	}
 	entry.Definition.Manifests = append(entry.Definition.Manifests, mismatched)
