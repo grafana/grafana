@@ -72,9 +72,9 @@ Use the IP address of the Prometheus container, or the hostname if you are using
 
 ### Authentication
 
-There are three authentication options for the Prometheus data source.
+The core Prometheus data source supports the following authentication options:
 
-- **Basic authentication** - The most common authentication method.
+- **Basic authentication** - Authenticate with a username and password.
   - **User** - The username you use to connect to the data source.
   - **Password** - The password you use to connect to the data source.
 
@@ -82,18 +82,8 @@ There are three authentication options for the Prometheus data source.
 
 - **No authentication** - Allows access to the data source without any authentication.
 
-Additional authentication methods (Azure AD, AWS SigV4) are available depending on your deployment:
-
 {{< admonition type="warning" >}}
-Azure AD and SigV4 authentication on the core Prometheus data source are **deprecated** in Grafana 13. Existing data sources using these methods are automatically migrated to dedicated plugins on startup. For new setups, use the [Azure Monitor Managed Service for Prometheus](https://grafana.com/grafana/plugins/grafana-azureprometheus-datasource/) or [Amazon Managed Service for Prometheus](https://grafana.com/grafana/plugins/grafana-amazonprometheus-datasource/) plugins instead. For migration details, refer to [Azure authentication (deprecated)](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/prometheus/configure/azure-authentication/) or [AWS authentication (deprecated)](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/prometheus/configure/aws-authentication/).
-{{< /admonition >}}
-
-- **Azure AD authentication** - Available in Grafana Enterprise and self-managed instances where `azure_auth_enabled = true` is configured. On Grafana Cloud, this option requires a server-side feature flag that isn't enabled by default. Contact [Grafana Support](https://grafana.com/profile/org#support) to request it be enabled for your stack. Refer to [Azure authentication settings](#azure-authentication-settings-deprecated) for configuration details.
-
-- **AWS SigV4 authentication** - Available in self-managed Grafana instances where `sigv4_auth_enabled = true` is configured. On Grafana Cloud, this option isn't available by default. Contact [Grafana Support](https://grafana.com/profile/org#support) to request it be enabled for your stack.
-
-{{< admonition type="note" >}}
-If Azure AD or SigV4 options don't appear in the authentication drop-down, the required feature flag isn't enabled on your instance. For Grafana Cloud, submit a support request. For self-managed instances, update the Grafana configuration file.
+Azure AD and AWS SigV4 authentication are no longer supported by the core Prometheus data source in Grafana 13. Existing data sources using these methods are automatically migrated to dedicated plugins on startup. For new setups, use the [Azure Monitor Managed Service for Prometheus](https://grafana.com/grafana/plugins/grafana-azureprometheus-datasource/) or [Amazon Managed Service for Prometheus](https://grafana.com/grafana/plugins/grafana-amazonprometheus-datasource/) plugins. For migration details, refer to [Azure authentication (deprecated)](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/prometheus/configure/azure-authentication/) or [AWS authentication (deprecated)](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/prometheus/configure/aws-authentication/).
 {{< /admonition >}}
 
 ### TLS settings
