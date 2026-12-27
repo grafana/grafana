@@ -1,8 +1,8 @@
 import { toDataFrame } from '../../dataframe/processDataFrame';
 import { type DataFrame, FieldType } from '../../types/dataFrame';
-import { getFieldMatcher } from '../matchers';
+import { getFieldMatcher, getFrameMatchers } from '../matchers';
 
-import { FieldMatcherID } from './ids';
+import { FieldMatcherID, FrameMatcherID } from './ids';
 import { ByNamesMatcherMode } from './nameMatcher';
 
 describe('Field Name by Regexp Matcher', () => {
@@ -519,5 +519,30 @@ describe('Fields returned by query with refId', () => {
     const frameB = data[1];
     expect(matcher(frameB.fields[0], frameB, data)).toBe(false);
     expect(matcher(frameB.fields[1], frameB, data)).toBe(false);
+  });
+});
+
+describe('Regexp matchers with the global flag', () => {
+  const data = [
+    toDataFrame({ name: 'serie1', refId: 'A1', fields: [{ name: 'cpu_user' }, { name: 'cpu_system' }] }),
+    toDataFrame({ name: 'serie2', refId: 'A2', fields: [{ name: 'cpu_idle' }] }),
+  ];
+
+  it('matches every field by name', () => {
+    const matcher = getFieldMatcher({ id: FieldMatcherID.byRegexp, options: '/cpu/g' });
+
+    expect(data[0].fields.map((field) => matcher(field, data[0], data))).toEqual([true, true]);
+  });
+
+  it('matches every frame by name', () => {
+    const matcher = getFrameMatchers({ id: FrameMatcherID.byName, options: '/serie/g' });
+
+    expect(data.map((frame) => matcher(frame))).toEqual([true, true]);
+  });
+
+  it('matches every frame by refId', () => {
+    const matcher = getFrameMatchers({ id: FrameMatcherID.byRefId, options: '/A/g' });
+
+    expect(data.map((frame) => matcher(frame))).toEqual([true, true]);
   });
 });
