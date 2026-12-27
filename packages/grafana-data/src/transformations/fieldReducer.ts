@@ -673,7 +673,7 @@ function calculateStdDev(field: Field, ignoreNulls: boolean, nullAsZero: boolean
   const data = field.values;
   for (let i = 0; i < data.length; i++) {
     const currentValue = data[i];
-    if (currentValue != null) {
+    if (currentValue != null && !Number.isNaN(currentValue)) {
       runningNonNullCount++;
       let _oldMean = runningMean;
       runningMean += (currentValue - _oldMean) / runningNonNullCount;
@@ -740,7 +740,8 @@ function calculatePercentile(field: Field, percentile: number, ignoreNulls: bool
     data = data.map((value) => (value === null ? 0 : value));
   }
 
-  const sorted = data.slice().sort((a, b) => a - b);
+  // NaN makes the comparator inconsistent, leaving the other values unsorted
+  const sorted = data.filter((value) => !Number.isNaN(value)).sort((a, b) => a - b);
   const index = Math.round((sorted.length - 1) * percentile);
   return sorted[index];
 }
@@ -760,7 +761,9 @@ function calculateMedian(field: Field<number>, ignoreNulls: boolean, nullAsZero:
       }
     }
 
-    numbers.push(currentValue);
+    if (!Number.isNaN(currentValue)) {
+      numbers.push(currentValue);
+    }
   }
 
   numbers.sort((a, b) => a - b);
