@@ -57,6 +57,10 @@ describe('formatLabels()', () => {
       '{job="a\\"b", msg="line1\\nline2", path="c\\\\d"}'
     );
   });
+
+  it('coerces non-string label values such as numbers before escaping', () => {
+    expect(formatLabels({ pod: 123, user: 555 } as unknown as Labels)).toEqual('{pod="123", user="555"}');
+  });
 });
 
 describe('findCommonLabels()', () => {

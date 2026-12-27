@@ -11,8 +11,8 @@ export const FIELD_NAME_FACET_KEY = '__name__';
  */
 const labelRegexp = /\b(\w+)(!?=~?)"((?:[^"\\\n]|\\.)*?)"/g;
 
-function escapeLabelValue(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+function escapeLabelValue(value: unknown): string {
+  return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
 }
 
 function unescapeLabelValue(value: string): string {
