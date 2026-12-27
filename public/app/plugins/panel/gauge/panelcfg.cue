@@ -46,7 +46,7 @@ composableKinds: PanelCfg: {
 					barShape:             "flat" | "rounded" | *"flat"
 					endpointMarker?:      "point" | "glow" | "none" | *"point"
 					textMode?:            "auto" | "value_and_name" | "value" | "name" | "none" | *"auto"
-					neutral?:             number
+					neutral?:             number | string
 					effects: GaugePanelEffects | *{}
 				} @cuetsy(kind="interface")
 			}

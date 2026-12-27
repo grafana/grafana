@@ -20,9 +20,10 @@ import { GaugePanel } from './GaugePanel';
 import { defaultOptions, type Options } from './panelcfg.gen';
 
 jest.mock('./RadialGauge/RadialGauge', () => ({
-  RadialGauge: ({ values: [value] }: { values: FieldDisplay[] }) => (
+  RadialGauge: ({ values: [value], neutral }: { values: FieldDisplay[]; neutral?: number }) => (
     <div
       data-testid="radial-gauge"
+      data-neutral={neutral}
       data-min={value.field.min}
       data-max={value.field.max}
       data-percent={value.display.percent}
@@ -46,8 +47,8 @@ function createNumericFrame(values = [42], fieldConfig = {}): DataFrame {
   });
 }
 
-function renderGaugePanel(optionsOverrides?: Partial<Options>, dataOverrides?: Partial<{ series: DataFrame[] }>) {
-  const props = getPanelProps<Options>(
+function getGaugeProps(optionsOverrides?: Partial<Options>, dataOverrides?: Partial<{ series: DataFrame[] }>) {
+  return getPanelProps<Options>(
     { ...defaultPanelOptions, ...optionsOverrides },
     {
       data: {
@@ -60,7 +61,10 @@ function renderGaugePanel(optionsOverrides?: Partial<Options>, dataOverrides?: P
       replaceVariables: (v: string) => v,
     }
   );
-  return render(<GaugePanel {...props} />);
+}
+
+function renderGaugePanel(optionsOverrides?: Partial<Options>, dataOverrides?: Partial<{ series: DataFrame[] }>) {
+  return render(<GaugePanel {...getGaugeProps(optionsOverrides, dataOverrides)} />);
 }
 
 describe('GaugePanel', () => {
@@ -69,6 +73,37 @@ describe('GaugePanel', () => {
 
     expect(screen.getByTestId('radial-gauge')).toBeInTheDocument();
   });
+
+  it.each([0, -12.5, '3.75'])('uses a numeric neutral value of %s', (neutral) => {
+    renderGaugePanel({ neutral });
+
+    expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', String(neutral));
+  });
+
+  it('updates neutral when the dashboard variable changes', () => {
+    const props = getGaugeProps({ neutral: '${target}' });
+    let target = ' -2.5 ';
+    props.replaceVariables = (value) => (value === '${target}' ? target : value);
+    const { rerender } = render(<GaugePanel {...props} />);
+
+    expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', '-2.5');
+
+    target = '0';
+    rerender(<GaugePanel {...props} renderCounter={2} />);
+
+    expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', '0');
+  });
+
+  it.each(['', '  ', '$target', '12ms', '1,2', 'Infinity', 'NaN'])(
+    'falls back to the gauge minimum when neutral resolves to "%s"',
+    (target) => {
+      const props = getGaugeProps({ neutral: '$target' });
+      props.replaceVariables = (value) => (value === '$target' ? target : value);
+      render(<GaugePanel {...props} />);
+
+      expect(screen.getByTestId('radial-gauge')).not.toHaveAttribute('data-neutral');
+    }
+  );
 
   it('uses the displayed counts for the automatic gauge range', () => {
     renderGaugePanel(

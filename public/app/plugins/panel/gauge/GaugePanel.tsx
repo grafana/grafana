@@ -73,7 +73,10 @@ export function GaugePanel({
     });
   }, [data, fieldConfig, options.reduceOptions, options.sparkline, replaceVariables, timeZone, theme]);
 
-  const renderValue = useMemo(() => renderValueFactory(options), [options]);
+  const rawNeutral = typeof options.neutral === 'string' ? replaceVariables(options.neutral).trim() : options.neutral;
+  const numeric = rawNeutral == null || rawNeutral === '' ? undefined : Number(rawNeutral);
+  const neutral = Number.isFinite(numeric) ? numeric : undefined;
+  const renderValue = useMemo(() => renderValueFactory(options, neutral), [options, neutral]);
 
   if (values[0]?.display?.text === 'No data') {
     return <PanelDataErrorView panelId={id} fieldConfig={fieldConfig} data={data} needsNumberField />;
@@ -99,7 +102,7 @@ export function GaugePanel({
   );
 }
 
-const renderValueFactory = (options: Options) => {
+const renderValueFactory = (options: Options, neutral?: number) => {
   const renderRadialGauge = (
     {
       width,
@@ -120,7 +123,7 @@ const renderValueFactory = (options: Options) => {
         gradient={options.effects?.gradient}
         height={height}
         nameManualFontSize={options.text?.titleSize}
-        neutral={options.neutral}
+        neutral={neutral}
         roundedBars={options.barShape === 'rounded'}
         segmentCount={options.segmentCount}
         segmentSpacing={options.segmentSpacing}
