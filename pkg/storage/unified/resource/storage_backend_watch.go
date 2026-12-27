@@ -72,8 +72,7 @@ func (k *kvStorageBackend) loadWatchSeedWithLimit(ctx context.Context, handoffRV
 
 	keys := make([]DataKey, 0, len(events))
 	eventsByKey := make(map[DataKey]Event, len(events))
-	for i := len(events) - 1; i >= 0; i-- {
-		event := events[i]
+	for _, event := range slices.Backward(events) {
 		if event.PreviousRV < 0 {
 			continue
 		}
