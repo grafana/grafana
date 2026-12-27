@@ -176,12 +176,11 @@ export const plugin = new PanelPlugin<Options>(GaugePanel)
           placeholder={t('gauge.config.neutral.placeholder', 'none')}
           onBlur={(event) => {
             const text = event.currentTarget.value.trim();
-            if (!text) {
-              onChange(undefined);
-              return;
+            const numeric = Number(text.replace(',', '.'));
+            const next = text === '' ? undefined : Number.isFinite(numeric) ? numeric : text;
+            if (next !== value) {
+              onChange(next);
             }
-            const numeric = Number(text);
-            onChange(Number.isFinite(numeric) ? numeric : text);
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {

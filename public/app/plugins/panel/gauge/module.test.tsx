@@ -30,6 +30,7 @@ describe('Gauge neutral editor', () => {
   it.each([
     { text: '$target', expected: '$target' },
     { text: '-12.5', expected: -12.5 },
+    { text: '1,5', expected: 1.5 },
     { text: '0', expected: 0 },
   ])('saves $text on blur', async ({ text, expected }) => {
     const { user, input, onChange } = renderNeutralEditor();
@@ -38,6 +39,15 @@ describe('Gauge neutral editor', () => {
     await user.tab();
 
     expect(onChange).toHaveBeenCalledWith(expected);
+  });
+
+  it.each([undefined, 0, -1.5, '$target'])('does not commit unchanged %s on blur', async (value) => {
+    const { user, input, onChange } = renderNeutralEditor(value);
+
+    await user.click(input);
+    await user.tab();
+
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('removes the neutral override when cleared', async () => {
