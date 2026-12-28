@@ -106,6 +106,8 @@ Data transmitted through WebSocket channels for real-time streaming to frontend 
 
 The `/api/live/push/:streamId` endpoint accepts metrics data in **InfluxDB line protocol format**. This is particularly useful for streaming metrics from tools like Telegraf.
 
+Requests to this endpoint require the `live:push` permission. By default, the Editor and Admin basic roles have this permission through the fixed role `fixed:live:writer`. The permission isn't scoped to a stream, so a user or service account that has it can push to any stream ID in the organization.
+
 The line protocol format follows this structure:
 
 ```
