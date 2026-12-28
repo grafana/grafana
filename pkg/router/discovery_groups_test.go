@@ -28,7 +28,7 @@ func (b *definitionBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
 func newDefinitionRouter(t *testing.T, builtin []*app.ManifestData, backends ...Backend) func(method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := NewGrafanaRouter(stubLoader{}, nil)
-	r.builtinManifests = manifestsByGroup(builtin)
+	r.builtinGroups = builtinGroups(t.Context(), builtin)
 	for _, b := range backends {
 		r.served[b.Group().Name] = &handlerEntry{backend: b, handler: http.NotFoundHandler(), lastKey: b.Key(), breaker: newGroupBreaker(b.Group().Name)}
 	}
@@ -102,9 +102,6 @@ func TestServeGroupDefinition(t *testing.T) {
 		{"/apis/discovery/v1alpha2/groups/missing.example.com/Widget", "missing.example.com/Widget"},
 		{groupPath + "/Missing", manifestTestGroup + "/Missing"},
 		{groupPath + "/widget", manifestTestGroup + "/widget"},
-		// There is no list of groups.
-		{"/apis/discovery/v1alpha2/groups", ""},
-		{"/apis/discovery/v1alpha2/groups/", ""},
 		{groupPath + "/Widget/v1", ""},
 	} {
 		t.Run("not found "+tc.path, func(t *testing.T) {
@@ -213,6 +210,7 @@ func TestDiscoveryOpenAPIDescribesTheDefinitions(t *testing.T) {
 	var doc spec3.OpenAPI
 	require.NoError(t, json.Unmarshal(discoveryOpenAPIDoc.body, &doc))
 	for path, name := range map[string]string{
+		definitionDiscoveryList:                      "GroupSummaryList",
 		definitionDiscoveryGroups + "{group}":        "GroupDefinition",
 		definitionDiscoveryGroups + "{group}/{kind}": "KindDefinition",
 	} {
@@ -221,5 +219,160 @@ func TestDiscoveryOpenAPIDescribesTheDefinitions(t *testing.T) {
 		require.Equal(t, "#/components/schemas/"+name, ref.String())
 		require.Contains(t, doc.Components.Schemas, name)
 	}
-	require.NotContains(t, doc.Paths.Paths, "/apis/discovery/v1alpha2/groups", "there is no list of groups")
+}
+
+func summarize(t *testing.T, rec *httptest.ResponseRecorder) []groupSummary {
+	t.Helper()
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var list groupSummaryList
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	require.Equal(t, "discovery/v1alpha2", list.APIVersion)
+	require.Equal(t, "GroupSummaryList", list.Kind)
+	return list.Items
+}
+
+func summarizedGroups(t *testing.T, rec *httptest.ResponseRecorder) []string {
+	t.Helper()
+	items := summarize(t, rec)
+	groups := make([]string, 0, len(items))
+	for _, item := range items {
+		groups = append(groups, item.Group)
+	}
+	return groups
+}
+
+func TestServeGroupSummaries(t *testing.T) {
+	versions := func(names ...string) map[string]manifest.VersionedKindDefinition {
+		out := map[string]manifest.VersionedKindDefinition{}
+		for _, name := range names {
+			out[name] = manifest.VersionedKindDefinition{}
+		}
+		return out
+	}
+	widgets := &definitionBackend{
+		fakeBackend: fakeBackend{key: "w", group: testAPIGroup(manifestTestGroup, "v2", "v1", "v1beta1")},
+		definition: manifest.GroupDefinition{
+			Group: manifestTestGroup,
+			Versions: []manifest.VersionDefinition{
+				{Name: "v0"}, {Name: "v1beta1", Rewrite: "v1"}, {Name: "v1", Served: true}, {Name: "v2", Served: true},
+			},
+			Kinds: map[string]manifest.KindDefinition{
+				"Widget": {Resource: "widgets", Versions: versions("v0", "v1", "v2"), Capabilities: manifest.KindCapabilities{
+					Search: &manifest.Search{Trash: new(false), Global: new(true)},
+					UI:     &manifest.UI{Icon: "cube", Route: "/a/widgets/{name}"},
+				}},
+				"Gear":    {Resource: "gears", ClusterScoped: &manifest.ClusterScopedKind{}, Versions: versions("v2")},
+				"Retired": {Resource: "retired", Versions: versions("v0")},
+			},
+		},
+	}
+	builtin := &app.ManifestData{AppName: "gadgets", Group: "gadgets.example.com", Versions: []app.ManifestVersion{
+		{Name: "v1", Served: true}, {Name: "v2", Served: true},
+	}}
+	serve := newDefinitionRouter(t, []*app.ManifestData{builtin}, widgets,
+		&fakeBackend{key: "g", group: testAPIGroup("gadgets.example.com", "v2")},
+		&fakeBackend{key: "u", group: testAPIGroup("unknown.example.com", "v1")})
+
+	rec := serve(http.MethodGet, definitionDiscoveryList)
+	require.Equal(t, []groupSummary{
+		{Group: "gadgets.example.com", Backend: "proxy", PreferredVersion: "v2", Versions: []string{"v2"}, Kinds: []kindSummary{}},
+		{Group: manifestTestGroup, Backend: "proxy", PreferredVersion: "v2", Versions: []string{"v2", "v1", "v1beta1"}, Kinds: []kindSummary{
+			{Kind: "Gear", Resource: "gears", ClusterScoped: true, Versions: []string{"v2"}},
+			{Kind: "Widget", Resource: "widgets", Versions: []string{"v2", "v1", "v1beta1"}, Capabilities: &v1alpha1.PluginManifestKindCapabilities{
+				Search: &v1alpha1.PluginManifestSearch{Trash: new(false), Global: new(true)},
+				Ui:     &v1alpha1.PluginManifestUI{Icon: new("cube"), Route: new("/a/widgets/{name}")},
+			}},
+		}},
+	}, summarize(t, rec), "a group without a definition is left out")
+
+	var list struct {
+		Items []struct{ Kinds []map[string]json.RawMessage }
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+	var definition map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(serve(http.MethodGet, definitionDiscoveryGroups+manifestTestGroup+"/Widget").Body.Bytes(), &definition))
+	require.NotContains(t, list.Items[1].Kinds[0], "capabilities", "a kind that declares none has none")
+	require.JSONEq(t, string(definition["capabilities"]), string(list.Items[1].Kinds[1]["capabilities"]), "the same as in the definition")
+	for _, item := range summarize(t, rec) {
+		require.Equal(t, http.StatusOK, serve(http.MethodGet, definitionDiscoveryGroups+item.Group).Code, "each listed group has a definition")
+	}
+
+	require.Equal(t, rec.Body.String(), serve(http.MethodGet, definitionDiscoveryGroups).Body.String(), "a trailing slash is the same list")
+	require.NotEmpty(t, rec.Header().Get("ETag"))
+	require.Equal(t, rec.Header().Get("ETag"), serve(http.MethodHead, definitionDiscoveryList).Header().Get("ETag"))
+	rec = serve(http.MethodPost, definitionDiscoveryList)
+	require.Equal(t, http.StatusMethodNotAllowed, rec.Code)
+	require.Contains(t, rec.Body.String(), "groups.discovery")
+	require.Empty(t, summarize(t, newDefinitionRouter(t, nil)(http.MethodGet, definitionDiscoveryList)))
+}
+
+func TestVisibilityFiltersTheGroupSummaries(t *testing.T) {
+	f := newVisibilityFixture(t, false)
+	for _, tc := range visibilityCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := f.serve(newRequestAs(http.MethodGet, definitionDiscoveryList, tc.requester))
+			require.Equal(t, "private", rec.Header().Get("Cache-Control"))
+			got := summarizedGroups(t, rec)
+			for _, group := range []string{publicGroup, internalGroup, installedGroup} {
+				require.Equal(t, slices.Contains(tc.want, group), slices.Contains(got, group), "%s in %v", group, got)
+			}
+		})
+	}
+}
+
+func TestCustomAPIGroupSummaryOnlyInItsNamespace(t *testing.T) {
+	f := newNSFixture(t, CustomAPILimits{})
+	rec := f.serve(newRequestAs(http.MethodGet, definitionDiscoveryList, userIn1))
+	require.Equal(t, "private", rec.Header().Get("Cache-Control"))
+	require.Contains(t, summarizedGroups(t, rec), nsGroup)
+	require.NotContains(t, summarizedGroups(t, f.serve(newRequestAs(http.MethodGet, definitionDiscoveryList, userIn2))), nsGroup)
+	require.NotContains(t, summarizedGroups(t, f.serve(newRequestAs(http.MethodGet, definitionDiscoveryList, policyWildcard))), nsGroup)
+	require.NotContains(t, summarizedGroups(t, f.serve(newRequestAs(http.MethodGet, definitionDiscoveryList, userWithoutNS))), nsGroup)
+	require.Zero(t, f.backend.loads.Load(), "listing groups must not load one")
+}
+
+func TestGroupSummaryNamesThePlugin(t *testing.T) {
+	group := testAPIGroup(manifestTestGroup, "v1")
+	groups := map[string]manifest.GroupDefinition{manifestTestGroup: {Group: manifestTestGroup}}
+	for name, tc := range map[string]struct {
+		backend Backend
+		plugin  string
+	}{
+		"plugin":        {&PluginBackend{group: group, pluginID: "widgets-app"}, "widgets-app"},
+		"without an ID": {&PluginBackend{group: group}, ""},
+		"forwarded":     {&aggregateBackend{group: group}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := buildGroupSummaries(t.Context(), []Backend{tc.backend}, groups)
+			require.Contains(t, string(doc.body), `"plugin":"`+tc.plugin+`"`, "present even when empty")
+		})
+	}
+}
+
+func TestBackendProcessedBy(t *testing.T) {
+	keep := func(h http.Handler) http.Handler { return h }
+	embedded := &embeddedBackend{group: testAPIGroup(manifestTestGroup, "v1", "v1beta1")}
+	aggregate := &aggregateBackend{targetName: "internal-name", group: testAPIGroup(manifestTestGroup, "v1")}
+	plugin := &PluginBackend{group: testAPIGroup(manifestTestGroup, "v1")}
+	for name, tc := range map[string]struct {
+		backend Backend
+		want    string
+	}{
+		"plugin":                      {plugin, "router"},
+		"wrapped plugin":              {WrapBackend(plugin, keep), "router"},
+		"custom API":                  {&customAPIBackend{PluginBackend: plugin}, "router"},
+		"custom definitions":          {&definitionsBackend{PluginBackend: plugin}, "router"},
+		"embedded":                    {embedded, "embedded"},
+		"aggregate":                   {aggregate, "proxy"},
+		"wrapped aggregate":           {WrapBackend(aggregate, keep), "proxy"},
+		"remote service":              {markRemoteService(aggregate), "proxy"},
+		"split with a server":         {splitVersions(markRemoteService(aggregate), embedded), "mixed"},
+		"a backend that says nothing": {&fakeBackend{}, "proxy"},
+	} {
+		t.Run(name, func(t *testing.T) { require.Equal(t, tc.want, backendProcessedBy(tc.backend)) })
+	}
+
+	doc := buildGroupSummaries(t.Context(), []Backend{aggregate}, map[string]manifest.GroupDefinition{manifestTestGroup: {Group: manifestTestGroup}})
+	require.Contains(t, string(doc.body), `"backend":"proxy"`)
+	require.NotContains(t, string(doc.body), "internal-name", "any caller can read the list, so it never names the target")
 }

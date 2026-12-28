@@ -161,6 +161,14 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 					"responses":   jsonResponse("OK", "AppManifest"),
 				},
 			},
+			definitionDiscoveryList: map[string]any{
+				"get": map[string]any{
+					"operationId": "listDiscoveryV1alpha2GroupSummary",
+					"description": "List a summary of every served API group that has a definition: its versions, kinds and resources.",
+					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"responses":   jsonResponse("OK", "GroupSummaryList"),
+				},
+			},
 			definitionDiscoveryGroups + "{group}": map[string]any{
 				"parameters": []map[string]any{pathParameter("group", "The API group.")},
 				"get": map[string]any{
@@ -187,8 +195,8 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 	}
 }
 
-// addDefinitionSchemas adds the components of the group and kind definitions.
-// Only their top level is described: the plugin SDK, which owns the format,
+// addDefinitionSchemas adds the components of the group list, and of the group
+// and kind definitions. Only the top level of the definitions is described: the plugin SDK, which owns the format,
 // ships no OpenAPI schema for it.
 func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]any) {
 	object := func(description string) map[string]any {
@@ -196,6 +204,52 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 	}
 	text := func(description string) map[string]any {
 		return map[string]any{"type": "string", "description": description}
+	}
+	texts := func(description string) map[string]any {
+		return map[string]any{"type": "array", "description": description, "items": map[string]any{"type": "string"}}
+	}
+	schemas["GroupSummaryList"] = map[string]any{
+		"type":        "object",
+		"description": "The served API groups that have a definition.",
+		"required":    []string{"apiVersion", "kind", "items"},
+		"properties": map[string]any{
+			"apiVersion": text("Always " + discoveryGroupVersion.GroupVersion + "."),
+			"kind":       text("Always GroupSummaryList."),
+			"items":      map[string]any{"type": "array", "items": ref("GroupSummary")},
+		},
+	}
+	schemas["GroupSummary"] = map[string]any{
+		"type":        "object",
+		"description": "What one served API group has, without schemas or routes.",
+		"required":    []string{"group", "plugin", "backend", "preferredVersion", "versions", "kinds"},
+		"properties": map[string]any{
+			"group":  text("The API group."),
+			"plugin": text("The ID of the plugin that serves the group. Empty when none does, or it is not known."),
+			"backend": map[string]any{
+				"type": "string",
+				"enum": []string{processedByRouter, processedByEmbedded, processedByProxy, processedByMixed},
+				"description": "Where requests are processed: by the router itself, which may call a plugin for hooks and custom routes; " +
+					"by Grafana's embedded API server, in the same process; by another server the router forwards to (proxy); " +
+					"or by another server for some versions and the embedded API server for the rest (mixed).",
+			},
+			"preferredVersion": text("The preferred version."),
+			"versions":         texts("The served versions, as /apis lists them."),
+			"kinds": map[string]any{
+				"type":        "array",
+				"description": "The kinds in the served versions, by name.",
+				"items": map[string]any{
+					"type":     "object",
+					"required": []string{"kind", "resource", "clusterScoped", "versions"},
+					"properties": map[string]any{
+						"kind":          text("The kind's name, such as Dashboard."),
+						"resource":      text("The resource name in API paths."),
+						"clusterScoped": map[string]any{"type": "boolean", "description": "Whether the kind is cluster-scoped rather than namespaced."},
+						"versions":      texts("The served versions that have the kind."),
+						"capabilities":  object("What the kind declares it supports, as in its definition. An absent field has its default."),
+					},
+				},
+			},
+		},
 	}
 	schemas["GroupDefinition"] = map[string]any{
 		"type":        "object",

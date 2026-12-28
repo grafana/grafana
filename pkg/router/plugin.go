@@ -558,6 +558,8 @@ func (b *PluginBackend) Group() metav1.APIGroup {
 // Source implements [Backend].
 func (b *PluginBackend) Source() string { return cmp.Or(b.source, sourceLocalPlugin) }
 
+func (b *PluginBackend) processedBy() string { return processedByRouter }
+
 // GroupDefinition implements [GroupDefinitionProvider]. The settings backend
 // serves the settings group.
 func (b *PluginBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
