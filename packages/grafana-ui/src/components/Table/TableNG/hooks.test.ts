@@ -9,6 +9,7 @@ import { TableCellDisplayMode } from '@grafana/schema';
 import { TableFilterProvider, useTableFilters } from './TableFilterContext';
 import { NESTED_TABLE_VERTICAL_PADDING, REFRESHED_NESTED_TABLE_VERTICAL_PADDING, TABLE } from './constants';
 import {
+  createNestedLayoutGetter,
   useFilteredRows,
   useNestedColWidths,
   useNotifyDisplayedRowIndices,
@@ -1769,6 +1770,74 @@ describe('TableNG hooks', () => {
           'Annie Lennox',
           100 - TABLE.CELL_PADDING * 2 - TABLE.BORDER_RIGHT,
           fieldsWithWrappedText[0],
+          0,
+          22
+        );
+      });
+
+      it.each([
+        { schema: 'reordered', widths: [180, 90], textWidth: 180 },
+        { schema: 'extra', widths: [90, 180, 120], textWidth: 120 },
+        { schema: 'hidden', widths: [180], textWidth: 180 },
+        { schema: 'wrap only', widths: [90, 180], textWidth: 180 },
+      ])('uses the $schema child layout for both row and expanded heights', ({ schema, widths, textWidth }) => {
+        const field = (name: string, custom = {}): Field => ({
+          name,
+          type: FieldType.string,
+          values: [name],
+          config: { custom },
+        });
+        const first = createDataFrame({ fields: [field('a'), field('b')] });
+        const wrapped = field('b', { wrapText: true });
+        const child = createDataFrame({
+          fields: [schema === 'hidden' ? field('a', { hideFrom: { viz: true } }) : field('a'), wrapped],
+        });
+        if (schema === 'reordered') {
+          child.fields.reverse();
+        } else if (schema === 'extra') {
+          child.fields = [...first.fields, field('extra', { wrapText: true, width: 120 })];
+        }
+
+        const measureHeight = jest.fn(() => 80);
+        const { result } = renderHook(() => {
+          const nestedRows = useNestedRows(rows, [first, child], first, 'nested', []);
+          const nestedColWidths = [90, 180];
+          const getNestedLayout = createNestedLayoutGetter(nestedRows, first.fields, nestedColWidths);
+          const height = useRowHeight({
+            fields: [],
+            columnWidths: [300],
+            defaultHeight: 40,
+            defaultNestedHeight: 40,
+            typographyCtx: { ...typographyCtx, measureHeight, estimateHeight: () => 80 },
+            hasNestedFrames: true,
+            visibleNestedRowCounts: [1, 1],
+            nestedRows,
+            nestedFields: first.fields,
+            nestedColWidths,
+            getNestedLayout,
+          });
+          if (typeof height !== 'function') {
+            throw new Error('Expected a row height function');
+          }
+          return { height, getNestedLayout, row: nestedRows[1].final[0] };
+        });
+
+        const { height, getNestedLayout, row } = result.current;
+        expect(getNestedLayout(0).fields).toBe(first.fields);
+        expect(getNestedLayout(1).widths).toEqual(widths);
+        const key = schema === 'extra' ? 'extra' : 'b';
+        expect(getNestedLayout(1).columnWidths.get(key)?.width).toBe(textWidth);
+        const expanded = height({ __index: 1, __depth: 1 });
+        const measured = height(row);
+        expect(measured).toBeGreaterThan(40);
+        expectHeightWithoutNestedTablePadding(expanded).toBe(
+          measured + 40 + (schema === 'extra' ? TABLE.SCROLLBAR_AFFORDANCE : 0)
+        );
+        expect(measureHeight).toHaveBeenCalledTimes(1);
+        expect(measureHeight).toHaveBeenCalledWith(
+          key,
+          textWidth - TABLE.CELL_PADDING * 2 - TABLE.BORDER_RIGHT,
+          expect.objectContaining({ name: key }),
           0,
           22
         );

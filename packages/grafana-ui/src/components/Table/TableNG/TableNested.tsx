@@ -29,6 +29,7 @@ import {
 } from './components/RowNumberColumn';
 import { COLUMN, NESTED_LAST_ROW_CLASS, TABLE } from './constants';
 import {
+  createNestedLayoutGetter,
   useColumnResize,
   useColWidths,
   useColumnWidthReset,
@@ -362,7 +363,13 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     [theme, nestedVisibleFields, cellHeight]
   );
 
+  const getNestedLayout = useMemo(
+    () => createNestedLayoutGetter(nestedRows, nestedPreparedFields, nestedFieldWidths, nestedColWidths),
+    [nestedRows, nestedPreparedFields, nestedFieldWidths, nestedColWidths]
+  );
+
   const rowHeight = useRowHeight({
+    getNestedLayout,
     wrapFallback,
     nestedWrapFallback,
     columnWidths: widths,
@@ -633,7 +640,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
               }
               renderers={{ ...renderers, noRowsFallback: <EmptyTablePlaceholder noValue={noValue} /> }}
               onCellClick={onCellClick}
-              columnWidths={nestedColWidths}
+              columnWidths={getNestedLayout(row.__index).columnWidths}
               onColumnWidthsChange={handleNestedColumnWidthsChange}
             />
           </div>
@@ -663,7 +670,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       tableRefreshEnabled,
       uniqueId,
       zebraStriping,
-      nestedColWidths,
+      getNestedLayout,
       nestedResizeHandler,
       handleNestedColumnWidthsChange,
     ]
@@ -679,9 +686,10 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
           continue;
         }
 
+        const layout = getNestedLayout(row.__index);
         const built = fromFields(
-          getVisibleFields(rowNestedFrame.fields),
-          nestedFieldWidths,
+          entry.relabeledFields ?? getVisibleFields(rowNestedFrame.fields),
+          layout.widths,
           rowNestedFrame,
           entry.raw,
           entry.final
@@ -699,7 +707,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       }
     }
     return result;
-  }, [rows, nestedData, nestedRows, nestedFieldWidths, fromFields, showRowNumbers, nestedGutterWidth]);
+  }, [rows, nestedData, nestedRows, getNestedLayout, fromFields, showRowNumbers, nestedGutterWidth]);
 
   const { columns, cellRootRenderers } = useMemo(() => {
     const result = fromFields(visibleFields, widths, data, rows, sortedRows, lastColumnExtraPadding);
