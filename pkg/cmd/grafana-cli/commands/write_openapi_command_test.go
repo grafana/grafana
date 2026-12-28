@@ -196,7 +196,7 @@ func TestWriteOpenAPICommand(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "unserved.json")
 		require.NoError(t, os.WriteFile(path, []byte(unserved), 0o600)) // #nosec G703 -- fixed filename inside t.TempDir().
 		out := filepath.Join(t.TempDir(), "specs")
-		require.ErrorContains(t, writeOpenAPICommand(writeOpenAPIContext(t, []string{path, "-o", out})), "must be served")
+		require.ErrorContains(t, writeOpenAPICommand(writeOpenAPIContext(t, []string{path, "-o", out})), "no served versions")
 		_, err := os.Stat(out)
 		require.ErrorIs(t, err, os.ErrNotExist)
 	})
