@@ -1,10 +1,12 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/app"
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
+	"github.com/grafana/grafana-app-sdk/logging"
 	sdkbackend "github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
@@ -922,4 +925,42 @@ func TestRemotePluginsPublishThePluginsAppInfo(t *testing.T) {
 	retitled := testDeploymentWithPluginManifest(t, strings.Replace(plugin, `"title": "Test App"`, `"title": "Renamed"`, 1))
 	PrepareRemotePlugin(t.Context(), &retitled.Definition)
 	require.NotEqual(t, backend.Key(), remoteBackend(t, p, retitled, false).Key(), "a new title republishes the document")
+}
+
+// A kind that moves between versions is served from its first version, and the
+// mismatch is logged once, also for a bridge entry, which has no plugin ID.
+func TestPrepareRemotePluginWarnsAboutKindDifferences(t *testing.T) {
+	manifestWith := func(group, plural, scope string) *app.ManifestData {
+		kind := func(plural, scope string) []app.ManifestVersionKind {
+			return []app.ManifestVersionKind{{Kind: "Thing", Plural: plural, Resource: strings.ToLower(plural), Scope: scope}}
+		}
+		return &app.ManifestData{AppName: "moves", Group: group, PreferredVersion: "v1", Versions: []app.ManifestVersion{
+			{Name: "v1", Served: true, Kinds: kind("Things", "Namespaced")},
+			{Name: "v2", Served: true, Kinds: kind(plural, scope)},
+		}}
+	}
+	for name, tc := range map[string]struct {
+		group, plural, scope string
+		warns                int
+	}{
+		"resource": {"moves-resource.ext.grafana.app", "Widgets", "Namespaced", 1},
+		"scope":    {"moves-scope.ext.grafana.app", "Things", "Cluster", 1},
+		"same":     {"moves-nowhere.ext.grafana.app", "Things", "Namespaced", 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logs bytes.Buffer
+			ctx := logging.Context(t.Context(), logging.NewSLogLogger(slog.NewTextHandler(&logs, nil)))
+			for range 2 {
+				plugin := definition.PluginDefinition{Manifests: []*app.ManifestData{manifestWith(tc.group, tc.plural, tc.scope), nil}}
+				PrepareRemotePlugin(ctx, &plugin)
+				group, err := plugin.APIGroup(tc.group)
+				require.NoError(t, err, "the group is still served")
+				require.Equal(t, "things", group.Kinds["Thing"].Resource)
+			}
+			require.Equal(t, tc.warns, strings.Count(logs.String(), "kind properties differ between versions"), logs.String())
+			if tc.warns > 0 {
+				require.Contains(t, logs.String(), tc.group)
+			}
+		})
+	}
 }

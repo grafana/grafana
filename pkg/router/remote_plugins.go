@@ -148,6 +148,7 @@ func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinitio
 	legacy := plugin.Manifests
 	for _, m := range legacy {
 		definition.MigrateDeprecatedRoutes(m)
+		warnKindDifferences(ctx, plugin.JSONData.ID, m)
 	}
 	definition.MigrateDeprecatedRoutes(plugin.Settings)
 	// Core and bridge deployments have no plugin identity.
@@ -172,6 +173,21 @@ func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinitio
 		if _, ok := plugin.Group(m.Group); !ok {
 			plugin.Manifests = append(plugin.Manifests, &app.ManifestData{Group: m.Group})
 		}
+	}
+}
+
+// warnKindDifferences reports a kind whose resource, scope or other shared
+// property differs between versions. Its group is still served, with the first
+// version's, so the other versions may not be served where their operator
+// expects. app-sdk warns too, but to a default logger Grafana does not set.
+func warnKindDifferences(ctx context.Context, pluginID string, m *app.ManifestData) {
+	if m == nil {
+		return
+	}
+	// The conversion reports what is invalid.
+	if differences, _ := m.ValidateAllowingKindDifferences(); differences != nil {
+		warnPluginOnce(ctx, "router: kind properties differ between versions, serving the first version's", pluginID,
+			fmt.Errorf("group %q: %w", m.Group, differences))
 	}
 }
 
