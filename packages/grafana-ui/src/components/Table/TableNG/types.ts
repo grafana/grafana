@@ -13,7 +13,7 @@ import {
   type FieldType,
   type DataFrameWithValue,
 } from '@grafana/data';
-import { type CellRendererProps, type Column, type SortColumn } from '@grafana/react-data-grid';
+import { type CellRendererProps, type Column } from '@grafana/react-data-grid';
 import { type MatcherScope, type TableCellHeight } from '@grafana/schema';
 
 import { type TableCellInspectorMode } from '../TableCellInspector';
@@ -363,10 +363,6 @@ export type FrameToRowsConverter = (frame: DataFrame, nestedRowIndex?: number) =
 export interface NestedRowEntry {
   hasColumnMismatch?: boolean;
   relabeledFields?: Field[];
-  relabeledSort?: {
-    columns: SortColumn[];
-    toReference: (columns: SortColumn[]) => SortColumn[];
-  };
   raw: TableRow[];
   final: TableRow[];
   filterResult: ApplyFilterResult;

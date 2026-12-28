@@ -919,38 +919,14 @@ describe('TableNG', () => {
   });
 
   describe('Nested tables', () => {
-    it('shares sorting between nested headers with different display names', async () => {
-      const user = userEvent.setup();
-      const data = createNestedDataFrame({ custom: { expandAllRows: true } });
-      const frames: DataFrame[][] = data.fields.find((field) => field.type === FieldType.nestedFrames)!.values;
-      const first = frames[0][0];
-      const fields = [...first.fields];
-      fields[1] = {
-        ...fields[1],
-        config: { ...fields[1].config, displayName: 'Second label' },
-        state: undefined,
-        values: ['S2', 'S1'],
-      };
-      frames[1] = [{ ...first, fields }];
-
-      render(<TableNG data={data} width={800} height={600} />);
-      const children = () => screen.getAllByText(/^[NS][12]$/).map((cell) => cell.textContent);
-
-      await user.click(screen.getByTitle('Nested A'));
-      expect(children()).toEqual(['N1', 'N2', 'S1', 'S2']);
-
-      await user.click(screen.getByTitle('Second label'));
-      expect(children()).toEqual(['N2', 'N1', 'S2', 'S1']);
-    });
-
     it.each([
       { scenario: 'matching', order: [0, 1, 2], valid: true },
-      { scenario: 'renamed', order: [0, 1, 2], valid: false },
-      { scenario: 'hidden', order: [0, 1, 2], valid: false },
+      { scenario: 'renamed', order: [0, 1, 2], valid: true },
+      { scenario: 'hidden', order: [0, 1, 2], valid: true },
       { scenario: 'relabeled', order: [0, 1, 2], valid: true },
-      { scenario: 'reordered', order: [0, 2, 1], valid: false },
+      { scenario: 'reordered', order: [0, 2, 1], valid: true },
       { scenario: 'missing', order: [0, 1], valid: false },
-      { scenario: 'extra', order: [0, 1, 2, 3], valid: false },
+      { scenario: 'extra', order: [0, 1, 2, 3], valid: true },
     ])('renders expanded rows with $scenario nested columns', ({ scenario, order, valid }) => {
       const data = createNestedDataFrame({ custom: { expandAllRows: true } });
       const frames: DataFrame[][] = data.fields.find((field) => field.type === FieldType.nestedFrames)!.values;
@@ -961,6 +937,7 @@ describe('TableNG', () => {
         fields.push({ ...fields[2], name: 'Extra field', state: undefined });
       } else if (scenario === 'renamed') {
         fields[1].name = 'Different field';
+        fields[1].state = undefined;
       } else if (scenario === 'hidden') {
         fields[1].config = { ...fields[1].config, custom: { hideFrom: { viz: true } } };
       } else if (scenario === 'relabeled') {
@@ -975,21 +952,17 @@ describe('TableNG', () => {
       expect(screen.getByText('A2')).toBeInTheDocument();
       expect(screen.getByText('N1')).toBeInTheDocument();
       expect(screen.getAllByRole('grid')).toHaveLength(valid ? 2 : 1);
-      expect(screen.queryAllByText('Second child')).toHaveLength(valid ? 1 : 0);
+      expect(screen.queryAllByText('Second child')).toHaveLength(valid && scenario !== 'hidden' ? 1 : 0);
       if (scenario === 'relabeled') {
         expect(screen.getByText('Second label')).toBeInTheDocument();
       }
-      expect(screen.queryAllByText('Nested tables must have the same columns in the same order.')).toHaveLength(
-        valid ? 0 : 1
-      );
+      expect(screen.queryAllByText('This nested table is missing columns.')).toHaveLength(valid ? 0 : 1);
 
       if (!valid) {
         const corrected = createNestedDataFrame({ custom: { expandAllRows: true } });
         rerender(<TableNG data={corrected} width={800} height={600} />);
         expect(screen.getAllByText('N1')).toHaveLength(2);
-        expect(
-          screen.queryByText('Nested tables must have the same columns in the same order.')
-        ).not.toBeInTheDocument();
+        expect(screen.queryByText('This nested table is missing columns.')).not.toBeInTheDocument();
       }
     });
 
@@ -1009,7 +982,7 @@ describe('TableNG', () => {
       expect(screen.getByText('A2')).toBeInTheDocument();
       expect(screen.getByText('N1')).toBeInTheDocument();
       expect(screen.getAllByRole('grid')).toHaveLength(1);
-      expect(screen.queryByText('Nested tables must have the same columns in the same order.')).not.toBeInTheDocument();
+      expect(screen.queryByText('This nested table is missing columns.')).not.toBeInTheDocument();
     });
 
     it('renders table with nested data structure', () => {

@@ -599,7 +599,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
             <div className={styles.noDataNested}>
               {nestedRows[row.__index]?.hasColumnMismatch ? (
                 <Trans i18nKey="grafana-ui.table.nested-table.column-mismatch">
-                  Nested tables must have the same columns in the same order.
+                  This nested table is missing columns.
                 </Trans>
               ) : (
                 <Trans i18nKey="grafana-ui.table.nested-table.no-data">No data</Trans>
@@ -608,7 +608,6 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
           );
         }
 
-        const { relabeledSort } = nestedRows[row.__index];
         const nestedColumns = nestedColumnsMatrix[row.__index].columns;
         const nestedStripedRowClass = zebraStriping ? makeStripedRowClass(expandedRecords) : undefined;
 
@@ -616,12 +615,6 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
           <div id={rowId}>
             <DataGrid<TableRow, TableSummaryRow>
               {...commonDataGridProps}
-              sortColumns={relabeledSort?.columns ?? commonDataGridProps.sortColumns}
-              onSortColumnsChange={
-                relabeledSort
-                  ? (next) => commonDataGridProps.onSortColumnsChange(relabeledSort.toReference(next))
-                  : commonDataGridProps.onSortColumnsChange
-              }
               className={clsx(styles.grid, styles.gridNested)}
               headerRowClass={clsx(styles.headerRow, hasNestedHeaders ? '' : styles.displayNone)}
               headerRowHeight={hasNestedHeaders ? nestedHeaderHeightPx : 0}

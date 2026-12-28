@@ -1011,32 +1011,25 @@ describe('TableNG hooks', () => {
       expect(result.current[0].raw[2].active).toBe(true);
     });
 
-    it('sorts by the last field sharing a reference display name', () => {
-      const makeFrame = (labels: string[]) => {
-        const frame = createDataFrame({
-          fields: labels.map((_, index) => ({
-            name: String(index),
-            type: FieldType.number,
-            values: index === 0 ? [1, 2] : [2, 1],
-          })),
-        });
-        frame.fields.forEach((field, index) => {
-          field.state = { displayName: labels[index] };
-        });
-        return frame;
-      };
-      const reference = makeFrame(['shared', 'shared']);
-      const nested = makeFrame(['first', 'last']);
+    it.each([
+      { lastColumn: '__index', values: ['Alice'] },
+      { lastColumn: 'age', values: [] },
+    ])('allows a shorter frame when no row getter needs $lastColumn', ({ lastColumn, values }) => {
+      const reference = createDataFrame({
+        fields: [
+          { name: 'name', type: FieldType.string, values: ['Bob'] },
+          { name: lastColumn, type: FieldType.number, values: [1] },
+        ],
+      });
+      const nested = createDataFrame({ fields: [{ name: 'name', type: FieldType.string, values }] });
       const parent = createDataFrame({
         fields: [{ name: 'nested', type: FieldType.nestedFrames, values: [[nested]] }],
       });
       const rows = compileFrameToRecords(['nested'], 'nested')(parent);
-      const { result } = renderHook(() =>
-        useNestedRows(rows, [nested], reference, 'nested', [{ columnKey: 'shared', direction: 'ASC' }])
-      );
+      const { result } = renderHook(() => useNestedRows(rows, [nested], reference, 'nested', []));
 
-      expect(result.current[0].relabeledSort?.columns).toEqual([{ columnKey: 'last', direction: 'ASC' }]);
-      expect(result.current[0].final.map((row) => row['last'])).toEqual([1, 2]);
+      expect(result.current[0].hasColumnMismatch).toBeFalsy();
+      expect(result.current[0].final.map((row) => row.name)).toEqual(values);
     });
 
     it('should apply sorting and filtering', () => {

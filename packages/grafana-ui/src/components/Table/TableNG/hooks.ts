@@ -74,6 +74,7 @@ import {
   getTypographyContextCacheGeneration,
   isFieldFilterable,
   isVisibleField,
+  RESERVED_ROW_KEYS,
   subscribeToTypographyContextCache,
 } from './utils';
 
@@ -379,16 +380,6 @@ export const useRowCompiler = (dataFrame: DataFrame, nestedFramesFieldName?: str
   );
 };
 
-// Compatible frames have the same field order, but grid keys use each frame's display names.
-function translateSortColumns(sortColumns: SortColumn[], from: Field[], to: Field[]): SortColumn[] {
-  // compileFrameToRecords keeps the last field for each display name.
-  const names = from.map(getDisplayName);
-  return sortColumns.map((column) => {
-    const index = names.lastIndexOf(column.columnKey);
-    return index < 0 ? column : { ...column, columnKey: getDisplayName(to[index]) };
-  });
-}
-
 export const useNestedRows = (
   rows: TableRow[],
   nestedData: Array<DataFrame | undefined> | undefined,
@@ -418,12 +409,11 @@ export const useNestedRows = (
       }
 
       const { fields } = nestedFrame;
+      // The shared compiler creates positional getters even for hidden fields.
       if (
-        fields.length !== columns.length ||
-        fields.some(
-          (field, index) =>
-            field.name !== columns[index].name || isVisibleField(field) !== isVisibleField(columns[index])
-        )
+        fields.length < columns.length &&
+        (nestedFrame.length ?? fields[0]?.values.length ?? 0) > 0 &&
+        columns.slice(fields.length).some((field) => !RESERVED_ROW_KEYS.has(getDisplayName(field)))
       ) {
         result[parentRow.__index] = {
           raw: [],
@@ -435,27 +425,22 @@ export const useNestedRows = (
       }
 
       // Row keys must match the display names used by this frame's column renderers.
-      const relabeled = fields.some((field, index) => getDisplayName(field) !== getDisplayName(columns[index]));
+      const relabeled =
+        fields.length !== columns.length ||
+        fields.some((field, index) => getDisplayName(field) !== getDisplayName(columns[index]));
       const compileRows = relabeled ? compileFrameToRecords(fields.map(getDisplayName)) : frameToRecords;
       const rawRows = compileRows(nestedFrame, parentRow.__index);
       const filterResult = transformTableFilters(rawRows, nestedFrame.fields, view?.filters ?? [], parentRow.__index);
-      const relabeledSort = relabeled
-        ? {
-            columns: translateSortColumns(sortColumns, columns, fields),
-            toReference: (next: SortColumn[]) => translateSortColumns(next, fields, columns),
-          }
-        : undefined;
       const sortedRows = applySort(
         filterResult.filteredRows,
         nestedFrame.fields,
-        relabeledSort?.columns ?? sortColumns,
+        sortColumns,
         getColumnTypes(nestedFrame.fields)
       );
       result[parentRow.__index] = {
         raw: rawRows,
         final: sortedRows,
         filterResult,
-        relabeledSort,
         relabeledFields: relabeled ? prepareFieldsForDisplay(fields.filter(isVisibleField), theme) : undefined,
       };
     }

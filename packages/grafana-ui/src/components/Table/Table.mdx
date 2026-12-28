@@ -27,11 +27,9 @@ When cell inspection is enabled, the **Code editor** tab displays the formatted 
 
 Sub-tables are supported by adding `FieldType.nestedFrames` to the field that contains the nested data in your dataframe.
 
-All nested tables must have the same column names in the same order and matching column visibility. Sorting a nested column sorts the corresponding column in all nested tables, even when their display names differ. Expanding a row with mismatched columns shows a message in place of its nested table.
+TableNG uses the first dataframe in each cell. Nested tables can have different column names, column orders, or visibility settings.
 
-This nested fields values can contain an array of one or more dataframes. Each of these dataframes will be rendered as one unique sub-table.
-
-For each dataframe and index in the nested field, the dataframe will be rendered as one or more sub-tables below the main dataframe row at that index.
+If a nonempty nested table lacks a column required by the first available nested frame, expanding that row shows “This nested table is missing columns.” The parent rows and other nested tables remain available.
 
 #### Unique rowId
 
