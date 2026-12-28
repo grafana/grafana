@@ -121,8 +121,7 @@ describe('getSaveDashboardErrorInfo', () => {
                 {
                   field: 'patch',
                   reason: 'FieldValueInvalid',
-                  message:
-                    'Invalid value: "{\\"spec\\":{\\"title\\":5}}": json: cannot unmarshal number into Go struct field DashboardSpec.spec.title of type string',
+                  message: `Invalid value: ${JSON.stringify(JSON.stringify({ spec: { title: 'CPU": %' } }))}: strconv.ParseInt: parsing "x": invalid syntax`,
                 },
               ],
             },
@@ -131,9 +130,7 @@ describe('getSaveDashboardErrorInfo', () => {
         )
       );
 
-      expect(info?.causes).toEqual([
-        'json: cannot unmarshal number into Go struct field DashboardSpec.spec.title of type string',
-      ]);
+      expect(info?.causes).toEqual(['strconv.ParseInt: parsing "x": invalid syntax']);
     });
 
     it('lists an Invalid cause without a field as the bare message', () => {

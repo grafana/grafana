@@ -98,7 +98,7 @@ function formatCauses(causes?: MetaStatusCause[]): string[] {
       return [];
     }
     if (cause.field === 'patch') {
-      return [cause.message.replace(/^Invalid value: ".*": /s, '')];
+      return [cause.message.replace(/^Invalid value: ".*?[^\\]": /s, '')];
     }
     return [cause.field ? `${cause.field}: ${cause.message}` : cause.message];
   });
