@@ -1,10 +1,11 @@
 import { map } from 'rxjs/operators';
 
-import { guessFieldTypeForField, guessFieldTypeFromValue } from '../../dataframe/guessFieldType';
+import { guessFieldTypeForField } from '../../dataframe/guessFieldType';
 import { getFieldDisplayName } from '../../field/fieldState';
 import { type KeyValue } from '../../types/data';
 import { type DataFrame, type Field, FieldType } from '../../types/dataFrame';
 import { type DataTransformerInfo, type FieldMatcher, type MatcherConfig } from '../../types/transformations';
+import { anyToNumber } from '../../utils/anyToNumber';
 import { fieldReducers, reduceField, ReducerID } from '../fieldReducer';
 import { getFieldMatcher } from '../matchers';
 import { alwaysFieldMatcher, notTimeFieldMatcher } from '../matchers/predicates';
@@ -177,8 +178,8 @@ function reduceSeriesToRows(
 }
 
 function isNumeric(value: unknown): boolean {
-  // NaN stands in for null here
-  return !Number.isNaN(value) && guessFieldTypeFromValue(value) === FieldType.number;
+  // Same conversion as the display processor. NaN stands in for null here
+  return typeof value !== 'boolean' && !Number.isNaN(anyToNumber(value));
 }
 
 function getDistinctLabelKeys(frames: DataFrame[]): string[] {

@@ -326,6 +326,8 @@ describe('Reducer Transformer', () => {
 
   it.each([
     { name: 'numbers', values: [87], type: FieldType.number },
+    { name: 'text that is displayed as a number', values: ['+42'], type: FieldType.number },
+    { name: 'other text', values: ['v1.2'], type: FieldType.boolean },
     { name: 'only nulls', values: [null], type: FieldType.boolean },
   ])('uses a $type column for a boolean series followed by $name', async ({ values, type }) => {
     const up = toDataFrame({ name: 'A', fields: [{ name: 'up', type: FieldType.boolean, values: [false] }] });
