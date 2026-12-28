@@ -1,8 +1,16 @@
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
+import { logError } from '../../Analytics';
+import { alertRuleApi } from '../../api/alertRuleApi';
+import { type Folder } from '../../types/rule-form';
 import { useGetNameSpacesByDatasourceName, useGetRulerRules } from '../rule-editor/useAlertRuleSuggestions';
 
 import { useNamespaceGroupOptions, useRulesToImport } from './hooks';
+
+jest.mock('../../Analytics', () => ({
+  ...jest.requireActual('../../Analytics'),
+  logError: jest.fn(),
+}));
 
 jest.mock('../rule-editor/useAlertRuleSuggestions', () => ({
   useGetRulerRules: jest.fn(),
@@ -120,6 +128,124 @@ describe('useRulesToImport', () => {
 
     expect(result.current.rulesThatMightBeOverwritten).toEqual({});
     expect(mockSearch).not.toHaveBeenCalled();
+  });
+});
+
+describe('rules that might be overwritten', () => {
+  const targetA: Folder = { title: 'Target A', uid: 'target-a' };
+  const targetB: Folder = { title: 'Target B', uid: 'target-b' };
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: Error) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  // A nested folder holding the rules of the namespace with the same name.
+  const nestedFolder = (name: string) => ({ name, uid: `nested-${name}` });
+  const searchResult = (...folders: Array<ReturnType<typeof nestedFolder>>) => ({
+    view: { toArray: () => folders },
+  });
+  const rulesOf = (name: string, group = 'existing-group') => ({ data: { [name]: [{ name: group, rules: [] }] } });
+
+  // The ruler request is a lazy RTK Query trigger; replacing it lets a test decide when each response arrives.
+  let lazyQuerySpy: jest.SpyInstance | undefined;
+  function mockRulerNamespaceTrigger(trigger: jest.Mock) {
+    type UseLazyQuery = typeof alertRuleApi.endpoints.rulerNamespace.useLazyQuery;
+    lazyQuerySpy = jest
+      .spyOn(alertRuleApi.endpoints.rulerNamespace, 'useLazyQuery')
+      .mockReturnValue([trigger] as unknown as ReturnType<UseLazyQuery>);
+  }
+
+  const respondImmediately = ({ namespace }: { namespace: string }) =>
+    Promise.resolve(rulesOf(namespace.replace('nested-', '')));
+
+  afterEach(() => {
+    lazyQuerySpy?.mockRestore();
+    jest.mocked(logError).mockClear();
+    mockSearch.mockReset();
+    mockSearch.mockResolvedValue({ view: { toArray: () => [] } });
+  });
+
+  it('keeps the rules of the latest target folder when an earlier search finishes last', async () => {
+    const searchA = deferred<ReturnType<typeof searchResult>>();
+    const searchB = deferred<ReturnType<typeof searchResult>>();
+    mockSearch.mockImplementation(({ location }) => (location === targetA.uid ? searchA : searchB).promise);
+    mockRulerNamespaceTrigger(jest.fn(respondImmediately));
+    const { result, rerender } = renderHook(({ targetFolder }) => useRulesToImport({ ...baseArgs, targetFolder }), {
+      wrapper,
+      initialProps: { targetFolder: targetA },
+    });
+    rerender({ targetFolder: targetB });
+
+    await act(async () => searchB.resolve(searchResult(nestedFolder('ns-b'))));
+    expect(Object.keys(result.current.rulesThatMightBeOverwritten)).toEqual(['ns-b']);
+
+    await act(async () => searchA.resolve(searchResult(nestedFolder('ns-a'))));
+    expect(Object.keys(result.current.rulesThatMightBeOverwritten)).toEqual(['ns-b']);
+  });
+
+  it('ignores an earlier search that fails after the latest one succeeded', async () => {
+    const searchA = deferred<ReturnType<typeof searchResult>>();
+    const searchB = deferred<ReturnType<typeof searchResult>>();
+    mockSearch.mockImplementation(({ location }) => (location === targetA.uid ? searchA : searchB).promise);
+    mockRulerNamespaceTrigger(jest.fn(respondImmediately));
+    const { result, rerender } = renderHook(({ targetFolder }) => useRulesToImport({ ...baseArgs, targetFolder }), {
+      wrapper,
+      initialProps: { targetFolder: targetA },
+    });
+    rerender({ targetFolder: targetB });
+    await act(async () => searchB.resolve(searchResult(nestedFolder('ns-b'))));
+
+    await act(async () => searchA.reject(new Error('late failure')));
+    expect(Object.keys(result.current.rulesThatMightBeOverwritten)).toEqual(['ns-b']);
+  });
+
+  it('logs a failed folder search and finds nothing to overwrite', async () => {
+    mockSearch.mockRejectedValue(new Error('search failed'));
+    mockRulerNamespaceTrigger(jest.fn(respondImmediately));
+    const { result } = renderHook(() => useRulesToImport({ ...baseArgs, targetFolder: targetA }), { wrapper });
+    await settle();
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('search failed') })
+    );
+    expect(result.current.rulesThatMightBeOverwritten).toEqual({});
+  });
+
+  it('keeps the rules of the latest import when an earlier request finishes last', async () => {
+    mockSearch.mockResolvedValue(searchResult(nestedFolder('ns-a'), nestedFolder('ns-b')));
+    const requests: Array<{ namespace: string; respond: (response: ReturnType<typeof rulesOf>) => void }> = [];
+    mockRulerNamespaceTrigger(
+      jest.fn(
+        ({ namespace }: { namespace: string }) =>
+          new Promise((respond) => requests.push({ namespace: namespace.replace('nested-', ''), respond }))
+      )
+    );
+    const { result, rerender } = renderHook(
+      ({ namespace }) => useRulesToImport({ ...baseArgs, namespace, targetFolder: targetA }),
+      {
+        wrapper,
+        initialProps: { namespace: undefined as string | undefined },
+      }
+    );
+    await waitFor(() => expect(requests.map((request) => request.namespace)).toEqual(['ns-a', 'ns-b']));
+
+    // Narrowing the import to one namespace starts a second, shorter run.
+    rerender({ namespace: 'ns-b' });
+    await waitFor(() => expect(requests).toHaveLength(3));
+
+    await act(async () => requests[2].respond(rulesOf('ns-b', 'latest-group')));
+    await act(async () => {
+      requests[0].respond(rulesOf('ns-a', 'stale-group'));
+      requests[1].respond(rulesOf('ns-b', 'stale-group'));
+    });
+
+    expect(result.current.rulesThatMightBeOverwritten).toEqual({ 'ns-b': [{ name: 'latest-group', rules: [] }] });
   });
 });
 

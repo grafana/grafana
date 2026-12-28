@@ -6,10 +6,12 @@ import { getGrafanaSearcher } from 'app/features/search/service/searcher';
 import { type DashboardQueryResult } from 'app/features/search/service/types';
 import { type RulerCloudRulesConfigDTO, type RulerRulesConfigDTO } from 'app/types/unified-alerting-dto';
 
+import { logError } from '../../Analytics';
 import { alertRuleApi } from '../../api/alertRuleApi';
 import { GRAFANA_RULER_CONFIG } from '../../api/featureDiscoveryApi';
 import { useAsync } from '../../hooks/useAsync';
 import { type Folder } from '../../types/rule-form';
+import { stringifyErrorLike } from '../../utils/misc';
 import { useGetNameSpacesByDatasourceName, useGetRulerRules } from '../rule-editor/useAlertRuleSuggestions';
 
 import { filterRulerRulesConfig } from './useImport';
@@ -19,18 +21,33 @@ function useGetNestedFolders(folderUID: string, skip = false) {
   const [nestedFolders, setNestedFolders] = useState<DashboardQueryResult[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
+
     (async () => {
-      const searcher = getGrafanaSearcher();
-      const nestedFoldersIn = skip
-        ? []
-        : (
-            await searcher.search({
-              kind: ['folder'],
-              location: folderUID,
-            })
-          ).view.toArray();
-      setNestedFolders(nestedFoldersIn);
+      try {
+        const searcher = getGrafanaSearcher();
+        const nestedFoldersIn = skip
+          ? []
+          : (
+              await searcher.search({
+                kind: ['folder'],
+                location: folderUID,
+              })
+            ).view.toArray();
+        if (!cancelled) {
+          setNestedFolders(nestedFoldersIn);
+        }
+      } catch (error) {
+        logError(new Error(stringifyErrorLike(error)));
+        if (!cancelled) {
+          setNestedFolders([]);
+        }
+      }
     })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [folderUID, skip]);
 
   return nestedFolders;
@@ -162,6 +179,7 @@ function useFilterRulesThatMightBeOverwritten(
     const targetNestedFoldersFiltered = targetNestedFolders.filter((folder) => {
       return Object.keys(rulesToBeImported).includes(folder.name);
     });
+    let cancelled = false;
     const fetchRules = async () => {
       const results: RulerRulesConfigDTO = {};
 
@@ -181,10 +199,16 @@ function useFilterRulesThatMightBeOverwritten(
         })
       );
 
-      setRulesThatMightBeOverwritten(results);
+      if (!cancelled) {
+        setRulesThatMightBeOverwritten(results);
+      }
     };
 
     fetchRules();
+
+    return () => {
+      cancelled = true;
+    };
   }, [targetNestedFolders, rulesToBeImported, skip, fetchRulesByFolderUID]);
 
   return rulesThatMightBeOverwritten;
