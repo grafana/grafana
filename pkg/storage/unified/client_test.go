@@ -153,6 +153,14 @@ func TestInternalSearchForwardingConfiguration(t *testing.T) {
 	require.Nil(t, client)
 }
 
+func TestProvideUnifiedStorageClientRejectsLegacyBlobURL(t *testing.T) {
+	cfg := setting.NewCfg()
+	cfg.Raw.Section("grafana-apiserver").Key("blob_url").SetValue("mem://")
+
+	_, err := ProvideUnifiedStorageClient(&Options{Cfg: cfg}, nil, nil, nil, nil)
+	require.ErrorContains(t, err, "blob_url is no longer supported")
+}
+
 func TestUnifiedStorageClient(t *testing.T) {
 	resourceServerAddress := ":11000"
 	resourceServer := createTestGrpcServer(t, resourceServerAddress)
