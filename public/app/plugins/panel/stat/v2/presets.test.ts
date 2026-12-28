@@ -29,6 +29,20 @@ describe('statV2PresetsSupplier', () => {
     expect(options.map((o) => o?.layout)).toEqual(expect.arrayContaining(['wide', 'tall']));
   });
 
+  it('offers columns and bands for two numeric fields in one frame', () => {
+    const dataSummary = getPanelDataSummary([
+      createDataFrame({
+        fields: [
+          { name: 'CPU', type: FieldType.number, values: [10, 20] },
+          { name: 'Memory', type: FieldType.number, values: [30, 40] },
+        ],
+      }),
+    ]);
+
+    const presets = statV2PresetsSupplier({ dataSummary }) ?? [];
+    expect(presets.map((preset) => preset.name)).toEqual(expect.arrayContaining(['Columns', 'Bands']));
+  });
+
   it('offers columns and bands for a few series', () => {
     expect(presetsFor(3).map((p) => p.options?.layout)).toEqual(expect.arrayContaining(['wide', 'tall']));
   });
