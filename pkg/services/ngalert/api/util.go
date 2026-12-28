@@ -238,8 +238,7 @@ func ErrResp(status int, err error, msg string, args ...any) *response.NormalRes
 
 // validationErrResp creates a 400 response, with the structured body of a rule rejection when err is one.
 func validationErrResp(err error) *response.NormalResponse {
-	var rejection *ngmodels.RuleRejection
-	if errors.As(err, &rejection) {
+	if rejection, ok := errors.AsType[*ngmodels.RuleRejection](err); ok {
 		return response.JSON(http.StatusBadRequest, ruleRejectionBody{Message: rejection.Error(), Details: rejection.Details})
 	}
 	return ErrResp(http.StatusBadRequest, err, "")
