@@ -110,19 +110,18 @@ type PluginAppInstaller struct {
 	appsdkapiserver.AppInstaller
 	config PluginAppInstallerConfig
 
-	// restConfig is set during InitializeApp and used by the client factory
+	// restConfig is set once, by the first InitializeApp call, before ready is
+	// closed. The client factory reads it only after receiving from ready.
 	restConfig *restclient.Config
 	ready      chan struct{}
 	readyOnce  sync.Once
 }
 
 func (p *PluginAppInstaller) InitializeApp(restConfig restclient.Config) error {
-	if p.restConfig == nil {
+	p.readyOnce.Do(func() {
 		p.restConfig = &restConfig
-		p.readyOnce.Do(func() {
-			close(p.ready)
-		})
-	}
+		close(p.ready)
+	})
 	return p.AppInstaller.InitializeApp(restConfig)
 }
 
