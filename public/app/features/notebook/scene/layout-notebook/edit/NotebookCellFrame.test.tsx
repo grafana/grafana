@@ -118,7 +118,7 @@ describe('NotebookCellFrame', () => {
   it('makes the hidden actions bar inert', async () => {
     renderFrame({ isEditing: true, onDuplicate: () => {}, onDelete: () => {} });
 
-    const actions = (await screen.findByRole('button', { name: 'Block actions' })).parentElement;
+    const actions = (await screen.findByRole('button', { name: 'Block actions' })).parentElement?.parentElement;
 
     expect(getComputedStyle(actions!).pointerEvents).toBe('none');
   });

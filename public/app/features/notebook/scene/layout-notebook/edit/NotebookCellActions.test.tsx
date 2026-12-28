@@ -27,11 +27,11 @@ describe('NotebookCellActions', () => {
     act(() => trigger.focus());
     await user.keyboard('{Enter}');
     expect(await screen.findByRole('menuitem', { name: 'Duplicate block' })).toBeInTheDocument();
-    expect(trigger.parentElement).toHaveClass(NOTEBOOK_CELL_CONTROLS_PINNED_CLASS);
+    expect(trigger.parentElement?.parentElement).toHaveClass(NOTEBOOK_CELL_CONTROLS_PINNED_CLASS);
     await user.keyboard('{Escape}');
 
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    expect(trigger.parentElement).not.toHaveClass(NOTEBOOK_CELL_CONTROLS_PINNED_CLASS);
+    expect(trigger.parentElement?.parentElement).not.toHaveClass(NOTEBOOK_CELL_CONTROLS_PINNED_CLASS);
   });
 });
