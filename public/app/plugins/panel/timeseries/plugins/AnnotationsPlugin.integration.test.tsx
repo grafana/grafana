@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import {
   applyFieldOverrides,
@@ -8,12 +8,14 @@ import {
   type DataFrame,
   DataTopic,
   dateTime,
+  EventBusSrv,
   FieldType,
   LoadingState,
   type TimeRange,
 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { LegendDisplayMode, SortOrder, TooltipDisplayMode } from '@grafana/schema';
+import { PanelContextProvider } from '@grafana/ui';
 
 import { getPanelProps } from '../../test-utils';
 import { TimeSeriesPanel } from '../TimeSeriesPanel';
@@ -79,13 +81,16 @@ function panel({
   annotations,
   timeRange,
   structureRev = 1,
+  tooltipMode = TooltipDisplayMode.Single,
 }: {
   series: DataFrame[];
   annotations: DataFrame[];
   timeRange: TimeRange;
   structureRev?: number;
+  tooltipMode?: TooltipDisplayMode;
 }) {
-  const props = getPanelProps<Options>(options, {
+  const panelOptions = { ...options, tooltip: { ...options.tooltip, mode: tooltipMode } };
+  const props = getPanelProps<Options>(panelOptions, {
     // A constant structureRev keeps GraphNG on the same config builder (and so the same uPlot instance) across
     // rerenders, the way a dashboard keeps it when only the data values or time range change.
     data: { state: LoadingState.Done, series, annotations, timeRange, structureRev },
@@ -125,6 +130,47 @@ describe('AnnotationsPlugin with a real uPlot instance', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  async function renderWithHiddenTooltip(canAddAnnotations: boolean) {
+    render(
+      <PanelContextProvider
+        value={{ eventBus: new EventBusSrv(), eventsScope: 'test', canAddAnnotations: () => canAddAnnotations }}
+      >
+        {panel({
+          series: createSeries(T06, T11),
+          annotations: [],
+          timeRange: createTimeRange(T06, T11),
+          tooltipMode: TooltipDisplayMode.None,
+        })}
+      </PanelContextProvider>
+    );
+    await waitForPlotReady();
+    const overlay = document.querySelector<HTMLElement>('.u-over')!;
+    const rect = overlay.getBoundingClientRect();
+    jest.spyOn(overlay, 'getBoundingClientRect').mockReturnValue({ ...rect, left: 30, right: 630 });
+    return (keys: MouseEventInit = {}) => {
+      // uPlot suppresses clicks if the mouse-down and mouse-up coordinates differ.
+      const event = { clientX: 150, clientY: 80, ...keys };
+      fireEvent.mouseDown(overlay, event);
+      fireEvent.mouseUp(overlay, event);
+      fireEvent.click(overlay, event);
+    };
+  }
+
+  it.each(['metaKey', 'ctrlKey'])('creates an annotation at the click with %s and hidden tooltips', async (key) => {
+    const click = await renderWithHiddenTooltip(true);
+    click();
+    expect(getMarkers()).toHaveLength(0);
+
+    click({ [key]: true });
+    await waitFor(() => expect(getMarkerLefts()).toEqual(['120px']));
+  });
+
+  it('ignores modified clicks without annotation permission when tooltips are hidden', async () => {
+    const click = await renderWithHiddenTooltip(false);
+    click({ metaKey: true });
+    expect(getMarkers()).toHaveLength(0);
   });
 
   it('renders a marker for each annotation present when the panel first renders', async () => {
