@@ -72,6 +72,7 @@ func TestServeGroupDefinition(t *testing.T) {
 	require.Len(t, group.Versions, 1)
 	require.Len(t, group.Kinds, 2)
 	require.NotContains(t, rec.Body.String(), `"hooks"`, "hooks are not published")
+	require.NotContains(t, rec.Body.String(), `"plural"`, "the deprecated plural is not published")
 	require.NotContains(t, rec.Body.String(), "hook-script")
 	require.NotNil(t, def.Kinds["Widget"].Hooks.Mutation, "publishing does not change the served group")
 

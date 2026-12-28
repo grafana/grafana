@@ -106,6 +106,12 @@ func renderDefinitionDocs(def manifest.GroupDefinition) (*definitionDocs, error)
 	if err != nil {
 		return nil, err
 	}
+	for name, kind := range group.Kinds {
+		// The SDK adds the deprecated plural for older readers of plugin
+		// manifests, which these documents have none of.
+		kind.Plural = nil //nolint:staticcheck
+		group.Kinds[name] = kind
+	}
 	render := func(value any) (cachedDoc, error) {
 		// The ETag is a hash of the body, so the body must not depend on map order.
 		body, err := json.Marshal(value, json.Deterministic(true))
