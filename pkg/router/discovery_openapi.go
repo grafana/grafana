@@ -223,7 +223,7 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 	}
 	schemas["KindDefinition"] = map[string]any{
 		"type":                 "object",
-		"description":          "One kind of an API group. Its name is its key in the group's kinds.",
+		"description":          "One kind of an API group, without its hooks. Its name is its key in the group's kinds.",
 		"required":             []string{"resource", "versions"},
 		"additionalProperties": true,
 		"properties": map[string]any{
@@ -236,7 +236,6 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 				"additionalProperties": object("The kind in one version."),
 			},
 			"capabilities": object("What the kind supports."),
-			"hooks":        object("The kind's admission and conversion hooks."),
 		},
 	}
 }

@@ -21,6 +21,7 @@ import (
 // GroupDefinition its backend serves, and below it each of the group's kinds as
 // a KindDefinition. They are JSON as in a plugin manifest's apis, not
 // Kubernetes objects, so the discovery group's resource list leaves them out.
+// Hooks are left out of both.
 // The path without a group is not served: a list would need a summary of its
 // own, not every definition.
 const definitionDiscoveryGroups = manifestDiscoveryPrefix + "/groups/"
@@ -95,7 +96,13 @@ func newDefinitionDocs(ctx context.Context, b Backend, published *app.ManifestDa
 
 func renderDefinitionDocs(def manifest.GroupDefinition) (*definitionDocs, error) {
 	// The conversion may share or change what it is given.
-	group, err := v1alpha1.GroupDefinitionFromManifest(def.DeepCopy())
+	def = def.DeepCopy()
+	// Hook scripts can be large, and API clients have no use for hooks.
+	for name, kind := range def.Kinds {
+		kind.Hooks = manifest.KindHooks{}
+		def.Kinds[name] = kind
+	}
+	group, err := v1alpha1.GroupDefinitionFromManifest(def)
 	if err != nil {
 		return nil, err
 	}

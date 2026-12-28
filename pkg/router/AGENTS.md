@@ -425,8 +425,8 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   - Group definitions (`discovery_groups.go`, `/groups/{group}[/{Kind}]`) are the v3 form of the same
     groups, with the same source and fallback as the manifests. They are plain JSON, not Kubernetes
     objects, so the `APIResourceList` leaves them out and the OpenAPI document has them. They are
-    rendered on a group's first request. Unlike a manifest, a definition is published as the backend
-    serves it, so its hooks keep their engines and scripts.
+    rendered on a group's first request. A kind's hooks are left out: their scripts can be large,
+    and API clients have no use for them.
   - `Operator` is dropped: its webhook URLs are addresses inside the app's deployment.
     `ExtraPermissions`, `Roles` and `RoleBindings` are dropped from every document, compiled-in
     ones too, so access is in a known state: nothing grants access from discovery. Search drops

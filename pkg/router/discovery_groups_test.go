@@ -49,9 +49,11 @@ func TestServeGroupDefinition(t *testing.T) {
 			"Widget": {
 				Resource: "widgets",
 				Versions: map[string]manifest.VersionedKindDefinition{"v1": {}},
-				Hooks: manifest.KindHooks{Mutation: &manifest.AdmissionHook{
-					Default: &manifest.HookHandler{Engine: "cel", Script: "object"},
-				}},
+				Hooks: manifest.KindHooks{
+					Mutation:    &manifest.AdmissionHook{Default: &manifest.HookHandler{Engine: "cel", Script: "hook-script"}},
+					Validation:  []manifest.AdmissionHook{{Default: &manifest.HookHandler{Engine: "cel", Script: "hook-script"}}},
+					Conversions: []manifest.ObjectConversion{{Engine: "cel", Script: "hook-script"}},
+				},
 			},
 			"Gear": {Resource: "gears", Versions: map[string]manifest.VersionedKindDefinition{"v1": {}}},
 		},
@@ -69,7 +71,9 @@ func TestServeGroupDefinition(t *testing.T) {
 	require.Equal(t, "v1", *group.PreferredVersion)
 	require.Len(t, group.Versions, 1)
 	require.Len(t, group.Kinds, 2)
-	require.Contains(t, rec.Body.String(), `"script":"object"`, "hooks are published as the backend serves them")
+	require.NotContains(t, rec.Body.String(), `"hooks"`, "hooks are not published")
+	require.NotContains(t, rec.Body.String(), "hook-script")
+	require.NotNil(t, def.Kinds["Widget"].Hooks.Mutation, "publishing does not change the served group")
 
 	var raw struct{ Kinds map[string]json.RawMessage }
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &raw))
