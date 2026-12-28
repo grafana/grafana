@@ -234,7 +234,7 @@ func TestIntegrationMaxAgeCleanupContinuesAfterLastID(t *testing.T) {
 	maxAge := setting.AnnotationCleanupSettings{MaxAge: 24 * time.Hour}
 	cleaner := NewXormStore(cfg, log.NewNopLogger(), &afterFirstBatchDB{DB: store, fn: func() {
 		insertAnnotations(t, store, annotations.Item{ID: 1, AlertID: 10, Created: old})
-	}}, nil, nil, nil)
+	}}, nil, nil)
 
 	_, err := cleaner.CleanAnnotations(t.Context(), maxAge, alertAnnotationType)
 	require.NoError(t, err)
