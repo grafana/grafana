@@ -26,7 +26,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/resource"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	v3resource "github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
@@ -99,18 +99,18 @@ var widgetKinds = []v3resource.Kind{
 	},
 }
 
-func widgetManifest() sdkmanifest.GroupDefinition {
-	handler := &sdkmanifest.HookHandler{Engine: "plugin"}
-	return sdkmanifest.GroupDefinition{
+func widgetManifest() manifest.GroupDefinition {
+	handler := &manifest.HookHandler{Engine: "plugin"}
+	return manifest.GroupDefinition{
 		Group: widgetGroup, PreferredVersion: "v1",
-		Versions: []sdkmanifest.VersionDefinition{{Name: "v0alpha1", Served: true}, {Name: "v1", Served: true}},
-		Kinds: map[string]sdkmanifest.KindDefinition{"Widget": {
-			Plural: "Widgets", Resource: "widgets",
-			Versions: map[string]sdkmanifest.VersionedKindDefinition{"v0alpha1": {}, "v1": {}},
-			Hooks: sdkmanifest.KindHooks{
-				Conversions: []sdkmanifest.ObjectConversion{{Engine: "plugin"}},
-				Mutation:    &sdkmanifest.AdmissionHook{Default: handler, Operations: []sdkmanifest.AdmissionOperation{"CREATE"}},
-				Validation:  []sdkmanifest.AdmissionHook{{Default: handler, Operations: []sdkmanifest.AdmissionOperation{"CREATE", "UPDATE"}}},
+		Versions: []manifest.VersionDefinition{{Name: "v0alpha1", Served: true}, {Name: "v1", Served: true}},
+		Kinds: map[string]manifest.KindDefinition{"Widget": {
+			Resource: "widgets",
+			Versions: map[string]manifest.VersionedKindDefinition{"v0alpha1": {}, "v1": {}},
+			Hooks: manifest.KindHooks{
+				Conversions: []manifest.ObjectConversion{{Engine: "plugin"}},
+				Mutation:    &manifest.AdmissionHook{Default: handler, Operations: []manifest.AdmissionOperation{"CREATE"}},
+				Validation:  []manifest.AdmissionHook{{Default: handler, Operations: []manifest.AdmissionOperation{"CREATE", "UPDATE"}}},
 			},
 		}},
 	}
@@ -228,7 +228,7 @@ func TestV3ManifestData(t *testing.T) {
 	require.NotNil(t, k.Admission)
 	assert.Equal(t, []app.AdmissionOperation{app.AdmissionOperationCreate}, k.Admission.Mutation.Operations)
 
-	_, err = V3ManifestData(sdkmanifest.GroupDefinition{})
+	_, err = V3ManifestData(manifest.GroupDefinition{})
 	assert.Error(t, err)
 }
 
@@ -467,7 +467,7 @@ func TestV3AppInstaller_PluginHandlers(t *testing.T) {
 func TestV3InstallerDeclarativeConversion(t *testing.T) {
 	group := widgetManifest()
 	kind := group.Kinds["Widget"]
-	kind.Hooks = sdkmanifest.KindHooks{Conversions: []sdkmanifest.ObjectConversion{
+	kind.Hooks = manifest.KindHooks{Conversions: []manifest.ObjectConversion{
 		{Source: "v1", Target: "v0alpha1", Engine: "noop"},
 		{Source: "v0alpha1", Target: "v1", Engine: "noop"},
 	}}
