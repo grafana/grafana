@@ -130,7 +130,7 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
         this.setState({
           isLoading: false,
           // History is newest first. Metadata-only writes can repeat a generation, even across pages.
-          versions: uniqBy(merged, 'version'),
+          versions: orderBy(uniqBy(merged, 'version'), 'version', 'desc'),
         });
       })
       .catch((err) => console.log(err))
