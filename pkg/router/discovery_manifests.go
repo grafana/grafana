@@ -36,8 +36,9 @@ import (
 // The discovery group publishes the app manifests of the served groups as its
 // "manifests" resource, alongside a markdown index. Its version is the version
 // of the AppManifest kind the documents use, so a new manifest format gets a
-// new version rather than changing this one. The router serves the group
-// itself; "discovery" has no dot, so no plugin group can claim it.
+// new version rather than changing this one. Its "groups" are the v3 definitions
+// of the same groups; see definitionDiscoveryGroups. The router serves the
+// group itself; "discovery" has no dot, so no plugin group can claim it.
 const (
 	discoveryGroup           = "discovery"
 	discoveryPrefix          = APIsPrefix + "/" + discoveryGroup
@@ -70,6 +71,9 @@ type manifestDocs struct {
 	internal      map[string]struct{}
 	publicIndex   indexDocSet
 	internalIndex indexDocSet
+
+	// definitions renders each group's definition documents, once.
+	definitions map[string]func() *definitionDocs
 }
 
 // indexDocSet is one view's index, rendered on its first request.
@@ -155,24 +159,29 @@ var manifestsResource = schema.GroupResource{Group: discoveryGroup, Resource: "m
 func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.Request, info *request.RequestInfo) {
 	v := r.viewFor(req.Context(), info)
 	path := strings.TrimSuffix(req.URL.Path, "/")
-	// A hidden group's manifest gets the same 404 as a group without one; only
+	// A hidden group's documents get the same 404 as a group without any; only
 	// the route label tells them apart. The first route set is the one kept.
 	group, isManifest := strings.CutPrefix(path, manifestDiscoveryGroups)
 	isManifest = isManifest && group != "" && !strings.Contains(group, "/")
-	hidden := isManifest && !r.visible(req.Context(), v, group)
+	definition, isDefinition := parseDefinitionPath(path)
+	resource := manifestsResource
+	if isDefinition {
+		group, resource = definition.group, groupsResource
+	}
+	hidden := (isManifest || isDefinition) && !r.visible(req.Context(), v, group)
 	if hidden {
 		setRoute(req, routeHidden)
 	}
 	setRoute(req, routeDiscovery)
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(manifestsResource, utils.LowerMethod(req.Method)), w)
+		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(resource, utils.LowerMethod(req.Method)), w)
 		return
 	}
 	// The documents are static, so there is nothing to watch; a list body
 	// would be misread as a stream of events.
 	if info.Verb == "watch" {
-		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(manifestsResource, "watch"), w)
+		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(resource, "watch"), w)
 		return
 	}
 	// Only the list and a manifest need the namespace's manifests merged with
@@ -200,6 +209,10 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		_, page := r.indexDocsFor(req.Context(), v)
 		serveCachedDoc(w, req, page)
 	default:
+		if isDefinition {
+			r.serveDefinition(w, req, v, definition, hidden)
+			return
+		}
 		if !isManifest {
 			_ = errhttp.Write(req.Context(), apierrors.NewGenericServerResponse(http.StatusNotFound, req.Method, schema.GroupResource{}, "", "", 0, false), w)
 			return
@@ -328,6 +341,7 @@ func (r *GrafanaRouter) publishManifestDocs(ctx context.Context, backends []Back
 	}
 	docs, cache := buildManifestDocsFrom(ctx, sorted, r.builtinManifests, r.manifestCache)
 	docs.internal = r.internalGroups
+	docs.definitions = lazyDefinitionDocs(context.WithoutCancel(ctx), docs.backends, docs.sources)
 	r.manifestDocs.Store(docs)
 	r.manifestCache = cache
 	r.manifestFingerprint = fingerprint.String()
