@@ -114,6 +114,29 @@ describe('Histogram migrations', () => {
     });
   });
 
+  it('keeps a specific line width after a broader rule when the same matcher already sets a unit', () => {
+    const prod = { id: 'byRegexp', options: '/^api-prod$/' };
+    const unit = { matcher: prod, properties: [{ id: 'unit', value: 'ms' }] };
+    const allApis = {
+      matcher: { id: 'byRegexp', options: '/^api-/' },
+      properties: [{ id: 'custom.lineWidth', value: 1 }],
+    };
+    const production = { matcher: prod, properties: [{ id: 'custom.lineWidth', value: 5 }] };
+    const panel = { options: {}, fieldConfig: { defaults: {}, overrides: [unit] } } as unknown as PanelModel;
+
+    changeToHistogramPanelMigrationHandler(
+      panel,
+      'other-panel',
+      { bucketCount: 12 },
+      {
+        defaults: {},
+        overrides: [unit, allApis, production],
+      }
+    );
+
+    expect(panel.fieldConfig.overrides).toEqual([unit, allApis, production]);
+  });
+
   it('applies an imported override once when switching away and back repeatedly', () => {
     const byName = { id: 'byName', options: 'A' };
     const hideFrom = { id: 'custom.hideFrom', value: { viz: true } };

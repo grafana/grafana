@@ -52,17 +52,26 @@ export const changeToHistogramPanelMigrationHandler: PanelTypeChangedHandler = (
     // The current list holds the rules the caller kept or restored from this edit session. An imported property
     // replaces the same property under the same matcher, so a round trip applies it once and never grows the list.
     const overrides = (panel.fieldConfig?.overrides ?? []).map((rule) => ({ ...rule }));
+    // Reusing a rule before the last import can reverse precedence for overlapping matchers.
+    let lastImport = 0;
     for (const imported of customOverrides) {
       const ids = imported.properties.map((p) => p.id);
-      const sameMatcher = overrides.filter((rule) => isEqual(rule.matcher, imported.matcher));
-      for (const rule of sameMatcher) {
+      let targetIndex = -1;
+      for (const [index, rule] of overrides.entries()) {
+        if (!isEqual(rule.matcher, imported.matcher)) {
+          continue;
+        }
         rule.properties = rule.properties.filter((p) => !ids.includes(p.id));
+        if (index >= lastImport && targetIndex === -1) {
+          targetIndex = index;
+        }
       }
-      let target = sameMatcher[0];
-      if (!target) {
-        target = { ...imported, properties: [] };
-        overrides.push(target);
+      if (targetIndex === -1) {
+        targetIndex = overrides.length;
+        overrides.push({ ...imported, properties: [] });
       }
+      lastImport = targetIndex;
+      const target = overrides[targetIndex];
       target.properties = [...target.properties, ...imported.properties];
     }
 
