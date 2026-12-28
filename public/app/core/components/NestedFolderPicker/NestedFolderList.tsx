@@ -24,9 +24,8 @@ import { getRowKey } from './utils';
 const ROW_HEIGHT = 40;
 const CHEVRON_SIZE = 'md';
 
-const getDOMId = (idPrefix: string, id: string) => `${idPrefix}-${id || 'root'}`;
-export const getRowDOMId = (idPrefix: string, row: Pick<DashboardsTreeItem, 'item' | 'sectionPath'> | undefined) =>
-  getDOMId(idPrefix, row ? getRowKey(row) : '');
+export const getRowDOMId = (idPrefix: string, row: Pick<DashboardsTreeItem, 'item' | 'sectionPath'>) =>
+  `${idPrefix}-${getRowKey(row) || 'root'}`;
 
 /** The ids of the folder rows listed right under each row, for its aria-owns. */
 function getChildRowDOMIds(items: DashboardsTreeItem[], idPrefix: string) {

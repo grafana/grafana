@@ -302,7 +302,7 @@ export function NestedFolderPicker({
   const isLoading = isBrowseLoading || isFetchingSearchResults;
   const displayError = teamFoldersError || starredFoldersError || browseError;
 
-  const { focusedItemIndex, handleKeyDown } = useTreeInteractions({
+  const { focusedItemIndex, focusedRow, handleKeyDown } = useTreeInteractions({
     tree: flatTree,
     handleCloseOverlay,
     handleFolderSelect,
@@ -371,7 +371,7 @@ export function NestedFolderPicker({
         aria-haspopup
         aria-controls={overlayId}
         aria-owns={overlayId}
-        aria-activedescendant={getRowDOMId(overlayId, flatTree[focusedItemIndex])}
+        aria-activedescendant={focusedRow && getRowDOMId(overlayId, focusedRow)}
         role="combobox"
         {...getReferenceProps()}
         onKeyDown={handleKeyDown}
