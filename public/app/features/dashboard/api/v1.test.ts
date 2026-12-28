@@ -454,7 +454,8 @@ describe('v1 dashboard API', () => {
       });
 
       it.each([403, 409, 422])('does not overwrite the dashboard when the patch fails with %s', async (status) => {
-        const error = { status, data: { kind: 'Status', status: 'Failure' } };
+        const details = { causes: [{ field: 'spec.title', message: 'Required value' }] };
+        const error = { status, data: { kind: 'Status', status: 'Failure', details } };
         mockPatch.mockRejectedValueOnce(error);
 
         await expect(new K8sDashboardAPI().saveDashboard(saveCommand)).rejects.toBe(error);

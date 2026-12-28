@@ -250,6 +250,10 @@ describe('patchDashboardResource', () => {
     config.buildInfo.versionString = versionString;
   });
 
+  function createError(status: number, details = {}): { status: number; data: object; isHandled?: boolean } {
+    return { status, data: { kind: 'Status', status: 'Failure', details } };
+  }
+
   function setup(metadata: { annotations?: Record<string, string>; labels?: Record<string, string> }) {
     let stored: Resource<Dashboard> = {
       apiVersion: 'dashboard.grafana.app/v1',
@@ -260,9 +264,16 @@ describe('patchDashboardResource', () => {
     return {
       get: jest.fn(async () => stored),
       patch: jest.fn(async (_name: string, operations: Operation[]) => {
-        stored = applyPatch(stored, operations, true, false).newDocument;
+        try {
+          stored = applyPatch(stored, operations, true, false).newDocument;
+        } catch {
+          throw createError(422);
+        }
         return stored;
       }),
+      updateAnnotations: (annotations: Record<string, string>) => {
+        stored = { ...stored, metadata: { ...stored.metadata, annotations, resourceVersion: '2' } };
+      },
     };
   }
 
@@ -360,29 +371,125 @@ describe('patchDashboardResource', () => {
   });
 
   it.each([
-    { scenario: 'still has none', stored: undefined, expected: {} },
-    {
-      scenario: 'gained some since',
-      stored: { 'example.com/state': 'completed' },
-      expected: { 'example.com/state': 'completed' },
-    },
-  ])('saves a dashboard loaded without annotations when the server $scenario', async ({ stored, expected }) => {
-    const client = setup({ annotations: stored });
+    { passed: 'no metadata', k8s: undefined },
+    { passed: 'only the name', k8s: { name: 'dash-uid' } },
+  ])('keeps annotations and labels when the caller passes $passed', async ({ k8s }) => {
+    const annotations = { 'example.com/state': 'completed' };
+    const client = setup({ annotations, labels: { team: 'a' } });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      k8s,
+      initialMeta: createMeta(undefined, annotations, { team: 'a' }),
+    });
+
+    expect(saved?.metadata.annotations).toEqual({ ...annotations, [AnnoKeySavedFromUI]: 'Grafana v13' });
+    expect(saved?.metadata.labels).toEqual({ team: 'a' });
+  });
+
+  it('needs a single request when a dashboard loaded without annotations gained some since', async () => {
+    const client = setup({ annotations: { 'example.com/state': 'completed' } });
 
     const saved = await patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, initialMeta: {} });
 
-    expect(saved?.metadata.annotations).toEqual({ ...expected, [AnnoKeySavedFromUI]: 'Grafana v13' });
+    expect(saved?.metadata.annotations).toEqual({
+      'example.com/state': 'completed',
+      [AnnoKeySavedFromUI]: 'Grafana v13',
+    });
+    expect(client.patch).toHaveBeenCalledTimes(1);
+    expect(client.get).not.toHaveBeenCalled();
   });
 
-  it('leaves the save to the caller when the dashboard no longer exists', async () => {
-    const notFound = { status: 404, data: { kind: 'Status', status: 'Failure', reason: 'NotFound' } };
-    const initialMeta = createMeta(undefined, {});
-    const client = { get: jest.fn(), patch: jest.fn().mockRejectedValue(notFound) };
+  it.each([
+    { scenario: 'never had any', loaded: undefined },
+    { scenario: 'lost them after the edit started', loaded: { 'example.com/state': 'pending' } },
+  ])('saves a dashboard that has no annotations on the server because it $scenario', async ({ loaded }) => {
+    const initialMeta = createMeta(undefined, loaded);
+    const client = setup({});
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      k8s: initialMeta.k8s,
+      initialMeta,
+    });
+
+    expect(saved?.spec).toEqual({ title: 'Edited', panels: [], schemaVersion: 1 });
+    expect(saved?.metadata).toEqual({
+      name: 'dash-uid',
+      resourceVersion: '1',
+      creationTimestamp: '1',
+      annotations: { [AnnoKeySavedFromUI]: 'Grafana v13' },
+    });
+  });
+
+  it('publishes a draft that has no labels on the server anymore', async () => {
+    const annotations = { 'example.com/state': 'completed' };
+    const initialMeta = createMeta(undefined, annotations, { [LabelKeyLifecycle]: LifecycleDraft });
+    const client = setup({ annotations });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      publish: true,
+      k8s: initialMeta.k8s,
+      initialMeta,
+    });
+
+    expect(saved?.metadata.annotations).toEqual({ ...annotations, [AnnoKeySavedFromUI]: 'Grafana v13' });
+    expect(saved?.metadata.labels).toEqual({});
+  });
+
+  it('keeps annotations that another client adds while the save adds the missing map', async () => {
+    const client = setup({});
+    const stored = await client.get();
+    client.get.mockImplementationOnce(async () => {
+      client.updateAnnotations({ 'example.com/state': 'completed' });
+      return stored;
+    });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, initialMeta: {} });
+
+    expect(saved?.metadata.annotations).toEqual({
+      'example.com/state': 'completed',
+      [AnnoKeySavedFromUI]: 'Grafana v13',
+    });
+  });
+
+  it('gives up after three attempts when the dashboard changes before each of them', async () => {
+    const client = setup({});
+    client.patch.mockRejectedValue(createError(422));
 
     await expect(
-      patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, k8s: initialMeta.k8s, initialMeta })
+      patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, initialMeta: {} })
+    ).rejects.toMatchObject({ status: 422 });
+    expect(client.patch).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports a dashboard that the server finds invalid without another attempt', async () => {
+    const invalid = createError(422, { causes: [{ field: 'spec.title', message: 'Required value' }] });
+    const client = { get: jest.fn(), patch: jest.fn().mockRejectedValue(invalid) };
+
+    await expect(patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, initialMeta: {} })).rejects.toBe(
+      invalid
+    );
+    expect(client.patch).toHaveBeenCalledTimes(1);
+    expect(client.get).not.toHaveBeenCalled();
+    expect(invalid).not.toHaveProperty('isHandled');
+  });
+
+  it.each([
+    { scenario: 'no longer exists', patchStatus: 404, handled: [true, undefined] },
+    { scenario: 'is deleted before another attempt', patchStatus: 422, handled: [true, true] },
+  ])('leaves the save to the caller when the dashboard $scenario', async ({ patchStatus, handled }) => {
+    const errors = [createError(patchStatus), createError(404)];
+    const client = {
+      patch: jest.fn().mockRejectedValue(errors[0]),
+      get: jest.fn().mockRejectedValue(errors[1]),
+    };
+
+    await expect(
+      patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, initialMeta: {} })
     ).resolves.toBeUndefined();
-    expect(notFound).toHaveProperty('isHandled', true);
+    expect(errors.map((error) => error.isHandled)).toEqual(handled);
   });
 
   it('leaves the save to the caller when the metadata the edit started from is unknown', async () => {

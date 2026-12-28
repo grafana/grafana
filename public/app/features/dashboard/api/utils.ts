@@ -14,6 +14,7 @@ import {
   DeprecatedInternalId,
   isApiMachineryError,
   LabelKeyLifecycle,
+  type ObjectMeta,
   type Resource,
   type ResourceClient,
   type ResourceClientRequestOptions,
@@ -25,6 +26,8 @@ import { type DashboardDataDTO, type DashboardMeta } from 'app/types/dashboard';
 import { type SaveDashboardCommand } from '../components/SaveDashboard/types';
 
 import { type DashboardWithAccessInfo } from './types';
+
+const PATCH_ATTEMPTS = 3;
 
 /**
  * Prefer the `useDashboardNewLayouts` hook in React components - use this only where a hook can't be used
@@ -230,22 +233,67 @@ function toPatchOperations(path: string, values: Record<string, unknown>): Opera
 
 function getDashboardPatch(
   spec: object,
-  { k8s, folderUid, message, publish }: SaveDashboardCommand<unknown>,
+  command: SaveDashboardCommand<unknown>,
   initialMeta: DashboardMeta
 ): Operation[] {
+  const { folderUid, message, publish } = command;
+  const k8s = { ...initialMeta.k8s, ...command.k8s };
   const annotations = {
-    ...getChangedValues(initialMeta.k8s?.annotations, k8s?.annotations),
+    ...getChangedValues(initialMeta.k8s?.annotations, k8s.annotations),
     ...(folderUid !== undefined && folderUid !== initialMeta.folderUid ? { [AnnoKeyFolder]: folderUid } : {}),
     [AnnoKeyMessage]: message || undefined,
     [AnnoKeySavedFromUI]: config.buildInfo.versionString,
   };
-  const labels = publish ? omit(k8s?.labels, LabelKeyLifecycle) : k8s?.labels;
+  const labels = publish ? omit(k8s.labels, LabelKeyLifecycle) : k8s.labels;
 
   return [
     { op: 'add', path: '/spec', value: spec },
     ...toPatchOperations('/metadata/annotations', annotations),
     ...toPatchOperations('/metadata/labels', getChangedValues(initialMeta.k8s?.labels, labels)),
   ];
+}
+
+function getMissingMapOperations(
+  operations: Operation[],
+  { annotations, labels, resourceVersion }: ObjectMeta
+): Operation[] {
+  const missingPaths = Object.entries({ annotations, labels })
+    .filter(([, map]) => !map)
+    .map(([field]) => `/metadata/${field}`)
+    .filter((path) => operations.some((operation) => operation.path.startsWith(`${path}/`)));
+  if (missingPaths.length === 0) {
+    return [];
+  }
+  return [
+    { op: 'test', path: '/metadata/resourceVersion', value: resourceVersion },
+    ...missingPaths.map<Operation>((path) => ({ op: 'add', path, value: {} })),
+  ];
+}
+
+async function patchResource<T, S>(
+  client: Pick<ResourceClient<T, S>, 'get' | 'patch'>,
+  name: string,
+  operations: Operation[],
+  params?: ResourceClientWriteParams,
+  requestOptions?: ResourceClientRequestOptions
+): Promise<Resource<T, S>> {
+  let missingMaps: Operation[] = [];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await client.patch(name, [...missingMaps, ...operations], params, requestOptions);
+    } catch (error) {
+      if (
+        attempt === PATCH_ATTEMPTS ||
+        !isApiMachineryError(error) ||
+        error.status !== 422 ||
+        error.data.details?.causes
+      ) {
+        throw error;
+      }
+      error.isHandled = true;
+      missingMaps = getMissingMapOperations(operations, (await client.get(name)).metadata);
+    }
+  }
 }
 
 export async function patchDashboardResource<T extends object, S>(
@@ -262,11 +310,7 @@ export async function patchDashboardResource<T extends object, S>(
 
   try {
     const operations = getDashboardPatch(spec, command, initialMeta);
-    const annotations = initialMeta.k8s?.annotations ?? (await client.get(name)).metadata.annotations;
-    if (!annotations) {
-      operations.unshift({ op: 'add', path: '/metadata/annotations', value: {} });
-    }
-    return await client.patch(name, operations, params, getRequestOptions(command));
+    return await patchResource(client, name, operations, params, getRequestOptions(command));
   } catch (error) {
     if (!isApiMachineryError(error) || error.status !== 404) {
       throw error;
