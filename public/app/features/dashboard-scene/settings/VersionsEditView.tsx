@@ -1,4 +1,4 @@
-import { uniqBy } from 'lodash';
+import { orderBy, uniqBy } from 'lodash';
 import * as React from 'react';
 import { lazy, Suspense } from 'react';
 
