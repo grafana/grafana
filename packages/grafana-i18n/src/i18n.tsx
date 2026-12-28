@@ -144,6 +144,8 @@ async function initTranslations({
     getI18nInstance().use(LanguageDetector);
     const detection: DetectorOptions = { order: ['navigator'], caches: [] };
     options.detection = detection;
+    // i18next reuses the previous options, including the startup language.
+    options.lng = undefined;
   } else {
     options.lng = VALID_LANGUAGES.find((lang) => lang.code === language)?.code ?? undefined;
   }

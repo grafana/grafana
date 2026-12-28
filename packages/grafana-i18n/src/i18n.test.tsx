@@ -6,6 +6,7 @@ import { DEFAULT_LANGUAGE } from './constants';
 import {
   addResourceBundle,
   changeLanguage,
+  getLanguage,
   loadNamespacedResources,
   initDefaultI18nInstance,
   initDefaultReactI18nInstance,
@@ -17,6 +18,7 @@ import { type ResourceLoader } from './types';
 
 jest.mock('react-i18next', () => ({
   getI18n: () => i18n,
+  initReactI18next: jest.requireActual('react-i18next').initReactI18next,
   setDefaults: jest.fn(),
   setI18n: jest.fn(),
 }));
@@ -223,10 +225,17 @@ describe('i18n', () => {
       await changeLanguage(DEFAULT_LANGUAGE);
     });
 
-    it('resolves t() keys from a namespace after the first one in ns', async () => {
-      // react-i18next is mocked without initReactI18next, which i18next refuses to register
-      jest.spyOn(i18n, 'use').mockReturnValue(i18n);
+    it('detects the browser language after translations initialize in English', async () => {
+      jest.spyOn(window.navigator, 'languages', 'get').mockReturnValue(['fr-FR']);
+      jest.replaceProperty(i18n, 'options', { resources: undefined });
+      await initDefaultI18nInstance();
 
+      await initializeI18n({ language: 'detect', ns: ['grafana'] });
+
+      expect(getLanguage()).toBe('fr-FR');
+    });
+
+    it('resolves t() keys from a namespace after the first one in ns', async () => {
       await initializeI18n({ language: 'it-IT', ns: ['grafana', 'grafana-enterprise'] });
       addResourceBundle('it-IT', 'grafana-enterprise', { 'enterprise-key': 'Chiave enterprise' });
 
