@@ -1,4 +1,4 @@
-import { generatedAPI } from '@grafana/api-clients/rtkq/folder/v1beta1';
+import { generatedAPI, type Status } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { PAGE_SIZE } from 'app/features/browse-dashboards/api/constants';
 import { TEAM_FOLDERS_UID } from 'app/features/search/constants';
 import { dispatch } from 'app/store/store';
@@ -12,6 +12,9 @@ async function refreshTeamFolders() {
   const { refetchChildren } = await import('app/features/browse-dashboards/state/actions');
   dispatch(refetchChildren({ parentUID: TEAM_FOLDERS_UID, pageSize: PAGE_SIZE }));
 }
+
+const hasStatus = (meta: unknown): meta is { status: number } =>
+  typeof meta === 'object' && meta !== null && 'status' in meta && typeof meta.status === 'number';
 
 const folderListTag = { type: 'Folder' as const, id: 'LIST' };
 
@@ -31,6 +34,13 @@ export const folderAPIv1beta1 = generatedAPI
                   .filter(Boolean),
               ]
             : [folderListTag],
+      },
+      deleteFolder: {
+        // The HTTP status is the only signal telling a finished delete (200) from a cascade still running (202)
+        transformResponse: (response: Status, meta) => ({
+          ...response,
+          code: hasStatus(meta) ? meta.status : response?.code,
+        }),
       },
       updateFolder: {
         onQueryStarted: async ({ patch }, { queryFulfilled }) => {

@@ -32,6 +32,7 @@ declare module "@openfeature/core" {
     | "externalServiceAccounts"
     | "snapshots.kubernetesSnapshots"
     | "libraryelements.kubernetesLibraryPanels"
+    | "grafana.kubernetesFolderDelete"
     | "grafana.kubernetesAnnotationsClient"
     | "grafana.newPanelQueryErrorsUI"
     | "useKubernetesShortURLsAPI"

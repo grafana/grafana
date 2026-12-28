@@ -452,6 +452,15 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:         "grafana.kubernetesFolderDelete",
+			Description:  "Delete folders from the UI through folder.grafana.app and show cascade delete progress and errors from status.cascadeDelete. Requires folder.asyncCascadeDeleteThroughController: without it the backend refuses to delete non-empty folders and no progress or errors are reported",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaSearchAndStorageSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:            "grafana.kubernetesAnnotationsClient",
 			Description:     "Enables usage of the new annotations API client",
 			Stage:           FeatureStageExperimental,

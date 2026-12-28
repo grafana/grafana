@@ -4,12 +4,14 @@ import { waitFor } from 'test/test-utils';
 
 import { folderAPIVersionResolver } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import * as quotasAPI from '@grafana/api-clients/rtkq/quotas/v0alpha1';
+import { AppEvents } from '@grafana/data';
 import { config, setBackendSrv } from '@grafana/runtime';
 import { type Dashboard } from '@grafana/schema';
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { setMockStarredDashboards } from '@grafana/test-utils/unstable';
+import { setMockStarredDashboards, setTestFlags } from '@grafana/test-utils/unstable';
 import { collectionsAPIv1alpha1 } from 'app/api/clients/collections/v1alpha1';
+import { appEvents } from 'app/core/app_events';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
 import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
@@ -544,6 +546,118 @@ describe('browseDashboardsAPI', () => {
         expect(deleteFolder2Spy).toHaveBeenCalledTimes(1);
         expect(invalidations).toEqual([invalidateStarredSearch()]);
       });
+    });
+  });
+
+  describe('with grafana.kubernetesFolderDelete', () => {
+    const K8S_FOLDER = '/apis/folder.grafana.app/v1beta1/namespaces/:namespace/folders/:uid';
+    const legacyDeleteSpy = jest.fn();
+
+    // Bulk delete resolves with `data: undefined`, which RTK logs; the legacy tests silence it the same way
+    let consoleErrorSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation();
+      legacyDeleteSpy.mockClear();
+      setTestFlags({ 'grafana.kubernetesFolderDelete': true });
+      server.use(
+        http.delete('/api/folders/:uid', () => {
+          legacyDeleteSpy();
+          return HttpResponse.json({});
+        })
+      );
+    });
+
+    afterEach(() => {
+      consoleErrorSpy.mockRestore();
+      setTestFlags({});
+    });
+
+    it('deletes a single folder through folder.grafana.app instead of the legacy API', async () => {
+      const store = createTestStore();
+      const k8sDeletes: string[] = [];
+      server.use(
+        http.delete(K8S_FOLDER, ({ params }) => {
+          k8sDeletes.push(String(params.uid));
+          return HttpResponse.json({ kind: 'Status' });
+        })
+      );
+
+      const result = await store.dispatch(
+        browseDashboardsAPI.endpoints.deleteFolder.initiate({ uid: 'folder-1', parentUid: undefined } as FolderDTO)
+      );
+
+      expect(result).toEqual({ data: { kind: 'deleted' } });
+      expect(k8sDeletes).toEqual(['folder-1']);
+      expect(legacyDeleteSpy).not.toHaveBeenCalled();
+    });
+
+    it('bulk deletes through folder.grafana.app and carries on after a failed folder', async () => {
+      const store = createTestStore();
+      const k8sDeletes: string[] = [];
+      server.use(
+        http.delete(K8S_FOLDER, ({ params }) => {
+          k8sDeletes.push(String(params.uid));
+          return params.uid === 'folder-1'
+            ? HttpResponse.json({ message: 'gone' }, { status: 404 })
+            : HttpResponse.json({ kind: 'Status' });
+        })
+      );
+
+      const result = await store.dispatch(
+        browseDashboardsAPI.endpoints.deleteFolders.initiate({ folderUIDs: ['folder-1', 'folder-2'] })
+      );
+
+      expect(result.error).toBeUndefined();
+      expect(k8sDeletes).toEqual(['folder-1', 'folder-2']);
+      expect(legacyDeleteSpy).not.toHaveBeenCalled();
+    });
+
+    it('invalidates the starred search when every folder is a failed cascade', async () => {
+      const { store, invalidations } = createStoreWithStarredSearchRecorder();
+      server.use(
+        http.delete(K8S_FOLDER, () => HttpResponse.json({ kind: 'Status' }, { status: 202 })),
+        http.get(K8S_FOLDER, () =>
+          HttpResponse.json({
+            apiVersion: 'folder.grafana.app/v1beta1',
+            kind: 'Folder',
+            metadata: { name: 'folder-1', deletionTimestamp: '2026-01-01T00:00:00Z' },
+            spec: { title: 'F1' },
+            status: { cascadeDelete: { state: 'Failed', errors: ['boom'] } },
+          })
+        )
+      );
+
+      await store.dispatch(browseDashboardsAPI.endpoints.deleteFolders.initiate({ folderUIDs: ['folder-1'] }));
+
+      await waitFor(() => {
+        expect(invalidations).toEqual([invalidateStarredSearch()]);
+      });
+    });
+
+    it('shows the cascade errors of a failed folder once the bulk delete is done', async () => {
+      const store = createTestStore();
+      const publishSpy = jest.spyOn(appEvents, 'publish');
+      server.use(
+        http.delete(K8S_FOLDER, () => HttpResponse.json({ kind: 'Status' }, { status: 202 })),
+        http.get(K8S_FOLDER, () =>
+          HttpResponse.json({
+            apiVersion: 'folder.grafana.app/v1beta1',
+            kind: 'Folder',
+            metadata: { name: 'folder-1', deletionTimestamp: '2026-01-01T00:00:00Z' },
+            spec: { title: 'F1' },
+            status: { cascadeDelete: { state: 'Failed', errors: ['boom'] } },
+          })
+        )
+      );
+
+      await store.dispatch(browseDashboardsAPI.endpoints.deleteFolders.initiate({ folderUIDs: ['folder-1'] }));
+
+      expect(publishSpy).toHaveBeenCalledWith({
+        type: AppEvents.alertError.name,
+        payload: ['Some folders hit errors while being deleted', 'boom'],
+      });
+      publishSpy.mockRestore();
     });
   });
 

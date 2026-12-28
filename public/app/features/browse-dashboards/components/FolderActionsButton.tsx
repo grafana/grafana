@@ -89,13 +89,45 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
       return;
     }
 
-    reportInteraction('grafana_manage_dashboards_item_deleted', {
-      item_counts: {
-        folder: 1,
-        dashboard: 0,
-      },
-      source: 'folder_actions',
-    });
+    // Both outcomes still redirect: the folder is already terminating, so staying on it helps nobody
+    const outcome = result.data;
+    if (outcome?.kind === 'inProgress') {
+      const { total, remaining } = outcome.cascade ?? {};
+      appEvents.publish({
+        type: AppEvents.alertInfo.name,
+        payload: [
+          t('browse-dashboards.folder-actions-button.delete-in-progress', 'Folder deletion in progress'),
+          total !== undefined
+            ? t(
+                'browse-dashboards.folder-actions-button.delete-in-progress-counts',
+                '{{remaining}} of {{total}} items directly inside it remain. The rest is deleted in the background.',
+                { remaining: remaining ?? total, total }
+              )
+            : t(
+                'browse-dashboards.folder-actions-button.delete-in-progress-message',
+                'The folder and its contents are being deleted in the background.'
+              ),
+        ],
+      });
+    } else if (outcome?.kind === 'failed') {
+      appEvents.publish({
+        type: AppEvents.alertError.name,
+        payload: [
+          t('browse-dashboards.folder-actions-button.delete-cascade-failed', 'Folder deletion hit errors'),
+          outcome.errors.join('\n'),
+        ],
+      });
+    }
+
+    if (outcome?.kind === 'deleted') {
+      reportInteraction('grafana_manage_dashboards_item_deleted', {
+        item_counts: {
+          folder: 1,
+          dashboard: 0,
+        },
+        source: 'folder_actions',
+      });
+    }
     const { parents } = folder;
     const parentUrl = parents && parents.length ? parents[parents.length - 1].url : '/dashboards';
     locationService.push(parentUrl);
