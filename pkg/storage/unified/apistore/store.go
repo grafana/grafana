@@ -417,6 +417,14 @@ func (s *Storage) rollbackCreate(ctx context.Context, key string, rkey *resource
 		return
 	}
 
+	// Record the creator as the deleter, so they can find the object in the trash.
+	actingUser, ok := identity.MetadataIdentityUIDFrom(ctx)
+	if !ok {
+		if info, found := authtypes.AuthInfoFrom(ctx); found {
+			actingUser = info.GetUID()
+		}
+	}
+
 	// The request may already be canceled, and the creator has no permission to delete the object yet.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), createRollbackTimeout)
 	defer cancel()
@@ -424,7 +432,7 @@ func (s *Storage) rollbackCreate(ctx context.Context, key string, rkey *resource
 		r.Namespace = ns.Value
 	})
 
-	if err := s.deleteCreated(ctx, key, rkey, rv, v.ref.UID); err != nil {
+	if err := s.deleteCreated(ctx, key, rkey, rv, v.ref.UID, actingUser); err != nil {
 		logger.Error("failed to roll back create", "key", key, "err", err)
 		return
 	}
@@ -438,11 +446,11 @@ func (s *Storage) rollbackCreate(ctx context.Context, key string, rkey *resource
 
 // deleteCreated deletes the object with the given UID, even if it was updated after the create.
 // The UID check keeps a retry from deleting a different object that reused the name.
-func (s *Storage) deleteCreated(ctx context.Context, key string, rkey *resourcepb.ResourceKey, rv int64, uid types.UID) error {
+func (s *Storage) deleteCreated(ctx context.Context, key string, rkey *resourcepb.ResourceKey, rv int64, uid types.UID, actingUser string) error {
 	var lastErr error
 	bo := backoff.New(ctx, updateRetryConfig)
 	for bo.Ongoing() {
-		_, err := s.store.Delete(ctx, &resourcepb.DeleteRequest{Key: rkey, ResourceVersion: rv})
+		_, err := s.store.Delete(ctx, &resourcepb.DeleteRequest{Key: rkey, ResourceVersion: rv, ActingUserUid: actingUser})
 		if err == nil {
 			return nil
 		}

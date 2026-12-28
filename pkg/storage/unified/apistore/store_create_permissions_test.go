@@ -12,6 +12,7 @@ import (
 	grpccodes "google.golang.org/grpc/codes"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/storage/unified/resourceclient"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -23,6 +24,7 @@ type singleObjectClient struct {
 	value     []byte
 	rv        int64
 	deleteErr error
+	deletedBy string
 }
 
 func (c *singleObjectClient) Create(_ context.Context, req *resourcepb.CreateRequest, _ ...grpc.CallOption) (*resourcepb.CreateResponse, error) {
@@ -56,6 +58,7 @@ func (c *singleObjectClient) Delete(ctx context.Context, req *resourcepb.DeleteR
 	}
 	c.rv++
 	c.value = nil
+	c.deletedBy = req.ActingUserUid
 	return &resourcepb.DeleteResponse{ResourceVersion: c.rv}, nil
 }
 
@@ -128,6 +131,21 @@ func TestCreateRollback(t *testing.T) {
 		})
 		require.ErrorIs(t, err, errPermissions)
 		require.Nil(t, client.value)
+	})
+
+	t.Run("the creator is recorded as the deleter", func(t *testing.T) {
+		setter := func(context.Context, *resourcepb.ResourceKey, authtypes.AuthInfo, utils.GrafanaMetaAccessor) error {
+			return errPermissions
+		}
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: authtypes.TypeUser, UserUID: "alice"})
+
+		client := &singleObjectClient{}
+		require.ErrorIs(t, create(ctx, client, setter), errPermissions)
+		require.Equal(t, "user:alice", client.deletedBy)
+
+		client = &singleObjectClient{}
+		require.ErrorIs(t, create(identity.WithOriginalIdentityUID(ctx, "user:bob"), client, setter), errPermissions)
+		require.Equal(t, "user:bob", client.deletedBy)
 	})
 
 	t.Run("a different object with the same name is kept", func(t *testing.T) {
