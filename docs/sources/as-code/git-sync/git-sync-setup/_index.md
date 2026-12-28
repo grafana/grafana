@@ -274,7 +274,7 @@ You can also select these optional settings:
 - Check **Enable push to configured branch** to allow direct commits to the configured branch.
 - Check **Generate dashboards previews** to create preview links for pull requests. This option requires using image rendering and activating public access.
 
-After deciding on these options, you can chose to configure **Webhooks** or a verified account with the **Commit options**. Alternatively, if you want your your commits to remain unsigned, click **Save** to continue.
+After deciding on these options, you can choose to configure **Webhooks** or a verified account with the **Commit options**. Alternatively, if you want your commits to remain unsigned, click **Save** to continue.
 
 ### Webhook options
 

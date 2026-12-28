@@ -157,7 +157,7 @@ How long the process takes depends upon the number of resources involved.
 
 ### Choose additional settings
 
-If you wish, you can make any files synchronized as as **Read only** so no changes can be made to the resources through Grafana.
+If you wish, you can make any files synchronized as **Read only** so no changes can be made to the resources through Grafana.
 Any resources made outside of Grafana and saved to the local repository will be reflected in Grafana.
 
 Select **Finish**.

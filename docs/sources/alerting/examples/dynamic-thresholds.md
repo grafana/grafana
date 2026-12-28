@@ -216,7 +216,7 @@ In this example:
 - `A` is the data returned by the p95 latency query.
 - The inner `CASE` assigns a threshold to each `service`. Unlike the Math expression, the `ELSE` clause lets unlisted services use the default threshold of `2.0` instead of being dropped from the result.
 
-- The outer `CASE` compares the latency `A.__value__` against the threshold and returns returns `1` when the latency exceeds the threshold, and `0` otherwise.
+- The outer `CASE` compares the latency `A.__value__` against the threshold and returns `1` when the latency exceeds the threshold, and `0` otherwise.
 
 - The `service` column becomes the label of each alert instance and the `alert_result` column is the numeric output used as the **alert condition**.
 
