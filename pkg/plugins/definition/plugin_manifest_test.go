@@ -375,3 +375,37 @@ func TestPluginDefinitionAPIGroups(t *testing.T) {
 		require.ErrorContains(t, err, "does not declare group", "a stale app manifest never brings back a group")
 	})
 }
+
+func TestFillPluginManifestReportsIncompleteAccess(t *testing.T) {
+	const group = "example.ext.grafana.app"
+	newVersion := func() []app.ManifestVersion { return []app.ManifestVersion{{Name: "v1", Served: true}} }
+	for name, tc := range map[string]struct {
+		manifest *app.ManifestData
+		want     bool
+	}{
+		"complete": {&app.ManifestData{Group: group, Versions: newVersion(), PreferredVersion: "v1", ExtraPermissions: &app.Permissions{
+			AccessKinds: []app.KindPermission{{Group: "folder.grafana.app", Resource: "folders", Actions: []app.KindPermissionAction{"get"}}},
+		}}, false},
+		"a role that can't be converted": {&app.ManifestData{Group: group, Versions: newVersion(), PreferredVersion: "v1",
+			RoleBindings: &app.ManifestRoleBindings{Additional: map[string][]string{"team": {"reader"}}}}, true},
+		"access that isn't valid": {&app.ManifestData{Group: group, Versions: newVersion(), PreferredVersion: "v1", ExtraPermissions: &app.Permissions{
+			AccessKinds: []app.KindPermission{{Group: "folder.grafana.app"}},
+		}}, true},
+		"only a group left out": {&app.ManifestData{Group: "not-allowed.example.com", Versions: newVersion(), PreferredVersion: "v1"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := PluginDefinition{JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp}, Manifests: []*app.ManifestData{tc.manifest}}
+			err := p.FillPluginManifest()
+			require.Equal(t, tc.want || name == "only a group left out", err != nil, "%v", err)
+			require.NotNil(t, p.Plugin)
+			require.Equal(t, tc.want, p.AccessIncomplete)
+
+			// A publisher converts the definition, and the router reads the result.
+			raw, err := json.Marshal(p)
+			require.NoError(t, err)
+			var read PluginDefinition
+			require.NoError(t, json.Unmarshal(raw, &read))
+			require.Equal(t, tc.want, read.AccessIncomplete)
+		})
+	}
+}

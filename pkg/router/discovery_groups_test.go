@@ -372,21 +372,24 @@ func TestSummarizeHooks(t *testing.T) {
 			Mutation:    &manifest.AdmissionHook{Default: script},
 			Validation:  []manifest.AdmissionHook{{Default: script}, {Default: script}},
 			Conversions: []manifest.ObjectConversion{{Engine: "risor", Source: "v1", Target: "v2", Script: "hook-script"}, {Engine: "noop", Source: "v2", Target: "v1"}},
-		}, `{"mutation":"script","validation":"script","conversion":"script"}`},
+		}, `{"mutation":["risor"],"validation":["risor"],"conversion":["risor"]}`},
+		"a noop conversion runs nothing": {manifest.KindHooks{
+			Conversions: []manifest.ObjectConversion{{Engine: "noop", Source: "v1", Target: "v2"}},
+		}, `null`},
 		"plugin": {manifest.KindHooks{
 			Mutation:    &manifest.AdmissionHook{Default: plugin},
 			Validation:  []manifest.AdmissionHook{{Default: plugin}},
 			Conversions: []manifest.ObjectConversion{{Engine: "plugin"}},
-		}, `{"mutation":"plugin","validation":"plugin","conversion":"plugin"}`},
-		"any plugin call wins, in either order": {manifest.KindHooks{
+		}, `{"mutation":["plugin"],"validation":["plugin"],"conversion":["plugin"]}`},
+		"several engines, in any order": {manifest.KindHooks{
 			Mutation:    &manifest.AdmissionHook{Default: script, Versions: map[string]manifest.HookHandler{"v1": *plugin}},
-			Validation:  []manifest.AdmissionHook{{Default: script}, {Default: plugin}},
+			Validation:  []manifest.AdmissionHook{{Default: script}, {Default: plugin}, {Default: &manifest.HookHandler{Engine: "cel"}}},
 			Conversions: []manifest.ObjectConversion{{Engine: "plugin"}, {Engine: "risor", Source: "v1", Target: "v2", Script: "hook-script"}},
-		}, `{"mutation":"plugin","validation":"plugin","conversion":"plugin"}`},
+		}, `{"mutation":["plugin","risor"],"validation":["cel","plugin","risor"],"conversion":["plugin","risor"]}`},
 		"a version that is not served does not count": {manifest.KindHooks{
 			Mutation:   &manifest.AdmissionHook{Versions: map[string]manifest.HookHandler{"v0": *plugin}},
 			Validation: []manifest.AdmissionHook{{Default: script, Versions: map[string]manifest.HookHandler{"v0": *plugin}}},
-		}, `{"validation":"script"}`},
+		}, `{"validation":["risor"]}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			body, err := json.Marshal(summarizeHooks(tc.hooks, []string{"v1", "v2"}))
@@ -405,7 +408,7 @@ func TestSummarizeHooks(t *testing.T) {
 		}},
 	}
 	summary := summarizeGroup(&fakeBackend{group: testAPIGroup(manifestTestGroup, "v1beta1")}, group, nil)
-	require.Equal(t, &hookSummary{Mutation: hookScript}, summary.Kinds[0].Hooks)
+	require.Equal(t, &hookSummary{Mutation: []string{"risor"}}, summary.Kinds[0].Hooks)
 }
 
 func TestGroupSummaryNamesThePlugin(t *testing.T) {

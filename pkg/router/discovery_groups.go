@@ -217,52 +217,50 @@ type kindSummary struct {
 	Hooks        *hookSummary                             `json:"hooks,omitempty"`
 }
 
-// hookSummary says what runs each kind of hook, for the served versions. It is
-// empty for a hook the kind doesn't have.
+// hookSummary lists the engines that run each kind of hook in the served
+// versions, sorted: a rule can have its own, and so can a version. pluginEngine
+// calls the plugin, and the router runs the others itself.
 type hookSummary struct {
-	Mutation   hookRunner `json:"mutation,omitempty"`
-	Validation hookRunner `json:"validation,omitempty"`
-	Conversion hookRunner `json:"conversion,omitempty"`
+	Mutation   []string `json:"mutation,omitempty"`
+	Validation []string `json:"validation,omitempty"`
+	Conversion []string `json:"conversion,omitempty"`
 }
 
-type hookRunner string
+const pluginEngine = "plugin"
 
-const (
-	// hookPlugin is a hook that calls the plugin, for some rule or version if
-	// not for all, so the kind needs the plugin running.
-	hookPlugin hookRunner = "plugin"
-	// hookScript is a hook the router runs itself, from the definition.
-	hookScript hookRunner = "script"
-)
-
-// with adds a rule run by engine to a hook.
-func (r hookRunner) with(engine string) hookRunner {
-	if r == hookPlugin || engine == "plugin" {
-		return hookPlugin
-	}
-	return hookScript
+func (h *hookSummary) callPlugin() bool {
+	return h != nil && (slices.Contains(h.Mutation, pluginEngine) || slices.Contains(h.Validation, pluginEngine) || slices.Contains(h.Conversion, pluginEngine))
 }
 
 // summarizeHooks returns nil when no hook applies to versions.
 func summarizeHooks(hooks manifest.KindHooks, versions []string) *hookSummary {
-	admission := func(rules ...manifest.AdmissionHook) (out hookRunner) {
+	distinct := func(engines []string) []string {
+		slices.Sort(engines)
+		return slices.Compact(engines)
+	}
+	admission := func(rules ...manifest.AdmissionHook) []string {
+		var engines []string
 		for _, rule := range rules {
 			for _, version := range versions {
 				if handler, ok := rule.Handler(version); ok {
-					out = out.with(handler.Engine)
+					engines = append(engines, handler.Engine)
 				}
 			}
 		}
-		return out
+		return distinct(engines)
 	}
 	out := hookSummary{Validation: admission(hooks.Validation...)}
 	if hooks.Mutation != nil {
 		out.Mutation = admission(*hooks.Mutation)
 	}
 	for _, rule := range hooks.Conversions {
-		out.Conversion = out.Conversion.with(rule.Engine)
+		// A noop says that two versions are the same, so nothing runs.
+		if rule.Engine != "noop" {
+			out.Conversion = append(out.Conversion, rule.Engine)
+		}
 	}
-	if out == (hookSummary{}) {
+	out.Conversion = distinct(out.Conversion)
+	if len(out.Mutation)+len(out.Validation)+len(out.Conversion) == 0 {
 		return nil
 	}
 	return &out

@@ -71,7 +71,9 @@ func declarationOf(plugin definition.PluginDefinition) pluginDeclaration {
 		}
 		out.Runnables = append(out.Runnables, runnable)
 	}
-	out.setAccess(pm.Access, pm.Roles)
+	if !plugin.AccessIncomplete {
+		out.setAccess(pm.Access, pm.Roles)
+	}
 	return out
 }
 
@@ -152,8 +154,10 @@ func (d pluginDeclaration) merge(other pluginDeclaration) pluginDeclaration {
 			otherRoles.Declare[name] = role
 		}
 	}
-	if merged, err := manifest.MergeRoles(roles, otherRoles); err == nil {
-		roles = merged
+	roles, err := manifest.MergeRoles(roles, otherRoles)
+	if err != nil {
+		out.Access, out.Roles = nil, nil
+		return out
 	}
 	out.setAccess(manifest.MergeAccess(d.Access.ToPluginAccess(), other.Access.ToPluginAccess()), roles)
 	return out
@@ -243,8 +247,11 @@ func (b *PluginBackend) requiresPlugin(group manifest.GroupDefinition, versions 
 		return b.hasBackend
 	}
 	for _, kind := range group.Kinds {
-		if hooks := summarizeHooks(kind.Hooks, versions); hooks != nil &&
-			(hooks.Mutation == hookPlugin || hooks.Validation == hookPlugin || hooks.Conversion == hookPlugin) {
+		served := slices.DeleteFunc(slices.Clone(versions), func(v string) bool { _, ok := kind.Versions[v]; return !ok })
+		if len(served) == 0 {
+			continue
+		}
+		if summarizeHooks(kind.Hooks, served).callPlugin() {
 			return true
 		}
 	}

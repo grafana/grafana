@@ -222,9 +222,6 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 	count := func(description string) map[string]any {
 		return map[string]any{"type": "integer", "description": description}
 	}
-	hook := func(description string) map[string]any {
-		return map[string]any{"type": "string", "description": description, "enum": []hookRunner{hookScript, hookPlugin}}
-	}
 	schemas["GroupSummaryList"] = map[string]any{
 		"type":        "object",
 		"description": "The served API groups.",
@@ -333,12 +330,12 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 						"capabilities":  object("What the kind declares it supports, as in its definition. An absent field has its default."),
 						"hooks": map[string]any{
 							"type": "object",
-							"description": "What runs each of the kind's hooks: a script the router runs itself, or the plugin. " +
-								"It is plugin when any rule calls the plugin. Absent when the kind has no hooks.",
+							"description": "The engines that run each of the kind's hooks: plugin calls the plugin, and the router runs any other itself, such as risor. " +
+								"Rules can have different engines. Absent when the kind has no hooks.",
 							"properties": map[string]any{
-								"mutation":   hook("Hooks that change an object before it is stored."),
-								"validation": hook("Hooks that check a request."),
-								"conversion": hook("Hooks that convert an object between versions."),
+								"mutation":   texts("Hooks that change an object before it is stored."),
+								"validation": texts("Hooks that check a request."),
+								"conversion": texts("Hooks that convert an object between versions."),
 							},
 						},
 					},

@@ -41,23 +41,40 @@ func TestGroupSummaryHandler(t *testing.T) {
 	withRoutes := func(version string) manifest.KindDefinition {
 		return manifest.KindDefinition{Versions: map[string]manifest.VersionedKindDefinition{"v1": {}, version: {Routes: route}}}
 	}
+	hookIn := func(version string, has ...string) manifest.KindDefinition {
+		kind := manifest.KindDefinition{
+			Hooks: manifest.KindHooks{Validation: []manifest.AdmissionHook{{
+				Default: script, Versions: map[string]manifest.HookHandler{version: *plugin},
+			}}},
+			Versions: map[string]manifest.VersionedKindDefinition{},
+		}
+		for _, v := range has {
+			kind.Versions[v] = manifest.VersionedKindDefinition{}
+		}
+		return kind
+	}
+	unserved := withHook(plugin)
+	unserved.Versions = map[string]manifest.VersionedKindDefinition{"v0": {}}
 	managed := &PluginBackend{group: served}
 	for name, tc := range map[string]struct {
 		got, want string
 	}{
-		"storage only":                           {summarize(managed, manifest.KindDefinition{}, nil), "managed"},
-		"a script hook":                          {summarize(managed, withHook(script), nil), "managed"},
-		"a plugin hook":                          {summarize(managed, withHook(plugin), nil), "plugin"},
-		"a custom route":                         {summarize(managed, manifest.KindDefinition{}, route), "plugin"},
-		"a proxied route":                        {summarize(managed, manifest.KindDefinition{}, proxied), "managed"},
-		"a kind's route":                         {summarize(managed, withRoutes("v1"), nil), "plugin"},
-		"a route that isn't served":              {summarize(managed, withRoutes("v0"), nil), "managed"},
-		"wrapped":                                {summarize(markRemoteService(managed), withHook(plugin), nil), "plugin"},
-		"in this process":                        {summarize(&PluginBackend{group: served, inProcess: true}, withHook(plugin), route), "managed"},
-		"settings of a plugin with a backend":    {summarize(&PluginBackend{group: served, settings: &definition.PluginDefinition{}, hasBackend: true}, manifest.KindDefinition{}, nil), "plugin"},
-		"settings of a plugin without a backend": {summarize(&PluginBackend{group: served, settings: &definition.PluginDefinition{}}, manifest.KindDefinition{}, nil), "managed"},
-		"forwarded":                              {summarize(&aggregateBackend{group: served}, withHook(plugin), route), "proxy"},
-		"a plugin, with other versions embedded": {summarize(splitVersions(markRemoteService(managed), &embeddedBackend{group: testAPIGroup(manifestTestGroup, "v1beta1")}), withHook(plugin), nil), "plugin"},
+		"storage only":                              {summarize(managed, manifest.KindDefinition{}, nil), "managed"},
+		"a script hook":                             {summarize(managed, withHook(script), nil), "managed"},
+		"a plugin hook":                             {summarize(managed, withHook(plugin), nil), "plugin"},
+		"a plugin hook on an unserved kind":         {summarize(managed, unserved, nil), "managed"},
+		"a plugin hook in an unserved version":      {summarize(managed, hookIn("v0", "v0", "v1"), nil), "managed"},
+		"a plugin hook in a version the kind lacks": {summarize(managed, hookIn("v1", "v0"), nil), "managed"},
+		"a custom route":                            {summarize(managed, manifest.KindDefinition{}, route), "plugin"},
+		"a proxied route":                           {summarize(managed, manifest.KindDefinition{}, proxied), "managed"},
+		"a kind's route":                            {summarize(managed, withRoutes("v1"), nil), "plugin"},
+		"a route that isn't served":                 {summarize(managed, withRoutes("v0"), nil), "managed"},
+		"wrapped":                                   {summarize(markRemoteService(managed), withHook(plugin), nil), "plugin"},
+		"in this process":                           {summarize(&PluginBackend{group: served, inProcess: true}, withHook(plugin), route), "managed"},
+		"settings of a plugin with a backend":       {summarize(&PluginBackend{group: served, settings: &definition.PluginDefinition{}, hasBackend: true}, manifest.KindDefinition{}, nil), "plugin"},
+		"settings of a plugin without a backend":    {summarize(&PluginBackend{group: served, settings: &definition.PluginDefinition{}}, manifest.KindDefinition{}, nil), "managed"},
+		"forwarded":                                 {summarize(&aggregateBackend{group: served}, withHook(plugin), route), "proxy"},
+		"a plugin, with other versions embedded":    {summarize(splitVersions(markRemoteService(managed), &embeddedBackend{group: testAPIGroup(manifestTestGroup, "v1beta1")}), withHook(plugin), nil), "plugin"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, tc.want, tc.got)
@@ -100,7 +117,10 @@ func TestDeclarationAccess(t *testing.T) {
 			"delegated":[` + folders + `],"permissions":[{"action":"folders:read","scope":""}]},
 			"roles":{"declare":{"reader":{"title":"","description":""}}}}`},
 		"part of it can't be read": {unreadable, `{}`},
-		"nothing declared":         {definition.PluginDefinition{}, `{}`},
+		"converted without all of it": {definition.PluginDefinition{AccessIncomplete: true, Plugin: &manifest.PluginManifest{
+			Access: manifest.PluginAccess{Permissions: []manifest.Permission{{Action: "folders:read"}}},
+		}}, `{}`},
+		"nothing declared": {definition.PluginDefinition{}, `{}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := json.Marshal(declarationOf(tc.plugin))

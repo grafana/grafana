@@ -27,6 +27,11 @@ type PluginDefinition struct {
 	// Plugin is authoritative for the plugin's APIs. It comes from plugin.api.json
 	// or, when absent, from plugin.json, schemas and app-sdk-manifest.json.
 	Plugin *manifest.PluginManifest `json:"plugin,omitempty"`
+
+	// AccessIncomplete is whether Plugin was converted from the older files and
+	// lacks some of the access or roles they declare. It is published, since a
+	// reader of only the result can't tell.
+	AccessIncomplete bool `json:"accessIncomplete,omitempty"`
 }
 
 // Internal, cloud specific type used by the router to know which MT plugins exist

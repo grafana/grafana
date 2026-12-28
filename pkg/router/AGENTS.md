@@ -433,7 +433,7 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     (`stubGroupDefinition`). The manifests never have stubs, since search and the frontend would read
     one as a group without kinds.
   - `/groups` lists those groups as a `GroupSummaryList`: names, versions, kinds, resources and
-    declared capabilities, what runs a kind's hooks, and how many custom routes there are, never
+    declared capabilities, which engines run a kind's hooks, and how many custom routes there are, never
     schemas, the routes themselves or hook scripts. It is
     rendered once per view, like the index, and lists only what the caller may see. Its
     `backend.handler` says where requests are processed (`backendProcessedBy`): `managed`, `plugin`
