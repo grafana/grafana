@@ -9,7 +9,6 @@ import { ClipboardButton } from '../ClipboardButton/ClipboardButton';
 import { CodeMirrorEditor } from '../CodeMirror/CodeEditorLazy';
 import { Drawer } from '../Drawer/Drawer';
 import { Stack } from '../Layout/Stack/Stack';
-import { CodeEditor } from '../Monaco/CodeEditor';
 import { Tab } from '../Tabs/Tab';
 import { TabsBar } from '../Tabs/TabsBar';
 
@@ -28,28 +27,7 @@ interface TableCellInspectorProps {
   mode: TableCellInspectorMode;
 }
 
-interface TableCellInspectorDrawerProps extends TableCellInspectorProps {
-  /** Show the code view in CodeMirror instead of Monaco. */
-  codeMirrorEnabled?: boolean;
-}
-
-export function TableCellInspector(props: TableCellInspectorProps) {
-  return <TableCellInspectorDrawer {...props} />;
-}
-
-/**
- * @internal
- * Lets TableNG move the code view to CodeMirror behind `table.refresh` without
- * changing the public `TableCellInspector` props.
- */
-export function TableCellInspectorDrawer({
-  value,
-  field,
-  formatGeometry,
-  onDismiss,
-  mode,
-  codeMirrorEnabled = false,
-}: TableCellInspectorDrawerProps) {
+export function TableCellInspector({ value, field, formatGeometry, onDismiss, mode }: TableCellInspectorProps) {
   const [currentMode, setMode] = useState(mode);
   // The value arrives as the data source returned it; the formatters decide how each tab shows it.
   const text = formatForCodeEditor(value, field, formatGeometry);
@@ -89,7 +67,7 @@ export function TableCellInspectorDrawer({
         >
           <Trans i18nKey="grafana-ui.table.copy">Copy to Clipboard</Trans>
         </ClipboardButton>
-        {currentMode === 'code' && codeMirrorEnabled ? (
+        {currentMode === 'code' ? (
           <CodeMirrorEditor
             height="500px"
             language="json"
@@ -98,17 +76,6 @@ export function TableCellInspectorDrawer({
             readOnly
             lineWrapping
             aria-label={t('grafana-ui.table.inspect-drawer-title', 'Inspect value')}
-          />
-        ) : currentMode === 'code' ? (
-          <CodeEditor
-            width="100%"
-            height={500}
-            language="json"
-            showLineNumbers={true}
-            showMiniMap={(text ? text.length : 0) > 100}
-            value={text}
-            readOnly={true}
-            wordWrap={true}
           />
         ) : (
           <pre className={styles.textContainer}>{textOnly}</pre>

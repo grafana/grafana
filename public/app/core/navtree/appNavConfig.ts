@@ -6,6 +6,7 @@ import {
   ASSERTS_APP_ID,
   ASSISTANT_APP_ID,
   AUTH_APP_ID,
+  BROWSE_RESOURCES_APP_ID,
   HOSTED_TRACES_APP_ID,
   LOGS_DRILLDOWN_APP_ID,
   METRICS_DRILLDOWN_APP_ID,
@@ -258,7 +259,7 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
     text: 'Connections',
     icon: 'adjust-circle',
   },
-  'grafana-unifiedresourceview-app': {
+  [BROWSE_RESOURCES_APP_ID]: {
     sectionId: NavID.root,
     sortWeight: NavWeight.apps - 1,
     text: 'Resources',

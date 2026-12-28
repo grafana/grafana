@@ -127,6 +127,81 @@ describe('groupOTelAttributes', () => {
   });
 });
 
+describe('groupOTelAttributes with registry namespaces', () => {
+  const getKey = (item: { key: string }) => item.key;
+  const namespaces: Record<string, string | null | undefined> = {
+    k8s_pod_name: 'k8s',
+    k8s_namespace_name: 'k8s',
+    gen_ai_system: 'gen_ai',
+    http_method: 'http',
+    custom_label: null,
+  };
+  const getNamespace = (key: string) => namespaces[key];
+
+  it('names the category after the registry namespace and gives it a readable label', () => {
+    const grouped = groupOTelAttributes(
+      [{ key: 'gen_ai_system' }, { key: 'k8s_pod_name' }, { key: 'k8s_namespace_name' }],
+      getKey,
+      getNamespace
+    );
+
+    expect(grouped.map(({ category }) => [category.id, category.defaultLabel])).toEqual([
+      ['gen_ai', 'Gen ai'],
+      ['k8s', 'K8s'],
+    ]);
+    expect(grouped[1].items).toEqual([{ key: 'k8s_pod_name' }, { key: 'k8s_namespace_name' }]);
+  });
+
+  it('does not give registry categories a translation key', () => {
+    const [group] = groupOTelAttributes([{ key: 'k8s_pod_name' }], getKey, getNamespace);
+
+    expect(group.category.labelKey).toBeUndefined();
+  });
+
+  it('borrows the icon of the built-in category for the namespace and falls back to a tag', () => {
+    const grouped = groupOTelAttributes([{ key: 'k8s_pod_name' }, { key: 'gen_ai_system' }], getKey, getNamespace);
+
+    expect(grouped.map(({ category }) => [category.id, category.icon])).toEqual([
+      ['gen_ai', 'tag-alt'],
+      ['k8s', 'kubernetes'],
+    ]);
+  });
+
+  it('sorts registry categories by label and puts attributes unknown to the registry last in other', () => {
+    const grouped = groupOTelAttributes(
+      [{ key: 'custom_label' }, { key: 'k8s_pod_name' }, { key: 'http_method' }, { key: 'gen_ai_system' }],
+      getKey,
+      getNamespace
+    );
+
+    expect(grouped.map(({ category }) => category.id)).toEqual(['gen_ai', 'http', 'k8s', 'other']);
+    expect(grouped[3].items).toEqual([{ key: 'custom_label' }]);
+  });
+
+  it('does not guess a category from the prefix of an attribute the registry does not know', () => {
+    const grouped = groupOTelAttributes([{ key: 'go_version' }], getKey, (key) => (key === 'go_version' ? null : 'go'));
+
+    expect(grouped.map(({ category }) => category.id)).toEqual(['other']);
+  });
+
+  it('uses the built-in categories for attributes the registry has no answer for', () => {
+    const grouped = groupOTelAttributes([{ key: 'k8s_pod_name' }, { key: 'service_name' }], getKey, () => undefined);
+
+    expect(grouped.map(({ category }) => category.id)).toEqual(['service', 'kubernetes']);
+    expect(grouped[0].category.labelKey).toBe('explore.span-detail.attribute-category.service');
+  });
+
+  it('lists built-in categories before registry categories when only some attributes were resolved', () => {
+    const grouped = groupOTelAttributes(
+      [{ key: 'gen_ai_system' }, { key: 'service_name' }],
+      getKey,
+      (key) => namespaces[key]
+    );
+
+    expect(grouped.map(({ category }) => category.id)).toEqual(['service', 'gen_ai']);
+  });
+});
+
 describe('classifyErrorAttributes', () => {
   const getKey = (item: { key: string }) => item.key;
 

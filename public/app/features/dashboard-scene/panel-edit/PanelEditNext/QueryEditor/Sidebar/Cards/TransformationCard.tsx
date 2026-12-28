@@ -33,6 +33,7 @@ export const TransformationCard = ({ transformation }: { transformation: Transfo
         isSelected={isSelected}
         isMultiSelected={isMultiSelected}
         id={transformation.transformId}
+        name={transformationName}
         item={item}
         onSelect={() => setSelectedTransformation(transformation)}
         onToggleMultiSelect={(modifiers) => toggleTransformationSelection(transformation, modifiers)}

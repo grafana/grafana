@@ -28,7 +28,7 @@ weight: 101
 
 In contact points, you can select notification templates to customize the notification messages sent.
 
-By default, Grafana provides a template for the notification title (`{{define "default.title"}}`) and a template for the notification message (`{{define "default.message"}}`). Both default templates display common alert details.
+Grafana integrations use `default.title` and `default.message` to display common alert details. Legacy integrations use different defaults. Refer to [Template kinds](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/#template-kinds).
 
 You can also create custom templates to customize the content and format of notification messages, which can then be applied to one or more contact points. In Grafana, a custom notification template is created within a notification template group.
 
@@ -51,7 +51,7 @@ To add an existing notification template to your contact point, complete the fol
 
 1. Click **Save contact point**.
 
-You can create custom notification templates using the **Enter custom message** tab. For reusable and consistent notifications, a best practice is to custom notification templates as described in the following section.
+Use **Enter custom message** to customize a single setting. To reuse a template across integrations of the same kind, create it in a template group.
 
 ## Create a notification template and notification template group
 
@@ -59,7 +59,7 @@ Create notification templates to customize notification messages and reuse them 
 
 In Grafana, custom notification templates (`{{define "<NAME>"}}`) are created within a notification template group, allowing you to test and implement multiple templates together.
 
-Your notification template name (`{{define "<NAME>"}}`) must be unique. You cannot have two templates with the same name in the same notification template group or in different notification template groups. Therefore, avoid using names already defined as default templates, such as: `__subject`, `__text_values_list`, `__text_alert_list`, `default.title` and `default.message`.
+Keep each `{{ define "<NAME>" }}` name unique across all groups of the same kind. The same name can exist in a Grafana group and a Legacy group without a conflict. Avoid built-in names for that kind, such as `__subject` or, for Grafana templates, `default.title` and `default.message`.
 
 In Grafana Cloud, you can create up to 30 notification templates by default. Template changes can take 1 to 2 minutes to take effect while a background job synchronizes them with storage.
 
@@ -93,7 +93,7 @@ For more details on how to write notification templates, refer to the [template 
 Preview how your notification templates should look before using them in your contact points, helping you understand the result of the template you are creating as well as enabling you to fix any errors before saving it.
 
 {{< admonition type="note" >}}
-Notification template preview is only for Grafana Alertmanager.
+Notification template preview is only for Grafana Alertmanager. Preview can include Grafana-only fields that Legacy integrations don't supply during delivery. To verify a Legacy template, send a test notification through the Legacy integration and check the received content.
 {{< /admonition >}}
 
 To preview your notification templates:

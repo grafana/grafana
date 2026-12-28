@@ -117,7 +117,7 @@ func TestLegacyCheckGlobalEvaluation(t *testing.T) {
 			for _, orgID := range []int64{accesscontrol.NoOrgID, accesscontrol.GlobalOrgID} {
 				for _, identityType := range []types.IdentityType{types.TypeUser, types.TypeServiceAccount} {
 					t.Run(fmt.Sprintf("org=%d/%s", orgID, identityType), func(t *testing.T) {
-						s, permissions := newLegacyGlobalTestService(tc.globalGrants)
+						s, permissions := newLegacyGlobalTestService(t, tc.globalGrants)
 						expression, err := accesscontrol.ToLegacyExpression(tc.evaluator)
 						require.NoError(t, err)
 						req := &authzextv1.LegacyCheckRequest{
@@ -125,7 +125,7 @@ func TestLegacyCheckGlobalEvaluation(t *testing.T) {
 							Namespace:      "org-12",
 							Subject:        types.NewTypeID(identityType, "checked-user"),
 							Expression:     expression,
-							RequesterOrgId: proto.Int64(orgID),
+							RequesterOrgId: new(orgID),
 						}
 
 						got, err := s.LegacyCheck(legacyCheckContext(t), req)
@@ -160,7 +160,7 @@ func TestLegacyCheckGlobalValidation(t *testing.T) {
 		{
 			name: "invalid requester org",
 			mutate: func(_ *Service, req *authzextv1.LegacyCheckRequest) {
-				req.RequesterOrgId = proto.Int64(accesscontrol.NoOrgID - 1)
+				req.RequesterOrgId = new(accesscontrol.NoOrgID - 1)
 			},
 			error: "requester org must be positive, 0 or NoOrgID",
 		},
@@ -188,9 +188,9 @@ func TestLegacyCheckGlobalValidation(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, permissions := newLegacyGlobalTestService(nil)
+			s, permissions := newLegacyGlobalTestService(t, nil)
 			req := legacyPermissionRequest("user:checked-user", "users:read")
-			req.RequesterOrgId = proto.Int64(accesscontrol.NoOrgID)
+			req.RequesterOrgId = new(accesscontrol.NoOrgID)
 			req.Restriction = &authzextv1.LegacyActionRestriction{Actions: []string{"users:read"}}
 			tc.mutate(s, req)
 
@@ -209,7 +209,7 @@ func TestLegacyCheckGlobalResolverContext(t *testing.T) {
 	for _, orgID := range []int64{accesscontrol.NoOrgID, accesscontrol.GlobalOrgID} {
 		t.Run(fmt.Sprintf("org=%d", orgID), func(t *testing.T) {
 			grants := []accesscontrol.Permission{{Action: "users:read", Scope: "users:id:7"}}
-			s, permissions := newLegacyGlobalTestService(grants)
+			s, permissions := newLegacyGlobalTestService(t, grants)
 			folders := &failingLegacyFolderPermissions{PermissionStore: permissions.PermissionStore}
 			permissions.PermissionStore = folders
 			ac := acimpl.ProvideAccessControlTest()
@@ -229,9 +229,12 @@ func TestLegacyCheckGlobalResolverContext(t *testing.T) {
 					return []string{"users:id:7"}, nil
 				},
 			))
-			s = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			var scopeResolverErr error
+			s, scopeResolverErr = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			req := legacyPermissionRequest("user:checked-user", "users:read", "users:login:alice")
-			req.RequesterOrgId = proto.Int64(orgID)
+			req.RequesterOrgId = new(orgID)
 			req.Restriction = &authzextv1.LegacyActionRestriction{Actions: []string{"users:read", folder.ActionFoldersRead}}
 
 			got, err := s.LegacyCheck(legacyCheckContext(t), req)
@@ -261,10 +264,10 @@ func TestLegacyCheckGlobalFailureDenies(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, permissions := newLegacyGlobalTestService(nil)
+			s, permissions := newLegacyGlobalTestService(t, nil)
 			tc.fail(s, permissions)
 			req := legacyPermissionRequest("user:checked-user", "folders:read", "folders:uid:sharedwithme")
-			req.RequesterOrgId = proto.Int64(accesscontrol.NoOrgID)
+			req.RequesterOrgId = new(accesscontrol.NoOrgID)
 			req.Restriction = &authzextv1.LegacyActionRestriction{Actions: []string{"folders:read"}}
 
 			got, err := s.LegacyCheck(legacyCheckContext(t), req)
@@ -309,7 +312,7 @@ func TestLegacyCheckGlobalResolverRestrictedPermissions(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, permissions := newLegacyGlobalTestService([]accesscontrol.Permission{
+			s, permissions := newLegacyGlobalTestService(t, []accesscontrol.Permission{
 				{Action: "users:read", Scope: "users:id:7"},
 				{Action: "folders:read", Scope: "folders:uid:parent"},
 			})
@@ -334,9 +337,12 @@ func TestLegacyCheckGlobalResolverRestrictedPermissions(t *testing.T) {
 					return []string{"users:id:7"}, nil
 				},
 			), folder.ActionFoldersRead))
-			s = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			var scopeResolverErr error
+			s, scopeResolverErr = s.WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			req := legacyPermissionRequest("user:checked-user", "users:read", "users:login:alice")
-			req.RequesterOrgId = proto.Int64(accesscontrol.NoOrgID)
+			req.RequesterOrgId = new(accesscontrol.NoOrgID)
 			req.Restriction = &authzextv1.LegacyActionRestriction{Actions: tc.permittedActions}
 
 			got, err := s.LegacyCheck(legacyCheckContext(t), req)
@@ -351,10 +357,15 @@ func TestLegacyCheckGlobalResolverRestrictedPermissions(t *testing.T) {
 	}
 }
 
-func newLegacyGlobalTestService(grants []accesscontrol.Permission) (*Service, *legacyGlobalPermissionStore) {
+func newLegacyGlobalTestService(t *testing.T, grants []accesscontrol.Permission) (*Service, *legacyGlobalPermissionStore) {
+	t.Helper()
+
 	s := NewTestService("checked-user", grants, nil)
 	s.store.(*fakeStore).basicRole = &store.BasicRole{Role: "Viewer", IsAdmin: false}
-	s = s.WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+	var scopeResolverErr error
+	s, scopeResolverErr = s.WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	s.actionResolver = legacyActionResolver{}
 	permissions := &legacyGlobalPermissionStore{
 		legacyPermissionStore: legacyPermissionStore{PermissionStore: s.permissionStore},

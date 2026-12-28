@@ -142,11 +142,11 @@ func Test_expandAnnotationsAndLabels_sizeCap(t *testing.T) {
 	logger := log.NewNopLogger()
 	result := eval.Result{Instance: data.Labels{}, EvaluatedAt: time.Now()}
 
-	newRule := func() *models.AlertRule {
-		return models.RuleGen.With(
+	newRule := func() *stateRule {
+		return testStateRule(models.RuleGen.With(
 			models.RuleMuts.WithLabels(data.Labels{"big": strings.Repeat("a", 20)}),
 			models.RuleMuts.WithAnnotations(data.Labels{"summary": strings.Repeat("b", 20)}),
-		).GenerateRef()
+		).GenerateRef())
 	}
 
 	t.Run("values within the cap are untouched", func(t *testing.T) {
@@ -178,7 +178,7 @@ func Test_expandAnnotationsAndLabels_sizeCap(t *testing.T) {
 			models.RuleMuts.WithLabels(data.Labels{"emoji": strings.Repeat("é", 10)}), // 2 bytes each
 		).GenerateRef()
 
-		lbs, _ := expandAnnotationsAndLabels(ctx, logger, rule, result, nil, nil, 5, nil)
+		lbs, _ := expandAnnotationsAndLabels(ctx, logger, testStateRule(rule), result, nil, nil, 5, nil)
 
 		require.LessOrEqual(t, len(lbs["emoji"]), 5)
 		require.True(t, utf8.ValidString(lbs["emoji"]))

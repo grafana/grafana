@@ -172,7 +172,11 @@ export function groupValuesByKey(frame: DataFrame, groupByFields: Field[]) {
   const valuesByGroupKey = new Map<string, FieldMap>();
 
   for (let rowIndex = 0; rowIndex < frame.length; rowIndex++) {
-    const groupKey = String(groupByFields.map((field) => field.values[rowIndex]));
+    const groupValues = groupByFields.map((field) => field.values[rowIndex]);
+    const groupKey =
+      groupValues.length <= 1
+        ? String(groupValues)
+        : groupValues.map((value) => String(value ?? '').replace(/[\\,]/g, '\\$&')).join(',');
     const valuesByField = valuesByGroupKey.get(groupKey) ?? {};
 
     if (!valuesByGroupKey.has(groupKey)) {

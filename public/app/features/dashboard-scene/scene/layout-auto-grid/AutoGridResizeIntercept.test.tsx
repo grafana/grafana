@@ -5,7 +5,6 @@ import type { PanelProps } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils, setPluginLinksHook } from '@grafana/runtime';
 import { CustomVariable, SceneGridLayout, SceneTimeRange, SceneVariableSet, VizPanel } from '@grafana/scenes';
-import { testWithFlags } from '@grafana/test-utils/unstable';
 
 import { DashboardScene } from '../DashboardScene';
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
@@ -83,8 +82,6 @@ describe('AutoGridResizeIntercept', () => {
 });
 
 describe('AutoGridResizeIntercept with explicit sidebar opening enabled', () => {
-  testWithFlags({ 'grafana.dashboardSidebarExplicitOpen': true });
-
   it('when choosing Edit auto layout with the sidebar closed, opens the container settings', async () => {
     const { scene, item } = buildResizeInterceptScene();
     const { actions } = renderResizeIntercept(item);

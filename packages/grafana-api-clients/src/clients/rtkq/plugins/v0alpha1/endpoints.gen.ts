@@ -39,44 +39,6 @@ const injectedRtkApi = api
         }),
         providesTags: ['Meta'],
       }),
-      getMetaStatus: build.query<GetMetaStatusApiResponse, GetMetaStatusApiArg>({
-        query: (queryArg) => ({
-          url: `/metas/${queryArg.name}/status`,
-          params: {
-            pretty: queryArg.pretty,
-          },
-        }),
-        providesTags: ['Meta'],
-      }),
-      replaceMetaStatus: build.mutation<ReplaceMetaStatusApiResponse, ReplaceMetaStatusApiArg>({
-        query: (queryArg) => ({
-          url: `/metas/${queryArg.name}/status`,
-          method: 'PUT',
-          body: queryArg.meta,
-          params: {
-            pretty: queryArg.pretty,
-            dryRun: queryArg.dryRun,
-            fieldManager: queryArg.fieldManager,
-            fieldValidation: queryArg.fieldValidation,
-          },
-        }),
-        invalidatesTags: ['Meta'],
-      }),
-      updateMetaStatus: build.mutation<UpdateMetaStatusApiResponse, UpdateMetaStatusApiArg>({
-        query: (queryArg) => ({
-          url: `/metas/${queryArg.name}/status`,
-          method: 'PATCH',
-          body: queryArg.patch,
-          params: {
-            pretty: queryArg.pretty,
-            dryRun: queryArg.dryRun,
-            fieldManager: queryArg.fieldManager,
-            fieldValidation: queryArg.fieldValidation,
-            force: queryArg.force,
-          },
-        }),
-        invalidatesTags: ['Meta'],
-      }),
       listPlugin: build.query<ListPluginApiResponse, ListPluginApiArg>({
         query: (queryArg) => ({
           url: `/plugins`,
@@ -302,43 +264,6 @@ export type GetMetaApiArg = {
   name: string;
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
-};
-export type GetMetaStatusApiResponse = /** status 200 OK */ Meta;
-export type GetMetaStatusApiArg = {
-  /** name of the Meta */
-  name: string;
-  /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
-  pretty?: string;
-};
-export type ReplaceMetaStatusApiResponse = /** status 200 OK */ Meta | /** status 201 Created */ Meta;
-export type ReplaceMetaStatusApiArg = {
-  /** name of the Meta */
-  name: string;
-  /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
-  pretty?: string;
-  /** When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed */
-  dryRun?: string;
-  /** fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. */
-  fieldManager?: string;
-  /** fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered. */
-  fieldValidation?: string;
-  meta: Meta;
-};
-export type UpdateMetaStatusApiResponse = /** status 200 OK */ Meta | /** status 201 Created */ Meta;
-export type UpdateMetaStatusApiArg = {
-  /** name of the Meta */
-  name: string;
-  /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
-  pretty?: string;
-  /** When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed */
-  dryRun?: string;
-  /** fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch). */
-  fieldManager?: string;
-  /** fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered. */
-  fieldValidation?: string;
-  /** Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests. */
-  force?: boolean;
-  patch: Patch;
 };
 export type ListPluginApiResponse = /** status 200 OK */ PluginList;
 export type ListPluginApiArg = {
@@ -737,6 +662,7 @@ export type MetaInclude = {
   name?: string;
   path?: string;
   role?: 'Admin' | 'Editor' | 'Viewer' | 'None';
+  slug?: string;
   type?: 'dashboard' | 'page' | 'panel' | 'datasource';
   uid?: string;
 };
@@ -912,28 +838,13 @@ export type MetaSpec = {
     [key: string]: string;
   };
 };
-export type MetaOperatorState = {
-  /** descriptiveState is an optional more descriptive state field which has no requirements on format */
-  descriptiveState?: string;
-  /** details contains any extra information that is operator-specific */
-  details?: {
-    [key: string]: any;
-  };
-  /** lastEvaluation is the ResourceVersion last evaluated */
-  lastEvaluation: string;
-  /** state describes the state of the lastEvaluation.
-    It is limited to three possible states for machine evaluation. */
-  state: 'success' | 'in_progress' | 'failed';
-};
 export type MetaStatus = {
-  /** additionalFields is reserved for future use */
-  additionalFields?: {
-    [key: string]: any;
-  };
-  /** operatorStates is a map of operator ID to operator state evaluations.
-    Any operator which consumes this kind SHOULD add its state evaluation information to this field. */
-  operatorStates?: {
-    [key: string]: MetaOperatorState;
+  /** Present when the plugin's metadata could not be resolved. The spec is then empty, so identify
+    the plugin by metadata.name and check this before reading anything else. */
+  resolution?: {
+    message: string;
+    reason: 'NotFound' | 'Unavailable' | 'Invalid';
+    retryable: boolean;
   };
 };
 export type Meta = {
@@ -963,7 +874,6 @@ export type MetaList = {
   kind?: string;
   metadata: ListMeta;
 };
-export type Patch = object;
 export type PluginSpec = {
   id: string;
   parentId?: string;
@@ -1055,6 +965,7 @@ export type Status = {
   /** Status of the operation. One of: "Success" or "Failure". More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#spec-and-status */
   status?: string;
 };
+export type Patch = object;
 export const {
   useGetApiResourcesQuery,
   useLazyGetApiResourcesQuery,
@@ -1062,10 +973,6 @@ export const {
   useLazyListMetaQuery,
   useGetMetaQuery,
   useLazyGetMetaQuery,
-  useGetMetaStatusQuery,
-  useLazyGetMetaStatusQuery,
-  useReplaceMetaStatusMutation,
-  useUpdateMetaStatusMutation,
   useListPluginQuery,
   useLazyListPluginQuery,
   useCreatePluginMutation,

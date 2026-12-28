@@ -106,6 +106,7 @@
     "shared_queries": (import '../dev-dashboards/panel-common/shared_queries.json'),
     "slow_queries_and_annotations": (import '../dev-dashboards/scenarios/slow_queries_and_annotations.json'),
     "smoke": (import '../dev-dashboards/transforms/smoke.json'),
+    "stat-v2-showcase": (import '../dev-dashboards/panel-stat/stat-v2-showcase.json'),
     "status-history-thresholds-mappings": (import '../dev-dashboards/panel-status-history/status-history-thresholds-mappings.json'),
     "table-auto-column-widths": (import '../dev-dashboards/panel-table/table-auto-column-widths.json'),
     "table-fit-content-uncapped": (import '../dev-dashboards/dashboard-auto-grid/table-fit-content-uncapped.json'),

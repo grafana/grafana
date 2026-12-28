@@ -138,6 +138,7 @@ func (MetaEnterpriseFeatures) OpenAPIModelName() string {
 
 // +k8s:openapi-gen=true
 type MetaInclude struct {
+	Slug       *string          `json:"slug,omitempty"`
 	Uid        *string          `json:"uid,omitempty"`
 	Type       *MetaIncludeType `json:"type,omitempty"`
 	Name       *string          `json:"name,omitempty"`

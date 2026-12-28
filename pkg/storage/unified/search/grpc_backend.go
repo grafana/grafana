@@ -116,7 +116,7 @@ func (b *grpcSearchBackend) BuildIndex(ctx context.Context, key resource.Namespa
 		return nil, err
 	}
 	b.buildStarted = true
-	rv, err := build(idx)
+	rv, err := build(grpcIndexWithWriteContext{grpcSearchIndex: idx, ctx: ctx})
 	if err != nil {
 		return nil, err
 	}

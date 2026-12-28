@@ -7,6 +7,7 @@ import { Provider } from 'react-redux';
 import {
   type AbsoluteTimeRange,
   CoreApp,
+  DataFrameType,
   type DataQueryRequest,
   type EventBus,
   EventBusSrv,
@@ -23,6 +24,7 @@ import { defaultTableOptions } from '@grafana/schema';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { PanelContextProvider, type PanelContext } from '@grafana/ui';
 import { type TableNG } from '@grafana/ui/unstable';
+import { prefetchRegistryNamespaces } from 'app/features/logs/components/otel/registry';
 import { LOGS_DATAPLANE_BODY_NAME, LOGS_DATAPLANE_TIMESTAMP_NAME } from 'app/features/logs/logsFrame';
 import { DownloadFormat, downloadLogs } from 'app/features/logs/utils';
 import { extractFieldsTransformer } from 'app/features/transformers/extractFields/extractFields';
@@ -52,6 +54,11 @@ jest.mock('@grafana/ui/unstable', () => {
 jest.mock('app/features/logs/utils', () => ({
   ...jest.requireActual('app/features/logs/utils'),
   downloadLogs: jest.fn(),
+}));
+
+jest.mock('app/features/logs/components/otel/registry', () => ({
+  ...jest.requireActual('app/features/logs/components/otel/registry'),
+  prefetchRegistryNamespaces: jest.fn(),
 }));
 
 const fieldConfig: FieldConfigSource = {
@@ -190,6 +197,59 @@ describe('LogsTable', () => {
     expect(headers[0].textContent).toEqual('timestamp');
     expect(headers[1].textContent).toEqual('level');
     expect(headers[2].textContent).toEqual('body');
+  });
+
+  describe('OTel schema registry', () => {
+    const otelData = () =>
+      getPanelData({
+        series: [
+          toDataFrame({
+            meta: { type: DataFrameType.LogLines },
+            fields: [
+              { name: LOGS_DATAPLANE_TIMESTAMP_NAME, type: FieldType.time, values: [1] },
+              { name: LOGS_DATAPLANE_BODY_NAME, type: FieldType.string, values: ['log 1'] },
+              {
+                name: 'labels',
+                type: FieldType.other,
+                values: [{ severity_number: '9', severity: 'info', k8s_pod_name: 'pod-1' }],
+              },
+            ],
+          }),
+        ],
+      });
+
+    beforeEach(() => {
+      jest.mocked(prefetchRegistryNamespaces).mockClear();
+    });
+
+    it('prefetches the attribute names of OTel logs so their details have categories ready', async () => {
+      setUp({ data: otelData() }, undefined, CoreApp.Dashboard, undefined, { [FlagKeys.GrafanaOtelLogDetails]: true });
+
+      await screen.findByRole('grid');
+
+      await waitFor(() => expect(prefetchRegistryNamespaces).toHaveBeenCalled());
+      expect([...jest.mocked(prefetchRegistryNamespaces).mock.calls[0][0]]).toEqual(
+        expect.arrayContaining(['severity_number', 'k8s_pod_name'])
+      );
+    });
+
+    it('does not prefetch when OTel log details are disabled', async () => {
+      setUp({ data: otelData() });
+
+      await screen.findByRole('grid');
+
+      expect(prefetchRegistryNamespaces).not.toHaveBeenCalled();
+    });
+
+    it('does not prefetch when the panel has log details disabled', async () => {
+      setUp({ data: otelData() }, { enableLogDetails: false }, CoreApp.Dashboard, undefined, {
+        [FlagKeys.GrafanaOtelLogDetails]: true,
+      });
+
+      await screen.findByRole('grid');
+
+      expect(prefetchRegistryNamespaces).not.toHaveBeenCalled();
+    });
   });
 
   it.each([false, true])(

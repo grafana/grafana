@@ -76,7 +76,8 @@ A definite pre-execution rejection cannot have committed a write.
 Use one statement per command, unqualified table names, and positional `?` parameters.
 Issue transaction boundaries through protocol commands; SQL `BEGIN`, `COMMIT`, and full `ROLLBACK` are unsupported.
 `SAVEPOINT`, `ROLLBACK TO SAVEPOINT`, and `RELEASE SAVEPOINT` are supported within a transaction.
-`SELECT ... FOR UPDATE` and `SELECT ... FOR SHARE` are currently unsupported in both read-only and read-write transactions.
+On updated proxy servers, plain `SELECT ... FOR UPDATE` is supported inside a read-write transaction, even without a subsequent write.
+It is rejected outside a read-write transaction. Other locking forms, including `FOR SHARE`, remain unsupported.
 DDL, session changes, multiple statements, and cross-schema references are unsupported.
 
 Next, use the [Query contract](grpc-contract.md) for authentication and shared wire values.

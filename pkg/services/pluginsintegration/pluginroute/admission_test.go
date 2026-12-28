@@ -4,18 +4,17 @@ import (
 	"context"
 	"testing"
 
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
+	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana/pkg/services/apiserver/builder"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
-	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 )
 
 var testAdmissionGVK = schema.GroupVersionKind{Group: "test-app", Version: "v0alpha1", Kind: "TestKind"}
@@ -24,13 +23,13 @@ var testAdmissionGVR = testAdmissionGVK.GroupVersion().WithResource("testkinds")
 // countingReviewClient allows every review and counts the calls, which is what
 // dispatch is measured in.
 type countingReviewClient struct {
-	pluginv3.AdmissionServiceClient
+	pluginproto.AdmissionServiceClient
 	call int
 }
 
-func (c *countingReviewClient) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *countingReviewClient) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	c.call++
-	rsp := &pluginv3.AdmissionReviewResponse{}
+	rsp := &pluginproto.AdmissionReviewResponse{}
 	rsp.SetAllowed(true)
 	return rsp, nil
 }
@@ -57,11 +56,13 @@ func TestBuilderAdmissionDispatch(t *testing.T) {
 	scheme := runtime.NewScheme()
 	scheme.AddKnownTypeWithName(testAdmissionGVK, &unstructured.Unstructured{})
 	scheme.AddKnownTypeWithName(testAdmissionGVK.GroupVersion().WithKind("TestKindList"), &unstructured.UnstructuredList{})
-	store, err := kindstore.New(testAdmissionGVK, app.ManifestVersionKind{
-		Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced",
-		Admission: &app.AdmissionCapabilities{
-			Mutation:   &app.MutationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationAny}},
-			Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationAny}},
+	mutation := pluginHook(manifest.AdmissionOperationAny)
+	store, err := kindstore.New(testAdmissionGVK, manifest.KindDefinition{
+		Resource: "testkinds", Plural: "testkinds",
+		Versions: inVersions(manifest.VersionedKindDefinition{}, testAdmissionGVK.Version),
+		Hooks: manifest.KindHooks{
+			Mutation:   &mutation,
+			Validation: []manifest.AdmissionHook{pluginHook(manifest.AdmissionOperationAny)},
 		},
 	}, client, nil, kindstore.Options{
 		StorageOptsGetter: builder.APIGroupOptions{

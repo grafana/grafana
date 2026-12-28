@@ -35,18 +35,9 @@ import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKey
 import { DataSourceList } from './DataSourceList';
 import { DataSourceLogo, DataSourceLogoPlaceHolder } from './DataSourceLogo';
 import { DataSourceModal } from './DataSourceModal';
+import { INTERACTION_EVENT_NAME, INTERACTION_ITEM } from './interaction';
 import { useDataSourcePickerValue } from './useDataSourcePickerValue';
 import { type DataSourceListFilterProps, findDataSource, getListFilters, isDataSourceMatch } from './utils';
-
-export const INTERACTION_EVENT_NAME = 'dashboards_dspicker_clicked';
-export const INTERACTION_ITEM = {
-  SEARCH: 'search',
-  OPEN_DROPDOWN: 'open_dspicker',
-  SELECT_DS: 'select_ds',
-  OPEN_ADVANCED_DS_PICKER: 'open_advanced_ds_picker',
-  CONFIG_NEW_DS_EMPTY_STATE: 'config_new_ds_empty_state',
-  TOGGLE_FAVORITE: 'toggle_favorite',
-};
 
 export interface DataSourcePickerProps extends DataSourceListFilterProps {
   onChange: (ds: DataSourceInstanceListItem) => void;

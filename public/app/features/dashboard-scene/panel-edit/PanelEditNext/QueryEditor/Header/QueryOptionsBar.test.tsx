@@ -1,11 +1,12 @@
 import { fireEvent, screen, waitForElementToBeRemoved } from '@testing-library/react';
 
+import { type DataSourceApi, type PanelData } from '@grafana/data';
 import { InspectTab } from 'app/features/inspector/types';
 
 import { QueryEditorType } from '../../constants';
 import { QueryEditorDetailsSidebar } from '../Body/QueryEditorDetailsSidebar';
 import { QueryOptionsOverlay } from '../QueryOptionsOverlay';
-import { mockQueryOptionsState, renderWithQueryEditorProvider } from '../testUtils';
+import { mockOptions, mockQueryOptionsState, renderWithQueryEditorProvider } from '../testUtils';
 import { QueryOptionField } from '../types';
 
 import { QueryOptionsBar } from './QueryOptionsBar';
@@ -97,7 +98,7 @@ describe('QueryOptionsBar', () => {
     it('opens the sidebar focused on the clicked option', async () => {
       const { user } = renderBar(false);
 
-      await user.click(screen.getByRole('button', { name: 'Edit Max data points' }));
+      await user.click(screen.getByRole('button', { name: 'Max data points, not set' }));
 
       expect(openSidebar).toHaveBeenCalledWith(QueryOptionField.maxDataPoints);
       expect(trackQueryOptionsToggle).toHaveBeenCalledWith(true);
@@ -106,7 +107,7 @@ describe('QueryOptionsBar', () => {
     it('opens the sidebar without a focused field from the read-only interval option', async () => {
       const { user } = renderBar(false);
 
-      await user.click(screen.getByRole('button', { name: 'Edit Interval' }));
+      await user.click(screen.getByRole('button', { name: 'Interval not available, computed' }));
 
       expect(openSidebar).toHaveBeenCalledWith();
     });
@@ -120,10 +121,61 @@ describe('QueryOptionsBar', () => {
         </>
       );
 
-      await user.click(screen.getByRole('button', { name: 'Edit Relative time' }));
+      await user.click(screen.getByRole('button', { name: 'Relative time, not set' }));
 
       expect(openSidebar).toHaveBeenCalledWith(QueryOptionField.relativeTime);
       expect(closeSidebar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('option accessible names', () => {
+    const requestData = { request: { maxDataPoints: 1000, interval: '30s' } } as unknown as PanelData;
+
+    it('names user-set options by label and value', () => {
+      renderWithQueryEditorProvider(<QueryOptionsBar />, {
+        qrState: { data: requestData },
+        uiStateOverrides: {
+          queryOptions: {
+            ...mockQueryOptionsState,
+            options: {
+              ...mockOptions,
+              maxDataPoints: 500,
+              minInterval: '10s',
+              timeRange: { from: '2h', shift: '1d/d' },
+            },
+          },
+        },
+      });
+
+      expect(screen.getByRole('button', { name: 'Max data points 500' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Min interval 10s' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Relative time 2h' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Time shift 1d/d' })).toBeInTheDocument();
+    });
+
+    it('announces unset options as defaults or not set instead of the displayed placeholder', () => {
+      renderWithQueryEditorProvider(<QueryOptionsBar />, {
+        qrState: { data: requestData },
+        dsState: { datasource: { interval: '15s' } as unknown as DataSourceApi },
+      });
+
+      expect(screen.getByRole('button', { name: 'Max data points 1000, default' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Min interval 15s, default' })).toBeInTheDocument();
+      // The pills display the "1h" placeholder, which is not a real value.
+      expect(screen.getByRole('button', { name: 'Relative time, not set' })).toHaveTextContent('1h');
+      expect(screen.getByRole('button', { name: 'Time shift, not set' })).toHaveTextContent('1h');
+    });
+
+    it('announces an unset min interval as no limit when the data source has no default', () => {
+      renderWithQueryEditorProvider(<QueryOptionsBar />);
+
+      expect(screen.getByRole('button', { name: 'Min interval No limit, default' })).toBeInTheDocument();
+    });
+
+    it('announces the computed interval value', () => {
+      renderWithQueryEditorProvider(<QueryOptionsBar />, { qrState: { data: requestData } });
+
+      expect(screen.getByRole('button', { name: 'Interval 30s, computed' })).toBeInTheDocument();
     });
   });
 
@@ -165,13 +217,14 @@ describe('QueryOptionsBar', () => {
 
     it('opens the sidebar with Enter on the read-only Interval option, focuses the sidebar and keeps it open on a repeat press', async () => {
       const { user, toggle } = renderWithSidebar();
-      const interval = screen.getByRole('button', { name: 'Edit Interval' });
+      const interval = screen.getByRole('button', { name: 'Interval not available, computed' });
       interval.focus();
 
       await user.keyboard('{Enter}');
 
       const sidebar = screen.getByRole('region', { name: 'Query options' });
       expect(sidebar).toHaveFocus();
+      expect(interval).toHaveAccessibleName('Interval not available, computed');
 
       interval.focus();
       await user.keyboard('{Enter}');
@@ -268,7 +321,7 @@ describe('QueryOptionsBar', () => {
     }
 
     function getItemList() {
-      return screen.getByRole('button', { name: /edit max data points/i }).closest('ul')!;
+      return screen.getByRole('button', { name: /^max data points/i }).closest('ul')!;
     }
 
     it('fades the end while options are clipped', () => {

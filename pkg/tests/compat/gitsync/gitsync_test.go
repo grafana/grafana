@@ -27,7 +27,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
+	"github.com/grafana/grafana/pkg/tests/apis/provisioning/fixture"
 	"github.com/grafana/grafana/pkg/tests/compat"
 )
 
@@ -125,13 +125,13 @@ func setupRepository(t *testing.T, path string) {
 func setupQueuedJob(t *testing.T, dir, path string) {
 	t.Helper()
 	e := server(t, path, false)
-	e.WriteToProvisioningPath(t, file, common.DashboardJSON(dashboard, "Git dashboard", 1))
+	e.WriteToProvisioningPath(t, file, fixture.DashboardJSON(dashboard, "Git dashboard", 1))
 	version := e.preferred(t, repositories)
 	rsp := apis.DoRequest(e.K8sTestHelper, apis.RequestParams{
 		User: e.Org1.Admin, Method: http.MethodPost, ContentType: "application/json",
 		Path: fmt.Sprintf("/apis/%s/namespaces/%s/repositories/%s/jobs", repositories.WithVersion(version).GroupVersion(), e.Namespace, repo),
 		// The option is not the zero value, so a version that drops it cannot pass by returning the default.
-		Body: common.AsJSON(map[string]any{"action": string(provisioning.JobActionPull), "repository": repo, "pull": map[string]any{"incremental": true}}),
+		Body: fixture.AsJSON(map[string]any{"action": string(provisioning.JobActionPull), "repository": repo, "pull": map[string]any{"incremental": true}}),
 	}, &json.RawMessage{})
 	require.Equal(t, http.StatusAccepted, rsp.Response.StatusCode, "%s", rsp.Body)
 	var job unstructured.Unstructured
@@ -149,7 +149,7 @@ func setupQueuedJob(t *testing.T, dir, path string) {
 	require.NotEmpty(t, id.AuthorID, "author of the job")
 	require.NotEmpty(t, id.AuthorOrigin, "origin of the author of the job")
 	require.NotEmpty(t, id.Author+id.AuthorEmail, "the name or the email of the author of the job")
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "git-job.json"), common.AsJSON(id), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git-job.json"), fixture.AsJSON(id), 0o600))
 	checkQueued(t, e, id)
 	recordVersions(t, e)
 }
@@ -174,9 +174,9 @@ func processAndUpdate(t *testing.T, dir, path string, queued *queuedJob) {
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		repository, err := e.client(repositories, e.preferred(t, repositories)).Get(t.Context(), repo, metav1.GetOptions{})
 		if assert.NoError(c, err) {
-			assert.Equal(c, "success", common.MustNestedString(repository.Object, "status", "sync", "state"))
+			assert.Equal(c, "success", fixture.MustNestedString(repository.Object, "status", "sync", "state"))
 		}
-	}, common.WaitTimeoutDefault, common.WaitIntervalDefault)
+	}, fixture.WaitTimeoutDefault, fixture.WaitIntervalDefault)
 	times := recordSyncTimes(t, e, dir, history)
 	checkSync(t, e, queued.identity, times)
 	checkArchive(t, e, queued.identity, string(history.GetUID()), times)
@@ -219,7 +219,7 @@ func deleteArchive(t *testing.T, e *env, name string) {
 // env is a running server with the discovery of what it serves, which does not change while
 // it runs, so each phase fetches it once.
 type env struct {
-	*common.ProvisioningTestHelper
+	*fixture.Helper
 	served map[schema.GroupResource]compat.Resource
 }
 
@@ -228,11 +228,11 @@ type env struct {
 // starts it without them.
 func server(t *testing.T, path string, workers bool) *env {
 	t.Helper()
-	opts := common.DefaultGrafanaOpts(path)
+	opts := fixture.DefaultGrafanaOpts(path)
 	opts.DisableControllers = !workers
 	opts.ProvisioningRepositoryTypes = []string{"local"}
-	h := common.NewProvisioningTestHelper(t, compat.NewHelperWithOpts(t, opts), path)
-	return &env{ProvisioningTestHelper: h, served: compat.Served(t, h.K8sTestHelper)}
+	h := fixture.New(t, compat.NewHelperWithOpts(t, opts), path)
+	return &env{Helper: h, served: compat.Served(t, h.K8sTestHelper)}
 }
 
 // preferred is the version clients write through.
@@ -360,7 +360,7 @@ func readIdentity(t *testing.T, dir string) jobIdentity {
 func readRepository(t *testing.T, e *env, title string) {
 	t.Helper()
 	for version, obj := range e.readVersions(t, repositories, repo) {
-		spec := common.MustFromUnstructured[provisioning.Repository](t, obj).Spec
+		spec := fixture.MustFromUnstructured[provisioning.Repository](t, obj).Spec
 		require.Equal(t, title, spec.Title, version)
 		require.Equal(t, "Local dashboards", spec.Description, version)
 		require.Equal(t, provisioning.LocalRepositoryType, spec.Type, version)
@@ -399,7 +399,7 @@ func recordSyncTimes(t *testing.T, e *env, dir string, archive *unstructured.Uns
 	require.Positive(t, jobStarted, "the archived job started")
 	require.GreaterOrEqual(t, jobFinished, jobStarted, "the archived job finished after it started")
 	times := syncTimes{Started: started, Finished: finished, JobStarted: jobStarted, JobFinished: jobFinished}
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "git-sync-times.json"), common.AsJSON(times), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git-sync-times.json"), fixture.AsJSON(times), 0o600))
 	return times
 }
 
@@ -418,8 +418,8 @@ func readSyncTimes(t *testing.T, dir string) syncTimes {
 func checkSync(t *testing.T, e *env, id jobIdentity, times syncTimes) {
 	t.Helper()
 	for version, obj := range e.readVersions(t, repositories, repo) {
-		require.Equal(t, "success", common.MustNestedString(obj.Object, "status", "sync", "state"), "sync state in %s", version)
-		require.Equal(t, id.Name, common.MustNestedString(obj.Object, "status", "sync", "job"), "sync job in %s", version)
+		require.Equal(t, "success", fixture.MustNestedString(obj.Object, "status", "sync", "state"), "sync state in %s", version)
+		require.Equal(t, id.Name, fixture.MustNestedString(obj.Object, "status", "sync", "job"), "sync job in %s", version)
 		started, _, err := unstructured.NestedInt64(obj.Object, "status", "sync", "started")
 		require.NoError(t, err, version)
 		finished, _, err := unstructured.NestedInt64(obj.Object, "status", "sync", "finished")
@@ -435,7 +435,7 @@ func checkSync(t *testing.T, e *env, id jobIdentity, times syncTimes) {
 func checkQueued(t *testing.T, e *env, id jobIdentity) *unstructured.Unstructured {
 	t.Helper()
 	for version, obj := range e.readVersions(t, repositories, repo) {
-		require.Equal(t, "pending", common.MustNestedString(obj.Object, "status", "sync", "state"), "sync state of the repository in %s", version)
+		require.Equal(t, "pending", fixture.MustNestedString(obj.Object, "status", "sync", "state"), "sync state of the repository in %s", version)
 	}
 	queued := e.readVersions(t, jobsResource, id.Name)
 	for version, job := range queued {
@@ -477,8 +477,8 @@ func checkPull(t *testing.T, id jobIdentity, job *unstructured.Unstructured, ver
 	require.Equal(t, id.AuthorOrigin, annotations[appjobs.AnnoAuthorOrigin], "origin of the author of the job in %s", version)
 	require.Equal(t, id.Author, annotations[appjobs.AnnoAuthor], "name of the author of the job in %s", version)
 	require.Equal(t, id.AuthorEmail, annotations[appjobs.AnnoAuthorEmail], "email of the author of the job in %s", version)
-	require.Equal(t, repo, common.MustNestedString(job.Object, "spec", "repository"), version)
-	require.Equal(t, "pull", common.MustNestedString(job.Object, "spec", "action"), version)
+	require.Equal(t, repo, fixture.MustNestedString(job.Object, "spec", "repository"), version)
+	require.Equal(t, "pull", fixture.MustNestedString(job.Object, "spec", "action"), version)
 	incremental, found, err := unstructured.NestedBool(job.Object, "spec", "pull", "incremental")
 	require.NoError(t, err, version)
 	require.True(t, found, "spec.pull.incremental in %s", version)
@@ -523,7 +523,7 @@ func checkArchive(t *testing.T, e *env, id jobIdentity, wantUID string, times sy
 			_, err := e.client(jobsResource, version).Get(t.Context(), id.Name, metav1.GetOptions{})
 			assert.True(c, apierrors.IsNotFound(err), "archived job should leave the active queue in %s: %v", version, err)
 		}
-	}, common.WaitTimeoutDefault, common.WaitIntervalDefault)
+	}, fixture.WaitTimeoutDefault, fixture.WaitIntervalDefault)
 	for version, archived := range e.readVersions(t, historicJobs, archiveName) {
 		checkArchivedPull(t, id, archived, version, &times)
 		require.Equal(t, wantUID, string(archived.GetUID()), version)
@@ -545,7 +545,7 @@ func checkArchivedPull(t *testing.T, id jobIdentity, archived *unstructured.Unst
 		require.Equal(t, times.JobFinished, finished, "finish of the archived job in %s", version)
 
 		// Recent Jobs shows the counts of what the pull changed: the one dashboard it created.
-		require.Equal(t, "completed successfully", common.MustNestedString(archived.Object, "status", "message"), version)
+		require.Equal(t, "completed successfully", fixture.MustNestedString(archived.Object, "status", "message"), version)
 		summary, _, err := unstructured.NestedSlice(archived.Object, "status", "summary")
 		require.NoError(t, err, version)
 		require.Len(t, summary, 1, "summary of the archived job in %s", version)
@@ -558,8 +558,8 @@ func checkArchivedPull(t *testing.T, id jobIdentity, archived *unstructured.Unst
 		}
 	}
 	require.Equal(t, id.UID, archived.GetLabels()[jobs.LabelJobOriginalUID], version)
-	require.Equal(t, "success", common.MustNestedString(archived.Object, "status", "state"), "%v", archived.Object["status"])
-	require.Empty(t, common.MustNestedStringSlice(archived.Object, "status", "errors"), version)
+	require.Equal(t, "success", fixture.MustNestedString(archived.Object, "status", "state"), "%v", archived.Object["status"])
+	require.Empty(t, fixture.MustNestedStringSlice(archived.Object, "status", "errors"), version)
 }
 
 // checkProvisioned waits for the dashboard the sync provisioned, then checks through every
@@ -568,8 +568,8 @@ func checkArchivedPull(t *testing.T, id jobIdentity, archived *unstructured.Unst
 // repository at the file it came from.
 func checkProvisioned(t *testing.T, e *env) {
 	t.Helper()
-	common.RequireRepoManagedDashboard(t, e.DashboardsV1, dashboard, repo, file)
-	common.RequireDashboardTitle(t, e.DashboardsV1, dashboard, "Git dashboard")
+	fixture.RequireRepoManagedDashboard(t, e.DashboardsV1, dashboard, repo, file)
+	fixture.RequireDashboardTitle(t, e.DashboardsV1, dashboard, "Git dashboard")
 	for version, obj := range e.readVersions(t, folders, repo) {
 		requireConverted(t, obj, "wrapper folder in "+version)
 		annotations := obj.GetAnnotations()
@@ -583,7 +583,7 @@ func checkProvisioned(t *testing.T, e *env) {
 		require.Equal(t, repo, annotations[utils.AnnoKeyManagerIdentity], version)
 		require.Equal(t, file, annotations[utils.AnnoKeySourcePath], version)
 		require.Equal(t, repo, annotations[utils.AnnoKeyFolder], "the dashboard sits in the wrapper folder in %s", version)
-		require.Equal(t, "Git dashboard", common.MustNestedString(obj.Object, "spec", "title"), version)
+		require.Equal(t, "Git dashboard", fixture.MustNestedString(obj.Object, "spec", "title"), version)
 	}
 }
 

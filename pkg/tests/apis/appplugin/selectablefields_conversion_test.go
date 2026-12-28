@@ -11,6 +11,17 @@ import (
 	"time"
 
 	authlib "github.com/grafana/authlib/types"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
+	"github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -22,25 +33,14 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/client-go/dynamic"
 	k8srest "k8s.io/client-go/rest"
-
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apiserver/rest"
-	"github.com/grafana/grafana/pkg/infra/db"
-	"github.com/grafana/grafana/pkg/plugins/definition"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 type selectableFieldConverter struct {
-	pluginv3.UnimplementedConversionServiceServer
+	pluginproto.UnimplementedConversionServiceServer
 }
 
-func (selectableFieldConverter) ConvertObjects(_ context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
-	converted := make([]*pluginv3.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
+func (selectableFieldConverter) ConvertObjects(_ context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
+	converted := make([]*pluginproto.ConvertObjectsResponse_Object, 0, len(req.GetObjects()))
 	for _, raw := range req.GetObjects() {
 		obj := &unstructured.Unstructured{}
 		if err := obj.UnmarshalJSON(raw); err != nil {
@@ -63,11 +63,11 @@ func (selectableFieldConverter) ConvertObjects(_ context.Context, req *pluginv3.
 		if err != nil {
 			return nil, err
 		}
-		out := &pluginv3.ConvertObjectsResponse_Object{}
+		out := &pluginproto.ConvertObjectsResponse_Object{}
 		out.SetRaw(raw)
 		converted = append(converted, out)
 	}
-	rsp := &pluginv3.ConvertObjectsResponse{}
+	rsp := &pluginproto.ConvertObjectsResponse{}
 	rsp.SetUid(req.GetUid())
 	rsp.SetConverted(converted)
 	return rsp, nil
@@ -92,14 +92,16 @@ func TestPluginManifestSelectableFieldsAcrossVersions(t *testing.T) {
 	spec["versions"] = []any{v1, map[string]any{"name": "v2", "served": true, "kinds": []any{thing}}}
 	raw, err := json.Marshal(manifest)
 	require.NoError(t, err)
-	declared, err := definition.ParseManifest(raw)
+	parsed, err := definition.ParseManifest(raw)
+	require.NoError(t, err)
+	declared, err := manifestcompat.GroupDefinition(parsed)
 	require.NoError(t, err)
 
 	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{manifest: raw}, featuremgmt.FlagGrafanaUseRouterMiddleware)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	pluginServer := grpc.NewServer()
-	pluginv3.RegisterConversionServiceServer(pluginServer, selectableFieldConverter{})
+	pluginproto.RegisterConversionServiceServer(pluginServer, selectableFieldConverter{})
 	go func() { _ = pluginServer.Serve(listener) }()
 	t.Cleanup(pluginServer.Stop)
 	conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))

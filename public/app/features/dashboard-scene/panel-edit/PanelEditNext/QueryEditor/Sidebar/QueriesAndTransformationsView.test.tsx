@@ -111,17 +111,9 @@ describe('QueryEditorSidebar', () => {
 
     expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
 
-    // Should render both transformation cards
-    expect(screen.getByRole('button', { name: /select card organize/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /select card reduce/i })).toBeInTheDocument();
-
-    // Count total transformation cards (should be 2).
-    // Filter to "Select card" buttons only, excluding the "Add below" ("+" icon) buttons.
-    const transformCards = screen.getAllByRole('button').filter((button) => {
-      const label = button.getAttribute('aria-label') || '';
-      return label.startsWith('Select card') && (label.includes('organize') || label.includes('reduce'));
-    });
-    expect(transformCards).toHaveLength(2);
+    // getByRole throws on duplicates, so this also asserts exactly one card each.
+    expect(screen.getByRole('button', { name: 'organize' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'reduce' })).toBeInTheDocument();
   });
 
   it('should handle mix of query cards and transformation cards', async () => {
@@ -138,11 +130,11 @@ describe('QueryEditorSidebar', () => {
 
     // Should render both query cards, each with its data source logo
     expect(await screen.findAllByAltText('Test logo')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /select card B/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'B' })).toBeInTheDocument();
 
     // Should render transformation card
-    expect(screen.getByRole('button', { name: /select card organize/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'organize' })).toBeInTheDocument();
   });
 
   it('renders draggable cards with their actions without nesting interactive controls', async () => {
@@ -190,7 +182,7 @@ describe('QueryEditorSidebar', () => {
     await waitFor(() =>
       expect(container.querySelector('[data-rfd-droppable-id="query-sidebar-queries"]')).toBeInTheDocument()
     );
-    expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Reorder/ })).not.toBeInTheDocument();
   });
 
@@ -237,12 +229,12 @@ describe('QueryEditorSidebar', () => {
       });
 
       await user.click(screen.getByRole('button', { name: /queries & expressions/i }));
-      expect(screen.queryByRole('button', { name: /select card A/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'A' })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'More add options' }));
       await user.click(screen.getByRole('menuitem', { name: /add expression/i }));
 
-      expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
     });
 
     it('should expand collapsed queries section when opening the saved query picker', async () => {
@@ -255,13 +247,13 @@ describe('QueryEditorSidebar', () => {
       });
 
       await user.click(screen.getByRole('button', { name: /queries & expressions/i }));
-      expect(screen.queryByRole('button', { name: /select card A/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'A' })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'More add options' }));
       await user.click(screen.getByRole('menuitem', { name: 'Add saved query' }));
 
       expect(mockQueryLibrary.openDrawer).toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
     });
 
     it.each([
@@ -277,13 +269,13 @@ describe('QueryEditorSidebar', () => {
 
       if (collapse) {
         await user.click(screen.getByRole('button', { name: /^transformations$/i }));
-        expect(screen.queryByRole('button', { name: /select card organize/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'organize' })).not.toBeInTheDocument();
       }
 
       await user.click(screen.getByRole('button', { name: 'More add options' }));
       await user.click(screen.getByRole('menuitem', { name: 'Add transformation' }));
 
-      expect(screen.getByRole('button', { name: /select card organize/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'organize' })).toBeInTheDocument();
       expect(setPendingTransformation).toHaveBeenCalledWith({ insertAfter: undefined });
       expect(mockReportInteraction).toHaveBeenCalledWith(
         'grafana_panel_edit_next_interaction',

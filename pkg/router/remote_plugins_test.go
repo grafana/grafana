@@ -12,22 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/testutil"
-	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
-	"go.opentelemetry.io/otel/trace"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/connectivity"
-	"google.golang.org/grpc/metadata"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	"github.com/grafana/grafana-app-sdk/app"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	sdkbackend "github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -38,6 +27,16 @@ import (
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/connectivity"
+	"google.golang.org/grpc/metadata"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const testDeploymentHost = "grafana-appsdktest-app-operator.grafana-router-plugins.svc.cluster.local.:50051"
@@ -172,9 +171,9 @@ func TestRemotePluginsRemoteClient(t *testing.T) {
 			}),
 		)
 		backend := &manifestTestPluginServer{calls: make(chan string, 3)}
-		pluginv3.RegisterAdmissionServiceServer(server, backend)
-		pluginv3.RegisterConversionServiceServer(server, backend)
-		pluginv3.RegisterRouteServiceServer(server, backend)
+		pluginproto.RegisterAdmissionServiceServer(server, backend)
+		pluginproto.RegisterConversionServiceServer(server, backend)
+		pluginproto.RegisterRouteServiceServer(server, backend)
 		legacyBackend := &manifestTestLegacyPluginServer{}
 		pluginv2.RegisterDiagnosticsServer(server, legacyBackend)
 		pluginv2.RegisterResourceServer(server, legacyBackend)
@@ -210,11 +209,11 @@ func TestRemotePluginsRemoteClient(t *testing.T) {
 		require.Equal(t, []byte("test-resource"), responses[0].Body)
 		require.Equal(t, []byte("request body"), responses[1].Body)
 
-		_, err = client.AdmissionReview(ctx, &pluginv3.AdmissionReviewRequest{})
+		_, err = client.AdmissionReview(ctx, &pluginproto.AdmissionReviewRequest{})
 		require.NoError(t, err)
-		_, err = client.ConvertObjects(ctx, &pluginv3.ConvertObjectsRequest{})
+		_, err = client.ConvertObjects(ctx, &pluginproto.ConvertObjectsRequest{})
 		require.NoError(t, err)
-		stream, err := client.CallRoute(ctx, &pluginv3.CallRouteRequest{})
+		stream, err := client.CallRoute(ctx, &pluginproto.CallRouteRequest{})
 		require.NoError(t, err)
 		_, err = stream.Recv()
 		require.NoError(t, err)
@@ -269,25 +268,25 @@ func TestRemotePluginsWithoutBackendClient(t *testing.T) {
 }
 
 type manifestTestPluginServer struct {
-	pluginv3.UnimplementedAdmissionServiceServer
-	pluginv3.UnimplementedConversionServiceServer
-	pluginv3.UnimplementedRouteServiceServer
+	pluginproto.UnimplementedAdmissionServiceServer
+	pluginproto.UnimplementedConversionServiceServer
+	pluginproto.UnimplementedRouteServiceServer
 	calls chan string
 }
 
-func (s *manifestTestPluginServer) AdmissionReview(context.Context, *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (s *manifestTestPluginServer) AdmissionReview(context.Context, *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	s.calls <- "admission"
-	return &pluginv3.AdmissionReviewResponse{}, nil
+	return &pluginproto.AdmissionReviewResponse{}, nil
 }
 
-func (s *manifestTestPluginServer) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (s *manifestTestPluginServer) ConvertObjects(context.Context, *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	s.calls <- "conversion"
-	return &pluginv3.ConvertObjectsResponse{}, nil
+	return &pluginproto.ConvertObjectsResponse{}, nil
 }
 
-func (s *manifestTestPluginServer) CallRoute(_ *pluginv3.CallRouteRequest, stream grpc.ServerStreamingServer[pluginv3.CallRouteResponse]) error {
+func (s *manifestTestPluginServer) CallRoute(_ *pluginproto.CallRouteRequest, stream grpc.ServerStreamingServer[pluginproto.CallRouteResponse]) error {
 	s.calls <- "route"
-	return stream.Send(&pluginv3.CallRouteResponse{})
+	return stream.Send(&pluginproto.CallRouteResponse{})
 }
 
 type manifestTestLegacyPluginServer struct {
@@ -478,10 +477,10 @@ func TestPluginConnectionClosesWithItsLastHandler(t *testing.T) {
 // when the load panics and the router recovers it.
 func TestPluginBackendLoadFailureReleases(t *testing.T) {
 	for name, client := range map[string]PluginClientProvider{
-		"error": func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		"error": func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return nil, nil, errors.New("unreachable")
 		},
-		"panic": func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		"panic": func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			panic("unreachable")
 		},
 	} {
@@ -561,7 +560,7 @@ func TestPluginSettingsStoreLifecycle(t *testing.T) {
 			}
 			plugin := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp}}
 			loadSettingsManifest(t.Context(), &plugin)
-			b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+			b, err := newPluginSettingsBackend(plugin, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 				return struct{ plugins.Client }{}, nil, nil
 			}, deps)
 			require.NoError(t, err)
@@ -611,4 +610,210 @@ func TestRemotePluginsSettingsBackend(t *testing.T) {
 		Definition: definition.PluginDefinition{JSONData: plugins.JSONData{ID: "example", Type: plugins.TypeApp}},
 	})
 	require.ErrorContains(t, err, "invalid app plugin ID")
+}
+
+// testPluginManifest declares the test deployment's group with a kind its app
+// manifest does not have.
+const testPluginManifest = `{
+	"apiVersion": "app.grafana.app/v1alpha1",
+	"kind": "PluginManifest",
+	"spec": {
+		"id": "grafana-appsdktest-app",
+		"server": true,
+		"apis": [{
+			"group": "grafana-appsdktest-app",
+			"versions": [{"name": "v1", "served": true}],
+			"kinds": {"Settings": {"plural": "Settings", "resource": "app", "versions": {"v1": {"health": {"endpoint": true},
+				"schemas": {"Settings": {"type": "object"}}
+			}}}}
+		}, {
+			"group": "appsdktest.ext.grafana.app",
+			"versions": [{"name": "v1alpha1", "served": true}],
+			"kinds": {"Thing": {"plural": "Things", "resource": "things", "versions": {"v1alpha1": {
+				"schemas": {"Thing": {"type": "object"}}
+			}}}}
+		}]
+	}
+}`
+
+func testDeploymentWithPluginManifest(t *testing.T, plugin string) definition.PluginDeployment {
+	t.Helper()
+	entry := testDeployment(testDeploymentHost)
+	raw, err := json.Marshal(entry)
+	require.NoError(t, err)
+	var fields map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(raw, &fields))
+	var def map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(fields["definition"], &def))
+	def["plugin"] = json.RawMessage(plugin)
+	fields["definition"], err = json.Marshal(def)
+	require.NoError(t, err)
+	raw, err = json.Marshal(fields)
+	require.NoError(t, err)
+
+	var decoded definition.PluginDeployment
+	require.NoError(t, json.Unmarshal(raw, &decoded))
+	return decoded
+}
+
+func TestRemoteSettingsVersionMatchesDiscovery(t *testing.T) {
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+	PrepareRemotePlugin(t.Context(), &entry.Definition)
+	_, err := p.SettingsBackend(t.Context(), entry)
+	require.ErrorContains(t, err, `unsupported settings version "v1"`)
+	require.Contains(t, remoteBackend(t, p, entry, false).def.Kinds, "Thing")
+
+	entry = testDeploymentWithPluginManifest(t, strings.ReplaceAll(testPluginManifest, `"v1"`, `"v0alpha1"`))
+	PrepareRemotePlugin(t.Context(), &entry.Definition)
+	backend, err := p.SettingsBackend(t.Context(), entry)
+	require.NoError(t, err)
+	require.Equal(t, entry.Definition.Settings.Versions[0].Name, backend.Group().PreferredVersion.Version)
+}
+
+func TestRemotePluginsPrefersPluginManifest(t *testing.T) {
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+	require.NotNil(t, entry.Definition.Plugin)
+
+	backend := remoteBackend(t, p, entry, false)
+	require.Contains(t, backend.def.Kinds, "Thing", "the declared group is served, not one converted from the app manifest")
+
+	without := remoteBackend(t, p, testDeployment(testDeploymentHost), false)
+	require.Empty(t, without.def.Kinds)
+}
+
+func TestRemotePluginKeyTracksOnlyServedGroup(t *testing.T) {
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	key := func(raw string) string {
+		entry := testDeploymentWithPluginManifest(t, raw)
+		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		return remoteBackend(t, p, entry, false).Key()
+	}
+
+	before := key(testPluginManifest)
+	require.Equal(t, before, key(strings.ReplaceAll(testPluginManifest, `"v1"`, `"v2"`)))
+	require.NotEqual(t, before, key(strings.ReplaceAll(testPluginManifest, `"Thing"`, `"Widget"`)))
+}
+
+func TestRemotePluginRejectsUndeclaredGroup(t *testing.T) {
+	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+	stale := &app.ManifestData{Group: "stale.ext.grafana.app", Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}
+	_, err := newTestRemotePlugins(t, PluginDependencies{}).Backend(entry, stale, false)
+	require.ErrorContains(t, err, "does not declare group")
+}
+
+func TestBuildPluginBackendRejectsMismatchedDeclaredGroup(t *testing.T) {
+	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+	declared, ok := entry.Definition.Group("appsdktest.ext.grafana.app")
+	require.True(t, ok)
+	other := *entry.Definition.Manifests[0]
+	other.Group = "other.ext.grafana.app"
+
+	_, err := buildPluginBackend(entry.Definition.JSONData.ID, &other, &declared, nil, PluginDependencies{}, nil, false)
+	require.ErrorContains(t, err, "does not match manifest group")
+}
+
+func TestPrepareRemotePluginPrefersPluginManifest(t *testing.T) {
+	t.Run("an entry with only a plugin manifest", func(t *testing.T) {
+		entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+		entry.Definition.JSONData = plugins.JSONData{}
+		entry.Definition.Manifests = nil
+
+		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		require.Equal(t, "grafana-appsdktest-app", entry.Definition.JSONData.ID)
+		require.Equal(t, plugins.TypeApp, entry.Definition.JSONData.Type)
+		require.True(t, entry.Definition.JSONData.Backend)
+		require.NotNil(t, entry.Definition.Plugin)
+		require.Len(t, entry.Definition.Manifests, 1)
+		require.Equal(t, "appsdktest.ext.grafana.app", entry.Definition.Manifests[0].Group, "the app manifests are derived from the plugin manifest")
+		require.NotNil(t, entry.Definition.Settings)
+		require.Equal(t, "grafana-appsdktest-app", entry.Definition.Settings.Group)
+	})
+
+	// The entry's app manifests can carry what a plugin manifest cannot, such
+	// as an HTTP operator's webhooks.
+	t.Run("only matching operator metadata is kept", func(t *testing.T) {
+		entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+		entry.Definition.Manifests[0].Operator = &app.ManifestOperatorInfo{URL: "https://operator.example"}
+		entry.Definition.Manifests = append(entry.Definition.Manifests, &app.ManifestData{Group: "stale.ext.grafana.app"})
+
+		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		require.Len(t, entry.Definition.Manifests, 1)
+		backend := remoteBackend(t, newTestRemotePlugins(t, PluginDependencies{}), entry, false)
+		published := publishedManifests([]Backend{backend}, nil)[backend.Group().Name]
+		require.NotNil(t, published)
+		require.NotNil(t, published.Operator)
+		require.Equal(t, "https://operator.example", published.Operator.URL)
+		require.Len(t, published.Versions, 1)
+		require.Len(t, published.Versions[0].Kinds, 1)
+		require.Equal(t, "Thing", published.Versions[0].Kinds[0].Kind)
+		require.NotNil(t, entry.Definition.Settings, "settings come from the plugin manifest")
+	})
+
+	// The publisher completed the settings group, so the router does not
+	// derive it again from plugin.json.
+	t.Run("the settings group is served as declared", func(t *testing.T) {
+		entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+		entry.Definition.JSONData.Routes = []*plugins.Route{{Path: "upstream", URL: "https://upstream.example"}}
+
+		PrepareRemotePlugin(t.Context(), &entry.Definition)
+		for path := range entry.Definition.Settings.Versions[0].OpenAPI.Paths {
+			require.NotContains(t, path, "/proxy/")
+		}
+	})
+}
+
+// A deployment written by a newer plugin SDK still serves, from its app
+// manifests.
+func TestPrepareRemotePluginFallsBackFromUnreadablePluginManifest(t *testing.T) {
+	entry := testDeploymentWithPluginManifest(t, `{
+		"apiVersion": "app.grafana.app/v1alpha1",
+		"kind": "PluginManifest",
+		"spec": {"id": "grafana-appsdktest-app", "server": true, "notYetKnown": true}
+	}`)
+	require.Nil(t, entry.Definition.Plugin, "the entry is decoded without it")
+
+	PrepareRemotePlugin(t.Context(), &entry.Definition)
+	require.Len(t, entry.Definition.Manifests, 1)
+	require.Equal(t, "appsdktest.ext.grafana.app", entry.Definition.Manifests[0].Group)
+	require.NotNil(t, entry.Definition.Plugin, "one is built from the app manifests")
+	_, ok := entry.Definition.Group("appsdktest.ext.grafana.app")
+	require.True(t, ok)
+
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	backend := remoteBackend(t, p, entry, false)
+	require.Equal(t, "appsdktest.ext.grafana.app", backend.Group().Name)
+}
+
+// An entry from a publisher that does not send a plugin manifest gets one,
+// with what cannot be converted left out and the rest still served.
+func TestPrepareRemotePluginFillsPluginManifest(t *testing.T) {
+	entry := testDeployment(testDeploymentHost)
+	// Its kind's plural differs between versions, which a group definition,
+	// with one plural for every version, cannot hold.
+	mismatched := &app.ManifestData{
+		AppName: "grafana-appsdktest-app", Group: "mismatched.ext.grafana.app", PreferredVersion: "v1",
+		Versions: []app.ManifestVersion{
+			{Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Things", Scope: "Namespaced"}}},
+			{Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Thing", Plural: "Widgets", Scope: "Namespaced"}}},
+		},
+	}
+	entry.Definition.Manifests = append(entry.Definition.Manifests, mismatched)
+
+	PrepareRemotePlugin(t.Context(), &entry.Definition)
+	require.NotNil(t, entry.Definition.Plugin)
+	_, ok := entry.Definition.Group("appsdktest.ext.grafana.app")
+	require.True(t, ok, "the group that converts is kept")
+	_, ok = entry.Definition.Group("mismatched.ext.grafana.app")
+	require.False(t, ok, "the group that does not is left out")
+	_, ok = entry.Definition.Group("grafana-appsdktest-app")
+	require.True(t, ok, "the settings group is completed")
+	require.NotNil(t, entry.Definition.Settings)
+	require.Len(t, entry.Definition.Manifests, 2, "the source can still count skipped groups")
+
+	p := newTestRemotePlugins(t, PluginDependencies{})
+	_, err := p.Backend(entry, entry.Definition.Manifests[1], false)
+	require.ErrorContains(t, err, "does not declare group")
+	require.Equal(t, "appsdktest.ext.grafana.app", remoteBackend(t, p, entry, false).Group().Name)
 }

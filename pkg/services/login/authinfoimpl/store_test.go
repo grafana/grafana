@@ -71,6 +71,21 @@ func TestIntegrationAuthInfoStore(t *testing.T) {
 		require.Equal(t, login.GoogleAuthModule, labels[2])
 	})
 
+	t.Run("label store reads labels without a secrets service", func(t *testing.T) {
+		ctx := t.Context()
+		require.NoError(t, store.SetAuthInfo(ctx, &login.SetAuthInfoCommand{
+			AuthModule: login.GithubAuthModule,
+			AuthId:     "77",
+			UserId:     7,
+			UserUID:    "7",
+		}))
+
+		labels, err := NewLabelStore(legacysql.NewDatabaseProvider(sql)).
+			GetUsersRecentlyUsedLabel(ctx, login.GetUserLabelsQuery{UserIDs: []int64{7}})
+		require.NoError(t, err)
+		require.Equal(t, map[int64]string{7: login.GithubAuthModule}, labels)
+	})
+
 	t.Run("should always get the latest used", func(t *testing.T) {
 		ctx := t.Context()
 		require.NoError(t, store.SetAuthInfo(ctx, &login.SetAuthInfoCommand{

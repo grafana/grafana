@@ -80,7 +80,14 @@ func TestIntegrationStars(t *testing.T) {
 					res := req.AbsPath("apis", "collections.grafana.app", "v1alpha1",
 						"namespaces", "default", "stars", adminStarName,
 						"update", "dashboard.grafana.app", "Dashboard", uid).Do(ctx)
-					require.NoError(t, res.Error(), "star %s (remove:%t)", uid, remove)
+					raw, err := res.Raw()
+					require.NoError(t, err, "star %s (remove:%t)", uid, remove)
+					var status metav1.Status
+					require.NoError(t, json.Unmarshal(raw, &status))
+					require.Equal(t, "Status", status.Kind, string(raw))
+					require.Equal(t, "v1", status.APIVersion)
+					require.Equal(t, metav1.StatusSuccess, status.Status)
+					require.Equal(t, int32(http.StatusOK), status.Code)
 					return
 				}
 				method := http.MethodPost

@@ -369,6 +369,39 @@ describe('TextNGEditor', () => {
     });
   });
 
+  it('keeps focus on the selected file when switching with the keyboard', async () => {
+    setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    const html = screen.getByRole('radio', { name: 'HTML' });
+    const css = screen.getByRole('radio', { name: 'CSS' });
+    html.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(css).toBeChecked();
+    expect(mockEditorProps?.language).toBe('css');
+    expect(css).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(html).toBeChecked();
+    expect(html).toHaveFocus();
+  });
+
+  it('commits a burst of CSS edits once', async () => {
+    const { onChange } = setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'CSS' }), 'body');
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ content: 'hello', css: 'body' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns to the template after switching from HTML to Markdown', async () => {
+    setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
+    await selectMode('Markdown');
+    expect(screen.queryByRole('radio', { name: 'CSS' })).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveValue('hello');
+  });
+
   describe('formatting toolbar', () => {
     it('renders alongside the editor in Write view', async () => {
       setup('hello', TextMode.Markdown);

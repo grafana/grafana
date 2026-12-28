@@ -21,7 +21,7 @@ interface Step2WrapperProps {
 
 export function Step2Wrapper({ step1Completed, canImport, onNext, onSkip }: Step2WrapperProps) {
   const isStep2Valid = useStep2Validation(canImport);
-  const { watch, setValue } = useFormContext<ImportFormValues>();
+  const { watch } = useFormContext<ImportFormValues>();
   const { setStepSkipped } = useStepperState();
   const [rulesSource, rulesDatasourceUID, rulesYamlFile] = watch([
     'rulesSource',
@@ -36,11 +36,7 @@ export function Step2Wrapper({ step1Completed, canImport, onNext, onSkip }: Step
   // nothing from it is imported. Choosing a source turns that off again.
   useEffect(() => {
     setStepSkipped(StepKey.Rules, isEmpty);
-    setValue('step2Skipped', isEmpty);
-    if (isEmpty) {
-      setValue('step2Completed', false);
-    }
-  }, [isEmpty, setStepSkipped, setValue]);
+  }, [isEmpty, setStepSkipped]);
 
   return (
     <WizardStep

@@ -3,7 +3,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { type FavoriteDatasources, reportInteraction } from '@grafana/runtime';
 
 import { DataSourceCard } from './DataSourceCard';
-import { INTERACTION_EVENT_NAME, INTERACTION_ITEM } from './DataSourcePicker';
+import { INTERACTION_EVENT_NAME, INTERACTION_ITEM } from './interaction';
 import { isDataSourceMatch } from './utils';
 
 export type DataSourceCardItemProps = {

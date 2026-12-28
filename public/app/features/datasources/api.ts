@@ -10,9 +10,14 @@ import { getMessageFromError } from 'app/core/utils/errors';
 
 import { DeprecatedInternalId } from '../apiserver/types';
 
+import { resolveDataSourceAPI } from './apiVersion';
+
 export const getDataSources = async (): Promise<DataSourceSettings[]> => {
   return await getBackendSrv().get('/api/datasources');
 };
+
+// The version saves used before they asked discovery, so it stands in when discovery can't answer.
+const LEGACY_DATASOURCE_API_VERSION = 'v0alpha1';
 
 // From pkg/storage/unified/apistore/secure.go
 const LEGACY_DATASOURCE_SECURE_VALUE_NAME_PREFIX = 'lds-sv-';
@@ -99,7 +104,7 @@ const convertLegacyDatasourceSettingsPartialToK8sDatasourceSettings = (
 export const convertLegacyDatasourceSettingsToK8sDatasourceSettings = (
   dsSettings: DataSourceSettings,
   namespace: string,
-  version: string
+  apiVersion: string
 ): DataSourceSettingsK8s => {
   let k8sMetadata: K8sMetadata = {
     name: dsSettings.uid,
@@ -126,7 +131,7 @@ export const convertLegacyDatasourceSettingsToK8sDatasourceSettings = (
     kind: 'DataSource',
     metadata: k8sMetadata,
     spec: k8sSpec,
-    apiVersion: dsSettings.type + '.datasource.grafana.app/' + version,
+    apiVersion,
   };
   return dsK8sSettings;
 };
@@ -279,11 +284,11 @@ export const getDataSourcePlugins = () => getBackendSrv().get('/api/plugins', { 
 
 export const updateDataSource = async (dataSource: DataSourceSettings) => {
   if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs, false)) {
-    let k8sVersion = 'v0alpha1';
+    const { group, preferredVersion = LEGACY_DATASOURCE_API_VERSION } = await resolveDataSourceAPI(dataSource.type);
     let dsK8sSettings = convertLegacyDatasourceSettingsToK8sDatasourceSettings(
       dataSource,
       config.namespace,
-      k8sVersion
+      `${group}/${preferredVersion}`
     );
 
     if (dataSource.secureJsonData) {

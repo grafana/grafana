@@ -1064,6 +1064,89 @@ func TestFolderAPIBuilder_Validate_Delete(t *testing.T) {
 	}
 }
 
+func TestTerminatingLabelIsRecognizedByTheFolderModule(t *testing.T) {
+	// The folder module keeps its own copy of the label, as it pins an older apimachinery.
+	f := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "f", Labels: map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}}}
+	meta, err := utils.MetaAccessor(f)
+	require.NoError(t, err)
+	require.True(t, folders.IsTerminating(meta))
+}
+
+func TestFolderAPIBuilder_Mutate_TerminatingLabel(t *testing.T) {
+	// The label blocks every change to a folder's tree, so only the server's cascade, whose writes skip
+	// admission, sets it. Clients can neither add it nor drop it by omission.
+	folderWith := func(labels map[string]string) *folders.Folder {
+		return &folders.Folder{Spec: folders.FolderSpec{Title: "title"}, ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-123", Name: "f", Labels: labels}}
+	}
+	terminating := func() map[string]string {
+		return map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+	}
+	mutate := func(t *testing.T, op admission.Operation, obj, old *folders.Folder) *folders.Folder {
+		b := &FolderAPIBuilder{}
+		var oldObj runtime.Object
+		if old != nil {
+			oldObj = old
+		}
+		require.NoError(t, b.Mutate(t.Context(), admission.NewAttributesRecord(
+			obj, oldObj, folders.SchemeGroupVersion.WithKind("folder"), "stacks-123", "f",
+			folders.SchemeGroupVersion.WithResource("folders"), "", op, nil, false, &user.SignedInUser{},
+		), nil))
+		return obj
+	}
+
+	withToken := func(f *folders.Folder, token string) *folders.Folder {
+		f.Annotations = map[string]string{utils.AnnoKeyFolderTerminatingWalk: token}
+		return f
+	}
+
+	t.Run("a create drops it, so an exported folder can be applied again", func(t *testing.T) {
+		setCascadeToggles(t, false, false)
+		got := mutate(t, admission.Create, withToken(folderWith(map[string]string{"other": "x", utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}), "walk-1"), nil)
+		require.Equal(t, map[string]string{"other": "x"}, got.Labels)
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+	})
+
+	t.Run("an update keeps the walk's token and cannot change it", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(nil), "forged"), withToken(folderWith(terminating()), "walk-1"))
+		require.Equal(t, "walk-1", got.Annotations[utils.AnnoKeyFolderTerminatingWalk])
+	})
+
+	t.Run("an update without annotations keeps the walk's token", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(nil), withToken(folderWith(terminating()), "walk-1"))
+		require.Equal(t, "walk-1", got.Annotations[utils.AnnoKeyFolderTerminatingWalk])
+	})
+
+	t.Run("a label stamped without a token does not take one from the client", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(nil), "forged"), folderWith(terminating()))
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+	})
+
+	t.Run("clearing the label clears the token", func(t *testing.T) {
+		got := mutate(t, admission.Update, withToken(folderWith(map[string]string{utils.LabelKeyFolderTerminating: "false"}), "walk-1"), withToken(folderWith(terminating()), "walk-1"))
+		require.NotContains(t, got.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+	})
+
+	t.Run("an update cannot add it", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(terminating()), folderWith(nil))
+		require.NotContains(t, got.Labels, utils.LabelKeyFolderTerminating)
+	})
+
+	t.Run("an update that omits it keeps it", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(map[string]string{"other": "x"}), folderWith(terminating()))
+		require.Equal(t, map[string]string{"other": "x", utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}, got.Labels)
+	})
+
+	t.Run("setting it to false removes it, to recover a folder a failed cascade left marked", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(map[string]string{utils.LabelKeyFolderTerminating: "false"}), folderWith(terminating()))
+		require.NotContains(t, got.Labels, utils.LabelKeyFolderTerminating)
+	})
+
+	t.Run("false on a folder without it is not stored", func(t *testing.T) {
+		got := mutate(t, admission.Update, folderWith(map[string]string{utils.LabelKeyFolderTerminating: "false"}), folderWith(nil))
+		require.NotContains(t, got.Labels, utils.LabelKeyFolderTerminating)
+	})
+}
+
 func TestFolderAPIBuilder_Validate_Update(t *testing.T) {
 	tests := []struct {
 		name       string

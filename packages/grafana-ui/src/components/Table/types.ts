@@ -110,7 +110,9 @@ export interface TableRTProps {
   onColumnResize?: TableColumnResizeActionCallback;
   onSortByChange?: TableSortByActionCallback;
   onCellFilterAdded?: TableFilterActionCallback;
+  /** @deprecated Configure footer reducers on fields instead. */
   footerOptions?: TableFooterCalc;
+  /** @deprecated Configure footer reducers on fields instead. */
   footerValues?: FooterItem[];
   enablePagination?: boolean;
   cellHeight?: schema.TableCellHeight;
@@ -121,6 +123,7 @@ export interface TableRTProps {
   initialRowIndex?: number;
   fieldConfig?: FieldConfigSource;
   getActions?: GetActionsFunction;
+  /** @deprecated Capture variable interpolation in your getActions callback instead. */
   replaceVariables?: InterpolateFunction;
 }
 

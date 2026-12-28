@@ -1,4 +1,3 @@
-import { type AlertRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { locationService } from '@grafana/runtime';
 
 import {
@@ -6,7 +5,7 @@ import {
   recordingRuleToFormDefaults,
 } from '../../components/rule-editor/alert-rule-form/appPlatformToFormValues';
 import { type RuleFormValues } from '../../types/rule-form';
-import { type RuleKind } from '../shared/ruleKind';
+import { type RuleKind, isAlertRule } from '../shared/ruleKind';
 
 import { type DeletedRule } from './deletedRulesPage';
 
@@ -14,10 +13,6 @@ const KIND_CONFIG = {
   alert: { path: '/alerting/new' as const, returnTo: '/alerting/rules/alert/deleted' },
   recording: { path: '/alerting/new/grafana-recording' as const, returnTo: '/alerting/rules/recording/deleted' },
 } satisfies Record<RuleKind, { path: string; returnTo: string }>;
-
-function isAlertRule(rule: DeletedRule): rule is AlertRule {
-  return rule.kind === 'AlertRule';
-}
 
 function toFormDefaults(rule: DeletedRule): Partial<RuleFormValues> {
   return isAlertRule(rule) ? alertRuleToFormDefaults(rule) : recordingRuleToFormDefaults(rule);

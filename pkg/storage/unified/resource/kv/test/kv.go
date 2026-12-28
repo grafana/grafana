@@ -20,20 +20,21 @@ import (
 
 // Test names for the KV test suite
 const (
-	TestKVGet            = "get operations"
-	TestKVSave           = "save operations"
-	TestKVAllSections    = "all sections"
-	TestKVDelete         = "delete operations"
-	TestKVKeys           = "keys listing"
-	TestKVKeysWithLimits = "keys with limits and ranges"
-	TestKVKeysWithSort   = "keys with sorting"
-	TestKVConcurrent     = "concurrent operations"
-	TestKVUnixTimestamp  = "unix timestamp"
-	TestKVBatchGet       = "batch get operations"
-	TestKVBatchDelete    = "batch delete operations"
-	TestKVBatch          = "batch operations"
-	TestKVBatchCAS       = "batch compare and swap"
-	TestKVProperties     = "property-based test"
+	TestKVGet                  = "get operations"
+	TestKVSave                 = "save operations"
+	TestKVAllSections          = "all sections"
+	TestKVDelete               = "delete operations"
+	TestKVKeys                 = "keys listing"
+	TestKVKeysWithLimits       = "keys with limits and ranges"
+	TestKVKeysWithSort         = "keys with sorting"
+	TestKVConcurrent           = "concurrent operations"
+	TestKVUnixTimestamp        = "unix timestamp"
+	TestKVBatchGet             = "batch get operations"
+	TestKVBatchDelete          = "batch delete operations"
+	TestKVBatch                = "batch operations"
+	TestKVBatchCAS             = "batch compare and swap"
+	TestKVProperties           = "property-based test"
+	TestKVConcurrentProperties = "concurrent property-based test"
 
 	// Use `eventsSection` as the section for the tests, as the sqlkv implementation
 	// needs a real section to determine which table to use.
@@ -88,6 +89,7 @@ func RunKVTest(t *testing.T, kv kvpkg.KV, opts *KVTestOptions) {
 		{TestKVBatch, runTestKVBatch},
 		{TestKVBatchCAS, runTestKVBatchCompareAndSwap},
 		{TestKVProperties, runTestKVProperties},
+		{TestKVConcurrentProperties, runTestKVConcurrentProperties},
 	}
 
 	for _, tc := range cases {

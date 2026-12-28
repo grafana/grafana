@@ -631,12 +631,12 @@ func TestCreateFolder(t *testing.T) {
 				folderObj := &unstructured.Unstructured{Object: map[string]interface{}{"foo": "bar"}}
 				mockClient := &MockDynamicResourceInterface{}
 				// EnsureFolderExists (CreateFolderWithUID): Get → NotFound, Create succeeds
-				mockClient.On("Get", mock.Anything, mock.AnythingOfType("string"), metav1.GetOptions{}, []string(nil)).
+				mockClient.On("Get", mock.Anything, mock.AnythingOfType("string"), metav1.GetOptions{}).
 					Return(nil, notFound).Once()
-				mockClient.On("Create", mock.Anything, mock.Anything, metav1.CreateOptions{}, []string(nil)).
+				mockClient.On("Create", mock.Anything, mock.Anything, metav1.CreateOptions{}).
 					Return(&unstructured.Unstructured{Object: map[string]interface{}{}}, nil).Once()
 				// GetFolder: Get → folderObj
-				mockClient.On("Get", mock.Anything, mock.AnythingOfType("string"), metav1.GetOptions{}, []string(nil)).
+				mockClient.On("Get", mock.Anything, mock.AnythingOfType("string"), metav1.GetOptions{}).
 					Return(folderObj, nil).Once()
 				t.Cleanup(func() { mockClient.AssertExpectations(t) })
 
@@ -661,7 +661,7 @@ func TestCreateFolder(t *testing.T) {
 
 				mockClient := &MockDynamicResourceInterface{}
 				// EnsureFolderExists (CreateFolderWithUID): Get → non-NotFound error
-				mockClient.On("Get", mock.Anything, mock.AnythingOfType("string"), metav1.GetOptions{}, []string(nil)).
+				mockClient.On("Get", mock.Anything, mock.AnythingOfType("string"), metav1.GetOptions{}).
 					Return(nil, fmt.Errorf("server error")).Once()
 				t.Cleanup(func() { mockClient.AssertExpectations(t) })
 
@@ -1295,7 +1295,7 @@ func TestUpdateFolderMetadata(t *testing.T) {
 
 				mockClient := &MockDynamicResourceInterface{}
 				// GetFolder call after EnsureFolderPathExist succeeds
-				mockClient.On("Get", mock.Anything, existingUID, metav1.GetOptions{}, []string(nil)).
+				mockClient.On("Get", mock.Anything, existingUID, metav1.GetOptions{}).
 					Return(folderObj, nil)
 				t.Cleanup(func() { mockClient.AssertExpectations(t) })
 
@@ -1696,7 +1696,7 @@ func TestDualReadWriter_FolderScopeGuard(t *testing.T) {
 		t.Helper()
 
 		client := &MockDynamicResourceInterface{}
-		client.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		client.On("Update", mock.Anything, mock.Anything, mock.Anything).
 			Return(&unstructured.Unstructured{}, nil)
 
 		parsed := newParsed(t, folderScoped, client)
@@ -1885,7 +1885,7 @@ func TestDualReadWriter_UpdateResourceKeepsCommittedSecureValues(t *testing.T) {
 	var dryRunObj, liveObj *unstructured.Unstructured
 	client := &MockDynamicResourceInterface{}
 	client.On("Get", mock.Anything, "ds-1", metav1.GetOptions{}, mock.Anything).Return(existing, nil)
-	client.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	client.On("Update", mock.Anything, mock.Anything, mock.Anything).
 		Return(&unstructured.Unstructured{}, nil).
 		Run(func(args mock.Arguments) {
 			written := args.Get(1).(*unstructured.Unstructured).DeepCopy()
@@ -2064,7 +2064,7 @@ func TestMoveFile_SecureValues(t *testing.T) {
 		config, rw := newSyncedGitRepo(t)
 		mockParser := NewMockParser(t)
 		mockClient := &MockDynamicResourceInterface{}
-		mockClient.On("Get", mock.Anything, "dash-uid", metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, "dash-uid", metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(DashboardResource.GroupResource(), "dash-uid")).Once()
 		t.Cleanup(func() { mockClient.AssertExpectations(t) })
 
@@ -2096,8 +2096,8 @@ func TestMoveFile_SecureValues(t *testing.T) {
 		require.ErrorIs(t, err, ErrSecureValuesNotAllowed)
 		require.Contains(t, err.Error(), "cannot be created or removed from a github repository")
 		require.NotContains(t, err.Error(), "super-secret")
-		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-		mockClient.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
 		rw.AssertNotCalled(t, "Move", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
@@ -2107,9 +2107,9 @@ func TestMoveFile_SecureValues(t *testing.T) {
 		config, rw := newSyncedGitRepo(t)
 		mockParser := NewMockParser(t)
 		mockClient := &MockDynamicResourceInterface{}
-		mockClient.On("Get", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		mockClient.On("Get", mock.Anything, mock.Anything, mock.Anything).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{Resource: "dashboards"}, "dash-uid")).Maybe()
-		mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		mockClient.On("Create", mock.Anything, mock.Anything, mock.Anything).
 			Return(&unstructured.Unstructured{}, nil).Maybe()
 
 		committed := map[string]any{

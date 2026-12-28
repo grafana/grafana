@@ -137,7 +137,6 @@ async function internalUpdateAppPluginSettings(
  * Follows the legacy `POST /api/plugins/:id/settings` semantics:
  * - `jsonData` replaces the stored value; an omitted or empty `jsonData` keeps it.
  * - `secureJsonData` is merged per key; an omitted key keeps its value and an empty string removes it.
- * - `pinned` is not stored.
  *
  * With `plugins.useMTPluginSettings` enabled, two rules differ from the legacy endpoint:
  * - An omitted `enabled` keeps the stored value.

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"sync"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -70,9 +70,9 @@ func reportPluginPanic(done func(error)) {
 	}
 }
 
-type breakerPluginClientV3 struct{ appclientv3.Client }
+type breakerPluginClientV3 struct{ clientv3.Client }
 
-func (c *breakerPluginClientV3) AdmissionReview(ctx context.Context, req *pluginv3.AdmissionReviewRequest) (*pluginv3.AdmissionReviewResponse, error) {
+func (c *breakerPluginClientV3) AdmissionReview(ctx context.Context, req *pluginproto.AdmissionReviewRequest) (*pluginproto.AdmissionReviewResponse, error) {
 	done, err := allowPluginCall(ctx)
 	if err != nil {
 		return nil, err
@@ -83,7 +83,7 @@ func (c *breakerPluginClientV3) AdmissionReview(ctx context.Context, req *plugin
 	return res, err
 }
 
-func (c *breakerPluginClientV3) ConvertObjects(ctx context.Context, req *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+func (c *breakerPluginClientV3) ConvertObjects(ctx context.Context, req *pluginproto.ConvertObjectsRequest) (*pluginproto.ConvertObjectsResponse, error) {
 	done, err := allowPluginCall(ctx)
 	if err != nil {
 		return nil, err
@@ -94,7 +94,7 @@ func (c *breakerPluginClientV3) ConvertObjects(ctx context.Context, req *pluginv
 	return res, err
 }
 
-func (c *breakerPluginClientV3) CallRoute(ctx context.Context, req *pluginv3.CallRouteRequest) (grpc.ServerStreamingClient[pluginv3.CallRouteResponse], error) {
+func (c *breakerPluginClientV3) CallRoute(ctx context.Context, req *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
 	done, err := allowPluginCall(ctx)
 	if err != nil {
 		return nil, err
@@ -115,11 +115,11 @@ func (c *breakerPluginClientV3) CallRoute(ctx context.Context, req *pluginv3.Cal
 }
 
 type breakerPluginRouteStream struct {
-	grpc.ServerStreamingClient[pluginv3.CallRouteResponse]
+	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 	done func(error)
 }
 
-func (s *breakerPluginRouteStream) Recv() (*pluginv3.CallRouteResponse, error) {
+func (s *breakerPluginRouteStream) Recv() (*pluginproto.CallRouteResponse, error) {
 	defer reportPluginPanic(s.done)
 	res, err := s.ServerStreamingClient.Recv()
 	// gRPC can defer a connection error until Recv. The first response settles

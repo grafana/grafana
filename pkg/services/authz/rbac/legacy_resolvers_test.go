@@ -295,8 +295,10 @@ func TestLegacyCheckResolverParity(t *testing.T) {
 			require.Equal(t, tc.calls, calls)
 
 			calls = nil
-			s := NewTestService("u-1", tc.permissions, nil).
+			s, scopeResolverErr := NewTestService("u-1", tc.permissions, nil).
 				WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			gotAllowed, gotErr := s.evaluateLegacyWithResolvers(
 				request.WithNamespace(t.Context(), "org-12"),
 				evaluator,
@@ -346,8 +348,10 @@ func TestLegacyCheckSharedWithMeEnablesResolversWithoutStoredGrants(t *testing.T
 			return nil, errors.New("resource lookup failed")
 		},
 	))
-	s := NewTestService("u-1", nil, nil).
+	s, scopeResolverErr := NewTestService("u-1", nil, nil).
 		WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	s.store.(*fakeStore).basicRole = &store.BasicRole{Role: "Viewer"}
 	s.identityStore.(*fakeIdentityStore).userTeams = []int64{10}
 	s.actionResolver = legacyActionResolver{}
@@ -376,9 +380,10 @@ func TestLegacyCheckMissingFolderIsScopeNotFound(t *testing.T) {
 	ac := acimpl.ProvideAccessControlTest()
 	folderSvc := &foldertest.FakeService{ExpectedError: folder.ErrFolderNotFound.Errorf("folder not found")}
 	ac.RegisterScopeAttributeResolver(folder.NewFolderUIDScopeResolver(folderSvc))
-	s := NewTestService("u-1", []accesscontrol.Permission{
+	s, scopeResolverErr := NewTestService("u-1", []accesscontrol.Permission{
 		{Action: folder.ActionFoldersRead, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID("other")},
 	}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
 
 	got, err := s.LegacyCheck(legacyCheckContext(t), legacyPermissionRequest(
 		"user:u-1", folder.ActionFoldersRead, folder.ScopeFoldersProvider.GetResourceScopeUID("missing"),
@@ -396,9 +401,10 @@ func TestLegacyCheckMissingFolderIDIsScopeNotFound(t *testing.T) {
 	ac := acimpl.ProvideAccessControlTest()
 	folderimpl.ProvideService(ac, nil, featuremgmt.WithFeatures(), supportbundlestest.NewFakeBundleService(),
 		nil, setting.NewCfg(), nil, tracing.InitializeTracerForTest(), searchMock, sort.ProvideService(), apiserver.WithoutRestConfig)
-	s := NewTestService("u-1", []accesscontrol.Permission{
+	s, scopeResolverErr := NewTestService("u-1", []accesscontrol.Permission{
 		{Action: folder.ActionFoldersRead, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID("other")},
 	}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
 
 	got, err := s.LegacyCheck(legacyCheckContext(t), legacyPermissionRequest(
 		"user:u-1", folder.ActionFoldersRead, folder.ScopeFoldersProvider.GetResourceScope("123"),
@@ -440,12 +446,14 @@ func TestLegacyCheckResolversOverGRPC(t *testing.T) {
 			return []string{"folders:uid:parent"}, nil
 		},
 	))
-	s := NewTestService("u-1", []accesscontrol.Permission{
+	s, scopeResolverErr := NewTestService("u-1", []accesscontrol.Permission{
 		{
 			Action: "dashboards:read",
 			Scope:  "folders:uid:parent",
 		},
 	}, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	listener := bufconn.Listen(1024 * 1024)
 	authInfo, ok := types.AuthInfoFrom(legacyCheckContext(t))
 	require.True(t, ok)

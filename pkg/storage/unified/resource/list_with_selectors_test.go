@@ -1680,6 +1680,31 @@ func TestListWithSelectorsAuthorizesRowsAfterReadingThemByDefault(t *testing.T) 
 	require.Equal(t, []string{"open", "closed"}, access.checkedFolders, "one check per row, in its stored folder")
 }
 
+// A missing service permission maps to 403 like a user denial, but it must fail
+// the list rather than hide every row behind an empty successful response.
+func TestListWithSelectorsSurfacesMissingServicePermission(t *testing.T) {
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
+	backend := setupTestStorageBackend(t)
+	rv := seedResource(t, backend, ctx, "item", "open")
+	s := createTestServer(&stubSearchClient{resp: folderSearchResponse(rv, []*resourcepb.ResourceSearchRow{
+		folderSearchRow(appsKey("item"), rv, "open", "s1"),
+	})}, 1<<20)
+	s.backend = backend
+	key := appsKey("")
+	s.access = &callbackAccessClient{fn: func(claims.CheckRequest, string) (claims.CheckResponse, error) {
+		return claims.CheckResponse{}, missingServicePermissionError(false, key.Group, key.Resource, "", "get")
+	}}
+
+	resp, err := s.listWithSelectors(ctx, &resourcepb.ListRequest{
+		Options: &resourcepb.ListOptions{Key: key, Fields: []*resourcepb.Requirement{{Key: "spec.foo"}}},
+	})
+
+	require.Nil(t, resp)
+	res := rpcErrorResult(t, err)
+	require.Equal(t, int32(http.StatusForbidden), res.Code)
+	require.Contains(t, res.Message, ErrServiceCannotDelegate.Error())
+}
+
 func TestListWithSelectorsWithoutIndexedFoldersAuthorizesAfterReading(t *testing.T) {
 	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 	backend := setupTestStorageBackend(t)

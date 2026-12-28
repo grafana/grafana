@@ -10,6 +10,7 @@ import { type DashboardEditView } from '../../settings/utils';
 import { type DashboardSidebarLike } from '../../sidebar/types';
 import { type DashboardControls } from '../DashboardControls';
 import { type DashboardLayoutOrchestrator } from '../DashboardLayoutOrchestrator';
+import { type DashboardScene } from '../DashboardScene';
 import {
   dashboardModesEnabled,
   dashboardPlanEditingEnabled,
@@ -184,6 +185,14 @@ export interface DashboardSceneLike extends SceneObject<DashboardSceneState>, La
 
 export function isDashboardSceneLike(obj: unknown): obj is DashboardSceneLike {
   return typeof obj === 'object' && obj !== null && 'isDashboardScene' in obj && obj.isDashboardScene === true;
+}
+
+/**
+ * Narrows to DashboardScene without importing it at runtime, for code that DashboardScene imports, such as the panel
+ * renderers. Only DashboardScene sets the isDashboardScene marker.
+ */
+export function isDashboardScene(obj: unknown): obj is DashboardScene {
+  return isDashboardSceneLike(obj);
 }
 
 /**

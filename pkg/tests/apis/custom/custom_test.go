@@ -79,6 +79,15 @@ func TestIntegrationCustomApp(t *testing.T) {
 		return false
 	}
 
+	// The router starts serving custom.grafana.app after the server is up; until then
+	// every request to the group is a NotFound, which would mask the Forbidden below.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		_, err := adminKinds.Resource.List(ctx, metav1.ListOptions{})
+		assert.NoError(c, err)
+		_, err = adminAPIs.Resource.List(ctx, metav1.ListOptions{})
+		assert.NoError(c, err)
+	}, 30*time.Second, 200*time.Millisecond, "custom.grafana.app is not served")
+
 	t.Run("only admins write definitions", func(t *testing.T) {
 		editorAPIs := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Editor, GVR: apisGVR})
 		_, err := editorAPIs.Resource.Create(ctx, customAPIObject("inventory"), metav1.CreateOptions{})

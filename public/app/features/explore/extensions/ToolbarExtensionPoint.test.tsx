@@ -7,7 +7,7 @@ import { Provider } from 'react-redux';
 import { type ExplorePanelsState, PluginExtensionPoints, PluginExtensionTypes } from '@grafana/data';
 import { usePluginLinks } from '@grafana/runtime';
 import { type DataQuery, LogsSortOrder } from '@grafana/schema';
-import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
+import { getTestFeatureFlagClient } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 import {
   setDesktopViewport,
@@ -297,14 +297,12 @@ describe('ToolbarExtensionPoint', () => {
       });
     });
 
-    describe('when mobileEditDeprecation is enabled', () => {
+    describe('on mobile and desktop viewports', () => {
       afterEach(() => {
         cleanup();
-        setTestFlags({});
       });
 
       it('should not render "add to dashboard" action button on mobile', async () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
         setMobileViewport();
 
         renderWithExploreStore(setupToolbarExtensionPoint());
@@ -313,7 +311,6 @@ describe('ToolbarExtensionPoint', () => {
       });
 
       it('should render "add to dashboard" action button on desktop', async () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
         setDesktopViewport();
 
         renderWithExploreStore(setupToolbarExtensionPoint());
@@ -322,7 +319,6 @@ describe('ToolbarExtensionPoint', () => {
       });
 
       it('should render "add to dashboard" action button on a narrow desktop window, such as a zoomed browser', async () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
         setNarrowDesktopViewport();
 
         renderWithExploreStore(setupToolbarExtensionPoint());
@@ -353,11 +349,9 @@ describe('ToolbarExtensionPoint', () => {
 
     afterEach(() => {
       cleanup();
-      setTestFlags({});
     });
 
     it('should keep the remaining extension reachable from the "Add" menu', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       setMobileViewport();
 
       renderWithExploreStore(setupToolbarExtensionPoint());

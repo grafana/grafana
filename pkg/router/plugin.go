@@ -9,25 +9,19 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
-	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/prometheus/client_golang/prometheus"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
-	"github.com/grafana/grafana/pkg/api/pluginproxy"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -52,9 +46,14 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/prometheus/client_golang/prometheus"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
-type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error)
+type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error)
 
 // LegacySettingsStoreProvider binds a store to a plugin, not a tenant. The store
 // must resolve the namespace and requester from each storage operation's context.
@@ -291,8 +290,8 @@ func loadLocalPluginDefinitions(ctx context.Context, registry sources.Registry, 
 			}
 			return false
 		},
-		Schemas:     schemas,
-		AppManifest: true, // Load manifests
+		Schemas:               schemas,
+		ProjectPluginManifest: true,
 	})
 
 	if err != nil {
@@ -324,7 +323,7 @@ func (pl PluginLoader) Load(ctx context.Context) ([]Backend, error) {
 func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definition.PluginDefinition) ([]Backend, error) {
 	backends := make([]Backend, 0, len(pluginDefs))
 	for _, plugin := range pluginDefs {
-		client := func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+		client := func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error) {
 			return pl.deps.PluginClient, v3.NewLazyClient(pl.deps.ClientV3Loader, id), nil
 		}
 
@@ -342,7 +341,7 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 				logging.FromContext(ctx).Warn("router: skipping unfingerprintable plugin manifest", "pluginId", plugin.JSONData.ID, "err", err)
 				continue
 			}
-			backend, err := newPluginBackend(plugin.JSONData.ID, manifest, client, pl.deps.PluginDependencies, key)
+			backend, err := newPluginBackend(plugin, manifest, client, pl.deps.PluginDependencies, key)
 			if err != nil {
 				// One bad manifest must not keep its siblings or other plugins from loading.
 				logging.FromContext(ctx).Warn("router: skipping app plugin", "pluginId", plugin.JSONData.ID, "err", err)
@@ -358,17 +357,35 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 
 // Shared plugin metadata affects every group, but sibling manifests must not
 // invalidate each other's handlers and active watches.
-func pluginManifestKeyData(plugin definition.PluginDefinition, manifest *app.ManifestData, host string) ([]byte, error) {
+func pluginManifestKeyData(plugin definition.PluginDefinition, m *app.ManifestData, host string) ([]byte, error) {
+	group, err := pluginGroup(plugin, m)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		// The settings handler serves the settings group, which its projected
+		// app manifest may not fully describe.
+		if settings, ok := plugin.Group(plugin.JSONData.ID); ok {
+			group = &settings
+		}
+	} else if group != nil {
+		// The group already covers the schemas and routes. Keep only the
+		// projected metadata (including access, roles and operator webhooks).
+		metadata := *m
+		metadata.Versions, metadata.Embed = nil, nil
+		m = &metadata
+	}
 	plugin.Manifests = nil
-	if manifest != nil {
-		// Only the settings backend serves the settings manifest.
+	plugin.Plugin = nil
+	if m != nil {
 		plugin.Settings = nil
 	}
 	return json.Marshal(struct {
 		Definition definition.PluginDefinition
 		Manifest   *app.ManifestData
+		Group      *manifest.GroupDefinition
 		Host       string
-	}{plugin, manifest, host})
+	}{plugin, m, group, host})
 }
 
 // ErrNoServedVersions is returned for a manifest that declares no served
@@ -405,8 +422,24 @@ func (pl PluginLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 
 // newPluginBackend builds the backend for one plugin manifest. Its group must be
 // a plugin group (*.ext.grafana.app): plugins may not claim core groups.
-func newPluginBackend(pluginID string, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte) (*PluginBackend, error) {
-	return buildPluginBackend(pluginID, manifest, client, deps, key, false)
+func newPluginBackend(plugin definition.PluginDefinition, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte) (*PluginBackend, error) {
+	group, err := pluginGroup(plugin, manifest)
+	if err != nil {
+		return nil, err
+	}
+	return buildPluginBackend(plugin.JSONData.ID, manifest, group, client, deps, key, false)
+}
+
+// A stale app manifest must never reintroduce a group dropped during conversion.
+func pluginGroup(plugin definition.PluginDefinition, m *app.ManifestData) (*manifest.GroupDefinition, error) {
+	if m == nil || plugin.Plugin == nil {
+		return nil, nil
+	}
+	group, ok := plugin.Group(m.Group)
+	if !ok {
+		return nil, fmt.Errorf("plugin %q does not declare group %q", plugin.Plugin.ID, m.Group)
+	}
+	return &group, nil
 }
 
 // buildPluginBackend is newPluginBackend, where trusted lets the backend serve
@@ -415,7 +448,11 @@ func newPluginBackend(pluginID string, manifest *app.ManifestData, client Plugin
 // Grafana's own apps, and the core apps built from Grafana's own installers.
 // Local plugins, dev targets and plugin deployments are not, or they could
 // claim groups such as dashboards or IAM.
-func buildPluginBackend(pluginID string, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte, trusted bool) (_ *PluginBackend, err error) {
+//
+// declared is the group as the plugin's PluginManifest declares it, when it
+// has one. manifest is then its projection, still read by the rest of the
+// router; without one, the group is converted from manifest.
+func buildPluginBackend(pluginID string, manifest *app.ManifestData, declared *manifest.GroupDefinition, client PluginClientProvider, deps PluginDependencies, key []byte, trusted bool) (_ *PluginBackend, err error) {
 	// The plugin API builder panics on an invalid manifest. Plugins are loaded
 	// inside the reconcile loop, so a panic here would stop it for every group.
 	defer func() {
@@ -430,10 +467,20 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 	if !trusted && !isPluginManifestGroup(manifest.Group) {
 		return nil, fmt.Errorf("plugin %q: API group %q must end in %s", pluginID, manifest.Group, pluginManifestGroupSuffix)
 	}
-	if err := pluginroute.ValidateManifest(pluginID, manifest); err != nil {
+	def := declared
+	if def == nil {
+		converted, err := manifestcompat.GroupDefinition(manifest)
+		if err != nil {
+			return nil, fmt.Errorf("plugin %q: %w", pluginID, err)
+		}
+		def = &converted
+	} else if def.Group != manifest.Group {
+		return nil, fmt.Errorf("plugin %q: declared group %q does not match manifest group %q", pluginID, def.Group, manifest.Group)
+	}
+	if err := pluginroute.ValidateManifest(pluginID, *def); err != nil {
 		return nil, err
 	}
-	group := pluginroute.APIGroup(manifest)
+	group := pluginroute.APIGroup(*def)
 	if len(group.Versions) == 0 {
 		return nil, fmt.Errorf("plugin %q has %w", pluginID, ErrNoServedVersions)
 	}
@@ -446,6 +493,7 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 		pluginID: pluginID,
 		group:    group,
 		manifest: manifest,
+		def:      *def,
 		client:   client,
 		deps:     deps,
 	}, nil
@@ -458,6 +506,9 @@ func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginC
 	id := plugin.JSONData.ID
 	if !IsAppPluginID(id) || len(validation.IsDNS1123Label(id)) > 0 {
 		return nil, fmt.Errorf("plugin %q: invalid app plugin ID for a settings API group", id)
+	}
+	if err := appsettings.ValidateVersions(plugin); err != nil {
+		return nil, err
 	}
 	key, err := pluginManifestKeyData(plugin, nil, "")
 	if err != nil {
@@ -494,8 +545,11 @@ type PluginBackend struct {
 	info      plugins.Info
 	group     metav1.APIGroup
 	manifest  *app.ManifestData
-	client    PluginClientProvider
-	deps      PluginDependencies
+	// def is the group the manifest declares, as the handler serves it. The
+	// settings backend has none: it serves settings.
+	def    manifest.GroupDefinition
+	client PluginClientProvider
+	deps   PluginDependencies
 
 	// settings is set for the backend that serves the plugin's settings API
 	// under its plugin ID. Its manifest, the settings manifest, is only
@@ -667,7 +721,7 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 
 // loadManifest serves a manifest's kinds and routes, which call the plugin
 // through its v3 client only.
-func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client appclientv3.Client) (*pluginroute.Handler, error) {
+func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client clientv3.Client) (*pluginroute.Handler, error) {
 	// A baasbridge client forwards the requester's own credentials, so an
 	// exchanged token would go unused.
 	bridged := baasbridge.IsClient(client) //nolint:staticcheck
@@ -691,7 +745,7 @@ func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options,
 	opts.Store = b.deps.Unified
 	opts.HybridAPIEnabled = apiserverSection.Key(searchapi.ConfigKeyHybrid).MustBool(true)
 	opts.KeysAPIEnabled = apiserverSection.Key(keysapi.ConfigKey).MustBool(false)
-	return pluginroute.NewHandler(b.pluginID, b.manifest, opts)
+	return pluginroute.NewHandler(b.pluginID, b.def, opts)
 }
 
 // withAuthFailureOutcome records failed token exchanges on the request, for
@@ -714,27 +768,35 @@ func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchan
 	return res, err
 }
 
-// loadSettingsManifest describes the plugin's settings API, with the proxy
-// routes it serves, once its manifests are loaded.
-func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
-	if err := plugin.LoadSettings(pluginproxy.MatchRoute); err != nil {
-		// Every poll loads each plugin's manifest again, and the reason does
-		// not change until the plugin does, so say it once.
-		if _, seen := settingsManifestWarned.LoadOrStore(plugin.JSONData.ID+"\x00"+stableErrorText(err), struct{}{}); !seen {
-			logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
-		}
+func preparePluginAPIs(ctx context.Context, plugin *definition.PluginDefinition) {
+	if plugin.Plugin == nil {
+		loadSettingsManifest(ctx, plugin)
+		return
+	}
+	if err := plugin.ApplyPluginManifest(); err != nil {
+		warnPluginOnce(ctx, "router: skipping unsupported plugin APIs", plugin.JSONData.ID, err)
 	}
 }
 
-// settingsManifestWarned holds the (plugin, reason) pairs loadSettingsManifest
-// has already logged. It is bounded by the plugins and the ways their
-// settings can be wrong.
-var settingsManifestWarned sync.Map
+func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
+	if plugin.Plugin != nil {
+		return
+	}
+	if err := plugin.LoadSettings(); err != nil {
+		warnPluginOnce(ctx, "router: parts of the plugin settings manifest are not served", plugin.JSONData.ID, err)
+	}
+}
 
-// stableErrorText is err's text with its lines sorted. LoadSettings joins the
-// errors it collects from maps, so their order changes between polls.
-func stableErrorText(err error) string {
-	lines := strings.Split(err.Error(), "\n")
-	slices.Sort(lines)
-	return strings.Join(lines, "\n")
+// pluginWarned holds the (message, plugin, reason) triples warnPluginOnce has
+// logged. It is bounded by the plugins and the ways their manifests can be
+// wrong.
+var pluginWarned sync.Map
+
+// warnPluginOnce logs a warning about a plugin the first time it is given.
+// Every poll loads each plugin's manifests again, and the reason does not
+// change until the plugin does.
+func warnPluginOnce(ctx context.Context, msg, pluginID string, err error) {
+	if _, seen := pluginWarned.LoadOrStore(msg+"\x00"+pluginID+"\x00"+definition.StableErrorText(err), struct{}{}); !seen {
+		logging.FromContext(ctx).Warn(msg, "pluginId", pluginID, "reason", err)
+	}
 }
