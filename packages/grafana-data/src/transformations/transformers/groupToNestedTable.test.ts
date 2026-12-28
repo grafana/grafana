@@ -1,3 +1,5 @@
+import { ComparisonOperation } from '@grafana/schema';
+
 import { toDataFrame } from '../../dataframe/processDataFrame';
 import { FieldType, type Field } from '../../types/dataFrame';
 import { type DataTransformerConfig } from '../../types/transformations';
@@ -346,6 +348,41 @@ describe('GroupToSubframe transformer', () => {
       ];
 
       expect(result[0].fields).toEqual(expected);
+    });
+  });
+
+  it('calculates totals per group when a value matcher selects the field by its total', async () => {
+    const frame = toDataFrame({
+      fields: [
+        { name: 'team', type: FieldType.string, values: ['Blue', 'Red', 'Blue'] },
+        { name: 'sales', type: FieldType.number, values: [10, 70, 20] },
+      ],
+    });
+    const cfg: DataTransformerConfig<GroupToNestedTableTransformerOptionsV2> = {
+      id: DataTransformerID.groupToNestedTable,
+      options: {
+        rules: [
+          {
+            matcher: { id: FieldMatcherID.byName, options: 'team' },
+            operation: GroupByOperationID.groupBy,
+            aggregations: [],
+          },
+          {
+            matcher: {
+              id: FieldMatcherID.byValue,
+              options: { reducer: ReducerID.sum, op: ComparisonOperation.GT, value: 80 },
+            },
+            operation: GroupByOperationID.aggregate,
+            aggregations: [ReducerID.sum],
+          },
+        ],
+      },
+    };
+
+    await expect(transformDataFrame([cfg], [frame])).toEmitValuesWith((received) => {
+      const { fields } = received[0][0];
+      expect(fields.find((field: Field) => field.name === 'team')?.values).toEqual(['Blue', 'Red']);
+      expect(fields.find((field: Field) => field.name === 'sales (sum)')?.values).toEqual([30, 70]);
     });
   });
 });

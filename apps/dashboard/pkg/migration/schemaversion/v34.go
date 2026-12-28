@@ -3,6 +3,7 @@ package schemaversion
 import (
 	"context"
 	"fmt"
+	"maps"
 )
 
 // V34 migrates CloudWatch queries that use multiple statistics into separate queries.
@@ -314,9 +315,7 @@ func getSuffixForStat(stat interface{}) string {
 // copyMap creates a shallow copy of a map
 func copyMap(original map[string]interface{}) map[string]interface{} {
 	copy := make(map[string]interface{})
-	for k, v := range original {
-		copy[k] = v
-	}
+	maps.Copy(copy, original)
 	return copy
 }
 

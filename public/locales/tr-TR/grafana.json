@@ -14419,6 +14419,9 @@
       "count_one": "{{count}} not defteri",
       "count_other": "{{count}} not defteri"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Not defteri {{date}}"
     },

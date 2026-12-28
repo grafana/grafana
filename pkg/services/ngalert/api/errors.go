@@ -33,8 +33,7 @@ func backendTypeDoesNotMatchPayloadTypeError(backendType apimodels.Backend, payl
 }
 
 func errorToResponse(err error) response.Response {
-	var maxBytesError *http.MaxBytesError
-	if errors.As(err, &maxBytesError) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return ErrResp(http.StatusRequestEntityTooLarge, err, "")
 	}
 	if errors.As(err, &errutil.Error{}) {
@@ -55,8 +54,7 @@ func errorToResponse(err error) response.Response {
 	if errors.Is(err, models.ErrQuotaReached) {
 		return ErrResp(http.StatusForbidden, err, "")
 	}
-	var rejection *models.RuleRejection
-	if errors.As(err, &rejection) {
+	if _, ok := errors.AsType[*models.RuleRejection](err); ok {
 		return validationErrResp(err)
 	}
 	// Errors from writes through the rules API carry their status.

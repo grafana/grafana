@@ -69,6 +69,7 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 	})
 	t.Cleanup(func() { helper.Shutdown() })
 	ctx := t.Context()
+	helper.WaitForRouterGroup(customv0alpha1.APIGroup, "custom-apis")
 
 	plugin := &fakeDelegatePlugin{}
 	registerDelegatePlugin(t, helper, plugin)

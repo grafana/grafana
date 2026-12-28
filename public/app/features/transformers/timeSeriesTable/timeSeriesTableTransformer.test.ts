@@ -217,6 +217,37 @@ describe('timeSeriesTableTransformer', () => {
     expect(results[0].fields[0].values[0].fields[1].values[0]).toBe(2);
   });
 
+  it('will use the first time field for frames without the configured time field', () => {
+    const withUpdateTime = toDataFrame({
+      refId: 'A',
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [0, 50, 90] },
+        { name: 'UpdateTime', type: FieldType.time, values: [10, 100, 110] },
+        { name: 'Value', type: FieldType.number, values: [2, 3, 4], labels: { pod: 'a' } },
+      ],
+    });
+    const withoutUpdateTime = toDataFrame({
+      refId: 'A',
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [5, 55, 95] },
+        { name: 'Value', type: FieldType.number, values: [7, 8, 9], labels: { pod: 'b' } },
+      ],
+    });
+
+    const results = timeSeriesToTableTransform({ A: { timeField: 'UpdateTime' } }, [withoutUpdateTime, withUpdateTime]);
+
+    expect(results).toHaveLength(1);
+    const [pods, trends] = results[0].fields;
+    expect(pods.values).toEqual(['b', 'a']);
+    expect(trends.values).toHaveLength(2);
+    expect(trends.values[0].fields[0].name).toBe('Time');
+    expect(trends.values[0].fields[0].values).toEqual([5, 55, 95]);
+    expect(trends.values[0].value).toBe(9);
+    expect(trends.values[1].fields[0].name).toBe('UpdateTime');
+    expect(trends.values[1].fields[0].values).toEqual([10, 100, 110]);
+    expect(trends.values[1].value).toBe(4);
+  });
+
   it('Will correctly fill in gaps in labels', () => {
     const series = [
       getTimeSeries('A', { instance: 'A', pod: 'AA' }),

@@ -14419,6 +14419,9 @@
       "count_one": "{{count}} bloco de anotações",
       "count_other": "{{count}} blocos de anotações"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Bloco de anotações {{date}}"
     },

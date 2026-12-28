@@ -38,7 +38,6 @@ var appManifestData = sdkmanifest.GroupDefinition{
 	Kinds: map[string]sdkmanifest.KindDefinition{
 		"Playlist": {
 			Resource: "playlists",
-			Plural:   "Playlists",
 
 			FolderScoped: new(false),
 

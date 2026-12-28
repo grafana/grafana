@@ -289,7 +289,6 @@ func testPlugin() testAppPlugin {
 			Kinds: map[string]manifest.KindDefinition{
 				"TestKind": {
 					Resource: "testkinds",
-					Plural:   "TestKinds",
 					Versions: inVersions(manifest.VersionedKindDefinition{Schema: testSchema()}, "v1alpha1"),
 				},
 			},
@@ -746,7 +745,7 @@ func TestHandlerListKindMatchesResource(t *testing.T) {
 	opts.Storage = UnifiedStorage(listClient{}, nil, nil)
 	plugin := testPlugin()
 	second := plugin.Group.Kinds["TestKind"]
-	second.Plural, second.Resource = "OtherKinds", "otherkinds"
+	second.Resource = "otherkinds"
 	second.Versions = inVersions(manifest.VersionedKindDefinition{}, "v1alpha1")
 	editKind(&plugin.Group, "OtherKind", func(k *manifest.KindDefinition) { *k = second })
 	handler := withRequester(loadHandler(t, plugin, opts))

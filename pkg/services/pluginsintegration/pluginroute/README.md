@@ -3,7 +3,7 @@
 `NewHandler(pluginID, group, Options)` builds one plugin's API server as an `http.Handler`,
 from a plugin SDK v3 `manifest.GroupDefinition`, and uses no app SDK types. A caller holding
 an app SDK manifest, such as one loaded from `app-sdk-manifest.json`, converts it with
-`manifestcompat.GroupDefinition` first, as the router does. The kind storage, search and list
+`definition.GroupFromAppManifest` first, as the router does. The kind storage, search and list
 keys packages, which the embedded API server shares, read the group or a kind definition
 directly.
 It lives in `pkg/services/pluginsintegration` because it connects plugin definitions
@@ -109,8 +109,8 @@ A version's custom routes are the paths in its manifest `openapi` section,
 relative to the version root. A manifest from before app-sdk published routes
 there only has the deprecated `routes` and per-kind `routes`. Those are moved
 to the same paths when the manifest is loaded, by
-`definition.MigrateDeprecatedRoutes`, so this package never reads them, and
-`manifestcompat.GroupDefinition` refuses a manifest that still has them. The components in the `openapi` section are
+`definition.MigrateDeprecatedRoutes`, so this package never reads them. The components in the
+`openapi` section are
 published in the spec and replace any component already published under the
 same name.
 

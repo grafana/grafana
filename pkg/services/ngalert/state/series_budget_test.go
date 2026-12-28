@@ -29,15 +29,13 @@ func TestSeriesBudget(t *testing.T) {
 		var admitted atomic.Int64
 		var wg sync.WaitGroup
 		for range 64 {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				for range 50 {
 					if b.Admit() {
 						admitted.Add(1)
 					}
 				}
-			}()
+			})
 		}
 		wg.Wait()
 
@@ -78,9 +76,7 @@ func TestSeriesBudgetChild(t *testing.T) {
 		var admittedA, admittedB atomic.Int64
 		var wg sync.WaitGroup
 		for i := range 64 {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				child, counter := a, &admittedA
 				if i%2 == 1 {
 					child, counter = b, &admittedB
@@ -90,7 +86,7 @@ func TestSeriesBudgetChild(t *testing.T) {
 						counter.Add(1)
 					}
 				}
-			}()
+			})
 		}
 		wg.Wait()
 

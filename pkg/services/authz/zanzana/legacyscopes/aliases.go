@@ -235,9 +235,6 @@ func PermissionNamespace(ctx context.Context, user identity.Requester) string {
 			return ns.Value
 		}
 	}
-	orgID := user.GetOrgID()
-	if orgID < 1 {
-		orgID = 1
-	}
+	orgID := max(user.GetOrgID(), 1)
 	return types.OrgNamespaceFormatter(orgID)
 }

@@ -14419,6 +14419,9 @@
       "count_one": "{{count}} cuaderno",
       "count_other": "{{count}} cuadernos"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Cuaderno {{date}}"
     },

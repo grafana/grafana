@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Add",
       "aria-label-delete": "Delete",
+      "label-content-type": "Content-Type",
       "placeholder-key": "Key",
       "placeholder-name": "Name",
       "placeholder-value": "Value"
@@ -3530,6 +3531,8 @@
         "success": "Rule added successfully"
       },
       "delete-rule": {
+        "already-deleted": "This rule has already been deleted",
+        "error": "Failed to delete the rule",
         "success": "Rule successfully deleted"
       },
       "health": {

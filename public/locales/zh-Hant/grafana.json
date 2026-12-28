@@ -14290,6 +14290,9 @@
       "unknown-author": "匿名",
       "count_other": "{{count}} 個筆記本"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "筆記本 {{date}}"
     },
