@@ -1,4 +1,4 @@
-import { isEmpty, isNil, omitBy, pick } from 'lodash';
+import { isEmpty, isEqual, isNil, omitBy, pick } from 'lodash';
 
 import { type FieldConfigSource, type PanelTypeChangedHandler } from '@grafana/data';
 import { LegendDisplayMode, SortOrder, StackingMode, TooltipDisplayMode } from '@grafana/schema';
@@ -35,7 +35,7 @@ export const changeToHistogramPanelMigrationHandler: PanelTypeChangedHandler = (
 
   // Panel state always holds the previous plugin's defaults under the shared names (legend, fillOpacity),
   // so only a panel that was showing a histogram has settings worth keeping.
-  if (!histogramKeys.some((key) => key in options)) {
+  if (prevOptions?.seriesType !== 'histogram' && !histogramKeys.some((key) => key in options)) {
     return {};
   }
 
@@ -49,11 +49,27 @@ export const changeToHistogramPanelMigrationHandler: PanelTypeChangedHandler = (
     .filter((rule) => rule.properties.length > 0);
 
   if (!isEmpty(custom) || customOverrides.length > 0) {
+    // The current list holds the rules the caller kept or restored from this edit session. An imported property
+    // replaces the same property under the same matcher, so a round trip applies it once and never grows the list.
+    const overrides = (panel.fieldConfig?.overrides ?? []).map((rule) => ({ ...rule }));
+    for (const imported of customOverrides) {
+      const ids = imported.properties.map((p) => p.id);
+      const sameMatcher = overrides.filter((rule) => isEqual(rule.matcher, imported.matcher));
+      for (const rule of sameMatcher) {
+        rule.properties = rule.properties.filter((p) => !ids.includes(p.id));
+      }
+      let target = sameMatcher[0];
+      if (!target) {
+        target = { ...imported, properties: [] };
+        overrides.push(target);
+      }
+      target.properties = [...target.properties, ...imported.properties];
+    }
+
     panel.fieldConfig = {
       ...panel.fieldConfig,
       defaults: { ...panel.fieldConfig?.defaults, custom: { ...panel.fieldConfig?.defaults?.custom, ...custom } },
-      // Appended, because the current list already holds the rules the caller kept or restored.
-      overrides: [...(panel.fieldConfig?.overrides ?? []), ...customOverrides],
+      overrides: overrides.filter((rule) => rule.properties.length > 0),
     };
   }
 

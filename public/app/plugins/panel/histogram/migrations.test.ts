@@ -101,8 +101,55 @@ describe('Histogram migrations', () => {
     expect(options).toEqual({ bucketCount: 12, combine: true });
     expect(panel.fieldConfig).toEqual({
       defaults: { unit: 'short', custom: { lineWidth: 1, fillOpacity: 40 } },
-      overrides: [...currentOverrides, { matcher: byName, properties: [{ id: 'custom.lineWidth', value: 3 }] }],
+      overrides: [
+        {
+          matcher: byName,
+          properties: [
+            { id: 'unit', value: 'ms' },
+            { id: 'custom.lineWidth', value: 3 },
+          ],
+        },
+        currentOverrides[1],
+      ],
     });
+  });
+
+  it('applies an imported override once when switching away and back repeatedly', () => {
+    const byName = { id: 'byName', options: 'A' };
+    const hideFrom = { id: 'custom.hideFrom', value: { viz: true } };
+    // What the other histogram panel holds after copying the Histogram rule and editing the line width
+    const prevFieldConfig = {
+      defaults: {},
+      overrides: [{ matcher: byName, properties: [{ id: 'custom.lineWidth', value: 5 }] }],
+    };
+    // What the editor restores from the Histogram settings cached before the switch
+    let restored: FieldConfigSource['overrides'] = [
+      { matcher: byName, properties: [{ id: 'custom.lineWidth', value: 3 }, hideFrom] },
+    ];
+
+    for (let roundTrip = 0; roundTrip < 3; roundTrip++) {
+      const panel = { options: {}, fieldConfig: { defaults: {}, overrides: restored } } as unknown as PanelModel;
+      changeToHistogramPanelMigrationHandler(panel, 'other-panel', { bucketCount: 12 }, prevFieldConfig);
+
+      expect(panel.fieldConfig.overrides).toEqual([
+        { matcher: byName, properties: [hideFrom, { id: 'custom.lineWidth', value: 5 }] },
+      ]);
+      restored = panel.fieldConfig.overrides;
+    }
+  });
+
+  it('keeps legend and tooltip from a panel in histogram mode with automatic buckets', () => {
+    const panel = { options: {}, fieldConfig: { defaults: {}, overrides: [] } } as unknown as PanelModel;
+    const legend = { showLegend: false };
+
+    const options = changeToHistogramPanelMigrationHandler(
+      panel,
+      'other-panel',
+      { seriesType: 'histogram', legend },
+      prevFieldConfig
+    );
+
+    expect(options).toEqual({ legend });
   });
 
   it('leaves Histogram alone when the previous panel was not showing a histogram', () => {
