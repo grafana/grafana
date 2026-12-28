@@ -778,20 +778,6 @@ export function heatmapPathsPoints(opts: PointsBuilderOpts, exemplarColor: strin
   };
 }
 
-function minDistinctDelta(vals: number[]): number {
-  let minDelta = Infinity;
-
-  for (let i = 1; i < vals.length; i++) {
-    let delta = Math.abs(vals[i] - vals[i - 1]);
-
-    if (delta > 0 && delta < minDelta) {
-      minDelta = delta;
-    }
-  }
-
-  return minDelta;
-}
-
 // accepts xMax, yMin, yMax, count
 // xbinsize? x tile sizes are uniform?
 export function heatmapPathsSparse(opts: PathbuilderOpts) {
@@ -842,6 +828,7 @@ export function heatmapPathsSparse(opts: PathbuilderOpts) {
         // cache all tile bounds
         let xOffs = new Map();
         let yOffs = new Map();
+        let minGap = Infinity;
 
         for (let i = 0; i < xMaxs.length; i++) {
           let xMax = xMaxs[i];
@@ -849,6 +836,10 @@ export function heatmapPathsSparse(opts: PathbuilderOpts) {
           let yMax = yMaxs[i];
 
           if (!xOffs.has(xMax)) {
+            if (i > 0) {
+              minGap = Math.min(minGap, xMax - xMaxs[i - 1]);
+            }
+
             xOffs.set(xMax, round(valToPosX(xMax, scaleX, xDim, xOff)));
           }
 
@@ -866,7 +857,6 @@ export function heatmapPathsSparse(opts: PathbuilderOpts) {
         // would make every cell overlap its neighbors. The interval is a lower bound: when points
         // are sparser than the interval (e.g. a query step below the scrape interval), cells
         // widen to the smallest gap instead of shrinking to slivers.
-        let minGap = minDistinctDelta(xMaxs);
         let xStep =
           xInterval != null && xInterval > 0
             ? Number.isFinite(minGap)
