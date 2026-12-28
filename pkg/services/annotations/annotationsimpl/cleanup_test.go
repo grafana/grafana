@@ -220,7 +220,7 @@ func createTestAnnotations(t *testing.T, store db.DB, expectedCount int, oldAnno
 			ID:           int64(i + 1),
 			DashboardID:  1, //nolint:staticcheck // Exercise legacy field compatibility.
 			DashboardUID: "uid" + strconv.Itoa(i),
-			OrgID:        1,
+			OrgID:        int64(i%2 + 1),
 			UserID:       1,
 			PanelID:      1,
 			Text:         "",
