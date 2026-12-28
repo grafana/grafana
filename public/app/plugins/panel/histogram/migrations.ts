@@ -1,4 +1,4 @@
-import { isNil, omitBy } from 'lodash';
+import { isEmpty, isNil, omitBy, pick } from 'lodash';
 
 import { type FieldConfigSource, type PanelTypeChangedHandler } from '@grafana/data';
 import { LegendDisplayMode, SortOrder, StackingMode, TooltipDisplayMode } from '@grafana/schema';
@@ -28,10 +28,34 @@ export const changeToHistogramPanelMigrationHandler: PanelTypeChangedHandler = (
 
       return options;
     }
+    return {};
   }
 
-  return {};
+  // The caller clears custom field config before this runs, so matching settings have to be put back here.
+  const custom = omitBy(pick(prevFieldConfig?.defaults?.custom, customKeys), isNil);
+  const overrides = (prevFieldConfig?.overrides ?? [])
+    .map((rule) => ({
+      ...rule,
+      properties: rule.properties.filter(
+        (p) => !p.id.startsWith('custom.') || customKeys.includes(p.id.slice('custom.'.length))
+      ),
+    }))
+    .filter((rule) => rule.properties.length > 0);
+
+  if (!isEmpty(custom) || overrides.some((rule) => rule.properties.some((p) => p.id.startsWith('custom.')))) {
+    panel.fieldConfig = {
+      ...panel.fieldConfig,
+      defaults: { ...panel.fieldConfig?.defaults, custom: { ...panel.fieldConfig?.defaults?.custom, ...custom } },
+      overrides,
+    };
+  }
+
+  const options = omitBy(pick(prevOptions, optionKeys), isNil);
+  return isEmpty(options) ? {} : { ...panel.options, ...options };
 };
+
+const optionKeys = ['bucketCount', 'bucketSize', 'bucketOffset', 'combine', 'legend', 'tooltip'];
+const customKeys = ['stacking', 'lineWidth', 'fillOpacity', 'gradientMode'];
 
 function graphToHistogramOptions(graphOptions: GraphOptions): {
   fieldConfig: FieldConfigSource;
