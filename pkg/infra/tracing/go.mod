@@ -40,7 +40,7 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec // indirect
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.68.2 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.68.3 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-version v1.9.0 // indirect

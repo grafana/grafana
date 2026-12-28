@@ -61,8 +61,8 @@ github.com/google/gofuzz v1.0.0/go.mod h1:dBl0BpW6vV/+mYPU4Po3pmUjxk6FQPldtuIdl/
 github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec h1:Gm8irYYBiuxR040vacpt20gQtRlwaqOAewE/10gfo+w=
 github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec h1:dRgezAoE8N6S/FsHdw+i9JG388TCYE0WaZSzEKMsvDw=
 github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6 h1:uD9eI0fSVXrV0ZWjZGSiGs468uniwszebk8aXaH+tvE=
-github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.6/go.mod h1:N9Jn8pUTC2DitHvnU0Uk+dwQa4yQMDAWjgbUIn0Ukg0=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.8 h1:VvM/U/8etc8ApRgsqIYKjfyr8vNe2ePK/JFvdNnCrQg=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.8/go.mod h1:N9Jn8pUTC2DitHvnU0Uk+dwQa4yQMDAWjgbUIn0Ukg0=
 github.com/hashicorp/errwrap v1.0.0/go.mod h1:YH+1FKiLXxHSkmPseP+kNlulaMuP3n2brvKWEqk/Jc4=
 github.com/hashicorp/errwrap v1.1.0 h1:OxrOeh75EUXMY8TBjag2fzXGZ40LB6IKw45YeGUDY2I=
 github.com/hashicorp/errwrap v1.1.0/go.mod h1:YH+1FKiLXxHSkmPseP+kNlulaMuP3n2brvKWEqk/Jc4=
