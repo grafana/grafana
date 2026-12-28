@@ -3,10 +3,12 @@
 package unifiedstorage
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace/noop"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -25,7 +28,9 @@ import (
 	"k8s.io/client-go/rest"
 
 	dashboardv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/compat"
@@ -80,7 +85,7 @@ func TestCompatUpdate(t *testing.T) {
 		require.NoError(t, client.Delete(t.Context(), kind.deleted, metav1.DeleteOptions{}))
 		delete(versions, kind.deleted)
 
-		s.checkKeys(t, kind.gvr, kind.before, snapshot.Versions, cursor, false)
+		s.checkKeys(t, kind, kind.before, snapshot.Versions, cursor, false)
 	}
 	cursors := s.check(t, true, phaseData{Versions: versions})
 	s.save(t, phaseData{Versions: versions, Cursors: cursors, KeysBeforeUpdate: &snapshot})
@@ -100,7 +105,7 @@ func TestCompatVerify(t *testing.T) {
 		for _, f := range slices.Backward(kind.expected(true)) {
 			require.NoError(t, s.resources(kind.gvr).Delete(t.Context(), f.name, metav1.DeleteOptions{}), f.name)
 		}
-		s.checkKeys(t, kind.gvr, nil, nil, listCursor{}, false)
+		s.checkKeys(t, kind, nil, nil, listCursor{}, false)
 	}
 }
 
@@ -250,6 +255,7 @@ type phase struct {
 	namespace string
 	dynamic   dynamic.Interface
 	rest      *rest.RESTClient
+	keys      *keysapi.Handler
 }
 
 func startPhase(t *testing.T, name string, producer phaseData) *phase {
@@ -267,11 +273,11 @@ func startPhase(t *testing.T, name string, producer phaseData) *phase {
 	if usePreviousIndex {
 		s.requireDiskIndexes(t)
 	}
-	t.Setenv("GF_GRAFANA_APISERVER_ENABLE_KEYS_API", "true")
 	t.Setenv("GF_UNIFIED_STORAGE_INDEX_PATH", s.indexPath)
 	t.Setenv("GF_UNIFIED_STORAGE_INDEX_FILE_THRESHOLD", "0")
 	t.Setenv("GF_UNIFIED_STORAGE_INDEX_REBUILD_INTERVAL", "0")
 	h := compat.NewHelper(t)
+	s.keys = keysapi.NewHandler(h.GetEnv().ResourceClient, noop.NewTracerProvider().Tracer("test"))
 	cfg := h.NewAdminRestConfig()
 	cfg.Timeout = 5 * time.Second
 	s.dynamic, err = dynamic.NewForConfig(cfg)
@@ -323,12 +329,12 @@ func (s *phase) check(t *testing.T, afterUpdate bool, input phaseData) map[strin
 			if snapshot := input.KeysBeforeUpdate; snapshot != nil {
 				cursor := snapshot.Cursors[kind.gvr.Resource]
 				require.NotEmpty(t, cursor.Token, "list-keys cursor from before Update wrote its changes")
-				s.checkKeys(t, kind.gvr, kind.before, snapshot.Versions, cursor, true)
+				s.checkKeys(t, kind, kind.before, snapshot.Versions, cursor, true)
 			}
 			if previous.ListKeys.Token != "" {
-				s.checkKeys(t, kind.gvr, want, versions, previous.ListKeys, true)
+				s.checkKeys(t, kind, want, versions, previous.ListKeys, true)
 			}
-			next.ListKeys = s.checkKeys(t, kind.gvr, want, versions, listCursor{}, false)
+			next.ListKeys = s.checkKeys(t, kind, want, versions, listCursor{}, false)
 		})
 		cursors[kind.gvr.Resource] = next
 	}
@@ -458,9 +464,12 @@ type listKeyPage struct {
 	Items           []listKeyItem `json:"items"`
 }
 
-func (s *phase) checkKeys(t *testing.T, gvr schema.GroupVersionResource, fixtures []fixture, versions map[string]string, cursor listCursor, allowCursorRestart bool) listCursor {
+func (s *phase) checkKeys(t *testing.T, kind fixtureKind, fixtures []fixture, versions map[string]string, cursor listCursor, allowCursorRestart bool) listCursor {
 	t.Helper()
-	path := fmt.Sprintf("/apis/%s/namespaces/%s/%s/list-keys", gvr.GroupVersion().String(), s.namespace, gvr.Resource)
+	// The cluster-wide route requires an in-process service identity.
+	gvr := kind.gvr
+	route := s.keys.ListKeysRoute(gvr.Group, gvr.Version, gvr.Resource, kind.name)
+	path := "/apis/" + gvr.GroupVersion().String() + "/" + route.Path
 	remaining := make(map[string]listKeyItem, len(fixtures))
 	for _, f := range fixtures {
 		require.NotEmpty(t, versions[f.name], "no recorded write for %s", f.name)
@@ -473,9 +482,16 @@ func (s *phase) checkKeys(t *testing.T, gvr schema.GroupVersionResource, fixture
 		}{Limit: 1, Continue: token}
 		body, err := json.Marshal(opts)
 		require.NoError(t, err)
-		req := s.rest.Post().AbsPath(path).SetHeader("Content-Type", "application/json").Body(body)
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+		rec := httptest.NewRecorder()
+		route.Handler(rec, req.WithContext(identity.WithServiceIdentityContext(t.Context(), 1)))
 		var result listKeyPage
-		err = readJSON(t, req, &result)
+		if rec.Code != http.StatusOK {
+			var failure metav1.Status
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure), rec.Body.String())
+			return result, &apierrors.StatusError{ErrStatus: failure}
+		}
+		err = json.Unmarshal(rec.Body.Bytes(), &result)
 		return result, err
 	}
 	result, ok := openList(t, cursor.Token, allowCursorRestart, list)
@@ -554,12 +570,6 @@ func readJSON(t *testing.T, req *rest.Request, result any) error {
 	response := req.Do(t.Context()).StatusCode(&status)
 	body, err := response.Raw()
 	if err != nil {
-		// The list-keys error body can omit kind, which client-go needs to
-		// decode the original status message.
-		var failure metav1.Status
-		if json.Unmarshal(body, &failure) == nil && failure.Status == metav1.StatusFailure && int(failure.Code) == status {
-			return &apierrors.StatusError{ErrStatus: failure}
-		}
 		return response.Error()
 	}
 	require.Equal(t, http.StatusOK, status)
