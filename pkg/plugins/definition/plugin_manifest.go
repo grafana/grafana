@@ -235,17 +235,8 @@ func (p *PluginDefinition) FillPluginManifest() error {
 	errs = append(errs, conversionErrs...)
 	valid, err := servableManifest(pm)
 	p.Plugin = valid
-	err = errors.Join(append(errs, err)...)
-	var leftOut accessLeftOutError
-	p.AccessIncomplete = valid != nil && errors.As(err, &leftOut)
-	return err
+	return errors.Join(append(errs, err)...)
 }
-
-// accessLeftOutError is a conversion error that leaves declared access or roles
-// out of the plugin manifest.
-type accessLeftOutError struct{ error }
-
-func (e accessLeftOutError) Unwrap() error { return e.error }
 
 func convertPluginManifest(p PluginDefinition) (manifest.PluginManifest, []error) {
 	pm := manifest.PluginManifest{
@@ -276,12 +267,12 @@ func convertPluginManifest(p PluginDefinition) (manifest.PluginManifest, []error
 		}
 		access, roles, err := pluginmanifest.AccessFromAppManifest(*m)
 		if err != nil {
-			errs = append(errs, accessLeftOutError{fmt.Errorf("the access and roles of group %q are left out: %w", m.Group, err)})
+			errs = append(errs, fmt.Errorf("the access and roles of group %q are left out: %w", m.Group, err))
 			continue
 		}
 		pm.Access = manifest.MergeAccess(pm.Access, access)
 		if merged, err := manifest.MergeRoles(pm.Roles, roles); err != nil {
-			errs = append(errs, accessLeftOutError{fmt.Errorf("the roles of group %q are left out: %w", m.Group, err)})
+			errs = append(errs, fmt.Errorf("the roles of group %q are left out: %w", m.Group, err))
 		} else {
 			pm.Roles = merged
 		}
@@ -323,14 +314,14 @@ func servableManifest(pm manifest.PluginManifest) (*manifest.PluginManifest, err
 	withRoles := base
 	withRoles.Roles = rolesFor(pm.Roles, base.APIs)
 	if err := withRoles.Validate(); err != nil {
-		errs = append(errs, accessLeftOutError{fmt.Errorf("the roles are left out: %w", err)})
+		errs = append(errs, fmt.Errorf("the roles are left out: %w", err))
 	} else {
 		base = withRoles
 	}
 	withAccess := base
 	withAccess.Access = pm.Access
 	if err := withAccess.Validate(); err != nil {
-		errs = append(errs, accessLeftOutError{fmt.Errorf("the access is left out: %w", err)})
+		errs = append(errs, fmt.Errorf("the access is left out: %w", err))
 	} else {
 		base = withAccess
 	}

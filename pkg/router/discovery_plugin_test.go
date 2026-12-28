@@ -117,10 +117,7 @@ func TestDeclarationAccess(t *testing.T) {
 			"delegated":[` + folders + `],"permissions":[{"action":"folders:read","scope":""}]},
 			"roles":{"declare":{"reader":{"title":"","description":""}}}}`},
 		"part of it can't be read": {unreadable, `{}`},
-		"converted without all of it": {definition.PluginDefinition{AccessIncomplete: true, Plugin: &manifest.PluginManifest{
-			Access: manifest.PluginAccess{Permissions: []manifest.Permission{{Action: "folders:read"}}},
-		}}, `{}`},
-		"nothing declared": {definition.PluginDefinition{}, `{}`},
+		"nothing declared":         {definition.PluginDefinition{}, `{}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := json.Marshal(declarationOf(tc.plugin))

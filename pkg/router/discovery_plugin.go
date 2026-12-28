@@ -71,9 +71,7 @@ func declarationOf(plugin definition.PluginDefinition) pluginDeclaration {
 		}
 		out.Runnables = append(out.Runnables, runnable)
 	}
-	if !plugin.AccessIncomplete {
-		out.setAccess(pm.Access, pm.Roles)
-	}
+	out.setAccess(pm.Access, pm.Roles)
 	return out
 }
 
