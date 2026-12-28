@@ -73,7 +73,7 @@ We are replacing the old heatmap panel with a new modern panel that is using the
 
 {{< figure src="/static/img/docs/heatmap-panel/heatmap_panel.png" max-width="500px" caption="New heatmap panel" >}}
 
-New new heatmap panel has a number enhancements compared to the old version.
+New heatmap panel has a number of enhancements compared to the old version.
 
 - Multiple orders of magnitude faster
 - Supports showing exemplars (traces) overlay
