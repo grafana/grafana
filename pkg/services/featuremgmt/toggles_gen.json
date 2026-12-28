@@ -2383,6 +2383,21 @@
     },
     {
       "metadata": {
+        "name": "datasources.mtAzureCurrentUserFrontend",
+        "resourceVersion": "1798454888683",
+        "creationTimestamp": "2026-12-28T10:48:08Z"
+      },
+      "spec": {
+        "description": "Send data sources with Azure Current User auth to the app platform APIs",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-datasources-core-services",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "datasources.mtOAuthPassthroughFrontend",
         "resourceVersion": "1794849655110",
         "creationTimestamp": "2026-11-16T17:20:55Z"

@@ -965,6 +965,21 @@ describe('DataSourceWithBackend', () => {
       );
     });
 
+    test.each([
+      [
+        'datasources.mtAzureCurrentUserFrontend',
+        '/apis/dummy.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc/resources/api/v1/labels',
+      ],
+      ['datasources.mtOAuthPassthroughFrontend', '/api/datasources/uid/abc/resources/api/v1/labels'],
+    ])('a data source with Azure current user auth and only %s on uses %s', (flag, url) => {
+      mockGetBooleanValue.mockImplementation((key) => key === flag);
+      const { ds } = createMockDatasource({
+        jsonData: { oauthPassThru: true, azureCredentials: { authType: 'currentuser' } } as DataSourceJsonData,
+      });
+      expect(ds.buildResourcesDatasourceUrl('api/v1/labels')).toBe(url);
+      mockGetBooleanValue.mockReturnValue(false);
+    });
+
     test('uses the legacy URL when the resources list is empty', () => {
       mockGetObjectValue.mockReturnValue({ resources: [] });
       const url = createMockDatasource().ds.buildResourcesDatasourceUrl('api/v1/labels');
