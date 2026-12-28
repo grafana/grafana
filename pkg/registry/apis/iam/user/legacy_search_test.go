@@ -41,7 +41,6 @@ func TestUserLegacySearchClient_Search(t *testing.T) {
 			requester := &user.SignedInUser{OrgID: 1, UserID: 1}
 			ctx := identity.WithRequester(t.Context(), requester)
 			tt.query.Limit = 10
-			tt.query.Page = 2
 			tt.query.Offset = 10
 			created := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
 			seen := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
@@ -84,8 +83,9 @@ func TestUserLegacySearchClient_Pagination(t *testing.T) {
 	}{
 		{name: "defaults"},
 		{name: "limit exceeds maximum", query: SearchQuery{Limit: common.MaxListLimit + 1}, err: "limit cannot be greater"},
-		{name: "negative page", query: SearchQuery{Page: -1}, err: "invalid page number"},
-		{name: "page overflow", query: SearchQuery{Page: math.MaxInt32 + 1}, err: "invalid page number"},
+		{name: "negative offset", query: SearchQuery{Offset: -5}},
+		{name: "page overflow", query: SearchQuery{Limit: 1, Offset: math.MaxInt32}, err: "out of range"},
+		{name: "offset at the integer limit", query: SearchQuery{Limit: 1, Offset: math.MaxInt64}, err: "out of range"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			service := orgtest.NewMockService(t)

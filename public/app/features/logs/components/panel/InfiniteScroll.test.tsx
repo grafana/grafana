@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { VariableSizeList } from 'react-window';
 
 import { createTheme, dateTimeForTimeZone, LoadingState, rangeUtil } from '@grafana/data';
@@ -7,9 +7,22 @@ import { LogsSortOrder } from '@grafana/schema';
 import { ScrollDirection, SCROLLING_THRESHOLD } from '../infiniteScrollUtils';
 import { createLogLine } from '../mocks/logRow';
 
-import { InfiniteScroll, type InfiniteScrollMode, type Props } from './InfiniteScroll';
+import { clampIndicesToLogs, InfiniteScroll, type InfiniteScrollMode, type Props } from './InfiniteScroll';
+import { LogListContextProvider } from './LogListContext';
+import { defaultProps as logListContextDefaultProps } from './__mocks__/LogListContext';
 import { type LogListModel } from './processing';
 import { LogLineVirtualization } from './virtualization';
+
+jest.mock('@grafana/assistant', () => ({
+  ...jest.requireActual('@grafana/assistant'),
+  useAssistant: jest.fn().mockReturnValue({ isLoading: false, isAvailable: true }),
+}));
+
+jest.mock('@openfeature/react-sdk', () => ({
+  ...jest.requireActual('@openfeature/react-sdk'),
+  useBooleanFlagValue: (_flag: string, defaultValue: boolean) => defaultValue,
+  useFlag: (_flag: string, defaultValue: boolean) => ({ value: defaultValue }),
+}));
 
 const defaultTz = 'browser';
 
@@ -493,6 +506,119 @@ describe('InfiniteScroll top direction with a long list', () => {
   });
 });
 
+describe('InfiniteScroll when loadMore is removed while mounted', () => {
+  const pageFrom = absoluteRange.from + 20 * SCROLLING_THRESHOLD;
+  const logs = Array.from({ length: 30 }, (_, i) =>
+    createLogLine({ entry: `line ${i}`, uid: `log-${i}`, timeEpochMs: pageFrom + i * SCROLLING_THRESHOLD })
+  );
+
+  function setupRemovable(startPosition: number, initialLogs = logs) {
+    const { element, events } = getMockElement(startPosition);
+    const ui = (loadMore: Props['loadMore'], loadingState = LoadingState.Done, currentLogs = logs) => (
+      <InfiniteScroll
+        {...defaultProps}
+        sortOrder={LogsSortOrder.Ascending}
+        logs={currentLogs}
+        scrollElement={element as unknown as HTMLDivElement}
+        loadMore={loadMore}
+        loadingState={loadingState}
+        infiniteScrollMode="interval"
+        infiniteScrollTop
+      >
+        {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+          <VariableSizeList
+            height={100}
+            itemCount={itemCount}
+            itemData={itemData}
+            itemSize={() => virtualization.getLineHeight()}
+            itemKey={getItemKey}
+            layout="vertical"
+            onItemsRendered={onItemsRendered}
+            style={{ overflow: 'scroll' }}
+            width="100%"
+          >
+            {Log}
+          </VariableSizeList>
+        )}
+      </InfiniteScroll>
+    );
+    const loadMore = jest.fn();
+    const { rerender } = render(ui(loadMore, LoadingState.Done, initialLogs));
+    const fire = (type: 'scroll' | 'wheel', timeStamp: number, scrollTop?: number) =>
+      act(() => {
+        if (scrollTop !== undefined) {
+          element.scrollTop = scrollTop;
+        }
+        const event = type === 'wheel' ? new WheelEvent('wheel', { deltaY: -5 }) : new Event('scroll');
+        jest.spyOn(event, 'timeStamp', 'get').mockReturnValue(timeStamp);
+        events[type](event);
+      });
+    return { fire, loadMore, rerender: (...args: Parameters<typeof ui>) => rerender(ui(...args)) };
+  }
+
+  test('hides "Scroll to load more" at the top', async () => {
+    const { fire, rerender } = setupRemovable(0);
+    expect(await screen.findByText('line 0')).toBeInTheDocument();
+    fire('wheel', 1);
+    fire('wheel', 600);
+    expect(await screen.findByText('Scroll to load more')).toBeInTheDocument();
+
+    rerender(undefined);
+
+    expect(screen.getByText('line 0')).toBeInTheDocument();
+    expect(screen.queryByText('Scroll to load more')).not.toBeInTheDocument();
+  });
+
+  test('shows "Scroll to load more" at the top again once loadMore is restored', async () => {
+    const { fire, rerender } = setupRemovable(0);
+    expect(await screen.findByText('line 0')).toBeInTheDocument();
+    fire('wheel', 1);
+    fire('wheel', 600);
+    expect(await screen.findByText('Scroll to load more')).toBeInTheDocument();
+
+    rerender(undefined);
+    expect(screen.queryByText('Scroll to load more')).not.toBeInTheDocument();
+
+    rerender(jest.fn());
+    expect(screen.getByText('Scroll to load more')).toBeInTheDocument();
+  });
+
+  test('keeps the top loading message until a load already in flight settles', async () => {
+    const { fire, loadMore, rerender } = setupRemovable(0);
+    expect(await screen.findByText('line 0')).toBeInTheDocument();
+    fire('wheel', 1);
+    fire('wheel', 600);
+    fire('wheel', 1200);
+    expect(loadMore).toHaveBeenCalledWith(expect.anything(), ScrollDirection.Top);
+
+    rerender(undefined, LoadingState.Loading);
+    expect(screen.getByText('Loading older logs...')).toBeInTheDocument();
+
+    const older = createLogLine({ entry: 'older', uid: 'older', timeEpochMs: pageFrom - SCROLLING_THRESHOLD });
+    rerender(undefined, LoadingState.Done, [older, ...logs]);
+    expect(await screen.findByText('older')).toBeInTheDocument();
+    expect(screen.queryByText('Loading older logs...')).not.toBeInTheDocument();
+  });
+
+  test('keeps the bottom loading message until a load already in flight settles', async () => {
+    // Short enough for the last line to be visible, so reaching the bottom arms loading more.
+    const shortLogs = logs.slice(0, 2);
+    const { fire, loadMore, rerender } = setupRemovable(50, shortLogs);
+    expect(await screen.findByText('line 0')).toBeInTheDocument();
+    fire('scroll', 1, 59);
+    fire('scroll', 600, 60);
+    expect(loadMore).toHaveBeenCalledWith(expect.anything(), ScrollDirection.Bottom);
+
+    rerender(undefined, LoadingState.Loading, shortLogs);
+    expect(screen.getByText('Loading newer logs...')).toBeInTheDocument();
+
+    const newer = createLogLine({ entry: 'newer', uid: 'newer', timeEpochMs: pageFrom + 2 * SCROLLING_THRESHOLD });
+    rerender(undefined, LoadingState.Done, [...shortLogs, newer]);
+    expect(await screen.findByText('newer')).toBeInTheDocument();
+    expect(screen.queryByText('Loading newer logs...')).not.toBeInTheDocument();
+  });
+});
+
 // Regression tests for https://github.com/grafana/grafana/issues/129033 (infinite scroll stopping early).
 describe('InfiniteScroll consecutive loads (regression #129033)', () => {
   // Page 1 sits early in the range so canScrollBottom returns a valid next window.
@@ -714,6 +840,386 @@ describe('InfiniteScroll consecutive loads (regression #129033)', () => {
       rerender(ui(makeLogs(3), element, loadMoreMock, LoadingState.Done));
     });
     expect(screen.queryByText('End of the selected time range.')).not.toBeInTheDocument();
+  });
+});
+
+describe('clampIndicesToLogs', () => {
+  const makeLogs = (count: number) => Array.from({ length: count }, (_, i) => createLogLine({ uid: `${i}` }));
+
+  test('leaves in-bounds indices untouched', () => {
+    expect(
+      clampIndicesToLogs(
+        { visibleStartIndex: 1, visibleStopIndex: 2, overscanStartIndex: 0, overscanStopIndex: 2 },
+        makeLogs(5)
+      )
+    ).toEqual({ visibleStartIndex: 1, visibleStopIndex: 2, overscanStartIndex: 0, overscanStopIndex: 2 });
+  });
+
+  test('clamps visibleStopIndex to the last real log when it lands on the loader row', () => {
+    const clamped = clampIndicesToLogs(
+      { visibleStartIndex: 1, visibleStopIndex: 3, overscanStartIndex: 0, overscanStopIndex: 3 },
+      makeLogs(3)
+    );
+    expect(clamped?.visibleStopIndex).toBe(2);
+  });
+
+  test('returns undefined when the loader row is the only item in view', () => {
+    // Previously this landed on an inverted range (startRowIndex > endRowIndex) because only
+    // visibleStopIndex was clamped - now neither end finds a real row, so there's nothing to report.
+    const clamped = clampIndicesToLogs(
+      { visibleStartIndex: 3, visibleStopIndex: 3, overscanStartIndex: 3, overscanStopIndex: 3 },
+      makeLogs(3)
+    );
+    expect(clamped).toBeUndefined();
+  });
+
+  test('walks inward across multiple out-of-bounds indices, not just one', () => {
+    const clamped = clampIndicesToLogs(
+      { visibleStartIndex: 1, visibleStopIndex: 4, overscanStartIndex: 0, overscanStopIndex: 4 },
+      makeLogs(2)
+    );
+    expect(clamped?.visibleStartIndex).toBe(1);
+    expect(clamped?.visibleStopIndex).toBe(1);
+  });
+
+  test('returns undefined when no real log row is in the reported range at all', () => {
+    const clamped = clampIndicesToLogs(
+      { visibleStartIndex: 3, visibleStopIndex: 3, overscanStartIndex: 3, overscanStopIndex: 3 },
+      makeLogs(0)
+    );
+    expect(clamped).toBeUndefined();
+  });
+});
+
+describe('InfiniteScroll onRenderedLogsChanged', () => {
+  test('calls the context callback when items render', async () => {
+    const onRenderedLogsChanged = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    render(
+      <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        <InfiniteScroll {...defaultProps} logs={logs} scrollElement={element as unknown as HTMLDivElement}>
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+    expect(onRenderedLogsChanged).toHaveBeenCalledWith(
+      expect.objectContaining({ visibleStartIndex: 0, visibleStopIndex: expect.any(Number) }),
+      logs
+    );
+  });
+
+  test('re-pairs cached indices with a new logs array when logs changes without a scroll', async () => {
+    const onRenderedLogsChanged = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    const { rerender } = render(
+      <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        <InfiniteScroll {...defaultProps} logs={logs} scrollElement={element as unknown as HTMLDivElement}>
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+    onRenderedLogsChanged.mockClear();
+
+    // Same count as before - react-window's own onItemsRendered won't necessarily re-fire, since
+    // its internal memoization is keyed only on the index numbers, not on logs content.
+    const newLogs = [
+      createLogLine({ entry: 'new log line 1', uid: 'new-log-1' }),
+      createLogLine({ entry: 'new log line 2', uid: 'new-log-2' }),
+    ];
+
+    rerender(
+      <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        <InfiniteScroll {...defaultProps} logs={newLogs} scrollElement={element as unknown as HTMLDivElement}>
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+
+    await waitFor(() =>
+      expect(onRenderedLogsChanged).toHaveBeenCalledWith(
+        expect.objectContaining({ visibleStartIndex: 0, visibleStopIndex: expect.any(Number) }),
+        newLogs
+      )
+    );
+  });
+
+  test('notifies with undefined indices when logs changes to nothing visible (e.g. filtered to zero)', async () => {
+    const onRenderedLogsChanged = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    const { rerender } = render(
+      <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        <InfiniteScroll {...defaultProps} logs={logs} scrollElement={element as unknown as HTMLDivElement}>
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+    onRenderedLogsChanged.mockClear();
+
+    rerender(
+      <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        <InfiniteScroll {...defaultProps} logs={[]} scrollElement={element as unknown as HTMLDivElement}>
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+
+    await waitFor(() => expect(onRenderedLogsChanged).toHaveBeenCalledWith(undefined, []));
+  });
+
+  test('notifies with undefined indices on initial mount with zero logs', async () => {
+    // react-window never calls onItemsRendered for a zero-item list, so there are no cached indices
+    // to react to here. The notification has to happen without them.
+    const onRenderedLogsChanged = jest.fn();
+    const { element } = getMockElement(0);
+
+    render(
+      <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        <InfiniteScroll {...defaultProps} logs={[]} scrollElement={element as unknown as HTMLDivElement}>
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+
+    await waitFor(() => expect(onRenderedLogsChanged).toHaveBeenCalledWith(undefined, []));
+  });
+
+  test('does not throw when no context callback is provided', async () => {
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    render(
+      <InfiniteScroll {...defaultProps} logs={logs} scrollElement={element as unknown as HTMLDivElement}>
+        {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+          <VariableSizeList
+            height={100}
+            itemCount={itemCount}
+            itemData={itemData}
+            itemSize={() => virtualization.getLineHeight()}
+            itemKey={getItemKey}
+            layout="vertical"
+            onItemsRendered={onItemsRendered}
+            style={{ overflow: 'scroll' }}
+            width="100%"
+          >
+            {Log}
+          </VariableSizeList>
+        )}
+      </InfiniteScroll>
+    );
+
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+  });
+
+  test('calls the context callback even when scrollElement is null', async () => {
+    const onRenderedLogsChanged = jest.fn();
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    render(
+      <LogListContextProvider {...logListContextDefaultProps} onRenderedLogsChanged={onRenderedLogsChanged}>
+        <InfiniteScroll {...defaultProps} logs={logs} scrollElement={null}>
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+    expect(onRenderedLogsChanged).toHaveBeenCalled();
+  });
+});
+
+describe('InfiniteScroll keepScrollOnLogsChange', () => {
+  function ui(
+    currentLogs: LogListModel[],
+    element: ReturnType<typeof getMockElement>['element'],
+    keepScrollOnLogsChange: boolean,
+    setInitialScrollPosition: jest.Mock
+  ) {
+    return (
+      <LogListContextProvider {...logListContextDefaultProps}>
+        <InfiniteScroll
+          {...defaultProps}
+          logs={currentLogs}
+          keepScrollOnLogsChange={keepScrollOnLogsChange}
+          scrollElement={element as unknown as HTMLDivElement}
+          setInitialScrollPosition={setInitialScrollPosition}
+        >
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+  }
+
+  test('keeps the scroll position when keepScrollOnLogsChange is set for the logs change', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    const { rerender } = render(ui(logs, element, false, setInitialScrollPosition));
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+    setInitialScrollPosition.mockClear();
+
+    const merged = [...logs, createLogLine({ entry: 'merged log', uid: 'merged-1' })];
+    act(() => {
+      rerender(ui(merged, element, true, setInitialScrollPosition));
+    });
+
+    // Not treated as a fresh query, so no reset.
+    expect(setInitialScrollPosition).not.toHaveBeenCalled();
+  });
+
+  test('does not touch scroll position on the first render even if keepScrollOnLogsChange already starts true', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    render(ui(logs, element, true, setInitialScrollPosition));
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+
+    expect(setInitialScrollPosition).not.toHaveBeenCalled();
+  });
+
+  test('resets the scroll position when the logs change without keepScrollOnLogsChange', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    const { rerender } = render(ui(logs, element, false, setInitialScrollPosition));
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+    setInitialScrollPosition.mockClear();
+
+    const newLogs = [
+      createLogLine({ entry: 'new log line 1', uid: 'new-log-1' }),
+      createLogLine({ entry: 'new log line 2', uid: 'new-log-2' }),
+    ];
+    act(() => {
+      rerender(ui(newLogs, element, false, setInitialScrollPosition));
+    });
+
+    await waitFor(() => expect(setInitialScrollPosition).toHaveBeenCalledWith(undefined));
   });
 });
 

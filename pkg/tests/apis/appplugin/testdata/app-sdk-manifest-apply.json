@@ -1,0 +1,58 @@
+{
+  "apiVersion": "apps.grafana.app/v1alpha2",
+  "kind": "AppManifest",
+  "metadata": {"name": "test-app-with-sdk-manifest"},
+  "spec": {
+    "appName": "test-app-with-sdk-manifest",
+    "group": "test-app-with-backend.ext.grafana.app",
+    "versions": [{
+      "name": "v1",
+      "kinds": [{
+        "kind": "Thing", "plural": "things", "resource": "things",
+        "scope": "Namespaced", "folderScoped": false,
+        "schemas": {"Thing": {
+          "type": "object",
+          "properties": {
+            "spec": {
+              "type": "object",
+              "properties": {
+                "ports": {
+                  "type": "array", "x-kubernetes-list-type": "map", "x-kubernetes-list-map-keys": ["name"],
+                  "items": {"type": "object", "required": ["name"], "properties": {
+                    "name": {"type": "string"}, "port": {"type": "integer"}
+                  }}
+                },
+                "tags": {"type": "array", "x-kubernetes-list-type": "set", "items": {"type": "string"}},
+                "atomicList": {"type": "array", "items": {"type": "string"}},
+                "atomicMap": {"type": "object", "x-kubernetes-map-type": "atomic", "additionalProperties": {"type": "string"}},
+                "granularMap": {"type": "object", "additionalProperties": {"type": "string"}},
+                "tier": {"type": "string", "default": "standard"},
+                "optional": {"type": "string"},
+                "nullable": {"type": "string", "nullable": true},
+                "opaque": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+                "embedded": {"type": "object", "x-kubernetes-embedded-resource": true, "x-kubernetes-preserve-unknown-fields": true}
+              }
+            },
+            "status": {"type": "object", "properties": {
+              "conditions": {
+                "type": "array", "x-kubernetes-list-type": "map", "x-kubernetes-list-map-keys": ["type"],
+                "items": {"type": "object", "required": ["type"], "properties": {
+                  "type": {"type": "string"}, "status": {"type": "string"}
+                }}
+              }
+            }}
+          }
+        }}
+      }, {
+        "kind": "Widget", "plural": "widgets", "resource": "widgets",
+        "scope": "Namespaced", "folderScoped": false,
+        "schemas": {"Widget": {
+          "type": "object",
+          "properties": {
+            "spec": {"type": "object", "properties": {"title": {"type": "string"}}}
+          }
+        }}
+      }]
+    }]
+  }
+}

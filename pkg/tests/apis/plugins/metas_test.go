@@ -2,8 +2,11 @@ package plugins
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -156,5 +159,29 @@ func TestIntegrationPluginMeta(t *testing.T) {
 
 		require.NotNil(t, response.Status)
 		require.Equal(t, int32(404), response.Status.Code)
+	})
+
+	// With pluginInstallAPISync and pluginStoreServiceLoading, the installed
+	// plugins are synced to Plugin records, so they are in meta without anyone
+	// creating a record.
+	t.Run("installed plugins are available without creating records", func(t *testing.T) {
+		helper := setupHelperWithInstallSync(t)
+		namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+		base := fmt.Sprintf("/apis/plugins.grafana.app/v0alpha1/namespaces/%s/metas", namespace)
+
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			list := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Admin, Path: base}, &pluginsv0alpha1.MetaList{})
+			require.NotNil(c, list.Result)
+			ids := make(map[string]bool)
+			for _, item := range list.Result.Items {
+				ids[item.Spec.PluginJson.Id] = true
+			}
+			assert.True(c, ids["piechart"])
+			assert.True(c, ids["table"])
+		}, 30*time.Second, 250*time.Millisecond)
+
+		get := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Viewer, Path: base + "/piechart"}, &pluginsv0alpha1.Meta{})
+		require.Equal(t, http.StatusOK, get.Response.StatusCode, string(get.Body))
+		require.Equal(t, "piechart", get.Result.Spec.PluginJson.Id)
 	})
 }

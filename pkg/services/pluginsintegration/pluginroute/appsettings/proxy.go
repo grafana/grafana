@@ -105,7 +105,7 @@ func (r *proxyHandler) forward(w http.ResponseWriter, req *http.Request, routes 
 		OrgID:    ns.OrgID, // will be 1 in cloud
 		PluginID: r.pluginID,
 		Enabled:  true,
-		JSONData: settings.Spec.JsonData.Object,
+		JSONData: settings.Spec.Object,
 	}
 
 	proxyReq, proxyPath, err := proxyRequest(ctx, req)

@@ -100,7 +100,10 @@ export interface LiveChannelMessageEvent<T> {
 }
 
 export type LiveChannelEvent<T = any> =
-  LiveChannelStatusEvent | LiveChannelJoinEvent | LiveChannelLeaveEvent | LiveChannelMessageEvent<T>;
+  | LiveChannelStatusEvent
+  | LiveChannelJoinEvent
+  | LiveChannelLeaveEvent
+  | LiveChannelMessageEvent<T>;
 
 export function isLiveChannelStatusEvent<T>(evt: LiveChannelEvent<T>): evt is LiveChannelStatusEvent {
   return evt.type === LiveChannelEventType.Status;

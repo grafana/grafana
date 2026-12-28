@@ -1,16 +1,31 @@
 import { type Meta, type StoryFn } from '@storybook/react';
 import React from 'react';
 
+import { Badge } from '../Badge/Badge';
 import { Button } from '../Button/Button';
+import { Dropdown } from '../Dropdown/Dropdown';
 import { IconButton } from '../IconButton/IconButton';
 import { Stack } from '../Layout/Stack/Stack';
-import { TextLink } from '../Link/TextLink';
+import { Menu } from '../Menu/Menu';
 import { TagList } from '../Tags/TagList';
 
 import { Card } from './Card';
 import mdx from './Card.mdx';
 
 const logo = 'https://grafana.com/static/assets/img/apple-touch-icon.png';
+
+const getOverflowMenu = (disabled?: boolean) => (
+  <Dropdown
+    overlay={
+      <Menu>
+        <Menu.Item label="Show all dashboards" />
+        <Menu.Item label="Delete" destructive />
+      </Menu>
+    }
+  >
+    <IconButton name="ellipsis-v" tooltip="More actions" disabled={disabled} />
+  </Dropdown>
+);
 
 const meta: Meta<typeof Card> = {
   title: 'Layout/Card',
@@ -52,8 +67,9 @@ export const MultipleMetadataElements: StoryFn<typeof Card> = (args) => {
 };
 
 /**
- * Metadata also accepts HTML elements, which could be links, for example.
+ * Metadata also accepts HTML elements, which could be styled text, for example.
  * For elements, that are not strings, a `key` prop has to be manually specified.
+ * Keep links and buttons out of `Card.Meta`.
  */
 export const ComplexMetadataElements: StoryFn<typeof Card> = (args) => {
   return (
@@ -61,9 +77,7 @@ export const ComplexMetadataElements: StoryFn<typeof Card> = (args) => {
       <Card.Heading>Test dashboard</Card.Heading>
       <Card.Meta>
         <>Grafana</>
-        <a key="prom-link" href="https://ops-us-east4.grafana.net/api/prom">
-          <>https://ops-us-east4.grafana.net/api/prom</>
-        </a>
+        <span key="prom-url">https://ops-us-east4.grafana.net/api/prom</span>
       </Card.Meta>
     </Card>
   );
@@ -76,12 +90,7 @@ export const MultipleMetadataWithCustomSeparator: StoryFn<typeof Card> = (args) 
   return (
     <Card noMargin {...args}>
       <Card.Heading>Test dashboard</Card.Heading>
-      <Card.Meta separator={'-'}>
-        Grafana
-        <TextLink key="prom-link" href="https://ops-us-east4.grafana.net/api/prom" external>
-          https://ops-us-east4.grafana.net/api/prom
-        </TextLink>
-      </Card.Meta>
+      <Card.Meta separator={'-'}>{['Grafana', 'https://ops-us-east4.grafana.net/api/prom']}</Card.Meta>
     </Card>
   );
 };
@@ -104,6 +113,22 @@ export const Tags: StoryFn<typeof Card> = (args) => {
 };
 
 /**
+ * Use a `Badge` in `Card.Tags` for system status, such as Enabled, Failed or Paused.
+ * Use a `Tag` for short metadata labels, such as environment or category.
+ */
+export const Status: StoryFn<typeof Card> = (args) => {
+  return (
+    <Card noMargin {...args}>
+      <Card.Heading>loki-prod</Card.Heading>
+      <Card.Meta>{['Loki', 'http://loki-gateway.monitoring.svc:3100']}</Card.Meta>
+      <Card.Tags>
+        <Badge color="red" text="Failed" />
+      </Card.Tags>
+    </Card>
+  );
+};
+
+/**
  * Card can be used as a clickable link item by specifying `href` prop.
  */
 export const AsALink: StoryFn<typeof Card> = (args) => {
@@ -117,8 +142,6 @@ export const AsALink: StoryFn<typeof Card> = (args) => {
 
 /**
  * Card can be used as a clickable buttons item by specifying `onClick` prop.
- * **Note:** When used in conjunction with [Metadata elements](#multiple-metadata-elements), clicking on any element
- * inside `<Card.Meta>` will prevent the card action to be executed (either `href` to be followed or `onClick` to be called).
  */
 export const AsAButton: StoryFn<typeof Card> = (args) => {
   return (
@@ -173,31 +196,20 @@ export const WithMediaElements: StoryFn<typeof Card> = (args) => {
       <Card.Figure>
         <img src={logo} alt="Grafana Logo" width="40" height="40" />
       </Card.Figure>
-      <Card.Meta>
-        Grafana
-        <TextLink key="prom-link" href="https://ops-us-east4.grafana.net/api/prom" external>
-          https://ops-us-east4.grafana.net/api/prom
-        </TextLink>
-      </Card.Meta>
+      <Card.Meta>Grafana https://ops-us-east4.grafana.net/api/prom</Card.Meta>
     </Card>
   );
 };
 
 /**
- * Cards also accept primary and secondary actions. Usually the primary actions are displayed as buttons
- * while secondary actions are displayed as icon buttons. The actions need to be wrapped in `Card.Actions`
- * and `Card.SecondaryActions` components respectively.
+ * A static card can hold up to two buttons in `Card.Actions`. Put any other actions in an overflow menu
+ * in `Card.SecondaryActions`.
  */
 export const ActionCards: StoryFn<typeof Card> = (args) => {
   return (
     <Card noMargin {...args}>
       <Card.Heading>1-ops-tools1-fallback</Card.Heading>
-      <Card.Meta>
-        Prometheus
-        <TextLink key="link2" href="https://ops-us-east4.grafana.net/api/prom" external>
-          https://ops-us-east4.grafana.net/api/prom
-        </TextLink>
-      </Card.Meta>
+      <Card.Meta>Prometheus https://ops-us-east4.grafana.net/api/prom</Card.Meta>
       <Card.Figure>
         <img src={logo} alt="Prometheus Logo" height="40" width="40" />
       </Card.Figure>
@@ -209,10 +221,7 @@ export const ActionCards: StoryFn<typeof Card> = (args) => {
           Explore
         </Button>
       </Card.Actions>
-      <Card.SecondaryActions>
-        <IconButton key="showAll" name="apps" tooltip="Show all dashboards for this data source" />
-        <IconButton key="delete" name="trash-alt" tooltip="Delete this data source" />
-      </Card.SecondaryActions>
+      <Card.SecondaryActions>{getOverflowMenu()}</Card.SecondaryActions>
     </Card>
   );
 };
@@ -225,12 +234,7 @@ export const DisabledState: StoryFn<typeof Card> = (args) => {
   return (
     <Card noMargin disabled>
       <Card.Heading>1-ops-tools1-fallback</Card.Heading>
-      <Card.Meta>
-        Grafana
-        <TextLink key="prom-link" href="https://ops-us-east4.grafana.net/api/prom" external>
-          https://ops-us-east4.grafana.net/api/prom
-        </TextLink>
-      </Card.Meta>
+      <Card.Meta>Grafana https://ops-us-east4.grafana.net/api/prom</Card.Meta>
       <Card.Figure>
         <img src={logo} alt="Grafana Logo" width="40" height="40" />
       </Card.Figure>
@@ -242,10 +246,7 @@ export const DisabledState: StoryFn<typeof Card> = (args) => {
           Explore
         </Button>
       </Card.Actions>
-      <Card.SecondaryActions>
-        <IconButton key="showAll" name="apps" tooltip="Show all dashboards for this data source" />
-        <IconButton key="delete" name="trash-alt" tooltip="Delete this data source" />
-      </Card.SecondaryActions>
+      <Card.SecondaryActions>{getOverflowMenu(true)}</Card.SecondaryActions>
     </Card>
   );
 };
@@ -274,15 +275,12 @@ export const Full: StoryFn<typeof Card> = (args) => {
     <Card noMargin {...args}>
       <Card.Heading>Card title</Card.Heading>
       <Card.Description>
-        Description, body text. Greetings! Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod
-        tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
-        laboris nisi ut aliquip ex ea commodo consequat.
+        Description, body text. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor
+        incididunt ut labore et dolore magna aliqua.
       </Card.Description>
       <Card.Meta>
         {['Subtitle', 'Meta info 1', 'Meta info 2']}
-        <TextLink key="link" href="https://ops-us-east4.grafana.net/api/prom" external>
-          https://ops-us-east4.grafana.net/api/prom
-        </TextLink>
+        https://ops-us-east4.grafana.net/api/prom
       </Card.Meta>
       <Card.Figure>
         <img src={logo} alt="Prometheus Logo" height="40" width="40" />
@@ -298,13 +296,7 @@ export const Full: StoryFn<typeof Card> = (args) => {
           2nd action
         </Button>
       </Card.Actions>
-      <Card.SecondaryActions>
-        <IconButton key="comment-alt" name="comment-alt" tooltip="Tooltip content" />
-        <IconButton key="copy" name="copy" tooltip="Tooltip content" />
-        <IconButton key="link" name="link" tooltip="Tooltip content" />
-        <IconButton key="star" name="star" tooltip="Tooltip content" />
-        <IconButton key="delete" name="trash-alt" tooltip="Delete this data source" />
-      </Card.SecondaryActions>
+      <Card.SecondaryActions>{getOverflowMenu()}</Card.SecondaryActions>
     </Card>
   );
 };

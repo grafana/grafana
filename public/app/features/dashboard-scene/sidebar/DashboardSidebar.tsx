@@ -12,8 +12,8 @@ import {
   type StateCommittedPayload,
 } from '@grafana/scenes';
 import { type ElementSelectionContextItem, type ElementSelectionOnSelectOptions } from '@grafana/ui';
-import { getLayoutType } from 'app/features/dashboard/utils/tracking';
 import { isDashboardReviewing, isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { getLayoutType } from 'app/features/dashboard/utils/tracking';
 
 import { getPendingChangesHistory, type PendingChangesHistory } from '../lifecycle/pendingChangePreview';
 import {
@@ -624,11 +624,12 @@ export class DashboardSidebar extends SceneObjectBase<DashboardSidebarState> imp
 
     const sidebarExplicitOpen = getFeatureFlagClient().getBooleanValue(
       FlagKeys.GrafanaDashboardSidebarExplicitOpen,
-      false
+      true
     );
 
     // Special logic for tabs only select tab of open pane is not already open or tab is already active.
     // With explicit open, a canvas click doesn't open the pane, so inactive tabs must stay selectable.
+    // Legacy path: delete this guard when grafana.dashboardSidebarExplicitOpen is removed.
     if (!sidebarExplicitOpen && !force && !this.state.openPane && obj instanceof TabItem && !obj.isCurrentTab()) {
       return;
     }
@@ -707,8 +708,9 @@ export class DashboardSidebar extends SceneObjectBase<DashboardSidebarState> imp
 
     const sidebarExplicitOpen = getFeatureFlagClient().getBooleanValue(
       FlagKeys.GrafanaDashboardSidebarExplicitOpen,
-      false
+      true
     );
+    // Legacy path: when grafana.dashboardSidebarExplicitOpen is removed, selecting only keeps an open pane open.
     const shouldOpenPane = selected.length > 0 && (!sidebarExplicitOpen || Boolean(this.state.openPane));
 
     const newState: DashboardSidebarState = {

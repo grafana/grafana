@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/grafana/authlib/types"
@@ -14,6 +15,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 )
 
 // WithLegacyScopeResolvers returns a new service instance that shares existing
@@ -23,12 +25,18 @@ import (
 func (s *Service) WithLegacyScopeResolvers(
 	resolvers *accesscontrol.ScopeResolverRegistry,
 	namespace types.NamespaceFormatter,
-) *Service {
+) (*Service, error) {
+	cache, err := newLegacyScopeCache()
+	if err != nil {
+		return nil, err
+	}
+
 	service := *s
 	service.legacyScopeResolvers = resolvers
 	service.legacyScopeNamespace = namespace
+	service.legacyScopeCache = cache
 
-	return &service
+	return &service, nil
 }
 
 type legacyScopeRequest struct {
@@ -101,10 +109,7 @@ func (s *Service) newLegacyScopeMutator(
 	req legacyScopeRequest,
 	permissions map[string][]string,
 ) accesscontrol.ScopeAttributeMutator {
-	// TODO: this will be redeifned in the next follow up PR
-	// https://github.com/grafana/identity-access-team/issues/2436
-	// Resolve repeated scopes once per check. Results are not reused across
-	// requests, avoiding tenant/subject cache keys and invalidation here.
+	// Per-check reuse also covers resolvers that cannot share results across requests.
 	resolved := make(map[string][]string)
 	loadedActions := make(map[string]bool)
 	var requester identity.Requester
@@ -130,11 +135,22 @@ func (s *Service) newLegacyScopeMutator(
 			return slices.Clone(scopes), nil
 		}
 
-		resolver, ok := s.legacyScopeResolvers.Get(accesscontrol.ScopePrefix(scope))
+		resolver, revision, ok := s.legacyScopeResolvers.GetWithRevision(accesscontrol.ScopePrefix(scope))
 		if !ok {
 			return nil, accesscontrol.ErrResolverNotFound
 		}
-		span.SetAttributes(attribute.String("scope_prefix", accesscontrol.ScopePrefix(scope)))
+		span.SetAttributes(attribute.String("scope_prefix", accesscontrol.ScopePrefix(scope)), attribute.Bool("scope_cache_hit", false))
+
+		cacheable := s.legacyScopeCache != nil && legacyScopeCacheable(ctx, resolver, req)
+		key := newLegacyScopeCacheKey(req.namespace, scope, revision)
+		if cacheable && !req.skipCache {
+			if scopes, ok := s.legacyScopeCache.get(key); ok {
+				span.SetAttributes(attribute.Bool("scope_cache_hit", true))
+				resolved[scope] = slices.Clone(scopes)
+
+				return scopes, nil
+			}
+		}
 
 		if requester == nil {
 			var err error
@@ -149,6 +165,7 @@ func (s *Service) newLegacyScopeMutator(
 
 		// The authenticated RPC caller can be a service acting for another user.
 		// Resolvers must observe the checked subject, never that caller's privileges.
+		ctx = withLegacyResolverCallerContext(ctx, requester)
 		ctx = identity.WithRequester(ctx, requester)
 
 		scopes, err = resolver.Resolve(ctx, requester.GetOrgID(), scope)
@@ -157,9 +174,36 @@ func (s *Service) newLegacyScopeMutator(
 		}
 
 		resolved[scope] = slices.Clone(scopes)
+		if cacheable && ctx.Err() == nil {
+			s.legacyScopeCache.set(key, scopes)
+		}
 
 		return scopes, nil
 	}
+}
+
+func legacyScopeCacheable(ctx context.Context, resolver accesscontrol.ScopeAttributeResolver, req legacyScopeRequest) bool {
+	// Transaction-local data must not escape into the shared cache. Global and
+	// internal requesters can resolve against a different organization.
+	if sqlstore.IsInTransaction(ctx) || req.globalIdentity != nil || req.internalRequester != nil {
+		return false
+	}
+	// Forwarded caller metadata may still reflect uncommitted changes.
+	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil && sqlstore.IsInTransaction(clientCtx) {
+		return false
+	}
+
+	policy, ok := resolver.(accesscontrol.ScopeResolverCachePolicy)
+	if !ok || !policy.CacheScopeResults() {
+		return false
+	}
+
+	// These results may depend on requester permissions, which the shared cache key does not include.
+	if dependencies, ok := resolver.(accesscontrol.ScopeResolverPermissionDependencies); ok && len(dependencies.RequiredActions()) > 0 {
+		return false
+	}
+
+	return true
 }
 
 func (s *Service) loadLegacyResolverPermissions(
@@ -217,7 +261,9 @@ func (s *Service) legacyResolverRequester(
 	}
 
 	if req.globalIdentity != nil {
-		return legacyGlobalResolverRequester(req, permissions), nil
+		requester := legacyGlobalResolverRequester(req, permissions)
+		restoreLegacyResolverCredentials(ctx, requester)
+		return requester, nil
 	}
 
 	requester := &identity.StaticRequester{
@@ -260,5 +306,19 @@ func (s *Service) legacyResolverRequester(
 		req.namespace.OrgID: grants,
 	}
 
+	restoreLegacyResolverCredentials(ctx, requester)
 	return requester, nil
+}
+
+func restoreLegacyResolverCredentials(ctx context.Context, requester *identity.StaticRequester) {
+	// Aggregated APIs require an ID token. A caller checking another subject must
+	// never lend that subject its credentials or replace the freshly loaded grants.
+	credentials, ok := ctx.Value(legacyResolverCredentialsKey{}).(legacyResolverCredentials)
+	if ok {
+		credentialsMatchRequester := credentials.matchesRequester(requester)
+
+		if credentialsMatchRequester {
+			requester.IDToken = credentials.idToken
+		}
+	}
 }

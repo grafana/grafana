@@ -5,6 +5,7 @@ import { type GrafanaRuleGroupIdentifier } from 'app/types/unified-alerting';
 import { usePauseRuleInGroup } from '../hooks/ruleGroup/usePauseAlertRule';
 import { isLoading } from '../hooks/useAsync';
 import { stringifyErrorLike } from '../utils/misc';
+import { notifyRuleQualityRejection } from '../utils/ruleQualityRejection';
 
 interface Props {
   uid: string;
@@ -33,6 +34,9 @@ const MenuItemPauseRule = ({ uid, isPaused, groupIdentifier, onPauseChange }: Pr
     try {
       await pauseRule.execute(groupIdentifier, uid, newIsPaused);
     } catch (error) {
+      if (notifyRuleQualityRejection(notifyApp, error)) {
+        return;
+      }
       notifyApp.error(`Failed to ${newIsPaused ? 'pause' : 'resume'} the rule: ${stringifyErrorLike(error)}`);
       return;
     }

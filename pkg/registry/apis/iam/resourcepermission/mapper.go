@@ -18,6 +18,8 @@ import (
 type Mapper interface {
 	// ActionSets returns all available RBAC action sets for this resource type.
 	// These are used to query the database for permissions (e.g., ["folders:view", "folders:edit", "folders:admin"]).
+	// They must be ordered from the lowest to the highest level: when a subject has several rows for a
+	// resource (a data source Edit grant also stores datasources:query), the highest level wins.
 	ActionSets() []string
 
 	// Scope returns the full RBAC scope for a given resource name.
@@ -77,6 +79,7 @@ func NewIDScopedMapper(resource string, levels []string) Mapper {
 }
 
 // NewMapperWithAttribute creates a Mapper with an explicit scope attribute and optional kind restrictions.
+// levels must be ordered from the lowest to the highest permission level.
 // When allowedKinds is nil, all permission kinds are permitted.
 func NewMapperWithAttribute(resource string, levels []string, attr ScopeAttribute, allowedKinds []v0alpha1.ResourcePermissionSpecPermissionKind) Mapper {
 	sets := make([]string, 0, len(levels))

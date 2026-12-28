@@ -14,8 +14,8 @@ import (
 	"go.opentelemetry.io/otel/trace/embedded"
 	"google.golang.org/grpc"
 
-	appgrpcplugin "github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/grpcplugin"
+	v3grpcplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 	"github.com/grafana/grafana/pkg/plugins/log"
 )
@@ -42,7 +42,7 @@ var pluginSet = func() map[int]goplugin.PluginSet {
 		"data":        &grpcplugin.DataGRPCPlugin{},
 		"stream":      &grpcplugin.StreamGRPCPlugin{},
 	}
-	maps.Copy(services, appgrpcplugin.ClientPluginSet())
+	maps.Copy(services, v3grpcplugin.ClientPluginSet())
 	return map[int]goplugin.PluginSet{grpcplugin.ProtocolVersion: services}
 }()
 

@@ -1251,6 +1251,9 @@ export const versionedPages = {
       '10.3.0': 'data-testid Plugin disabled info',
       [MIN_GRAFANA_VERSION]: 'Plugin disabled info',
     },
+    docsContent: {
+      '13.4.0': 'data-testid Plugin docs content',
+    },
   },
   PlaylistForm: {
     name: {
@@ -1358,6 +1361,9 @@ export const versionedPages = {
       },
       outlineSearchInput: {
         '13.4.0': 'data-testid notebooks item outline search input',
+      },
+      commentsButton: {
+        '13.4.0': 'data-testid notebooks item comments button',
       },
     },
   },

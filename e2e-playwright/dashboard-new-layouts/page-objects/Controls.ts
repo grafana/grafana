@@ -47,10 +47,20 @@ export class Controls extends PageObject {
     });
   }
 
-  /** Exits dashboard edit mode by clicking the "Exit edit" button */
-  async exitEditMode() {
-    await test.step('Exit edit mode', async () => {
+  /**
+   * Exits dashboard edit mode.
+   * @param discardChanges when true, confirms Discard in the unsaved changes dialog
+   */
+  async exitEditMode({ discardChanges = false }: { discardChanges?: boolean } = {}) {
+    await test.step(discardChanges ? 'Exit edit mode and discard changes' : 'Exit edit mode', async () => {
       await this.getEditButton(/^Exit edit$/).click();
+
+      if (discardChanges) {
+        await this.page
+          .getByRole('dialog', { name: 'Unsaved changes' })
+          .getByRole('button', { name: 'Discard', exact: true })
+          .click();
+      }
     });
   }
 
@@ -108,6 +118,18 @@ export class Controls extends PageObject {
   async goBackToDashboard() {
     await test.step('Go back to dashboard', async () => {
       await this.getByGrafanaSelector(this.selectors.components.NavToolbar.editDashboard.backToDashboardButton).click();
+    });
+  }
+
+  /** Returns the panel editor's Discard button in the edit toolbar */
+  getDiscardButton(): Locator {
+    return this.getByGrafanaSelector(this.selectors.components.NavToolbar.editDashboard.discardChangesButton);
+  }
+
+  /** Discards the panel editor's changes and closes the editor */
+  async discardPanelChanges() {
+    await test.step('Discard panel changes', async () => {
+      await this.getDiscardButton().click();
     });
   }
 

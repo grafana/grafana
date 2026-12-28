@@ -1,4 +1,4 @@
-go 1.27.4
+go 1.27.5
 
 // The `skip:golangci-lint` comment tag is used to exclude the package from the `golangci-lint` GitHub Action.
 // The module at the root of the repo (`.`) is excluded because ./pkg/... is included manually in the `golangci-lint` configuration.
@@ -16,7 +16,6 @@ use (
 	./apps/custom
 	./apps/dashboard
 	./apps/dashvalidator
-	./apps/example
 	./apps/folder
 	./apps/iam
 	./apps/live
@@ -48,4 +47,5 @@ use (
 	./pkg/storage/unified/resourceclient
 	./pkg/storage/unified/resourcepb
 	./pkg/util/sqlite
+	./pkg/util/swrcache
 )

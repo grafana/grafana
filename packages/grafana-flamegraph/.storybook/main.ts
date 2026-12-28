@@ -1,9 +1,9 @@
 import { mergeRsbuildConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
-import type { StorybookConfig } from 'storybook-react-rsbuild';
-import { copyAssetsSync } from './copyAssets.ts';
-
 import { createRequire } from 'node:module';
+import type { StorybookConfig } from 'storybook-react-rsbuild';
+
+import { copyAssetsSync } from './copyAssets.ts';
 const require = createRequire(import.meta.url);
 
 copyAssetsSync();

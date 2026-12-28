@@ -116,3 +116,22 @@ func TestLegacyDBTimeouts(t *testing.T) {
 		require.Equal(t, 5*time.Minute, del)
 	})
 }
+
+func TestPendingRecoveryEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		want        bool
+	}{
+		{name: "default", want: true},
+		{name: "explicitly on", value: "true", want: true},
+		{name: "explicitly off", value: "false"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := setting.NewCfg()
+			if tc.value != "" {
+				cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").SetValue(tc.value)
+			}
+			require.Equal(t, tc.want, pendingRecoveryEnabled(cfg))
+		})
+	}
+}

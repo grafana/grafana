@@ -2,13 +2,11 @@ package manager
 
 import (
 	"context"
-	"strconv"
 	"sync"
 	"time"
 
 	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -35,68 +33,45 @@ func ProvideOSSDataKeyCache(tracer trace.Tracer, cfg *setting.Cfg) encryption.Da
 	}
 }
 
-func (c *ossDataKeyCache) GetById(ctx context.Context, namespace, id string) (_ encryption.DataKeyCacheEntry, exists bool, err error) {
+func (c *ossDataKeyCache) GetById(ctx context.Context, namespace, id string) (encryption.DataKeyCacheEntry, bool, error) {
 	_, span := c.tracer.Start(ctx, "GetById", trace.WithAttributes(
 		attribute.String("namespace", namespace),
 		attribute.String("id", id),
 	))
 	defer span.End()
 
-	defer func() {
-		cacheReadsCounter.With(prometheus.Labels{
-			"hit":    strconv.FormatBool(exists),
-			"method": "byId",
-		}).Inc()
-	}()
-
-	var entry encryption.DataKeyCacheEntry
-
-	c.mtx.RLock()
-	defer c.mtx.RUnlock()
-
-	entry, exists = c.byId[namespacedKey{namespace, id}]
-	if !exists {
-		return entry, false, nil
-	}
-	if validateErr := encryption.ValidateDataKeyCacheEntryNamespace(namespace, entry); validateErr != nil {
-		return encryption.DataKeyCacheEntry{}, false, validateErr
-	}
-	if entry.IsExpired() {
-		return entry, false, nil
-	}
-
-	return entry, true, nil
+	return c.get(c.byId, namespacedKey{namespace, id}, cacheReadsByID)
 }
 
-func (c *ossDataKeyCache) GetByLabel(ctx context.Context, namespace, label string) (_ encryption.DataKeyCacheEntry, exists bool, err error) {
+func (c *ossDataKeyCache) GetByLabel(ctx context.Context, namespace, label string) (encryption.DataKeyCacheEntry, bool, error) {
 	_, span := c.tracer.Start(ctx, "ossDataKeyCache.GetByLabel", trace.WithAttributes(
 		attribute.String("namespace", namespace),
 		attribute.String("label", label),
 	))
 	defer span.End()
 
-	defer func() {
-		cacheReadsCounter.With(prometheus.Labels{
-			"hit":    strconv.FormatBool(exists),
-			"method": "byLabel",
-		}).Inc()
-	}()
+	return c.get(c.byLabel, namespacedKey{namespace, label}, cacheReadsByLabel)
+}
 
-	var entry encryption.DataKeyCacheEntry
-
+func (c *ossDataKeyCache) get(entries map[namespacedKey]encryption.DataKeyCacheEntry, key namespacedKey, reads *cacheReadCounters) (encryption.DataKeyCacheEntry, bool, error) {
 	c.mtx.RLock()
 	defer c.mtx.RUnlock()
 
-	entry, exists = c.byLabel[namespacedKey{namespace, label}]
+	entry, exists := entries[key]
 	if !exists {
+		reads.absent.Inc()
 		return entry, false, nil
 	}
-	if validateErr := encryption.ValidateDataKeyCacheEntryNamespace(namespace, entry); validateErr != nil {
+	if validateErr := encryption.ValidateDataKeyCacheEntryNamespace(key.namespace, entry); validateErr != nil {
+		reads.namespaceMismatch.Inc()
 		return encryption.DataKeyCacheEntry{}, false, validateErr
 	}
 	if entry.IsExpired() {
+		reads.expired.Inc()
 		return entry, false, nil
 	}
+
+	reads.hit.Inc()
 	return entry, true, nil
 }
 

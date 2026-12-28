@@ -52,7 +52,7 @@ import { FetchQueue } from './FetchQueue';
 import { FetchQueueWorker } from './FetchQueueWorker';
 import { ResponseQueue } from './ResponseQueue';
 import { type ContextSrv, contextSrv } from './context_srv';
-import { ST_POD_BUSY_STATUS, ST_POD_LOADING_MESSAGE } from './stPodReadyConstants';
+import { ST_POD_BUSY_STATUS, ST_POD_LOADING_CODES } from './stPodReadyConstants';
 
 const CANCEL_ALL_REQUESTS_REQUEST_ID = 'cancel_all_requests_request_id';
 
@@ -164,18 +164,26 @@ export class BackendSrv implements BackendService {
   chunkRequestId = 1;
 
   chunked(options: BackendSrvRequest): Observable<FetchResponse<Uint8Array | undefined>> {
+    // fetch() applies the same request defaults (org and device headers, DS authorization, no-cache).
+    // They are applied to a copy, so the options of the caller, which the responses report as their config, stay as given.
+    const requestOptions = this.parseRequestOptions({
+      ...options,
+      headers: options.headers ? { ...options.headers } : undefined,
+    });
+    // internalFetch adds the URL-login JWT after parseRequestOptions, so the chunked path adds it too.
+    this.applyUrlLoginToken(requestOptions);
     const requestId = options.requestId ?? `chunked-${this.chunkRequestId++}`;
     const controller = new AbortController();
 
     const init = parseInitFromOptions({
-      ...options,
+      ...requestOptions,
       requestId,
       abortSignal: controller.signal,
     });
 
     return new Observable((observer) => {
       // Calling fromFetch explicitly avoids the request queue
-      const sub = parseUrlFromOptions(options)
+      const sub = parseUrlFromOptions(requestOptions)
         .pipe(mergeMap((url) => this.dependencies.fromFetch(url, init)))
         .subscribe(this.getChunkedResponseObserver({ controller, observer, options, requestId }));
 
@@ -253,13 +261,7 @@ export class BackendSrv implements BackendService {
     };
   }
 
-  private internalFetch<T>(options: BackendSrvRequest): Observable<FetchResponse<T>> {
-    if (options.requestId) {
-      this.inFlightRequests.next(options.requestId);
-    }
-
-    options = this.parseRequestOptions(options);
-
+  private applyUrlLoginToken(options: BackendSrvRequest) {
     const token = loadUrlToken();
     if (token !== null && token !== '') {
       if (config.jwtUrlLogin && config.jwtHeaderName) {
@@ -267,6 +269,16 @@ export class BackendSrv implements BackendService {
         options.headers[config.jwtHeaderName] = `${token}`;
       }
     }
+  }
+
+  private internalFetch<T>(options: BackendSrvRequest): Observable<FetchResponse<T>> {
+    if (options.requestId) {
+      this.inFlightRequests.next(options.requestId);
+    }
+
+    options = this.parseRequestOptions(options);
+
+    this.applyUrlLoginToken(options);
 
     return parseUrlFromOptions(options).pipe(
       this.getFromFetchStream<T>(options),
@@ -399,11 +411,11 @@ export class BackendSrv implements BackendService {
       return;
     }
 
-    // the MT fallback loading UI already communicates this.
+    // the MT fallback loading UI already communicates these gateway responses.
     if (
       err.status === ST_POD_BUSY_STATUS &&
-      typeof err.data?.message === 'string' &&
-      err.data.message.includes(ST_POD_LOADING_MESSAGE) &&
+      typeof err.data?.code === 'string' &&
+      ST_POD_LOADING_CODES.includes(err.data.code) &&
       isMtFallbackConfigured()
     ) {
       return;

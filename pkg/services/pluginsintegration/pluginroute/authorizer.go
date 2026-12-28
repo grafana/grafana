@@ -7,14 +7,12 @@ import (
 
 	authzlib "github.com/grafana/authlib/authz"
 	authlib "github.com/grafana/authlib/types"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-
-	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apiserverauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"github.com/grafana/grafana/pkg/services/authz/rbac"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 // clusterReadVerbs are the only verbs a user may run against a cluster-scoped
@@ -41,41 +39,32 @@ type kindPolicy struct {
 	customRoutes map[string]bool
 }
 
-// kindPolicies indexes a manifest's kinds by the resource name they are served
-// under. Scope and readability must match across a kind's versions, so the
-// first version to declare a kind decides.
-func kindPolicies(manifest *app.ManifestData) map[string]kindPolicy {
-	if manifest == nil {
-		return nil
-	}
+// kindPolicies indexes a group's kinds by the resource name they are served
+// under.
+func kindPolicies(group manifest.GroupDefinition) map[string]kindPolicy {
 	policies := map[string]kindPolicy{}
-	for _, version := range manifest.Versions {
+	for _, version := range group.Versions {
 		if !version.Served {
 			continue
 		}
-		for _, kind := range version.Kinds {
+		for _, name := range group.KindNamesForVersion(version.Name) {
+			kind := group.Kinds[name]
 			if kind.Resource == "" {
 				continue // kindstore.New refuses these, so they have no resource
 			}
-			resource := kind.Resource
-			policy, seen := policies[resource]
-			if !seen {
-				policy = kindPolicy{
-					clusterScoped: kind.Scope == kindstore.ClusterScope,
-					userReadable:  kind.UserReadable,
-					customRoutes:  map[string]bool{},
-				}
+			if _, seen := policies[kind.Resource]; seen {
+				continue
 			}
-
-			if !seen {
-				policy.ownerFromName = ownerFromKind(manifest.Group, kind)
+			policies[kind.Resource] = kindPolicy{
+				clusterScoped: kind.ClusterScoped != nil,
+				userReadable:  kind.ClusterScoped != nil && kind.ClusterScoped.UserReadable,
+				ownerFromName: ownerFromKind(group.Group, kind),
+				customRoutes:  map[string]bool{},
 			}
-
-			policies[resource] = policy
 		}
 
 		// Only the first segment can be a subresource.
-		for _, route := range parseManifestRoutes(version, ignoreSkipped) {
+		for _, route := range parseManifestRoutes(group, version.Name, ignoreSkipped) {
 			if route.Kind == nil {
 				continue
 			}
@@ -186,16 +175,18 @@ func (b *manifestBuilder) authorizeKind(ctx context.Context, requester identity.
 }
 
 // authorizeTokenPermissions checks the verb storage would check, so list and
-// watch need get, patch needs update and deletecollection needs delete. A
-// subresource needs the permission on its parent, since service permissions
-// cannot name a subresource.
+// watch need get, patch needs update and deletecollection needs delete.
 func authorizeTokenPermissions(requester authlib.AuthInfo, attr authorizer.Attributes) (authorizer.Decision, string, error) {
 	verb, ok := rbac.ActionVerb(attr.GetVerb())
 	if !ok {
 		return authorizer.DecisionDeny, fmt.Sprintf("verb %q cannot be granted to an access policy", attr.GetVerb()), nil
 	}
-	if authzlib.CheckServicePermissions(requester, attr.GetAPIGroup(), attr.GetResource(), verb).Allowed {
+	if authzlib.CheckServicePermissions(requester, attr.GetAPIGroup(), attr.GetResource(), attr.GetSubresource(), verb).Allowed {
 		return authorizer.DecisionAllow, "", nil
 	}
-	return authorizer.DecisionDeny, fmt.Sprintf("access policy does not grant %s/%s:%s", attr.GetAPIGroup(), attr.GetResource(), verb), nil
+	resource := attr.GetResource()
+	if subresource := attr.GetSubresource(); subresource != "" {
+		resource += "/" + subresource
+	}
+	return authorizer.DecisionDeny, fmt.Sprintf("access policy does not grant %s/%s:%s", attr.GetAPIGroup(), resource, verb), nil
 }

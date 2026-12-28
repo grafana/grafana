@@ -178,6 +178,79 @@ describe('dashboardV2SpecSchema', () => {
     expect(dashboardV2SpecSchema.safeParse(spec).success).toBe(true);
   });
 
+  it('keeps prompts on the dashboard, a row and a tab', () => {
+    const dashboardPrompt = {
+      text: 'Which route is closest to breaching its error budget?',
+      title: 'Error budget',
+      sources: [{ element: { kind: 'ElementReference', name: 'panel-1' } }],
+      placement: 'inControlsMenu',
+    };
+    const result = dashboardV2SpecSchema.safeParse(
+      minimalSpec({
+        prompts: [dashboardPrompt],
+        layout: {
+          kind: 'RowsLayout',
+          spec: {
+            rows: [
+              {
+                kind: 'RowsLayoutRow',
+                spec: {
+                  title: 'Row',
+                  prompts: [{ text: 'Why did the request rate drop?' }],
+                  layout: {
+                    kind: 'TabsLayout',
+                    spec: {
+                      tabs: [
+                        {
+                          kind: 'TabsLayoutTab',
+                          spec: { title: 'Tab', prompts: [{ text: 'Did latency change?' }], layout: gridLayout() },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      })
+    );
+    expect(result.success).toBe(true);
+    if (!result.success) {
+      return;
+    }
+    expect(result.data.prompts).toEqual([dashboardPrompt]);
+    const layout = result.data.layout;
+    if (layout.kind !== 'RowsLayout') {
+      throw new Error('expected a rows layout');
+    }
+    const row = layout.spec.rows[0];
+    expect(row.spec.prompts).toEqual([{ text: 'Why did the request rate drop?' }]);
+    if (row.spec.layout.kind !== 'TabsLayout') {
+      throw new Error('expected a tabs layout');
+    }
+    expect(row.spec.layout.spec.tabs[0].spec.prompts).toEqual([{ text: 'Did latency change?' }]);
+  });
+
+  it('leaves prompts and their sources unset where the spec leaves them out', () => {
+    const withoutPrompts = dashboardV2SpecSchema.safeParse(minimalSpec());
+    const withoutSources = dashboardV2SpecSchema.safeParse(
+      minimalSpec({ prompts: [{ text: 'Is checkout healthy?' }] })
+    );
+    expect(withoutPrompts.success).toBe(true);
+    expect(withoutSources.success).toBe(true);
+    if (!withoutPrompts.success || !withoutSources.success) {
+      return;
+    }
+    expect(withoutPrompts.data).not.toHaveProperty('prompts');
+    expect(withoutSources.data.prompts?.[0]).not.toHaveProperty('sources');
+  });
+
+  it('rejects a prompt without text', () => {
+    const result = dashboardV2SpecSchema.safeParse(minimalSpec({ prompts: [{ title: 'Error budget' }] }));
+    expect(result.success).toBe(false);
+  });
+
   it('tolerates Go-marshaled null arrays (nil slices) and normalizes them to []', () => {
     const result = dashboardV2SpecSchema.safeParse(
       minimalSpec({

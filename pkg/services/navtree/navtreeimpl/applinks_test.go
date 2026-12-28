@@ -896,7 +896,7 @@ func TestReadingNavigationSettings(t *testing.T) {
 		require.Equal(t, navtree.NavIDRoot, resources.SectionID)
 		require.Equal(t, int64(navtree.WeightApps-1), resources.SortWeight)
 		require.Equal(t, "Resources", resources.Text)
-		require.Equal(t, "layers", resources.Icon)
+		require.Equal(t, "gf-resources", resources.Icon)
 	})
 
 	t.Run("Can add additional overrides via ini system", func(t *testing.T) {
@@ -1320,7 +1320,7 @@ func TestUnifiedResourceViewTopLevelNavigation(t *testing.T) {
 		require.NotNil(t, resources)
 		require.Contains(t, tree.Children, resources)
 		require.Equal(t, "Resources", resources.Text)
-		require.Equal(t, "layers", resources.Icon)
+		require.Equal(t, "gf-resources", resources.Icon)
 		require.Equal(t, unifiedResourceViewAppID, resources.PluginID)
 		require.Equal(t, "/grafana/a/grafana-unifiedresourceview-app/resources", resources.Url)
 		require.Empty(t, resources.Children)

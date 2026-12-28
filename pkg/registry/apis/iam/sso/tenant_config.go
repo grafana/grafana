@@ -35,6 +35,11 @@ func (t *tenantConfigProvider) Get(ctx context.Context) (*setting.Cfg, error) {
 		return nil, err
 	}
 
+	// default to disallowing sign up; we might want to revisit this in the future
+	if users := iniFile.Section("users"); !users.HasKey("allow_sign_up") {
+		users.Key("allow_sign_up").SetValue("false")
+	}
+
 	cfg := setting.NewCfg()
 	if err = cfg.ApplyLoginSettings(iniFile); err != nil {
 		return nil, fmt.Errorf("apply login settings: %w", err)
@@ -54,6 +59,13 @@ func (t *tenantConfigProvider) GetSections(ctx context.Context, sections ...stri
 				Key:      "section",
 				Operator: metav1.LabelSelectorOpIn,
 				Values:   sections,
+			},
+			// Skip unified-storage layer since we only want to use the settings service as a
+			// config.ini equivalent
+			{
+				Key:      "source",
+				Operator: metav1.LabelSelectorOpNotIn,
+				Values:   []string{"us"},
 			},
 		},
 	})

@@ -1,4 +1,4 @@
-import { isString, sortBy } from 'lodash';
+import { sortBy } from 'lodash';
 
 import { type Labels, type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -32,9 +32,11 @@ import {
 
 import { ALERTMANAGER_NAME_QUERY_KEY } from './constants';
 import {
+  getErrorCode,
   getErrorMessageFromApiMachineryErrorResponse,
   getErrorMessageFromCode,
   isApiMachineryError,
+  isErrorLike,
 } from './k8s/errors';
 import { getMatcherQueryParams } from './matchers';
 import { rulesNav } from './navigation';
@@ -252,14 +254,14 @@ export function sortAlerts(sortOrder: SortOrder, alerts: Alert[]): Alert[] {
       alertInstanceKey(alert).toLocaleLowerCase(),
     ]);
   } else if (sortOrder === SortOrder.TimeAsc) {
-    return sortBy(alerts, (alert) => [
-      new Date(alert.activeAt) || new Date(),
-      alertInstanceKey(alert).toLocaleLowerCase(),
+    return sortBy(alerts, [
+      (alert) => new Date(alert.activeAt).getTime(),
+      (alert) => alertInstanceKey(alert).toLocaleLowerCase(),
     ]);
   } else if (sortOrder === SortOrder.TimeDesc) {
-    return sortBy(alerts, (alert) => [
-      new Date(alert.activeAt) || new Date(),
-      alertInstanceKey(alert).toLocaleLowerCase(),
+    return sortBy(alerts, [
+      (alert) => new Date(alert.activeAt).getTime(),
+      (alert) => alertInstanceKey(alert).toLocaleLowerCase(),
     ]).reverse();
   }
   const result = sortBy(alerts, (alert) => alertInstanceKey(alert).toLocaleLowerCase());
@@ -268,10 +270,6 @@ export function sortAlerts(sortOrder: SortOrder, alerts: Alert[]): Alert[] {
   }
 
   return result;
-}
-
-function isErrorLike(error: unknown): error is Error {
-  return Boolean(error && typeof error === 'object' && 'message' in error);
 }
 
 export const isClientFetchError = (error: unknown): error is FetchError =>
@@ -292,18 +290,6 @@ function hasMessage(value: unknown): value is { message: string } {
   }
   const desc = Object.getOwnPropertyDescriptor(value, 'message');
   return typeof desc?.value === 'string';
-}
-
-export function getErrorCode(error: unknown): string | undefined {
-  if (isApiMachineryError(error) && error.data.details) {
-    return error.data.details.uid;
-  }
-
-  if (isErrorLike(error) && isString(error.cause)) {
-    return error.cause;
-  }
-
-  return;
 }
 
 export function stringifyErrorLike(error: unknown): string {

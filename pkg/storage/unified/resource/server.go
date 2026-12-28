@@ -1132,8 +1132,12 @@ func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resour
 	if errs := validation.IsValidGrafanaName(obj.GetName()); errs != nil {
 		return nil, NewBadRequestError(errs[0])
 	}
-	if errs := validation.IsReservedName(obj.GetName()); errs != nil {
-		return nil, NewBadRequestError(errs[0])
+	// Only new names are reserved: objects saved under them earlier must stay updatable so they
+	// can be relabeled, moved or renamed away.
+	if oldValue == nil {
+		if errs := validation.IsReservedName(obj.GetName()); errs != nil {
+			return nil, NewBadRequestError(errs[0])
+		}
 	}
 
 	// For folder moves, we need to check permissions on both folders
@@ -1595,7 +1599,7 @@ func (s *server) read(ctx context.Context, user claims.AuthInfo, req *resourcepb
 
 // readResponse authorizes a backend read for user and converts it.
 func (s *server) readResponse(ctx context.Context, user claims.AuthInfo, key *resourcepb.ResourceKey, rsp *BackendReadResponse) (*resourcepb.ReadResponse, error) {
-	if errRes := s.authorizeRead(ctx, user, key, rsp); errRes != nil {
+	if _, errRes := s.authorizeRead(ctx, user, key, rsp); errRes != nil {
 		return nil, s.rpcFailure(ctx, "server.read", key, errRes)
 	}
 	// This is an internal backend error, not the legacy gRPC response field.
@@ -1613,9 +1617,13 @@ func (s *server) readResponse(ctx context.Context, user claims.AuthInfo, key *re
 // or the error result to surface otherwise (403, or the check failure). A
 // NotFound is surfaced without authorizing: a 404 reveals nothing and the read
 // resolved no folder to check.
-func (s *server) authorizeRead(ctx context.Context, user claims.AuthInfo, key *resourcepb.ResourceKey, rsp *BackendReadResponse) *resourcepb.ErrorResult {
+//
+// denied is set only when the check answered that the user may not read the
+// resource. A failed check is not a denial even when it maps to 403, as a
+// missing service permission does: callers that filter rows must surface it.
+func (s *server) authorizeRead(ctx context.Context, user claims.AuthInfo, key *resourcepb.ResourceKey, rsp *BackendReadResponse) (denied bool, errRes *resourcepb.ErrorResult) {
 	if rsp.Error != nil && rsp.Error.Code == http.StatusNotFound {
-		return rsp.Error
+		return false, rsp.Error
 	}
 	a, err := s.access.Check(ctx, user, claims.CheckRequest{
 		Verb:      "get",
@@ -1625,12 +1633,12 @@ func (s *server) authorizeRead(ctx context.Context, user claims.AuthInfo, key *r
 		Name:      key.Name,
 	}, rsp.Folder)
 	if err != nil {
-		return AsErrorResult(err)
+		return false, AsErrorResult(err)
 	}
 	if !a.Allowed {
-		return &resourcepb.ErrorResult{Code: http.StatusForbidden}
+		return true, &resourcepb.ErrorResult{Code: http.StatusForbidden}
 	}
-	return nil
+	return false, nil
 }
 
 func requireListIdentity(ctx context.Context, req *resourcepb.ListRequest) *resourcepb.ErrorResult {
@@ -1738,7 +1746,7 @@ func (s *server) List(ctx context.Context, req *resourcepb.ListRequest) (rsp *re
 		path = listPathTrashSearch
 		rsp, err = s.listTrashFromSearch(ctx, req)
 		if !errors.Is(err, errSearchCannotAnswerTrash) {
-			return rsp, err
+			return rsp, rpcErrorFrom(err)
 		}
 
 		path = listPathTrashSearchFallback
@@ -2330,6 +2338,9 @@ func (s *server) Watch(req *resourcepb.WatchRequest, srv resourcepb.ResourceStor
 		Verb:      utils.VerbGet,
 	})
 	if err != nil {
+		if isServicePermissionError(err) {
+			return GRPCStatusError(AsErrorResult(err))
+		}
 		return err
 	}
 	if checker == nil {

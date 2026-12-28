@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -180,7 +179,9 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber) {
 				continue
 			}
-			dash.ID = iter.int64()
+			if v, ok := readInt64(iter, lc); ok {
+				dash.ID = v
+			}
 
 		case "title":
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
@@ -198,17 +199,8 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber, jsontext.KindString) {
 				continue
 			}
-
-			switch iter.kind() {
-			case jsontext.KindNumber:
-				dash.SchemaVersion = iter.int64()
-			case jsontext.KindString:
-				val := iter.string()
-				if v, err := strconv.ParseInt(val, 10, 64); err == nil {
-					dash.SchemaVersion = v
-				}
-			default:
-				iter.skip()
+			if v, ok := readInt64(iter, lc); ok {
+				dash.SchemaVersion = v
 			}
 
 		case "timezone":
@@ -309,6 +301,11 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 				}
 			}
 
+		case "variables":
+			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
+				readV2DatasourceVariables(iter, datasourceVariablesLookup)
+			}
+
 		case "templating":
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
@@ -371,13 +368,7 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 									continue
 								}
 
-								for c := range iter.object() {
-									if c == "value" {
-										tv.current.value = readDatasourceVariableValue(iter)
-									} else {
-										iter.skip()
-									}
-								}
+								tv.current.value = readDatasourceVariableCurrent(iter, tv.current.value)
 							default:
 								iter.skip()
 							}
@@ -406,7 +397,7 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 	}
 
 	replaceDatasourceVariables(dash, datasourceVariablesLookup)
-	fillDefaultDatasources(dash, lookup)
+	fillV1DefaultDatasources(dash, lookup)
 	filterOutSpecialDatasources(dash)
 
 	targets := newTargetInfo(lookup)
@@ -427,6 +418,58 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 }
 
 var logger log.Logger = log.New("services.store.kind.dashboard")
+
+func readV2DatasourceVariables(iter *dashboardJSONReader, lookup *datasourceVariableLookup) {
+	for range iter.array() {
+		if iter.kind() != jsontext.KindBeginObject {
+			iter.skip()
+			continue
+		}
+		var kind string
+		var variable templateVariable
+		for field := range iter.object() {
+			switch {
+			case field == "kind" && iter.kind() == jsontext.KindString:
+				kind = iter.string()
+			case field == "spec" && iter.kind() == jsontext.KindBeginObject:
+				variable = readV2DatasourceVariableSpec(iter)
+			default:
+				iter.skip()
+			}
+		}
+		if kind == "DatasourceVariable" && variable.name != "" {
+			lookup.add(variable)
+		}
+	}
+}
+
+func readV2DatasourceVariableSpec(iter *dashboardJSONReader) templateVariable {
+	var variable templateVariable
+	for field := range iter.object() {
+		switch {
+		case field == "name" && iter.kind() == jsontext.KindString:
+			variable.name = iter.string()
+		case field == "pluginId" && iter.kind() == jsontext.KindString:
+			variable.query = iter.string()
+		case field == "current" && iter.kind() == jsontext.KindBeginObject:
+			variable.current.value = readDatasourceVariableCurrent(iter, variable.current.value)
+		default:
+			iter.skip()
+		}
+	}
+	return variable
+}
+
+func readDatasourceVariableCurrent(iter *dashboardJSONReader, value []string) []string {
+	for field := range iter.object() {
+		if field == "value" {
+			value = readDatasourceVariableValue(iter)
+		} else {
+			iter.skip()
+		}
+	}
+	return value
+}
 
 func readDatasourceVariableValue(iter *dashboardJSONReader) []string {
 	switch iter.kind() {
@@ -462,34 +505,47 @@ func checkAndSkipUnexpectedElement(iter *dashboardJSONReader, logContext map[str
 		return false
 	}
 
-	// Prepare log message.
-	params := []any{
-		"jsonPointer", string(iter.decoder.StackPointer()),
+	logger.Warn("Unexpected element in Dashboard JSON", logParams(iter, logContext,
 		"got", valueTypesToString(next),
 		"expected", valueTypesToString(allowedValues...),
-	}
-
-	// Map iteration is random, so a log message may look different each time if there are multiple entries in the map. That's fine.
-	for k, v := range logContext {
-		params = append(params, k, v)
-	}
-
-	logger.Error("Unexpected element in Dashboard JSON", params...)
+	)...)
 	return false
 }
 
+// readInt64 reads an integer field. Values that are valid JSON but not an int64
+// are logged and ignored, so one invalid field does not drop the whole dashboard
+// from search. The value itself is not logged because it is user content.
+func readInt64(iter *dashboardJSONReader, logContext map[string]any) (int64, bool) {
+	got := iter.kind()
+	value, ok := iter.int64()
+	if !ok && iter.err == nil {
+		logger.Warn("Invalid integer in Dashboard JSON", logParams(iter, logContext,
+			"got", valueTypesToString(got),
+			"expected", "integer",
+		)...)
+	}
+	return value, ok
+}
+
+// logParams reads the pointer after the value has been consumed, so it identifies the value itself.
+func logParams(iter *dashboardJSONReader, logContext map[string]any, params ...any) []any {
+	out := make([]any, 0, 2+len(params)+2*len(logContext))
+	out = append(out, "jsonPointer", string(iter.decoder.StackPointer()))
+	out = append(out, params...)
+	// Map iteration is random, so a log message may look different each time if there are multiple entries in the map. That's fine.
+	for k, v := range logContext {
+		out = append(out, k, v)
+	}
+	return out
+}
+
 // logRecursionLimit logs when a nested element is skipped because it exceeds the maximum
-// allowed nesting depth, mirroring how checkAndSkipUnexpectedElement appends log context.
+// allowed nesting depth.
 func logRecursionLimit(iter *dashboardJSONReader, field string, logContext map[string]any) {
 	if iter.err != nil {
 		return
 	}
-	params := make([]any, 0, 4+2*len(logContext))
-	params = append(params, "jsonPointer", string(iter.decoder.StackPointer()), "field", field)
-	for k, v := range logContext {
-		params = append(params, k, v)
-	}
-	logger.Error("Dashboard JSON nesting exceeds maximum depth", params...)
+	logger.Warn("Dashboard JSON nesting exceeds maximum depth", logParams(iter, logContext, "field", field)...)
 }
 
 func valueTypesToString(allowedValues ...jsontext.Kind) string {
@@ -526,13 +582,9 @@ func valueTypesToString(allowedValues ...jsontext.Kind) string {
 	return expected.String()
 }
 
-func panelRequiresDatasource(panel PanelSummaryInfo) bool {
-	return panel.Type != "row"
-}
-
-func fillDefaultDatasources(dash *DashboardSummaryInfo, lookup DatasourceLookup) {
+func fillV1DefaultDatasources(dash *DashboardSummaryInfo, lookup DatasourceLookup) {
 	for i, panel := range dash.Panels {
-		if len(panel.Datasource) != 0 || !panelRequiresDatasource(PanelSummaryInfo{}) {
+		if panel.isV2 || len(panel.Datasource) != 0 {
 			continue
 		}
 
@@ -571,9 +623,10 @@ func replaceDatasourceVariables(dash *DashboardSummaryInfo, datasourceVariablesL
 
 // special datasource UIDs that should be excluded from indexed panel datasource refs
 const (
-	specialDSMixed     = "-- Mixed --"
-	specialDSDashboard = "-- Dashboard --"
-	specialDSGrafana   = "grafana"
+	specialDSMixed        = "-- Mixed --"
+	specialDSDashboard    = "-- Dashboard --"
+	specialDSGrafana      = "grafana"
+	specialDSGrafanaAlias = "-- Grafana --"
 )
 
 func isSpecialDatasource(uid string) bool {
@@ -642,14 +695,8 @@ func readpanelInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[st
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindNumber, jsontext.KindString) {
 				continue
 			}
-
-			if iter.kind() == jsontext.KindString {
-				id, err := strconv.ParseInt(iter.string(), 10, 64)
-				if err == nil {
-					panel.ID = id
-				}
-			} else {
-				panel.ID = iter.int64()
+			if v, ok := readInt64(iter, lc); ok {
+				panel.ID = v
 			}
 
 		case "type":
@@ -782,22 +829,25 @@ func readV2ElementInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 			if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 				continue
 			}
-			switch kind {
-			case "Panel":
-				panel = readV2PanelSpec(iter, lookup, lc)
-			case "LibraryPanel":
-				panel = readV2LibraryPanelSpec(iter, lc)
-			default:
-				iter.skip()
-			}
+			// The spec can come before the kind.
+			panel = readV2ElementSpec(iter, lookup, lc)
 		default:
 			iter.skip()
 		}
 	}
-	return panel, kind == "Panel" || kind == "LibraryPanel"
+	switch kind {
+	case "Panel":
+		panel.LibraryPanel = ""
+		panel.isV2 = true
+		return panel, true
+	case "LibraryPanel":
+		return PanelSummaryInfo{Title: panel.Title, LibraryPanel: panel.LibraryPanel, isV2: true}, true
+	default:
+		return PanelSummaryInfo{}, false
+	}
 }
 
-func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any) PanelSummaryInfo {
+func readV2ElementSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[string]any) PanelSummaryInfo {
 	panel := PanelSummaryInfo{}
 	for field := range iter.object() {
 		if iter.kind() == jsontext.KindNull {
@@ -828,29 +878,9 @@ func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[
 			}
 		case "data":
 			if iter.kind() == jsontext.KindBeginObject {
-				readV2PanelData(iter, &panel)
+				readV2PanelData(iter, lookup, &panel)
 			} else {
 				iter.skip()
-			}
-		default:
-			iter.skip()
-		}
-	}
-	panel.Datasource = filterSpecialDatasourcesFromRefs(panel.Datasource)
-	return panel
-}
-
-func readV2LibraryPanelSpec(iter *dashboardJSONReader, lc map[string]any) PanelSummaryInfo {
-	panel := PanelSummaryInfo{}
-	for field := range iter.object() {
-		if iter.kind() == jsontext.KindNull {
-			iter.skip()
-			continue
-		}
-		switch field {
-		case "title":
-			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString) {
-				panel.Title = iter.string()
 			}
 		case "libraryPanel":
 			if iter.kind() == jsontext.KindBeginObject {
@@ -867,7 +897,7 @@ func readV2LibraryPanelSpec(iter *dashboardJSONReader, lc map[string]any) PanelS
 	return panel
 }
 
-func readV2PanelData(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
+func readV2PanelData(iter *dashboardJSONReader, lookup DatasourceLookup, panel *PanelSummaryInfo) {
 	var data PanelSummaryInfo
 	for field := range iter.object() {
 		if field != "spec" {
@@ -876,7 +906,7 @@ func readV2PanelData(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
 		}
 		data = PanelSummaryInfo{}
 		if iter.kind() == jsontext.KindBeginObject {
-			readV2QueryGroupSpec(iter, &data)
+			readV2QueryGroupSpec(iter, lookup, &data)
 		} else {
 			iter.skip()
 		}
@@ -885,56 +915,134 @@ func readV2PanelData(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
 	panel.Datasource = append(panel.Datasource, data.Datasource...)
 }
 
-func readV2QueryGroupSpec(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
+func readV2QueryGroupSpec(iter *dashboardJSONReader, lookup DatasourceLookup, panel *PanelSummaryInfo) {
 	for field := range iter.object() {
 		switch field {
+		case "queries":
+			panel.Datasource = readV2QueryDatasources(iter, lookup)
 		case "transformations":
 			panel.Transformer = nil
-		case "queries":
-			panel.Datasource = nil
-		default:
-			iter.skip()
-			continue
-		}
-		if iter.kind() != jsontext.KindBeginArray {
-			iter.skip()
-			continue
-		}
-		for range iter.array() {
-			if iter.kind() != jsontext.KindBeginObject {
+			if iter.kind() != jsontext.KindBeginArray {
 				iter.skip()
 				continue
 			}
-			if field == "transformations" {
+			for range iter.array() {
+				if iter.kind() != jsontext.KindBeginObject {
+					iter.skip()
+					continue
+				}
 				if id := readObjectStrings(iter, "id")[0]; id.valid {
 					panel.Transformer = append(panel.Transformer, id.value)
 				}
-			} else {
-				ref := readV2QueryDatasource(iter)
-				if ref.UID != "" {
-					panel.Datasource = append(panel.Datasource, ref)
-				}
 			}
+		default:
+			iter.skip()
 		}
 	}
 }
 
-func readV2QueryDatasource(iter *dashboardJSONReader) DataSourceRef {
-	var ref DataSourceRef
-	for name := range iter.object() {
-		if name != "datasource" {
+func readV2QueryDatasources(iter *dashboardJSONReader, lookup DatasourceLookup) []DataSourceRef {
+	if iter.kind() != jsontext.KindBeginArray {
+		iter.skip()
+		return nil
+	}
+
+	targets := newTargetInfo(lookup)
+	for range iter.array() {
+		if iter.kind() != jsontext.KindBeginObject {
 			iter.skip()
 			continue
 		}
-		ref = DataSourceRef{}
-		if iter.kind() == jsontext.KindBeginObject {
-			values := readObjectStrings(iter, "uid", "type")
-			ref = DataSourceRef{UID: values[0].value, Type: values[1].value}
-		} else {
+		ref := readV2QueryDatasource(iter)
+		if ref == nil {
+			continue
+		}
+		switch ref.UID {
+		case specialDSGrafanaAlias:
+			ref.UID = specialDSGrafana
+		case "default":
+			ref.UID = ""
+		}
+		if resolved := targets.resolveRef(ref); resolved != nil {
+			targets.storeRef(*resolved)
+		}
+	}
+	return targets.GetDatasourceInfo()
+}
+
+// A nil reference means the query is missing, not that it uses the default datasource.
+func readV2QueryDatasource(iter *dashboardJSONReader) *DataSourceRef {
+	var current, legacy DataSourceRef
+	var queryKind string
+	var hasQuery bool
+	for field := range iter.object() {
+		if field != "spec" {
+			iter.skip()
+			continue
+		}
+		current, legacy, queryKind, hasQuery = DataSourceRef{}, DataSourceRef{}, "", false
+		if iter.kind() != jsontext.KindBeginObject {
+			iter.skip()
+			continue
+		}
+		for field := range iter.object() {
+			switch field {
+			case "query":
+				current, queryKind = DataSourceRef{}, ""
+				hasQuery = iter.kind() == jsontext.KindBeginObject
+				if hasQuery {
+					current, queryKind = readV2DataQueryDatasource(iter)
+					continue
+				}
+			case "datasource":
+				// v2alpha1 stores the reference alongside the query.
+				legacy = DataSourceRef{}
+				if iter.kind() == jsontext.KindBeginObject {
+					values := readObjectStrings(iter, "uid", "type")
+					legacy = DataSourceRef{UID: values[0].value, Type: values[1].value}
+					continue
+				}
+			}
 			iter.skip()
 		}
 	}
-	return ref
+	if current.UID != "" || (legacy.UID == "" && current.Type != "") {
+		return &current
+	}
+	if legacy.Type == "" && queryKind != "DataQuery" {
+		legacy.Type = queryKind
+	}
+	if hasQuery || legacy != (DataSourceRef{}) {
+		return &legacy
+	}
+	return nil
+}
+
+func readV2DataQueryDatasource(iter *dashboardJSONReader) (ref DataSourceRef, kind string) {
+	for field := range iter.object() {
+		switch field {
+		case "kind":
+			kind = ""
+			if iter.kind() == jsontext.KindString {
+				kind = iter.string()
+				continue
+			}
+		case "group":
+			ref.Type = ""
+			if iter.kind() == jsontext.KindString {
+				ref.Type = iter.string()
+				continue
+			}
+		case "datasource":
+			ref.UID = ""
+			if iter.kind() == jsontext.KindBeginObject {
+				ref.UID = readObjectStrings(iter, "name")[0].value
+				continue
+			}
+		}
+		iter.skip()
+	}
+	return ref, kind
 }
 
 type jsonStringValue struct {

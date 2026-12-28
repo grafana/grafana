@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -24,19 +26,45 @@ func (e *HTTPError) Error() string {
 }
 
 type NativeBackend struct {
-	Client          *http.Client
-	Endpoint, Index string
-	Query           Object
-	Order           []Sort
+	Client   *http.Client
+	Endpoint string // A configured origin for callers that construct a backend directly.
+	origin   url.URL
+	Index    string
+	Query    Object
+	Order    []Sort
+}
+
+func parseElasticsearchOrigin(raw string) (*url.URL, error) {
+	origin, err := url.Parse(raw)
+	if err != nil || origin.Hostname() == "" || (origin.Scheme != "http" && origin.Scheme != "https") || origin.User != nil || origin.ForceQuery || origin.RawQuery != "" || origin.Fragment != "" || (origin.Path != "" && origin.Path != "/") {
+		return nil, fmt.Errorf("expected an Elasticsearch HTTP(S) origin without user info")
+	}
+	return origin, nil
 }
 
 func (b *NativeBackend) Request(ctx context.Context, method, path, contentType string, body []byte, result any) error {
-	req, err := http.NewRequestWithContext(ctx, method, b.Endpoint+path, bytes.NewReader(body))
+	target, err := url.ParseRequestURI(path)
+	if err != nil || target.IsAbs() || !strings.HasPrefix(target.Path, "/") || strings.HasPrefix(target.Path, "//") {
+		return fmt.Errorf("invalid Elasticsearch request path")
+	}
+	origin := &b.origin
+	if origin.Host == "" {
+		origin, err = parseElasticsearchOrigin(b.Endpoint)
+		if err != nil {
+			return err
+		}
+	}
+	// #nosec G704 -- the Elasticsearch origin comes from validated operator configuration.
+	req, err := http.NewRequestWithContext(ctx, method, origin.String(), bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
+	req.URL.Path, req.URL.RawPath = target.Path, target.RawPath
+	req.URL.RawQuery, req.URL.ForceQuery = target.RawQuery, target.ForceQuery
 	req.Header.Set("Content-Type", contentType)
-	res, err := b.Client.Do(req)
+	client := b.clientForOrigin(origin)
+	// #nosec G704 -- the path and redirects cannot replace the configured origin.
+	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -55,6 +83,33 @@ func (b *NativeBackend) Request(ctx context.Context, method, path, contentType s
 	decoder := json.NewDecoder(res.Body)
 	decoder.UseNumber()
 	return decoder.Decode(result)
+}
+
+func (b *NativeBackend) clientForOrigin(origin *url.URL) http.Client {
+	client := *b.Client
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != origin.Scheme || !strings.EqualFold(req.URL.Hostname(), origin.Hostname()) || effectiveHTTPPort(req.URL) != effectiveHTTPPort(origin) {
+			return http.ErrUseLastResponse
+		}
+		if b.Client.CheckRedirect != nil {
+			return b.Client.CheckRedirect(req, via)
+		}
+		if len(via) >= 10 {
+			return fmt.Errorf("stopped after 10 redirects")
+		}
+		return nil
+	}
+	return client
+}
+
+func effectiveHTTPPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 func (b *NativeBackend) JSON(ctx context.Context, method, path string, body any, result any) error {

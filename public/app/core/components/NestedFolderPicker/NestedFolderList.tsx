@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { useCallback, useId, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef } from 'react';
 import * as React from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { FixedSizeList as List } from 'react-window';
@@ -19,11 +19,34 @@ import { useSelector } from 'app/types/store';
 
 import { FolderParent } from './FolderParent';
 import { FolderRepo } from './FolderRepo';
+import { getRowKey } from './utils';
 
 const ROW_HEIGHT = 40;
 const CHEVRON_SIZE = 'md';
 
-export const getDOMId = (idPrefix: string, id: string) => `${idPrefix}-${id || 'root'}`;
+const getDOMId = (idPrefix: string, id: string) => `${idPrefix}-${id || 'root'}`;
+export const getRowDOMId = (idPrefix: string, row: Pick<DashboardsTreeItem, 'item' | 'sectionPath'> | undefined) =>
+  getDOMId(idPrefix, row ? getRowKey(row) : '');
+
+/** The ids of the folder rows listed right under each row, for its aria-owns. */
+function getChildRowDOMIds(items: DashboardsTreeItem[], idPrefix: string) {
+  const childIds: string[][] = items.map(() => []);
+  const ancestors: number[] = [];
+  items.forEach((row, index) => {
+    while (ancestors.length > 0 && items[ancestors[ancestors.length - 1]].level >= row.level) {
+      ancestors.pop();
+    }
+    if (row.item.kind !== 'folder') {
+      return;
+    }
+    const parent = ancestors.at(-1);
+    if (parent !== undefined) {
+      childIds[parent].push(getRowDOMId(idPrefix, row));
+    }
+    ancestors.push(index);
+  });
+  return childIds;
+}
 
 export interface NestedFolderListProps {
   items: DashboardsTreeItem[];
@@ -31,7 +54,7 @@ export interface NestedFolderListProps {
   foldersAreOpenable: boolean;
   idPrefix: string;
   selectedFolder: string | undefined;
-  onFolderExpand: (uid: string, newOpenState: boolean) => void;
+  onFolderExpand: (row: DashboardsTreeItem, newOpenState: boolean) => void;
   onFolderSelect: (item: DashboardViewItem) => void;
   isItemLoaded: (itemIndex: number) => boolean;
   requestLoadMore: (folderUid: string | undefined) => void;
@@ -57,10 +80,18 @@ export function NestedFolderList({
 }: NestedFolderListProps) {
   const infiniteLoaderRef = useRef<InfiniteLoader>(null);
   const styles = useStyles2(getStyles);
+  const childRowDOMIds = useMemo(() => getChildRowDOMIds(items, idPrefix), [items, idPrefix]);
+
+  // The loader only looks for placeholders when the visible range moves. New rows can leave some on screen without
+  // a scroll, so have it look again.
+  useEffect(() => {
+    infiniteLoaderRef.current?.resetloadMoreItemsCache(true);
+  }, [items]);
 
   const virtualData = useMemo(
     (): VirtualData => ({
       items,
+      childRowDOMIds,
       focusedItemIndex,
       foldersAreOpenable,
       selectedFolder,
@@ -73,6 +104,7 @@ export function NestedFolderList({
     }),
     [
       items,
+      childRowDOMIds,
       focusedItemIndex,
       foldersAreOpenable,
       selectedFolder,
@@ -132,7 +164,9 @@ export function NestedFolderList({
   );
 }
 
-interface VirtualData extends Omit<NestedFolderListProps, 'isItemLoaded' | 'requestLoadMore'> {}
+interface VirtualData extends Omit<NestedFolderListProps, 'isItemLoaded' | 'requestLoadMore'> {
+  childRowDOMIds: string[][];
+}
 
 interface RowProps {
   index: number;
@@ -145,6 +179,7 @@ const SKELETON_WIDTHS = [100, 200, 130, 160, 150];
 function Row({ index, style: virtualStyles, data }: RowProps) {
   const {
     items,
+    childRowDOMIds,
     focusedItemIndex,
     foldersAreOpenable,
     selectedFolder,
@@ -155,7 +190,9 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     teamFolderOwnersByUid,
     canEdit,
   } = data;
-  const { item, isOpen, level, parentUID, parentManager, disabled, readOnly } = items[index];
+  const row = items[index];
+  const childIds = childRowDOMIds[index];
+  const { item, isOpen, level, parentUID, parentManager, disabled, readOnly } = row;
   const rowRef = useRef<HTMLDivElement>(null);
   const labelId = useId();
   const rootCollection = useSelector(rootItemsSelector);
@@ -173,11 +210,11 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
     (ev: React.MouseEvent<HTMLButtonElement>) => {
       ev.preventDefault();
       ev.stopPropagation();
-      if (item.uid) {
-        onFolderExpand(item.uid, !isOpen);
+      if (item.kind === 'folder' && item.uid) {
+        onFolderExpand(row, !isOpen);
       }
     },
-    [item.uid, isOpen, onFolderExpand]
+    [row, item, isOpen, onFolderExpand]
   );
 
   const handleSelect = useCallback(() => {
@@ -236,10 +273,10 @@ function Row({ index, style: virtualStyles, data }: RowProps) {
       aria-level={level + 1} // aria-level is 1-indexed
       role="treeitem"
       aria-disabled={disabled}
-      aria-owns={children.length > 0 ? children.map((child) => getDOMId(idPrefix, child.uid)).join(' ') : undefined}
+      aria-owns={childIds.length > 0 ? childIds.join(' ') : undefined}
       aria-setsize={children.length}
       aria-posinset={siblings.findIndex((i) => i.uid === item.uid) + 1}
-      id={getDOMId(idPrefix, item.uid)}
+      id={getRowDOMId(idPrefix, row)}
     >
       <div className={styles.rowBody}>
         <Indent level={level} spacing={2} />

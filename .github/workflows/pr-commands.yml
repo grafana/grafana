@@ -1,26 +1,69 @@
 name: PR automation
-on:
-  pull_request_target:  # zizmor: ignore[dangerous-triggers] action uses GITHUB_TOKEN only, does not check out fork code
-    types:
-      - labeled
-      - opened
-      - synchronize
 
-concurrency:
-  group: pr-commands-${{ github.event.number }}
+# Applies .github/pr-commands.json to a PR after pr-commands-trigger.yml captured its event.
+# GitHub blocks pull_request_target on public repos, and workflow_run runs from main with a
+# write token on fork PRs too. resolve-workflow-run-pr finds the PR from the run and checks the
+# uploaded event is for it, and the commands action checks the label against the PR.
+
+on:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] does not check out PR code, the PR is found from the run
+    workflows: ["PR automation trigger"]
+    types: [completed]
 
 permissions: {}
 
 jobs:
   main:
+    if: github.event.workflow_run.conclusion == 'success'
     permissions:
+      actions: read # download the trigger's artifact
       contents: read
       pull-requests: write
       issues: write
     runs-on: ubuntu-arm64-small
     steps:
+      - name: Checkout the resolve action
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/resolve-workflow-run-pr
+
+      - name: Download PR event
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: pr-event
+          path: ${{ runner.temp }}/pr-event
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Resolve the PR from the triggering run
+        id: pr
+        uses: ./.github/actions/resolve-workflow-run-pr
+        with:
+          pr-number-file: ${{ runner.temp }}/pr-event/pr-number.txt
+
+      - name: Read PR event
+        if: steps.pr.outputs.number != ''
+        id: event
+        env:
+          EVENT_DIR: ${{ runner.temp }}/pr-event
+        run: |
+          ACTION=$(head -n1 "$EVENT_DIR/event-action.txt")
+          if ! [[ "$ACTION" =~ ^(opened|synchronize|labeled)$ ]]; then
+            echo "::error::Unsupported event action: $ACTION"
+            exit 1
+          fi
+          {
+            printf 'action=%s\n' "$ACTION"
+            printf 'label=%s\n' "$(head -n1 "$EVENT_DIR/label.txt")"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Run PR Commands
+        if: steps.pr.outputs.number != ''
         uses: grafana/grafana-github-actions/commands@main
         with:
-          token: ${{secrets.GITHUB_TOKEN}}
+          token: ${{ secrets.GITHUB_TOKEN }}
           configPath: pr-commands
+          issueNumber: ${{ steps.pr.outputs.number }}
+          eventAction: ${{ steps.event.outputs.action }}
+          label: ${{ steps.event.outputs.label }}

@@ -20,6 +20,7 @@ import (
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checktyperegisterer"
 	"github.com/grafana/grafana/pkg/infra/leaderelection"
 	"github.com/grafana/grafana/pkg/services/org"
+	"golang.org/x/time/rate"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/metadata"
@@ -49,6 +50,9 @@ type Runner struct {
 	orgService          org.Service
 	stackID             string
 	leaderElector       leaderelection.Elector
+	// mtNamespaceRate caps how many namespaces per second the MT scheduler
+	// starts work for. Zero means defaultMTNamespaceRate.
+	mtNamespaceRate rate.Limit
 }
 
 // NewRunner creates a new Runner.
@@ -102,6 +106,7 @@ func New(cfg app.Config, log logging.Logger, checkTypeSyncer checktyperegisterer
 		orgService:          orgService,
 		stackID:             specificConfig.StackID,
 		leaderElector:       specificConfig.LeaderElector,
+		mtNamespaceRate:     defaultMTNamespaceRate,
 	}, nil
 }
 

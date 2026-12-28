@@ -5,6 +5,7 @@ aliases:
   - ../plugins/installation/
   - ../plugins/plugin-signature-verification/
   - ../plugins/plugin-signatures/
+  - ./plugin-management/plugin-frontend-sandbox/ # /docs/grafana/<GRAFANA_VERSION>/administration/plugin-management/plugin-frontend-sandbox/
 labels:
   products:
     - enterprise
@@ -24,11 +25,7 @@ Read on for an overview on how to get started with plugins:
 - There are three [types of plugins](#types-of-plugins): panel, data source, and app plugins.
 - Learn [how to install](#install-a-plugin), [update](#update-a-plugin) and [verify](#verify-your-plugins) your plugins.
 
-[Advanced options](#advanced-options) allow you to:
-
-- Customize where app plugin pages appear in the navigation menu.
-- Configure backend communication between installed plugins.
-- Improve security with the Plugins Frontend Sandbox.
+You can also use [advanced options](#advanced-options) to change where app plugin pages appear in the navigation menu, and to let installed plugins communicate with each other's backends.
 
 ## Types of plugins
 
@@ -123,7 +120,7 @@ You can configure your Grafana instance to let the frontends of installed plugin
 
 ### Improve security with the Plugins Frontend Sandbox
 
-You can use the [Plugins Frontend Sandbox](plugin-frontend-sandbox) as an additional layer alongside standard plugin trust and review practices.
+The Plugins Frontend Sandbox was removed in Grafana 13.4.
 
 ### Learn more
 

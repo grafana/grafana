@@ -11,6 +11,7 @@ on:
     paths:
       # One entry for each package that is released on its own.
       - 'packages/grafana-plugin-compat/**'
+      - 'packages/grafana-ui/**'
       - '.github/workflows/pr-check-conventional-commits-title.yml'
 
 concurrency:

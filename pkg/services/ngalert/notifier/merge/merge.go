@@ -183,26 +183,26 @@ func MergeExtraConfig(_ context.Context, cfg *v1.AMConfigV1) (v1.AMConfigV1, Mer
 	}
 
 	return v1.AMConfigV1{
-		ExtraConfigs: cfg.ExtraConfigs[1:],
-		Templates:    templates,
-		Receivers:    mergedReceivers,
-		AlertmanagerConfig: v1.PostableApiAlertingConfig{
-			Config: v1.Config{
-				Route:        cfg.AlertmanagerConfig.Route,
-				InhibitRules: cfg.AlertmanagerConfig.InhibitRules,
+			ExtraConfigs: cfg.ExtraConfigs[1:],
+			Templates:    templates,
+			Receivers:    mergedReceivers,
+			AlertmanagerConfig: v1.PostableApiAlertingConfig{
+				Config: v1.Config{
+					Route:        cfg.AlertmanagerConfig.Route,
+					InhibitRules: cfg.AlertmanagerConfig.InhibitRules,
+				},
 			},
-		},
-		ManagedRoutes:   managedRoutes,
-		InhibitionRules: managedInhibitionRules,
-		TimeIntervals:   mergedTimeIntervals,
-	}, MergeResult{
-		RenameResources:      RenameResources{Receivers: renamedReceivers, TimeIntervals: renamedTimeIntervals, Templates: renamedTemplates},
-		AddedRoute:           mimirCfg.Identifier,
-		AddedReceivers:       addedReceivers,
-		AddedTimeIntervals:   addedTimeIntervals,
-		AddedTemplates:       addedTemplates,
-		AddedInhibitionRules: addedInhibitionRules,
-	}, nil
+			ManagedRoutes:   managedRoutes,
+			InhibitionRules: managedInhibitionRules,
+			TimeIntervals:   mergedTimeIntervals,
+		}, MergeResult{
+			RenameResources:      RenameResources{Receivers: renamedReceivers, TimeIntervals: renamedTimeIntervals, Templates: renamedTemplates},
+			AddedRoute:           mimirCfg.Identifier,
+			AddedReceivers:       addedReceivers,
+			AddedTimeIntervals:   addedTimeIntervals,
+			AddedTemplates:       addedTemplates,
+			AddedInhibitionRules: addedInhibitionRules,
+		}, nil
 }
 
 // DeduplicateResources merges existing and incoming resources (receivers and time intervals) and ensures unique names by
@@ -239,7 +239,9 @@ func TimeIntervals(
 			renames[curName] = newName
 			usedNames[newName] = idx
 			// Rebuild rather than assigning the title so UID and Version are recomputed from the new name.
-			interval = v1.NewTimeInterval(v1.TimeIntervalUID(newName), newName, interval.TimeIntervals, interval.Provenance)
+			renamed := v1.NewTimeInterval(v1.TimeIntervalUID(newName), newName, interval.TimeIntervals, interval.Provenance())
+			renamed.Manager = interval.Manager
+			interval = renamed
 		}
 		if _, occupied := result[interval.UID]; occupied {
 			// The name-derived UID collides with something already in the merged result - most
@@ -318,7 +320,9 @@ func Receivers(existing map[v1.ResourceUID]v1.PostableApiReceiver, incoming []*v
 			newName := getUniqueName(cpy.Name, dedupSuffix, usedNames)
 			renames[cpy.Name] = newName
 			// Rebuild rather than assigning the name so UID and Version are recomputed from the new name.
-			cpy = v1.NewReceiver(v1.ReceiverUID(newName), newName, cpy.GrafanaManagedReceivers, cpy.Provenance)
+			renamed := v1.NewReceiver(v1.ReceiverUID(newName), newName, cpy.GrafanaManagedReceivers, cpy.Provenance())
+			renamed.Manager = cpy.Manager
+			cpy = renamed
 			usedNames[cpy.Name] = i
 		}
 		if _, occupied := result[cpy.UID]; occupied {

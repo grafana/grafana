@@ -16,6 +16,7 @@ import (
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	kjson "k8s.io/apimachinery/pkg/util/json"
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
 
@@ -1294,7 +1295,7 @@ func (lk8s *libraryElementsK8sHandler) unstructuredToLegacyLibraryPanelDTO(c *co
 		return nil, err
 	}
 	legacyModel := map[string]any{}
-	if err := json.Unmarshal(modelJSON, &legacyModel); err != nil {
+	if err := kjson.Unmarshal(modelJSON, &legacyModel); err != nil {
 		return nil, err
 	}
 	legacyModel["id"] = id

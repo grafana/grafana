@@ -233,5 +233,5 @@ To learn more about managing Grafana Cloud using Terraform, refer to the [Grafan
 
 - To manage alerting resources, refer to [Use Terraform to provision alerting resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/provision-alerting-resources/terraform-provisioning/).
 - To manage saved queries, refer to [Manage saved queries using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/grafana-resources/manage-saved-queries/).
-- To manage secure values, refer to [Manage secrets in Grafana Cloud using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/terraform-secrets-management/).
+- To manage secure values, refer to [Manage secrets in Grafana Cloud using Terraform](https://grafana.com/docs/grafana-cloud/learn-and-build/as-code/terraform/cloud-products/terraform-secrets-management/).
 - To synchronize a Git repository with Grafana, refer to [Set up Git Sync with Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-terraform/).

@@ -24,6 +24,7 @@ const (
 	SearchEngine_ReadDocuments_FullMethodName    = "/grafana.search.engine.v1alpha1.SearchEngine/ReadDocuments"
 	SearchEngine_EnsureIndex_FullMethodName      = "/grafana.search.engine.v1alpha1.SearchEngine/EnsureIndex"
 	SearchEngine_WriteDocuments_FullMethodName   = "/grafana.search.engine.v1alpha1.SearchEngine/WriteDocuments"
+	SearchEngine_ListDocumentRefs_FullMethodName = "/grafana.search.engine.v1alpha1.SearchEngine/ListDocumentRefs"
 )
 
 // SearchEngineClient is the client API for SearchEngine service.
@@ -47,6 +48,10 @@ type SearchEngineClient interface {
 	// the write checkpoint until the batch succeeds. If the outcome cannot be
 	// resolved, rebuild into a fresh generation.
 	WriteDocuments(ctx context.Context, in *WriteDocumentsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Lists live document names and versions in ascending name order, once per name,
+	// from a consistent view of one generation. For index repair, not end-user search.
+	// The caller must check the terminal status before using the listing for repair.
+	ListDocumentRefs(ctx context.Context, in *ListDocumentRefsRequest, opts ...grpc.CallOption) (SearchEngine_ListDocumentRefsClient, error)
 }
 
 type searchEngineClient struct {
@@ -97,6 +102,39 @@ func (c *searchEngineClient) WriteDocuments(ctx context.Context, in *WriteDocume
 	return out, nil
 }
 
+func (c *searchEngineClient) ListDocumentRefs(ctx context.Context, in *ListDocumentRefsRequest, opts ...grpc.CallOption) (SearchEngine_ListDocumentRefsClient, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &SearchEngine_ServiceDesc.Streams[0], SearchEngine_ListDocumentRefs_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &searchEngineListDocumentRefsClient{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+type SearchEngine_ListDocumentRefsClient interface {
+	Recv() (*ListDocumentRefsResponse, error)
+	grpc.ClientStream
+}
+
+type searchEngineListDocumentRefsClient struct {
+	grpc.ClientStream
+}
+
+func (x *searchEngineListDocumentRefsClient) Recv() (*ListDocumentRefsResponse, error) {
+	m := new(ListDocumentRefsResponse)
+	if err := x.ClientStream.RecvMsg(m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
 // SearchEngineServer is the server API for SearchEngine service.
 // All implementations should embed UnimplementedSearchEngineServer
 // for forward compatibility
@@ -118,6 +156,10 @@ type SearchEngineServer interface {
 	// the write checkpoint until the batch succeeds. If the outcome cannot be
 	// resolved, rebuild into a fresh generation.
 	WriteDocuments(context.Context, *WriteDocumentsRequest) (*emptypb.Empty, error)
+	// Lists live document names and versions in ascending name order, once per name,
+	// from a consistent view of one generation. For index repair, not end-user search.
+	// The caller must check the terminal status before using the listing for repair.
+	ListDocumentRefs(*ListDocumentRefsRequest, SearchEngine_ListDocumentRefsServer) error
 }
 
 // UnimplementedSearchEngineServer should be embedded to have forward compatible implementations.
@@ -135,6 +177,9 @@ func (UnimplementedSearchEngineServer) EnsureIndex(context.Context, *EnsureIndex
 }
 func (UnimplementedSearchEngineServer) WriteDocuments(context.Context, *WriteDocumentsRequest) (*emptypb.Empty, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method WriteDocuments not implemented")
+}
+func (UnimplementedSearchEngineServer) ListDocumentRefs(*ListDocumentRefsRequest, SearchEngine_ListDocumentRefsServer) error {
+	return status.Errorf(codes.Unimplemented, "method ListDocumentRefs not implemented")
 }
 
 // UnsafeSearchEngineServer may be embedded to opt out of forward compatibility for this service.
@@ -220,6 +265,27 @@ func _SearchEngine_WriteDocuments_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SearchEngine_ListDocumentRefs_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ListDocumentRefsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(SearchEngineServer).ListDocumentRefs(m, &searchEngineListDocumentRefsServer{ServerStream: stream})
+}
+
+type SearchEngine_ListDocumentRefsServer interface {
+	Send(*ListDocumentRefsResponse) error
+	grpc.ServerStream
+}
+
+type searchEngineListDocumentRefsServer struct {
+	grpc.ServerStream
+}
+
+func (x *searchEngineListDocumentRefsServer) Send(m *ListDocumentRefsResponse) error {
+	return x.ServerStream.SendMsg(m)
+}
+
 // SearchEngine_ServiceDesc is the grpc.ServiceDesc for SearchEngine service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -244,6 +310,12 @@ var SearchEngine_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _SearchEngine_WriteDocuments_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ListDocumentRefs",
+			Handler:       _SearchEngine_ListDocumentRefs_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "search_engine.proto",
 }

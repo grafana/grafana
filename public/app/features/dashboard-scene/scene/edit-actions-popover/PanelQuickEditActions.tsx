@@ -6,14 +6,17 @@ import { t } from '@grafana/i18n';
 import { useFlagGrafanaPanelQuickEdits } from '@grafana/runtime/internal';
 import { type VizPanel } from '@grafana/scenes';
 import { IconButton, Text, useStyles2 } from '@grafana/ui';
+import { useGrafana } from 'app/core/context/GrafanaContext';
+import { KioskMode } from 'app/types/dashboard';
 
 import { QuickEditButtons } from '../../quick-edits/QuickEditButtons';
 import { usePanelQuickEditsView } from '../../quick-edits/panelQuickEditsView';
-import { useQuickEdits } from '../../quick-edits/useQuickEdits';
+import { getQuickEditsMode, useQuickEdits } from '../../quick-edits/useQuickEdits';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { isLibraryPanel } from '../../utils/utils';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
+import { type DashboardSceneState } from '../types/dashboard';
 
 import { getActionStyles } from './EditActions';
 import { useEditActionsPopover } from './EditActionsPopover';
@@ -22,10 +25,14 @@ import { useEditActionsPopover } from './EditActionsPopover';
  * Whether the panel's actions lead with quick edits. A repeat clone takes its options from the source panel, so only
  * the source offers them. A library panel's changes are saved only from the panel editor, so it offers none.
  */
-export function useOffersQuickEdits(panel: VizPanel): boolean {
+export function useOffersQuickEdits(panel: VizPanel, { planning }: Pick<DashboardSceneState, 'planning'>): boolean {
+  const { chrome } = useGrafana();
+  const { kioskMode } = chrome.useState();
   const isQuickEditsEnabled = useFlagGrafanaPanelQuickEdits();
   return (
     isQuickEditsEnabled &&
+    !planning &&
+    kioskMode !== KioskMode.Full &&
     !isRepeatCloneOrChildOf(panel) &&
     !isLibraryPanel(panel) &&
     Boolean(panel.getPlugin()?.getQuickEdits().length)
@@ -45,18 +52,13 @@ interface Props {
   children: ReactNode;
 }
 
-/**
- * The panel's actions, with a bolt first that swaps them for the panel's quick edits. The quick edits slide in over
- * the actions from the bar's start, and their back button lands where the bolt sits. Without quick edits for the
- * panel, only the actions show.
- */
 export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', children }: Props) {
   const styles = useStyles2(getActionStyles);
   const swapStyles = useStyles2(getSwapStyles, spacing);
-  const offersQuickEdits = useOffersQuickEdits(panel);
   const [showQuickEdits, setShowQuickEdits] = usePanelQuickEditsView(panel);
-  // Built only once shown, as the popover mounts on every hover in edit mode.
-  const quickEdits = useQuickEdits(panel, showQuickEdits);
+  // Mounting preloads the editors. Wait for the first open, then keep the buttons for the slide back.
+  const [hasOpened, setHasOpened] = useState(showQuickEdits);
+  const quickEdits = useQuickEdits(panel, hasOpened);
   const { holdOpen, getReference } = useEditActionsPopover();
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const boltRef = useRef<HTMLButtonElement>(null);
@@ -69,10 +71,6 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
     focusAfterSwap.current?.focus({ preventScroll: true });
     focusAfterSwap.current = null;
   }, [showQuickEdits]);
-
-  if (!offersQuickEdits) {
-    return <>{children}</>;
-  }
 
   const quickEditsLabel = t('dashboard-scene.panel-edit-actions.show-quick-edits', 'Quick edits');
   const backLabel = t('dashboard-scene.panel-edit-actions.show-panel-actions', 'Back to panel actions');
@@ -92,10 +90,12 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
   };
 
   const onShowQuickEdits = (event: MouseEvent<HTMLButtonElement>) => {
+    setHasOpened(true);
     swap(true, event);
     DashboardInteractions.panelQuickEditsShown({
       panel_type: panel.state.pluginId,
       panel_id: getPanelIdForVizPanel(panel),
+      mode: getQuickEditsMode(panel),
     });
   };
 
@@ -131,21 +131,23 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
             />
           </div>
           <div className={swapStyles.inset} ref={setBar}>
-            {showQuickEdits && !quickEdits.edits.length && (
+            {hasOpened && !quickEdits.edits.length && (
               <Text variant="bodySmall" color="secondary">
                 {t('dashboard-scene.panel-edit-actions.no-quick-edits', "No quick edits for this panel's settings")}
               </Text>
             )}
-            {/* Remounted on each swap, so a card left open closes as the quick edits slide away. */}
-            <HeldQuickEditButtons
-              key={String(showQuickEdits)}
-              panel={panel}
-              quickEdits={quickEdits}
-              getPanelElement={getReference}
-              bar={bar}
-              holdOpen={holdOpen}
-              onCardDismiss={onCardDismiss}
-            />
+            {hasOpened && (
+              <HeldQuickEditButtons
+                // Close any portaled card immediately when the bar slides away.
+                key={String(showQuickEdits)}
+                panel={panel}
+                quickEdits={quickEdits}
+                getPanelElement={getReference}
+                bar={bar}
+                holdOpen={holdOpen}
+                onCardDismiss={onCardDismiss}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -185,32 +187,28 @@ function HeldQuickEditButtons({ holdOpen, ...props }: HeldQuickEditButtonsProps)
 const getSwapStyles = (theme: GrafanaTheme2, spacing: keyof typeof BAR_SPACING) => {
   const { paddingY, gap } = BAR_SPACING[spacing];
   return {
-    // The negative margin undoes the popover's padding, so the quick edits cover the whole bar.
+    // Sharing a grid cell lets Floating UI measure the wider layer. Keep that width on Back so the
+    // toolbar doesn't move out from under the pointer and close during the slide-out.
     stack: css({
-      position: 'relative',
+      display: 'grid',
+      '& > *': { gridArea: '1 / 1' },
       margin: theme.spacing(-paddingY, -1),
     }),
     layer: css({
       display: 'flex',
       alignItems: 'center',
+      justifyContent: 'space-between',
       gap: theme.spacing(gap),
       padding: theme.spacing(paddingY, 1),
     }),
-    // The bar keeps the actions' width; the quick edits extend past its end when they need more room, so neither set
-    // leaves empty space. It starts over the bar's border, so the back button lands where the bolt sits.
     viewport: css({
-      position: 'absolute',
-      top: -1,
-      bottom: -1,
-      left: -1,
-      minWidth: 'calc(100% + 2px)',
-      width: 'max-content',
+      margin: -1,
+      minWidth: 'max-content',
       overflow: 'hidden',
       borderRadius: theme.shape.radius.default,
       // Above the actions' buttons, which are positioned and would otherwise paint through.
       zIndex: 1,
     }),
-    // While empty it still spans past the bar, where it must not catch the pointer.
     viewportHidden: css({
       pointerEvents: 'none',
     }),

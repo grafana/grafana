@@ -116,6 +116,36 @@ describe('VisualizationSuggestions', () => {
     }
   });
 
+  it('waits for fresh suggestions before selecting a visualization when data arrives', async () => {
+    mockGetAllSuggestions.mockResolvedValueOnce({
+      suggestions: [{ pluginId: 'text', name: 'Empty data', hash: 'empty' }],
+      hasErrors: false,
+    });
+    const onChange = jest.fn();
+    const panel = { type: UNCONFIGURED_PANEL_PLUGIN_ID } as PanelModel;
+    const emptyData: PanelData = {
+      series: [],
+      state: LoadingState.Done,
+      timeRange: getDefaultTimeRange(),
+    };
+    const { rerender } = render(<VisualizationSuggestions onChange={onChange} panel={panel} data={emptyData} />);
+    expect(await screen.findByTestId('no-data-panel-text')).toBeInTheDocument();
+
+    rerender(
+      <VisualizationSuggestions
+        onChange={onChange}
+        panel={panel}
+        data={{
+          ...emptyData,
+          series: [toDataFrame({ fields: [{ name: 'value', type: FieldType.number, values: [1] }] })],
+        }}
+      />
+    );
+
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ pluginId: 'timeseries' })));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it('should not regenerate suggestions when values change while streaming', async () => {
     const initialData: PanelData = {
       series: [

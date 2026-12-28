@@ -7,13 +7,16 @@ import (
 	"net/http"
 
 	"k8s.io/apiserver/pkg/endpoints/request"
+
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
 // How the router dispatched a request, for the request metrics' route label.
 const (
 	routeBackend   = "backend"   // proxied to, or served by, the group's backend
 	routeFallback  = "fallback"  // sent to the loader's Fallback
-	routeDiscovery = "discovery" // root discovery (/apis, /openapi/v3) and /apis/discovery, built by the router
+	routeDiscovery = "discovery" // root discovery (/apis) and /apis/discovery, built by the router
+	routeOpenAPI   = "openapi"   // the /openapi/v3 index and the discovery group's document, built by the router
 	routeNotFound  = "not_found" // nothing in the router serves the path
 	routeHidden    = "hidden"    // a group the caller may not see (visibility.go), with not_found's 404
 	routeInvalid   = "invalid"   // rejected before routing, such as a non-canonical path
@@ -47,7 +50,8 @@ type requestOutcome struct {
 	// info is the request's info, parsed once by the request metrics for the
 	// verb label and reused by the handler. nil when the request did not
 	// parse, or was not instrumented.
-	info *request.RequestInfo
+	info   *request.RequestInfo
+	caller identity.Requester
 }
 
 // withoutRequestOutcome detaches ctx from its request's outcome, for the
@@ -65,6 +69,12 @@ func outcomeOf(req *http.Request) *requestOutcome {
 func setRoute(req *http.Request, route string) {
 	if outcome := outcomeOf(req); outcome != nil && outcome.route == "" {
 		outcome.route = route
+	}
+}
+
+func setCaller(req *http.Request, caller identity.Requester) {
+	if outcome := outcomeOf(req); outcome != nil {
+		outcome.caller = caller
 	}
 }
 

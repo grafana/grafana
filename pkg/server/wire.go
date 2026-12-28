@@ -15,6 +15,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/server/reconciler"
@@ -83,6 +84,12 @@ func InitializeRouterAdmission(cfg *setting.Cfg) (router.Admission, error) {
 	return nil, nil
 }
 
+// InitializeRouterTokenAuthentication builds what wraps the router target's token authenticator.
+func InitializeRouterTokenAuthentication(cfg *setting.Cfg) (router.TokenAuthentication, error) {
+	wire.Build(wireExtsRouterTokenAuthenticationSet)
+	return nil, nil
+}
+
 func provideRoutesLoaderContext() context.Context {
 	return context.Background()
 }
@@ -112,4 +119,9 @@ func InitializeSearchSupport(cfg *setting.Cfg, features featuremgmt.FeatureToggl
 func InitializeDashboardStats(cfg *setting.Cfg, features featuremgmt.FeatureToggles, tracer tracing.Tracer, reg promclient.Registerer) (builders.DashboardStats, error) {
 	wire.Build(wireExtsDashboardStatsSet)
 	return nil, nil
+}
+
+func InitializeEnterpriseOperators() []runner.Operator {
+	wire.Build(wireExtsOperatorsSet)
+	return nil
 }

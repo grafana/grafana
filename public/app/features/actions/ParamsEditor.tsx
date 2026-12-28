@@ -113,7 +113,7 @@ export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader =
           <Stack direction="row">
             <Input value={'Content-Type'} disabled />
             <Select
-              onChange={(select) => changeContentTypeParamValue(select.value as string)}
+              onChange={(select) => select.value !== undefined && changeContentTypeParamValue(select.value)}
               options={contentTypeOptions}
               value={contentTypeParamValue}
             />

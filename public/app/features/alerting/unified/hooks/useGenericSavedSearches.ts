@@ -3,16 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { generateUUID } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
-import { UserStorage } from '@grafana/runtime/internal';
 
 import { useAppNotification } from '../../../../core/copy/appNotification';
-import { logError, logWarning } from '../Analytics';
-import {
-  type SavedSearch,
-  savedSearchSchema,
-  savedSearchesArraySchema,
-  validateSearchName,
-} from '../components/saved-searches/savedSearchesSchema';
+import { logError } from '../Analytics';
+import { type SavedSearch, validateSearchName } from '../components/saved-searches/savedSearchesSchema';
+import { getAlertingStorage, parseSavedSearches } from '../components/saved-searches/savedSearchesStorage';
 
 import { isLoading as isLoadingState, isUninitialized, useAsync } from './useAsync';
 
@@ -24,8 +19,6 @@ export interface SavedSearchesConfig {
   storageKey: string;
   /** Optional tracking context to add to all analytics events (e.g., { page: 'triage' }) */
   trackingContext?: Record<string, unknown>;
-  /** Service namespace for UserStorage (default: 'alerting') */
-  serviceNamespace?: string;
 }
 
 /**
@@ -88,37 +81,6 @@ function createTrackingFunctions(context: Record<string, unknown> = {}) {
 }
 
 /**
- * Validates and parses an array of saved searches using zod schema.
- * Returns valid entries and logs warnings for invalid data.
- */
-function validateSavedSearches(data: unknown, storageKey: string): SavedSearch[] {
-  const result = savedSearchesArraySchema.safeParse(data);
-
-  if (result.success) {
-    return result.data;
-  }
-
-  // If the whole array failed, try to salvage individual valid entries
-  if (!Array.isArray(data)) {
-    logWarning(`Saved searches data for ${storageKey} is not an array, returning empty array`);
-    return [];
-  }
-
-  logWarning(`Saved searches validation failed for ${storageKey}, filtering invalid entries`, {
-    issues: JSON.stringify(result.error.issues),
-  });
-
-  const validEntries: SavedSearch[] = [];
-  for (const item of data) {
-    const itemResult = savedSearchSchema.safeParse(item);
-    if (itemResult.success) {
-      validEntries.push(itemResult.data);
-    }
-  }
-  return validEntries;
-}
-
-/**
  * Sorts saved searches: default search first, then others alphabetically.
  * @param searches - Array of saved searches to sort
  * @returns Sorted array with default first, then alphabetically by name
@@ -135,24 +97,10 @@ function sortSavedSearches(searches: SavedSearch[]): SavedSearch[] {
  * Factory function to create a storage loader for a specific configuration.
  */
 export function createStorageLoader(config: SavedSearchesConfig) {
-  const userStorage = new UserStorage(config.serviceNamespace || 'alerting');
+  const userStorage = getAlertingStorage();
 
-  return async (): Promise<SavedSearch[]> => {
-    const stored = await userStorage.getItem(config.storageKey);
-    if (!stored) {
-      return [];
-    }
-
-    try {
-      const parsed = JSON.parse(stored);
-      return validateSavedSearches(parsed, config.storageKey);
-    } catch (error) {
-      logError(error instanceof Error ? error : new Error('Failed to parse saved searches JSON'), {
-        context: `createStorageLoader(${config.storageKey})`,
-      });
-      return [];
-    }
-  };
+  return async (): Promise<SavedSearch[]> =>
+    parseSavedSearches(await userStorage.getItem(config.storageKey), config.storageKey);
 }
 
 /**
@@ -174,8 +122,7 @@ export function useGenericSavedSearches(config: SavedSearchesConfig): UseGeneric
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const notifyApp = useAppNotification();
 
-  // Create UserStorage instance for this configuration
-  const userStorage = useMemo(() => new UserStorage(config.serviceNamespace || 'alerting'), [config.serviceNamespace]);
+  const userStorage = useMemo(() => getAlertingStorage(), []);
 
   // Create tracking functions with optional context
   const tracking = useMemo(() => createTrackingFunctions(config.trackingContext), [config.trackingContext]);

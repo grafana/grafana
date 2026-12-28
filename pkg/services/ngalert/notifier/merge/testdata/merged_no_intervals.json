@@ -136,6 +136,7 @@
             "settings": {
               "send_resolved": false,
               "to": "recv",
+              "force_implicit_tls": "auto",
               "from": "email@example.com",
               "hello": "localhost",
               "smarthost": "smtp.example.org:587",

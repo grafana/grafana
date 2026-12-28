@@ -805,7 +805,7 @@ func mergeSecrets(settings map[string]any, storedSettings map[string]any) (map[s
 			if IsSecretField(k) {
 				strValue, ok := v.(string)
 				if !ok {
-					return nil, fmt.Errorf("secret value is not a string")
+					return nil, ssosettings.ErrInvalidSettings.Errorf("secret field %s must be a string", k)
 				}
 
 				if !isNewSecretValue(strValue) && len(storedConfigs) > i {

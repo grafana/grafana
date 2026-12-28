@@ -17,6 +17,7 @@ package middleware
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -126,7 +127,14 @@ func Recovery(cfg *setting.Cfg, license licensing.Licensing) web.Middleware {
 						// since it doesn't add any important information.
 						if errors.Is(err, http.ErrAbortHandler) {
 							panicLogger.Error("Request error", "error", err)
-							return
+							// If the handler returns, net/http ends a response that already
+							// started with a clean EOF, and the client takes a truncated body
+							// as complete. So the abort must reach net/http.
+							if resp, ok := req.Context().Value(abortedResponseKey{}).(*abortedResponse); ok {
+								resp.aborted = true
+								return
+							}
+							panic(http.ErrAbortHandler)
 						}
 					}
 
@@ -178,6 +186,30 @@ func Recovery(cfg *setting.Cfg, license licensing.Licensing) web.Middleware {
 			}()
 
 			next.ServeHTTP(w, req)
+		})
+	}
+}
+
+type abortedResponseKey struct{}
+
+type abortedResponse struct {
+	aborted bool
+}
+
+// AbortPropagation ends a response that a handler aborted with http.ErrAbortHandler with
+// a closed connection (HTTP/1.1) or a stream reset (HTTP/2). Recovery marks the response,
+// and this middleware panics with http.ErrAbortHandler after the other middlewares return.
+// Install it before all other middlewares, so that the request metrics, the request log
+// and the request span still record the request. Without it, Recovery panics at once,
+// and the middlewares around Recovery do not record the request.
+func AbortPropagation() web.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			resp := &abortedResponse{}
+			next.ServeHTTP(w, req.WithContext(context.WithValue(req.Context(), abortedResponseKey{}, resp)))
+			if resp.aborted {
+				panic(http.ErrAbortHandler)
+			}
 		})
 	}
 }

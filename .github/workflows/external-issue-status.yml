@@ -18,12 +18,13 @@ concurrency:
 env:
   # community-triage logic version this repo is pinned to. Bump deliberately;
   # re-resolve with: git ls-remote https://github.com/grafana/community-triage main
-  TRIAGE_REF: 95ae47424472d4e243e28a94169703b1f51b9bf8 # trufflehog:ignore
+  TRIAGE_REF: 731d2165cbef41d1d0b82f3c704a42fa0786ee49 # trufflehog:ignore
 
 jobs:
   status:
     name: Update the issue card's reactions
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read  # checkout config + community-triage logic
       issues: read    # read the issue and its comments

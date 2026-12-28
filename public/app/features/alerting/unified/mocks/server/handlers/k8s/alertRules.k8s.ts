@@ -44,16 +44,5 @@ export const getAlertRuleHandler = (rules: AlertRule[] = defaultAlertRules()) =>
 export const getAlertRuleHandlerV1Beta1 = (rules: AlertRule[] = defaultAlertRules()) =>
   alertRuleGetHandler(API_VERSION_V1BETA1, rules);
 
-export const getRulesAPIGroupHandler = (versions: string[] = ['v1beta1', API_VERSION]) =>
-  http.get(`/apis/${API_GROUP}/`, () =>
-    HttpResponse.json({
-      kind: 'APIGroup',
-      apiVersion: 'v1',
-      name: API_GROUP,
-      versions: versions.map((version) => ({ groupVersion: `${API_GROUP}/${version}`, version })),
-      preferredVersion: { groupVersion: `${API_GROUP}/${versions[0]}`, version: versions[0] },
-    })
-  );
-
-const handlers = [getAlertRuleHandler(), getAlertRuleHandlerV1Beta1(), getRulesAPIGroupHandler()];
+const handlers = [getAlertRuleHandler(), getAlertRuleHandlerV1Beta1()];
 export default handlers;

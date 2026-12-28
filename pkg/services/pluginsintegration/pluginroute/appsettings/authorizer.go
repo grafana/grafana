@@ -15,12 +15,20 @@ func (b *Builder) GetAuthorizer() authorizer.Authorizer {
 }
 
 // Settings require app access for every request, as the legacy app
-// endpoints do, except writes to the settings themselves, which require the
-// permission of the legacy endpoint that updates plugin settings.
+// endpoints do, except writes to the settings themselves. Updating them requires
+// the permission of the legacy endpoint that updates plugin settings, while
+// creating and deleting them, which enables and disables the plugin, requires
+// the permission to install plugins.
 func newSettingsAuthorizer(pluginID string, appAccess pluginaccesscontrol.AppAccessChecker, opts Options) authorizer.Authorizer {
-	var writeChecker pluginaccesscontrol.AppAccessChecker
-	if !opts.ReadOnly && opts.AccessControl != nil {
+	var writeChecker, installChecker pluginaccesscontrol.AppAccessChecker
+	switch {
+	case opts.ReadOnly:
+	case opts.WriteChecker != nil:
+		writeChecker = opts.WriteChecker
+		installChecker = opts.WriteChecker
+	case opts.AccessControl != nil:
 		writeChecker = pluginaccesscontrol.NewSettingsWriteChecker(opts.AccessControl)
+		installChecker = pluginaccesscontrol.NewSettingsInstallChecker(opts.AccessControl)
 	}
 	return authorizer.AuthorizerFunc(
 		func(ctx context.Context, attr authorizer.Attributes) (authorized authorizer.Decision, reason string, err error) {
@@ -29,10 +37,15 @@ func newSettingsAuthorizer(pluginID string, appAccess pluginaccesscontrol.AppAcc
 				return authorizer.DecisionDeny, "valid user is required", err
 			}
 			if attr.GetResource() == apppluginV0.APP_RESOURCE_NAME && attr.GetSubresource() == "" && !attr.IsReadOnly() {
-				if writeChecker == nil {
+				checker := writeChecker
+				switch attr.GetVerb() {
+				case "create", "delete", "deletecollection":
+					checker = installChecker
+				}
+				if checker == nil {
 					return authorizer.DecisionDeny, "no settings write checker is configured", nil
 				}
-				return writeChecker(ctx, user, pluginID)
+				return checker(ctx, user, pluginID)
 			}
 			return appAccess(ctx, user, pluginID)
 		},

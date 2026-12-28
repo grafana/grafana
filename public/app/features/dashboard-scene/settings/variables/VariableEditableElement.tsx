@@ -33,6 +33,7 @@ import {
   type EditableDashboardElementInfo,
   isEditableDashboardElement,
 } from '../../scene/types/EditableDashboardElement';
+import { getDashboardSceneLike } from '../../scene/types/dashboard';
 import { VariableDisplaySelect } from '../../settings/variables/components/VariableDisplaySelect';
 import { getEditableVariableDefinition } from '../../settings/variables/editableVariablesRegistry';
 import {
@@ -46,6 +47,7 @@ import { getTopPlacementLabel } from '../../utils/getTopPlacementLabel';
 import { getPredefinedOrigin, type PredefinedControlSourceRef } from '../../utils/predefinedVariables';
 
 import { openChangeVariableTypePane } from './VariableTypeSelectionPane';
+import { CreateScopedVariableFooter, VariableScopeField, canCreateScopedVariable } from './scope/VariableScopeField';
 import { useVariableSelectionOptionsCategory } from './useVariableSelectionOptionsCategory';
 
 function useSidebarOptions(this: VariableEditableElement, isNewElement: boolean): OptionsPaneCategoryDescriptor[] {
@@ -55,6 +57,7 @@ function useSidebarOptions(this: VariableEditableElement, isNewElement: boolean)
   const labelId = useId();
   const descriptionId = useId();
   const variableDisplayId = useId();
+  const variableScopeId = useId();
 
   // Keep the variable activated while editing it in the side pane. The dashboard controls
   // component may unmount (e.g. when changing display to "hidden"), which would deactivate
@@ -74,6 +77,17 @@ function useSidebarOptions(this: VariableEditableElement, isNewElement: boolean)
           id: `${variable.state.key}-predefined-notice`,
           skipField: true,
           render: () => <PredefinedVariableNotice origin={predefinedOrigin} />,
+        })
+      );
+    }
+
+    if (isNewElement && canCreateScopedVariable(variable)) {
+      category.addItem(
+        new OptionsPaneItemDescriptor({
+          title: '',
+          id: variableScopeId,
+          skipField: true,
+          render: () => <VariableScopeField variable={variable} />,
         })
       );
     }
@@ -116,6 +130,7 @@ function useSidebarOptions(this: VariableEditableElement, isNewElement: boolean)
     labelId,
     descriptionId,
     variableDisplayId,
+    variableScopeId,
     variable,
     isNewElement,
     predefinedOrigin,
@@ -186,6 +201,10 @@ export class VariableEditableElement implements EditableDashboardElement, BulkAc
 
   public renderActions() {
     return <ChangeVariableTypeButton variable={this.variable} />;
+  }
+
+  public renderFooter() {
+    return <ScopedVariableFooter variable={this.variable} />;
   }
 
   public onDuplicate() {
@@ -263,6 +282,20 @@ export class VariableEditableElement implements EditableDashboardElement, BulkAc
 interface VariableInputProps {
   variable: SceneVariable;
   id?: string;
+}
+
+function ScopedVariableFooter({ variable }: { variable: SceneVariable }) {
+  if (!canCreateScopedVariable(variable)) {
+    return null;
+  }
+
+  return <NewScopedVariableFooter variable={variable} />;
+}
+
+function NewScopedVariableFooter({ variable }: { variable: SceneVariable }) {
+  const { isNewElement } = getDashboardSceneLike(variable).state.sidebar.useState();
+
+  return isNewElement ? <CreateScopedVariableFooter variable={variable} /> : null;
 }
 
 function ChangeVariableTypeButton({ variable }: { variable: SceneVariable }) {

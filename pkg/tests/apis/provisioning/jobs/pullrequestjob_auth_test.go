@@ -45,8 +45,8 @@ func TestIntegrationProvisioning_PullRequestJobRejected(t *testing.T) {
 			Do(t.Context()).StatusCode(&statusCode)
 
 		require.Error(t, result.Error(), "admin should not be able to create pull request job")
-		require.Equal(t, http.StatusBadRequest, statusCode, "should return 400 Bad Request")
-		require.True(t, apierrors.IsBadRequest(result.Error()), "error should be bad request")
+		require.Equal(t, http.StatusUnprocessableEntity, statusCode, "should return 422 Unprocessable Entity")
+		require.True(t, apierrors.IsInvalid(result.Error()), "error should be invalid")
 	})
 
 	t.Run("editor cannot create pull request job", func(t *testing.T) {
@@ -61,8 +61,8 @@ func TestIntegrationProvisioning_PullRequestJobRejected(t *testing.T) {
 			Do(t.Context()).StatusCode(&statusCode)
 
 		require.Error(t, result.Error(), "editor should not be able to create pull request job")
-		require.Equal(t, http.StatusBadRequest, statusCode, "should return 400 Bad Request")
-		require.True(t, apierrors.IsBadRequest(result.Error()), "error should be bad request")
+		require.Equal(t, http.StatusUnprocessableEntity, statusCode, "should return 422 Unprocessable Entity")
+		require.True(t, apierrors.IsInvalid(result.Error()), "error should be invalid")
 	})
 
 	t.Run("viewer cannot create pull request job", func(t *testing.T) {

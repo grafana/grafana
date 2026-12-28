@@ -6,10 +6,13 @@
 package reconciler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"sync"
 	"time"
 
@@ -814,31 +817,15 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 
 	uid := items[0].UID
 
-	stored, storedFolder, err := s.vectorBackend.GetSubresourceContent(ctx, storageNamespace, model, partition, uid)
+	stored, storedFolder, err := s.vectorBackend.GetSubresourceState(ctx, storageNamespace, model, partition, uid)
 	if err != nil {
 		statusLabel = "get_content_error"
 		return fmt.Errorf("get stored content: %w", err)
 	}
 
-	// A folder move refreshes the stored folder (search authz) without
-	// changing content, so force a re-embed when it differs.
-	folderMoved := len(stored) > 0 && storedFolder != items[0].Folder
-
-	desired := make([]string, 0, len(items))
-	toEmbed := make([]embed.Item, 0, len(items))
-	present := make(map[string]struct{}, len(items))
-	for _, it := range items {
-		desired = append(desired, it.Subresource)
-		prev, ok := stored[it.Subresource]
-		if ok {
-			present[it.Subresource] = struct{}{}
-		}
-		if folderMoved || !ok || prev != it.Content {
-			toEmbed = append(toEmbed, it)
-		}
-	}
-
-	extracted, embedded, deleted := len(desired), len(toEmbed), len(stored)-len(present)
+	folderMoved := storedFolder != items[0].Folder
+	changes := diffSubresources(items, stored, folderMoved)
+	extracted, embedded, deleted := len(changes.desired), len(changes.toEmbed), changes.deleted
 	span.SetAttributes(
 		attribute.Int("subresources.extracted", extracted),
 		attribute.Int("subresources.embedded", embedded),
@@ -850,14 +837,14 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 		s.metrics.ReconcilerSubresourcesDeletedTotal.WithLabelValues(ev.group, ev.resource).Add(float64(deleted))
 	}
 
-	if embedded == 0 && deleted == 0 {
+	if embedded == 0 && len(changes.metadataOnly) == 0 && deleted == 0 {
 		recordCounts()
 		return nil
 	}
 
 	var changed []vector.Vector
-	if len(toEmbed) > 0 {
-		changed, err = s.batchEmbedder.Embed(ctx, storageNamespace, partition, ev.rv, builder.Version(), toEmbed)
+	if embedded > 0 {
+		changed, err = s.batchEmbedder.Embed(ctx, storageNamespace, partition, ev.rv, builder.Version(), changes.toEmbed)
 		if err != nil {
 			statusLabel = "embed_error"
 			return fmt.Errorf("embed: %w", err)
@@ -867,12 +854,60 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 	// UpsertReplaceSubresources commits the stale-delete and the new
 	// inserts atomically — a failure mid-way leaves the dashboard in
 	// its previous self-consistent state.
-	if err := s.vectorBackend.UpsertReplaceSubresources(ctx, storageNamespace, model, partition, uid, changed, nil, desired); err != nil {
+	if err := s.vectorBackend.UpsertReplaceSubresources(ctx, storageNamespace, model, partition, uid, changed, changes.metadataOnly, changes.desired); err != nil {
 		statusLabel = "upsert_error"
 		return fmt.Errorf("upsert: %w", err)
 	}
 	recordCounts()
 	return nil
+}
+
+type subresourceChanges struct {
+	desired      []string
+	toEmbed      []embed.Item
+	metadataOnly []vector.VectorMeta
+	deleted      int
+}
+
+func diffSubresources(items []embed.Item, stored map[string]vector.SubresourceState, folderMoved bool) subresourceChanges {
+	changes := subresourceChanges{desired: make([]string, 0, len(items))}
+	present := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		changes.desired = append(changes.desired, item.Subresource)
+		prev, ok := stored[item.Subresource]
+		if ok {
+			present[item.Subresource] = struct{}{}
+		}
+		// Folder moves change the breadcrumb embedded in each panel.
+		if folderMoved || !ok || prev.Content != item.Content {
+			changes.toEmbed = append(changes.toEmbed, item)
+		} else if prev.Title != vector.StoredTitle(item.Title) || !sameMetadata(prev.Metadata, item.Metadata) {
+			changes.metadataOnly = append(changes.metadataOnly, vector.VectorMeta{
+				Subresource: item.Subresource, Title: item.Title, Folder: item.Folder, Metadata: item.Metadata,
+			})
+		}
+	}
+	changes.deleted = len(stored) - len(present)
+	return changes
+}
+
+func sameMetadata(left, right json.RawMessage) bool {
+	if bytes.Equal(left, right) {
+		return true
+	}
+	if len(left) == 0 || len(right) == 0 {
+		return false
+	}
+	var a, b any
+	decode := func(raw json.RawMessage, dst *any) error {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		return decoder.Decode(dst)
+	}
+	if decode(left, &a) != nil || decode(right, &b) != nil {
+		return false
+	}
+	return reflect.DeepEqual(a, b)
 }
 
 type retryState struct {

@@ -75,11 +75,29 @@ describe('getAppManifests', () => {
       await expect(getAppManifests()).resolves.toEqual([dashboardManifest, pluginManifest]);
     });
 
-    it('returns a copy, so a caller changing it does not change the next answer', async () => {
-      const [first] = await getAppManifests();
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      (first.spec as { group: string }).group = 'changed.grafana.app';
+    it('returns the same answer on every call until invalidateAPIDiscovery()', async () => {
+      const first = await getAppManifests();
 
+      await expect(getAppManifests()).resolves.toBe(first);
+
+      invalidateAPIDiscovery();
+      const afterInvalidation = await getAppManifests();
+
+      expect(afterInvalidation).not.toBe(first);
+      expect(afterInvalidation).toEqual([dashboardManifest, pluginManifest]);
+    });
+
+    it('returns a frozen answer, so a caller changing it throws instead of changing the next answer', async () => {
+      // Untyped plugin code can change the result, whatever `readonly` says.
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      const manifests = (await getAppManifests()) as AppManifest[];
+
+      expect(() => manifests.reverse()).toThrow(TypeError);
+      expect(() => {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        (manifests[0].spec as { group: string }).group = 'changed.grafana.app';
+      }).toThrow(TypeError);
+      expect(Object.isFrozen(manifests[0].spec.versions[0].kinds[0])).toBe(true);
       await expect(getAppManifests()).resolves.toEqual([dashboardManifest, pluginManifest]);
     });
 
@@ -223,6 +241,17 @@ describe('setAppManifestsForTesting', () => {
     (manifests[0].spec as { group: string }).group = 'changed.grafana.app';
 
     await expect(getAppManifests()).resolves.toEqual([dashboardManifest]);
+  });
+
+  it('answers with the same frozen object on every call, leaving the given manifests unfrozen', async () => {
+    const manifests = [structuredClone(dashboardManifest)];
+    setAppManifestsForTesting(manifests);
+
+    const first = await getAppManifests();
+
+    await expect(getAppManifests()).resolves.toBe(first);
+    expect(Object.isFrozen(first[0].spec)).toBe(true);
+    expect(Object.isFrozen(manifests[0].spec)).toBe(false);
   });
 
   it('is kept by setAPIDiscoveryForTesting()', async () => {

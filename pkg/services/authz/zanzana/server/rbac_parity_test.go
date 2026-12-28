@@ -1440,6 +1440,48 @@ func TestIntegrationZanzanaDatasourceQueryCreation(t *testing.T) {
 	}
 }
 
+func TestIntegrationRBACParityReportSettings(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const (
+		group = "reporting.grafana.app"
+		read  = "reports.settings:read"
+		write = "reports.settings:write"
+	)
+	for _, action := range []string{read, write} {
+		t.Run(action, func(t *testing.T) {
+			srv := setupOpenFGAServer(t)
+			tuples, err := zanzana.RoleToTuples("settings-grant", []*authzextv1.RolePermission{{Action: action}})
+			require.NoError(t, err)
+			setupOpenFGADatabase(t, srv, append(tuples, common.NewTuple(paritySubject, common.RelationAssignee, "role:settings-grant")))
+			embedded := rbac.NewTestService(parityUserUID, []accesscontrol.Permission{{Action: action}}, nil)
+
+			for _, tc := range []struct{ verb, name, action string }{
+				{utils.VerbGet, "settings", read},
+				{utils.VerbList, "", read},
+				{utils.VerbWatch, "", read},
+				{utils.VerbCreate, "", write},
+				{utils.VerbUpdate, "settings", write},
+				{utils.VerbPatch, "settings", write},
+				{utils.VerbDelete, "settings", write},
+				{utils.VerbDeleteCollection, "", write},
+			} {
+				t.Run(tc.verb, func(t *testing.T) {
+					req := parityWithNamespace(parityCheckReq(group, "reportsettings", "", tc.verb, tc.name, ""), namespace)
+					allowed := action == tc.action
+
+					rbacRes, err := embedded.Check(newContextWithNamespace(), req)
+					require.NoError(t, err)
+					assert.Equal(t, allowed, rbacRes.GetAllowed(), "embedded RBAC")
+					zanzanaRes, err := srv.Check(newContextWithNamespace(), req)
+					require.NoError(t, err)
+					assert.Equal(t, allowed, zanzanaRes.GetAllowed(), "Zanzana")
+				})
+			}
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
@@ -1657,4 +1699,56 @@ func normalizeParityListPtr(l *parityListResult) *parityListResult {
 	}
 	out := normalizeParityList(*l)
 	return &out
+}
+
+func TestIntegrationRBACParityReporting(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const group = "reporting.grafana.app"
+	cases := []struct {
+		action, scope, verb, name string
+		allowed                   bool
+		zanzanaToday              *bool
+		divergence                string
+	}{
+		{"reports:read", "reports:*", utils.VerbGet, "weekly", true, nil, ""},
+		{"reports:read", "reports:id:*", utils.VerbGet, "weekly", true, nil, ""},
+		{"reports:read", "reports:uid:*", utils.VerbList, "", true, nil, ""},
+		{"reports:create", "", utils.VerbCreate, "", true, nil, ""},
+		{"reports:write", "reports:*", utils.VerbPatch, "weekly", true, nil, ""},
+		{"reports:delete", "reports:*", utils.VerbDelete, "weekly", true, nil, ""},
+		{"reports:read", "reports:uid:weekly", utils.VerbGet, "weekly", true, nil, ""},
+		{"reports:read", "reports:uid:weekly", utils.VerbGet, "monthly", false, nil, ""},
+		{
+			action:       "reports:create",
+			scope:        "reports:uid:weekly",
+			verb:         utils.VerbCreate,
+			zanzanaToday: new(true),
+			divergence:   "Zanzana writes unscoped create as an org-wide tuple, discarding the report name. Embedded RBAC requires an empty or wildcard scope.",
+		},
+	}
+
+	gaps := &parityGaps{}
+	defer gaps.report(t, len(cases))
+	for _, tc := range cases {
+		name := tc.action + "/" + tc.scope + "/" + tc.verb
+		if tc.name != "" {
+			name += "/" + tc.name
+		}
+		t.Run(name, func(t *testing.T) {
+			srv := setupOpenFGAServer(t)
+			tuples, err := zanzana.RoleToTuples("report-grant", []*authzextv1.RolePermission{{Action: tc.action, Scope: tc.scope}})
+			require.NoError(t, err)
+			setupOpenFGADatabase(t, srv, append(tuples, common.NewTuple(paritySubject, common.RelationAssignee, "role:report-grant")))
+			rbacService := rbac.NewTestService(parityUserUID, []accesscontrol.Permission{{Action: tc.action, Scope: tc.scope}}, nil)
+			req := parityWithNamespace(parityCheckReq(group, "reports", "", tc.verb, tc.name, ""), namespace)
+
+			embedded, err := rbacService.Check(newContextWithNamespace(), req)
+			require.NoError(t, err)
+			require.Equal(t, tc.allowed, embedded.GetAllowed(), "embedded RBAC")
+			remote, err := srv.Check(newContextWithNamespace(), req)
+			require.NoError(t, err)
+			compareEngines(t, gaps, name, tc.allowed, tc.zanzanaToday, tc.divergence, remote.GetAllowed(), embedded.GetAllowed())
+		})
+	}
 }

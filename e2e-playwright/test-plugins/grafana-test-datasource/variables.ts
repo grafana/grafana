@@ -1,6 +1,6 @@
 import { VariableSupportBase, VariableSupportType } from '@grafana/data';
 import { DEFAULT_QUERY, MyQuery } from './types';
-import { DataSource } from './datasource';
+import type { DataSource } from './datasource';
 
 export class VariableSupport extends VariableSupportBase<DataSource> {
   getType(): VariableSupportType {

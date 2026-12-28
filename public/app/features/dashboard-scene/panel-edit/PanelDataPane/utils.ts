@@ -67,11 +67,17 @@ export function useHasBackendDatasource({
   useEffect(() => {
     let cancelled = false;
 
-    hasBackendDatasource({ datasourceUid, queries }).then((value) => {
-      if (!cancelled) {
-        setResolved({ key: lookupKey, value });
-      }
-    });
+    hasBackendDatasource({ datasourceUid, queries })
+      .then((value) => {
+        if (!cancelled) {
+          setResolved({ key: lookupKey, value });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setResolved({ key: lookupKey, value: false });
+        }
+      });
 
     return () => {
       cancelled = true;

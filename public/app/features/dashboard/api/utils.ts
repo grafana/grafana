@@ -104,13 +104,17 @@ function buildRestorePayload<T>(dashboard: Resource<T>): ResourceForCreate<T> {
   };
 }
 
+// Cause the apiserver attaches to a write rejected because its folder tree is being deleted.
+const FolderTerminatingCause = 'FolderTerminating';
+
 /**
  * Re-create a deleted dashboard from its trash entry.
  *
  * Trash entries keep the legacy numeric ID the dashboard had when deleted. If a dashboard took
  * that ID meanwhile the apiserver answers `409 Conflict` and writes nothing, so retry once
  * without it: the backend then mints a new ID. `409 AlreadyExists` means the name is still
- * taken and must not be retried.
+ * taken, and a conflict caused by the target folder being deleted fails again without the ID,
+ * so neither is retried.
  */
 export async function restoreDashboardResource<T>(
   client: Pick<ResourceClient<T>, 'create'>,
@@ -120,7 +124,11 @@ export async function restoreDashboardResource<T>(
   try {
     return await client.create(payload);
   } catch (error) {
-    if (!isApiMachineryError(error) || error.data.reason !== 'Conflict') {
+    if (
+      !isApiMachineryError(error) ||
+      error.data.reason !== 'Conflict' ||
+      error.data.details?.causes?.some((cause) => cause.reason === FolderTerminatingCause)
+    ) {
       throw error;
     }
     // The retry owns this failure, so keep it out of the global error toast.

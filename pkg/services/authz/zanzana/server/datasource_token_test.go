@@ -37,15 +37,22 @@ func TestIntegrationDatasourceTokenBoundary(t *testing.T) {
 		direct, allowed         bool
 		calls                   int
 	}{
-		{"concrete token and shared user grant", "loki.datasource.grafana.app", "loki.datasource.grafana.app", "ds-1", false, true, 1},
-		{"concrete token cannot call another API", "loki.datasource.grafana.app", "prometheus.datasource.grafana.app", "ds-1", false, false, 0},
-		{"wildcard token retains access", "*.datasource.grafana.app", "loki.datasource.grafana.app", "ds-1", false, true, 1},
-		{"token cannot bypass UID grant", "*.datasource.grafana.app", "loki.datasource.grafana.app", "ds-2", false, false, 1},
-		{"wildcard token does not include shared API", "*.datasource.grafana.app", "datasource.grafana.app", "ds-1", false, false, 0},
-		{"direct service checks only its token", "loki.datasource.grafana.app", "loki.datasource.grafana.app", "ds-2", true, true, 0},
+		{"concrete token and shared user grant", "loki.datasource.grafana.app/datasources/query", "loki.datasource.grafana.app", "ds-1", false, true, 1},
+		{"concrete token cannot call another API", "loki.datasource.grafana.app/datasources/query", "prometheus.datasource.grafana.app", "ds-1", false, false, 0},
+		{"wildcard token retains access", "*.datasource.grafana.app/datasources/query", "loki.datasource.grafana.app", "ds-1", false, true, 1},
+		{"token cannot bypass UID grant", "*.datasource.grafana.app/datasources/query", "loki.datasource.grafana.app", "ds-2", false, false, 1},
+		{"wildcard token does not include shared API", "*.datasource.grafana.app/datasources/query", "datasource.grafana.app", "ds-1", false, false, 0},
+		{"direct service checks only its token", "loki.datasource.grafana.app/datasources/query", "loki.datasource.grafana.app", "ds-2", true, true, 0},
+		{"parent fallback allows query delegation", "loki.datasource.grafana.app/datasources", "loki.datasource.grafana.app", "ds-1", false, true, 1},
+		{"parent fallback still checks the user grant", "loki.datasource.grafana.app/datasources", "loki.datasource.grafana.app", "ds-2", false, false, 1},
+		{"parent fallback allows direct query", "loki.datasource.grafana.app/datasources", "loki.datasource.grafana.app", "ds-1", true, true, 0},
+		{"another subresource does not allow query delegation", "loki.datasource.grafana.app/datasources/alertrules", "loki.datasource.grafana.app", "ds-1", false, false, 0},
+		{"another subresource does not allow direct query", "loki.datasource.grafana.app/datasources/alertrules", "loki.datasource.grafana.app", "ds-1", true, false, 0},
+		{"group grant allows query delegation", "loki.datasource.grafana.app", "loki.datasource.grafana.app", "ds-1", false, true, 1},
+		{"group grant allows direct query", "loki.datasource.grafana.app", "loki.datasource.grafana.app", "ds-2", true, true, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			grant := tc.grant + "/datasources:create"
+			grant := tc.grant + ":create"
 			access := authn.Claims[authn.AccessTokenClaims]{
 				Claims: jwt.Claims{Subject: "service:test"},
 				Rest:   authn.AccessTokenClaims{Namespace: namespace, Permissions: []string{grant}, DelegatedPermissions: []string{grant}},

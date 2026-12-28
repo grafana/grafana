@@ -1,11 +1,15 @@
 package manager
 
 import (
+	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
@@ -53,6 +57,53 @@ func TestOSSDataKeyCache(t *testing.T) {
 		assert.Equal(t, entry.Active, retrieved.Active)
 		assert.Equal(t, namespace, retrieved.Namespace)
 		assert.True(t, retrieved.Expiration.After(time.Now()), "expiration should be in the future")
+	})
+}
+
+func TestOSSDataKeyCache_ReadMetrics(t *testing.T) {
+	// Measure deltas without running alongside other users of the package counters.
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		cfg := setting.NewCfg()
+		cfg.SecretsManagement.DataKeysCacheTTL = time.Minute
+		cache := ProvideOSSDataKeyCache(noop.NewTracerProvider().Tracer("test"), cfg).(*ossDataKeyCache)
+		entry := encryption.DataKeyCacheEntry{Namespace: "ns", Id: "key", Label: "label", Active: true}
+		initialSeries := testutil.CollectAndCount(cacheReadsCounter)
+
+		check := func(hit, result string, wantErr error) {
+			t.Helper()
+			for _, lookup := range []struct {
+				method, key string
+				get         func(context.Context, string, string) (encryption.DataKeyCacheEntry, bool, error)
+			}{
+				{"byId", entry.Id, cache.GetById},
+				{"byLabel", entry.Label, cache.GetByLabel},
+			} {
+				counter := cacheReadsCounter.With(prometheus.Labels{
+					"method": lookup.method, "hit": hit, "result": result,
+				})
+				before := testutil.ToFloat64(counter)
+				_, found, err := lookup.get(ctx, entry.Namespace, lookup.key)
+				require.ErrorIs(t, err, wantErr)
+				require.Equal(t, hit == "true", found)
+				assert.Equal(t, before+1, testutil.ToFloat64(counter), "%s %s", lookup.method, result)
+			}
+		}
+
+		check("false", "absent", nil)
+		require.NoError(t, cache.Set(ctx, entry.Namespace, entry))
+		check("true", "hit", nil)
+		time.Sleep(time.Minute + time.Second)
+		check("false", "expired", nil)
+		cache.RemoveExpired(ctx)
+		check("false", "absent", nil)
+
+		mismatch := encryption.DataKeyCacheEntry{Namespace: "other"}
+		cache.byId[namespacedKey{entry.Namespace, entry.Id}] = mismatch
+		cache.byLabel[namespacedKey{entry.Namespace, entry.Label}] = mismatch
+		check("false", "namespace_mismatch", encryption.ErrDataKeyCacheUnexpectedNamespace)
+		assert.Equal(t, 8, initialSeries)
+		require.Equal(t, initialSeries, testutil.CollectAndCount(cacheReadsCounter))
 	})
 }
 

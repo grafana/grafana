@@ -66,6 +66,49 @@ describe('HeaderCell', () => {
     }
   );
 
+  it.each([false, true])('dismisses nested header filters on ancestor scroll with refresh=%s', async (refresh) => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <div style={{ overflow: 'auto' }}>
+        <HeaderCell
+          {...baseProps}
+          parentIndex={0}
+          field={makeField({ config: { custom: { filterable: true } } })}
+          tableRefreshEnabled={refresh}
+        />
+      </div>
+    );
+    const trigger = screen.getByRole('button', { name: refresh ? 'Column options for Field1' : 'Filter Field1' });
+    await user.click(trigger);
+    if (refresh) {
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      await user.click(screen.getByRole('menuitem', { name: 'Filter values' }));
+    }
+    const popup = selectors.components.Panels.Visualization.TableNG.Filters.Container;
+    expect(screen.getByTestId(popup)).toBeInTheDocument();
+    fireEvent.scroll(screen.getByTestId(popup));
+    expect(screen.getByTestId(popup)).toBeInTheDocument();
+    fireEvent.scroll(container.firstElementChild!);
+    expect(screen.queryByTestId(popup)).not.toBeInTheDocument();
+  });
+
+  it('dismisses the nested header column menu on ancestor scroll', async () => {
+    const user = userEvent.setup();
+    render(
+      <HeaderCell
+        {...baseProps}
+        parentIndex={0}
+        field={makeField({ config: { custom: { filterable: true } } })}
+        tableRefreshEnabled
+      />
+    );
+    const trigger = screen.getByRole('button', { name: 'Column options for Field1' });
+    await user.click(trigger);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('renders the display name', () => {
     render(<HeaderCell {...baseProps} field={makeField()} />);
     expect(screen.getByRole('button', { name: 'Field1' })).toBeInTheDocument();

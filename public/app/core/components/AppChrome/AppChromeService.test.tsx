@@ -1,11 +1,47 @@
-import { locationService } from '@grafana/runtime';
+import { locationSearchToObject, locationService, reportInteraction } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import { KioskMode } from 'app/types/dashboard';
 
 import { AppChromeService, getPageTitle, MENU_WIDTH_LOCAL_STORAGE_KEY } from './AppChromeService';
 
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn(),
+}));
+
 describe('AppChromeService', () => {
+  it('enables full kiosk mode when the renderer serializes ?kiosk as ?kiosk=', () => {
+    const chrome = new AppChromeService();
+
+    chrome.setKioskModeFromUrl(locationSearchToObject('?kiosk=&orgId=1&render=1').kiosk);
+
+    expect(chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+  });
+
+  describe('mega menu events', () => {
+    afterEach(() => {
+      setTestFlags({});
+      jest.clearAllMocks();
+    });
+
+    it('stamps the nav flags on open and dock', () => {
+      setTestFlags({ 'grafana.navigationInfoArchRefresh': true });
+      const chrome = new AppChromeService();
+
+      chrome.setMegaMenuOpen(true, false);
+      chrome.setMegaMenuDocked(true, false);
+
+      const flags = { nav_info_arch_refresh: true, nav_admin_sub_nav: false };
+      expect(reportInteraction).toHaveBeenCalledWith('grafana_mega_menu_open', expect.objectContaining(flags));
+      expect(reportInteraction).toHaveBeenCalledWith(
+        'grafana_mega_menu_docked',
+        expect.objectContaining({ state: true, ...flags })
+      );
+    });
+  });
+
   it('does not read the location when login tab title preservation is disabled', () => {
     const originalSignedIn = contextSrv.user.isSignedIn;
     setTestFlags({ [FlagKeys.GrafanaPreserveLoginTabTitle]: false });
@@ -68,6 +104,23 @@ describe('AppChromeService', () => {
       pageNav: { text: 'test', url: 'A', highlightText: 'Draft', children: [{ text: 'child', active: true }] },
     });
     expect(stateChanges).toBe(5);
+  });
+
+  it('updates state when the active tab changes between tabs without a url', () => {
+    const chromeService = new AppChromeService();
+    const sectionNav = { node: { text: 'Alert rules' }, main: { text: 'Alerting' } };
+
+    // Tabs that switch with onClick, like the alert rule page, have no url to compare
+    const pageNavWithActiveTab = (activeTab: string) => ({
+      text: 'My rule',
+      children: ['Query and conditions', 'Instances', 'Versions'].map((text) => ({ text, active: text === activeTab })),
+    });
+
+    chromeService.update({ sectionNav, pageNav: pageNavWithActiveTab('Instances') });
+    const versionsTabActive = pageNavWithActiveTab('Versions');
+    chromeService.update({ sectionNav, pageNav: versionsTabActive });
+
+    expect(chromeService.state.getValue().pageNav).toBe(versionsTabActive);
   });
 
   it('keeps the previous page nav when only the side panel is set after a route change', () => {

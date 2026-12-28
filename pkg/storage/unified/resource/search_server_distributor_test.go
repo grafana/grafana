@@ -279,7 +279,7 @@ func TestDistributorHybridSearchForwardsNamespaceAndCredentials(t *testing.T) {
 
 func TestDistributorClusterHybridSearchFailover(t *testing.T) {
 	const group, resource = "catalog.example.test", "systemschemas"
-	_, preQuotaErr := (&searchServer{}).prepareHybridTargets(t.Context(), &resourcepb.HybridSearchRequest{},
+	_, _, preQuotaErr := (&searchServer{}).prepareHybridTargets(t.Context(), &resourcepb.HybridSearchRequest{},
 		[]*resourcepb.ResourceKey{{Group: group, Resource: resource}})
 	require.Equal(t, codes.Unavailable, status.Code(preQuotaErr))
 	ambiguousErr := status.Error(codes.Unavailable, status.Convert(preQuotaErr).Message())

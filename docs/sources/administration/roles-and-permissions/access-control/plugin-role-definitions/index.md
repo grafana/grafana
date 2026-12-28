@@ -52,6 +52,7 @@ When you assign a user a basic organization role (Viewer, Editor, or Admin), the
 | **Adaptive Logs**                | Read exemptions                         | Read exemptions                                             | Admin access                                  |
 | **Adaptive Metrics**             | Read recommendations, exemptions        | Read recommendations, exemptions                            | Admin access                                  |
 | **Adaptive Traces**              | Read recommendations                    | Read recommendations                                        | Admin access                                  |
+| **Agent Observability**          | Read data without conversations         | + Read conversations, write feedback                        | Full access                                   |
 | **Application Observability**    | View access                             | View access                                                 | Admin access                                  |
 | **Assistant**                    | Chat access, user rules/quickstarts     | + MCP servers, investigations                               | + Tenant-wide settings                        |
 | **Cloud Provider**               | Read access                             | Read access                                                 | Provider-specific write access                |
@@ -114,6 +115,18 @@ Plugin ID: `grafana-adaptivetraces-app`
 | Plugin role                                | Description                                        |
 | ------------------------------------------ | -------------------------------------------------- |
 | `plugins:grafana-adaptivetraces-app:admin` | Read/write access to everything in Adaptive Traces |
+
+## Agent Observability plugin
+
+Plugin ID: `grafana-agento11y-app`
+
+| Plugin role                                               | Description                                                                                          |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `plugins:grafana-agento11y-app:agento11y-viewer`          | Access to the Agent Observability landing page and tutorial                                          |
+| `plugins:grafana-agento11y-app:agento11y-data-reader`     | Read access to dashboards, traces, model cards, and evaluation pages without access to conversations |
+| `plugins:grafana-agento11y-app:agento11y-reader`          | Read access to dashboards, conversations, traces, model cards, and evaluation pages                  |
+| `plugins:grafana-agento11y-app:agento11y-feedback-writer` | Reader access, plus write access to conversation feedback                                            |
+| `plugins:grafana-agento11y-app:agento11y-admin`           | Read/write access to everything in Agent Observability                                               |
 
 ## Application Observability plugin
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -158,14 +159,25 @@ func (r *dashboardJSONReader) boolean() bool {
 	return r.token().Kind() == jsontext.KindTrue
 }
 
-func (r *dashboardJSONReader) int64() int64 {
+// int64 reads a number or a string holding a base-10 integer. It returns false
+// when the value is valid JSON but not an int64 (fractions, exponents, overflow,
+// non-numeric strings); the decoder state is unaffected, so reading can continue.
+func (r *dashboardJSONReader) int64() (int64, bool) {
 	token := r.token()
 	if r.err != nil {
-		return 0
+		return 0, false
 	}
-	value, err := token.Int()
-	r.err = err
-	return value
+	var value int64
+	var err error
+	switch token.Kind() {
+	case jsontext.KindNumber:
+		value, err = token.Int()
+	case jsontext.KindString:
+		value, err = strconv.ParseInt(token.String(), 10, 64)
+	default:
+		return 0, false
+	}
+	return value, err == nil
 }
 
 func (r *dashboardJSONReader) unmarshal(value any) {

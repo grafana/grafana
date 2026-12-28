@@ -198,6 +198,58 @@ function buildMockOpenApiSchema() {
   };
 }
 
+// The shape the API serves when the manifest OpenAPI replaces the Go-generated one: unions are a
+// oneOf of references, nullable values use OpenAPI's `nullable`, and objects are closed.
+function buildManifestOpenApiSchema() {
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${PREFIX}.${name}` });
+  const kindResource = (spec: string) => ({
+    type: 'object',
+    required: ['kind', 'spec'],
+    properties: { kind: { type: 'string' }, spec: ref(spec) },
+    additionalProperties: false,
+  });
+  return {
+    components: {
+      schemas: {
+        [`${PREFIX}.Dashboard`]: kindResource('DashboardSpec'),
+        [`${PREFIX}.DashboardSpec`]: {
+          type: 'object',
+          properties: { elements: { type: 'object', additionalProperties: ref('DashboardElement') } },
+          additionalProperties: false,
+        },
+        [`${PREFIX}.DashboardElement`]: { oneOf: [ref('DashboardPanelKind'), ref('DashboardLibraryPanelKind')] },
+        [`${PREFIX}.DashboardPanelKind`]: kindResource('DashboardPanelSpec'),
+        [`${PREFIX}.DashboardPanelSpec`]: {
+          type: 'object',
+          required: ['title'],
+          properties: { title: { type: 'string' }, mappings: { type: 'array', items: ref('DashboardRangeMap') } },
+          additionalProperties: false,
+        },
+        [`${PREFIX}.DashboardLibraryPanelKind`]: kindResource('DashboardLibraryPanelKindSpec'),
+        [`${PREFIX}.DashboardLibraryPanelKindSpec`]: {
+          type: 'object',
+          required: ['id', 'title'],
+          properties: { id: { type: 'number' }, title: { type: 'string' } },
+          additionalProperties: false,
+        },
+        [`${PREFIX}.DashboardRangeMap`]: {
+          type: 'object',
+          required: ['options'],
+          properties: {
+            options: {
+              type: 'object',
+              required: ['from', 'to'],
+              properties: { from: { type: 'number', nullable: true }, to: { type: 'number', nullable: true } },
+              additionalProperties: false,
+            },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+  };
+}
+
 const DEF_PREFIX = PREFIX.replace(/\./g, '_');
 
 const mockGet = jest.fn();
@@ -387,9 +439,20 @@ describe('CodeMirror compatibility with checked-in Dashboard OpenAPI schemas', (
     const resource = JSON.parse(JSON.stringify(dashboardFixture));
     resource.apiVersion = `dashboard.grafana.app/${version}`;
     resource.spec.layout.spec.rows[0].kind = 'RowsLayoutRow';
+    for (const item of resource.spec.layout.spec.rows[0].spec.conditionalRendering.spec.items) {
+      if (item.spec.operator === 'includes') {
+        item.spec.operator = 'matches';
+      }
+    }
     for (const variable of resource.spec.variables) {
       if (variable.spec.options === null) {
         variable.spec.options = [];
+      }
+      if (variable.spec.sort === 'alphabetical') {
+        variable.spec.sort = 'alphabeticalAsc';
+      }
+      if (variable.spec.refresh === 'load') {
+        variable.spec.refresh = 'onDashboardLoad';
       }
     }
     for (const transformation of resource.spec.elements['panel-1'].spec.data.spec.transformations) {
@@ -499,5 +562,49 @@ describe('CodeMirror compatibility with checked-in Dashboard OpenAPI schemas', (
         editingView.destroy();
       }
     });
+  });
+});
+
+describe('CodeMirror compatibility with the manifest-shaped Dashboard OpenAPI', () => {
+  let validate: ReturnType<typeof createDashboardSchemaValidator>;
+  const dashboard = (elements: Record<string, unknown>) => JSON.stringify({ kind: 'Dashboard', spec: { elements } });
+  const panel = (spec: Record<string, unknown>) => ({ a: { kind: 'Panel', spec: { title: 'A', ...spec } } });
+
+  beforeAll(async () => {
+    mockSchemaVersion = 'v2beta1';
+    mockResolve.mockResolvedValue({ v1: 'v1beta1', v2: 'v2beta1' });
+    mockGet.mockResolvedValue(buildManifestOpenApiSchema());
+    await jest.isolateModulesAsync(async () => {
+      const { fetchDashboardSchema } = await import('./dashboardSchemaFetcher');
+      validate = createDashboardSchemaValidator(await fetchDashboardSchema());
+    });
+  });
+
+  it('accepts every member of a oneOf kind union', () => {
+    const elements = { ...panel({}), b: { kind: 'LibraryPanel', spec: { id: 1, title: 'B' } } };
+    expect(validate(dashboard(elements)).diagnostics).toEqual([]);
+  });
+
+  it('reports errors inside the member that kind picks, not the whole union', () => {
+    const { diagnostics } = validate(dashboard({ a: { kind: 'LibraryPanel', spec: { title: 'A' } } }));
+    expect(diagnostics.map((d) => d.message)).toEqual([
+      'The required property `id` is missing at `/spec/elements/a/spec`',
+    ]);
+  });
+
+  it('lists the union kinds when kind is outside the union', () => {
+    const { diagnostics } = validate(dashboard({ a: { kind: 'Other', spec: {} } }));
+    expect(diagnostics[0].message).toContain('/spec/elements/a/kind');
+    expect(diagnostics[0].message).toContain('["Panel","LibraryPanel"]');
+  });
+
+  it('accepts a nullable value that is null or missing', () => {
+    const mappings = [{ options: { from: 1, to: null } }, { options: { from: 1 } }];
+    expect(validate(dashboard(panel({ mappings }))).diagnostics).toEqual([]);
+    expect(validate(dashboard(panel({ mappings: [{ options: { from: 'low' } }] }))).hasErrors).toBe(true);
+  });
+
+  it('accepts unknown properties in closed objects, since the API drops them', () => {
+    expect(validate(dashboard(panel({ extra: true }))).diagnostics).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { FieldType, getDefaultTimeRange, LoadingState, type PanelData, toDataFrame } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
-import { SceneDataNode, SceneTimeRange, VizPanel } from '@grafana/scenes';
+import { CustomVariable, SceneDataNode, sceneGraph, SceneTimeRange, SceneVariableSet, VizPanel } from '@grafana/scenes';
 
 import { DashboardScene } from '../../scene/DashboardScene';
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
@@ -28,11 +28,12 @@ function dataNode(values: number[]) {
   });
 }
 
-function buildScene() {
+function buildScene(variableName?: string) {
   const condition = new ConditionalRenderingData({ value: true, result: undefined });
   const panel = new VizPanel({ key: 'panel-1', pluginId: 'timeseries', $data: dataNode([1, 2, 3]) });
   const gridItem = new AutoGridItem({
     body: panel,
+    variableName,
     conditionalRendering: new ConditionalRenderingGroup({
       condition: 'and',
       visibility: 'show',
@@ -43,6 +44,11 @@ function buildScene() {
   });
   new DashboardScene({
     $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+    $variables: new SceneVariableSet({
+      variables: [
+        new CustomVariable({ name: 'server', query: 'A,B', value: ['A', 'B'], text: ['A', 'B'], isMulti: true }),
+      ],
+    }),
     body: new AutoGridLayoutManager({ layout: new AutoGridLayout({ children: [gridItem] }) }),
   });
 
@@ -50,7 +56,7 @@ function buildScene() {
   // so the condition is the provider's only owner.
   const deactivate = gridItem.activate();
 
-  return { condition, panel, deactivate };
+  return { condition, panel, gridItem, deactivate };
 }
 
 function panelData(state: LoadingState, valueCount: number): PanelData {
@@ -107,6 +113,51 @@ describe('ConditionalRenderingData', () => {
 
     deactivate();
     expect(replacement.isActive).toBe(false);
+  });
+
+  it('follows a replacement data provider after the panel remounts', () => {
+    const { condition, panel } = buildScene();
+    expect(condition.state.result).toBe(true);
+    const unmountPanel = panel.activate();
+    unmountPanel();
+
+    panel.setState({ $data: dataNode([]) });
+
+    expect(condition.state.result).toBe(false);
+  });
+
+  it('follows a replacement data provider of a repeated panel after it remounts', () => {
+    const { condition, panel, gridItem } = buildScene('server');
+    expect(gridItem.state.repeatedPanels).toHaveLength(1);
+    expect(condition.state.result).toBe(true);
+    const unmountPanel = panel.activate();
+    unmountPanel();
+
+    panel.setState({ $data: dataNode([]) });
+
+    expect(condition.state.result).toBe(false);
+  });
+
+  it('does not look up the data provider again for query results', () => {
+    const { condition, panel } = buildScene();
+    const lookup = jest.spyOn(sceneGraph, 'getData');
+    const dataProvider = panel.state.$data!;
+
+    dataProvider.setState({ data: { ...dataProvider.state.data!, series: [] } });
+    const lookups = lookup.mock.calls.length;
+    lookup.mockRestore();
+
+    expect(lookups).toBe(0);
+    expect(condition.state.result).toBe(false);
+  });
+
+  it('follows the data provider of a panel that replaces the layout item body', () => {
+    const { condition, gridItem } = buildScene();
+    expect(condition.state.result).toBe(true);
+
+    gridItem.setState({ body: new VizPanel({ key: 'panel-2', pluginId: 'timeseries', $data: dataNode([]) }) });
+
+    expect(condition.state.result).toBe(false);
   });
 
   it('releases the data provider when the panel stops querying', () => {

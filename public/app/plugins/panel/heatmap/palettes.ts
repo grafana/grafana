@@ -62,8 +62,6 @@ export const colorSchemes = [
   { name: 'Sinebow', invert: 'always' },
 ];
 
-type Interpolator = (t: number) => string;
-
 const DEFAULT_SCHEME = colorSchemes.find((scheme) => scheme.name === 'Spectral');
 
 export function quantizeScheme(opts: HeatmapColorOptions, theme: GrafanaTheme2): string[] {
@@ -86,7 +84,10 @@ export function quantizeScheme(opts: HeatmapColorOptions, theme: GrafanaTheme2):
   } else {
     const scheme = colorSchemes.find((scheme) => scheme.name === options.scheme) ?? DEFAULT_SCHEME!;
     let fnName = 'interpolate' + (scheme.name2 ?? scheme.name);
-    const interpolate: Interpolator = (d3ScaleChromatic as any)[fnName];
+    const interpolate = Object.entries(d3ScaleChromatic).find(([name]) => name === fnName)?.[1];
+    if (typeof interpolate !== 'function') {
+      throw new Error(`Missing color interpolator: ${fnName}`);
+    }
 
     for (let i = 0; i <= steps; i++) {
       let rgbStr = interpolate(i / steps);

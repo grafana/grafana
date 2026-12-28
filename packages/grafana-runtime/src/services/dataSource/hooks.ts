@@ -6,6 +6,7 @@ import {
   type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type DataSourceRef,
+  type ScopedVars,
 } from '@grafana/data';
 
 import { type GetDataSourceListFilters } from '../dataSourceSrv';
@@ -14,6 +15,7 @@ import { getTemplateSrv } from '../templateSrv';
 import { getDataSourceCacheGeneration, subscribeToDataSourceCache } from './cacheGeneration';
 import { getDataSourceInstance } from './dataSource';
 import { getDataSourceInstanceListItem } from './listItem';
+import { interpolateRef } from './resolveRef';
 import {
   type GetDataSourceInstanceListFilters,
   getDataSourceInstanceSettings,
@@ -136,17 +138,25 @@ export function useDataSourceInstanceSettings(
  *
  * Resolves refs like {@link getDataSourceInstanceListItem}: a uid, name or numeric id, `'default'`,
  * `undefined` (the default data source) or a type-only ref. Template variable strings (e.g. `$ds`
- * or `${ds}`) resolve against the global variables only.
+ * or `${ds}`) are interpolated with `scopedVars` on top of the global variables. The hook re-fetches
+ * when the interpolated value changes, so inline `scopedVars` objects are safe.
  *
  * @public
  */
 export function useDataSourceInstanceListItem(
-  ref?: DataSourceRef | string | null
+  ref?: DataSourceRef | string | null,
+  scopedVars?: ScopedVars
 ): UseDataSourceInstanceListItemResult {
   const refKey = stableKey(ref);
+  // Keyed on the interpolated ref, not on scopedVars: scene objects in scopedVars do not serialize by
+  // value, and a variable's value can change while the ref and scopedVars stay the same.
+  const interpolatedKey = interpolateRef(ref, scopedVars);
   const cacheGeneration = useDataSourceCacheGeneration();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { loading, error, value } = useAsync(() => getDataSourceInstanceListItem(ref), [refKey, cacheGeneration]);
+  const { loading, error, value } = useAsync(
+    () => getDataSourceInstanceListItem(ref, scopedVars),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [refKey, interpolatedKey, cacheGeneration]
+  );
   return { isLoading: loading, error, item: value };
 }
 

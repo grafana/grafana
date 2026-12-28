@@ -46,11 +46,11 @@ export const plugin = new PanelPlugin<Options, FieldConfig>(TimeSeriesPanel)
   .setSuggestionsSupplier(timeseriesSuggestionsSupplier)
   .setPresetsSupplier(timeseriesPresetsSupplier)
   .setQuickEdits(() => [
-    unitQuickEdit(),
     presetsQuickEdit(),
-    commonOptionsBuilder.legendQuickEdit(),
-    rangeQuickEdit(),
     thresholdsQuickEdit(['custom.thresholdsStyle']),
+    unitQuickEdit(),
+    rangeQuickEdit(),
+    commonOptionsBuilder.legendQuickEdit(),
     commonOptionsBuilder.tooltipQuickEdit(),
   ])
   .setViewPanelOptions({

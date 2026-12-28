@@ -17,7 +17,16 @@ import {
   type TextDimensionConfig,
   type ScalarDimensionConfig,
 } from '@grafana/schema';
-import { ColorPicker, Field, Stack, InlineField, InlineFieldRow, InlineLabel, RadioButtonGroup } from '@grafana/ui';
+import {
+  Box,
+  ColorPicker,
+  Field,
+  Stack,
+  InlineField,
+  InlineFieldRow,
+  InlineLabel,
+  RadioButtonGroup,
+} from '@grafana/ui';
 import { NumberValueEditor } from 'app/core/components/OptionsUI/number';
 import { SliderValueEditor } from 'app/core/components/OptionsUI/slider';
 import { ColorDimensionEditor } from 'app/features/dimensions/editors/ColorDimensionEditor';
@@ -169,22 +178,24 @@ export const StyleEditor = (props: Props) => {
                 />
               </InlineField>
             </InlineFieldRow>
-            <Field label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')}>
-              <ScalarDimensionEditor
-                id={rotationAngleId}
-                value={value?.rotation ?? defaultStyleConfig.rotation}
-                context={context}
-                onChange={onRotationChange}
-                item={
-                  {
-                    settings: {
-                      min: defaultStyleConfig.rotation.min,
-                      max: defaultStyleConfig.rotation.max,
-                    },
-                  } as StandardEditorsRegistryItem
-                }
-              />
-            </Field>
+            <Box marginBottom={2}>
+              <Field label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')} noMargin>
+                <ScalarDimensionEditor
+                  id={rotationAngleId}
+                  value={value?.rotation ?? defaultStyleConfig.rotation}
+                  context={context}
+                  onChange={onRotationChange}
+                  item={
+                    {
+                      settings: {
+                        min: defaultStyleConfig.rotation.min,
+                        max: defaultStyleConfig.rotation.max,
+                      },
+                    } as StandardEditorsRegistryItem
+                  }
+                />
+              </Field>
+            </Box>
           </>
         )}
         <InlineFieldRow>
@@ -224,8 +235,8 @@ export const StyleEditor = (props: Props) => {
   }
 
   return (
-    <>
-      <Field label={t('geomap.style-editor.label-size', 'Size')}>
+    <Box display="flex" direction="column" gap={2} marginBottom={2}>
+      <Field label={t('geomap.style-editor.label-size', 'Size')} noMargin>
         <ScaleDimensionEditor
           id={sizeId}
           value={value?.size ?? defaultStyleConfig.size}
@@ -243,7 +254,7 @@ export const StyleEditor = (props: Props) => {
       </Field>
       {!settings?.hideSymbol && (
         <>
-          <Field label={t('geomap.style-editor.label-symbol', 'Symbol')}>
+          <Field label={t('geomap.style-editor.label-symbol', 'Symbol')} noMargin>
             <ResourceDimensionEditor
               id={symbol1Id}
               value={value?.symbol ?? defaultStyleConfig.symbol}
@@ -268,7 +279,7 @@ export const StyleEditor = (props: Props) => {
               }
             />
           </Field>
-          <Field label={t('geomap.style-editor.label-symbol-vertical-align', 'Symbol vertical align')}>
+          <Field label={t('geomap.style-editor.label-symbol-vertical-align', 'Symbol vertical align')} noMargin>
             <RadioButtonGroup
               id={symbolVertId}
               value={value?.symbolAlign?.vertical ?? defaultStyleConfig.symbolAlign.vertical}
@@ -286,7 +297,7 @@ export const StyleEditor = (props: Props) => {
               ]}
             />
           </Field>
-          <Field label={t('geomap.style-editor.label-symbol-horizontal-align', 'Symbol horizontal align')}>
+          <Field label={t('geomap.style-editor.label-symbol-horizontal-align', 'Symbol horizontal align')} noMargin>
             <RadioButtonGroup
               value={value?.symbolAlign?.horizontal ?? defaultStyleConfig.symbolAlign.horizontal}
               onChange={onAlignHorizontalChange}
@@ -308,7 +319,7 @@ export const StyleEditor = (props: Props) => {
           </Field>
         </>
       )}
-      <Field label={t('geomap.style-editor.label-color', 'Color')}>
+      <Field label={t('geomap.style-editor.label-color', 'Color')} noMargin>
         <ColorDimensionEditor
           id={color1Id}
           value={value?.color ?? defaultStyleConfig.color}
@@ -317,7 +328,7 @@ export const StyleEditor = (props: Props) => {
           item={{} as StandardEditorsRegistryItem}
         />
       </Field>
-      <Field label={t('geomap.style-editor.label-fill-opacity', 'Fill opacity')}>
+      <Field label={t('geomap.style-editor.label-fill-opacity', 'Fill opacity')} noMargin>
         <SliderValueEditor
           id={fillOpacityId}
           value={value?.opacity ?? defaultStyleConfig.opacity}
@@ -335,7 +346,7 @@ export const StyleEditor = (props: Props) => {
         />
       </Field>
       {settings?.displayRotation && (
-        <Field label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')}>
+        <Field label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')} noMargin>
           <ScalarDimensionEditor
             id={rotationAngle1Id}
             value={value?.rotation ?? defaultStyleConfig.rotation}
@@ -352,7 +363,7 @@ export const StyleEditor = (props: Props) => {
           />
         </Field>
       )}
-      <Field label={t('geomap.style-editor.label-text-label', 'Text label')}>
+      <Field label={t('geomap.style-editor.label-text-label', 'Text label')} noMargin>
         <TextDimensionEditor
           id={textId}
           value={value?.text ?? defaultTextConfig}
@@ -365,7 +376,7 @@ export const StyleEditor = (props: Props) => {
       {hasTextLabel && (
         <>
           <Stack>
-            <Field label={t('geomap.style-editor.label-font-size', 'Font size')}>
+            <Field label={t('geomap.style-editor.label-font-size', 'Font size')} noMargin>
               <NumberValueEditor
                 id={fontSizeId}
                 value={value?.textConfig?.fontSize ?? defaultStyleConfig.textConfig.fontSize}
@@ -374,7 +385,7 @@ export const StyleEditor = (props: Props) => {
                 item={{} as FieldConfigPropertyItem}
               />
             </Field>
-            <Field label={t('geomap.style-editor.label-x-offset', 'X offset')}>
+            <Field label={t('geomap.style-editor.label-x-offset', 'X offset')} noMargin>
               <NumberValueEditor
                 id={xOffsetId}
                 value={value?.textConfig?.offsetX ?? defaultStyleConfig.textConfig.offsetX}
@@ -383,7 +394,7 @@ export const StyleEditor = (props: Props) => {
                 item={{} as FieldConfigPropertyItem}
               />
             </Field>
-            <Field label={t('geomap.style-editor.label-y-offset', 'Y offset')}>
+            <Field label={t('geomap.style-editor.label-y-offset', 'Y offset')} noMargin>
               <NumberValueEditor
                 id={yOffsetId}
                 value={value?.textConfig?.offsetY ?? defaultStyleConfig.textConfig.offsetY}
@@ -393,7 +404,7 @@ export const StyleEditor = (props: Props) => {
               />
             </Field>
           </Stack>
-          <Field label={t('geomap.style-editor.label-align', 'Align')}>
+          <Field label={t('geomap.style-editor.label-align', 'Align')} noMargin>
             <RadioButtonGroup
               value={value?.textConfig?.textAlign ?? defaultStyleConfig.textConfig.textAlign}
               onChange={onTextAlignChange}
@@ -404,7 +415,7 @@ export const StyleEditor = (props: Props) => {
               ]}
             />
           </Field>
-          <Field label={t('geomap.style-editor.label-baseline', 'Baseline')}>
+          <Field label={t('geomap.style-editor.label-baseline', 'Baseline')} noMargin>
             <RadioButtonGroup
               value={value?.textConfig?.textBaseline ?? defaultStyleConfig.textConfig.textBaseline}
               onChange={onTextBaselineChange}
@@ -417,6 +428,6 @@ export const StyleEditor = (props: Props) => {
           </Field>
         </>
       )}
-    </>
+    </Box>
   );
 };

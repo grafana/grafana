@@ -3,7 +3,7 @@ import { render } from 'test/test-utils';
 
 import { AppEvents } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
-import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import {
   setDesktopViewport,
@@ -29,32 +29,19 @@ jest.mock('app/core/hooks/useMediaQueryMinWidth', () => ({
 }));
 
 describe('isMobileEditDeprecated', () => {
-  afterEach(() => {
-    setTestFlags({});
-  });
-
-  it('is true when the toggle is on and the viewport is narrower than the sm breakpoint', () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true });
+  it('is true when the viewport is narrower than the sm breakpoint', () => {
     setMobileViewport();
 
     expect(isMobileEditDeprecated()).toBe(true);
   });
 
-  it('is false when the toggle is on but the viewport is at least the sm breakpoint', () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true });
+  it('is false when the viewport is at least the sm breakpoint', () => {
     setDesktopViewport();
 
     expect(isMobileEditDeprecated()).toBe(false);
   });
 
-  it('is false on a mobile-sized viewport when the toggle is off', () => {
-    setMobileViewport();
-
-    expect(isMobileEditDeprecated()).toBe(false);
-  });
-
   it('is false on a narrow viewport with a mouse-primary device, such as a zoomed desktop browser', () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true });
     setNarrowDesktopViewport();
 
     expect(isMobileEditDeprecated()).toBe(false);
@@ -66,9 +53,11 @@ describe('isEditEntryBlocked', () => {
     return new DashboardScene({ title: 'hello', meta: { canEdit: true }, ...state });
   }
 
-  testWithFlags({ 'grafana.mobileEditDeprecation': true });
-
   testWithViewport('mobile');
+
+  afterEach(() => {
+    setTestFlags({});
+  });
 
   it('blocks a dashboard that is not editing', () => {
     expect(isEditEntryBlocked(buildScene())).toBe(true);
@@ -82,7 +71,6 @@ describe('isEditEntryBlocked', () => {
     setTestFlags({
       dashboardNewLayouts: true,
       'grafana.dashboardPreviewMode': true,
-      'grafana.mobileEditDeprecation': true,
     });
 
     expect(isEditEntryBlocked(buildScene({ isEditing: true, mode: 'view' }))).toBe(true);
@@ -99,17 +87,7 @@ function Probe() {
   return <span>{useIsMobileEditDeprecated() ? 'blocked' : 'allowed'}</span>;
 }
 
-/** `render` from test-utils supplies the OpenFeatureProvider the flag hook needs. */
-function setup({
-  flag,
-  isAtLeastSm,
-  isTouchPrimary = true,
-}: {
-  flag: boolean;
-  isAtLeastSm: boolean;
-  isTouchPrimary?: boolean;
-}) {
-  setTestFlags({ 'grafana.mobileEditDeprecation': flag });
+function setup({ isAtLeastSm, isTouchPrimary = true }: { isAtLeastSm: boolean; isTouchPrimary?: boolean }) {
   mockUseMediaQueryMinWidth.mockReturnValue(isAtLeastSm);
   if (isTouchPrimary) {
     setMobileViewport();
@@ -122,30 +100,23 @@ function setup({
 describe('useIsMobileEditDeprecated', () => {
   afterEach(() => {
     cleanup();
-    setTestFlags({});
     mockUseMediaQueryMinWidth.mockReset();
   });
 
-  it('is blocked when the toggle is on and the viewport is below the sm breakpoint', () => {
-    setup({ flag: true, isAtLeastSm: false });
+  it('is blocked when the viewport is below the sm breakpoint', () => {
+    setup({ isAtLeastSm: false });
 
     expect(screen.getByText('blocked')).toBeInTheDocument();
   });
 
-  it('is allowed when the toggle is on but the viewport is at least the sm breakpoint', () => {
-    setup({ flag: true, isAtLeastSm: true });
-
-    expect(screen.getByText('allowed')).toBeInTheDocument();
-  });
-
-  it('is allowed on a mobile-sized viewport when the toggle is off', () => {
-    setup({ flag: false, isAtLeastSm: false });
+  it('is allowed when the viewport is at least the sm breakpoint', () => {
+    setup({ isAtLeastSm: true });
 
     expect(screen.getByText('allowed')).toBeInTheDocument();
   });
 
   it('is allowed below the sm breakpoint when the primary input is a mouse, such as a zoomed desktop browser', () => {
-    setup({ flag: true, isAtLeastSm: false, isTouchPrimary: false });
+    setup({ isAtLeastSm: false, isTouchPrimary: false });
 
     expect(screen.getByText('allowed')).toBeInTheDocument();
   });

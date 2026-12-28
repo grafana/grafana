@@ -279,10 +279,6 @@ const (
 	// Optimizes eligible queries in order to reduce load on datasources
 	FlagAlertingQueryOptimization = "alertingQueryOptimization"
 
-	// FlagJitterAlertRulesWithinGroups
-	// Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.
-	FlagJitterAlertRulesWithinGroups = "jitterAlertRulesWithinGroups"
-
 	// FlagAuditLoggingAppPlatform
 	// Enable audit logging with Kubernetes under app platform
 	FlagAuditLoggingAppPlatform = "auditLoggingAppPlatform"
@@ -352,7 +348,7 @@ const (
 	FlagDashboardLibrary = "dashboardLibrary"
 
 	// FlagSuggestedDashboards
-	// Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+	// Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
 	FlagSuggestedDashboards = "suggestedDashboards"
 
 	// FlagDashboardValidatorApp
@@ -370,10 +366,6 @@ const (
 	// FlagGrafanaSmtpSettingsPage
 	// Enables the SMTP settings admin page, which edits a stack's SMTP config through the settings service
 	FlagGrafanaSmtpSettingsPage = "grafana.smtpSettingsPage"
-
-	// FlagAlertingNavigationV2
-	// Enables the new Alerting navigation structure with improved menu grouping
-	FlagAlertingNavigationV2 = "alertingNavigationV2"
 
 	// FlagAlertingDisableSendAlertsExternal
 	// Disables the ability to send alerts to an external Alertmanager datasource.
@@ -395,9 +387,17 @@ const (
 	// Route user permission searches through embedded AuthZ.
 	FlagAuthzLegacyUserPermissionsSearch = "authz.legacyUserPermissionsSearch"
 
+	// FlagAuthzLegacyUserPermissionsSearchShadow
+	// Compare local user permission searches with embedded AuthZ when authz.legacyUserPermissionsSearch is enabled.
+	FlagAuthzLegacyUserPermissionsSearchShadow = "authz.legacyUserPermissionsSearchShadow"
+
 	// FlagAuthzLegacyUserPermissionsShadow
 	// Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.
 	FlagAuthzLegacyUserPermissionsShadow = "authz.legacyUserPermissionsShadow"
+
+	// FlagAuthzLegacyUserPermissionsRemote
+	// Send legacy Access Control permission loading to the remote AuthZ service instead of embedded AuthZ, when authz.legacyUserPermissions is enabled.
+	FlagAuthzLegacyUserPermissionsRemote = "authz.legacyUserPermissionsRemote"
 
 	// FlagAuthzLegacyUserPermissions
 	// Load legacy Access Control permissions through embedded AuthZ.
@@ -494,10 +494,6 @@ const (
 	// FlagAlertingRuleQuality
 	// Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them.
 	FlagAlertingRuleQuality = "alerting.ruleQuality"
-
-	// FlagAlertingRuleQualityTeamPolicies
-	// Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
-	FlagAlertingRuleQualityTeamPolicies = "alerting.ruleQualityTeamPolicies"
 
 	// FlagLokiLabelNamesQueryApi
 	// Defaults to using the Loki `/labels` API instead of `/series`
@@ -858,6 +854,10 @@ const (
 	// Register the proxy endpoints
 	FlagApppluginsHandleProxyRequests = "appplugins.handleProxyRequests"
 
+	// FlagApppluginsRewriteLegacyAPIs
+	// Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API
+	FlagApppluginsRewriteLegacyAPIs = "appplugins.rewriteLegacyAPIs"
+
 	// FlagAlertingIgnorePendingForNoDataAndError
 	// Makes NoData and Error alerts fire immediately, without 'pending' stage
 	FlagAlertingIgnorePendingForNoDataAndError = "alertingIgnorePendingForNoDataAndError"
@@ -1093,4 +1093,12 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagDatasourcesJsonQueryDataFormat
+	// Requests the JSON data frame wire format from backend plugins for unary QueryData
+	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
+
+	// FlagAlertingPrometheusConversionRuleSequences
+	// Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule
+	FlagAlertingPrometheusConversionRuleSequences = "alerting.prometheusConversionRuleSequences"
 )

@@ -191,6 +191,6 @@ func (m *mockStore) GetPluginSettings(_ context.Context, _ *pluginsettings.GetAr
 	return nil, nil
 }
 
-func (m *mockStore) DecryptedValues(_ *pluginsettings.DTO) map[string]string {
+func (m *mockStore) DecryptedValues(_ context.Context, _ *pluginsettings.DTO) map[string]string {
 	return nil
 }

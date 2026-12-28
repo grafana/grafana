@@ -83,6 +83,8 @@ export interface RadialGaugeProps {
 
 /**
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/plugins-radialgauge--docs
+ *
+ * @deprecated Use `PanelRenderer` from `@grafana/runtime` with `pluginId="gauge"` to render a gauge.
  */
 export function RadialGauge(props: RadialGaugeProps) {
   const {

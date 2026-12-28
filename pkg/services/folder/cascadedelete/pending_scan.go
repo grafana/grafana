@@ -2,6 +2,7 @@ package cascadedelete
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -17,6 +18,12 @@ import (
 
 const pendingQueuePrefix = "pending/"
 const PendingScanPeriod = 5 * time.Minute
+
+// pendingCaptureBackoff is how long inline timestamp capture is skipped after the pending API fails it.
+const pendingCaptureBackoff = time.Minute
+
+var errPendingIdentityMismatch = errors.New("pending deletion identity mismatch")
+
 const pendingCaptureTimeout = 5 * time.Second
 const pendingReconcileTimeout = 30 * time.Second
 const pendingScanPageTimeout = 30 * time.Second
@@ -55,7 +62,11 @@ func (c *Controller) runPendingScan(ctx context.Context) {
 	ticker := time.NewTicker(PendingScanPeriod)
 	defer ticker.Stop()
 	for {
-		if err := c.scanPending(ctx); err != nil && ctx.Err() == nil {
+		err := c.scanPending(ctx)
+		if ctx.Err() == nil {
+			c.pendingDown.Store(err != nil)
+		}
+		if err != nil && ctx.Err() == nil {
 			logging.FromContext(ctx).Error("Folder pending deletion scan failed", "error", err)
 		}
 		select {
@@ -121,8 +132,11 @@ func (c *Controller) capturePending(ctx context.Context, f *foldersv1.Folder) er
 	if c.pending == nil || f.DeletionTimestamp == nil {
 		return nil
 	}
-	// The lookup and write share one budget so optional bookkeeping cannot stall the cascade.
-	return withPendingCaptureBudget(ctx, func(ctx context.Context) error {
+	// A pending API that is down or stalling must not add its timeout to every pass of every cascade.
+	if c.pendingDown.Load() || time.Now().UnixNano() < c.captureResumeAt.Load() {
+		return nil
+	}
+	err := withPendingCaptureBudget(ctx, func(ctx context.Context) error {
 		entry, err := c.pending.Get(ctx, f.Namespace, pending.PendingDeletionName(f.Name, string(f.UID)))
 		if apierrors.IsNotFound(err) {
 			return nil
@@ -131,13 +145,18 @@ func (c *Controller) capturePending(ctx context.Context, f *foldersv1.Folder) er
 			return err
 		}
 		if entry.Spec.FolderUID != string(f.UID) || entry.Spec.FolderName != f.Name {
-			return fmt.Errorf("pending deletion identity mismatch for %s/%s", f.Namespace, f.Name)
+			return fmt.Errorf("%w for %s/%s", errPendingIdentityMismatch, f.Namespace, f.Name)
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		return c.pending.Capture(ctx, entry, *f.DeletionTimestamp)
 	})
+	// A mismatch or a concurrent capture is about this folder, not the pending API.
+	if err != nil && !errors.Is(err, errPendingIdentityMismatch) && !apierrors.IsConflict(err) {
+		c.captureResumeAt.Store(time.Now().Add(pendingCaptureBackoff).UnixNano())
+	}
+	return err
 }
 
 func withPendingCaptureBudget(ctx context.Context, capture func(context.Context) error) error {

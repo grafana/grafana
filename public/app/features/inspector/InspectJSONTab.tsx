@@ -14,11 +14,11 @@ import { appEvents } from 'app/core/app_events';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type PanelModel } from 'app/features/dashboard/state/PanelModel';
 
-import { getPanelDataFrames } from '../dashboard/components/HelpWizard/utils';
 import {
   mobileEditNotAvailableMessage,
   useIsMobileEditDeprecated,
 } from '../dashboard-scene/utils/mobileEditDeprecation';
+import { getPanelDataFrames } from '../dashboard/components/HelpWizard/utils';
 import { getPanelInspectorStyles2 } from '../inspector/styles';
 import { reportPanelInspectInteraction } from '../search/page/reporting';
 

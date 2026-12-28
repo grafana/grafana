@@ -26,15 +26,27 @@ func NewSettingsWriteChecker(accessControl ac.AccessControl) AppAccessChecker {
 	return newChecker(accessControl, ActionWrite)
 }
 
+// NewSettingsInstallChecker authorizes the caller with the same permission as the
+// legacy endpoints that install and uninstall plugins: ActionInstall. It is not
+// scoped to a plugin, as the legacy permission is not.
+func NewSettingsInstallChecker(accessControl ac.AccessControl) AppAccessChecker {
+	return func(ctx context.Context, user identity.Requester, _ string) (authorizer.Decision, string, error) {
+		return decide(accessControl.Evaluate(ctx, user, ac.EvalPermission(ActionInstall)))
+	}
+}
+
 func newChecker(accessControl ac.AccessControl, action string) AppAccessChecker {
 	return func(ctx context.Context, user identity.Requester, pluginID string) (authorizer.Decision, string, error) {
-		ok, err := accessControl.Evaluate(ctx, user, ac.EvalPermission(action, ScopeProvider.GetResourceScope(pluginID)))
-		if err != nil {
-			return authorizer.DecisionDeny, "authorization check failed", err
-		}
-		if !ok {
-			return authorizer.DecisionDeny, "access denied", nil
-		}
-		return authorizer.DecisionAllow, "", nil
+		return decide(accessControl.Evaluate(ctx, user, ac.EvalPermission(action, ScopeProvider.GetResourceScope(pluginID))))
 	}
+}
+
+func decide(ok bool, err error) (authorizer.Decision, string, error) {
+	if err != nil {
+		return authorizer.DecisionDeny, "authorization check failed", err
+	}
+	if !ok {
+		return authorizer.DecisionDeny, "access denied", nil
+	}
+	return authorizer.DecisionAllow, "", nil
 }

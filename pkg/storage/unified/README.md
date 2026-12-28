@@ -120,9 +120,9 @@ The additive `BlobStoreStreaming` service in `proto/blob.proto` supports remote
 uploads and downloads against the existing `resource_blob` SQL table, including
 SQL-backed KV. The unary `BlobStore` service remains unchanged. Streaming uses
 64 KiB chunks, a 64 MiB total-blob limit, two active transfers per tenant per
-server, and a two-minute deadline. Interrupted uploads roll back. CDK and
-file-backed KV do not support streaming yet; snapshot clients still use unary
-calls until a separately deployed client change switches them over.
+server, and a two-minute deadline. Interrupted uploads roll back. In Grafana
+Cloud, Grafana uses the same streaming RPCs to access blobs through
+`unified-storage-kv` rather than connecting to a bucket directly.
 
 Uploaded chunks are committed to `resource_blob_upload_chunk` as they arrive. On
 completion the database concatenates them into the `resource_blob` row in one
@@ -435,6 +435,16 @@ enable_search = true
 
 The dashboard search page has been set up to search unified storage. Additionally, all legacy search calls (e.g. `/api/search`) will go to
 unified storage when the dual writer mode is set to 3 or greater. When <= 2, the legacy search api calls will go to legacy storage.
+
+### Dashboard lifecycle in vector and hybrid search
+
+For the internal `dashboard.grafana.app/dashboards` collection, both
+`VectorSearch` and `HybridSearch` exclude drafts by default. A `lifecycle`
+filter with one value, `draft`, selects only drafts; `all` includes both
+states. The filter accepts the existing equality and `in` operators. An
+unlabeled dashboard is published. In a mixed-resource hybrid request, the
+filter affects dashboards only. External collections continue to match a
+`lifecycle` key as literal metadata in single-resource searches.
 
 ### Restrict collection searches to service identities
 
@@ -1546,7 +1556,7 @@ Both API labels are empty when a partition has no catalog mapping.
 Samples from before this change have no API labels, so use a time range after all samplers upgrade for logical breakdowns.
 Existing queries that take `max by (resource, model)` and then `sum by (resource)` keep their grouping and replica deduplication.
 
-The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, or `unknown`; only an explicit `x-grafana-caller-id` marker selects the first three. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
+The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, `pages`, or `unknown`. A recognized `x-grafana-caller-id` marker identifies the caller. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
 
 ```promql
 sum by (source) (increase(grafana_vector_storage_hybrid_search_duration_seconds_count[1h]))

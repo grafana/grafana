@@ -26,15 +26,15 @@ function getQuickEdit(id: string) {
 }
 
 describe('bar gauge quick edits', () => {
-  it('offers the quick edits in order of use', () => {
+  it('offers the quick edits in the order the built-in panels share', () => {
     expect(plugin.getQuickEdits().map((edit) => edit.id)).toEqual([
       'presets',
       'thresholds',
-      'layout',
-      'display',
       'calculation',
-      'legend',
+      'display',
+      'layout',
       'text',
+      'legend',
     ]);
   });
 

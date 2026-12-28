@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -15,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -54,7 +56,7 @@ type AlertRuleStopReasonProvider interface {
 	// 1. The first value is the reason for stopping the alert rule (error type).
 	// 2. The second value is an error indicating any issues that occurred while determining the stop reason.
 	//	  If this is non-nil, the scheduler uses the default reason.
-	FindReason(ctx context.Context, logger log.Logger, key ngmodels.AlertRuleKeyWithGroup) (error, error)
+	FindReason(ctx context.Context, logger log.Logger, key ngmodels.RuleKey) (error, error)
 }
 
 type schedule struct {
@@ -82,7 +84,7 @@ type schedule struct {
 
 	log log.Logger
 
-	evaluatorFactory eval.EvaluatorFactory
+	evaluatorFactory eval.RuleEvaluatorFactory
 
 	ruleStore         rulestore.SchedulableRuleReader
 	ruleSequenceStore RuleSequenceStore
@@ -108,6 +110,8 @@ type schedule struct {
 	tracer          tracing.Tracer
 	featureToggles  featuremgmt.FeatureToggles
 	recordingWriter RecordingWriter
+
+	recordingRulePluginOriginFilter *RecordingRulePluginOriginFilter
 }
 
 // RetryConfig configures the exponential backoff for alert rule and recording rule evaluations.
@@ -128,7 +132,7 @@ type SchedulerCfg struct {
 	RecordingRulesCfg      setting.RecordingRuleSettings
 	AppURL                 *url.URL
 	JitterEvaluations      JitterStrategy
-	EvaluatorFactory       eval.EvaluatorFactory
+	EvaluatorFactory       eval.RuleEvaluatorFactory
 	RuleStore              rulestore.SchedulableRuleReader
 	RuleSequenceStore      RuleSequenceStore
 	Metrics                *metrics.Scheduler
@@ -138,6 +142,10 @@ type SchedulerCfg struct {
 	RecordingWriter        RecordingWriter
 	RuleStopReasonProvider AlertRuleStopReasonProvider
 	FeatureToggles         featuremgmt.FeatureToggles
+
+	// RecordingRulePluginOriginFilter is an optional output policy for all recording rules
+	// in this scheduler. If unset, stored plugin origins continue to be copied into samples.
+	RecordingRulePluginOriginFilter *RecordingRulePluginOriginFilter
 
 	// SeriesBudget caps the series tracked for stale markers by all recording rules of this scheduler.
 	// nil counts them without a limit.
@@ -153,6 +161,12 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 	}
 	if cfg.RuleSequenceStore == nil {
 		cfg.RuleSequenceStore = &NoopRuleSequenceStore{}
+	}
+	var originFilter *RecordingRulePluginOriginFilter
+	if cfg.RecordingRulePluginOriginFilter != nil {
+		originFilter = &RecordingRulePluginOriginFilter{
+			KeepOrigins: slices.Clone(cfg.RecordingRulePluginOriginFilter.KeepOrigins),
+		}
 	}
 
 	sch := schedule{
@@ -172,14 +186,17 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 		seriesBudget:         cfg.SeriesBudget,
 		stateManager:         stateManager,
 		schedulableAlertRules: alertRulesRegistry{
-			rules:           make(map[ngmodels.AlertRuleKey]*ngmodels.AlertRule),
+			rules:           make(map[ngmodels.AlertRuleKey]*enginerule.Rule),
 			minRuleInterval: cfg.MinRuleInterval,
+			features:        cfg.FeatureToggles,
 		},
 		alertsSender:           cfg.AlertSender,
 		tracer:                 cfg.Tracer,
 		recordingWriter:        cfg.RecordingWriter,
 		ruleStopReasonProvider: cfg.RuleStopReasonProvider,
 		featureToggles:         cfg.FeatureToggles,
+
+		recordingRulePluginOriginFilter: originFilter,
 	}
 
 	return &sch
@@ -199,8 +216,8 @@ func (sch *schedule) Run(ctx context.Context) error {
 // Rules fetches the entire set of rules considered for evaluation by the scheduler on the next tick.
 // Such rules are not guaranteed to have been evaluated by the scheduler.
 // Rules returns all supplementary metadata for the rules that is stored by the scheduler - namely, the set of folder titles.
-func (sch *schedule) Rules() ([]*ngmodels.AlertRule, map[ngmodels.FolderKey]string) {
-	return sch.schedulableAlertRules.all()
+func (sch *schedule) Rules() ([]*enginerule.Rule, map[ngmodels.FolderKey]string) {
+	return sch.schedulableAlertRules.scheduled()
 }
 
 // Status fetches the health of a given scheduled rule, by key.
@@ -233,11 +250,11 @@ func (sch *schedule) deleteAlertRule(ctx context.Context, keys ...ngmodels.Alert
 		ruleRoutine.Stop(reason)
 	}
 	// Our best bet at this point is that we update the metrics with what we hope to schedule in the next tick.
-	alertRules, _ := sch.schedulableAlertRules.all()
-	sch.updateRulesMetrics(alertRules)
+	scheduled, _ := sch.schedulableAlertRules.scheduled()
+	sch.updateRulesMetrics(scheduled)
 }
 
-func (sch *schedule) getRuleStopReason(ctx context.Context, key ngmodels.AlertRuleKeyWithGroup) error {
+func (sch *schedule) getRuleStopReason(ctx context.Context, key ngmodels.RuleKey) error {
 	// If the ruleStopReasonProvider is defined, we will use it to get the reason why the
 	// alert rule was stopped. If it returns an error, we will use the default reason.
 	if sch.ruleStopReasonProvider == nil {
@@ -301,7 +318,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 	}
 
 	// this is the new current state. rulesDiff contains the previously existing rules that were different between this state and the previous state.
-	alertRules, folderTitles := sch.schedulableAlertRules.all()
+	scheduled, folderTitles := sch.schedulableAlertRules.scheduled()
 
 	// registeredDefinitions is a map used for finding deleted alert rules
 	// initially it is assigned to all known alert rules from the previous cycle
@@ -309,7 +326,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 	// so, at the end, the remaining registered alert rules are the deleted ones
 	registeredDefinitions := sch.registry.keyMap()
 
-	sch.updateRulesMetrics(alertRules)
+	sch.updateRulesMetrics(scheduled)
 
 	readyToRun := make([]readyToRunItem, 0)
 	updatedRules := make([]ngmodels.AlertRuleKeyWithVersion, 0, len(updated)) // this is needed for tests only
@@ -330,32 +347,36 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		sch.tracer,
 		sch.featureToggles,
 		sch.recordingWriter,
+		sch.recordingRulePluginOriginFilter,
 		sch.seriesBudget,
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
 	)
-	for _, item := range alertRules {
-		key := item.GetKey()
+	for _, rule := range scheduled {
+		key := rule.Key()
+		ruleType := rule.RuleKey().Type
 		logger := sch.log.FromContext(ctx).New(key.LogContext()...)
 
 		var folderTitle string
 		if !sch.disableGrafanaFolder {
-			title, ok := folderTitles[item.GetFolderKey()]
+			folderUID := rule.FolderUID()
+			title, ok := folderTitles[ngmodels.FolderKey{OrgID: key.OrgID, UID: folderUID}]
 			if ok {
 				folderTitle = title
 			} else {
-				missingFolder[item.NamespaceUID] = append(missingFolder[item.NamespaceUID], item.UID)
+				missingFolder[folderUID] = append(missingFolder[folderUID], key.UID)
 			}
 		}
 
-		rf := ruleWithFolder{rule: item, folderTitle: folderTitle}
+		rf := ruleWithFolder{rule: rule, folderTitle: folderTitle}
 		ruleRoutine, newRoutine := sch.registry.getOrCreate(ctx, rf, ruleFactory)
 
-		invalidInterval := item.IntervalSeconds%int64(sch.baseInterval.Seconds()) != 0
+		intervalSeconds := int64(rule.Interval().Seconds())
+		invalidInterval := intervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 
-		if item.Type() != ruleRoutine.Type() {
+		if ruleType != ruleRoutine.Type() {
 			// Restart rules that need it. For now we just replace them, we'll shut them down at the end of the tick.
-			logger.Debug("Rule restarted because type changed", "old", ruleRoutine.Type(), "new", item.Type())
+			logger.Debug("Rule restarted because type changed", "old", ruleRoutine.Type(), "new", ruleType)
 			restartedRules = append(restartedRules, ruleRoutine)
 			sch.registry.del(key)
 			ruleRoutine, newRoutine = sch.registry.getOrCreate(ctx, rf, ruleFactory)
@@ -370,34 +391,34 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		if invalidInterval {
 			// this is expected to be always false
 			// given that we validate interval during alert rule updates
-			logger.Warn("Rule has an invalid interval and will be ignored. Interval should be divided exactly by scheduler interval", "ruleInterval", time.Duration(item.IntervalSeconds)*time.Second, "schedulerInterval", sch.baseInterval)
+			logger.Warn("Rule has an invalid interval and will be ignored. Interval should be divided exactly by scheduler interval", "ruleInterval", rule.Interval(), "schedulerInterval", sch.baseInterval)
 			continue
 		}
 
-		itemFrequency := item.IntervalSeconds / int64(sch.baseInterval.Seconds())
-		offset := jitterOffsetInTicks(item, sch.baseInterval, sch.jitterEvaluations)
-		isReadyToRun := item.IntervalSeconds != 0 && (tickNum%itemFrequency)-offset == 0
+		itemFrequency := intervalSeconds / int64(sch.baseInterval.Seconds())
+		offset := jitterOffsetInTicks(rule.EvalUnit(), rule.Interval(), sch.baseInterval, sch.jitterEvaluations)
+		isReadyToRun := intervalSeconds != 0 && (tickNum%itemFrequency)-offset == 0
 
 		if isReadyToRun {
 			logger.Debug("Rule is ready to run on the current tick", "tick", tick, "frequency", itemFrequency, "offset", offset)
 			readyToRun = append(readyToRun, readyToRunItem{ruleRoutine: ruleRoutine, Evaluation: Evaluation{
 				scheduledAt: tick,
-				rule:        item,
+				rule:        rule,
 				folderTitle: folderTitle,
 			}})
 		}
 		if _, isUpdated := updated[key]; isUpdated && !isReadyToRun {
 			// if we do not need to eval the rule, check the whether rule was just updated and if it was, notify evaluation routine about that
 			logger.Debug("Rule has been updated. Notifying evaluation routine")
-			go func(routine Rule, rule *ngmodels.AlertRule, folder string) {
+			go func(routine Rule, r *enginerule.Rule, folder string) {
 				routine.Update(&Evaluation{
-					rule:        rule,
+					rule:        r,
 					folderTitle: folder,
 				})
-			}(ruleRoutine, item, folderTitle)
+			}(ruleRoutine, rule, folderTitle)
 			updatedRules = append(updatedRules, ngmodels.AlertRuleKeyWithVersion{
-				Version:      item.Version,
-				AlertRuleKey: item.GetKey(),
+				Version:      rule.Version(),
+				AlertRuleKey: key,
 			})
 		}
 
@@ -440,9 +461,9 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func() {
 	return func() {
 		if len(prev) > 0 {
-			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.rule.GetKey().LogContext(), "previousRule", prev[0].rule.UID)...)
+			sch.log.Debug("Rule evaluation triggered by previous rule", append(next.rule.Key().LogContext(), "previousRule", prev[0].rule.UID())...)
 		}
-		key := next.rule.GetKey()
+		key := next.rule.Key()
 		success, dropped := next.ruleRoutine.Eval(&next.Evaluation)
 		if !success {
 			sch.log.Debug("Scheduled evaluation was canceled because evaluation routine was stopped", append(key.LogContext(), "time", next.scheduledAt)...)
@@ -451,7 +472,7 @@ func (sch *schedule) runJobFn(next readyToRunItem, prev ...readyToRunItem) func(
 		if dropped != nil {
 			sch.log.Warn("Tick dropped because alert rule evaluation is too slow", append(key.LogContext(), "time", next.scheduledAt, "droppedTick", dropped.scheduledAt)...)
 			orgID := fmt.Sprint(key.OrgID)
-			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.rule.Title, "slow_evaluation").Inc()
+			sch.metrics.EvaluationMissed.WithLabelValues(orgID, next.rule.Title(), "slow_evaluation").Inc()
 		}
 	}
 }

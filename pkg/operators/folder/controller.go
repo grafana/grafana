@@ -75,6 +75,10 @@ type InProcessDeps struct {
 	// LegacyDB is the server's own database, which holds the alert rules and library panels of the
 	// stack the server runs. The registered factory is not used in-process: it may need remote clients.
 	LegacyDB legacysql.LegacyDatabaseProvider
+	// RegisterWake, when set, lets the server's folder API queue a folder it marks terminating, so a
+	// delete does not wait for the next re-list. It is not used when NATS is enabled. The controller
+	// unregisters before it stops.
+	RegisterWake func(wake func(namespace, name string)) (unregister func())
 }
 
 // openLegacyDB hands out the server's database, which the server owns and closes.
@@ -92,6 +96,10 @@ func NewInProcess(deps InProcessDeps) runner.Operator {
 	return op
 }
 
+func pendingRecoveryEnabled(cfg *setting.Cfg) bool {
+	return cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(true)
+}
+
 // build wires the controller. in is nil for a standalone operator.
 func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 	restClient, err := runner.RESTClient(rt.Clients, "folders_server_url", folderGVR.Group)
@@ -105,9 +113,9 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 
 	folders := dynamic.New(restClient)
 	var controllerOptions []cascadedelete.ControllerOption
-	// The in-process controller runs only with async cascade delete, which records every deletion, so
-	// recovery defaults on there. A standalone operator cannot know that and keeps it opt-in.
-	if rt.Cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").MustBool(in != nil) {
+	// Recovery is on unless explicitly disabled. Against an apiserver that does not serve the resource
+	// the scan logs an error each period and inline timestamp capture stays off until a scan succeeds.
+	if pendingRecoveryEnabled(rt.Cfg) {
 		controllerOptions = append(controllerOptions,
 			cascadedelete.WithPendingRecovery(cascadedelete.NewPendingClient(folders)),
 			cascadedelete.WithPendingMetrics(rt.Registerer),
@@ -148,6 +156,12 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 		controller := cascadedelete.NewDefaultControllerWithOptions(router, searchClient, controllerOptions, handlers...)
 		// Run shuts the queue down itself, but only once the workers start; every earlier return needs it too.
 		defer controller.ShutDown()
+		// With NATS, deltas already deliver the delete; the wake only stands in for a missing watch.
+		if in != nil && in.RegisterWake != nil && !nats.Enabled(rt.Subscriber) {
+			// Run shuts the queue down before this unregisters, so a wake can arrive after; the queue
+			// drops it. On an early return, this runs before the deferred ShutDown.
+			defer in.RegisterWake(controller.Wake)()
+		}
 		handler := controller.Handler()
 
 		var reg cache.ResourceEventHandlerRegistration

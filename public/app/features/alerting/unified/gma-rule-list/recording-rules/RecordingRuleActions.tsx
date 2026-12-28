@@ -20,6 +20,7 @@ import { isK8sEntityProvisioned } from 'app/features/alerting/unified/utils/k8s/
 import { type GrafanaRuleIdentifier } from 'app/types/unified-alerting';
 
 import { grafanaRulesNav } from '../../utils/navigation';
+import { RulePluginLinkMenuItems } from '../rule-row/RulePluginLinkMenuItems';
 
 import { useRecordingRuleAbilities } from './useRecordingRuleAbilities';
 
@@ -137,6 +138,7 @@ export function RecordingRuleActions({ rule }: RecordingRuleActionsProps) {
           <AnalyzeRuleButton recordingRule={rule} />
         </>
       )}
+      <RulePluginLinkMenuItems rule={rule} />
     </Menu>
   );
 

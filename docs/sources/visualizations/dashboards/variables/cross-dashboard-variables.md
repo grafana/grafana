@@ -40,9 +40,16 @@ Variables in other folders aren't available to that dashboard.
 
 ## Create cross-dashboard variables
 
+You can create cross-dashboard variables in two places:
+
+- **The Variables page**: Create a variable without leaving the list of cross-dashboard variables.
+- **A dashboard**: Create a variable while you're editing a dashboard, so you can build its query with the dashboard's time range and data sources. The dashboard starts using the variable right away.
+
+### Create cross-dashboard variables on the Variables page
+
 <!-- prettier-ignore-start -->
 
-To create cross-dashboard variables, follow these steps:
+To create cross-dashboard variables on the **Variables** page, follow these steps:
 
 1. Navigate to **Dashboards > Variables**.
 1. Click **+ New variable**.
@@ -68,12 +75,59 @@ To create cross-dashboard variables, follow these steps:
 
 <!-- prettier-ignore-end -->
 
+### Create cross-dashboard variables from a dashboard
+
+When you add a new variable to a dashboard, you can set its scope to **Folder** or **Global** instead of keeping it on the dashboard.
+Grafana creates the cross-dashboard variable from the settings you entered, replaces the dashboard's own copy with it, and adds it to the dashboard.
+
+Before you begin, ensure you have the following:
+
+- Permission to create variables (`variables:create`) and to save the dashboard.
+- To create a global variable, the Admin role.
+- To create a folder variable, permission to edit the dashboard's folder. The dashboard must already be saved in that folder, not in the root **Dashboards** folder.
+
+If you don't meet any of these requirements, the **Scope** option doesn't appear, and options you can't use are hidden.
+
+To create a cross-dashboard variable from a dashboard, follow these steps:
+
+1. Navigate to the dashboard you want to update.
+1. Select **Editing** in the dashboard mode drop-down list.
+1. Click the **Add new element** icon in the toolbar and select **Variable**.
+
+   You can also click the **Add** (plus sign) icon at the top of the dashboard and select **Variable**.
+
+1. Choose a variable type from the list.
+1. Under **Scope**, select one of the following options:
+   - **Folder**: Dashboards in the same folder as this dashboard can use the variable.
+   - **Global**: Any dashboard in the organization can use the variable.
+1. Enter a **Name** for the variable and configure the rest of its options.
+
+   The name must not already be used by a variable in the scope you chose.
+   For a global variable, the name also must not be used by a variable in the dashboard's folder, because the dashboard would use the folder variable instead.
+
+1. Click **Create folder variable** or **Create global variable**.
+
+   Grafana creates the variable immediately, and the dashboard uses it in place of its own copy.
+   To keep the dashboard on its own copy instead, click **Keep on this dashboard**.
+
+1. Click **Save**.
+1. Enter an optional description of your changes and click **Save**.
+
+You must save the dashboard to keep using the new variable on it.
+If you discard your dashboard changes, the cross-dashboard variable still exists, but it isn't added to this dashboard.
+
+The **Scope** option is only available while you add a new variable.
+It isn't available for existing dashboard variables or for variables that you add to rows or tabs.
+
+If the new variable refers to a variable that exists only on this dashboard, such as a `$datasource` variable, it doesn't work on other dashboards unless they have a variable with the same name.
+
 To provision cross-dashboard variables as code, refer to [Provision cross-dashboard variables using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/grafana-resources/terraform-cross-dashboard-variables/).
 
 ## Add cross-dashboard variables to a dashboard
 
-You can choose which cross-dashboard variables to add to dashboards you create.
+You can choose which existing cross-dashboard variables to add to dashboards you create.
 Only variables that share the same scope as your dashboard are available for you to select.
+To create a new cross-dashboard variable and add it to a dashboard in one step, refer to [Create cross-dashboard variables from a dashboard](#create-cross-dashboard-variables-from-a-dashboard).
 
 To add cross-dashboard variables to a dashboard, follow these steps:
 
@@ -93,18 +147,53 @@ To add cross-dashboard variables to a dashboard, follow these steps:
 1. Update variable values as needed.
 1. Click **Save**.
 1. Enter an optional description of your changes and click **Save**.
+
+   To save the variable values you selected for this dashboard, select **Update default variable values** before you save.
+   For more information, refer to [Save dashboard-specific values](#save-dashboard-specific-values).
+
 1. Select **Viewing** in the dashboard mode drop-down list.
 
 After you've added cross-dashboard variables to a dashboard, you can view its settings or remove it by way of the dashboard sidebar.
 To edit the variable, go to **Dashboards > Variables**.
 
+## Save dashboard-specific values
+
+Different dashboards can use different values for the same cross-dashboard variable.
+When you save a value on a dashboard, Grafana stores it with that dashboard.
+The variable definition stays the same, and other dashboards that use the variable keep their own values.
+
+To save dashboard-specific values for cross-dashboard variables, follow these steps:
+
+1. Navigate to the dashboard you want to update.
+1. Select **Editing** in the dashboard mode drop-down list.
+1. Select the values you want for the cross-dashboard variables.
+1. Click **Save**.
+1. Select the **Update default variable values** checkbox.
+
+   The **Changes** tab lists the saved values, along with the scope of each variable.
+
+1. Enter an optional description of your changes and click **Save**.
+
+When the dashboard loads, Grafana uses the first available value for each cross-dashboard variable in the following order:
+
+1. The value in the URL, for example `var-env=prod`.
+1. The value saved on the dashboard.
+1. The default value in the variable definition.
+
+Grafana only saves values that differ from the default value in the variable definition.
+If you later change the default value in the variable definition, dashboards that don't have their own saved value use the new default.
+
+A saved value applies only to the variable it was saved for.
+Grafana ignores the saved value if the dashboard now uses a different variable with the same name.
+For example, this happens when a folder variable with the same name now overrides the global variable, or when you move the dashboard to another folder.
+
+You can save dashboard-specific values for query, custom, data source, interval, and text box variables.
+
+When you save a copy of the dashboard with **Save as**, the copy keeps the values currently selected on the dashboard.
+
 ## Find and promote shared variables
 
 {{< admonition type="note" >}}
-Promoting shared variables to global variables is currently in public preview. Grafana Labs offers limited support, and breaking changes might occur prior to the feature being made generally available.
-
-To use this feature, enable the `grafana.dashboardVariablesMigration` feature toggle in your Grafana configuration file or contact Support.
-
 This feature is available in [Grafana Enterprise](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](https://grafana.com/docs/grafana-cloud/).
 {{< /admonition >}}
 

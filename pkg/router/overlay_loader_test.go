@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/grafana/dskit/services"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 )
@@ -89,6 +91,46 @@ func TestOverlayLoaderReportsBaseGroupsItTakesOver(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 4)
 	require.Equal(t, []shadowedGroup{{Group: "pathfinder.ext.grafana.app", Source: "test", By: "test"}}, l.shadowedGroups())
+}
+
+// A static overlay serves its backends from the first load, marked as remote
+// services, and reports the base groups it takes over. It has no polls to
+// report and never notifies.
+func TestStaticOverlayLoader(t *testing.T) {
+	base := fakeBackendLoader{backends: []Backend{
+		priorityBackend("folder.grafana.app", "local"),
+		priorityBackend("dashboard.grafana.app", "local"),
+	}}
+	l := NewStaticOverlayLoader(base, []Backend{priorityBackend("folder.grafana.app", "remote")}).(*overlayLoader)
+	require.NoError(t, services.StartAndAwaitRunning(t.Context(), l))
+
+	got, err := l.Load(t.Context())
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+	var marked int
+	for _, b := range got {
+		if _, ok := b.(remoteServiceBackend); ok {
+			marked++
+			require.Equal(t, "folder.grafana.app", b.Group().Name)
+		}
+	}
+	require.Equal(t, 1, marked)
+	require.Equal(t, []shadowedGroup{{Group: "folder.grafana.app", Source: "test", By: "test"}}, l.shadowedGroups())
+	require.Empty(t, l.sourceStatuses())
+	require.Empty(t, l.counters())
+	require.Empty(t, l.durations())
+	require.NoError(t, services.StopAndAwaitTerminated(t.Context(), l))
+
+	synctest.Test(t, func(t *testing.T) {
+		notify, err := newOverlayLoader(fakeBackendLoader{}, staticBackends{priorityBackend("folder.grafana.app", "remote")}).Notify(t.Context())
+		require.NoError(t, err)
+		synctest.Wait()
+		select {
+		case <-notify:
+			t.Fatal("a static overlay must not notify on its own")
+		default:
+		}
+	})
 }
 
 // NewOverlayLoader marks the overlay's backends, so the embedded API server

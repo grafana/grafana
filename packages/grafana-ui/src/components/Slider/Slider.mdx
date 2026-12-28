@@ -35,6 +35,14 @@ The text input behavior depends on whether the step value or min value are integ
 
 The slider state deals with two sources of truth: the value that's passed in, and the text input value. The text input value needs to be synchronized with external value changes, but it can also have its own temporarily invalid values.
 
+### Data attributes
+
+`Slider` renders any `data-*` attribute, for example `data-analytics-id`, on the slider handle, which is the element with `role="slider"`.
+
+```jsx
+<Slider min={0} max={100} value={50} data-analytics-id="opacity_slider" />
+```
+
 ## Accessibility
 
 ## Props

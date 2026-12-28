@@ -3,7 +3,7 @@ import { createTheme, type Field, FieldType, type LinkModel } from '@grafana/dat
 import { TableCellDisplayMode } from '../types';
 
 import { buildCellHeightMeasurers } from './cellHeightMeasurers';
-import { getPillMetrics } from './utils';
+import { computeContentAwareColWidths, getPillMetrics, getTypographyContext } from './utils';
 
 describe('buildCellHeightMeasurers', () => {
   const theme = createTheme();
@@ -167,6 +167,42 @@ describe('buildCellHeightMeasurers', () => {
 
     const measurers = buildCellHeightMeasurers(fields, ctx, theme);
     expect(measurers).toBeUndefined();
+  });
+
+  it('reuses the pill typography context between width and height measurement', () => {
+    const theme = createTheme();
+    const headerCtx = getTypographyContext(theme, {
+      fontSize: theme.typography.fontSize,
+      fontFamily: theme.typography.fontFamily,
+      letterSpacing: 0.15,
+      fontWeight: theme.typography.fontWeightMedium,
+    });
+    const field: Field = {
+      name: 'Tags',
+      type: FieldType.string,
+      values: ['tag1,tag2'],
+      config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+    };
+    const createElement = jest.spyOn(document, 'createElement');
+
+    try {
+      computeContentAwareColWidths([field], 500, {
+        typographyCtx: ctx,
+        headerTypographyCtx: headerCtx,
+        theme,
+      });
+      computeContentAwareColWidths([field], 600, {
+        typographyCtx: ctx,
+        headerTypographyCtx: headerCtx,
+        theme,
+      });
+      const measurers = buildCellHeightMeasurers([field], ctx, theme);
+      measurers![0].measure!('tag1,tag2', 500, field, 0, 20);
+
+      expect(createElement.mock.calls.filter(([tagName]) => tagName === 'canvas')).toHaveLength(1);
+    } finally {
+      createElement.mockRestore();
+    }
   });
 
   it('clamps by maxHeight if set', () => {

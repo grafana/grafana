@@ -731,6 +731,23 @@ func NewMapperRegistry() MapperRegistry {
 		"assistant.alertrules.ext.grafana.app": {
 			"alertrules": newAlertRuleTranslation(),
 		},
+		"reporting.grafana.app": {
+			"reports": translation{
+				resource:  "reports",
+				attribute: "uid",
+				verbMapping: map[string]string{
+					utils.VerbGet:    "reports:read",
+					utils.VerbList:   "reports:read",
+					utils.VerbWatch:  "reports:read",
+					utils.VerbCreate: "reports:create",
+					utils.VerbUpdate: "reports:write",
+					utils.VerbPatch:  "reports:write",
+					utils.VerbDelete: "reports:delete",
+				},
+				skipScopeOnVerb: map[string]bool{utils.VerbCreate: true},
+			},
+			"reportsettings": newUnscopedTranslation("reportsettings", "reports.settings:read", "reports.settings:write", "reports.settings:write"),
+		},
 		"dashboard.grafana.app": {
 			"dashboards":    newDashboardTranslation(),
 			"snapshots":     newSnapshotTranslation(),
@@ -991,6 +1008,13 @@ func NewMapperRegistry() MapperRegistry {
 			// Uses "type" as scope attribute for org-level annotations (e.g. annotations:type:organization).
 			// No actionSetMapping — dashboard action sets don't apply to org-level annotations.
 			"annotations": newResourceTranslation("annotations", "type", false, nil),
+		},
+		// The comments app authorizes each request itself, by the kind of the comment's target, and checks
+		// the target in admission. Storage cannot see the target, so it only asks for a kind-neutral action
+		// without a scope. Every kind's comment role grants comments:read / comments:write, so adding a
+		// kind (dashboards, ...) needs no change here: only a per-target entry such as "notebooks/comments".
+		"comments.grafana.app": {
+			"comments": newUnscopedTranslation("comments", "comments:read", "comments:write", "comments:write"),
 		},
 		"setting.grafana.app": {
 			"settings": newSettingsTranslation(),

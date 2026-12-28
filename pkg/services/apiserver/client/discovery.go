@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -61,7 +62,7 @@ func (d *DiscoveryClientImpl) GetResourceForKind(ctx context.Context, gvk schema
 			}, nil
 		}
 	}
-	return schema.GroupVersionResource{}, fmt.Errorf("resource not found for %s", gvk.String())
+	return schema.GroupVersionResource{}, &meta.NoKindMatchError{GroupKind: gvk.GroupKind(), SearchedVersions: []string{gvk.Version}}
 }
 
 func (d *DiscoveryClientImpl) GetKindForResource(gvr schema.GroupVersionResource) (schema.GroupVersionKind, error) {
@@ -115,14 +116,14 @@ func (d *DiscoveryClientImpl) GetPreferredVersion(ctx context.Context, gr schema
 		for _, resource := range apis.APIResources {
 			if resource.Name == gr.Resource {
 				return schema.GroupVersionResource{
-					Group:    gv[0],
-					Version:  gv[1],
-					Resource: resource.Name,
-				}, schema.GroupVersionKind{
-					Group:   gv[0],
-					Version: gv[1],
-					Kind:    resource.Kind,
-				}, nil
+						Group:    gv[0],
+						Version:  gv[1],
+						Resource: resource.Name,
+					}, schema.GroupVersionKind{
+						Group:   gv[0],
+						Version: gv[1],
+						Kind:    resource.Kind,
+					}, nil
 			}
 		}
 	}
@@ -156,14 +157,14 @@ func (d *DiscoveryClientImpl) GetPreferredVersionForKind(ctx context.Context, gk
 		for _, resource := range apis.APIResources {
 			if resource.Kind == gk.Kind {
 				return schema.GroupVersionResource{
-					Group:    group,
-					Version:  version,
-					Resource: resource.Name,
-				}, schema.GroupVersionKind{
-					Group:   group,
-					Version: version,
-					Kind:    resource.Kind,
-				}, nil
+						Group:    group,
+						Version:  version,
+						Resource: resource.Name,
+					}, schema.GroupVersionKind{
+						Group:   group,
+						Version: version,
+						Kind:    resource.Kind,
+					}, nil
 			}
 		}
 	}

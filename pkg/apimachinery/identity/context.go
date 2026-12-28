@@ -206,9 +206,9 @@ var serviceIdentityPermissions = getWildcardPermissions(
 	"playlists:write",       // playlist.ActionPlaylistsWrite
 	"alert.provisioning:write",
 	"alert.provisioning.secrets:read",
-	"rules.alerting.grafana.app/configs:delete",         // Config cleanup on org deletion; not granted to human roles.
-	"notifications.alerting.grafana.app/configs:get",    // accesscontrol.ActionAlertingConfigRead — ExternalAMSyncer reads spec.externalAlertmanagerSync.datasourceUid.
-	"notifications.alerting.grafana.app/configs:update", // accesscontrol.ActionAlertingConfigUpdate — ExternalAMSyncer creates the Config singleton on first sync.
+	"rules.alerting.grafana.app/configs:delete",      // Config cleanup on org deletion; not granted to human roles.
+	"notifications.alerting.grafana.app/configs:get", // accesscontrol.ActionAlertingConfigRead — ExternalAMSyncer reads spec.externalAlertmanagerSync.datasourceUid.
+	"notifications.alerting.grafana.app/configs:update",        // accesscontrol.ActionAlertingConfigUpdate — ExternalAMSyncer creates the Config singleton on first sync.
 	"notifications.alerting.grafana.app/configs/status:update", // accesscontrol.ActionAlertingConfigStatusUpdate — service-only; humans never write status directly.
 	"alert.notifications.external:read",                        // accesscontrol.ActionAlertingNotificationsExternalRead — the Alertmanager datasource plugin's GET api/v1/alerts route requires this; ExternalAMSyncer fetches the upstream config through it.
 	"rules.alerting.grafana.app/configs:get",                   // accesscontrol.ActionAlertingRulesConfigRead — ExternalRulerSyncer reads spec.externalRulerSync.datasourceUid.
@@ -247,6 +247,7 @@ var serviceIdentityTokenPermissions = []string{
 	"alertingassistant.grafana.app/alert-rule-reviews:update",
 	"advisor.grafana.app:*",
 	"annotation.grafana.app:*",
+	"comments.grafana.app:*",
 	"banners.grafana.app:*",
 	"setting.grafana.app:*",
 	"custom.grafana.app:*", // CustomAPI and CustomKind definitions

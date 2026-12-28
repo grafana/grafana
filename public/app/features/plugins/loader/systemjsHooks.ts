@@ -7,8 +7,8 @@ import { transformPluginSourceForCDN } from '../cdn/utils';
 import { LOAD_PLUGIN_CSS_REGEX, JS_CONTENT_TYPE_REGEX, SHARED_DEPENDENCY_PREFIX } from './constants';
 import { extractCacheKeyFromPath, getPluginInfoFromCache, resolvePluginUrlWithCache } from './pluginInfoCache';
 // SystemJS has to be imported before the sharedDependenciesMap
+// oxfmt-ignore
 import { SystemJS } from './systemjs';
-// eslint-disable-next-line import/order
 import { sharedDependenciesMap } from './sharedDependencies';
 import { type SystemJSRegistration, type SystemJSWithLoaderHooks } from './types';
 import { buildImportMap, isHostedOnCDN } from './utils';

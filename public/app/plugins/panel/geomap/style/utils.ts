@@ -3,13 +3,10 @@ import { TextDimensionMode } from '@grafana/schema';
 
 import { getMarkerMaker } from './markers';
 import {
-  HorizontalAlign,
-  VerticalAlign,
   defaultStyleConfig,
   type StyleConfig,
   type StyleConfigFields,
   type StyleConfigState,
-  type SymbolAlign,
   type ColorValue,
 } from './types';
 
@@ -75,22 +72,6 @@ export async function getStyleConfigState(cfg?: StyleConfig): Promise<StyleConfi
     state.fields = undefined;
   }
   return state;
-}
-
-/** Return a displacment array depending on alignment and icon radius */
-export function getDisplacement(symbolAlign: SymbolAlign, radius: number) {
-  const displacement = [0, 0];
-  if (symbolAlign?.horizontal === HorizontalAlign.Left) {
-    displacement[0] = -radius;
-  } else if (symbolAlign?.horizontal === HorizontalAlign.Right) {
-    displacement[0] = radius;
-  }
-  if (symbolAlign?.vertical === VerticalAlign.Top) {
-    displacement[1] = radius;
-  } else if (symbolAlign?.vertical === VerticalAlign.Bottom) {
-    displacement[1] = -radius;
-  }
-  return displacement;
 }
 
 export function getRGBValues(colorString: string): ColorValue | null {

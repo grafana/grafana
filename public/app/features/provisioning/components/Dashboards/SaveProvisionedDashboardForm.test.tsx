@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from 'test/test-utils';
 
 import { type GrafanaConfig, locationUtil } from '@grafana/data';
 import { type Dashboard } from '@grafana/schema';
+import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import {
@@ -1896,6 +1897,50 @@ describe('SaveProvisionedDashboardForm', () => {
       '/repositories/test-repo/files/custom-name.json'
     );
     expect(decodeURIComponent(dashboardRequest!.url.pathname)).not.toContain('My Team');
+  });
+
+  it('targets the configured branch when a copy moves to a repository without the branch workflow', async () => {
+    const refsRequestedFor: string[] = [];
+    server.use(
+      http.get(`${BASE}/repositories/:name/refs`, ({ params }) => {
+        refsRequestedFor.push(String(params.name));
+        return HttpResponse.json({ items: [{ name: 'main' }, { name: 'develop' }] });
+      }),
+      http.post(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+        capturedRequest = { url: new URL(request.url), body: await request.json() };
+        return saveSuccessResponse(request, 'new-dashboard', 'Test Dashboard');
+      })
+    );
+    const { user, props, rerender } = setup();
+    props.dashboard.getSaveResource = jest.fn().mockReturnValue({
+      apiVersion: 'dashboard.grafana.app/v1alpha1',
+      kind: 'Dashboard',
+      metadata: { generateName: 'p' },
+      spec: { title: 'Test Dashboard', panels: [], schemaVersion: 36 },
+    });
+
+    // The picked branch is a user edit, so the defaults reset alone keeps it
+    mockComboboxRect();
+    const branch = screen.getByRole('combobox', { name: /branch/i });
+    await user.click(branch);
+    await user.click(await screen.findByRole('option', { name: /develop/ }));
+    expect(branch).toHaveValue('develop');
+    rerender(
+      <SaveProvisionedDashboardForm
+        {...props}
+        repository={{ ...props.repository!, name: 'write-only-repo', workflows: ['write'] }}
+        defaultValues={{ ...props.defaultValues, repo: 'write-only-repo', ref: 'main' }}
+      />
+    );
+
+    expect(await screen.findByRole('textbox', { name: /branch/i })).toHaveValue('main');
+    await user.click(screen.getByRole('button', { name: /save/i }));
+
+    const request = await waitFor(() => requireCapturedRequest(capturedRequest));
+    expect(request.url.pathname).toContain('/repositories/write-only-repo/files/');
+    expect(request.url.searchParams.get('ref')).toBeNull();
+    // Not even for the render that still holds the previous repository's branch
+    expect(refsRequestedFor).not.toContain('write-only-repo');
   });
 
   it('moves a customised filename into the repository path of a picked folder', async () => {

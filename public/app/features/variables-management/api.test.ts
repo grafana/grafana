@@ -28,6 +28,8 @@ jest.mock('app/features/dashboard-scene/utils/cache', () => ({
 
 function makeVariable(specName: string, folderUid?: string): Variable {
   return {
+    apiVersion: 'dashboard.grafana.app/v2beta1',
+    kind: 'Variable',
     metadata: {
       name: folderUid ? `${specName}--${folderUid}` : specName,
       ...(folderUid && { annotations: { [AnnoKeyFolder]: folderUid } }),

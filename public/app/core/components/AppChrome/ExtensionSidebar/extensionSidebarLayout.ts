@@ -290,39 +290,6 @@ export function notifyExtensionSidebarClosed(): void {
 }
 
 /**
- * Holds on the floating sidebar: while any is held, a floating sidebar stays mounted but hidden. A page that
- * offers its own Assistant prompt holds it until the prompt is submitted, so the page does not show two inputs
- * for the same thing. Any request to open the sidebar releases every hold, so the user opening it, or the page
- * handing its prompt over, shows it. Module state for the same reason as the layout: one sidebar per page.
- */
-const floatingHolds = new Set<symbol>();
-
-/** Holds the floating sidebar hidden; returns the release. */
-export function holdFloatingExtensionSidebar(): () => void {
-  const hold = Symbol('floating-extension-sidebar-hold');
-  floatingHolds.add(hold);
-  listeners.forEach((listener) => listener());
-  return () => {
-    if (floatingHolds.delete(hold)) {
-      listeners.forEach((listener) => listener());
-    }
-  };
-}
-
-/** Releases every hold, when something asks to open the sidebar. */
-export function releaseFloatingExtensionSidebarHolds(): void {
-  if (floatingHolds.size > 0) {
-    floatingHolds.clear();
-    listeners.forEach((listener) => listener());
-  }
-}
-
-/** Whether a floating sidebar is held hidden. Subscribe with `subscribeToExtensionSidebarPresentation`. */
-export function isFloatingExtensionSidebarHeld(): boolean {
-  return floatingHolds.size > 0;
-}
-
-/**
  * A request to collapse the floating sidebar: `drag` when the user dragged it to the bottom edge, `resize` when they
  * resized it down to the extension's collapsed height; and whether the pointer or the keyboard asked.
  */
@@ -452,7 +419,6 @@ export function resetExtensionSidebarPresentationForTests({ keepStorage = false 
     store.delete(LEGACY_PRESENTATION_LOCAL_STORAGE_KEY);
     store.delete(DOCK_SIDE_LOCAL_STORAGE_KEY);
   }
-  floatingHolds.clear();
   listeners.clear();
   collapseListeners.clear();
   floatingHeightOptions = null;

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -472,6 +473,32 @@ func TestUpdateSummary_TotalChanges(t *testing.T) {
 			require.Equal(t, tt.want, summaries[0].TotalChanges)
 		})
 	}
+}
+
+func TestUpdateSummary_CountsWritesWithAnnotationWarnings(t *testing.T) {
+	ctx := t.Context()
+	noop := func(ctx context.Context, status provisioning.JobStatus) error { return nil }
+	recorder := NewJobProgressRecorder(noop, nil, provisioning.JobActionPull).(*jobProgressRecorder)
+
+	recorder.Record(ctx, NewPathOnlyResult("dash.json").
+		WithAction(repository.FileActionCreated).
+		WithError(fmt.Errorf("writing resource from file dash.json: %w", resources.ErrInvalidAnnotations)).
+		Build())
+	recorder.Record(ctx, NewPathOnlyResult("renamed.json").
+		WithAction(repository.FileActionCreated).
+		WithError(fmt.Errorf("%w; %w", &resources.ResourceManagedByOtherFileError{ResourceName: "old"}, resources.ErrInvalidAnnotations)).
+		Build())
+	recorder.Record(ctx, NewPathOnlyResult("bad path.json").
+		WithAction(repository.FileActionCreated).
+		WithWarning(&resources.UnsupportedPathError{Path: "bad path.json", Err: errors.New("invalid characters")}).
+		Build())
+
+	summaries := recorder.summary()
+	require.Len(t, summaries, 1)
+	require.Equal(t, int64(3), summaries[0].Warning)
+	require.Equal(t, int64(1), summaries[0].Create, "only the write warned for its annotations alone is a create, as on main for skipped deletes")
+	require.Equal(t, int64(1), summaries[0].Write)
+	require.Equal(t, int64(1), summaries[0].TotalChanges)
 }
 
 func TestJobProgressRecorderFolderFailureTrackingFromWarning(t *testing.T) {
@@ -1196,4 +1223,74 @@ func TestJobProgressRecorder_UnsupportedPathWarningDoesNotBlockFolderCleanup(t *
 
 		assert.True(t, recorder.HasDirPathFailedDeletion("old/"))
 	})
+}
+
+func TestJobProgressRecorderResetResultsKeepsOnlyTheWarnings(t *testing.T) {
+	ctx := t.Context()
+	recorder := NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, "").(*jobProgressRecorder)
+
+	folderGVK := schema.GroupVersionKind{Group: "folder.grafana.app", Kind: "Folder"}
+	dashboardGVK := schema.GroupVersionKind{Group: "dashboard.grafana.app", Kind: "Dashboard"}
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("folder-b", folderGVK).WithAction(repository.FileActionIgnored).WithWarning(assert.AnError).Build())
+	recorder.Record(ctx, NewGVKResult("dash-1", dashboardGVK).WithAction(repository.FileActionCreated).Build())
+
+	recorder.ResetResults(true)
+
+	recorder.mu.RLock()
+	defer recorder.mu.RUnlock()
+	require.Len(t, recorder.summaries, 1)
+	folders := recorder.summaries["folder.grafana.app:Folder"]
+	require.NotNil(t, folders)
+	assert.Equal(t, int64(1), folders.Warning)
+	assert.Len(t, folders.Warnings, 1)
+	assert.Zero(t, folders.Create)
+	assert.Zero(t, folders.Write)
+	assert.Zero(t, folders.TotalChanges)
+}
+
+func TestJobProgressRecorderRestoreWarnings(t *testing.T) {
+	ctx := t.Context()
+	recorder := NewJobProgressRecorder(func(context.Context, provisioning.JobStatus) error { return nil }, nil, "")
+
+	folderGVK := schema.GroupVersionKind{Group: "folder.grafana.app", Kind: "Folder"}
+	dashboardGVK := schema.GroupVersionKind{Group: "dashboard.grafana.app", Kind: "Dashboard"}
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("dash-1", dashboardGVK).WithAction(repository.FileActionCreated).Build())
+	recorder.Record(ctx, NewGVKResult("dash-2", dashboardGVK).WithAction(repository.FileActionIgnored).WithWarning(assert.AnError).Build())
+
+	warnings := recorder.WarningSummaries()
+	require.Len(t, warnings, 1)
+	assert.Equal(t, "Dashboard", warnings[0].Kind)
+	assert.Equal(t, int64(1), warnings[0].Warning)
+	assert.Len(t, warnings[0].Warnings, 1)
+	assert.Zero(t, warnings[0].Create)
+
+	recorder.ResetResults(false)
+	recorder.Record(ctx, NewGVKResult("folder-a", folderGVK).WithAction(repository.FileActionUpdated).Build())
+
+	// The pull sets the repository status from this state, so it must not see the export warnings.
+	pullStatus := recorder.Complete(ctx, nil)
+	assert.Equal(t, provisioning.JobStateSuccess, pullStatus.State)
+	assert.Empty(t, pullStatus.Warnings)
+
+	recorder.RestoreWarnings(warnings)
+
+	jobStatus := recorder.Complete(ctx, nil)
+	assert.Equal(t, provisioning.JobStateWarning, jobStatus.State)
+	assert.Len(t, jobStatus.Warnings, 1)
+	require.Len(t, jobStatus.Summary, 2)
+	for _, summary := range jobStatus.Summary {
+		switch summary.Kind {
+		case "Folder":
+			assert.Equal(t, int64(1), summary.Update)
+			assert.Zero(t, summary.Create)
+			assert.Zero(t, summary.Warning)
+		case "Dashboard":
+			assert.Equal(t, int64(1), summary.Warning)
+			assert.Zero(t, summary.Create)
+		default:
+			t.Fatalf("unexpected kind %q", summary.Kind)
+		}
+	}
 }

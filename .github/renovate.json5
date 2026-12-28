@@ -18,10 +18,11 @@
     "slate-react", // we don't want to continue using this on the long run, use Monaco editor instead of Slate
     "@types/slate-react", // we don't want to continue using this on the long run, use Monaco editor instead of Slate
     "@types/slate", // we don't want to continue using this on the long run, use Monaco editor instead of Slate
+    "ts-checker-rspack-plugin" // pinned to 1.6.1 as >=1.7.x with useTsGo enabled breaks dev for macs
   ],
   includePaths: [
     "package.json", "packages/**", "public/app/plugins/**", "devenv/frontend-service/docker-compose.yaml",
-    "go.mod", ".citools/**/go.mod",
+    "go.mod", ".citools/**/go.mod", "pkg/plugins/manager/testdata/test-app-with-backend/go.mod",
     ".github/workflows/**", ".github/actions/**", "pkg/build/actions/**",
   ],
   ignorePaths: ["emails/**", "**/mocks/**"],

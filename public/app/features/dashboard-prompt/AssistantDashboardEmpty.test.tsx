@@ -4,13 +4,16 @@ import { render } from 'test/test-utils';
 
 import { type ChatContextItem } from '@grafana/assistant';
 import { reportInteraction } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { appEvents } from 'app/core/app_events';
-import { isFloatingExtensionSidebarHeld } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
+import { ExtensionSidebarContextProvider } from 'app/core/components/AppChrome/ExtensionSidebar/ExtensionSidebarProvider';
+import { ExtensionToolbarItem } from 'app/core/components/AppChrome/ExtensionSidebar/ExtensionToolbarItem';
 import { contextSrv } from 'app/core/services/context_srv';
-import { type TemplateSelection } from 'app/features/dashboard/dashgrid/DashboardLibrary/types';
 import { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
 import { AutoGridLayoutManager } from 'app/features/dashboard-scene/scene/layout-auto-grid/AutoGridLayoutManager';
+import { type TemplateSelection } from 'app/features/dashboard/dashgrid/DashboardLibrary/types';
 
 import { AssistantDashboardEmpty } from './AssistantDashboardEmpty';
 import { openTemplateInAssistant, startPlanningInAssistant } from './handoff';
@@ -26,9 +29,18 @@ jest.mock('@grafana/assistant', () => ({
   checkLimits: () => mockCheckLimits(),
 }));
 
+const assistant = { pluginId: ASSISTANT_APP_ID, title: 'Grafana Assistant', description: '', targets: [] };
+jest.mock('app/features/plugins/extensions/utils', () => ({
+  ...jest.requireActual('app/features/plugins/extensions/utils'),
+  getExtensionPointPluginMeta: async () =>
+    new Map([[assistant.pluginId, { addedComponents: [assistant], addedLinks: [] }]]),
+}));
+
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
+  getAppEvents: () => appEvents,
   reportInteraction: jest.fn(),
+  usePluginLinks: () => ({ links: [assistant], isLoading: false }),
 }));
 
 jest.mock('./datasources', () => ({
@@ -121,7 +133,7 @@ describe('AssistantDashboardEmpty', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
-    setTestFlags({});
+    act(() => setTestFlags({}));
   });
 
   it('adds a panel through the sidebar instead of opening the panel editor', () => {
@@ -170,23 +182,6 @@ describe('AssistantDashboardEmpty', () => {
       dashboards: [{ uid: 'dash-1', title: 'Checkout' }],
     });
     expect(mockStartPlanning.mock.calls[0][0].context).toBe(contextItems);
-  });
-
-  it('holds the floating Assistant hidden while its own prompt stands in, until the prompt is submitted', async () => {
-    renderEmpty();
-    expect(isFloatingExtensionSidebarHeld()).toBe(true);
-
-    await act(() => latestOnSubmit?.('monitor checkout', []));
-
-    expect(isFloatingExtensionSidebarHeld()).toBe(false);
-  });
-
-  it('does not hold the floating Assistant on a dashboard the Assistant already drives', () => {
-    const dashboard = new DashboardScene({ isEditing: true, body: AutoGridLayoutManager.createEmpty() });
-    jest.spyOn(dashboard, 'getEditSessionSource').mockReturnValue('assistant');
-    render(<AssistantDashboardEmpty dashboard={dashboard} />);
-
-    expect(isFloatingExtensionSidebarHeld()).toBe(false);
   });
 
   it('still sends when the limit check fails, since the Assistant enforces its own limit', async () => {
@@ -246,6 +241,28 @@ describe('AssistantDashboardEmpty', () => {
 
     const toggle = () => screen.getByRole('button', { name: 'Start from a template' });
     const panel = () => screen.getByTestId('landing-templates');
+
+    it('keeps the floating Assistant open when a new dashboard opens and the user browses templates', async () => {
+      setTestFlags({ dashboardNewLayouts: true, [FlagKeys.GrafanaExtensionSidebarFloating]: true });
+      const dashboard = new DashboardScene({ isEditing: true, body: AutoGridLayoutManager.createEmpty() });
+      const page = (showDashboard: boolean) => (
+        <ExtensionSidebarContextProvider>
+          <ExtensionToolbarItem />
+          {showDashboard && <AssistantDashboardEmpty dashboard={dashboard} />}
+        </ExtensionSidebarContextProvider>
+      );
+      const { user, rerender } = render(page(false));
+      await user.click(await screen.findByRole('button', { name: 'Open Grafana Assistant' }));
+      const chatButton = () => screen.getByRole('button', { name: /Grafana Assistant/ });
+      expect(chatButton()).toHaveAttribute('aria-pressed', 'true');
+
+      rerender(page(true));
+      expect(chatButton()).toHaveAttribute('aria-pressed', 'true');
+      await user.click(toggle());
+      expect(panel()).toBeVisible();
+      await user.click(screen.getByRole('button', { name: 'Close Grafana Assistant' }));
+      expect(chatButton()).toHaveAttribute('aria-pressed', 'false');
+    });
 
     it('shows the page and the toggle at once, with the panel closed on a first visit', () => {
       renderEmpty();
@@ -431,7 +448,6 @@ describe('AssistantDashboardEmpty', () => {
         // Nothing resets: the picked template and the templates stay, and the rejection keeps the prompt's text.
         expect(latestTemplatesProps?.selectedTemplateId).toBe('grafana:1');
         expect(screen.getByTestId('landing-templates')).toBeInTheDocument();
-        expect(isFloatingExtensionSidebarHeld()).toBe(true);
       }
 
       it("keeps everything as it was when this month's prompts are used up", async () => {

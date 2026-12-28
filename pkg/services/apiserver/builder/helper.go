@@ -100,6 +100,10 @@ func GetDefaultBuildHandlerChainFunc(builders []APIGroupBuilder, reg prometheus.
 		// DefaultBuildHandlerChain provides many things, notably CORS, HSTS, cache-control, authz and latency tracking
 		handler = genericapiserver.DefaultBuildHandlerChain(handler, c)
 
+		// Must wrap DefaultBuildHandlerChain, so that a timed-out stream ends with a
+		// connection reset and not a clean EOF. See filters.WithAbortPropagation.
+		handler = filters.WithAbortPropagation(handler, c.RequestInfoResolver)
+
 		// Must wrap DefaultBuildHandlerChain: it reports a client disconnect as a 504
 		// timeout, and this rewrites that to 499. See filters.WithCanceledRequestStatus.
 		handler = filters.WithCanceledRequestStatus(handler)
