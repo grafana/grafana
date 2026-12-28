@@ -1,35 +1,51 @@
+import { fireEvent, waitFor } from '@testing-library/react';
 import uPlot from 'uplot';
 
 import { createTheme, type FieldSparkline, FieldType } from '@grafana/data';
 
 import { type ChartHover, formatChartTime, getXLabels, padRange, prepareChartConfig } from './chartConfig';
-import { prepareChartFrame } from './prepareChart';
+import { type ChartSource, prepareChartSource } from './prepareChart';
 
 const theme = createTheme();
 // A realistic series with spikes and dips, not a line that only trends upward.
 const VALUES = [12, 40, 8, 25, 31, 6, 18];
 
-function setup(overrides: Partial<Parameters<typeof prepareChartConfig>[0]> & { highlightIndex?: number } = {}) {
-  const { highlightIndex, ...configOverrides } = overrides;
+const COLORS: ChartSource['colors'] = { line: '#73BF69', area: '#73BF69', areaOpacity: 0.35 };
+
+type SetupOptions = Partial<Parameters<typeof prepareChartConfig>[0]> & {
+  highlightIndex?: number;
+  colors?: ChartSource['colors'];
+};
+
+function setup(overrides: SetupOptions = {}) {
+  const { highlightIndex, colors = COLORS, ...configOverrides } = overrides;
   const sparkline: FieldSparkline = {
     highlightIndex,
     x: { name: 'time', type: FieldType.time, values: VALUES.map((_, i) => (i + 1) * 60000), config: {} },
     y: { name: 'value', type: FieldType.number, values: VALUES, config: {} },
   };
-  const frame = prepareChartFrame(sparkline)!;
+  let source = prepareChartSource(sparkline, colors)!;
   const builder = prepareChartConfig({
-    sparkline,
-    frame,
+    getSource: () => source,
     theme,
-    color: '#73BF69',
-    areaColor: '#73BF69',
-    areaOpacity: 0.35,
     showArea: true,
     showAxes: false,
     timeZone: 'utc',
     ...configOverrides,
   });
-  return { builder, frame, config: builder.getConfig() };
+  return {
+    builder,
+    frame: source.frame,
+    config: builder.getConfig(),
+    setSource: (next: ChartSource) => {
+      source = next;
+    },
+  };
+}
+
+function getMarkedPoints({ series }: Pick<uPlot.Options, 'series'>) {
+  const filter = series[1].points!.filter as () => number[];
+  return filter();
 }
 
 describe('prepareChartConfig', () => {
@@ -50,7 +66,7 @@ describe('prepareChartConfig', () => {
     const max = VALUES.indexOf(Math.max(...VALUES));
     const { config } = setup({ highlightIndex: max });
 
-    expect(config.series[1].points!.filter).toEqual([max]);
+    expect(getMarkedPoints(config)).toEqual([max]);
   });
 
   it('marks only the end point with a dot', () => {
@@ -59,7 +75,35 @@ describe('prepareChartConfig', () => {
 
     expect(points.show).toBe(true);
     expect(points.size).toBe(6);
-    expect(points.filter).toEqual([VALUES.length - 1]);
+    expect(getMarkedPoints(config)).toEqual([VALUES.length - 1]);
+  });
+
+  it('follows new data, marked point and color without a new config', () => {
+    const { config, setSource } = setup();
+    const refreshed: FieldSparkline = {
+      highlightIndex: 1,
+      x: { name: 'time', type: FieldType.time, values: [600000, 1200000, 1800000], config: {} },
+      y: { name: 'value', type: FieldType.number, values: [100, 300, 200], config: {} },
+    };
+
+    setSource(prepareChartSource(refreshed, { ...COLORS, line: '#F2495C' })!);
+
+    const { x, __fixed: y } = config.scales!;
+    expect((x.range as () => [number, number])()).toEqual([600000, 1800000]);
+    expect((y.range as () => [number, number])()).toEqual([80, 320]);
+    expect(getMarkedPoints(config)).toEqual([1]);
+    expect((config.series[1].stroke as (u: unknown, seriesIdx: number) => string)({}, 1)).toBe('#F2495C');
+  });
+
+  it('marks no point when the series has no values', () => {
+    const { config, setSource } = setup();
+    const empty: FieldSparkline = {
+      y: { name: 'value', type: FieldType.number, values: [null, null], config: {} },
+    };
+
+    setSource(prepareChartSource(empty, COLORS)!);
+
+    expect(getMarkedPoints(config)).toEqual([]);
   });
 
   it('hides axes and grid unless axes are requested', () => {
@@ -109,7 +153,8 @@ describe('prepareChartConfig', () => {
       bbox: { top: 10, height: 100 },
       ctx: { createLinearGradient: jest.fn(() => gradient) },
     } as unknown as uPlot;
-    const fill = setup({ areaColor: '#FFFFFF', areaOpacity: 0.4 }).config.series[1].fill as (u: uPlot) => unknown;
+    const colors = { ...COLORS, area: '#FFFFFF', areaOpacity: 0.4 };
+    const fill = setup({ colors }).config.series[1].fill as (u: uPlot) => unknown;
 
     fill(plot);
 
@@ -152,7 +197,19 @@ describe('prepareChartConfig', () => {
       document.body.appendChild(container);
       const data = frame.fields.map((f) => Array.from(f.values)) as uPlot.AlignedData;
       const plot = new uPlot({ width: 300, height: 100, ...builder.getConfig() }, data, container);
-      return { plot, container };
+      return { plot, container, data };
+    }
+
+    async function mountRightAligned(onHover: (hover: ChartHover | null) => void) {
+      const mounted = mount(onHover);
+      const { plot } = mounted;
+      await waitFor(() => expect(plot.status).toBe(1));
+      const rect = plot.over.getBoundingClientRect();
+      jest.spyOn(plot.over, 'getBoundingClientRect').mockImplementation(() => {
+        const width = parseFloat(plot.over.style.width);
+        return { ...rect, left: 294 - width, width, height: parseFloat(plot.over.style.height) };
+      });
+      return mounted;
     }
 
     it('reports the value and time under the cursor', () => {
@@ -176,6 +233,68 @@ describe('prepareChartConfig', () => {
       plot.setCursor({ left: -10, top: -10 });
 
       expect(onHover).toHaveBeenLastCalledWith(null);
+      plot.destroy();
+      container.remove();
+    });
+
+    it('reports the point under the pointer after a resize and the refresh that follows', async () => {
+      const onHover = jest.fn();
+      const { plot, container, data } = await mountRightAligned(onHover);
+
+      fireEvent.mouseMove(plot.over, { clientX: 147, clientY: 20 });
+      expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ index: 3, left: 147, top: 20 }));
+
+      plot.setSize({ width: 200, height: 100 });
+      await waitFor(() =>
+        expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ index: 1, left: 147, top: 20 }))
+      );
+
+      onHover.mockClear();
+      plot.setData([...data]);
+      await waitFor(() => expect(onHover).toHaveBeenCalled());
+      expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ index: 1, left: 147, top: 20 }));
+      plot.destroy();
+      container.remove();
+    });
+
+    it('moves the hover to the pointer when a resize leaves it on the same point', async () => {
+      const onHover = jest.fn();
+      const { plot, container } = await mountRightAligned(onHover);
+
+      fireEvent.mouseMove(plot.over, { clientX: 140, clientY: 20 });
+      fireEvent.mouseMove(plot.over, { clientX: 165, clientY: 20 });
+      plot.setSize({ width: 286, height: 100 });
+
+      await waitFor(() => expect(onHover).toHaveBeenLastCalledWith(expect.objectContaining({ index: 3, left: 165 })));
+      plot.destroy();
+      container.remove();
+    });
+
+    it('does not bring the hover back on a resize after the pointer has left', async () => {
+      const onHover = jest.fn();
+      const { plot, container } = await mountRightAligned(onHover);
+
+      fireEvent.mouseMove(plot.over, { clientX: 147, clientY: 20 });
+      fireEvent.mouseLeave(plot.over, { clientX: 147, clientY: 20 });
+      plot.setSize({ width: 200, height: 100 });
+
+      await waitFor(() => expect(plot.over).toHaveStyle({ width: '194px' }));
+      expect(onHover).toHaveBeenLastCalledWith(null);
+      plot.destroy();
+      container.remove();
+    });
+
+    it.each([
+      { width: 100, height: 100 },
+      { width: 300, height: 20 },
+    ])('clears the hover when a resize to $width x $height moves the chart away from the pointer', async (size) => {
+      const onHover = jest.fn();
+      const { plot, container } = await mountRightAligned(onHover);
+
+      fireEvent.mouseMove(plot.over, { clientX: 147, clientY: 20 });
+      plot.setSize(size);
+
+      await waitFor(() => expect(onHover).toHaveBeenLastCalledWith(null));
       plot.destroy();
       container.remove();
     });

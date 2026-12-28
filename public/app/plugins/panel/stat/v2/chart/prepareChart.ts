@@ -15,7 +15,21 @@ import {
   sortDataFrame,
 } from '@grafana/data';
 
+import { type StatColors } from '../color/statColors';
+
 // Owned by Stat v2: adapted from the shared Sparkline so the chart can evolve independently.
+
+export interface ChartSource {
+  sparkline: FieldSparkline;
+  frame: DataFrame;
+  markedIndex: number;
+  colors: StatColors['chart'];
+}
+
+export function prepareChartSource(sparkline: FieldSparkline, colors: StatColors['chart']): ChartSource | undefined {
+  const frame = prepareChartFrame(sparkline);
+  return frame && { sparkline, frame, markedIndex: getMarkedIndex(sparkline, frame), colors };
+}
 
 /** Builds the aligned x/y frame for a sparkline, or undefined when there are too few values to draw. */
 export function prepareChartFrame(sparkline: FieldSparkline): DataFrame | undefined {

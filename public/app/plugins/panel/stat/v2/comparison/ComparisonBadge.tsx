@@ -3,7 +3,7 @@ import { memo } from 'react';
 
 import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Tooltip, useStyles2 } from '@grafana/ui';
+import { Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { getTypeSpec } from '../layout/typeSpec';
 import { type StatSize } from '../types';
@@ -24,17 +24,26 @@ export interface ComparisonBadgeProps {
 }
 
 export const ComparisonBadge = memo(({ content, color, size, showBasis, inline, appearance }: ComparisonBadgeProps) => {
-  const styles = useStyles2(getStyles, color, getTypeSpec(size).badgeHeight, Boolean(inline), appearance);
+  const theme = useTheme2();
+  const styles = useStyles2(getStyles, getTypeSpec(size).badgeHeight, Boolean(inline));
+  const badgeStyle = {
+    background: appearance?.background ?? getBadgeBackground(theme, color),
+    color: appearance?.text,
+  };
 
   return (
     <div className={styles.container}>
       <Tooltip content={<ComparisonTooltip lines={content.tooltipLines} />} placement="bottom">
-        <div className={styles.badge} data-testid="stat-comparison-badge">
-          <Triangle direction={content.direction} className={styles.icon} />
+        <div className={styles.badge} style={badgeStyle} data-testid="stat-comparison-badge">
+          <Triangle direction={content.direction} color={appearance?.icon ?? color} className={styles.icon} />
           <span>{content.badgeText}</span>
         </div>
       </Tooltip>
-      {showBasis && content.basisText && <span className={styles.basis}>{content.basisText}</span>}
+      {showBasis && content.basisText && (
+        <span className={styles.basis} style={{ color: appearance?.text }}>
+          {content.basisText}
+        </span>
+      )}
     </div>
   );
 });
@@ -50,7 +59,13 @@ function ComparisonTooltip({ lines }: { lines: string[] }) {
   );
 }
 
-function Triangle({ direction, className }: { direction: ComparisonDirection; className: string }) {
+interface TriangleProps {
+  direction: ComparisonDirection;
+  color: string;
+  className: string;
+}
+
+function Triangle({ direction, color, className }: TriangleProps) {
   if (direction === 'flat') {
     return null;
   }
@@ -58,7 +73,7 @@ function Triangle({ direction, className }: { direction: ComparisonDirection; cl
   const label = direction === 'up' ? t('stat.comparison.up', 'Up') : t('stat.comparison.down', 'Down');
 
   return (
-    <svg className={className} viewBox="0 0 8 8" role="img" aria-label={label}>
+    <svg className={className} style={{ color }} viewBox="0 0 8 8" role="img" aria-label={label}>
       <path d={direction === 'up' ? 'M4 1.5 7.5 6.5H0.5Z' : 'M4 6.5 0.5 1.5H7.5Z'} fill="currentColor" />
     </svg>
   );
@@ -74,13 +89,7 @@ export function getBadgeBackground(theme: GrafanaTheme2, color: string): string 
   return `rgb(${mixed.join(', ')})`;
 }
 
-const getStyles = (
-  theme: GrafanaTheme2,
-  color: string,
-  height: number,
-  inline: boolean,
-  appearance?: { background: string; icon: string; text: string }
-) => ({
+const getStyles = (theme: GrafanaTheme2, height: number, inline: boolean) => ({
   container: css({
     display: 'flex',
     alignItems: 'center',
@@ -95,9 +104,8 @@ const getStyles = (
     height,
     padding: theme.spacing(0, 0.75),
     borderRadius: height / 2,
-    background: appearance?.background ?? getBadgeBackground(theme, color),
     // Neutral text keeps contrast on any badge color.
-    color: appearance?.text ?? theme.colors.text.primary,
+    color: theme.colors.text.primary,
     fontFamily: theme.typography.fontFamily,
     fontSize: Math.round(height * 0.7),
     lineHeight: 1,
@@ -106,13 +114,12 @@ const getStyles = (
   icon: css({
     width: Math.round(height * 0.5),
     height: Math.round(height * 0.5),
-    color: appearance?.icon ?? color,
     flexShrink: 0,
   }),
   basis: css({
     fontSize: Math.round(height * 0.7),
     // On a colored fill the secondary text color is not readable, so the basis uses the stat's text color.
-    color: appearance?.text ?? theme.colors.text.secondary,
+    color: theme.colors.text.secondary,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',

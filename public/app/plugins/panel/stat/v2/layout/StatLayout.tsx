@@ -1,6 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { memo, type MouseEventHandler, type ReactNode } from 'react';
-import useMeasure from 'react-use/lib/useMeasure';
+import { memo, type MouseEventHandler, type ReactNode, useCallback, useState } from 'react';
 
 import { colorManipulator, type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
 import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
@@ -64,8 +63,7 @@ function getChartBox(
   placement: ChartPlacement,
   size: StatSize,
   panel: { width: number; height: number },
-  text: { width: number; height: number },
-  head: { height: number },
+  textLength: number,
   padding: number,
   gap: number
 ): ChartBox {
@@ -76,23 +74,23 @@ function getChartBox(
         width: panel.width - 2 * padding,
         height: Math.min(
           panel.height * BACKDROP_HEIGHT[size],
-          panel.height - padding - head.height - (size === 'small' ? SMALL_BACKDROP_GAP : gap)
+          panel.height - padding - textLength - (size === 'small' ? SMALL_BACKDROP_GAP : gap)
         ),
       };
     case 'beside':
       return {
         placement,
-        width: panel.width - 2 * padding - text.width - gap,
+        width: panel.width - 2 * padding - textLength - gap,
         height: panel.height - 2 * padding,
       };
     case 'below':
       return {
         placement,
         width: panel.width - 2 * padding,
-        height: panel.height - 2 * padding - text.height - gap,
+        height: panel.height - 2 * padding - textLength - gap,
       };
     case 'below-bleed':
-      return { placement, width: panel.width - 2 * padding, height: panel.height - padding - text.height - gap };
+      return { placement, width: panel.width - 2 * padding, height: panel.height - padding - textLength - gap };
   }
 }
 
@@ -117,20 +115,58 @@ export const StatLayout = memo(
     const placement = chartPlacement ?? getChartPlacement(size, format);
     const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
     const gap = theme.spacing.gridSize;
-    const styles = useStyles2(getStyles, spec, format, placement, padding, divider, colors);
-    const [textRef, textSize] = useMeasure<HTMLDivElement>();
-    const [headRef, headSize] = useMeasure<HTMLDivElement>();
+    const styles = useStyles2(
+      getStyles,
+      spec,
+      format,
+      placement,
+      padding,
+      Boolean(divider?.left),
+      Boolean(divider?.top)
+    );
 
-    const box = getChartBox(placement, size, { width, height }, textSize, headSize, padding, gap);
+    const [textLength, setTextLength] = useState<number>();
+    const dimension = placement === 'beside' ? 'width' : 'height';
+    const measureText = useCallback(
+      (element: HTMLElement | null) => {
+        if (!element) {
+          return;
+        }
+        let current: number | undefined;
+        const measure = () => {
+          const next = parseFloat(getComputedStyle(element)[dimension]) || 0;
+          if (next !== current) {
+            current = next;
+            setTextLength(next);
+          }
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+      },
+      [dimension]
+    );
+    const measureRef = renderChart && measureText;
+
+    const box =
+      textLength === undefined ? undefined : getChartBox(placement, size, { width, height }, textLength, padding, gap);
     const chart =
-      renderChart && box.width >= MIN_CHART_WIDTH && box.height >= MIN_CHART_HEIGHT
+      renderChart && box && box.width >= MIN_CHART_WIDTH && box.height >= MIN_CHART_HEIGHT
         ? renderChart({ ...box, width: Math.floor(box.width), height: Math.floor(box.height) })
         : null;
+
+    const label = value.title && (
+      <div className={styles.label} style={{ color: colors?.label }}>
+        {value.title}
+      </div>
+    );
+    const panelStyle = { width, height, color: colors?.text, background: colors?.background };
 
     const content = (
       <>
         <Stack
-          ref={textRef}
+          ref={placement === 'backdrop' ? undefined : measureRef}
           direction="column"
           alignItems="flex-start"
           justifyContent={placement === 'backdrop' || format === 'tall' ? 'flex-start' : 'center'}
@@ -139,15 +175,15 @@ export const StatLayout = memo(
           flex={placement === 'backdrop' ? '1 1 auto' : undefined}
           maxWidth={placement === 'backdrop' ? '100%' : undefined}
         >
-          <div className={styles.head} ref={headRef}>
+          <div className={styles.head} ref={placement === 'backdrop' ? measureRef : undefined}>
             {badgeInHeader
               ? (value.title || comparison) && (
                   <div className={styles.header}>
-                    {value.title && <div className={styles.label}>{value.title}</div>}
+                    {label}
                     {comparison}
                   </div>
                 )
-              : value.title && <div className={styles.label}>{value.title}</div>}
+              : label}
             <div className={cx(styles.stat, !value.title && !(badgeInHeader && comparison) && styles.statWithoutLabel)}>
               <span>
                 {value.prefix}
@@ -167,7 +203,7 @@ export const StatLayout = memo(
         <button
           type="button"
           className={cx(clearButtonStyles(theme), styles.panel, className)}
-          style={{ width, height }}
+          style={panelStyle}
           data-layout={format}
           data-divider={getDividerAttribute(divider)}
           onClick={onClick}
@@ -180,7 +216,7 @@ export const StatLayout = memo(
     return (
       <div
         className={cx(styles.panel, className)}
-        style={{ width, height }}
+        style={panelStyle}
         data-layout={format}
         data-divider={getDividerAttribute(divider)}
       >
@@ -212,8 +248,8 @@ const getStyles = (
   format: StatLayoutFormat,
   placement: ChartPlacement,
   padding: number,
-  divider?: { left?: boolean; top?: boolean },
-  colors?: Pick<StatColors, 'background' | 'text' | 'label'>
+  dividerLeft: boolean,
+  dividerTop: boolean
 ) => ({
   panel: css({
     position: 'relative',
@@ -225,10 +261,9 @@ const getStyles = (
     boxSizing: 'border-box',
     overflow: 'hidden',
     textAlign: 'left',
-    color: colors?.text ?? theme.colors.text.primary,
-    background: colors?.background,
-    ...(divider?.left && { '&::before': { ...getDividerStyles(theme), left: 0, top: 0, bottom: 0, width: 1 } }),
-    ...(divider?.top && { '&::after': { ...getDividerStyles(theme), left: 0, right: 0, top: 0, height: 1 } }),
+    color: theme.colors.text.primary,
+    ...(dividerLeft && { '&::before': { ...getDividerStyles(theme), left: 0, top: 0, bottom: 0, width: 1 } }),
+    ...(dividerTop && { '&::after': { ...getDividerStyles(theme), left: 0, right: 0, top: 0, height: 1 } }),
   }),
   head: css({
     display: 'flex',
@@ -249,7 +284,7 @@ const getStyles = (
     fontFamily: theme.typography.fontFamily,
     fontSize: spec.labelFontSize,
     lineHeight: `${spec.labelLineHeight}px`,
-    color: colors?.label ?? theme.colors.text.secondary,
+    color: theme.colors.text.secondary,
     marginRight: 'auto',
     minWidth: 0,
     overflow: 'hidden',

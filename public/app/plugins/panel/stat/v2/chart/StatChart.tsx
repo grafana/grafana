@@ -1,12 +1,12 @@
 import { css } from '@emotion/css';
-import { memo, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import { type FieldSparkline, type GrafanaTheme2, type TimeZone } from '@grafana/data';
 import { Portal, UPlotChart, useStyles2, useTheme2, VizTooltipContainer } from '@grafana/ui';
 import { getStackingGroups, preparePlotData2 } from '@grafana/ui/internal';
 
 import { type ChartHover, getXLabels, prepareChartConfig } from './chartConfig';
-import { prepareChartFrame } from './prepareChart';
+import { prepareChartSource } from './prepareChart';
 
 const LABEL_HEIGHT = 20;
 // Two time labels need this much room side by side, or they overlap.
@@ -45,28 +45,32 @@ export const StatChart = memo(
     const styles = useStyles2(getStyles);
     const [hover, setHover] = useState<ChartHover | null>(null);
 
-    const chart = useMemo(() => {
-      const frame = prepareChartFrame(sparkline);
-      if (!frame) {
-        return undefined;
-      }
-      return {
-        data: preparePlotData2(frame, getStackingGroups(frame)),
-        config: prepareChartConfig({
-          sparkline,
-          frame,
+    const source = useMemo(
+      () => prepareChartSource(sparkline, { line: color, area: areaColor, areaOpacity }),
+      [sparkline, color, areaColor, areaOpacity]
+    );
+    const data = useMemo(() => source && preparePlotData2(source.frame, getStackingGroups(source.frame)), [source]);
+
+    const sourceRef = useRef(source);
+    const publishSource = useCallback(() => {
+      sourceRef.current = source;
+    }, [source]);
+
+    const unit = sparkline.y.config.unit;
+    const config = useMemo(
+      () =>
+        prepareChartConfig({
+          getSource: () => sourceRef.current!,
+          unit,
           theme,
-          color,
-          areaColor,
-          areaOpacity,
           showArea,
           showAxes,
           bleed,
           timeZone,
           onHover: setHover,
         }),
-      };
-    }, [sparkline, theme, color, areaColor, areaOpacity, showArea, showAxes, bleed, timeZone]);
+      [unit, theme, showArea, showAxes, bleed, timeZone]
+    );
 
     const labels = useMemo(
       () => (showAxes && width >= MIN_LABELS_WIDTH ? getXLabels(sparkline, timeZone) : undefined),
@@ -74,13 +78,13 @@ export const StatChart = memo(
     );
     const plotHeight = labels ? height - LABEL_HEIGHT : height;
 
-    if (!chart || width <= 0 || plotHeight <= 0) {
+    if (!data || width <= 0 || plotHeight <= 0) {
       return null;
     }
 
     return (
       <div className={styles.chart} data-testid="stat-chart">
-        <UPlotChart data={chart.data} config={chart.config} width={width} height={plotHeight} />
+        <UPlotChart data={data} config={config} width={width} height={plotHeight} beforeUpdate={publishSource} />
         {labels && (
           <div className={styles.labels} style={{ width, height: LABEL_HEIGHT }}>
             <span>{labels[0]}</span>
