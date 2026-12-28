@@ -190,7 +190,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 					Region: "us-east-1",
 					AssumeRole: &secretv1beta1.KeeperAWSAssumeRole{
 						AssumeRoleArn: "arn",
-						ExternalID:    "external-id",
+						ExternalID:    new("external-id"),
 					},
 				},
 			},
@@ -207,7 +207,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "us-east-1", keeper.Spec.Aws.Region)
 		require.Equal(t, "arn", keeper.Spec.Aws.AssumeRole.AssumeRoleArn)
-		require.Equal(t, "external-id", keeper.Spec.Aws.AssumeRole.ExternalID)
+		require.Equal(t, "external-id", *keeper.Spec.Aws.AssumeRole.ExternalID)
 
 		// Update with new AWS config
 		updatedKeeper := &secretv1beta1.Keeper{
@@ -217,7 +217,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 					Region: "us-east-2",
 					AssumeRole: &secretv1beta1.KeeperAWSAssumeRole{
 						AssumeRoleArn: "arn-2",
-						ExternalID:    "external-id-2",
+						ExternalID:    new("external-id-2"),
 					},
 				},
 			},
@@ -234,7 +234,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "us-east-2", updatedKeeper.Spec.Aws.Region)
 		require.Equal(t, "arn-2", updatedKeeper.Spec.Aws.AssumeRole.AssumeRoleArn)
-		require.Equal(t, "external-id-2", updatedKeeper.Spec.Aws.AssumeRole.ExternalID)
+		require.Equal(t, "external-id-2", *updatedKeeper.Spec.Aws.AssumeRole.ExternalID)
 	})
 
 	t.Run("list keepers in empty namespace", func(t *testing.T) {
@@ -276,7 +276,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 					Region: "us-east-1",
 					AssumeRole: &secretv1beta1.KeeperAWSAssumeRole{
 						AssumeRoleArn: "arn",
-						ExternalID:    "external-id",
+						ExternalID:    new("external-id"),
 					},
 				},
 			},
