@@ -676,6 +676,43 @@ describe('restoreCustomOverrideRules', () => {
     expect(result.defaults.varMappings).toEqual({ unit: '$unit', 'custom.lineWidth': '$width' });
     expect(result.overrides).toEqual(old.overrides);
   });
+
+  it('should keep custom override order when restoring rules with the same matcher', () => {
+    const previous = {
+      defaults: {},
+      overrides: [
+        {
+          matcher: { id: 'byRegexp', options: '/^api-prod$/' },
+          properties: [{ id: 'unit', value: 'ms' }],
+        },
+        {
+          matcher: { id: 'byRegexp', options: '/^api-/' },
+          properties: [{ id: 'custom.lineWidth', value: 1 }],
+        },
+        {
+          matcher: { id: 'byRegexp', options: '/^api-prod$/' },
+          properties: [{ id: 'custom.lineWidth', value: 5 }],
+        },
+      ],
+    };
+
+    const result = restoreCustomOverrideRules(clearCustomFieldConfig(previous), previous);
+
+    expect(result.overrides).toEqual([
+      {
+        matcher: { id: 'byRegexp', options: '/^api-prod$/' },
+        properties: [{ id: 'unit', value: 'ms' }],
+      },
+      {
+        matcher: { id: 'byRegexp', options: '/^api-/' },
+        properties: [{ id: 'custom.lineWidth', value: 1 }],
+      },
+      {
+        matcher: { id: 'byRegexp', options: '/^api-prod$/' },
+        properties: [{ id: 'custom.lineWidth', value: 5 }],
+      },
+    ]);
+  });
 });
 
 interface ScenarioOptions {
