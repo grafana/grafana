@@ -196,6 +196,7 @@ declare module "@openfeature/core" {
     | "datasources.queryGateway"
     | "datasources.querier.newName"
     | "datasources.mtOAuthPassthroughFrontend"
+    | "datasources.mtAzureCurrentUserFrontend"
     | "grafana.panelPluginTransformations"
     | "grafana.dashboardsAutoHeightPanels"
     | "grafana.dashboardAutoGridDefault"

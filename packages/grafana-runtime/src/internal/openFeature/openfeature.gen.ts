@@ -150,6 +150,8 @@ export const FlagKeys = {
   DatasourcesGatewayGuardrails: "datasources.gatewayGuardrails",
   /** Enable support for query gateway rate limits */
   DatasourcesGatewayRateLimits: "datasources.gatewayRateLimits",
+  /** Send data sources with Azure Current User auth to the app platform APIs */
+  DatasourcesMtAzureCurrentUserFrontend: "datasources.mtAzureCurrentUserFrontend",
   /** Send data sources with Forward OAuth Identity to the app platform APIs */
   DatasourcesMtOAuthPassthroughFrontend: "datasources.mtOAuthPassthroughFrontend",
   /** Data source query service, use the new name */
@@ -1196,6 +1198,17 @@ export const useFlagDatasourcesGatewayGuardrails = (options?: ReactFlagEvaluatio
  */
 export const useFlagDatasourcesGatewayRateLimits = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("datasources.gatewayRateLimits", false, options).value;
+};
+
+/**
+ * Send data sources with Azure Current User auth to the app platform APIs
+ *
+ * **Details:**
+ * - flag key: `datasources.mtAzureCurrentUserFrontend`
+ * - default value: `false`
+ */
+export const useFlagDatasourcesMtAzureCurrentUserFrontend = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("datasources.mtAzureCurrentUserFrontend", false, options).value;
 };
 
 /**
