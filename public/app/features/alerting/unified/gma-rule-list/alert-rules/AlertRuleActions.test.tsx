@@ -10,10 +10,10 @@ import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { setupMswServer } from '../../mockApi';
-import { setFolderResponse } from '../../mocks/server/configure';
+import { setFolderResponse, setRulesAPIGroupVersions } from '../../mocks/server/configure';
 import { getAlertRuleHandlerV1Beta1 } from '../../mocks/server/handlers/k8s/alertRules.k8s';
 import { grantPermissionsHelper } from '../../test/test-utils';
-import { mockK8sAlertRule } from '../mocks/handlers';
+import { getAlertRuleHandler, mockK8sAlertRule } from '../mocks/handlers';
 
 jest.mock('@grafana/assistant', () => ({
   ...jest.requireActual('@grafana/assistant'),
@@ -214,6 +214,22 @@ describe('AlertRuleActions', () => {
     expect(editor.value).toContain('name: rule-1');
     expect(editor.value).not.toContain('resourceVersion');
     expect(editor.value).not.toContain('namespace:');
+  });
+
+  // The frontend can run against a backend that only serves v0alpha1; export should still work
+  // against the served version rather than always hitting v1beta1 and failing.
+  it('falls back to the v0alpha1 GET when the backend only serves v0alpha1', async () => {
+    setRulesAPIGroupVersions(['v0alpha1']);
+    const rule = ruleWithPerms();
+    server.use(getAlertRuleHandler([rule]));
+    renderActions(rule);
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+
+    const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
+    expect(editor.value).toContain('apiVersion: rules.alerting.grafana.app/v0alpha1');
+    expect(editor.value).toContain('kind: AlertRule');
+    expect(editor.value).toContain('name: rule-1');
   });
 
   it('does not show the legacy File Provisioning banner in the Export drawer', async () => {

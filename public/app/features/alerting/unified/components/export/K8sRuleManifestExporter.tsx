@@ -1,35 +1,37 @@
 import { skipToken } from '@reduxjs/toolkit/query';
 import { dump } from 'js-yaml';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import {
-  type AlertRule,
-  type RecordingRule,
-  useGetAlertRuleQuery,
-  useGetRecordingRuleQuery,
+  useGetAlertRuleQuery as useGetAlertRuleQueryV0alpha1,
+  useGetRecordingRuleQuery as useGetRecordingRuleQueryV0alpha1,
+} from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+import {
+  useGetAlertRuleQuery as useGetAlertRuleQueryV1beta1,
+  useGetRecordingRuleQuery as useGetRecordingRuleQueryV1beta1,
 } from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
 import { Trans, t } from '@grafana/i18n';
 import { Alert, LoadingPlaceholder } from '@grafana/ui';
+
+import { type RulesAPIVersion, resolveRulesAPIVersion } from '../../api/rulesApiVersion';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
 import { type ExportFormats, type K8sManifestExportFormats, k8sManifestExportProviders } from './providers';
 import { sanitizeRuleForExport } from './sanitizeRuleForExport';
 
-// The caller's `rule` comes from a v0alpha1 list; v1beta1 is the server-preferred shape for k8s
-// manifest consumers (kubectl, pipelines). Rather than relabeling v0alpha1 and mirroring every
-// version difference on the client, re-fetch through v1beta1 and let the server convert.
-type ExportableRule = AlertRule | RecordingRule;
-
 interface K8sRuleManifestExporterProps {
-  rule: Pick<ExportableRule, 'kind'> & { metadata: { name?: string } };
+  // The generated AlertRule and RecordingRule types from either version type `kind` as a plain
+  // `string`, so widen here and discriminate on the value at render time.
+  rule: { kind: string; metadata: { name?: string } };
   onClose: () => void;
 }
 
 /**
  * Exports a single Grafana-managed rule as a Kubernetes manifest (YAML or JSON). Re-fetches the rule
- * through the v1beta1 API so the exported manifest is already in the shape the k8s rules API serves,
- * then the sanitizer strips server-populated metadata.
+ * through whichever rules API version the backend serves — v1beta1 where available, falling back to
+ * v0alpha1 — so the exported manifest is already in the shape the k8s rules API serves and the
+ * sanitizer only needs to strip server-populated metadata.
  */
 export function K8sRuleManifestExporter({ rule, onClose }: K8sRuleManifestExporterProps) {
   const [activeTab, setActiveTab] = useState<K8sManifestExportFormats>('yaml');
@@ -60,11 +62,47 @@ interface K8sRuleManifestPreviewProps {
 
 function K8sRuleManifestPreview({ rule, format, onClose }: K8sRuleManifestPreviewProps) {
   const name = rule.metadata.name;
-  // Only the hook for this rule's kind fires; the other sees skipToken.
-  const alert = useGetAlertRuleQuery(rule.kind === 'AlertRule' && name ? { name } : skipToken);
-  const recording = useGetRecordingRuleQuery(rule.kind === 'RecordingRule' && name ? { name } : skipToken);
-  const query = rule.kind === 'AlertRule' ? alert : recording;
-  const { currentData: fetched, isLoading, isError } = query;
+  const [version, setVersion] = useState<RulesAPIVersion>();
+
+  useEffect(() => {
+    resolveRulesAPIVersion().then(setVersion);
+  }, []);
+
+  // Hooks can't be conditional, so both versions' queries are wired up for both kinds; only the
+  // one matching the resolved version + kind runs, the other three see skipToken.
+  // refetchOnMountOrArgChange keeps a reopened drawer from serving a stale cached rule after an
+  // edit — list-side mutations go through v0alpha1 and wouldn't invalidate the v1beta1 cache.
+  const refetchOption = { refetchOnMountOrArgChange: true };
+  const v1Alert = useGetAlertRuleQueryV1beta1(
+    version === 'v1beta1' && rule.kind === 'AlertRule' && name ? { name } : skipToken,
+    refetchOption
+  );
+  const v1Recording = useGetRecordingRuleQueryV1beta1(
+    version === 'v1beta1' && rule.kind === 'RecordingRule' && name ? { name } : skipToken,
+    refetchOption
+  );
+  const v0Alert = useGetAlertRuleQueryV0alpha1(
+    version === 'v0alpha1' && rule.kind === 'AlertRule' && name ? { name } : skipToken,
+    refetchOption
+  );
+  const v0Recording = useGetRecordingRuleQueryV0alpha1(
+    version === 'v0alpha1' && rule.kind === 'RecordingRule' && name ? { name } : skipToken,
+    refetchOption
+  );
+
+  const activeQuery = (() => {
+    if (version === 'v1beta1') {
+      return rule.kind === 'AlertRule' ? v1Alert : v1Recording;
+    }
+    if (version === 'v0alpha1') {
+      return rule.kind === 'AlertRule' ? v0Alert : v0Recording;
+    }
+    return undefined;
+  })();
+
+  const fetched = activeQuery?.currentData;
+  const isLoading = !version || Boolean(activeQuery?.isLoading);
+  const isError = Boolean(activeQuery?.isError);
 
   const text = useMemo(() => {
     if (!fetched) {
