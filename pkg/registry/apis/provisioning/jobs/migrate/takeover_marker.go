@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"golang.org/x/sync/errgroup"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/util/retry"
@@ -60,20 +62,22 @@ func (m *takeoverMarker) MarkForTakeover(ctx context.Context, repo *provisioning
 	// Resolve every client first. An early return after a goroutine has started
 	// would leave that goroutine running.
 	resourceClients := make([]dynamic.ResourceInterface, len(ids))
+	resourceGVRs := make([]schema.GroupVersionResource, len(ids))
 	for i, id := range ids {
-		client, _, err := clients.ForKind(ctx, schema.GroupVersionKind{Group: id.Group, Kind: id.Kind})
+		client, gvr, err := clients.ForKind(ctx, schema.GroupVersionKind{Group: id.Group, Kind: id.Kind})
 		if err != nil {
 			return fmt.Errorf("get resource client for %s/%s: %w", id.Group, id.Kind, err)
 		}
 		resourceClients[i] = client
+		resourceGVRs[i] = gvr
 	}
 
 	group, ctx := errgroup.WithContext(ctx)
 	group.SetLimit(markConcurrency)
 	for i, id := range ids {
-		client := resourceClients[i]
+		client, gvr := resourceClients[i], resourceGVRs[i]
 		group.Go(func() error {
-			if err := markResource(ctx, client, id.Name, mark); err != nil {
+			if err := markResource(ctx, clients, client, gvr, id.Name, mark); err != nil {
 				return fmt.Errorf("mark %s/%s %s for takeover: %w", id.Group, id.Kind, id.Name, err)
 			}
 			return nil
@@ -84,7 +88,9 @@ func (m *takeoverMarker) MarkForTakeover(ctx context.Context, repo *provisioning
 
 // markResource writes the mark on the object that it read, so the update carries the
 // resourceVersion. If another writer changed the object, the update conflicts and we read again.
-func markResource(ctx context.Context, client dynamic.ResourceInterface, name, mark string) error {
+// The preferred version converts a resource that is stored at another version, and the
+// conversion can lose content. So we write through the version that the resource is stored at.
+func markResource(ctx context.Context, clients resources.ResourceClients, client dynamic.ResourceInterface, gvr schema.GroupVersionResource, name, mark string) error {
 	return retry.RetryOnConflict(retry.DefaultBackoff, func() error {
 		obj, err := client.Get(ctx, name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
@@ -92,6 +98,27 @@ func markResource(ctx context.Context, client dynamic.ResourceInterface, name, m
 		}
 		if err != nil {
 			return err
+		}
+
+		writeClient := client
+		version, err := storedVersionToWrite(obj, gvr)
+		if err != nil {
+			return err
+		}
+		if version != "" {
+			storedGVR := gvr
+			storedGVR.Version = version
+			writeClient, _, err = clients.ForResource(ctx, storedGVR)
+			if err != nil {
+				return fmt.Errorf("get client for version %s: %w", version, err)
+			}
+			obj, err = writeClient.Get(ctx, name, metav1.GetOptions{})
+			if apierrors.IsNotFound(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
 		}
 
 		meta, err := utils.MetaAccessor(obj)
@@ -106,7 +133,7 @@ func markResource(ctx context.Context, client dynamic.ResourceInterface, name, m
 		}
 
 		meta.SetAnnotation(utils.AnnoKeyTakeoverBy, mark)
-		updated, err := client.Update(ctx, obj, metav1.UpdateOptions{})
+		updated, err := writeClient.Update(ctx, obj, metav1.UpdateOptions{})
 		if err != nil {
 			return err
 		}
@@ -115,4 +142,24 @@ func markResource(ctx context.Context, client dynamic.ResourceInterface, name, m
 		}
 		return nil
 	})
+}
+
+// storedVersionToWrite returns the version to write a resource through, or an empty string
+// when the version of gvr is already the one that the resource is stored at.
+// A v0 resource is written as v1, like the export does, because v0 converts to v1 without loss.
+func storedVersionToWrite(obj *unstructured.Unstructured, gvr schema.GroupVersionResource) (string, error) {
+	stored, _, _ := unstructured.NestedString(obj.Object, "status", "conversion", "storedVersion")
+	if stored == "" {
+		if failed, _, _ := unstructured.NestedBool(obj.Object, "status", "conversion", "failed"); failed {
+			return "", errors.New("conversion failed but no storedVersion available")
+		}
+		return "", nil
+	}
+	if strings.HasPrefix(stored, "v0") {
+		stored = resources.DashboardResource.Version
+	}
+	if stored == gvr.Version {
+		return "", nil
+	}
+	return stored, nil
 }
