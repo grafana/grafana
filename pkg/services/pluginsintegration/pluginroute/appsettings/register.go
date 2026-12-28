@@ -5,17 +5,9 @@ import (
 	"fmt"
 	"sync"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-	"k8s.io/apiserver/pkg/registry/rest"
-	genericapiserver "k8s.io/apiserver/pkg/server"
-
-	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
@@ -30,6 +22,13 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
+	"k8s.io/apiserver/pkg/registry/rest"
+	genericapiserver "k8s.io/apiserver/pkg/server"
 )
 
 var (
@@ -81,8 +80,8 @@ type Builder struct {
 	// The settings API group is the plugin ID.
 	group           string
 	pluginJSON      plugins.JSONData
-	settings        *app.ManifestData // declares the resources and proxy routes
-	client          PluginClient      // will only ever be called with the same plugin id!
+	settings        *manifest.GroupDefinition // declares the resources and proxy routes
+	client          PluginClient              // will only ever be called with the same plugin id!
 	contextProvider PluginContextWrapper
 	schemas         map[string]*pluginschema.PluginSchema
 	decrypter       decrypt.DecryptService
@@ -103,24 +102,20 @@ type Builder struct {
 	routes     *settingsRoutes
 }
 
-// ValidateVersions keeps discovery and the settings handler in sync. Legacy
-// apps without a manifest get the built-in settings API.
+// ValidateVersions keeps discovery and the settings handler in sync. An app
+// that declares no settings group gets the built-in settings API.
 func ValidateVersions(plugin definition.PluginDefinition) error {
-	if plugin.Settings == nil && plugin.Plugin == nil {
-		return nil
+	settings, ok, err := plugin.SettingsGroup()
+	if err != nil || !ok {
+		return err
 	}
-	if plugin.Settings != nil {
-		served := false
-		for _, v := range plugin.Settings.Versions {
-			if !v.Served {
-				continue
-			}
-			if v.Name != apppluginV0.VERSION {
-				return fmt.Errorf("plugin %q: unsupported settings version %q, only %s is served", plugin.JSONData.ID, v.Name, apppluginV0.VERSION)
-			}
-			served = true
+	for _, v := range settings.Versions {
+		if v.Served && v.Name != apppluginV0.VERSION {
+			return fmt.Errorf("plugin %q: unsupported settings version %q, only %s is served", plugin.JSONData.ID, v.Name, apppluginV0.VERSION)
 		}
-		if served {
+	}
+	for _, v := range settings.Versions {
+		if v.Served {
 			return nil
 		}
 	}
@@ -143,10 +138,14 @@ func NewBuilder(
 	if client == nil || contextProvider == nil {
 		return nil, fmt.Errorf("plugin %q: settings require a plugin client and context provider", plugin.JSONData.ID)
 	}
+	settings, _, err := plugin.SettingsGroup()
+	if err != nil {
+		return nil, err
+	}
 	return &Builder{
 		group:           plugin.JSONData.ID,
 		pluginJSON:      plugin.JSONData,
-		settings:        plugin.Settings,
+		settings:        settings,
 		client:          client,
 		contextProvider: contextProvider,
 		schemas:         plugin.Schemas,

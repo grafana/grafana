@@ -251,6 +251,21 @@
     },
     {
       "metadata": {
+        "name": "alerting.ruleQualityBackendChecks",
+        "resourceVersion": "1798039178609",
+        "creationTimestamp": "2026-12-23T15:19:38Z"
+      },
+      "spec": {
+        "description": "Read the alert quality list and score from the backend instead of computing them in the browser.",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.ruleQualityFix",
         "resourceVersion": "1792163593889",
         "creationTimestamp": "2026-10-16T14:46:28Z",
@@ -2116,7 +2131,8 @@
       "metadata": {
         "name": "dashboards.libraryPanelHorizontalRepeatFullWidth",
         "resourceVersion": "1791472020296",
-        "creationTimestamp": "2026-10-08T15:07:00Z"
+        "creationTimestamp": "2026-10-08T15:07:00Z",
+        "deletionTimestamp": "2026-12-23T19:19:09Z"
       },
       "spec": {
         "description": "Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out",
@@ -2130,7 +2146,8 @@
       "metadata": {
         "name": "dashboards.libraryPanelRepeatFromServerResolution",
         "resourceVersion": "1791320467097",
-        "creationTimestamp": "2026-10-06T21:01:07Z"
+        "creationTimestamp": "2026-10-06T21:01:07Z",
+        "deletionTimestamp": "2026-12-23T19:50:55Z"
       },
       "spec": {
         "description": "Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state",
@@ -2144,7 +2161,8 @@
       "metadata": {
         "name": "dashboards.publicDashboardBadgeFromApi",
         "resourceVersion": "1791322319214",
-        "creationTimestamp": "2026-10-06T21:31:59Z"
+        "creationTimestamp": "2026-10-06T21:31:59Z",
+        "deletionTimestamp": "2026-12-23T19:50:55Z"
       },
       "spec": {
         "description": "Resolves the dashboard toolbar public-share badge from the public dashboards API instead of the access.isPublic field on /dto",

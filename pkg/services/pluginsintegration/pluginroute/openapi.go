@@ -22,10 +22,7 @@ import (
 func (b *manifestBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 	return func(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 		base := apppluginV0.GetOpenAPIDefinitions(ref)
-		// The group was checked when the handler was built, so this cannot fail.
-		if defs, err := kindstore.LoadGroupOpenAPIDefinitions(ref, b.group); err == nil {
-			maps.Copy(base, defs)
-		}
+		maps.Copy(base, kindstore.LoadOpenAPIDefinitions(ref, b.group))
 
 		// The route builder needs models for the unstructured Go types.
 		base[openapiutil.GetCanonicalTypeName(unstructured.Unstructured{})] = b.unstructuredOpenAPIDefinition("")
@@ -131,7 +128,7 @@ func openAPIGroup(group manifest.GroupDefinition, v manifest.VersionDefinition) 
 		k := group.Kinds[name]
 		entry := k.Versions[v.Name]
 		data.Kinds[name] = manifest.KindDefinition{
-			Resource: k.Resource, Plural: k.Plural, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
+			Resource: k.Resource, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
 			ClusterScoped: k.ClusterScoped,
 			Versions: map[string]manifest.VersionedKindDefinition{v.Name: {
 				Schema: entry.Schema, SecureValues: entry.SecureValues, SelectableFields: entry.SelectableFields,

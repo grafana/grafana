@@ -4,8 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	approutes "github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
@@ -19,7 +17,7 @@ import (
 
 var logger = log.New("plugins.appsettings")
 
-// settingsRoutes are the routes the settings manifest declares below the
+// settingsRoutes are the routes the settings group declares below the
 // settings object (definition.PluginDefinition.LoadSettings).
 type settingsRoutes struct {
 	// proxy are the proxy subresource's routes, or nil when it has none.
@@ -31,11 +29,11 @@ type settingsRoutes struct {
 	resources map[string]spec3.PathProps
 
 	// components are the schemas, responses and examples the routes refer to.
-	components app.ManifestVersionOpenAPIComponents
+	components manifest.OpenAPIComponents
 }
 
-// proxyRoutes are the proxy routes of the settings manifest, served through
-// routemux, as a manifest version's routes are.
+// proxyRoutes are the proxy routes of the settings group, served through
+// routemux, as a group version's routes are.
 type proxyRoutes struct {
 	version routemux.Version
 
@@ -47,8 +45,8 @@ type proxyRoutes struct {
 	paths map[string]spec3.PathProps
 }
 
-// compileSettingsRoutes resolves the routes of a settings manifest.
-func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) {
+// compileSettingsRoutes resolves the routes of a settings group.
+func compileSettingsRoutes(settings *manifest.GroupDefinition) (*settingsRoutes, error) {
 	compiled := &settingsRoutes{resources: map[string]spec3.PathProps{}}
 	if settings == nil {
 		return compiled, nil
@@ -59,13 +57,13 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 			idx = i
 		}
 	}
-	if idx < 0 || len(settings.Versions[idx].OpenAPI.Paths) == 0 {
+	if idx < 0 {
 		return compiled, nil
 	}
 	version := settings.Versions[idx]
 	compiled.components = version.OpenAPI.Components
 
-	parsed, problems := approutes.Parse(version, definition.SettingsRouteOptions)
+	parsed, problems := routes.Parse(*settings, version.Name, definition.SettingsRouteOptions)
 	if len(problems) > 0 {
 		errs := make([]error, len(problems))
 		for i, p := range problems {
@@ -78,15 +76,15 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 		routes: map[string]map[string]*plugins.Route{},
 		paths:  map[string]spec3.PathProps{},
 	}
-	var proxied []approutes.Route
+	var proxied []routes.Route
 	for _, r := range parsed {
 		switch {
 		case definition.IsBelow(r.Declared, definition.SettingsResourcesRoot):
 			compiled.resources[r.Declared] = r.Operations
 		case definition.IsBelow(r.Declared, definition.SettingsProxyRoot):
 			byMethod := map[string]*plugins.Route{}
-			for method, op := range approutes.Operations(&r.Operations) {
-				route, err := definition.ProxyRouteFor(r, method, op)
+			for method, op := range routes.Operations(&r.Operations) {
+				route, err := definition.ProxyRouteFor(r.Declared, method, op)
 				if err != nil {
 					return nil, err
 				}
@@ -98,28 +96,10 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 		}
 	}
 	if len(proxied) > 0 {
-		proxy.version = routemux.Version{Name: version.Name, Routes: mountedRoutes(definition.WithTrailingSlashes(proxied))}
+		proxy.version = routemux.Version{Name: version.Name, Routes: definition.WithTrailingSlashes(proxied)}
 		compiled.proxy = proxy
 	}
 	return compiled, nil
-}
-
-// mountedRoutes are the settings routes as routemux mounts them. The settings
-// manifest is still parsed as an app SDK manifest, while routemux mounts plugin
-// SDK routes; only what routemux and routeFor read is carried over.
-func mountedRoutes(declared []approutes.Route) []routes.Route {
-	out := make([]routes.Route, len(declared))
-	for i, r := range declared {
-		out[i] = routes.Route{
-			Declared: r.Declared, Namespaced: r.Namespaced, Subresource: r.Subresource,
-			Pattern: r.Pattern, SpecPath: r.SpecPath, Operations: r.Operations, Authz: r.Authz,
-		}
-		if r.Kind != nil {
-			out[i].Kind = &manifest.KindDefinition{Resource: r.Kind.Resource, Plural: r.Kind.Plural}
-			out[i].KindName = r.Kind.Kind
-		}
-	}
-	return out
 }
 
 // routeFor returns the plugin route a request is forwarded with. ServeMux

@@ -19,7 +19,7 @@ interface SaveButtonProps {
 export function SaveButton({ target, parentRef }: SaveButtonProps) {
   const { queryLibraryEnabled, renderSavedQueryButtons, isEditingQuery, setIsEditingQuery } = useQueryLibraryContext();
   const { setSelectedQuery } = useQueryEditorUIContext();
-  const { updateSelectedQuery, addQuery, runQueries } = useActionsContext();
+  const { replaceQuery, runQueries } = useActionsContext();
   const { query: targetQuery, cardType, dsData } = target;
 
   const onUpdateSuccess = useCallback(() => {
@@ -32,13 +32,7 @@ export function SaveButton({ target, parentRef }: SaveButtonProps) {
     (query: DataQuery) => {
       // Replace the target query with the library query, preserving refId
       const originalRefId = targetQuery.refId;
-      updateSelectedQuery(
-        {
-          ...query,
-          refId: originalRefId, // Keep the original refId
-        },
-        originalRefId
-      );
+      replaceQuery(originalRefId, [query]);
 
       // Update selected query to the new query
       setSelectedQuery({ ...query, refId: originalRefId });
@@ -46,7 +40,7 @@ export function SaveButton({ target, parentRef }: SaveButtonProps) {
       // Run queries with the new query from library
       runQueries();
     },
-    [targetQuery.refId, updateSelectedQuery, setSelectedQuery, runQueries]
+    [targetQuery.refId, replaceQuery, setSelectedQuery, runQueries]
   );
 
   // Callback when the user selects a multi-query entry (e.g. a recent entry that ran several
@@ -59,24 +53,11 @@ export function SaveButton({ target, parentRef }: SaveButtonProps) {
       }
 
       const originalRefId = targetQuery.refId;
-      const [first, ...rest] = queries;
-
-      const replacement = { ...first, refId: originalRefId };
-      updateSelectedQuery(replacement, originalRefId);
-      setSelectedQuery(replacement);
-
-      // Insert the remaining queries after the replaced one, chaining so order is preserved.
-      let afterRefId = originalRefId;
-      for (const query of rest) {
-        const newRefId = addQuery(query, afterRefId);
-        if (newRefId) {
-          afterRefId = newRefId;
-        }
-      }
-
+      replaceQuery(originalRefId, queries);
+      setSelectedQuery({ ...queries[0], refId: originalRefId });
       runQueries();
     },
-    [targetQuery.refId, updateSelectedQuery, setSelectedQuery, addQuery, runQueries]
+    [targetQuery.refId, replaceQuery, setSelectedQuery, runQueries]
   );
 
   // Only queries can be saved to library (expressions/transformations can't)

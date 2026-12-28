@@ -5,14 +5,13 @@ import (
 	"maps"
 	"reflect"
 
-	"k8s.io/kube-openapi/pkg/common"
-	"k8s.io/kube-openapi/pkg/spec3"
-	"k8s.io/kube-openapi/pkg/validation/spec"
-
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
+	"k8s.io/kube-openapi/pkg/common"
+	"k8s.io/kube-openapi/pkg/spec3"
+	"k8s.io/kube-openapi/pkg/validation/spec"
 )
 
 func (b *Builder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
@@ -21,7 +20,7 @@ func (b *Builder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 
 func (b *Builder) settingsKind() (manifest.VersionedKindDefinition, error) {
 	kind := manifest.VersionedKindDefinition{
-		Health: &manifest.Health{Endpoint: new(true)},
+		Health: &manifest.Health{},
 	}
 	if b.settings == nil {
 		return kind, nil
@@ -30,17 +29,17 @@ func (b *Builder) settingsKind() (manifest.VersionedKindDefinition, error) {
 		if v.Name != apppluginV0.VERSION || !v.Served {
 			continue
 		}
-		for _, k := range v.Kinds {
+		for _, name := range b.settings.KindNamesForVersion(v.Name) {
+			k := b.settings.Kinds[name]
 			if k.Resource != apppluginV0.APP_RESOURCE_NAME {
 				continue
 			}
-			for _, value := range k.SecureValues {
-				kind.SecureValues = append(kind.SecureValues, manifest.SecureValue(value))
-			}
+			declared := k.Versions[v.Name]
+			kind.SecureValues = append(kind.SecureValues, declared.SecureValues...)
 			// The SDK derives an unrestricted spec when none
 			// is declared. Keep the SDK default and its example in that case.
-			if k.Schema != nil {
-				raw := k.Schema.AsOpenAPI3SchemasMap()
+			if declared.Schema != nil {
+				raw := declared.Schema.AsOpenAPI3SchemasMap()
 				if len(raw) == 2 && reflect.DeepEqual(raw["spec"], map[string]any{"type": "object", "additionalProperties": true}) {
 					return kind, nil
 				}
@@ -74,12 +73,12 @@ func (b *Builder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI, error)
 	group := manifest.GroupDefinition{
 		Group: b.group,
 		Kinds: map[string]manifest.KindDefinition{"Settings": {
-			Resource: apppluginV0.APP_RESOURCE_NAME, Plural: "Settings", FixedNames: []string{"instance"},
+			Resource: apppluginV0.APP_RESOURCE_NAME, FixedNames: []string{"instance"},
 			Versions: map[string]manifest.VersionedKindDefinition{version: kind},
 		}},
 		Versions: []manifest.VersionDefinition{{
 			Name: version, Served: true,
-			OpenAPI: manifest.VersionOpenAPI{Paths: paths, Components: manifest.OpenAPIComponents(settings.components)},
+			OpenAPI: manifest.VersionOpenAPI{Paths: paths, Components: settings.components},
 		}},
 	}
 	info := b.pluginJSON.Info

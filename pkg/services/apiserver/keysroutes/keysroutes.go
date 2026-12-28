@@ -6,14 +6,14 @@ import (
 	"slices"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 // supportedKindScope is the only kind scope list-keys is mounted for. A
@@ -50,8 +50,7 @@ func BuildFromManifests(
 }
 
 // BuildForServedGroupVersions is BuildFromManifests for a host that knows which
-// group versions it serves without builders or installers to ask, such as an app
-// plugin mounting its own manifest.
+// group versions it serves without builders or installers to ask.
 func BuildForServedGroupVersions(
 	manifests []*app.ManifestData,
 	served map[schema.GroupVersion]bool,
@@ -59,65 +58,32 @@ func BuildForServedGroupVersions(
 	tracer tracing.Tracer,
 	store resourcepb.ResourceStoreClient,
 ) []builder.GroupVersionRoutes {
-	// Callers own the toggle: they read it from their own config, and the plugin
-	// spec builder sets it unconditionally to describe the route.
-	if !enabled || store == nil {
-		return nil
-	}
-
-	handler := keysapi.NewHandler(store, tracer)
-	scopes := map[schema.GroupVersion]*routeScopes{}
-	mounted := map[schema.GroupVersionResource]bool{}
-	optedOut := listKeysOptOuts(manifests, served)
-
-	for _, m := range manifests {
-		if m == nil {
-			continue
-		}
-		for _, version := range m.Versions {
-			if !version.Served {
-				continue
-			}
-			gv := schema.GroupVersion{Group: m.Group, Version: version.Name}
-			if !served[gv] {
-				continue
-			}
-			for _, kind := range version.Kinds {
-				if kind.Scope != supportedKindScope {
-					continue
-				}
-				// Without a resource name the route would mount at the group root.
-				if kind.Resource == "" {
-					continue
-				}
-				resourceName := kind.Resource
-				gvr := gv.WithResource(resourceName)
-				if optedOut[gvr] {
-					continue
-				}
-				if mounted[gvr] {
-					continue
-				}
-				mounted[gvr] = true
-				if scopes[gv] == nil {
-					scopes[gv] = &routeScopes{}
-				}
-				scopes[gv].cluster = append(scopes[gv].cluster,
-					handler.ListKeysRoute(gv.Group, gv.Version, resourceName, kind.Kind))
-				scopes[gv].namespaced = append(scopes[gv].namespaced,
-					handler.ListKeysInNamespaceRoute(gv.Group, gv.Version, resourceName, kind.Kind))
-			}
-		}
-	}
-
-	return toGroupVersionRoutes(scopes)
+	return build(manifestKinds(manifests, served), enabled, tracer, store)
 }
 
-func listKeysOptOuts(
-	manifests []*app.ManifestData,
+// BuildForServedGroups is BuildForServedGroupVersions for plugin SDK groups,
+// such as those of an app plugin.
+func BuildForServedGroups(
+	groups []manifest.GroupDefinition,
 	served map[schema.GroupVersion]bool,
-) map[schema.GroupVersionResource]bool {
-	optedOut := map[schema.GroupVersionResource]bool{}
+	enabled bool,
+	tracer tracing.Tracer,
+	store resourcepb.ResourceStoreClient,
+) []builder.GroupVersionRoutes {
+	return build(groupKinds(groups, served), enabled, tracer, store)
+}
+
+// servedKind is one served version of a kind, as the list-keys routes read it.
+type servedKind struct {
+	gv         schema.GroupVersion
+	kind       string
+	resource   string
+	namespaced bool
+	listKeys   bool
+}
+
+func manifestKinds(manifests []*app.ManifestData, served map[schema.GroupVersion]bool) []servedKind {
+	var out []servedKind
 	for _, m := range manifests {
 		if m == nil {
 			continue
@@ -128,13 +94,79 @@ func listKeysOptOuts(
 				continue
 			}
 			for _, kind := range version.Kinds {
-				if !kind.HasListKeysEndpoint() {
-					optedOut[gv.WithResource(kind.Resource)] = true
-				}
+				out = append(out, servedKind{
+					gv: gv, kind: kind.Kind, resource: kind.Resource,
+					namespaced: kind.Scope == supportedKindScope,
+					listKeys:   kind.HasListKeysEndpoint(),
+				})
 			}
 		}
 	}
-	return optedOut
+	return out
+}
+
+// groupKinds reads the served versions of each group. A version that rewrites
+// to another has no kinds of its own.
+func groupKinds(groups []manifest.GroupDefinition, served map[schema.GroupVersion]bool) []servedKind {
+	var out []servedKind
+	for _, group := range groups {
+		for _, version := range group.Versions {
+			gv := schema.GroupVersion{Group: group.Group, Version: version.Name}
+			if !version.Served || version.Rewrite != "" || !served[gv] {
+				continue
+			}
+			for _, name := range group.KindNamesForVersion(version.Name) {
+				kind := group.Kinds[name]
+				out = append(out, servedKind{
+					gv: gv, kind: name, resource: kind.Resource,
+					namespaced: kind.ClusterScoped == nil,
+					listKeys:   kind.Capabilities.HasListKeysEndpoint(),
+				})
+			}
+		}
+	}
+	return out
+}
+
+func build(kinds []servedKind, enabled bool, tracer tracing.Tracer, store resourcepb.ResourceStoreClient) []builder.GroupVersionRoutes {
+	// Callers own the toggle: they read it from their own config, and the plugin
+	// spec builder sets it unconditionally to describe the route.
+	if !enabled || store == nil {
+		return nil
+	}
+
+	// A resource that any declaration opts out of is not mounted, whichever
+	// declaration comes first.
+	optedOut := map[schema.GroupVersionResource]bool{}
+	for _, k := range kinds {
+		if !k.listKeys {
+			optedOut[k.gv.WithResource(k.resource)] = true
+		}
+	}
+
+	handler := keysapi.NewHandler(store, tracer)
+	scopes := map[schema.GroupVersion]*routeScopes{}
+	mounted := map[schema.GroupVersionResource]bool{}
+	for _, k := range kinds {
+		// Without a resource name the route would mount at the group root.
+		if !k.namespaced || k.resource == "" {
+			continue
+		}
+		gvr := k.gv.WithResource(k.resource)
+		if optedOut[gvr] || mounted[gvr] {
+			continue
+		}
+		mounted[gvr] = true
+		if scopes[k.gv] == nil {
+			scopes[k.gv] = &routeScopes{}
+		}
+		scopes[k.gv].cluster = append(scopes[k.gv].cluster,
+			handler.ListKeysRoute(k.gv.Group, k.gv.Version, k.resource, k.kind))
+		scopes[k.gv].namespaced = append(scopes[k.gv].namespaced,
+			handler.ListKeysInNamespaceRoute(k.gv.Group, k.gv.Version, k.resource, k.kind))
+	}
+
+	return toGroupVersionRoutes(scopes)
 }
 
 // The scopes share a path and differ only in where they mount.

@@ -157,7 +157,7 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   groups are read. A source may own a whole space of names: the custom APIs own every name ending in
   `.x.grafana.app`, and one no group can have (`Namespace` returns true with no namespace) gets the
   same 404, never the snapshot or the ST fallback. Root discovery lists them only for callers in their namespace, from their
-  `DiscoveryProvider` and `ManifestProvider`, without loading them. Their handlers are loaded on a
+  `DiscoveryProvider` and `GroupDefinitionProvider`, without loading them. Their handlers are loaded on a
   group's first request, replaced when its key changes, and retired when idle or past
   `CustomAPILimits.MaxHandlers`, through the same drain-then-destroy rule. A handler serving a
   request, a watch included, is never idle, and its idle time counts from the end of its last
@@ -306,8 +306,10 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
 | `/openapi/v3/apis/{group}/{version}` | GET and HEAD only (405 otherwise). Proxied, and cached against the backend key unless the response is private, `no-cache` or `no-store`, or larger than `maxCachedOpenAPIDocBytes`. |
 | `/apis/discovery` | Synthesized `APIGroup` for the router's own `discovery` group. |
 | `/apis/discovery/v1alpha2` | Synthesized `APIResourceList`: the cluster-scoped `manifests` resource, kind `apps.grafana.app/v1alpha2` `AppManifest`, verbs `get` and `list`. |
-| `/apis/discovery/v1alpha2/manifests` | Synthesized `AppManifestList` (`apps.grafana.app/v1alpha2`) of every served group with a manifest: the backend's own (`ManifestProvider`), or, as a fallback when it advertises none, the one compiled in for the group. |
+| `/apis/discovery/v1alpha2/manifests` | Synthesized `AppManifestList` (`apps.grafana.app/v1alpha2`) of every served group with a manifest: the backend's own (`GroupDefinitionProvider`), or, as a fallback when it advertises none, the one compiled in for the group. |
 | `/apis/discovery/v1alpha2/manifests/{group}` | One group's `AppManifest`; 404 for a group without a manifest. |
+| `/apis/discovery/v1alpha2/groups/{group}` | One group's v3 `GroupDefinition`, as in the `apis` of a `plugin.api.json`; 404 for a group without one. `/groups` alone is a 404: it lists nothing. |
+| `/apis/discovery/v1alpha2/groups/{group}/{Kind}` | One of the group's kinds, a v3 `KindDefinition`. The kind's name is case-sensitive. |
 | `/apis/discovery/v1alpha2/status` | Never filtered by visibility: it lists every group to whoever can read it. Live status for debugging, Grafana admins only (403 for anyone else), plus access policies whose signed token carries the `discovery/status:get` permission (`statusReadPermission`; delegated permissions don't count), plus users with the Admin role where `[router] status_open_to_admin = true`, the default in a development environment, built per request (`no-store`): the answering pod's name (`pod`, from `POD_NAME`, else the hostname), readiness, the reconcile loop (`reconciler`: phase, last run, counts), each served group's source, key, visibility (`internal` or `public`), breaker (state, counts, failures until it opens), plugin (when it serves one), caches and watches, plus source status, shadowed groups, the loader's own counters (`LoaderCounter`, such as the ST fallback's stack lookup counts by result, `stackLookups`), and the groups whose backend keeps failing to load (`loadFailures`: key, failure count, since, next retry, and whether a last-known-good backend still serves). |
 | `/apis/discovery/v1alpha2/AGENTS.md` | Synthesized markdown index of every served group, for agents. |
 | `/openapi/v3/apis/discovery/v1alpha2` | Synthesized OpenAPI v3 document for the discovery group. |
@@ -381,8 +383,8 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     It must answer exactly as that manager would: groups sorted by name, versions in order, empty
     groups left out, and the same ETag. `TestAggregatedDiscoveryMatchesAPIServer` checks it.
 - **App manifest discovery** (`/apis/discovery`) is published in `publish` with the root documents, from
-  the `ManifestProvider` backends (plugin backends from every source). Nothing is fetched per request.
-  - The backend's own manifest (`ManifestProvider`) is the source of truth. `resource.AppManifests`
+  the `GroupDefinitionProvider` backends (plugin backends from every source). Nothing is fetched per request.
+  - The backend's own group (`GroupDefinitionProvider`) is the source of truth. `resource.AppManifests`
     (the manifests compiled into the binary, set in `ProvideGrafanaRouter`) is only a fallback, for a
     served group whose backend advertises no manifest, so the router does not know what it serves
     (`publishedManifests`). It is a best guess, since a remote backend may run another release, so
@@ -420,9 +422,15 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     discovery reports.
   - The version segment is the `AppManifest` kind version the documents use (`v1alpha2`). A new
     manifest format gets a new tree; don't change the shape of an existing one.
-  - `Operator` is dropped: its webhook URLs are addresses inside the app's deployment. Keep
-    `ExtraPermissions`: whoever deploys the app's backend reads the access it needs from them, and
-    plugin manifests are already public in the plugin bundle.
+  - Group definitions (`discovery_groups.go`, `/groups/{group}[/{Kind}]`) are the v3 form of the same
+    groups, with the same source and fallback as the manifests. They are plain JSON, not Kubernetes
+    objects, so the `APIResourceList` leaves them out and the OpenAPI document has them. They are
+    rendered on a group's first request. A kind's hooks are left out: their scripts can be large,
+    and API clients have no use for them.
+  - `Operator` is dropped: its webhook URLs are addresses inside the app's deployment.
+    `ExtraPermissions`, `Roles` and `RoleBindings` are dropped from every document, compiled-in
+    ones too, so access is in a known state: nothing grants access from discovery. Search drops
+    them too (`searchManifest`), so both of its sources hash the same.
   - `discovery` is reserved. A target that is itself a router lists it, so `DiscoverGroups`
     drops it for the aggregate and single-tenant sources, quietly and without counting a skip.
     Plugin groups need a dot, so plugin sources can't report it. `reconcile` skips, with a warning,

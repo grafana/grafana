@@ -14419,6 +14419,9 @@
       "count_one": "{{count}} bloco de notas",
       "count_other": "{{count}} blocos de notas"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Bloco de notas {{date}}"
     },

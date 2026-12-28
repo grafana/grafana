@@ -160,7 +160,6 @@ func offlineManifest(t *testing.T) manifest.GroupDefinition {
 		Kinds: map[string]manifest.KindDefinition{
 			"TestKind": {
 				Resource: "testkinds",
-				Plural:   "TestKinds",
 				Versions: inVersions(manifest.VersionedKindDefinition{
 					Schema: schema,
 					// Declared search fields are what enrol a kind in the

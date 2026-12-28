@@ -61,8 +61,8 @@ func TestHandlerDoesNotBuildOpenAPIV2(t *testing.T) {
 
 func TestAppSettingsHandlerRejectsUnsupportedVersion(t *testing.T) {
 	plugin := settingsDefinition(testPlugin())
-	require.NoError(t, plugin.LoadSettings())
-	plugin.Settings.Versions[0].Name = "v1"
+	require.NoError(t, plugin.FillPluginManifest())
+	plugin.Plugin.APIs[0].Versions[0].Name = "v1"
 
 	h, err := NewAppSettingsHandler(plugin, allowAll(testOptions()))
 	require.ErrorContains(t, err, `unsupported settings version "v1", only v0alpha1 is served`)
@@ -135,8 +135,7 @@ func BenchmarkHandlerBuild(b *testing.B) {
 				schema := &manifest.RawSchema{}
 				require.NoError(b, json.Unmarshal([]byte(strings.ReplaceAll(string(raw), "TestKind", name)), schema))
 				next := kind
-				next.Plural = fmt.Sprintf("testkinds%d", i)
-				next.Resource = next.Plural
+				next.Resource = fmt.Sprintf("testkinds%d", i)
 				next.Versions = inVersions(manifest.VersionedKindDefinition{Schema: schema}, "v1alpha1")
 				group.Kinds[name] = next
 			}

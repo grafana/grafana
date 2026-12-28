@@ -2,6 +2,7 @@ package identity
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 
 	authnlib "github.com/grafana/authlib/authn"
@@ -228,12 +229,7 @@ func (u *StaticRequester) GetAuthenticatedBy() string {
 }
 
 func (u *StaticRequester) IsAuthenticatedBy(providers ...string) bool {
-	for _, p := range providers {
-		if u.AuthenticatedBy == p {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(providers, u.AuthenticatedBy)
 }
 
 // FIXME: remove this method once all services are using an interface
