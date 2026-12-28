@@ -114,10 +114,10 @@ github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec h1:dRgezAoE8
 github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 h1:rwDtKOQ5KHVRRenS+nvAwPbyUsJM4oDUtiXpX5YPrOA=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600/go.mod h1:yrs6e5IkcA0luNJDbqWTc26jO+4egqd0avrB40dvOE0=
-github.com/grafana/grafana-app-sdk v0.68.2 h1:9INNnrgY/ky33j7cmKYdN3/GJXGqaEbqgJjDeZwUtWk=
-github.com/grafana/grafana-app-sdk v0.68.2/go.mod h1:5aZcMyGmYMbCUwBNaYnxwfkmD4ZPSfwoVyTH8HrV6+8=
-github.com/grafana/grafana-app-sdk/logging v0.68.2 h1:9KVt2bHo5C+upkLYYSPRyEvoJUihBPB/lpt6bWxMd0g=
-github.com/grafana/grafana-app-sdk/logging v0.68.2/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
+github.com/grafana/grafana-app-sdk v0.68.3 h1:0t0m7xUC/wT1SjKQTTC3JvgepOZnsbq+rqlTk4detfk=
+github.com/grafana/grafana-app-sdk v0.68.3/go.mod h1:jcH7tTAB4qsNo3201vO48j8HuNmJJb2d9vdjDmRTuXU=
+github.com/grafana/grafana-app-sdk/logging v0.68.3 h1:059n0qXUcqw7RoIa2rZdHjueA2DH1f6ATlZh24ID9oc=
+github.com/grafana/grafana-app-sdk/logging v0.68.3/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44 h1:/aHFQcMfdIWkNMGMAdx3URhRc9sulLVfhOKTw3xvQ8Y=
 github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44/go.mod h1:EmAylyKtOt1DFHMmb9mOqITWsX0Czr76zK2LJ1f+pOs=
 github.com/grafana/grafana/apps/folder v0.0.0-20261217002628-3a36a7571f7a h1:SO4TNUrS9myfdy35DI0t1QeSLKKBj7m9KTvNUiZoZ4A=

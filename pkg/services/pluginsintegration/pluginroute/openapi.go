@@ -128,7 +128,7 @@ func openAPIGroup(group manifest.GroupDefinition, v manifest.VersionDefinition) 
 		k := group.Kinds[name]
 		entry := k.Versions[v.Name]
 		data.Kinds[name] = manifest.KindDefinition{
-			Resource: k.Resource, Plural: k.Plural, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
+			Resource: k.Resource, FixedNames: k.FixedNames, FolderScoped: k.FolderScoped,
 			ClusterScoped: k.ClusterScoped,
 			Versions: map[string]manifest.VersionedKindDefinition{v.Name: {
 				Schema: entry.Schema, SecureValues: entry.SecureValues, SelectableFields: entry.SelectableFields,
