@@ -107,7 +107,7 @@ func (s *SQLKeeper) Expose(ctx context.Context, cfg secretv1beta1.KeeperConfig, 
 	return exposedValue, nil
 }
 
-func (s *SQLKeeper) RetrieveReference(ctx context.Context, cfg secretv1beta1.KeeperConfig, ref string) (secretv1beta1.ExposedSecureValue, error) {
+func (s *SQLKeeper) RetrieveReference(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, ref string) (secretv1beta1.ExposedSecureValue, error) {
 	return "", fmt.Errorf("reference is not implemented by the SQLKeeper")
 }
 
