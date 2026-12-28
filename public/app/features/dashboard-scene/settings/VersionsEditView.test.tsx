@@ -209,6 +209,19 @@ describe('VersionsEditView', () => {
       expect(await screen.findByRole('checkbox', versionCheckbox(2))).toBeInTheDocument();
       expect(screen.queryByRole('button', showMore)).not.toBeInTheDocument();
     });
+
+    it('keeps versions newest first when a later page returns newer versions', async () => {
+      const user = await renderHistory({
+        firstPage: [createTestResource(4, '2024-01-04T00:00:00Z'), createTestResource(1, '2024-01-01T00:00:00Z')],
+        secondPage: [createTestResource(3, '2024-01-03T00:00:00Z'), createTestResource(2, '2024-01-02T00:00:00Z')],
+      });
+
+      await user.click(await screen.findByRole('button', showMore));
+      await screen.findByRole('checkbox', versionCheckbox(2));
+
+      const rows = screen.getAllByRole('checkbox');
+      [4, 3, 2, 1].forEach((version, index) => expect(rows[index]).toHaveAccessibleName(versionCheckbox(version).name));
+    });
   });
 
   describe('Display name resolution', () => {
