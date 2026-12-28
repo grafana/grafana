@@ -44,12 +44,15 @@ func (c *singleObjectClient) Read(context.Context, *resourcepb.ReadRequest, ...g
 	return &resourcepb.ReadResponse{Value: c.value, ResourceVersion: c.rv}, nil
 }
 
-func (c *singleObjectClient) Delete(ctx context.Context, _ *resourcepb.DeleteRequest, _ ...grpc.CallOption) (*resourcepb.DeleteResponse, error) {
+func (c *singleObjectClient) Delete(ctx context.Context, req *resourcepb.DeleteRequest, _ ...grpc.CallOption) (*resourcepb.DeleteResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if c.deleteErr != nil {
 		return nil, c.deleteErr
+	}
+	if req.ResourceVersion != c.rv {
+		return nil, grpcErrorWithResult(grpccodes.Aborted, &resourcepb.ErrorResult{Code: http.StatusConflict, Reason: "Conflict"})
 	}
 	c.rv++
 	c.value = nil
@@ -115,5 +118,31 @@ func TestCreateRollback(t *testing.T) {
 		})
 		require.ErrorIs(t, err, errPermissions)
 		require.Nil(t, client.value)
+	})
+
+	t.Run("the object is removed when it was updated after the create", func(t *testing.T) {
+		client := &singleObjectClient{}
+		err := create(testContext(t), client, func(context.Context, *resourcepb.ResourceKey, authtypes.AuthInfo, utils.GrafanaMetaAccessor) error {
+			client.rv++
+			return errPermissions
+		})
+		require.ErrorIs(t, err, errPermissions)
+		require.Nil(t, client.value)
+	})
+
+	t.Run("a different object with the same name is kept", func(t *testing.T) {
+		client := &singleObjectClient{}
+		err := create(testContext(t), client, func(context.Context, *resourcepb.ResourceKey, authtypes.AuthInfo, utils.GrafanaMetaAccessor) error {
+			other := &unstructured.Unstructured{}
+			require.NoError(t, other.UnmarshalJSON(testObject(t)))
+			other.SetUID("other")
+			value, err := other.MarshalJSON()
+			require.NoError(t, err)
+			client.value = value
+			client.rv++
+			return errPermissions
+		})
+		require.ErrorIs(t, err, errPermissions)
+		require.NotNil(t, client.value)
 	})
 }
