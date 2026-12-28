@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel/trace/noop"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -68,7 +67,6 @@ func adminNamespace(helper *apis.K8sTestHelper) string {
 	return helper.Org1.Admin.Identity.GetNamespace()
 }
 
-// The two paths the host builds from one route path.
 func clusterPath() string {
 	return "/apis/" + gvr.Group + "/" + gvr.Version + "/" + gvr.Resource + "/" + utils.ListKeysPathSegment
 }
@@ -156,9 +154,10 @@ func TestIntegrationListKeys_RouteAccess(t *testing.T) {
 // Service identities are only available in process.
 func clusterRequest(t *testing.T, helper *apis.K8sTestHelper, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	handler := keysapi.NewHandler(helper.GetEnv().ResourceClient, noop.NewTracerProvider().Tracer("test")).
-		ListKeysRoute(gvr.Group, gvr.Version, gvr.Resource, "Dashboard").Handler
+	handler := helper.GetEnv().APIServerHandler()
+	require.NotNil(t, handler)
 	req := httptest.NewRequest(http.MethodPost, clusterPath(), strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	handler(rec, req.WithContext(identity.WithServiceIdentityContext(t.Context(), 1)))
 	return rec
@@ -245,9 +244,9 @@ func TestIntegrationListKeys_AbsentWhenDisabled(t *testing.T) {
 	helper := setupWithoutKeysAPI(t)
 
 	t.Run("the endpoint does not serve keys", func(t *testing.T) {
-		code, body := request(t, helper, http.MethodPost, clusterPath(), `{}`)
-		assert.NotEqual(t, http.StatusOK, code, body)
-		assert.NotContains(t, body, listKind)
+		rec := clusterRequest(t, helper, `{}`)
+		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), listKind)
 	})
 
 	t.Run("the spec does not advertise it", func(t *testing.T) {
@@ -320,11 +319,10 @@ func TestIntegrationListKeys_HTTPListerReadsRealStorage(t *testing.T) {
 	helper := setupTest(t)
 	require.NoError(t, createDashboard(t, dashboardClient(t, helper), "keys-http-lister", "A"))
 
-	route := keysapi.NewHandler(helper.GetEnv().ResourceClient, noop.NewTracerProvider().Tracer("test")).
-		ListKeysRoute(gvr.Group, gvr.Version, gvr.Resource, "Dashboard")
-
+	handler := helper.GetEnv().APIServerHandler()
+	require.NotNil(t, handler)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		route.Handler(w, r.WithContext(identity.WithServiceIdentityContext(r.Context(), 1)))
+		handler(w, r.WithContext(identity.WithServiceIdentityContext(r.Context(), 1)))
 	}))
 	t.Cleanup(srv.Close)
 

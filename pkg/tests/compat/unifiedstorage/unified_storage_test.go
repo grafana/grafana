@@ -3,12 +3,10 @@
 package unifiedstorage
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -19,7 +17,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel/trace/noop"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -30,8 +27,8 @@ import (
 	dashboardv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/compat"
 )
@@ -85,7 +82,7 @@ func TestCompatUpdate(t *testing.T) {
 		require.NoError(t, client.Delete(t.Context(), kind.deleted, metav1.DeleteOptions{}))
 		delete(versions, kind.deleted)
 
-		s.checkKeys(t, kind, kind.before, snapshot.Versions, cursor, false)
+		s.checkKeys(t, kind.gvr, kind.before, snapshot.Versions, cursor, false)
 	}
 	cursors := s.check(t, true, phaseData{Versions: versions})
 	s.save(t, phaseData{Versions: versions, Cursors: cursors, KeysBeforeUpdate: &snapshot})
@@ -105,7 +102,7 @@ func TestCompatVerify(t *testing.T) {
 		for _, f := range slices.Backward(kind.expected(true)) {
 			require.NoError(t, s.resources(kind.gvr).Delete(t.Context(), f.name, metav1.DeleteOptions{}), f.name)
 		}
-		s.checkKeys(t, kind, nil, nil, listCursor{}, false)
+		s.checkKeys(t, kind.gvr, nil, nil, listCursor{}, false)
 	}
 }
 
@@ -255,7 +252,7 @@ type phase struct {
 	namespace string
 	dynamic   dynamic.Interface
 	rest      *rest.RESTClient
-	keys      *keysapi.Handler
+	store     resourcepb.ResourceStoreClient
 }
 
 func startPhase(t *testing.T, name string, producer phaseData) *phase {
@@ -277,7 +274,7 @@ func startPhase(t *testing.T, name string, producer phaseData) *phase {
 	t.Setenv("GF_UNIFIED_STORAGE_INDEX_FILE_THRESHOLD", "0")
 	t.Setenv("GF_UNIFIED_STORAGE_INDEX_REBUILD_INTERVAL", "0")
 	h := compat.NewHelper(t)
-	s.keys = keysapi.NewHandler(h.GetEnv().ResourceClient, noop.NewTracerProvider().Tracer("test"))
+	s.store = h.GetEnv().ResourceClient
 	cfg := h.NewAdminRestConfig()
 	cfg.Timeout = 5 * time.Second
 	s.dynamic, err = dynamic.NewForConfig(cfg)
@@ -329,12 +326,12 @@ func (s *phase) check(t *testing.T, afterUpdate bool, input phaseData) map[strin
 			if snapshot := input.KeysBeforeUpdate; snapshot != nil {
 				cursor := snapshot.Cursors[kind.gvr.Resource]
 				require.NotEmpty(t, cursor.Token, "list-keys cursor from before Update wrote its changes")
-				s.checkKeys(t, kind, kind.before, snapshot.Versions, cursor, true)
+				s.checkKeys(t, kind.gvr, kind.before, snapshot.Versions, cursor, false)
 			}
 			if previous.ListKeys.Token != "" {
-				s.checkKeys(t, kind, want, versions, previous.ListKeys, true)
+				s.checkKeys(t, kind.gvr, want, versions, previous.ListKeys, true)
 			}
-			next.ListKeys = s.checkKeys(t, kind, want, versions, listCursor{}, false)
+			next.ListKeys = s.checkKeys(t, kind.gvr, want, versions, listCursor{}, false)
 		})
 		cursors[kind.gvr.Resource] = next
 	}
@@ -448,57 +445,33 @@ func (s *phase) checkSelectorList(t *testing.T, gvr schema.GroupVersionResource,
 	return listCursor{}
 }
 
-// Keep the wire fields independent of the server so a renamed field fails here.
-type listKeyItem struct {
-	Namespace       string `json:"namespace"`
-	Name            string `json:"name"`
-	ResourceVersion string `json:"resourceVersion"`
-	Folder          string `json:"folder"`
-}
-
-type listKeyPage struct {
-	APIVersion      string        `json:"apiVersion"`
-	Kind            string        `json:"kind"`
-	ResourceVersion string        `json:"resourceVersion"`
-	Continue        string        `json:"continue"`
-	Items           []listKeyItem `json:"items"`
-}
-
-func (s *phase) checkKeys(t *testing.T, kind fixtureKind, fixtures []fixture, versions map[string]string, cursor listCursor, allowCursorRestart bool) listCursor {
+// Older builds save cursors from the namespaced list-keys endpoint. Resume
+// them at the same storage scope even though the HTTP route is now cluster-wide.
+func (s *phase) checkKeys(t *testing.T, gvr schema.GroupVersionResource, fixtures []fixture, versions map[string]string, cursor listCursor, allowCursorRestart bool) listCursor {
 	t.Helper()
-	// The cluster-wide route requires an in-process service identity.
-	gvr := kind.gvr
-	route := s.keys.ListKeysRoute(gvr.Group, gvr.Version, gvr.Resource, kind.name)
-	path := "/apis/" + gvr.GroupVersion().String() + "/" + route.Path
-	remaining := make(map[string]listKeyItem, len(fixtures))
+	remaining := make(map[string]fixture, len(fixtures))
 	for _, f := range fixtures {
 		require.NotEmpty(t, versions[f.name], "no recorded write for %s", f.name)
-		remaining[f.name] = listKeyItem{Namespace: s.namespace, Name: f.name, ResourceVersion: versions[f.name], Folder: f.parent}
+		remaining[f.name] = f
 	}
-	list := func(token string) (listKeyPage, error) {
-		opts := struct {
-			Limit    int    `json:"limit"`
-			Continue string `json:"continue,omitempty"`
-		}{Limit: 1, Continue: token}
-		body, err := json.Marshal(opts)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		route.Handler(rec, req.WithContext(identity.WithServiceIdentityContext(t.Context(), 1)))
-		var result listKeyPage
-		if rec.Code != http.StatusOK {
-			var failure metav1.Status
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &failure), rec.Body.String())
-			return result, &apierrors.StatusError{ErrStatus: failure}
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1)
+	list := func(token string) (*resourcepb.ListResponse, error) {
+		page, err := s.store.List(ctx, &resourcepb.ListRequest{
+			KeysOnly: true, Limit: 1, NextPageToken: token,
+			Options: &resourcepb.ListOptions{Key: &resourcepb.ResourceKey{
+				Namespace: s.namespace, Group: gvr.Group, Resource: gvr.Resource,
+			}},
+		})
+		if err != nil {
+			return nil, resource.StatusErrorFromGRPC(err)
 		}
-		err = json.Unmarshal(rec.Body.Bytes(), &result)
-		return result, err
+		return page, nil
 	}
 	result, ok := openList(t, cursor.Token, allowCursorRestart, list)
 	if !ok {
 		return listCursor{}
 	}
-	snapshot := result.ResourceVersion
+	snapshot := strconv.FormatInt(result.ResourceVersion, 10)
 	if cursor.Token != "" {
 		require.Contains(t, remaining, cursor.FirstName)
 		delete(remaining, cursor.FirstName)
@@ -508,20 +481,18 @@ func (s *phase) checkKeys(t *testing.T, kind fixtureKind, fixtures []fixture, ve
 	require.NoError(t, err, "list-keys snapshot version")
 	for range len(remaining) + 1 {
 		require.LessOrEqual(t, len(result.Items), 1)
-		require.Equal(t, "storage.grafana.app/v0alpha1", result.APIVersion)
-		require.Equal(t, "ListKeyResponse", result.Kind)
-		require.NotNil(t, result.Items)
-		require.Equal(t, snapshot, result.ResourceVersion, "list-keys snapshot changed across pages")
+		require.Equal(t, snapshotRV, result.ResourceVersion, "list-keys snapshot changed across pages")
 		for _, item := range result.Items {
 			expected, ok := remaining[item.Name]
 			require.True(t, ok, "unexpected or duplicate key %s", item.Name)
-			require.Equal(t, expected, item)
+			require.Equal(t, s.namespace, item.Namespace)
+			require.Equal(t, expected.parent, item.Folder)
+			require.Empty(t, item.Value)
+			require.Equal(t, versions[item.Name], strconv.FormatInt(item.ResourceVersion, 10))
+			require.GreaterOrEqual(t, snapshotRV, item.ResourceVersion, "list-keys snapshot predates %s", item.Name)
 			delete(remaining, item.Name)
-			rv, err := strconv.ParseInt(item.ResourceVersion, 10, 64)
-			require.NoError(t, err, "list-keys version for %s", item.Name)
-			require.GreaterOrEqual(t, snapshotRV, rv, "list-keys snapshot predates %s", item.Name)
 		}
-		if result.Continue == "" {
+		if result.NextPageToken == "" {
 			require.Empty(t, remaining, "missing list keys")
 			if len(fixtures) > 1 {
 				require.NotEmpty(t, cursor.Token, "expected a list-keys continue token")
@@ -530,9 +501,9 @@ func (s *phase) checkKeys(t *testing.T, kind fixtureKind, fixtures []fixture, ve
 		}
 		if cursor.Token == "" {
 			require.Len(t, result.Items, 1)
-			cursor = listCursor{Token: result.Continue, FirstName: result.Items[0].Name, ResourceVersion: snapshot}
+			cursor = listCursor{Token: result.NextPageToken, FirstName: result.Items[0].Name, ResourceVersion: snapshot}
 		}
-		result, err = list(result.Continue)
+		result, err = list(result.NextPageToken)
 		require.NoError(t, err)
 	}
 	t.Fatal("list-keys did not finish paging")
