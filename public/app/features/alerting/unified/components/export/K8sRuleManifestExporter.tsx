@@ -1,26 +1,35 @@
+import { skipToken } from '@reduxjs/toolkit/query';
 import { dump } from 'js-yaml';
 import { useMemo, useState } from 'react';
 
-import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+import {
+  type AlertRule,
+  type RecordingRule,
+  useGetAlertRuleQuery,
+  useGetRecordingRuleQuery,
+} from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
+import { Trans, t } from '@grafana/i18n';
+import { Alert, LoadingPlaceholder } from '@grafana/ui';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
 import { type ExportFormats, type K8sManifestExportFormats, k8sManifestExportProviders } from './providers';
 import { sanitizeRuleForExport } from './sanitizeRuleForExport';
 
-// The rule in the list is loaded through the v0alpha1 client, but the manifest the k8s API consumes
-// is v1beta1, so the export is pinned to v1beta1 regardless of which client the list uses.
-const K8S_RULE_API_VERSION = 'rules.alerting.grafana.app/v1beta1';
+// The caller's `rule` comes from a v0alpha1 list; v1beta1 is the server-preferred shape for k8s
+// manifest consumers (kubectl, pipelines). Rather than relabeling v0alpha1 and mirroring every
+// version difference on the client, re-fetch through v1beta1 and let the server convert.
+type ExportableRule = AlertRule | RecordingRule;
 
 interface K8sRuleManifestExporterProps {
-  rule: AlertRule | RecordingRule;
+  rule: Pick<ExportableRule, 'kind'> & { metadata: { name?: string } };
   onClose: () => void;
 }
 
 /**
- * Exports a single Grafana-managed rule as a Kubernetes manifest (YAML or JSON). The rule is already
- * in memory from the list, so no API call is made — the sanitizer runs client-side and the result goes
- * straight into the preview.
+ * Exports a single Grafana-managed rule as a Kubernetes manifest (YAML or JSON). Re-fetches the rule
+ * through the v1beta1 API so the exported manifest is already in the shape the k8s rules API serves,
+ * then the sanitizer strips server-populated metadata.
  */
 export function K8sRuleManifestExporter({ rule, onClose }: K8sRuleManifestExporterProps) {
   const [activeTab, setActiveTab] = useState<K8sManifestExportFormats>('yaml');
@@ -43,41 +52,40 @@ export function K8sRuleManifestExporter({ rule, onClose }: K8sRuleManifestExport
   );
 }
 
-// v0alpha1 defaults a missing notificationSettings.type to SimplifiedRouting server-side; v1beta1
-// requires the discriminator and drops the settings otherwise. Stamp the default on export so a
-// labeled v1beta1 manifest keeps the rule's routing.
-function withExplicitNotificationType(spec: unknown): unknown {
-  if (!spec || typeof spec !== 'object' || !('notificationSettings' in spec)) {
-    return spec;
-  }
-  const notificationSettings = spec.notificationSettings;
-  if (!notificationSettings || typeof notificationSettings !== 'object' || 'type' in notificationSettings) {
-    return spec;
-  }
-  return {
-    ...spec,
-    notificationSettings: { ...notificationSettings, type: 'SimplifiedRouting' },
-  };
-}
-
 interface K8sRuleManifestPreviewProps {
-  rule: AlertRule | RecordingRule;
+  rule: K8sRuleManifestExporterProps['rule'];
   format: K8sManifestExportFormats;
   onClose: () => void;
 }
 
 function K8sRuleManifestPreview({ rule, format, onClose }: K8sRuleManifestPreviewProps) {
-  const text = useMemo(() => {
-    const sanitized = sanitizeRuleForExport(rule);
-    const manifest = {
-      ...sanitized,
-      apiVersion: K8S_RULE_API_VERSION,
-      spec: withExplicitNotificationType(sanitized.spec),
-    };
-    return format === 'yaml' ? dump(manifest, { noRefs: true }) : JSON.stringify(manifest, null, 2);
-  }, [rule, format]);
+  const name = rule.metadata.name;
+  // Only the hook for this rule's kind fires; the other sees skipToken.
+  const alert = useGetAlertRuleQuery(rule.kind === 'AlertRule' && name ? { name } : skipToken);
+  const recording = useGetRecordingRuleQuery(rule.kind === 'RecordingRule' && name ? { name } : skipToken);
+  const query = rule.kind === 'AlertRule' ? alert : recording;
+  const { currentData: fetched, isLoading, isError } = query;
 
-  const name = rule.metadata.name ?? 'rule';
+  const text = useMemo(() => {
+    if (!fetched) {
+      return '';
+    }
+    const sanitized = sanitizeRuleForExport(fetched);
+    return format === 'yaml' ? dump(sanitized, { noRefs: true }) : JSON.stringify(sanitized, null, 2);
+  }, [fetched, format]);
+
+  if (isLoading || !name) {
+    return <LoadingPlaceholder text={t('alerting.k8s-rule-manifest-preview.loading', 'Loading rule…')} />;
+  }
+  if (isError || !fetched) {
+    return (
+      <Alert title={t('alerting.k8s-rule-manifest-preview.load-failed-title', 'Failed to load rule')} severity="error">
+        <Trans i18nKey="alerting.k8s-rule-manifest-preview.load-failed-body">
+          The rule could not be fetched from the alerting API.
+        </Trans>
+      </Alert>
+    );
+  }
 
   return (
     <FileExportPreview

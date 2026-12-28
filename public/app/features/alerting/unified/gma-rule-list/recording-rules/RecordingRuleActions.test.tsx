@@ -20,6 +20,7 @@ jest.mock(
 
 import { setupMswServer } from '../../mockApi';
 import { setFolderResponse } from '../../mocks/server/configure';
+import { getRecordingRuleHandlerV1Beta1 } from '../../mocks/server/handlers/k8s/recordingrules.k8s';
 import { grantPermissionsHelper } from '../../test/test-utils';
 
 import { RecordingRuleActions } from './RecordingRuleActions';
@@ -142,7 +143,9 @@ describe('RecordingRuleActions', () => {
   });
 
   it('opens the Export drawer with a sanitized YAML manifest when the Export menu item is clicked', async () => {
-    renderActions(ruleWithPerms());
+    const rule = ruleWithPerms();
+    server.use(getRecordingRuleHandlerV1Beta1([rule]));
+    renderActions(rule);
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
 

@@ -9,6 +9,7 @@ import { AccessControlAction } from 'app/types/accessControl';
 
 import { setupMswServer } from '../../mockApi';
 import { setFolderResponse } from '../../mocks/server/configure';
+import { getAlertRuleHandlerV1Beta1 } from '../../mocks/server/handlers/k8s/alertRules.k8s';
 import { grantPermissionsHelper } from '../../test/test-utils';
 import { mockK8sAlertRule } from '../mocks/handlers';
 
@@ -175,7 +176,9 @@ describe('AlertRuleActions', () => {
   });
 
   it('opens the Export drawer with a sanitized YAML manifest when the Export menu item is clicked', async () => {
-    renderActions(ruleWithPerms());
+    const rule = ruleWithPerms();
+    server.use(getAlertRuleHandlerV1Beta1([rule]));
+    renderActions(rule);
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
 
@@ -189,28 +192,10 @@ describe('AlertRuleActions', () => {
     expect(editor.value).not.toContain('namespace:');
   });
 
-  // v0alpha1 treats a missing notificationSettings.type as SimplifiedRouting; v1beta1 would drop the
-  // settings without the discriminator. The exporter stamps the default so the labeled v1beta1
-  // manifest keeps the rule's routing.
-  it('stamps SimplifiedRouting on notificationSettings missing the discriminator', async () => {
-    const rule: AlertRule = {
-      ...ruleWithPerms(),
-      spec: {
-        ...ruleWithPerms().spec,
-        notificationSettings: { receiver: 'oncall' } as AlertRule['spec']['notificationSettings'],
-      },
-    };
-    renderActions(rule);
-    await userEvent.click(screen.getByRole('button', { name: 'More' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
-
-    const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
-    expect(editor.value).toMatch(/notificationSettings:[\s\S]*type:\s+SimplifiedRouting/);
-    expect(editor.value).toMatch(/notificationSettings:[\s\S]*receiver:\s+oncall/);
-  });
-
   it('does not show the legacy File Provisioning banner in the Export drawer', async () => {
-    renderActions(ruleWithPerms());
+    const rule = ruleWithPerms();
+    server.use(getAlertRuleHandlerV1Beta1([rule]));
+    renderActions(rule);
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
     await screen.findByTestId('code-editor');

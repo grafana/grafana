@@ -2324,6 +2324,11 @@
       "recommended": "Recommended",
       "validation-failed": "Failed to validate IRM integration name. Is the OnCall API available?"
     },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "The rule could not be fetched from the alerting API.",
+      "load-failed-title": "Failed to load rule",
+      "loading": "Loading rule…"
+    },
     "key-value-map-input": {
       "name": "Name",
       "value": "Value"
