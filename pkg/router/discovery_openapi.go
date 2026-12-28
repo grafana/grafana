@@ -164,7 +164,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 			definitionDiscoveryList: map[string]any{
 				"get": map[string]any{
 					"operationId": "listDiscoveryV1alpha2GroupSummary",
-					"description": "List a summary of every served API group that has a definition: its versions, kinds and resources.",
+					"description": "List a summary of every served API group: its versions, and its kinds when the router knows them.",
 					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
 					"responses":   jsonResponse("OK", "GroupSummaryList"),
 				},
@@ -173,7 +173,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 				"parameters": []map[string]any{pathParameter("group", "The API group.")},
 				"get": map[string]any{
 					"operationId": "readDiscoveryV1alpha2GroupDefinition",
-					"description": "Read the definition of one API group: its versions, kinds and custom routes.",
+					"description": "Read the definition of one API group: its versions, kinds and custom routes. It has only versions when the router does not know the rest.",
 					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
 					"responses":   jsonResponse("OK", "GroupDefinition"),
 				},
@@ -210,7 +210,7 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 	}
 	schemas["GroupSummaryList"] = map[string]any{
 		"type":        "object",
-		"description": "The served API groups that have a definition.",
+		"description": "The served API groups.",
 		"required":    []string{"apiVersion", "kind", "items"},
 		"properties": map[string]any{
 			"apiVersion": text("Always " + discoveryGroupVersion.GroupVersion + "."),
@@ -221,7 +221,7 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 	schemas["GroupSummary"] = map[string]any{
 		"type":        "object",
 		"description": "What one served API group has, without schemas or routes.",
-		"required":    []string{"group", "plugin", "backend", "preferredVersion", "versions", "kinds"},
+		"required":    []string{"group", "plugin", "backend", "preferredVersion", "versions"},
 		"properties": map[string]any{
 			"group":  text("The API group."),
 			"plugin": text("The ID of the plugin that serves the group. Empty when none does, or it is not known."),
@@ -236,7 +236,7 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 			"versions":         texts("The served versions, as /apis lists them."),
 			"kinds": map[string]any{
 				"type":        "array",
-				"description": "The kinds in the served versions, by name.",
+				"description": "The kinds in the served versions, by name. Absent when the router does not know them.",
 				"items": map[string]any{
 					"type":     "object",
 					"required": []string{"kind", "resource", "versions"},
@@ -279,7 +279,7 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 			},
 			"kinds": map[string]any{
 				"type":                 "object",
-				"description":          "The group's kinds, by name.",
+				"description":          "The group's kinds, by name. Absent when the router does not know them.",
 				"additionalProperties": ref("KindDefinition"),
 			},
 		},

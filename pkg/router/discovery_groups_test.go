@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/kube-openapi/pkg/spec3"
+	"k8s.io/kube-openapi/pkg/validation/spec"
 )
 
 // definitionBackend serves exactly the v3 group it is given.
@@ -157,7 +158,28 @@ func TestGroupDefinitionFallsBackToTheCompiledInManifest(t *testing.T) {
 	require.Equal(t, http.StatusOK, serve(http.MethodGet, definitionDiscoveryGroups+"gadgets.example.com/Gadget").Code)
 	require.Equal(t, http.StatusNotFound, serve(http.MethodGet, definitionDiscoveryGroups+"gadgets.example.com/Old").Code)
 
-	require.Equal(t, http.StatusNotFound, serve(http.MethodGet, definitionDiscoveryGroups+"unknown.example.com").Code)
+	// The router knows only the versions of a group with neither.
+	rec = serve(http.MethodGet, definitionDiscoveryGroups+"unknown.example.com")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.JSONEq(t, `{"group":"unknown.example.com","preferredVersion":"v1","versions":[{"name":"v1","served":true}]}`, rec.Body.String())
+	require.Equal(t, http.StatusNotFound, serve(http.MethodGet, definitionDiscoveryGroups+"unknown.example.com/Gadget").Code)
+	require.Equal(t, http.StatusNotFound, serve(http.MethodGet, manifestDiscoveryGroups+"unknown.example.com").Code, "a stub is not a manifest")
+}
+
+// A definition that can't be rendered is no reason to say the group is missing.
+func TestGroupDefinitionThatDoesNotConvertIsAStub(t *testing.T) {
+	def := manifest.GroupDefinition{
+		Group: manifestTestGroup,
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true, OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
+			"/broken": {Get: &spec3.Operation{VendorExtensible: spec.VendorExtensible{Extensions: spec.Extensions{"x-broken": func() {}}}}},
+		}}}},
+		Kinds: map[string]manifest.KindDefinition{"Widget": {Resource: "widgets", Versions: map[string]manifest.VersionedKindDefinition{"v1": {}}}},
+	}
+	_, err := renderDefinitionDocs(def)
+	require.Error(t, err)
+	docs := newDefinitionDocs(t.Context(), testAPIGroup(manifestTestGroup, "v1"), def)
+	require.NotNil(t, docs)
+	require.JSONEq(t, `{"group":"`+manifestTestGroup+`","preferredVersion":"v1","versions":[{"name":"v1","served":true}]}`, string(docs.group.body))
 }
 
 func TestVisibilityFiltersTheGroupDefinitions(t *testing.T) {
@@ -276,6 +298,7 @@ func TestServeGroupSummaries(t *testing.T) {
 	rec := serve(http.MethodGet, definitionDiscoveryList)
 	require.Equal(t, []groupSummary{
 		{Group: "gadgets.example.com", Backend: "proxy", PreferredVersion: "v2", Versions: []string{"v2"}, Kinds: []kindSummary{}},
+		{Group: "unknown.example.com", Backend: "proxy", PreferredVersion: "v1", Versions: []string{"v1"}},
 		{Group: manifestTestGroup, Backend: "proxy", PreferredVersion: "v2", Versions: []string{"v2", "v1", "v1beta1"}, Kinds: []kindSummary{
 			{Kind: "Gear", Resource: "gears", ClusterScoped: true, Versions: []string{"v2"}},
 			{Kind: "Widget", Resource: "widgets", Versions: []string{"v2", "v1", "v1beta1"}, Capabilities: &v1alpha1.PluginManifestKindCapabilities{
@@ -283,7 +306,9 @@ func TestServeGroupSummaries(t *testing.T) {
 				Ui:     &v1alpha1.PluginManifestUI{Icon: new("cube"), Route: new("/a/widgets/{name}")},
 			}},
 		}},
-	}, summarize(t, rec), "a group without a definition is left out")
+	}, summarize(t, rec), "only a group whose kinds are unknown has none")
+	require.Contains(t, rec.Body.String(), `"versions":["v2"],"kinds":[]`, "known to have no kinds")
+	require.NotContains(t, rec.Body.String(), `null`)
 
 	var list struct {
 		Items []struct{ Kinds []map[string]json.RawMessage }
@@ -291,10 +316,10 @@ func TestServeGroupSummaries(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
 	var definition map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(serve(http.MethodGet, definitionDiscoveryGroups+manifestTestGroup+"/Widget").Body.Bytes(), &definition))
-	require.NotContains(t, list.Items[1].Kinds[0], "capabilities", "a kind that declares none has none")
-	require.JSONEq(t, "true", string(list.Items[1].Kinds[0]["clusterScoped"]))
-	require.NotContains(t, list.Items[1].Kinds[1], "clusterScoped", "absent for a namespaced kind")
-	require.JSONEq(t, string(definition["capabilities"]), string(list.Items[1].Kinds[1]["capabilities"]), "the same as in the definition")
+	require.NotContains(t, list.Items[2].Kinds[0], "capabilities", "a kind that declares none has none")
+	require.JSONEq(t, "true", string(list.Items[2].Kinds[0]["clusterScoped"]))
+	require.NotContains(t, list.Items[2].Kinds[1], "clusterScoped", "absent for a namespaced kind")
+	require.JSONEq(t, string(definition["capabilities"]), string(list.Items[2].Kinds[1]["capabilities"]), "the same as in the definition")
 	for _, item := range summarize(t, rec) {
 		require.Equal(t, http.StatusOK, serve(http.MethodGet, definitionDiscoveryGroups+item.Group).Code, "each listed group has a definition")
 	}

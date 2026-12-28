@@ -66,7 +66,7 @@ Grafana's APIs follow Kubernetes API conventions. Every request needs the same c
 
 - ` + "`GET " + manifestDiscoveryList + "`" + ` (the ` + "`manifests`" + ` resource of the ` + "`" + discoveryGroup + "`" + ` group, so ` + "`kubectl get manifests." + discoveryGroup + "`" + ` works too): every app manifest listed below, as an ` + "`AppManifestList` (`" + appmanifestv1alpha2.GroupVersion.String() + "`)" + `.
 - ` + "`GET " + manifestDiscoveryGroups + "{group}`" + `: one group's ` + "`AppManifest`" + `, with its kinds, schemas and custom routes.
-- ` + "`GET " + definitionDiscoveryList + "`" + `: a short summary of the same groups: each one's versions, kinds, resources, capabilities and hooks, and whether this server processes its requests or forwards them.
+- ` + "`GET " + definitionDiscoveryList + "`" + `: a short summary of every group: each one's versions, kinds, resources, capabilities and hooks, and whether this server processes its requests or forwards them.
 - ` + "`GET " + definitionDiscoveryGroups + "{group}`" + `: one group's definition, as in a plugin manifest. Add ` + "`/{Kind}`" + ` for one of its kinds.
 - ` + "`GET " + discoveryAgentsMD + "`" + `: this index; ` + "`" + discoveryAgentsHTML + "`" + ` renders it for browsers.
 - ` + "`GET " + manifestDiscoveryStatus + "`" + `: the router's live status, for debugging: each group's source, breaker and backend.

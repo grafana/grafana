@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
@@ -62,24 +63,44 @@ type definitionDocs struct {
 	kinds map[string]*cachedDoc
 }
 
-// lazyDefinitionDocs returns each published group's documents, by name. A
-// group's are rendered on its first request, since most are never asked for.
-func lazyDefinitionDocs(ctx context.Context, groups map[string]manifest.GroupDefinition) map[string]func() *definitionDocs {
-	out := make(map[string]func() *definitionDocs, len(groups))
-	for name, group := range groups {
-		out[name] = sync.OnceValue(func() *definitionDocs { return newDefinitionDocs(ctx, group) })
+// lazyDefinitionDocs returns each backend's documents, by group. A group's are
+// rendered on its first request, since most are never asked for. groups holds
+// the published ones.
+func lazyDefinitionDocs(ctx context.Context, backends []Backend, groups map[string]manifest.GroupDefinition) map[string]func() *definitionDocs {
+	out := make(map[string]func() *definitionDocs, len(backends))
+	for _, b := range backends {
+		served := b.Group()
+		group, ok := groups[served.Name]
+		if !ok {
+			group = stubGroupDefinition(served)
+		}
+		out[served.Name] = sync.OnceValue(func() *definitionDocs { return newDefinitionDocs(ctx, served, group) })
 	}
 	return out
 }
 
-// newDefinitionDocs renders group, or returns nil when it does not convert.
-func newDefinitionDocs(ctx context.Context, group manifest.GroupDefinition) *definitionDocs {
+// newDefinitionDocs renders group, or a stub of the served group when group does
+// not convert, so a group that is served always has a definition.
+func newDefinitionDocs(ctx context.Context, served metav1.APIGroup, group manifest.GroupDefinition) *definitionDocs {
 	docs, err := renderDefinitionDocs(group)
 	if err != nil {
-		logging.FromContext(ctx).Warn("router: not publishing group definition", "group", group.Group, "err", err)
-		return nil
+		logging.FromContext(ctx).Warn("router: publishing only the versions of a group definition", "group", served.Name, "err", err)
+		if docs, err = renderDefinitionDocs(stubGroupDefinition(served)); err != nil {
+			return nil
+		}
 	}
 	return docs
+}
+
+// stubGroupDefinition is the definition of a group the router knows only the
+// versions of, such as one it forwards. It names no kinds, even those discovery
+// lists: a kind without a schema or capabilities would claim the defaults.
+func stubGroupDefinition(served metav1.APIGroup) manifest.GroupDefinition {
+	out := manifest.GroupDefinition{Group: served.Name, PreferredVersion: served.PreferredVersion.Version}
+	for _, v := range served.Versions {
+		out.Versions = append(out.Versions, manifest.VersionDefinition{Name: v.Version, Served: true})
+	}
+	return out
 }
 
 func renderDefinitionDocs(def manifest.GroupDefinition) (*definitionDocs, error) {
@@ -131,9 +152,11 @@ func (r *GrafanaRouter) definitionDoc(ctx context.Context, v view, p definitionP
 	} else if _, custom := r.customAPI(p.group); custom {
 		for _, b := range r.customAPIBackends(ctx, v) {
 			if b.Group().Name == p.group {
-				if group, ok := backendGroupDefinition(b); ok {
-					docs = newDefinitionDocs(ctx, group)
+				group, ok := backendGroupDefinition(b)
+				if !ok {
+					group = stubGroupDefinition(b.Group())
 				}
+				docs = newDefinitionDocs(ctx, b.Group(), group)
 				break
 			}
 		}
@@ -172,12 +195,13 @@ type groupSummaryList struct {
 
 // groupSummary describes one group. Its versions are the ones /apis lists.
 type groupSummary struct {
-	Group            string        `json:"group"`
-	Plugin           string        `json:"plugin"`  // the plugin's ID, empty when unknown
-	Backend          string        `json:"backend"` // see backendProcessedBy
-	PreferredVersion string        `json:"preferredVersion"`
-	Versions         []string      `json:"versions"`
-	Kinds            []kindSummary `json:"kinds"`
+	Group            string   `json:"group"`
+	Plugin           string   `json:"plugin"`  // the plugin's ID, empty when unknown
+	Backend          string   `json:"backend"` // see backendProcessedBy
+	PreferredVersion string   `json:"preferredVersion"`
+	Versions         []string `json:"versions"`
+	// Kinds is nil, and left out, when the router does not know them.
+	Kinds []kindSummary `json:"kinds,omitzero"`
 }
 
 type kindSummary struct {
@@ -225,19 +249,24 @@ func summarizeHooks(hooks manifest.KindHooks, versions []string) *hookSummary {
 	return &out
 }
 
-// buildGroupSummaries renders the list of the backends' groups. A group with no
-// definition is left out, as it is from the manifests.
+// buildGroupSummaries renders the list of the backends' groups. Unlike the
+// manifests, it has the groups with only a stub definition.
 func buildGroupSummaries(ctx context.Context, backends []Backend, groups map[string]manifest.GroupDefinition) cachedDoc {
 	list := groupSummaryList{APIVersion: discoveryGroupVersion.GroupVersion, Kind: "GroupSummaryList", Items: []groupSummary{}}
 	for _, b := range sortedManifestBackends(backends) {
-		served := b.Group()
-		if group, ok := groups[served.Name]; ok {
-			capabilities, err := kindCapabilities(group)
-			if err != nil {
-				logging.FromContext(ctx).Warn("router: listing a group without its kinds' capabilities", "group", served.Name, "err", err)
-			}
-			list.Items = append(list.Items, summarizeGroup(b, group, capabilities))
+		name := b.Group().Name
+		group, ok := groups[name]
+		if !ok {
+			summary := summarizeGroup(b, manifest.GroupDefinition{}, nil)
+			summary.Kinds = nil
+			list.Items = append(list.Items, summary)
+			continue
 		}
+		capabilities, err := kindCapabilities(group)
+		if err != nil {
+			logging.FromContext(ctx).Warn("router: listing a group without its kinds' capabilities", "group", name, "err", err)
+		}
+		list.Items = append(list.Items, summarizeGroup(b, group, capabilities))
 	}
 	return newJSONDoc(list)
 }

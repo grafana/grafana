@@ -428,7 +428,10 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     groups, with the same source and fallback as the manifests. They are plain JSON, not Kubernetes
     objects, so the `APIResourceList` leaves them out and the OpenAPI document has them. They are
     rendered on a group's first request. A kind's hooks are left out: their scripts can be large,
-    and API clients have no use for them.
+    and API clients have no use for them. A served group always has one: when the router knows only
+    its versions, or the definition does not convert, it is a stub without kinds
+    (`stubGroupDefinition`). The manifests never have stubs, since search and the frontend would read
+    one as a group without kinds.
   - `/groups` lists those groups as a `GroupSummaryList`: names, versions, kinds, resources and
     declared capabilities, and which hooks a kind has, never schemas, routes or hook scripts. It is
     rendered once per view, like the index, and lists only what the caller may see. Its `backend`

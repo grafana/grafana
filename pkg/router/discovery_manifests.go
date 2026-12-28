@@ -349,7 +349,7 @@ func (r *GrafanaRouter) publishManifestDocs(ctx context.Context, backends []Back
 	}
 	docs, cache := buildManifestDocsFrom(ctx, sorted, r.builtinGroups, r.manifestCache)
 	docs.internal = r.internalGroups
-	docs.definitions = lazyDefinitionDocs(context.WithoutCancel(ctx), docs.groups)
+	docs.definitions = lazyDefinitionDocs(context.WithoutCancel(ctx), docs.backends, docs.groups)
 	r.manifestDocs.Store(docs)
 	r.manifestCache = cache
 	r.manifestFingerprint = fingerprint.String()
