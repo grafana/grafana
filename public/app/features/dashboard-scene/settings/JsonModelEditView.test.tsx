@@ -5,10 +5,16 @@ import { type FetchError } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { defaultSpec, type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags } from '@grafana/test-utils/unstable';
-import { type MetaStatus } from 'app/features/apiserver/types';
+import {
+  AnnoKeyFolder,
+  AnnoKeyFolderTitle,
+  AnnoKeyUseCrossDashboardVariables,
+  type MetaStatus,
+} from 'app/features/apiserver/types';
 import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 
 import { transformSaveModelSchemaV2ToScene } from '../serialization/transformSaveModelSchemaV2ToScene';
+import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 
 import { JsonModelEditView } from './JsonModelEditView';
 
@@ -216,18 +222,51 @@ describe('JsonModelEditView.onSaveSuccess', () => {
     access: { canSave: true },
   });
 
-  it('measures the next save from the metadata that was loaded with the saved dashboard', async () => {
-    const dashboard = transformSaveModelSchemaV2ToScene(createDashboardDTO({ 'example.com/state': 'pending' }));
+  it('measures the next save and a discard from the metadata that was loaded with the saved dashboard', async () => {
+    const dashboard = transformSaveModelSchemaV2ToScene(
+      createDashboardDTO({
+        [AnnoKeyFolder]: 'folder-a',
+        [AnnoKeyFolderTitle]: 'Folder A',
+        'example.com/state': 'pending',
+      })
+    );
     const view = new JsonModelEditView({});
     dashboard.onEnterEditMode();
     dashboard.setState({ editview: view });
     view.setState({ jsonText: view.getJsonText() });
-    getDashboardDTOMock.mockResolvedValue(createDashboardDTO({ 'example.com/state': 'completed' }));
+    const annotations = {
+      [AnnoKeyFolder]: 'folder-b',
+      [AnnoKeyFolderTitle]: 'Folder B',
+      'example.com/state': 'completed',
+    };
+    getDashboardDTOMock.mockResolvedValue(createDashboardDTO(annotations));
+
+    await view.onSaveSuccess({ uid: 'my-uid', version: 2, status: 'success', url: '/d/my-uid', slug: '' });
+    dashboard.exitEditMode({ skipConfirm: true, restoreInitialState: true });
+
+    expect(dashboard.getInitialMeta()).toMatchObject({ folderUid: 'folder-b', k8s: { annotations } });
+    expect(dashboard.state.meta).toMatchObject({
+      folderUid: 'folder-b',
+      folderTitle: 'Folder B',
+      k8s: { annotations },
+    });
+  });
+
+  it('measures the next save of a v1 dashboard from the submitted metadata when a setting changes during the save', async () => {
+    const submitted = { annotations: { [AnnoKeyUseCrossDashboardVariables]: '{"global":"all","folder":"none"}' } };
+    const edited = { annotations: { [AnnoKeyUseCrossDashboardVariables]: '{"global":"none","folder":"all"}' } };
+    const dashboard = transformSaveModelToScene({
+      dashboard: { title: 'Dashboard', uid: 'my-uid', schemaVersion: 42 },
+      meta: { k8s: submitted },
+    });
+    const view = new JsonModelEditView({});
+    dashboard.setState({ editview: view, meta: { ...dashboard.state.meta, k8s: edited } });
+    view.setState({ jsonText: view.getJsonText() });
 
     await view.onSaveSuccess({ uid: 'my-uid', version: 2, status: 'success', url: '/d/my-uid', slug: '' });
 
-    expect(dashboard.state.meta.k8s?.annotations).toEqual({ 'example.com/state': 'completed' });
-    expect(dashboard.getInitialState()?.meta.k8s?.annotations).toEqual({ 'example.com/state': 'completed' });
+    expect(dashboard.state.meta.k8s).toEqual(edited);
+    expect(dashboard.getInitialMeta()?.k8s).toEqual(submitted);
   });
 });
 

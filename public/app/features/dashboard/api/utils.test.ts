@@ -438,6 +438,19 @@ describe('patchDashboardResource', () => {
     expect(saved?.metadata.labels).toEqual({});
   });
 
+  it('leaves a draft label alone that another client restored after the dashboard was published', async () => {
+    const labels = { [LabelKeyLifecycle]: LifecycleDraft };
+    const client = setup({ annotations: {}, labels });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      k8s: createMeta(undefined, {}, {}).k8s,
+      initialMeta: createMeta(undefined, {}, labels),
+    });
+
+    expect(saved?.metadata.labels).toEqual(labels);
+  });
+
   it('keeps annotations that another client adds while the save adds the missing map', async () => {
     const client = setup({});
     const stored = await client.get();

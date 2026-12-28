@@ -126,14 +126,13 @@ export class JsonModelEditView extends SceneObjectBase<JsonModelEditViewState> i
       });
 
       dashboard.pauseTrackingChanges();
-      dashboard.setInitialSaveModel(jsonModel, dashboard.state.meta);
+      dashboard.setInitialSaveModel(jsonModel);
 
       this._updateTimeRangeInURL(dashboard, newState);
 
       dashboard.setState(newState);
     }
 
-    dashboard.rebaselineEditSession();
     this.setState({ jsonText: this.getJsonText() });
 
     // We also need to resume tracking changes since the change handler won't see any later edit

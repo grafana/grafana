@@ -237,19 +237,18 @@ function getDashboardPatch(
   initialMeta: DashboardMeta
 ): Operation[] {
   const { folderUid, message, publish } = command;
-  const k8s = { ...initialMeta.k8s, ...command.k8s };
+  const initialAnnotations = initialMeta.k8s?.annotations;
   const annotations = {
-    ...getChangedValues(initialMeta.k8s?.annotations, k8s.annotations),
+    ...getChangedValues(initialAnnotations, command.k8s?.annotations ?? initialAnnotations),
     ...(folderUid !== undefined && folderUid !== initialMeta.folderUid ? { [AnnoKeyFolder]: folderUid } : {}),
     [AnnoKeyMessage]: message || undefined,
     [AnnoKeySavedFromUI]: config.buildInfo.versionString,
   };
-  const labels = publish ? omit(k8s.labels, LabelKeyLifecycle) : k8s.labels;
 
   return [
     { op: 'add', path: '/spec', value: spec },
     ...toPatchOperations('/metadata/annotations', annotations),
-    ...toPatchOperations('/metadata/labels', getChangedValues(initialMeta.k8s?.labels, labels)),
+    ...toPatchOperations('/metadata/labels', publish ? { [LabelKeyLifecycle]: undefined } : {}),
   ];
 }
 

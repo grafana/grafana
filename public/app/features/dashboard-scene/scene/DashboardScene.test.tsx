@@ -43,6 +43,7 @@ import { appEvents } from 'app/core/app_events';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
 import { contextSrv } from 'app/core/services/context_srv';
 import {
+  AnnoKeyFolder,
   AnnoKeyManagerKind,
   AnnoKeyUseCrossDashboardVariables,
   LabelKeyLifecycle,
@@ -2704,6 +2705,31 @@ describe('DashboardScene', () => {
     });
   });
 
+  describe('Metadata that the next save is measured from', () => {
+    it('stays the stored one when editing starts again with an unsaved folder', () => {
+      const scene = buildTestScene();
+      scene.setInitialSaveModel(undefined, { k8s: { annotations: { [AnnoKeyFolder]: 'stored-folder' } } });
+      scene.setState({ meta: { folderUid: 'unsaved-folder' } });
+
+      scene.onEnterEditMode();
+
+      expect(scene.getInitialState()?.meta.folderUid).toBe('unsaved-folder');
+      expect(scene.getInitialMeta()?.folderUid).toBe('stored-folder');
+    });
+
+    it('has the folder of the copy after Save As', async () => {
+      const scene = buildTestScene({ meta: { folderUid: 'source-folder' } });
+
+      await scene.saveCompleted(
+        scene.getSaveModel(),
+        { slug: 'copy', uid: 'copy-uid', url: '/d/copy-uid', version: 1, status: 'success' },
+        'copy-folder'
+      );
+
+      expect(scene.getInitialMeta()?.folderUid).toBe('copy-folder');
+    });
+  });
+
   describe('When a dashboard is restored', () => {
     let scene: DashboardScene;
 
@@ -2744,13 +2770,15 @@ describe('DashboardScene', () => {
       });
       const v2Scene = transformSaveModelSchemaV2ToScene(createDTO('before', { 'example.com/removed': 'yes' }));
       mockRestoreDashboardVersion.mockResolvedValue({ version: 3 });
-      mockGetDashboardDTO.mockResolvedValue(createDTO('restored', { 'example.com/state': 'completed' }));
+      const restored = createDTO('restored', { [AnnoKeyFolder]: 'folder-b', 'example.com/state': 'completed' });
+      mockGetDashboardDTO.mockResolvedValue(restored);
       v2Scene.onEnterEditMode();
 
       await v2Scene.onRestore({ ...getVersionMock(), data: defaultDashboardV2Spec() });
 
       expect(v2Scene.getInitialSaveModel()?.description).toBe('restored');
-      expect(v2Scene.serializer.getK8SMetadata()?.annotations).toEqual({ 'example.com/state': 'completed' });
+      expect(v2Scene.serializer.getK8SMetadata()).toEqual(restored.metadata);
+      expect(v2Scene.getInitialMeta()).toEqual({ folderUid: 'folder-b', k8s: restored.metadata });
     });
 
     it('should call dashboardWatcher.reloadPage even if dashboard is in editing mode', async () => {
