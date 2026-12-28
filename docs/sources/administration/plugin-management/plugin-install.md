@@ -36,7 +36,7 @@ The default way to install a plugin is through the Grafana UI.
 1. Click on the plugin's logo.
 1. Click **Install**.
 
-Depending on your environment or setup, you can use use the following alternative methods to install a plugin.
+Depending on your environment or setup, you can use the following alternative methods to install a plugin.
 
 ## Install a plugin using Grafana CLI
 
