@@ -392,9 +392,9 @@ func (s *ResourcePermSqlBackend) createResourcePermission(
 		return 0, err
 	}
 
-	err = dbHelper.DB.GetSqlxSession().WithTransaction(ctx, func(tx *session.SessionTx) error {
+	err = s.withWriteTransaction(ctx, dbHelper, func(tx *session.SessionTx) error {
 		// Check if a resource permission for the same resource already exists
-		if err = s.existsResourcePermission(ctx, tx, dbHelper, ns.OrgID, rbacScope); err != nil {
+		if err := s.existsResourcePermission(ctx, tx, dbHelper, ns.OrgID, rbacScope); err != nil {
 			return err
 		}
 
@@ -416,7 +416,7 @@ func (s *ResourcePermSqlBackend) createResourcePermission(
 }
 
 func (s *ResourcePermSqlBackend) updateResourcePermission(ctx context.Context, dbHelper *legacysql.LegacyDatabaseHelper, ns types.NamespaceInfo, mapper Mapper, grn *groupResourceName, v0ResourcePerm *v0alpha1.ResourcePermission) (int64, error) {
-	err := dbHelper.DB.GetSqlxSession().WithTransaction(ctx, func(tx *session.SessionTx) error {
+	err := s.withWriteTransaction(ctx, dbHelper, func(tx *session.SessionTx) error {
 		currentPerms, err := s.getResourcePermission(ctx, dbHelper, tx, ns, grn.string())
 		if err != nil {
 			if apierrors.IsNotFound(err) {
