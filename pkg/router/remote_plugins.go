@@ -81,6 +81,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, name string, 
 	}
 	backend.metricsID = connectionID
 	backend.appAccess = p.appAccess
+	backend.access = declaredAccess(entry.Definition)
 	backend.info = entry.Definition.JSONData.Info
 	// Without a host, the deployment has no backend to call.
 	backend.hasBackend = entry.Host != ""

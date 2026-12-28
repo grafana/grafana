@@ -25,9 +25,12 @@ const (
 // Where a group's requests are processed, as the group list reports it. Unlike a
 // source, which can name an internal deployment, any caller may see it.
 const (
-	// processedByManaged is the router itself: it runs the group's API, even
-	// when hooks or custom routes call a plugin in another process.
+	// processedByManaged is the router itself: it runs the group's API.
 	processedByManaged = "managed"
+	// processedByPlugin is the router too, but some hooks or custom routes call
+	// a plugin in another process. Only the group list tells the two apart (see
+	// summarizeBackend), since it depends on the group's definition.
+	processedByPlugin = "plugin"
 	// processedByEmbedded is Grafana's embedded API server, in this process.
 	// Only single-tenant Grafana has one, and only until its groups are managed.
 	processedByEmbedded = "embedded"
@@ -409,6 +412,8 @@ func (b *wrappedBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, bool) {
 }
 
 func (b *wrappedBackend) processedBy() string { return backendProcessedBy(b.Backend) }
+
+func (b *wrappedBackend) pluginBackend() *PluginBackend { return pluginBackendOf(b.Backend) }
 
 // GroupDefinition implements [GroupDefinitionProvider].
 func (b *wrappedBackend) GroupDefinition() (manifest.GroupDefinition, bool) {

@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/apis/apps/v1alpha1"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -195,11 +196,12 @@ type groupSummaryList struct {
 
 // groupSummary describes one group. Its versions are the ones /apis lists.
 type groupSummary struct {
-	Group            string   `json:"group"`
-	Plugin           string   `json:"plugin"`  // the plugin's ID, empty when unknown
-	Backend          string   `json:"backend"` // see backendProcessedBy
-	PreferredVersion string   `json:"preferredVersion"`
-	Versions         []string `json:"versions"`
+	Group            string         `json:"group"`
+	Plugin           string         `json:"plugin"` // the plugin's ID, empty when unknown
+	Backend          backendSummary `json:"backend"`
+	PreferredVersion string         `json:"preferredVersion"`
+	Versions         []string       `json:"versions"`
+	Routes           *routeSummary  `json:"routes,omitempty"` // nil when it has none, or they are not known
 	// Kinds is nil, and left out, when the router does not know them.
 	Kinds []kindSummary `json:"kinds,omitzero"`
 }
@@ -215,35 +217,104 @@ type kindSummary struct {
 	Hooks        *hookSummary                             `json:"hooks,omitempty"`
 }
 
-// hookSummary says which hooks a kind has, not what they do: their scripts can
-// be large. Mutation and Validation are the operations hooked in any served
-// version, or just "*" for all of them.
+// hookSummary says what runs each kind of hook, for the served versions. It is
+// empty for a hook the kind doesn't have.
 type hookSummary struct {
-	Mutation   []manifest.AdmissionOperation `json:"mutation,omitempty"`
-	Validation []manifest.AdmissionOperation `json:"validation,omitempty"`
-	Conversion bool                          `json:"conversion,omitempty"`
+	Mutation   hookRunner `json:"mutation,omitempty"`
+	Validation hookRunner `json:"validation,omitempty"`
+	Conversion hookRunner `json:"conversion,omitempty"`
+}
+
+type hookRunner string
+
+const (
+	// hookPlugin is a hook that calls the plugin, for some rule or version if
+	// not for all, so the kind needs the plugin running.
+	hookPlugin hookRunner = "plugin"
+	// hookScript is a hook the router runs itself, from the definition.
+	hookScript hookRunner = "script"
+)
+
+// with adds a rule run by engine to a hook.
+func (r hookRunner) with(engine string) hookRunner {
+	if r == hookPlugin || engine == "plugin" {
+		return hookPlugin
+	}
+	return hookScript
 }
 
 // summarizeHooks returns nil when no hook applies to versions.
 func summarizeHooks(hooks manifest.KindHooks, versions []string) *hookSummary {
-	operations := func(rules ...manifest.AdmissionHook) []manifest.AdmissionOperation {
-		var out []manifest.AdmissionOperation
+	admission := func(rules ...manifest.AdmissionHook) (out hookRunner) {
 		for _, rule := range rules {
-			if slices.ContainsFunc(versions, func(v string) bool { _, ok := rule.Handler(v); return ok }) {
-				out = append(out, rule.Operations...)
+			for _, version := range versions {
+				if handler, ok := rule.Handler(version); ok {
+					out = out.with(handler.Engine)
+				}
 			}
 		}
-		if slices.Contains(out, manifest.AdmissionOperationAny) {
-			return []manifest.AdmissionOperation{manifest.AdmissionOperationAny}
-		}
-		slices.Sort(out)
-		return slices.Compact(out)
+		return out
 	}
-	out := hookSummary{Validation: operations(hooks.Validation...), Conversion: len(hooks.Conversions) > 0}
+	out := hookSummary{Validation: admission(hooks.Validation...)}
 	if hooks.Mutation != nil {
-		out.Mutation = operations(*hooks.Mutation)
+		out.Mutation = admission(*hooks.Mutation)
 	}
-	if len(out.Mutation) == 0 && len(out.Validation) == 0 && !out.Conversion {
+	for _, rule := range hooks.Conversions {
+		out.Conversion = out.Conversion.with(rule.Engine)
+	}
+	if out == (hookSummary{}) {
+		return nil
+	}
+	return &out
+}
+
+// routeSummary counts the custom routes, each method of a path as one. Versions
+// can differ, so each count is the highest any served version has: an
+// indication, not a total.
+type routeSummary struct {
+	Cluster    int `json:"cluster,omitempty"`
+	Namespaced int `json:"namespaced,omitempty"`
+	// Kind is how many are below one object, for all kinds together.
+	Kind int `json:"kind,omitempty"`
+}
+
+// summarizeRoutes returns nil when versions have no custom routes.
+func summarizeRoutes(group manifest.GroupDefinition, versions []string) *routeSummary {
+	var out routeSummary
+	for _, v := range group.Versions {
+		if !slices.Contains(versions, v.Name) {
+			continue
+		}
+		paths, err := v.ResolvedPaths(group.Kinds)
+		if err != nil {
+			continue // nothing serves conflicting routes
+		}
+		var objects []string
+		for _, name := range group.KindNamesForVersion(v.Name) {
+			prefix := group.Kinds[name].Resource + "/{name}/"
+			if group.Kinds[name].ClusterScoped == nil {
+				prefix = routes.NamespacedPrefix + "/" + prefix
+			}
+			objects = append(objects, prefix)
+		}
+		var count routeSummary
+		for path, props := range paths {
+			path = strings.TrimPrefix(path, "/")
+			operations := len(routes.Operations(&props))
+			switch {
+			case slices.ContainsFunc(objects, func(prefix string) bool { return strings.HasPrefix(path, prefix) }):
+				count.Kind += operations
+			case strings.HasPrefix(path, routes.NamespacedPrefix+"/"):
+				count.Namespaced += operations
+			default:
+				count.Cluster += operations
+			}
+		}
+		out.Cluster = max(out.Cluster, count.Cluster)
+		out.Namespaced = max(out.Namespaced, count.Namespaced)
+		out.Kind = max(out.Kind, count.Kind)
+	}
+	if out == (routeSummary{}) {
 		return nil
 	}
 	return &out
@@ -293,7 +364,7 @@ func kindCapabilities(group manifest.GroupDefinition) (map[string]*v1alpha1.Plug
 func summarizeGroup(b Backend, group manifest.GroupDefinition, capabilities map[string]*v1alpha1.PluginManifestKindCapabilities) groupSummary {
 	served := b.Group()
 	out := groupSummary{
-		Group: served.Name, Plugin: backendPluginID(b), Backend: backendProcessedBy(b), PreferredVersion: served.PreferredVersion.Version,
+		Group: served.Name, Plugin: backendPluginID(b), PreferredVersion: served.PreferredVersion.Version,
 		Versions: make([]string, 0, len(served.Versions)), Kinds: []kindSummary{},
 	}
 	for _, v := range served.Versions {
@@ -304,6 +375,12 @@ func summarizeGroup(b Backend, group manifest.GroupDefinition, capabilities map[
 	for _, v := range group.Versions {
 		declaredIn[v.Name] = cmp.Or(v.Rewrite, v.Name)
 	}
+	servedDeclarations := make([]string, 0, len(out.Versions))
+	for _, version := range out.Versions {
+		servedDeclarations = append(servedDeclarations, declaredIn[version])
+	}
+	out.Backend = summarizeBackend(b, group, servedDeclarations)
+	out.Routes = summarizeRoutes(group, servedDeclarations)
 	for _, name := range slices.Sorted(maps.Keys(group.Kinds)) {
 		kind := group.Kinds[name]
 		summary := kindSummary{Kind: name, Resource: kind.Resource, ClusterScoped: kind.ClusterScoped != nil, Capabilities: capabilities[name]}

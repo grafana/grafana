@@ -96,6 +96,8 @@ func (b *versionSplitBackend) Group() metav1.APIGroup { return b.group }
 // Source is the remote's: the group is mounted from the remote services file.
 func (b *versionSplitBackend) Source() string { return b.remote.Source() }
 
+func (b *versionSplitBackend) pluginBackend() *PluginBackend { return pluginBackendOf(b.remote) }
+
 // processedBy is mixed only when the remote's versions are forwarded: a remote
 // service can also be a plugin, whose API the router runs itself.
 func (b *versionSplitBackend) processedBy() string {

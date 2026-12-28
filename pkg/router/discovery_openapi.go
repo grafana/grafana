@@ -208,6 +208,12 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 	texts := func(description string) map[string]any {
 		return map[string]any{"type": "array", "description": description, "items": map[string]any{"type": "string"}}
 	}
+	count := func(description string) map[string]any {
+		return map[string]any{"type": "integer", "description": description}
+	}
+	hook := func(description string) map[string]any {
+		return map[string]any{"type": "string", "description": description, "enum": []hookRunner{hookScript, hookPlugin}}
+	}
 	schemas["GroupSummaryList"] = map[string]any{
 		"type":        "object",
 		"description": "The served API groups.",
@@ -226,14 +232,41 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 			"group":  text("The API group."),
 			"plugin": text("The ID of the plugin that serves the group. Empty when none does, or it is not known."),
 			"backend": map[string]any{
-				"type": "string",
-				"enum": []string{processedByManaged, processedByEmbedded, processedByProxy, processedByMixed},
-				"description": "Where requests are processed: by the router itself, which may call a plugin for hooks and custom routes (managed); " +
-					"by Grafana's embedded API server, in the same process, which is temporary and only in single-tenant Grafana (embedded); by another server the router forwards to (proxy); " +
-					"or by another server for some versions and the embedded API server for the rest (mixed).",
+				"type":        "object",
+				"description": "What serves the group.",
+				"required":    []string{"handler"},
+				"properties": map[string]any{
+					"handler": map[string]any{
+						"type": "string",
+						"enum": []string{processedByManaged, processedByPlugin, processedByProxy, processedByMixed, processedByEmbedded},
+						"description": "Where requests are processed: by the router alone (managed); by the router, with some hooks or custom routes that need the plugin running (plugin); " +
+							"by another server the router forwards to (proxy); by another server for some versions and Grafana's embedded API server for the rest (mixed); " +
+							"or by the embedded API server, in the same process, which is temporary and only in single-tenant Grafana (embedded).",
+					},
+					"access": map[string]any{
+						"type":        "object",
+						"description": "How much access the plugin declares, for all of its groups together. A count that is zero is left out, so it is empty when the plugin asks for nothing. What it is granted can differ. Absent when it is not known.",
+						"properties": map[string]any{
+							"kinds":       count("The kinds it asks to use as itself."),
+							"delegated":   count("The kinds it asks to use on behalf of a caller. A kind can be in both."),
+							"permissions": count("The legacy action and scope permissions it asks for."),
+							"roles":       count("The roles it declares for users."),
+						},
+					},
+				},
 			},
 			"preferredVersion": text("The preferred version."),
 			"versions":         texts("The served versions, as /apis lists them."),
+			"routes": map[string]any{
+				"type": "object",
+				"description": "How many custom routes the group has, counting each method of a path. Versions can differ, so each is the highest count in any served version. " +
+					"A count that is zero is left out. Absent when the group has none, or they are not known.",
+				"properties": map[string]any{
+					"cluster":    count("Routes outside a namespace."),
+					"namespaced": count("Routes in a namespace."),
+					"kind":       count("Routes below one object, such as its describe route, for all kinds together."),
+				},
+			},
 			"kinds": map[string]any{
 				"type":        "array",
 				"description": "The kinds in the served versions, by name. Absent when the router does not know them.",
@@ -247,12 +280,13 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 						"versions":      texts("The served versions that have the kind."),
 						"capabilities":  object("What the kind declares it supports, as in its definition. An absent field has its default."),
 						"hooks": map[string]any{
-							"type":        "object",
-							"description": "Which hooks the kind has, without their scripts. Absent when it has none.",
+							"type": "object",
+							"description": "What runs each of the kind's hooks: a script the router runs itself, or the plugin. " +
+								"It is plugin when any rule calls the plugin. Absent when the kind has no hooks.",
 							"properties": map[string]any{
-								"mutation":   texts("The operations a hook may change, such as CREATE, or * for all of them."),
-								"validation": texts("The operations a hook checks, such as UPDATE, or * for all of them."),
-								"conversion": map[string]any{"type": "boolean", "description": "True when a hook converts objects between versions."},
+								"mutation":   hook("Hooks that change an object before it is stored."),
+								"validation": hook("Hooks that check a request."),
+								"conversion": hook("Hooks that convert an object between versions."),
 							},
 						},
 					},

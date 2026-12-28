@@ -433,12 +433,16 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     (`stubGroupDefinition`). The manifests never have stubs, since search and the frontend would read
     one as a group without kinds.
   - `/groups` lists those groups as a `GroupSummaryList`: names, versions, kinds, resources and
-    declared capabilities, and which hooks a kind has, never schemas, routes or hook scripts. It is
-    rendered once per view, like the index, and lists only what the caller may see. Its `backend`
-    says where requests are processed (`backendProcessedBy`): `managed`, `proxy`, `mixed`, or
+    declared capabilities, what runs a kind's hooks, and how many custom routes there are, never
+    schemas, the routes themselves or hook scripts. It is
+    rendered once per view, like the index, and lists only what the caller may see. Its
+    `backend.handler` says where requests are processed (`backendProcessedBy`): `managed`, `plugin`
+    (managed, but some hooks or custom routes call a plugin process), `proxy`, `mixed`, or
     `embedded` (temporary, single-tenant only). Any caller can read it, so it never holds the
     source, which can name an internal deployment; that is on the status page. A new backend that
-    processes requests in this process must implement `localProcessor`.
+    processes requests in this process must implement `localProcessor`. `backend.access` has only
+    counts of what the plugin declares, for the same reason, and they are part of the backend's key
+    (`pluginManifestKeyData`), so a change in access alone republishes the list.
   - No document has `Operator`, `ExtraPermissions`, `Roles` or `RoleBindings`, since a v3 group holds
     none of them. Keep it so: an operator's webhook URLs are addresses inside the app's deployment,
     and nothing grants access from discovery. Search drops them too (`searchManifest`), so both of

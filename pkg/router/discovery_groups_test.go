@@ -297,9 +297,9 @@ func TestServeGroupSummaries(t *testing.T) {
 
 	rec := serve(http.MethodGet, definitionDiscoveryList)
 	require.Equal(t, []groupSummary{
-		{Group: "gadgets.example.com", Backend: "proxy", PreferredVersion: "v2", Versions: []string{"v2"}, Kinds: []kindSummary{}},
-		{Group: "unknown.example.com", Backend: "proxy", PreferredVersion: "v1", Versions: []string{"v1"}},
-		{Group: manifestTestGroup, Backend: "proxy", PreferredVersion: "v2", Versions: []string{"v2", "v1", "v1beta1"}, Kinds: []kindSummary{
+		{Group: "gadgets.example.com", Backend: backendSummary{Handler: "proxy"}, PreferredVersion: "v2", Versions: []string{"v2"}, Kinds: []kindSummary{}},
+		{Group: "unknown.example.com", Backend: backendSummary{Handler: "proxy"}, PreferredVersion: "v1", Versions: []string{"v1"}},
+		{Group: manifestTestGroup, Backend: backendSummary{Handler: "proxy"}, PreferredVersion: "v2", Versions: []string{"v2", "v1", "v1beta1"}, Kinds: []kindSummary{
 			{Kind: "Gear", Resource: "gears", ClusterScoped: true, Versions: []string{"v2"}},
 			{Kind: "Widget", Resource: "widgets", Versions: []string{"v2", "v1", "v1beta1"}, Capabilities: &v1alpha1.PluginManifestKindCapabilities{
 				Search: &v1alpha1.PluginManifestSearch{Trash: new(false), Global: new(true)},
@@ -359,34 +359,37 @@ func TestCustomAPIGroupSummaryOnlyInItsNamespace(t *testing.T) {
 }
 
 func TestSummarizeHooks(t *testing.T) {
-	type ops = []manifest.AdmissionOperation
 	script := &manifest.HookHandler{Engine: "risor", Script: "hook-script", Description: "hook-description"}
+	plugin := &manifest.HookHandler{Engine: "plugin"}
 	for name, tc := range map[string]struct {
 		hooks manifest.KindHooks
 		want  string
 	}{
 		"none": {manifest.KindHooks{}, `null`},
-		"every hook": {manifest.KindHooks{
-			Mutation:    &manifest.AdmissionHook{Operations: ops{"UPDATE", "CREATE"}, Default: script},
-			Validation:  []manifest.AdmissionHook{{Operations: ops{"DELETE"}, Default: script}, {Operations: ops{"CREATE", "DELETE"}, Default: script}},
-			Conversions: []manifest.ObjectConversion{{Engine: "risor", Source: "v1", Target: "v2", Script: "hook-script"}},
-		}, `{"mutation":["CREATE","UPDATE"],"validation":["CREATE","DELETE"],"conversion":true}`},
-		"any operation covers the others": {manifest.KindHooks{
-			Validation: []manifest.AdmissionHook{{Operations: ops{"CREATE"}, Default: script}, {Operations: ops{"*"}, Default: script}},
-		}, `{"validation":["*"]}`},
-		"one served version": {manifest.KindHooks{
-			Validation: []manifest.AdmissionHook{{Operations: ops{"UPDATE"}, Versions: map[string]manifest.HookHandler{"v2": *script}}},
-		}, `{"validation":["UPDATE"]}`},
-		"only a version that is not served": {manifest.KindHooks{
-			Mutation: &manifest.AdmissionHook{Operations: ops{"UPDATE"}, Versions: map[string]manifest.HookHandler{"v0": *script}},
-		}, `null`},
+		"scripts": {manifest.KindHooks{
+			Mutation:    &manifest.AdmissionHook{Default: script},
+			Validation:  []manifest.AdmissionHook{{Default: script}, {Default: script}},
+			Conversions: []manifest.ObjectConversion{{Engine: "risor", Source: "v1", Target: "v2", Script: "hook-script"}, {Engine: "noop", Source: "v2", Target: "v1"}},
+		}, `{"mutation":"script","validation":"script","conversion":"script"}`},
+		"plugin": {manifest.KindHooks{
+			Mutation:    &manifest.AdmissionHook{Default: plugin},
+			Validation:  []manifest.AdmissionHook{{Default: plugin}},
+			Conversions: []manifest.ObjectConversion{{Engine: "plugin"}},
+		}, `{"mutation":"plugin","validation":"plugin","conversion":"plugin"}`},
+		"any plugin call wins, in either order": {manifest.KindHooks{
+			Mutation:    &manifest.AdmissionHook{Default: script, Versions: map[string]manifest.HookHandler{"v1": *plugin}},
+			Validation:  []manifest.AdmissionHook{{Default: script}, {Default: plugin}},
+			Conversions: []manifest.ObjectConversion{{Engine: "plugin"}, {Engine: "risor", Source: "v1", Target: "v2", Script: "hook-script"}},
+		}, `{"mutation":"plugin","validation":"plugin","conversion":"plugin"}`},
+		"a version that is not served does not count": {manifest.KindHooks{
+			Mutation:   &manifest.AdmissionHook{Versions: map[string]manifest.HookHandler{"v0": *plugin}},
+			Validation: []manifest.AdmissionHook{{Default: script, Versions: map[string]manifest.HookHandler{"v0": *plugin}}},
+		}, `{"validation":"script"}`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			before := manifest.GroupDefinition{Kinds: map[string]manifest.KindDefinition{"Widget": {Hooks: tc.hooks}}}.DeepCopy()
 			body, err := json.Marshal(summarizeHooks(tc.hooks, []string{"v1", "v2"}))
 			require.NoError(t, err)
-			require.JSONEq(t, tc.want, string(body), "no script or description")
-			require.Equal(t, before.Kinds["Widget"].Hooks, tc.hooks, "the served group is not changed")
+			require.JSONEq(t, tc.want, string(body))
 		})
 	}
 
@@ -396,11 +399,11 @@ func TestSummarizeHooks(t *testing.T) {
 		Versions: []manifest.VersionDefinition{{Name: "v1beta1", Rewrite: "v1"}, {Name: "v1"}},
 		Kinds: map[string]manifest.KindDefinition{"Widget": {
 			Resource: "widgets", Versions: map[string]manifest.VersionedKindDefinition{"v1": {}},
-			Hooks: manifest.KindHooks{Mutation: &manifest.AdmissionHook{Operations: ops{"CREATE"}, Versions: map[string]manifest.HookHandler{"v1": *script}}},
+			Hooks: manifest.KindHooks{Mutation: &manifest.AdmissionHook{Versions: map[string]manifest.HookHandler{"v1": *script}}},
 		}},
 	}
 	summary := summarizeGroup(&fakeBackend{group: testAPIGroup(manifestTestGroup, "v1beta1")}, group, nil)
-	require.Equal(t, &hookSummary{Mutation: ops{"CREATE"}}, summary.Kinds[0].Hooks)
+	require.Equal(t, &hookSummary{Mutation: hookScript}, summary.Kinds[0].Hooks)
 }
 
 func TestGroupSummaryNamesThePlugin(t *testing.T) {
@@ -445,6 +448,6 @@ func TestBackendProcessedBy(t *testing.T) {
 	}
 
 	doc := buildGroupSummaries(t.Context(), []Backend{aggregate}, map[string]manifest.GroupDefinition{manifestTestGroup: {Group: manifestTestGroup}})
-	require.Contains(t, string(doc.body), `"backend":"proxy"`)
+	require.Contains(t, string(doc.body), `"backend":{"handler":"proxy"}`)
 	require.NotContains(t, string(doc.body), "internal-name", "any caller can read the list, so it never names the target")
 }
