@@ -125,7 +125,11 @@ func derivePascalName(id string, name string) string {
 	if len(fromname) != 0 {
 		return fromname
 	}
-	return sani(strings.Split(id, "-")[1])
+	parts := strings.Split(id, "-")
+	if len(parts) < 2 {
+		return sani(id)
+	}
+	return sani(parts[1])
 }
 
 func getGrafanaVersion() string {
