@@ -3,6 +3,7 @@ package folders
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -546,9 +547,7 @@ func (b *FolderAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions 
 	// Folder v1beta1 aliases v1; only the pending resource has separate alpha definitions.
 	return func(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 		definitions := foldersv1.GetOpenAPIDefinitions(ref)
-		for name, definition := range foldersv1alpha1.GetOpenAPIDefinitions(ref) {
-			definitions[name] = definition
-		}
+		maps.Copy(definitions, foldersv1alpha1.GetOpenAPIDefinitions(ref))
 		return definitions
 	}
 }

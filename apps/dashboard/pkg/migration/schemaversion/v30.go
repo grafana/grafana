@@ -2,6 +2,7 @@ package schemaversion
 
 import (
 	"context"
+	"maps"
 	"strconv"
 )
 
@@ -232,9 +233,7 @@ func processNewFormatMapping(mappingMap map[string]interface{}, valueMaps map[st
 		// Consolidate existing value mappings
 		if options, ok := mappingMap["options"].(map[string]interface{}); ok {
 			valueMapsOptions := valueMaps["options"].(map[string]interface{})
-			for k, v := range options {
-				valueMapsOptions[k] = v
-			}
+			maps.Copy(valueMapsOptions, options)
 			hasValueMappings = true
 		}
 	} else {

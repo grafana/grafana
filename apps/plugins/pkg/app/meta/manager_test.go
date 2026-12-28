@@ -374,7 +374,7 @@ func TestProviderManager_cacheKey(t *testing.T) {
 		},
 		{
 			name:     "with parent ID",
-			ref:      PluginRef{ID: "child-plugin", Version: "1.0.0", ParentID: ptr("parent-plugin")},
+			ref:      PluginRef{ID: "child-plugin", Version: "1.0.0", ParentID: new("parent-plugin")},
 			expected: "child-plugin:1.0.0:parent-plugin",
 		},
 	}
@@ -400,10 +400,6 @@ func (m *mockProvider) Resolve(ctx context.Context, ref PluginRef) Resolution {
 		return m.resolveFunc(ctx, ref)
 	}
 	return Absent("")
-}
-
-func ptr(s string) *string {
-	return &s
 }
 
 func TestCallerIdentity(t *testing.T) {

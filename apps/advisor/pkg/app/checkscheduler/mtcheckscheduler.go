@@ -374,12 +374,10 @@ func (p *pacedGroup) Go(ctx context.Context, fn func()) error {
 		<-p.slots
 		return err
 	}
-	p.wg.Add(1)
-	go func() {
-		defer p.wg.Done()
+	p.wg.Go(func() {
 		defer func() { <-p.slots }()
 		fn()
-	}()
+	})
 	return nil
 }
 
