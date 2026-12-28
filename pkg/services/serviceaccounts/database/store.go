@@ -65,6 +65,14 @@ func (s *ServiceAccountsStoreImpl) CreateServiceAccount(ctx context.Context, org
 		DefaultOrgRole:   string(role),
 	})
 	if err != nil {
+		// The login existence pre-check in the user service can race with a
+		// concurrent creation of a service account with the same name, in
+		// which case the user insert fails with a unique constraint
+		// violation. Map it to the same typed error the pre-check returns so
+		// the API responds with a typed conflict instead of a generic 500.
+		if errors.Is(err, user.ErrUserAlreadyExists) {
+			return nil, serviceaccounts.ErrServiceAccountAlreadyExists.Errorf("service account with name %s already exists", saForm.Name)
+		}
 		return nil, fmt.Errorf("failed to create service account: %w", err)
 	}
 

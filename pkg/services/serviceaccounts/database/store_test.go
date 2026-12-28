@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/kvstore"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -20,6 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/supportbundles/supportbundlestest"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/userimpl"
+	"github.com/grafana/grafana/pkg/services/user/usertest"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -27,6 +29,30 @@ import (
 
 func TestMain(m *testing.M) {
 	testsuite.Run(m)
+}
+
+// When the login existence pre-check in the user service passes but the user
+// insert loses a unique constraint race with a concurrent creation of a
+// service account with the same name, the user service returns
+// user.ErrUserAlreadyExists. The store must map it to the same typed error
+// the pre-check returns, so that the API responds with a typed conflict
+// instead of a generic 500.
+func TestStore_CreateServiceAccountMapsUniqueConstraintRaceToTypedError(t *testing.T) {
+	userService := usertest.NewUserServiceFake()
+	userService.ExpectedError = user.ErrUserAlreadyExists
+
+	store := &ServiceAccountsStoreImpl{
+		userService: userService,
+	}
+
+	saForm := &serviceaccounts.CreateServiceAccountForm{Name: "racy service account"}
+
+	_, err := store.CreateServiceAccount(t.Context(), 1, saForm)
+	require.ErrorIs(t, err, serviceaccounts.ErrServiceAccountAlreadyExists)
+
+	var grafanaErr errutil.Error
+	require.ErrorAs(t, err, &grafanaErr)
+	assert.Equal(t, "serviceaccounts.ErrAlreadyExists", grafanaErr.MessageID)
 }
 
 // Service Account should not create an org on its own
@@ -123,7 +149,7 @@ func TestIntegration_Store_CreateServiceAccount(t *testing.T) {
 
 		// should not b able to create the same service account twice in the same org
 		_, err = store.CreateServiceAccount(t.Context(), serviceAccountOrgId, &saForm)
-		require.Error(t, err)
+		require.ErrorIs(t, err, serviceaccounts.ErrServiceAccountAlreadyExists)
 	})
 
 	t.Run("create service account twice different orgs should work", func(t *testing.T) {
