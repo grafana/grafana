@@ -164,4 +164,21 @@ describe('getUrlSearchParams', () => {
       expect(urlUtil.getUrlSearchParams()).toStrictEqual({ a: ['1'] });
     });
   });
+
+  describe('malformed percent-encoding', () => {
+    const originalSearch = win.location.search;
+
+    afterEach(() => {
+      win.location.search = originalSearch;
+    });
+
+    it('should skip malformed keys and values without throwing', () => {
+      win.location.search = '?%E0%A4%A=1&foo=%E0%A4%A&100%&ok=hello%20world&flag';
+
+      expect(urlUtil.getUrlSearchParams()).toStrictEqual({
+        ok: ['hello world'],
+        flag: true,
+      });
+    });
+  });
 });
