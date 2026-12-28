@@ -444,8 +444,9 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   - `/plugins` lists the plugins that serve those groups as a `PluginSummaryList`: what is true of a
     whole plugin, by ID, not of one group. A plugin with no group the caller may see is not listed,
     and neither are its hidden groups. What it declares (`pluginDeclaration`: title,
-    version, server, runnables, access and roles) is in the format of the plugin manifest. It is part
+    version, runnables, access and roles) is in the format of the plugin manifest. It is part
     of the backend's key (`pluginManifestKeyData`), so a change in it alone republishes the list.
+    `server` is not declared: it is whether the router has a plugin process to call (`hasBackend`).
   - No manifest or group document has `Operator`, `ExtraPermissions`, `Roles` or `RoleBindings`, since
     a v3 group holds none of them. Keep it so: an operator's webhook URLs are addresses inside the app's deployment,
     and nothing grants access from discovery. Search drops them too (`searchManifest`), so both of

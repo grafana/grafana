@@ -2,6 +2,7 @@ package router
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -170,12 +171,12 @@ func TestPluginSummaryShowsWhatChanged(t *testing.T) {
 
 func TestDeclarationOf(t *testing.T) {
 	var plugin definition.PluginDefinition
-	plugin.JSONData.Name, plugin.JSONData.Info.Version, plugin.JSONData.Backend = "From plugin.json", "1.0.0", true
-	require.Equal(t, pluginDeclaration{Title: "From plugin.json", Version: "1.0.0", Server: true}, declarationOf(plugin))
+	plugin.JSONData.Name, plugin.JSONData.Info.Version = "From plugin.json", "1.0.0"
+	require.Equal(t, pluginDeclaration{Title: "From plugin.json", Version: "1.0.0"}, declarationOf(plugin))
 
 	plugin.Plugin = &manifest.PluginManifest{Title: "From the manifest", Runnables: []manifest.Runnable{{Target: "sync"}}}
 	require.Equal(t, pluginDeclaration{
-		Title: "From the manifest", Version: "1.0.0", Server: true, Access: &v1alpha1.PluginManifestAccess{},
+		Title: "From the manifest", Version: "1.0.0", Access: &v1alpha1.PluginManifestAccess{},
 		Runnables: []v1alpha1.PluginManifestRunnable{{Target: "sync"}},
 	}, declarationOf(plugin), "the manifest wins where it says something")
 
@@ -197,7 +198,7 @@ func TestMergeDeclarations(t *testing.T) {
 		Roles:  manifest.PluginRoles{Declare: map[string]manifest.Role{"editor": {Title: "Editor", Description: "Old", Kinds: []manifest.RoleKind{reads}}}},
 	})
 	second := declare(manifest.PluginManifest{
-		Title: "Widgets 2", Version: "2.0.0", Server: true,
+		Title: "Widgets 2", Version: "2.0.0",
 		Runnables: []manifest.Runnable{{Target: "cleanup"}, {Target: "sync", Description: "Syncs more"}},
 		Access:    manifest.PluginAccess{Kinds: []manifest.KindPermission{grant("a"), grant("b")}},
 		Roles: manifest.PluginRoles{Declare: map[string]manifest.Role{
@@ -205,7 +206,7 @@ func TestMergeDeclarations(t *testing.T) {
 		}},
 	})
 	want := declare(manifest.PluginManifest{
-		Title: "Widgets", Version: "2.0.0", Server: true,
+		Title: "Widgets", Version: "2.0.0",
 		Runnables: []manifest.Runnable{{Target: "sync", Description: "Syncs"}, {Target: "cleanup"}},
 		Access:    manifest.PluginAccess{Kinds: []manifest.KindPermission{grant("a"), grant("b")}},
 		Roles: manifest.PluginRoles{Declare: map[string]manifest.Role{
@@ -226,9 +227,43 @@ func TestMergeDeclarations(t *testing.T) {
 	require.JSONEq(t, before, toJSON(first.merge(unknown)))
 }
 
-func TestPluginSummaryHasServerWhenDeployedWithOne(t *testing.T) {
-	doc := buildPluginSummaries([]Backend{&PluginBackend{pluginID: "widgets-app", group: testAPIGroup(manifestTestGroup, "v1"), hasBackend: true}})
-	require.Contains(t, string(doc.body), `"server":true`)
+// The plugin's own files don't decide whether there is a server to call.
+func TestPluginSummaryServerFollowsTheDeployment(t *testing.T) {
+	plugins := newTestRemotePlugins(t, PluginDependencies{})
+	for _, tc := range []struct {
+		name, host      string
+		group, settings bool
+	}{
+		{name: "no host"},
+		{name: "gRPC host", host: "example-app.plugins.svc:10000", group: true, settings: true},
+		// A BaaS HTTP host serves v3 only, and settings use v2.
+		{name: "HTTP host", host: "https://example-app.baas.example", group: true},
+	} {
+		for _, declared := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, declared %t", tc.name, declared), func(t *testing.T) {
+				entry := testDeployment(tc.host)
+				entry.Definition.JSONData.Backend = declared
+				PrepareRemotePlugin(t.Context(), &entry.Definition)
+				require.Equal(t, declared, entry.Definition.Plugin.Server)
+				group := remoteBackend(t, plugins, entry, false)
+				settings, err := plugins.SettingsBackend(t.Context(), entry)
+				require.NoError(t, err)
+
+				hasServer := func(backends ...Backend) bool {
+					var list struct {
+						Items []struct{ Server bool }
+					}
+					require.NoError(t, json.Unmarshal(buildPluginSummaries(backends).body, &list))
+					require.Len(t, list.Items, 1)
+					return list.Items[0].Server
+				}
+				require.Equal(t, tc.group, hasServer(group))
+				require.Equal(t, tc.settings, hasServer(settings))
+				require.Equal(t, tc.group || tc.settings, hasServer(group, settings))
+				require.Equal(t, tc.settings, pluginBackendOf(settings).requiresPlugin(manifest.GroupDefinition{}, nil))
+			})
+		}
+	}
 }
 
 func TestServePluginSummaries(t *testing.T) {

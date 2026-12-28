@@ -33,6 +33,11 @@ type pluginSummaryList struct {
 type pluginSummary struct {
 	ID string `json:"id"`
 	pluginDeclaration
+	// Server is whether the router has a server of the plugin to call, whatever
+	// the plugin declares: a deployment can have no host, or a host that the
+	// plugin's own files don't mention. A group needs it only when its handler
+	// is processedByPlugin.
+	Server bool `json:"server,omitempty"`
 	// Groups are the plugin's groups the caller may see.
 	Groups []string `json:"groups"`
 }
@@ -41,11 +46,8 @@ type pluginSummary struct {
 // APIs, in the format of its manifest. The access is what it asks for: what it
 // is granted is decided elsewhere, and can differ.
 type pluginDeclaration struct {
-	Title   string `json:"title,omitempty"`
-	Version string `json:"version,omitempty"`
-	// Server is whether the plugin has a server for the router to call. A
-	// group needs it only when its handler is processedByPlugin.
-	Server    bool                              `json:"server,omitempty"`
+	Title     string                            `json:"title,omitempty"`
+	Version   string                            `json:"version,omitempty"`
 	Runnables []v1alpha1.PluginManifestRunnable `json:"runnables,omitempty"`
 	// Access is empty when the plugin asks for nothing. It is nil, and Roles is
 	// too, when the router does not know what the plugin declares.
@@ -56,14 +58,13 @@ type pluginDeclaration struct {
 // declarationOf returns what plugin declares, from its plugin.json and app
 // manifests when it has no plugin manifest.
 func declarationOf(plugin definition.PluginDefinition) pluginDeclaration {
-	out := pluginDeclaration{Title: plugin.JSONData.Name, Version: plugin.JSONData.Info.Version, Server: plugin.JSONData.Backend}
+	out := pluginDeclaration{Title: plugin.JSONData.Name, Version: plugin.JSONData.Info.Version}
 	pm := plugin.Plugin
 	if pm == nil {
 		out.setAppAccess(plugin.JSONData.IAM, append([]*app.ManifestData{plugin.Settings}, plugin.Manifests...)...)
 		return out
 	}
 	out.Title, out.Version = cmp.Or(pm.Title, out.Title), cmp.Or(pm.Version, out.Version)
-	out.Server = pm.Server || out.Server
 	for _, task := range pm.Runnables {
 		runnable := v1alpha1.PluginManifestRunnable{Target: task.Target}
 		if task.Description != "" {
@@ -130,7 +131,6 @@ func (d *pluginDeclaration) setAppAccess(iam *auth.IAM, manifests ...*app.Manife
 func (d pluginDeclaration) merge(other pluginDeclaration) pluginDeclaration {
 	out := d
 	out.Title, out.Version = cmp.Or(d.Title, other.Title), cmp.Or(d.Version, other.Version)
-	out.Server = d.Server || other.Server
 	out.Runnables = slices.Clone(d.Runnables)
 	for _, task := range other.Runnables {
 		if !slices.ContainsFunc(out.Runnables, func(r v1alpha1.PluginManifestRunnable) bool { return r.Target == task.Target }) {
@@ -179,10 +179,8 @@ func buildPluginSummaries(backends []Backend) cachedDoc {
 		}
 		plugin.Groups = append(plugin.Groups, b.Group().Name)
 		if p := pluginBackendOf(b); p != nil {
-			declared := p.declared
-			// A deployment can have a host that the plugin's own files don't mention.
-			declared.Server = declared.Server || p.hasBackend
-			plugin.pluginDeclaration = plugin.merge(declared)
+			plugin.Server = plugin.Server || p.hasBackend
+			plugin.pluginDeclaration = plugin.merge(p.declared)
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(plugins)) {

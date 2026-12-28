@@ -530,8 +530,8 @@ type PluginBackend struct {
 	// place of its plugin.json routes.
 	settings *definition.PluginDefinition
 
-	// hasBackend is whether the plugin runs a backend process, for the
-	// status page.
+	// hasBackend is whether the router has a plugin process to call, for the
+	// status page and the plugin list.
 	hasBackend bool
 
 	// inProcess is whether the plugin is Grafana's own app, called in this

@@ -120,6 +120,8 @@ func (p *RemotePlugins) SettingsBackend(ctx context.Context, entry definition.Pl
 		return nil, err
 	}
 	b.source = p.source
+	// The deployment decides, not the plugin.json.
+	b.hasBackend = false
 	if host := entry.Host; host != "" && !baasbridge.IsHTTPHost(host) { //nolint:staticcheck
 		b.hasBackend = true
 		b.acquire = func() (func(), error) { return p.acquireConnection(host, plugin.JSONData.ID) }
