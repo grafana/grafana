@@ -413,7 +413,7 @@ func TestExportResources_Dashboards_IgnoresExisting(t *testing.T) {
 		progress.On("SetMessage", mock.Anything, "start resource export").Return()
 		progress.On("SetMessage", mock.Anything, "export dashboards").Return()
 		progress.On("Record", mock.Anything, mock.MatchedBy(func(result jobs.JobResourceResult) bool {
-			return result.Name() == "existing-dashboard" && result.Action() == repository.FileActionIgnored
+			return result.Name() == "existing-dashboard" && result.Action() == repository.FileActionIgnored && result.Reason() == provisioningV0.ReasonAlreadyInRepository
 		})).Return()
 		progress.On("TooManyErrors").Return(nil)
 	}
@@ -754,7 +754,7 @@ func TestExportResources_Dashboards_SkipsManagedResources(t *testing.T) {
 		progress.On("SetMessage", mock.Anything, "start resource export").Return()
 		progress.On("SetMessage", mock.Anything, "export dashboards").Return()
 		progress.On("Record", mock.Anything, mock.MatchedBy(func(result jobs.JobResourceResult) bool {
-			return result.Name() == "managed-dashboard" && result.Action() == repository.FileActionIgnored
+			return result.Name() == "managed-dashboard" && result.Action() == repository.FileActionIgnored && result.Reason() != provisioningV0.ReasonAlreadyInRepository
 		})).Return()
 		progress.On("TooManyErrors").Return(nil).Maybe()
 	}

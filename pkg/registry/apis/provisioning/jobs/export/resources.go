@@ -511,7 +511,7 @@ func exportItem(ctx context.Context,
 	}
 
 	if errors.Is(err, resources.ErrAlreadyInRepository) {
-		resultBuilder.WithAction(repository.FileActionIgnored)
+		resultBuilder.WithAction(repository.FileActionIgnored).WithReason(provisioning.ReasonAlreadyInRepository)
 	} else if err != nil {
 		// Keep the default (created) action so the error is counted: recording a
 		// genuine write failure as FileActionIgnored would let the recorder

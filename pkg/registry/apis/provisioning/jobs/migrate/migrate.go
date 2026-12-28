@@ -71,9 +71,9 @@ func (w *MigrationWorker) migrate(ctx context.Context, repo repository.ReaderWri
 	// exported resource stays, so we mark them all. The sync that follows the merge then
 	// claims the marked resources.
 	if branchMigration && (target == provisioning.SyncTargetTypeFolder || target == provisioning.SyncTargetTypeFolderless) {
-		toMark := collector.ExportedFolders()
+		toMark := collector.FoldersToMark()
 		if options.SkipResourceDeletion {
-			toMark = collector.ExportedIdentifiers()
+			toMark = collector.ResourcesToMark()
 		}
 		if len(toMark) > 0 {
 			progress.SetMessage(ctx, "mark resources for takeover")
