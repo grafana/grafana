@@ -1,6 +1,7 @@
 package unified
 
 import (
+	"context"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -57,7 +58,7 @@ func newInProcessTestClient(t *testing.T, kvBackend, snapshotsEnabled bool) (res
 	require.NoError(t, err)
 
 	reg := prometheus.NewRegistry()
-	return newClient(
+	client, err := newClient(t.Context(),
 		options.StorageOptions{StorageType: options.StorageTypeUnified},
 		cfg,
 		featuremgmt.WithFeatures(),
@@ -81,4 +82,10 @@ func newInProcessTestClient(t *testing.T, kvBackend, snapshotsEnabled bool) (res
 		nil, // watchExpiry
 		nil, // manifestDiscovery
 	)
+	if err == nil {
+		t.Cleanup(func() {
+			require.NoError(t, client.(resource.ResourceServerStopper).Stop(context.WithoutCancel(t.Context())))
+		})
+	}
+	return client, err
 }

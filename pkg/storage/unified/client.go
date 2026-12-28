@@ -2,6 +2,7 @@ package unified
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -125,8 +126,8 @@ type clientMetrics struct {
 	requestRetries  *prometheus.CounterVec
 }
 
-// This adds a UnifiedStorage client into the wire dependency tree
-func ProvideUnifiedStorageClient(opts *Options,
+// ProvideUnifiedStorageClient starts local storage services with the caller's context.
+func ProvideUnifiedStorageClient(ctx context.Context, opts *Options,
 	storageMetrics *resource.StorageMetrics,
 	indexMetrics *resource.BleveIndexMetrics,
 	vectorMetrics *resource.VectorMetrics,
@@ -136,7 +137,7 @@ func ProvideUnifiedStorageClient(opts *Options,
 	if err := resource.ValidateBlobURL(apiserverCfg.Key("blob_url").String()); err != nil {
 		return nil, err
 	}
-	client, err := newClient(options.StorageOptions{
+	client, err := newClient(ctx, options.StorageOptions{
 		StorageType:             options.StorageType(apiserverCfg.Key("storage_type").MustString(string(options.StorageTypeUnified))),
 		DataPath:                apiserverCfg.Key("storage_path").MustString(filepath.Join(opts.Cfg.DataPath, "grafana-apiserver")),
 		Address:                 apiserverCfg.Key("address").MustString(""),
@@ -159,7 +160,32 @@ func ProvideUnifiedStorageClient(opts *Options,
 	return client, err
 }
 
-func newClient(opts options.StorageOptions,
+type localResourceClient struct {
+	resource.ResourceClient
+	server  resource.ResourceServerStopper
+	backend services.Service
+	cancel  context.CancelFunc
+}
+
+func (c *localResourceClient) Stop(ctx context.Context) error {
+	err := c.server.Stop(ctx)
+	if c.cancel != nil {
+		c.cancel()
+	}
+	if c.backend != nil {
+		err = errors.Join(err, services.StopAndAwaitTerminated(ctx, c.backend))
+	}
+	return err
+}
+
+func (c *localResourceClient) finishStartup(ctx context.Context, stopStartup func() bool) (resource.ResourceClient, error) {
+	if !stopStartup() || ctx.Err() != nil {
+		return nil, errors.Join(ctx.Err(), c.Stop(context.WithoutCancel(ctx)))
+	}
+	return c, nil
+}
+
+func newClient(ctx context.Context, opts options.StorageOptions,
 	cfg *setting.Cfg,
 	features featuremgmt.FeatureToggles,
 	tracer tracing.Tracer,
@@ -182,8 +208,6 @@ func newClient(opts options.StorageOptions,
 	watchExpiry resource.WatchExpiry,
 	manifestDiscovery resource.ManifestDiscovery,
 ) (resource.ResourceClient, error) {
-	ctx := context.Background()
-
 	switch opts.StorageType {
 	case options.StorageTypeFile:
 		backend, err := sql.NewFileBackend(cfg, kvStore)
@@ -198,7 +222,7 @@ func newClient(opts options.StorageOptions,
 		if err != nil {
 			return nil, err
 		}
-		return resource.NewLocalResourceClient(server), nil
+		return &localResourceClient{ResourceClient: resource.NewLocalResourceClient(server), server: server}, nil
 
 	case options.StorageTypeUnifiedGrpc:
 		if opts.Address == "" {
@@ -251,12 +275,20 @@ func newClient(opts options.StorageOptions,
 		if err != nil {
 			return nil, err
 		}
-		if err := configureInProcessManifests(ctx, cfg, searchOptions, manifestDiscovery, reg); err != nil {
+		// Startup cancellation must not stop services after the client takes ownership.
+		serviceCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		stopStartup := context.AfterFunc(ctx, cancel)
+		defer func() {
+			if stopStartup() {
+				cancel()
+			}
+		}()
+		if err := configureInProcessManifests(serviceCtx, cfg, searchOptions, manifestDiscovery, reg); err != nil {
 			return nil, err
 		}
 
 		if backendService, ok := backend.(services.Service); ok {
-			if err := services.StartAndAwaitRunning(ctx, backendService); err != nil {
+			if err := services.StartAndAwaitRunning(serviceCtx, backendService); err != nil {
 				return nil, fmt.Errorf("failed to start storage backend: %w", err)
 			}
 		}
@@ -301,11 +333,11 @@ func newClient(opts options.StorageOptions,
 				return nil, fmt.Errorf("failed to create scheduler: %w", err)
 			}
 
-			if err := services.StartAndAwaitRunning(ctx, queue); err != nil {
+			if err := services.StartAndAwaitRunning(serviceCtx, queue); err != nil {
 				return nil, fmt.Errorf("failed to start queue: %w", err)
 			}
 
-			err = services.StartAndAwaitRunning(ctx, scheduler)
+			err = services.StartAndAwaitRunning(serviceCtx, scheduler)
 			if err != nil {
 				return nil, fmt.Errorf("failed to start scheduler: %w", err)
 			}
@@ -314,7 +346,7 @@ func newClient(opts options.StorageOptions,
 
 		// only enable if an overrides file path is provided
 		if cfg.OverridesFilePath != "" {
-			overridesSvc, err := resource.NewOverridesService(ctx, cfg.Logger, reg, tracer, resource.ReloadOptions{
+			overridesSvc, err := resource.NewOverridesService(serviceCtx, cfg.Logger, reg, tracer, resource.ReloadOptions{
 				FilePath:     cfg.OverridesFilePath,
 				ReloadPeriod: cfg.OverridesReloadInterval,
 			})
@@ -330,7 +362,14 @@ func newClient(opts options.StorageOptions,
 			return nil, err
 		}
 
-		return resource.NewLocalResourceClient(server), nil
+		backendService, _ := backend.(services.Service)
+		client := &localResourceClient{
+			ResourceClient: resource.NewLocalResourceClient(server),
+			server:         server,
+			backend:        backendService,
+			cancel:         cancel,
+		}
+		return client.finishStartup(ctx, stopStartup)
 	}
 }
 
