@@ -28,6 +28,9 @@ to replace them, including an empty array to omit predefined options.
 The consumer owns the trigger, opening and dismissal, selected value, and history
 persistence. Pass `history` and `showHistory` to display recent ranges.
 
+Copy and paste buttons are shown by default. Pass `showClipboardActions={false}`
+when the host blocks clipboard access. Users can still enter and apply time ranges.
+
 ```tsx
 <TimeRangeSelector value={value} onChange={setValue} timeZone={timeZone} onChangeTimeZone={setTimeZone} />
 ```

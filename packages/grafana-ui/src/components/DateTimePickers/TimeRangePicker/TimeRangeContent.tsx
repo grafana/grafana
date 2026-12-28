@@ -36,6 +36,7 @@ interface Props {
   isReversed?: boolean;
   onError?: (error?: string) => void;
   weekStart?: WeekStart;
+  showClipboardActions?: boolean;
 }
 
 interface FormState {
@@ -68,6 +69,7 @@ export const TimeRangeContent = (props: Props) => {
     fiscalYearStartMonth,
     onError,
     weekStart,
+    showClipboardActions = true,
   } = props;
   const style = useStyles2(getStyles, props.compact);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -225,22 +227,26 @@ export const TimeRangeContent = (props: Props) => {
       />
       {!(calendarOpen && props.compact) && (
         <div className={style.buttonsContainer}>
-          <Button
-            data-testid={selectors.components.TimePicker.copyTimeRange}
-            icon="copy"
-            variant="secondary"
-            tooltip={t('time-picker.copy-paste.tooltip-copy', 'Copy time range to clipboard')}
-            type="button"
-            onClick={onCopy}
-          />
-          <Button
-            data-testid={selectors.components.TimePicker.pasteTimeRange}
-            icon="clipboard-alt"
-            variant="secondary"
-            tooltip={t('time-picker.copy-paste.tooltip-paste', 'Paste time range')}
-            type="button"
-            onClick={onPaste}
-          />
+          {showClipboardActions && (
+            <>
+              <Button
+                data-testid={selectors.components.TimePicker.copyTimeRange}
+                icon="copy"
+                variant="secondary"
+                tooltip={t('time-picker.copy-paste.tooltip-copy', 'Copy time range to clipboard')}
+                type="button"
+                onClick={onCopy}
+              />
+              <Button
+                data-testid={selectors.components.TimePicker.pasteTimeRange}
+                icon="clipboard-alt"
+                variant="secondary"
+                tooltip={t('time-picker.copy-paste.tooltip-paste', 'Paste time range')}
+                type="button"
+                onClick={onPaste}
+              />
+            </>
+          )}
           <Button data-testid={selectors.components.TimePicker.applyTimeRange} type="button" onClick={onApply}>
             <Trans i18nKey="time-picker.range-content.apply-button">Apply time range</Trans>
           </Button>

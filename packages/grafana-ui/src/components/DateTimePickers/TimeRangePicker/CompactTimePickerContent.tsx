@@ -129,6 +129,7 @@ export function CompactTimePickerContent(props: Props) {
               fiscalYearStartMonth={props.fiscalYearStartMonth}
               onError={props.onError}
               weekStart={props.weekStart}
+              showClipboardActions={props.showClipboardActions}
               isFullscreen={false}
               compact
             />
