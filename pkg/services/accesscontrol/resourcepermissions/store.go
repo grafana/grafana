@@ -756,7 +756,15 @@ func (s *store) getOrCreateManagedRole(sess *db.Session, orgID int64, name strin
 		if err != nil {
 			return nil, false, err
 		}
-		// A concurrent transaction created the role, and assigned it.
+		// A concurrent transaction created the role and assigned it. On MySQL
+		// (REPEATABLE READ) this transaction's snapshot predates that commit, so
+		// the caller's later plain reads see neither the role nor the permissions
+		// it was given. Writes stay correct when the two transactions set
+		// different scopes, as concurrent service account creations do. Setting
+		// the same scope is not handled: a repeated permission fails on the
+		// unique index, where it used to fail on the role insert. Handling it
+		// would need locking reads in setResourcePermission, which every
+		// resource type goes through, for a case that already failed before.
 		if !created {
 			return &role, false, nil
 		}
