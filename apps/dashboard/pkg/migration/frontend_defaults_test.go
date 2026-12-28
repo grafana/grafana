@@ -1,15 +1,14 @@
 package migration
 
 import (
+	"maps"
 	"testing"
 )
 
 // copyMap creates a deep copy of a map[string]interface{} for testing
 func copyMap(src map[string]interface{}) map[string]interface{} {
 	dst := make(map[string]interface{})
-	for k, v := range src {
-		dst[k] = v
-	}
+	maps.Copy(dst, src)
 	return dst
 }
 
@@ -281,9 +280,7 @@ func TestCleanupVariable(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			variable := make(map[string]interface{})
-			for k, v := range tt.input {
-				variable[k] = v
-			}
+			maps.Copy(variable, tt.input)
 
 			cleanupVariable(variable)
 
@@ -438,9 +435,7 @@ func TestCleanupRowPanelProperties(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			panel := make(map[string]interface{})
-			for k, v := range tt.input {
-				panel[k] = v
-			}
+			maps.Copy(panel, tt.input)
 
 			cleanupRowPanelProperties(panel)
 
@@ -528,14 +523,10 @@ func TestCleanupFieldConfigDefaults(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			defaults := make(map[string]interface{})
-			for k, v := range tt.input {
-				defaults[k] = v
-			}
+			maps.Copy(defaults, tt.input)
 
 			panel := make(map[string]interface{})
-			for k, v := range tt.panel {
-				panel[k] = v
-			}
+			maps.Copy(panel, tt.panel)
 
 			cleanupFieldConfigDefaults(defaults, panel)
 
@@ -686,9 +677,7 @@ func TestApplyPanelDefaults(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			panel := make(map[string]interface{})
-			for k, v := range tt.input {
-				panel[k] = v
-			}
+			maps.Copy(panel, tt.input)
 
 			applyPanelDefaults(panel)
 
@@ -787,9 +776,7 @@ func TestTransformationsArrayContextAwareLogic(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a copy of input for testing
 			panel := make(map[string]interface{})
-			for k, v := range tt.input {
-				panel[k] = v
-			}
+			maps.Copy(panel, tt.input)
 
 			// Set the original transformations marker if needed
 			if tt.hasOriginal {
@@ -1198,9 +1185,7 @@ func TestCleanupPanelForSavePreservesOriginalFieldConfigCustom(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			panel := make(map[string]interface{})
-			for k, v := range tt.input {
-				panel[k] = v
-			}
+			maps.Copy(panel, tt.input)
 
 			cleanupPanelForSaveWithContext(panel, false)
 
@@ -1288,9 +1273,7 @@ func TestCleanupPanelForSave(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			panel := make(map[string]interface{})
-			for k, v := range tt.input {
-				panel[k] = v
-			}
+			maps.Copy(panel, tt.input)
 
 			cleanupPanelForSaveWithContext(panel, false)
 
@@ -1385,9 +1368,7 @@ func TestApplyPanelAutoMigration(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			panel := make(map[string]interface{})
-			for k, v := range tt.input {
-				panel[k] = v
-			}
+			maps.Copy(panel, tt.input)
 
 			applyPanelAutoMigration(panel)
 
@@ -1909,9 +1890,7 @@ func TestEnsureQueryIds(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			panel := make(map[string]interface{})
-			for k, v := range tt.input {
-				panel[k] = v
-			}
+			maps.Copy(panel, tt.input)
 
 			ensureQueryIds(panel)
 

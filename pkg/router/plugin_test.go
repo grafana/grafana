@@ -11,12 +11,6 @@ import (
 
 	"github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
-	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel/attribute"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/kube-openapi/pkg/handler3"
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
@@ -30,6 +24,11 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/kube-openapi/pkg/handler3"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 func TestPluginLoaderDiscoversManifestAlongsideLegacyApps(t *testing.T) {
@@ -207,7 +206,7 @@ func TestPluginBackendLoad(t *testing.T) {
 			AppName: "playlist", Group: "playlist.grafana.app",
 			Versions: []app.ManifestVersion{{Name: "v1", Served: true}},
 		}}}
-		backend, err := buildPluginBackend("", core.Manifests[0], func(context.Context, string) (plugins.Client, clientv3.Client, error) {
+		backend, err := buildPluginBackend("", core.Manifests[0], nil, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return nil, struct{ clientv3.Client }{}, nil
 		}, PluginDependencies{
 			Unified:        &resource.MockResourceClient{},
@@ -413,7 +412,7 @@ func TestPluginBackendCoreGroups(t *testing.T) {
 	}
 
 	manifest := plugin("dashboard.grafana.app").Manifests[0]
-	backend, err := buildPluginBackend("core-app", manifest, nil, PluginDependencies{}, nil, true)
+	backend, err := buildPluginBackend("core-app", manifest, nil, nil, PluginDependencies{}, nil, true)
 	require.NoError(t, err)
 	require.Equal(t, "dashboard.grafana.app", backend.Group().Name, "a trusted source may serve a core group")
 	_, err = newBackend(".ext.grafana.app")
@@ -551,7 +550,7 @@ func testPluginBackend(t *testing.T, plugin definition.PluginDefinition, client 
 	if len(plugin.Manifests) > 0 {
 		manifest = plugin.Manifests[0]
 	}
-	return newPluginBackend(plugin.JSONData.ID, manifest, client, deps, key)
+	return newPluginBackend(plugin, manifest, client, deps, key)
 }
 
 func TestPluginLoaderPreparesMultipleManifests(t *testing.T) {
@@ -786,10 +785,4 @@ func TestProvideRoutesLoaderServesSettingsOnlyInGrafana(t *testing.T) {
 			require.Equal(t, tc.settings, pl.settings)
 		})
 	}
-}
-
-func TestStableErrorTextIgnoresTheOrderOfJoinedErrors(t *testing.T) {
-	a, b := errors.New("route a: bad"), errors.New("route b: bad")
-	require.Equal(t, stableErrorText(errors.Join(a, b)), stableErrorText(errors.Join(b, a)))
-	require.NotEqual(t, stableErrorText(errors.Join(a, b)), stableErrorText(a))
 }

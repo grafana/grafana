@@ -731,6 +731,9 @@ func (s *searchServer) grpcStatusError(ctx context.Context, op string, err error
 	if ctx.Err() != nil {
 		return status.FromContextError(ctx.Err()).Err()
 	}
+	if isServicePermissionError(err) {
+		return GRPCStatusError(AsErrorResult(err))
+	}
 	switch status.Code(err) {
 	case codes.Unknown, codes.Canceled, codes.DeadlineExceeded:
 		s.log.Error(op, "err", err)
@@ -752,6 +755,9 @@ func grpcErrorFromErrorResult(e *resourcepb.ErrorResult) error {
 		return status.Error(codes.ResourceExhausted, e.Message)
 	case http.StatusServiceUnavailable:
 		return status.Error(codes.Unavailable, e.Message)
+	case http.StatusForbidden:
+		// Keep the details: a missing service permission must not become Internal.
+		return GRPCStatusError(e)
 	default:
 		return fmt.Errorf("%s (code %d)", e.Message, e.Code)
 	}

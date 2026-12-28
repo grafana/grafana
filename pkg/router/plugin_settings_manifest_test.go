@@ -8,15 +8,15 @@ import (
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
-	"github.com/stretchr/testify/require"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 	"github.com/grafana/grafana-app-sdk/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	"github.com/grafana/grafana/pkg/api/pluginproxy"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/stretchr/testify/require"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 // The published settings manifest can replace the plugin.json routes it was
@@ -37,7 +37,7 @@ func TestPublishedSettingsManifestReplacesPluginJSONRoutes(t *testing.T) {
 			Body:      json.RawMessage(`{"grant_type": "client_credentials"}`),
 		},
 	}}}
-	require.NoError(t, legacy.LoadSettings(pluginproxy.MatchRoute))
+	require.NoError(t, legacy.LoadSettings())
 
 	backend, err := newPluginSettingsBackend(legacy, client, PluginDependencies{})
 	require.NoError(t, err)
@@ -52,18 +52,18 @@ func TestPublishedSettingsManifestReplacesPluginJSONRoutes(t *testing.T) {
 	data, err := decoded.Spec.ToManifestData()
 	require.NoError(t, err)
 	migrated := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp}, Settings: &data}
-	require.NoError(t, migrated.LoadSettings(pluginproxy.MatchRoute))
+	require.NoError(t, migrated.LoadSettings())
 
 	require.Equal(t, proxyRoutesOf(t, legacy.Settings), proxyRoutesOf(t, migrated.Settings))
 }
 
 // proxyRoutesOf returns the plugin route each method of each proxy path
 // forwards with.
-func proxyRoutesOf(t *testing.T, manifest *app.ManifestData) map[string]*plugins.Route {
+func proxyRoutesOf(t *testing.T, settings *app.ManifestData) map[string]*plugins.Route {
 	t.Helper()
-	require.NotNil(t, manifest)
+	require.NotNil(t, settings)
 	out := map[string]*plugins.Route{}
-	for path, props := range manifest.Versions[0].OpenAPI.Paths {
+	for path, props := range settings.Versions[0].OpenAPI.Paths {
 		specPath, ok := strings.CutPrefix(path, definition.SettingsProxyRoot)
 		if !ok {
 			continue
@@ -86,4 +86,26 @@ func proxyRoutesOf(t *testing.T, manifest *app.ManifestData) map[string]*plugins
 	}
 	require.NotEmpty(t, out)
 	return out
+}
+
+// The settings handler serves the settings group, so a change to it that the
+// projected settings manifest does not show still rebuilds the handler.
+func TestPluginSettingsKeyFollowsTheSettingsGroup(t *testing.T) {
+	settings := manifest.GroupDefinition{Group: "example-app", Versions: []manifest.VersionDefinition{{Name: "v0alpha1", Served: true}}}
+	plugin := definition.PluginDefinition{
+		JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp},
+		Plugin:   &manifest.PluginManifest{ID: "example-app", APIs: []manifest.GroupDefinition{settings}},
+		Settings: &app.ManifestData{Group: "example-app", Versions: []app.ManifestVersion{{Name: "v0alpha1", Served: true}}},
+	}
+	before, err := pluginManifestKeyData(plugin, nil, "")
+	require.NoError(t, err)
+
+	settings.Kinds = map[string]manifest.KindDefinition{"Settings": {Resource: "app", Plural: "Settings",
+		Versions: map[string]manifest.VersionedKindDefinition{"v0alpha1": {
+			Routes: map[string]spec3.PathProps{"/resources/ping": {Get: &spec3.Operation{}}},
+		}}}}
+	plugin.Plugin = &manifest.PluginManifest{ID: "example-app", APIs: []manifest.GroupDefinition{settings}}
+	after, err := pluginManifestKeyData(plugin, nil, "")
+	require.NoError(t, err)
+	require.NotEqual(t, before, after)
 }

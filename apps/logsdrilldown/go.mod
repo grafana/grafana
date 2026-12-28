@@ -3,8 +3,8 @@ module github.com/grafana/grafana/apps/logsdrilldown
 go 1.27.5
 
 require (
-	github.com/grafana/grafana-app-sdk v0.67.0
-	github.com/grafana/grafana-app-sdk/logging v0.67.0
+	github.com/grafana/grafana-app-sdk v0.68.2
+	github.com/grafana/grafana-app-sdk/logging v0.68.2
 	k8s.io/apimachinery v0.37.4
 )
 
@@ -39,14 +39,13 @@ require (
 	github.com/go-openapi/swag/yamlutils v0.29.3 // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904 // indirect
-	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322 // indirect
+	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec // indirect
+	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-multierror v1.1.1 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect

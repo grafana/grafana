@@ -3,10 +3,11 @@ package router
 import (
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCoreAppPluginID(t *testing.T) {
@@ -40,7 +41,7 @@ func TestCoreAppsLoader(t *testing.T) {
 		require.Equal(t, "advisor.grafana.app", backends[0].Group().Name)
 
 		// A plugin may not claim it.
-		_, err = newPluginBackend("grafana-advisor-app", manifest, nil, PluginDependencies{}, nil)
+		_, err = newPluginBackend(definition.PluginDefinition{JSONData: plugins.JSONData{ID: "grafana-advisor-app"}}, manifest, nil, PluginDependencies{}, nil)
 		require.Error(t, err)
 	})
 

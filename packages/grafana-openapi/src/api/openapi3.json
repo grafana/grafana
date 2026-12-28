@@ -8215,7 +8215,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Kind of element to create, Use 1 for library panels or 2 for c.\nDescription:\n- 1 - library panels",
+            "description": "Kind of library element to update. Use 1 for a library panel.",
             "enum": [1],
             "format": "int64",
             "type": "integer"
@@ -8231,11 +8231,12 @@
             "type": "string"
           },
           "version": {
-            "description": "Version of the library element you are updating.",
+            "description": "Current version of the library element. Use result.version from GET /api/library-elements/{uid}.",
             "format": "int64",
             "type": "integer"
           }
         },
+        "required": ["kind", "version"],
         "type": "object"
       },
       "PatchPrefsCmd": {
@@ -11980,6 +11981,26 @@
               "$ref": "#/components/schemas/TestTemplatesResult"
             },
             "type": "array"
+          },
+          "warnings": {
+            "description": "Warnings are non-fatal. A warned template still renders and appears in Results.",
+            "items": {
+              "$ref": "#/components/schemas/TestTemplatesWarning"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "TestTemplatesWarning": {
+        "properties": {
+          "message": {
+            "description": "Message describes the problem and how to fix it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the template definition the warning applies to.",
+            "type": "string"
           }
         },
         "type": "object"

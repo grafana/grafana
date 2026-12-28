@@ -251,6 +251,21 @@
     },
     {
       "metadata": {
+        "name": "alerting.ruleQualityBackendChecks",
+        "resourceVersion": "1798039178609",
+        "creationTimestamp": "2026-12-23T15:19:38Z"
+      },
+      "spec": {
+        "description": "Read the alert quality list and score from the backend instead of computing them in the browser.",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.ruleQualityFix",
         "resourceVersion": "1792163593889",
         "creationTimestamp": "2026-10-16T14:46:28Z",
@@ -1362,6 +1377,20 @@
     },
     {
       "metadata": {
+        "name": "authz.legacyUserPermissionsRemote",
+        "resourceVersion": "1797347902386",
+        "creationTimestamp": "2026-12-15T15:18:22Z"
+      },
+      "spec": {
+        "description": "Send legacy Access Control permission loading to the remote AuthZ service instead of embedded AuthZ, when authz.legacyUserPermissions is enabled.",
+        "stage": "experimental",
+        "codeowner": "@grafana/identity-access-team",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "authz.legacyUserPermissionsSearch",
         "resourceVersion": "1795541778092",
         "creationTimestamp": "2026-11-24T17:36:18Z"
@@ -2102,7 +2131,8 @@
       "metadata": {
         "name": "dashboards.libraryPanelHorizontalRepeatFullWidth",
         "resourceVersion": "1791472020296",
-        "creationTimestamp": "2026-10-08T15:07:00Z"
+        "creationTimestamp": "2026-10-08T15:07:00Z",
+        "deletionTimestamp": "2026-12-23T19:19:09Z"
       },
       "spec": {
         "description": "Expands a horizontal repeat copied from a library panel definition to the full grid width, matching how horizontal repeats on dashboard panels are laid out",
@@ -2116,7 +2146,8 @@
       "metadata": {
         "name": "dashboards.libraryPanelRepeatFromServerResolution",
         "resourceVersion": "1791320467097",
-        "creationTimestamp": "2026-10-06T21:01:07Z"
+        "creationTimestamp": "2026-10-06T21:01:07Z",
+        "deletionTimestamp": "2026-12-23T19:50:55Z"
       },
       "spec": {
         "description": "Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state",
@@ -2130,7 +2161,8 @@
       "metadata": {
         "name": "dashboards.publicDashboardBadgeFromApi",
         "resourceVersion": "1791322319214",
-        "creationTimestamp": "2026-10-06T21:31:59Z"
+        "creationTimestamp": "2026-10-06T21:31:59Z",
+        "deletionTimestamp": "2026-12-23T19:50:55Z"
       },
       "spec": {
         "description": "Resolves the dashboard toolbar public-share badge from the public dashboards API instead of the access.isPublic field on /dto",
@@ -3510,16 +3542,19 @@
     {
       "metadata": {
         "name": "grafana.dashboardSidebarExplicitOpen",
-        "resourceVersion": "1794214035595",
-        "creationTimestamp": "2026-11-09T08:47:15Z"
+        "resourceVersion": "1797257872791",
+        "creationTimestamp": "2026-11-09T08:47:15Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-14 14:17:52.791705 +0000 UTC"
+        }
       },
       "spec": {
         "description": "In dashboard edit mode, opens the sidebar only through explicit user actions and keeps it closed until explicitly reopened",
-        "stage": "experimental",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "hideFromDocs": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -4096,16 +4131,19 @@
     {
       "metadata": {
         "name": "grafana.panelActionsPopover",
-        "resourceVersion": "1792493817898",
-        "creationTimestamp": "2026-10-20T10:56:57Z"
+        "resourceVersion": "1797257872791",
+        "creationTimestamp": "2026-10-20T10:56:57Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-14 14:17:52.791705 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Replaces the dashboard panel menu button and hover widget with a panel actions popover in view and edit mode",
-        "stage": "experimental",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "hideFromDocs": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -4820,7 +4858,8 @@
       "metadata": {
         "name": "jitterAlertRulesWithinGroups",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2024-01-18T18:48:11Z"
+        "creationTimestamp": "2024-01-18T18:48:11Z",
+        "deletionTimestamp": "2026-12-02T00:08:41Z"
       },
       "spec": {
         "description": "Distributes alert rule evaluations more evenly over time, including spreading out rules within the same group. Disables sequential evaluation if enabled.",

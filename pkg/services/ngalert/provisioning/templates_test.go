@@ -2425,3 +2425,105 @@ func TestTemplateService_ExternalURLJoin(t *testing.T) {
 		require.NoError(t, tmpl.ValidateExternalURLJoin())
 	})
 }
+
+func TestTemplateService_ExternalURLRenderer(t *testing.T) {
+	orgID := int64(1)
+	// The static check cannot see the slash behind the template call.
+	indirect := `{{ define "link" }}{{ template "base" . }}/alerting/list{{ end }}`
+	newTmpl := func(kind v1.TemplateKind) v1.TemplateGroup {
+		return v1.TemplateGroup{
+			Title:            "link",
+			Content:          indirect,
+			Kind:             kind,
+			ResourceMetadata: v1.ResourceMetadata{Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI)},
+		}
+	}
+	setup := func(r ExternalURLRenderer) *TemplateService {
+		sut, store, prov := createCheckedTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+		}
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+		return sut.WithExternalURLRenderer(r)
+	}
+
+	t.Run("rejects when the rendered output has a double slash", func(t *testing.T) {
+		sut := setup(func(ctx context.Context, org int64, name string, tmpls []v1.TemplateGroup) ([]string, error) {
+			require.Equal(t, orgID, org)
+			require.Equal(t, "link", name)
+			require.Len(t, tmpls, 1)
+			require.Equal(t, indirect, tmpls[0].Content)
+			return []string{"double slash"}, nil
+		})
+
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(v1.TemplateKindGrafana))
+
+		require.ErrorIs(t, err, ErrTemplateInvalid)
+	})
+
+	t.Run("allows when there are no warnings", func(t *testing.T) {
+		sut := setup(func(context.Context, int64, string, []v1.TemplateGroup) ([]string, error) { return nil, nil })
+
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(v1.TemplateKindGrafana))
+
+		require.NoError(t, err)
+	})
+
+	t.Run("fails open when rendering fails", func(t *testing.T) {
+		sut := setup(func(context.Context, int64, string, []v1.TemplateGroup) ([]string, error) {
+			return nil, errors.New("boom")
+		})
+
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(v1.TemplateKindGrafana))
+
+		require.NoError(t, err)
+	})
+
+	t.Run("is not used when the ExternalURL check is off", func(t *testing.T) {
+		sut, store, prov := createTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+		}
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		sut = sut.WithExternalURLRenderer(func(context.Context, int64, string, []v1.TemplateGroup) ([]string, error) {
+			t.Fatal("renderer must not be called")
+			return nil, nil
+		})
+
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(v1.TemplateKindGrafana))
+
+		require.NoError(t, err)
+	})
+
+	t.Run("renders against the templates of the revision being saved", func(t *testing.T) {
+		helper := v1.NewTemplateGroup("", "helpers", `{{ define "base" }}{{ .ExternalURL }}{{ end }}`, v1.TemplateKindGrafana, models.ProvenanceAPI)
+		stored := v1.NewTemplateGroup("", "link", `{{ define "link" }}old{{ end }}`, v1.TemplateKindGrafana, models.ProvenanceAPI)
+		sut, store, prov := createCheckedTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return &legacy_storage.ConfigRevision{
+				Config:           &v1.AMConfigV1{Templates: map[v1.ResourceUID]v1.TemplateGroup{helper.UID: helper, stored.UID: stored}},
+				ConcurrencyToken: util.GenerateShortUID(),
+			}, nil
+		}
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil).Maybe()
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+		var got []v1.TemplateGroup
+		sut = sut.WithExternalURLRenderer(func(_ context.Context, _ int64, _ string, tmpls []v1.TemplateGroup) ([]string, error) {
+			got = tmpls
+			return nil, nil
+		})
+		updated := newTmpl(v1.TemplateKindGrafana)
+		updated.UID = stored.UID
+
+		_, err := sut.UpdateTemplate(t.Context(), orgID, updated)
+
+		require.NoError(t, err)
+		require.Len(t, got, 2, "the other template and the saved one, not the stored version of the saved one")
+		contents := map[string]string{}
+		for _, g := range got {
+			contents[g.Title] = g.Content
+		}
+		require.Equal(t, helper.Content, contents["helpers"])
+		require.Equal(t, indirect, contents["link"])
+	})
+}

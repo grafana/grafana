@@ -262,6 +262,7 @@ type proxyRouteCheck struct {
 var proxyRouteChecks = map[string]proxyRouteCheck{
 	datasources.ActionQuery:                                {"query", utils.VerbCreate},
 	datasources.ActionRead:                                 {"", utils.VerbGet},
+	datasources.ActionWrite:                                {"", utils.VerbUpdate},
 	datasources.ActionDelete:                               {"", utils.VerbDelete},
 	datasources.ActionPermissionsRead:                      {"", utils.VerbGetPermissions},
 	datasources.ActionPermissionsWrite:                     {"", utils.VerbSetPermissions},

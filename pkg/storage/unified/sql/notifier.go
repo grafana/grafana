@@ -65,7 +65,7 @@ func newNotifier(cfg *notifierConfig) (eventNotifier, error) {
 			bulkLock:        cfg.bulkLock,
 			listLatestRVs:   cfg.listLatestRVs,
 			storageMetrics:  cfg.storageMetrics,
-			historyPoll: func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error) {
+			historyPoll: func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error) {
 				var records []*historyPollResponse
 				err := cfg.db.WithTx(ctx, ReadCommittedRO, func(ctx context.Context, tx db.Tx) error {
 					var err error
@@ -74,6 +74,7 @@ func newNotifier(cfg *notifierConfig) (eventNotifier, error) {
 						Resource:             res,
 						Group:                grp,
 						SinceResourceVersion: since,
+						Limit:                limit,
 						Response:             &historyPollResponse{},
 					})
 					return err

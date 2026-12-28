@@ -41,6 +41,31 @@ describe('Stat v2 migrations', () => {
     });
   });
 
+  describe('color', () => {
+    it.each([
+      ['value', 'wash'],
+      ['background', 'gradient'],
+      ['background_solid', 'solid'],
+      ['none', 'default'],
+    ])('maps the v1 color mode %s to the %s style', (colorMode, style) => {
+      expect(statV2MigrationHandler(panel({ colorMode: colorMode as never })).colorStyle).toBe(style);
+    });
+
+    it('keeps the v1 color mode so the panel still works with the flag off', () => {
+      expect(statV2MigrationHandler(panel({ colorMode: 'background' as never })).colorMode).toBe('background');
+    });
+
+    it('keeps a style that is already saved', () => {
+      const result = statV2MigrationHandler(panel({ colorMode: 'background' as never, colorStyle: 'fixed' }));
+
+      expect(result.colorStyle).toBe('fixed');
+    });
+
+    it('leaves a new panel without options to get the default style', () => {
+      expect(statV2MigrationHandler(panel({})).colorStyle).toBeUndefined();
+    });
+  });
+
   describe('size', () => {
     it('migrates a saved panel without a size to small', () => {
       const result = statV2MigrationHandler(panel({ colorMode: 'value' as never }));
@@ -107,10 +132,16 @@ describe('Stat v2 migrations', () => {
 
   it('runs on already saved panels regardless of the saved plugin version', () => {
     expect(shouldMigrateStatV2(panel({ showPercentChange: true }, '99.0.0'))).toBe(true);
-    expect(shouldMigrateStatV2(panel({ showPercentChange: true, size: 'medium', showLabel: true }))).toBe(true);
-    expect(shouldMigrateStatV2(panel({ showPercentChange: false, size: 'medium', showLabel: true }))).toBe(false);
     expect(
-      shouldMigrateStatV2(panel({ showPercentChange: true, comparison: 'off', size: 'medium', showLabel: true }))
+      shouldMigrateStatV2(panel({ showPercentChange: true, size: 'medium', showLabel: true, colorStyle: 'default' }))
+    ).toBe(true);
+    expect(
+      shouldMigrateStatV2(panel({ showPercentChange: false, size: 'medium', showLabel: true, colorStyle: 'default' }))
+    ).toBe(false);
+    expect(
+      shouldMigrateStatV2(
+        panel({ showPercentChange: true, comparison: 'off', size: 'medium', showLabel: true, colorStyle: 'default' })
+      )
     ).toBe(false);
   });
 

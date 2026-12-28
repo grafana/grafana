@@ -3,6 +3,8 @@ package schedule
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"math/rand"
 	"reflect"
 	"strings"
@@ -14,62 +16,43 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/expr"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
 func TestSchedulableAlertRulesRegistry(t *testing.T) {
-	r := alertRulesRegistry{rules: make(map[models.AlertRuleKey]*models.AlertRule)}
-	rules, folders := r.all()
+	r := alertRulesRegistry{rules: make(map[models.AlertRuleKey]*enginerule.Rule)}
+	rules, folders := r.scheduled()
 	assert.Len(t, rules, 0)
 	assert.Len(t, folders, 0)
 
 	expectedFolders := map[models.FolderKey]string{{OrgID: 1, UID: "test-uid"}: "test-title"}
 	// replace all rules in the registry with foo
 	r.set([]*models.AlertRule{{OrgID: 1, UID: "foo", Version: 1}}, expectedFolders, nil)
-	rules, folders = r.all()
+	rules, folders = r.scheduled()
 	assert.Len(t, rules, 1)
 	assert.Equal(t, expectedFolders, folders)
 
 	foo := r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"})
 	require.NotNil(t, foo)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "foo", Version: 1}, *foo)
-
-	// update foo to a newer version
-	r.update(&models.AlertRule{OrgID: 1, UID: "foo", Version: 2})
-	rules, _ = r.all()
-	assert.Len(t, rules, 1)
-	foo = r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"})
-	require.NotNil(t, foo)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "foo", Version: 2}, *foo)
-
-	// update bar which does not exist in the registry
-	r.update(&models.AlertRule{OrgID: 1, UID: "bar", Version: 1})
-	rules, _ = r.all()
-	assert.Len(t, rules, 2)
-	foo = r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"})
-	require.NotNil(t, foo)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "foo", Version: 2}, *foo)
-	bar := r.get(models.AlertRuleKey{OrgID: 1, UID: "bar"})
-	require.NotNil(t, foo)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "bar", Version: 1}, *bar)
+	assert.Equal(t, models.AlertRuleKey{OrgID: 1, UID: "foo"}, foo.Key())
+	assert.Equal(t, int64(1), foo.Version())
 
 	// replace all rules in the registry with baz
 	r.set([]*models.AlertRule{{OrgID: 1, UID: "baz", Version: 1}}, nil, nil)
-	rules, folders = r.all()
+	rules, folders = r.scheduled()
 	assert.Len(t, rules, 1)
 	assert.Nil(t, folders)
 	baz := r.get(models.AlertRuleKey{OrgID: 1, UID: "baz"})
 	require.NotNil(t, baz)
-	assert.Equal(t, models.AlertRule{OrgID: 1, UID: "baz", Version: 1}, *baz)
+	assert.Equal(t, models.AlertRuleKey{OrgID: 1, UID: "baz"}, baz.Key())
 	assert.Nil(t, r.get(models.AlertRuleKey{OrgID: 1, UID: "foo"}))
-	assert.Nil(t, r.get(models.AlertRuleKey{OrgID: 1, UID: "bar"}))
 
 	// delete baz
 	deleted, ok := r.del(models.AlertRuleKey{OrgID: 1, UID: "baz"})
 	assert.True(t, ok)
-	require.NotNil(t, deleted)
-	assert.Equal(t, *deleted, *baz)
-	rules, folders = r.all()
+	assert.Same(t, baz, deleted)
+	rules, folders = r.scheduled()
 	assert.Len(t, rules, 0)
 	assert.Len(t, folders, 0)
 	assert.Nil(t, r.get(models.AlertRuleKey{OrgID: 1, UID: "baz"}))
@@ -83,11 +66,8 @@ func TestSchedulableAlertRulesRegistry(t *testing.T) {
 func TestSchedulableAlertRulesRegistry_set(t *testing.T) {
 	gen := models.RuleGen
 	initialRules := gen.GenerateManyRef(100)
-	init := make(map[models.AlertRuleKey]*models.AlertRule, len(initialRules))
-	for _, rule := range initialRules {
-		init[rule.GetKey()] = rule
-	}
-	r := alertRulesRegistry{rules: init}
+	r := alertRulesRegistry{}
+	r.set(initialRules, map[models.FolderKey]string{}, nil)
 	t.Run("should return empty diff if exactly the same rules", func(t *testing.T) {
 		newRules := make([]*models.AlertRule, 0, len(initialRules))
 		for _, rule := range initialRules {
@@ -133,7 +113,7 @@ func TestSchedulableAlertRulesRegistry_set(t *testing.T) {
 
 func TestRuleSequencesNeedUpdate(t *testing.T) {
 	newRegistry := func() alertRulesRegistry {
-		return alertRulesRegistry{rules: make(map[models.AlertRuleKey]*models.AlertRule)}
+		return alertRulesRegistry{rules: make(map[models.AlertRuleKey]*enginerule.Rule)}
 	}
 
 	t.Run("empty registry and empty sequences returns false", func(t *testing.T) {
@@ -318,12 +298,12 @@ func TestRuleSequencesNeedUpdate(t *testing.T) {
 func TestRuleWithFolderFingerprint(t *testing.T) {
 	rule := models.RuleGen.GenerateRef()
 	title := uuid.NewV4().String()
-	f := ruleWithFolder{rule: rule, folderTitle: title}.Fingerprint()
+	f := ruleWithFolder{rule: ruleFrom(rule), folderTitle: title}.Fingerprint()
 	t.Run("should calculate a fingerprint", func(t *testing.T) {
 		require.NotEqual(t, 0, uint64(f))
 	})
 	t.Run("mirror copy should have the same fingerprint", func(t *testing.T) {
-		f2 := ruleWithFolder{rule: models.CopyRule(rule), folderTitle: title}.Fingerprint()
+		f2 := ruleWithFolder{rule: ruleFrom(models.CopyRule(rule)), folderTitle: title}.Fingerprint()
 		require.Equal(t, f, f2)
 	})
 	t.Run("order of queries should not affect the fingerprint", func(t *testing.T) {
@@ -331,11 +311,11 @@ func TestRuleWithFolderFingerprint(t *testing.T) {
 		rand.Shuffle(len(cp.Data), func(i, j int) {
 			cp.Data[i], cp.Data[j] = cp.Data[j], cp.Data[i]
 		})
-		f2 := ruleWithFolder{rule: cp, folderTitle: title}.Fingerprint()
+		f2 := ruleWithFolder{rule: ruleFrom(cp), folderTitle: title}.Fingerprint()
 		require.Equal(t, f, f2)
 	})
 	t.Run("folder name should be used in fingerprint", func(t *testing.T) {
-		f2 := ruleWithFolder{rule: rule, folderTitle: uuid.NewV4().String()}.Fingerprint()
+		f2 := ruleWithFolder{rule: ruleFrom(rule), folderTitle: uuid.NewV4().String()}.Fingerprint()
 		require.NotEqual(t, f, f2)
 	})
 	t.Run("Version, Updated, IntervalSeconds, GUID, Annotations and RuleGroupIndex should be excluded from fingerprint", func(t *testing.T) {
@@ -348,14 +328,14 @@ func TestRuleWithFolderFingerprint(t *testing.T) {
 		cp.RuleGroupIndex++
 		cp.GUID = uuid.NewV4().String()
 
-		f2 := ruleWithFolder{rule: cp, folderTitle: title}.Fingerprint()
+		f2 := ruleWithFolder{rule: ruleFrom(cp), folderTitle: title}.Fingerprint()
 		require.Equal(t, f, f2)
 	})
 
 	t.Run("fields that cannot change the state cache ID should be excluded from fingerprint", func(t *testing.T) {
 		base := models.CopyRule(rule)
 		base.Record = nil
-		fBase := ruleWithFolder{rule: base, folderTitle: title}.Fingerprint()
+		fBase := ruleWithFolder{rule: ruleFrom(base), folderTitle: title}.Fingerprint()
 
 		mutations := map[string]func(r *models.AlertRule){
 			"RuleGroup": func(r *models.AlertRule) { r.RuleGroup += "-changed" },
@@ -369,56 +349,56 @@ func TestRuleWithFolderFingerprint(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				cp := models.CopyRule(base)
 				mutate(cp)
-				require.Equal(t, fBase, ruleWithFolder{rule: cp, folderTitle: title}.Fingerprint())
+				require.Equal(t, fBase, ruleWithFolder{rule: ruleFrom(cp), folderTitle: title}.Fingerprint())
 			})
 		}
+	})
 
-		t.Run("Record presence", func(t *testing.T) {
-			cp := models.CopyRule(base)
-			cp.Record = &models.Record{Metric: "metric_a", From: "A"}
-			require.Equal(t, fBase, ruleWithFolder{rule: cp, folderTitle: title}.Fingerprint())
-		})
+	t.Run("Record presence and content are used in fingerprint", func(t *testing.T) {
+		base := models.CopyRule(rule)
+		base.Record = nil
+		fBase := ruleWithFolder{rule: ruleFrom(base), folderTitle: title}.Fingerprint()
 
-		t.Run("Record content", func(t *testing.T) {
-			a := models.CopyRule(base)
-			a.Record = &models.Record{Metric: "metric_a", From: "A"}
-			b := models.CopyRule(base)
-			b.Record = &models.Record{Metric: "metric_b", From: "B"}
-			require.Equal(t,
-				ruleWithFolder{rule: a, folderTitle: title}.Fingerprint(),
-				ruleWithFolder{rule: b, folderTitle: title}.Fingerprint(),
-			)
-		})
+		a := models.CopyRule(base)
+		a.Record = &models.Record{Metric: "metric_a", From: "A"}
+		b := models.CopyRule(base)
+		b.Record = &models.Record{Metric: "metric_b", From: "A"}
+		c := models.CopyRule(base)
+		c.Record = &models.Record{Metric: "metric_a", From: "A", TargetDatasourceUID: "ds"}
+		fa := ruleWithFolder{rule: ruleFrom(a), folderTitle: title}.Fingerprint()
+		require.NotEqual(t, fBase, fa)
+		require.NotEqual(t, fa, ruleWithFolder{rule: ruleFrom(b), folderTitle: title}.Fingerprint())
+		require.NotEqual(t, fa, ruleWithFolder{rule: ruleFrom(c), folderTitle: title}.Fingerprint())
 	})
 
 	t.Run("NoDataState and ExecErrState should be used in fingerprint", func(t *testing.T) {
 		base := models.CopyRule(rule)
 		base.NoDataState = models.NoData
 		base.ExecErrState = models.ErrorErrState
-		fBase := ruleWithFolder{rule: base, folderTitle: title}.Fingerprint()
+		fBase := ruleWithFolder{rule: ruleFrom(base), folderTitle: title}.Fingerprint()
 
 		noData := models.CopyRule(base)
 		noData.NoDataState = models.OK
-		require.NotEqual(t, fBase, ruleWithFolder{rule: noData, folderTitle: title}.Fingerprint())
+		require.NotEqual(t, fBase, ruleWithFolder{rule: ruleFrom(noData), folderTitle: title}.Fingerprint())
 
 		execErr := models.CopyRule(base)
 		execErr.ExecErrState = models.OkErrState
-		require.NotEqual(t, fBase, ruleWithFolder{rule: execErr, folderTitle: title}.Fingerprint())
+		require.NotEqual(t, fBase, ruleWithFolder{rule: ruleFrom(execErr), folderTitle: title}.Fingerprint())
 	})
 
 	t.Run("DashboardUID and PanelID should be used in fingerprint", func(t *testing.T) {
 		base := models.CopyRule(rule)
 		base.DashboardUID = new("dashboard")
 		base.PanelID = new(int64(1))
-		fBase := ruleWithFolder{rule: base, folderTitle: title}.Fingerprint()
+		fBase := ruleWithFolder{rule: ruleFrom(base), folderTitle: title}.Fingerprint()
 
 		dashboard := models.CopyRule(base)
 		dashboard.DashboardUID = new("dashboard-2")
-		require.NotEqual(t, fBase, ruleWithFolder{rule: dashboard, folderTitle: title}.Fingerprint())
+		require.NotEqual(t, fBase, ruleWithFolder{rule: ruleFrom(dashboard), folderTitle: title}.Fingerprint())
 
 		panel := models.CopyRule(base)
 		panel.PanelID = new(int64(2))
-		require.NotEqual(t, fBase, ruleWithFolder{rule: panel, folderTitle: title}.Fingerprint())
+		require.NotEqual(t, fBase, ruleWithFolder{rule: ruleFrom(panel), folderTitle: title}.Fingerprint())
 	})
 
 	t.Run("threshold condition is fingerprinted by its referenced var only", func(t *testing.T) {
@@ -484,7 +464,7 @@ func TestRuleWithFolderFingerprint(t *testing.T) {
 					cp := models.CopyRule(rule)
 					cp.Condition = condition
 					cp.Data = []models.AlertQuery{{RefID: "C", DatasourceUID: uid, Model: json.RawMessage(model)}}
-					return ruleWithFolder{rule: cp, folderTitle: title}.Fingerprint()
+					return ruleWithFolder{rule: ruleFrom(cp), folderTitle: title}.Fingerprint()
 				}
 				fa, fb := fp(tc.a), fp(tc.b)
 				if tc.equal {
@@ -508,8 +488,8 @@ func TestRuleWithFolderFingerprint(t *testing.T) {
 				}
 				return cp
 			}
-			f1 := ruleWithFolder{rule: build(`{"expr":"down"}`), folderTitle: title}.Fingerprint()
-			f2 := ruleWithFolder{rule: build(`{"expr":"different"}`), folderTitle: title}.Fingerprint()
+			f1 := ruleWithFolder{rule: ruleFrom(build(`{"expr":"down"}`)), folderTitle: title}.Fingerprint()
+			f2 := ruleWithFolder{rule: ruleFrom(build(`{"expr":"different"}`)), folderTitle: title}.Fingerprint()
 			require.NotEqual(t, f1, f2, "changing a non-condition query must still change the fingerprint even when the condition query is a threshold expression")
 		})
 
@@ -527,8 +507,8 @@ func TestRuleWithFolderFingerprint(t *testing.T) {
 				}
 				return cp
 			}
-			f1 := ruleWithFolder{rule: build(`{"expr":"down"}`), folderTitle: title}.Fingerprint()
-			f2 := ruleWithFolder{rule: build(`{"expr":"different"}`), folderTitle: title}.Fingerprint()
+			f1 := ruleWithFolder{rule: ruleFrom(build(`{"expr":"down"}`)), folderTitle: title}.Fingerprint()
+			f2 := ruleWithFolder{rule: ruleFrom(build(`{"expr":"different"}`)), folderTitle: title}.Fingerprint()
 			require.NotEqual(t, f1, f2, "changing query B must still change the fingerprint even though the condition C, listed before it, is resolved first")
 		})
 	})
@@ -641,43 +621,94 @@ func TestRuleWithFolderFingerprint(t *testing.T) {
 			// cannot change the state cache ID
 			"RuleGroup":                   {},
 			"For":                         {},
-			"Record":                      {},
 			"KeepFiringFor":               {},
 			"MissingSeriesEvalsToResolve": {},
 			"Metadata":                    {},
 		}
 
-		tp := reflect.TypeOf(rule).Elem()
-		var nonDiffFields []string
-		// making sure that we get completely different struct
-
-		dif := r1.Diff(r2)
-		nonDiffFields = make([]string, 0)
-		for field := range tp.Fields() {
-			name := field.Name
-			if _, ok := excludedFields[name]; ok {
-				continue
+		checkFields := func(t *testing.T, r1, r2 *models.AlertRule, excluded map[string]struct{}) {
+			tp := reflect.TypeOf(rule).Elem()
+			// making sure that we get completely different struct
+			dif := r1.Diff(r2)
+			nonDiffFields := make([]string, 0)
+			for field := range tp.Fields() {
+				if _, ok := excluded[field.Name]; ok {
+					continue
+				}
+				if len(dif.GetDiffsForField(field.Name)) == 0 {
+					nonDiffFields = append(nonDiffFields, field.Name)
+				}
 			}
-			if len(dif.GetDiffsForField(field.Name)) == 0 {
-				nonDiffFields = append(nonDiffFields, field.Name)
+			require.Emptyf(t, nonDiffFields, "cannot generate completely unique alert rule. Some fields are not randomized")
+
+			f1 := ruleWithFolder{rule: ruleFrom(r1), folderTitle: title}.Fingerprint()
+			r2v := reflect.ValueOf(r2).Elem()
+			for i := 0; i < tp.NumField(); i++ {
+				if _, ok := excluded[tp.Field(i).Name]; ok {
+					continue
+				}
+				cp := models.CopyRule(r1)
+				v := reflect.ValueOf(cp).Elem()
+				vf := v.Field(i)
+				vf.Set(r2v.Field(i))
+				f2 := ruleWithFolder{rule: ruleFrom(cp), folderTitle: title}.Fingerprint()
+				if f2 == f1 {
+					t.Fatalf("Field %s does not seem to be used in fingerprint. Diff: %s", tp.Field(i).Name, r1.Diff(cp))
+				}
 			}
 		}
-		require.Emptyf(t, nonDiffFields, "cannot generate completely unique alert rule. Some fields are not randomized")
 
-		f1 := ruleWithFolder{rule: r1, folderTitle: title}.Fingerprint()
-		r2v := reflect.ValueOf(r2).Elem()
-		for i := 0; i < tp.NumField(); i++ {
-			if _, ok := excludedFields[tp.Field(i).Name]; ok {
-				continue
+		t.Run("alerting rule", func(t *testing.T) {
+			a1, a2 := models.CopyRule(r1), models.CopyRule(r2)
+			a1.Record, a2.Record = nil, nil
+			excluded := maps.Clone(excludedFields)
+			// setting a Record makes it a recording rule, which is fingerprinted differently
+			excluded["Record"] = struct{}{}
+			checkFields(t, a1, a2, excluded)
+		})
+
+		t.Run("recording rule", func(t *testing.T) {
+			excluded := maps.Clone(excludedFields)
+			// recording rules have no alert state, so these cannot change what they write
+			for _, name := range []string{"Condition", "NoDataState", "ExecErrState", "DashboardUID", "PanelID", "NotificationSettings"} {
+				excluded[name] = struct{}{}
 			}
-			cp := models.CopyRule(r1)
-			v := reflect.ValueOf(cp).Elem()
-			vf := v.Field(i)
-			vf.Set(r2v.Field(i))
-			f2 := ruleWithFolder{rule: cp, folderTitle: title}.Fingerprint()
-			if f2 == f1 {
-				t.Fatalf("Field %s does not seem to be used in fingerprint. Diff: %s", tp.Field(i).Name, r1.Diff(cp))
-			}
+			checkFields(t, r1, r2, excluded)
+		})
+	})
+
+	t.Run("recording rule ignores alerting-only fields", func(t *testing.T) {
+		base := models.CopyRule(rule)
+		base.Record = &models.Record{Metric: "metric_a", From: "A", TargetDatasourceUID: "ds"}
+		fBase := ruleWithFolder{rule: ruleFrom(base), folderTitle: title}.Fingerprint()
+
+		mutations := map[string]func(r *models.AlertRule){
+			"Condition":            func(r *models.AlertRule) { r.Condition += "-changed" },
+			"NoDataState":          func(r *models.AlertRule) { r.NoDataState = models.KeepLast },
+			"ExecErrState":         func(r *models.AlertRule) { r.ExecErrState = models.KeepLastErrState },
+			"DashboardUID":         func(r *models.AlertRule) { r.DashboardUID = new("changed") },
+			"PanelID":              func(r *models.AlertRule) { r.PanelID = new(int64(99)) },
+			"NotificationSettings": func(r *models.AlertRule) { r.NotificationSettings = new(models.NotificationSettingsGen()()) },
 		}
+		for name, mutate := range mutations {
+			t.Run(name, func(t *testing.T) {
+				cp := models.CopyRule(base)
+				mutate(cp)
+				require.Equal(t, fBase, ruleWithFolder{rule: ruleFrom(cp), folderTitle: title}.Fingerprint())
+			})
+		}
+	})
+
+	t.Run("recording rule hashes a threshold From node's model", func(t *testing.T) {
+		fp := func(model string) fingerprint {
+			cp := models.CopyRule(rule)
+			cp.Record = &models.Record{Metric: "m", From: "C"}
+			cp.Data = []models.AlertQuery{{RefID: "C", DatasourceUID: expr.DatasourceUID, Model: json.RawMessage(model)}}
+			return ruleWithFolder{rule: ruleFrom(cp), folderTitle: title}.Fingerprint()
+		}
+		threshold := func(v int) string {
+			return fmt.Sprintf(`{"refId":"C","type":"threshold","expression":"B","conditions":[{"evaluator":{"type":"gt","params":[%d]}}]}`, v)
+		}
+		require.NotEqual(t, fp(threshold(10)), fp(threshold(20)))
 	})
 }

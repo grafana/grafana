@@ -67,8 +67,10 @@ func (s *LegacyUserPermissionsShadow) GetUserPermissions(ctx context.Context, cl
 		return primary()
 	}
 
+	// The shadow call runs without the request's flag context.
+	client, destination := resolveLegacyUserPermissionsClient(ctx, client)
 	var result userPermissionsResult
-	s.runner.Run(ctx, s, func() {
+	s.runner.Run(ctx, userPermissionsShadowObserver{LegacyUserPermissionsShadow: s, multitenant: destination == legacyDestinationRemote}, func() {
 		result.permissions, result.err = primary()
 	}, func() shadow.Work {
 		return s.prepareShadowWork(client, usr, options, cfg, &result)
@@ -120,10 +122,20 @@ func (s *LegacyUserPermissionsShadow) prepareShadowWork(client legacyclient.Lega
 	}
 }
 
-func (s *LegacyUserPermissionsShadow) ObserveDuration(implementation shadow.Implementation, elapsed time.Duration) {
+// userPermissionsShadowObserver reports a shadow call to the multitenant AuthZ
+// service as the "mt" implementation.
+type userPermissionsShadowObserver struct {
+	*LegacyUserPermissionsShadow
+	multitenant bool
+}
+
+func (s userPermissionsShadowObserver) ObserveDuration(implementation shadow.Implementation, elapsed time.Duration) {
 	label := "current"
 	if implementation == shadow.Shadow {
 		label = "legacy"
+		if s.multitenant {
+			label = "mt"
+		}
 	}
 	s.duration.WithLabelValues(label).Observe(float64(elapsed) / float64(time.Millisecond))
 }

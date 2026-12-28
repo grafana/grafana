@@ -106,6 +106,8 @@ To access the State history view, complete the following steps.
 
    Common labels are displayed at the top to make it easier to identify different alert instances.
 
+   Alert instances are grouped by their unique label set, rather than shown as a single list ordered by timestamp. To find a specific instance, enter a label matcher in the search field, for example `region=eu-west-1`.
+
 1. From the timeline view, hover over a time to get an automatic display of all the changes that happened at that particular moment.
 
    These changes are displayed in real time in the timestamp view at the bottom of the page. The timestamp view is a list of all the alert instances that changed state at that point in time. The visualization only displays 12 instances by default.

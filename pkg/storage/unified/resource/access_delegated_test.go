@@ -610,7 +610,7 @@ func TestSearchServicePermissions(t *testing.T) {
 				// No index is configured: the failure must precede any index lookup.
 				_, err := s.Search(ctx, req)
 				rspErr := rpcErrorResult(t, err)
-				require.Equal(t, int32(http.StatusInternalServerError), rspErr.GetCode())
+				require.Equal(t, int32(http.StatusForbidden), rspErr.GetCode())
 				require.Contains(t, rspErr.GetMessage(), tc.wantPermission)
 				group, rest, _ := strings.Cut(tc.wantPermission, "/")
 				resource, verb, _ := strings.Cut(rest, ":")
@@ -1030,7 +1030,7 @@ func TestSearchPermissionFailureMonitoring(t *testing.T) {
 				}},
 				ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 			})
-			require.Equal(t, int32(http.StatusInternalServerError), rpcErrorResult(t, err).GetCode())
+			require.Equal(t, int32(http.StatusForbidden), rpcErrorResult(t, err).GetCode())
 			require.Equal(t, 1.0, testutil.ToFloat64(s.indexMetrics.SearchServicePermissionFailures.WithLabelValues("dashboard.grafana.app", "dashboards", utils.VerbGet, mode, "false")))
 			require.Zero(t, logger.ErrorLogs.Calls)
 			require.Equal(t, 1, logger.WarnLogs.Calls)
@@ -1064,7 +1064,7 @@ func TestSearchServicePermissionsDoesNotDependOnClient(t *testing.T) {
 				t.Run(mode, func(t *testing.T) {
 					_, err := s.Search(authlib.WithAuthInfo(t.Context(), id), req)
 					rspErr := rpcErrorResult(t, err)
-					require.Equal(t, int32(http.StatusInternalServerError), rspErr.GetCode())
+					require.Equal(t, int32(http.StatusForbidden), rspErr.GetCode())
 					require.Contains(t, rspErr.GetMessage(), "dashboard.grafana.app/dashboards:get")
 				})
 			}

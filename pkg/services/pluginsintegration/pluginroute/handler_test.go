@@ -14,6 +14,19 @@ import (
 	"time"
 
 	claims "github.com/grafana/authlib/types"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
+	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
+	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
+	"github.com/grafana/grafana/pkg/storage/unified/apistore"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -25,21 +38,6 @@ import (
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
-	"github.com/grafana/grafana/pkg/plugins"
-	"github.com/grafana/grafana/pkg/plugins/definition"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
-	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
-	"github.com/grafana/grafana/pkg/storage/unified/apistore"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 func TestHandlerServesGroupDiscovery(t *testing.T) {
@@ -82,7 +80,7 @@ func TestHandlerServesOpenAPIV3(t *testing.T) {
 func TestHandlerServesOpenAPIV3WithoutSettings(t *testing.T) {
 	plugin := testPlugin()
 	opts := allowAll(testOptions())
-	opts.Settings.LegacyStore = appsettings.NewLegacySettingsStore(plugin.Manifests[0].Group, plugin.JSONData.ID,
+	opts.Settings.LegacyStore = appsettings.NewLegacySettingsStore(plugin.Group.Group, plugin.ID,
 		&pluginsettings.FakePluginSettings{})
 	// Any attempt to construct legacy dual-write storage would call a nil service.
 	opts.DualWrite = struct{ dualwrite.Service }{}
@@ -159,8 +157,8 @@ func TestHandlerSharesOneMetricsRegistry(t *testing.T) {
 
 	t.Run("a second group loads onto the same registry", func(t *testing.T) {
 		other := testPlugin()
-		other.JSONData.ID = "other-app"
-		other.Manifests[0].Group = "other.ext.grafana.app"
+		other.ID = "other-app"
+		other.Group.Group = "other.ext.grafana.app"
 
 		handler := loadHandler(t, other, opts)
 		var group metav1.APIGroup
@@ -178,9 +176,9 @@ func TestHandlerSharesOneMetricsRegistry(t *testing.T) {
 	})
 }
 
-func loadHandler(t *testing.T, plugin definition.PluginDefinition, opts Options) http.Handler {
+func loadHandler(t *testing.T, plugin testAppPlugin, opts Options) http.Handler {
 	t.Helper()
-	handler, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
+	handler, err := NewHandler(plugin.ID, plugin.Group, opts)
 	require.NoError(t, err)
 	t.Cleanup(handler.Destroy)
 	return handler
@@ -269,36 +267,33 @@ func (stubClientV3) CollectMetrics(context.Context, *pluginproto.CollectMetricsR
 	return nil, errStubRoute
 }
 
-func testPlugin() definition.PluginDefinition {
-	return definition.PluginDefinition{
-		JSONData: plugins.JSONData{
-			ID:   "example-app",
-			Type: plugins.TypeApp,
-			Info: plugins.Info{Description: "An example"},
-		},
-		Manifests: []*app.ManifestData{{
-			AppName:          "example",
+func testPlugin() testAppPlugin {
+	return testAppPlugin{
+		ID:   "example-app",
+		Info: plugins.Info{Description: "An example"},
+		Group: manifest.GroupDefinition{
 			Group:            "example.ext.grafana.app",
 			PreferredVersion: "v1alpha1",
-			Versions: []app.ManifestVersion{
+			Versions: []manifest.VersionDefinition{
 				{
 					Name:   "v1alpha1",
 					Served: true,
-					OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
+					OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
 						"/things":                         {Get: testOperation("listThings")},
 						"/namespaces/{namespace}/widgets": {Get: testOperation("listWidgets")},
 						"/namespaces/{namespace}/testkinds/{name}/reload": {Get: testOperation("reloadTestKind")},
 					}},
-					Kinds: []app.ManifestVersionKind{{
-						Kind:   "TestKind",
-						Plural: "TestKinds", Resource: "testkinds",
-						Scope:  "Namespaced",
-						Schema: testSchema(),
-					}},
 				},
 				{Name: "v2alpha1", Served: false},
 			},
-		}},
+			Kinds: map[string]manifest.KindDefinition{
+				"TestKind": {
+					Resource: "testkinds",
+					Plural:   "TestKinds",
+					Versions: inVersions(manifest.VersionedKindDefinition{Schema: testSchema()}, "v1alpha1"),
+				},
+			},
+		},
 	}
 }
 
@@ -311,8 +306,8 @@ func testOperation(id string) *spec3.Operation {
 	}}
 }
 
-func testSchema() *app.VersionSchema {
-	var schema app.VersionSchema
+func testSchema() *manifest.RawSchema {
+	var schema manifest.RawSchema
 	if err := json.Unmarshal([]byte(`{
 		"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
 		"spec":{"type":"object","additionalProperties":false,"properties":{"testField":{"type":"string"}},"required":["testField"]}
@@ -325,26 +320,26 @@ func testSchema() *app.VersionSchema {
 func TestNewHandlerInvalidConfiguration(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		change func(*definition.PluginDefinition, *Options)
+		change func(*manifest.GroupDefinition, *Options)
 		want   string
 	}{
-		{"empty manifest", func(p *definition.PluginDefinition, _ *Options) { p.Manifests = []*app.ManifestData{{}} }, "empty app manifest"},
-		{"invalid group", func(p *definition.PluginDefinition, _ *Options) { p.Manifests[0].Group = "Bad_Group.example.com" }, "invalid manifest group"},
-		{"missing storage", func(_ *definition.PluginDefinition, o *Options) { o.Storage = nil }, "storage provider is required"},
-		{"missing unified client", func(_ *definition.PluginDefinition, o *Options) { o.Storage = UnifiedStorage(nil, nil, nil) }, "unified storage client is required"},
-		{"storage provider without a getter", func(_ *definition.PluginDefinition, o *Options) {
+		{"empty group", func(g *manifest.GroupDefinition, _ *Options) { *g = manifest.GroupDefinition{} }, "empty API group"},
+		{"invalid group", func(g *manifest.GroupDefinition, _ *Options) { g.Group = "Bad_Group.example.com" }, "invalid manifest group"},
+		{"missing storage", func(_ *manifest.GroupDefinition, o *Options) { o.Storage = nil }, "storage provider is required"},
+		{"missing unified client", func(_ *manifest.GroupDefinition, o *Options) { o.Storage = UnifiedStorage(nil, nil, nil) }, "unified storage client is required"},
+		{"storage provider without a getter", func(_ *manifest.GroupDefinition, o *Options) {
 			o.Storage = func(*runtime.Scheme, serializer.CodecFactory, []schema.GroupVersion) (generic.RESTOptionsGetter, error) {
 				return nil, nil
 			}
 		}, "storage provider returned no REST options getter"},
-		{"invalid kind", func(p *definition.PluginDefinition, _ *Options) {
-			p.Manifests[0].Versions[0].Kinds[0].Kind = "Status"
+		{"invalid kind", func(g *manifest.GroupDefinition, _ *Options) {
+			*g = renamedKind(*g, "Status")
 		}, "reserved kind name"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			plugin, opts := testPlugin(), testOptions()
-			tc.change(&plugin, &opts)
-			handler, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], opts)
+			group, opts := testPlugin().Group, testOptions()
+			tc.change(&group, &opts)
+			handler, err := NewHandler("example-app", group, opts)
 			require.ErrorContains(t, err, tc.want)
 			require.Nil(t, handler)
 		})
@@ -352,19 +347,20 @@ func TestNewHandlerInvalidConfiguration(t *testing.T) {
 }
 
 func TestValidateManifest(t *testing.T) {
-	require.NoError(t, ValidateManifest("example-app", testPlugin().Manifests[0]))
+	require.NoError(t, ValidateManifest("example-app", testPlugin().Group))
 
+	notDNS := testPlugin().Group
+	notDNS.Group = "Bad_Group.ext.grafana.app"
 	for _, tc := range []struct {
-		name     string
-		manifest *app.ManifestData
-		want     string
+		name  string
+		group manifest.GroupDefinition
+		want  string
 	}{
-		{"nil manifest", nil, "missing manifest"},
-		{"empty manifest", &app.ManifestData{}, "empty app manifest"},
-		{"group that is not a DNS name", &app.ManifestData{Group: "Bad_Group.ext.grafana.app", Versions: testPlugin().Manifests[0].Versions}, "invalid manifest group"},
+		{"empty group", manifest.GroupDefinition{}, "empty API group"},
+		{"group that is not a DNS name", notDNS, "invalid manifest group"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.ErrorContains(t, ValidateManifest("example-app", tc.manifest), tc.want)
+			require.ErrorContains(t, ValidateManifest("example-app", tc.group), tc.want)
 		})
 	}
 }
@@ -373,12 +369,12 @@ func TestValidateManifest(t *testing.T) {
 // ServeMux refuses with a panic.
 func TestNewHandlerRejectsDuplicateVersions(t *testing.T) {
 	plugin := testPlugin()
-	manifest := plugin.Manifests[0]
-	manifest.Versions[1] = manifest.Versions[0]
-	require.ErrorContains(t, ValidateManifest(plugin.JSONData.ID, manifest), "version v1alpha1 is declared more than once")
+	group := plugin.Group
+	group.Versions[1] = group.Versions[0]
+	require.ErrorContains(t, ValidateManifest(plugin.ID, group), "version v1alpha1 is declared more than once")
 
 	require.NotPanics(t, func() {
-		handler, err := NewHandler(plugin.JSONData.ID, manifest, allowAll(testOptions()))
+		handler, err := NewHandler(plugin.ID, group, allowAll(testOptions()))
 		require.ErrorContains(t, err, "declared more than once")
 		require.Nil(t, handler)
 	})
@@ -391,26 +387,25 @@ func TestNewHandlerRejectsInvalidVersionNames(t *testing.T) {
 	for _, name := range []string{"", "v1/beta", "V1", "1alpha1", "v1.0", "v1_alpha"} {
 		t.Run(name, func(t *testing.T) {
 			plugin := routesOnlyPlugin()
-			manifest := plugin.Manifests[0]
-			manifest.Versions[0].Name = name
-			manifest.PreferredVersion = name
-			require.ErrorContains(t, ValidateManifest(plugin.JSONData.ID, manifest), "invalid version name")
+			manifest := plugin.Group
+			renameVersion(&manifest, manifest.Versions[0].Name, name)
+			require.ErrorContains(t, ValidateManifest(plugin.ID, manifest), "invalid version name")
 			require.NotPanics(t, func() {
-				_, err := NewHandler(plugin.JSONData.ID, manifest, allowAll(testOptions()))
+				_, err := NewHandler(plugin.ID, manifest, allowAll(testOptions()))
 				require.ErrorContains(t, err, "invalid version name")
 			})
 		})
 	}
 	for _, name := range []string{"v1", "v1alpha1", "v2beta3", "v0alpha1"} {
 		plugin := testPlugin()
-		plugin.Manifests[0].Versions[0].Name = name
-		require.NoError(t, ValidateManifest(plugin.JSONData.ID, plugin.Manifests[0]), name)
+		renameVersion(&plugin.Group, plugin.Group.Versions[0].Name, name)
+		require.NoError(t, ValidateManifest(plugin.ID, plugin.Group), name)
 	}
 }
 
 func TestAPIGroupMatchesHandlerWithoutSettings(t *testing.T) {
 	plugin := testPlugin()
-	expected := APIGroup(plugin.Manifests[0])
+	expected := APIGroup(plugin.Group)
 	handler := withRequester(loadHandler(t, plugin, allowAll(testOptions())))
 	var actual metav1.APIGroup
 	getJSON(t, handler, "/apis/"+expected.Name, &actual)
@@ -422,8 +417,8 @@ func TestAPIGroupMatchesHandlerWithoutSettings(t *testing.T) {
 }
 
 func TestHandlerWithoutManifest(t *testing.T) {
-	_, err := NewHandler("example-app", nil, testOptions())
-	require.ErrorContains(t, err, "missing manifest")
+	_, err := NewHandler("example-app", manifest.GroupDefinition{}, testOptions())
+	require.ErrorContains(t, err, "empty API group")
 }
 
 func TestHandlerDeniesOtherNamespaces(t *testing.T) {
@@ -441,8 +436,7 @@ func TestHandlerResourceStorage(t *testing.T) {
 	opts := allowAll(testOptions())
 	opts.Storage = UnifiedStorage(client, nil, nil)
 	plugin := testPlugin()
-	folderScoped := false
-	plugin.Manifests[0].Versions[0].Kinds[0].FolderScoped = &folderScoped
+	editKind(&plugin.Group, "TestKind", func(k *manifest.KindDefinition) { k.FolderScoped = new(false) })
 	handler := withRequester(loadHandler(t, plugin, opts))
 	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/default/testkinds"
 
@@ -469,7 +463,9 @@ func TestHandlerResourceStorage(t *testing.T) {
 
 func TestHandlerTrashListFieldSelectors(t *testing.T) {
 	plugin := testPlugin()
-	plugin.Manifests[0].Versions[0].Kinds[0].SelectableFields = []string{".spec.testField"}
+	editKindVersion(&plugin.Group, "TestKind", "v1alpha1", func(v *manifest.VersionedKindDefinition) {
+		v.SelectableFields = []string{".spec.testField"}
+	})
 	client := &resourceClient{list: &resourcepb.ListResponse{
 		ResourceVersion: 1,
 		Items:           []*resourcepb.ResourceWrapper{{ResourceVersion: 1, Value: []byte(testObjectJSON)}},
@@ -544,7 +540,7 @@ func TestHandlerSettingsTrashWatchRejectsInvalidName(t *testing.T) {
 	plugin := testPlugin()
 	opts := allowAll(testOptions())
 	opts.Storage = UnifiedStorage(&resourceClient{}, nil, nil)
-	handler, err := NewAppSettingsHandler(plugin, opts)
+	handler, err := NewAppSettingsHandler(settingsDefinition(plugin), opts)
 	require.NoError(t, err)
 	t.Cleanup(handler.Destroy)
 
@@ -553,7 +549,7 @@ func TestHandlerSettingsTrashWatchRejectsInvalidName(t *testing.T) {
 		"labelSelector": {utils.LabelKeyGetTrash + "=true"},
 		"fieldSelector": {"metadata.name=other"},
 	}
-	path := "/apis/" + plugin.JSONData.ID + "/" + apppluginV0.VERSION + "/namespaces/default/app"
+	path := "/apis/" + plugin.ID + "/" + apppluginV0.VERSION + "/namespaces/default/app"
 	res := &watchResponseRecorder{httptest.NewRecorder()}
 	req := httptest.NewRequest(http.MethodGet, path+"?"+query.Encode(), nil)
 	withRequester(handler).ServeHTTP(res, req)
@@ -600,15 +596,15 @@ func TestHandlerAdmission(t *testing.T) {
 	for _, mutation := range []bool{true} {
 		t.Run(fmt.Sprint("mutation=", mutation), func(t *testing.T) {
 			plugin := testPlugin()
-			capabilities := &app.AdmissionCapabilities{}
-			if mutation {
-				capabilities.Mutation = &app.MutationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationCreate}}
-			} else {
-				capabilities.Validation = &app.ValidationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationCreate}}
-			}
-			plugin.Manifests[0].Versions[0].Kinds[0].Admission = capabilities
-			folderScoped := false
-			plugin.Manifests[0].Versions[0].Kinds[0].FolderScoped = &folderScoped
+			editKind(&plugin.Group, "TestKind", func(k *manifest.KindDefinition) {
+				hook := pluginHook(manifest.AdmissionOperationCreate)
+				if mutation {
+					k.Hooks.Mutation = &hook
+				} else {
+					k.Hooks.Validation = []manifest.AdmissionHook{hook}
+				}
+				k.FolderScoped = new(false)
+			})
 			client := &admissionClient{}
 			opts := allowAll(testOptions())
 			opts.ClientV3 = client
@@ -637,9 +633,9 @@ func (c *admissionClient) AdmissionReview(_ context.Context, req *pluginproto.Ad
 
 func TestHandlerExcludesLegacySettings(t *testing.T) {
 	plugin := testPlugin()
-	group := APIGroup(plugin.Manifests[0])
+	group := APIGroup(plugin.Group)
 	opts := allowAll(testOptions())
-	opts.Settings.LegacyStore = appsettings.NewLegacySettingsStore(group.Name, plugin.JSONData.ID,
+	opts.Settings.LegacyStore = appsettings.NewLegacySettingsStore(group.Name, plugin.ID,
 		&pluginsettings.FakePluginSettings{})
 	opts.DualWrite = dualwrite.ProvideServiceForTests(nil)
 	handler := withRequester(loadHandler(t, plugin, opts))
@@ -654,7 +650,7 @@ func TestHandlerOpenAPIExcludesSettings(t *testing.T) {
 	opts.PluginClient = nil
 	opts.ContextProvider = nil
 	plugin := testPlugin()
-	expected := APIGroup(plugin.Manifests[0])
+	expected := APIGroup(plugin.Group)
 	handler := withRequester(loadHandler(t, plugin, opts))
 	var actual metav1.APIGroup
 	getJSON(t, handler, "/apis/"+expected.Name, &actual)
@@ -667,30 +663,30 @@ func TestHandlerOpenAPIExcludesSettings(t *testing.T) {
 
 func TestHandlerRejectsManifestWithoutServedVersions(t *testing.T) {
 	plugin := testPlugin()
-	for i := range plugin.Manifests[0].Versions {
-		plugin.Manifests[0].Versions[i].Served = false
+	for i := range plugin.Group.Versions {
+		plugin.Group.Versions[i].Served = false
 	}
-	require.Empty(t, APIGroup(plugin.Manifests[0]).Versions)
-	_, err := NewHandler(plugin.JSONData.ID, plugin.Manifests[0], testOptions())
+	require.Empty(t, APIGroup(plugin.Group).Versions)
+	_, err := NewHandler(plugin.ID, plugin.Group, testOptions())
 	require.ErrorContains(t, err, "no served versions")
 }
 
 func TestAPIGroupPreferredVersion(t *testing.T) {
 	for _, tc := range []struct {
 		name, preferred, want string
-		versions              []app.ManifestVersion
+		versions              []manifest.VersionDefinition
 	}{
-		{"explicit", "v1", "v1", []app.ManifestVersion{{Name: "v2", Served: true}, {Name: "v1", Served: true}}},
-		{"stable fallback", "", "v2", []app.ManifestVersion{{Name: "v1", Served: true}, {Name: "v2", Served: true}, {Name: "v3alpha1", Served: true}}},
-		{"alpha fallback", "", "v2alpha1", []app.ManifestVersion{{Name: "v1alpha1", Served: true}, {Name: "v2alpha1", Served: true}}},
-		{"unserved preferred", "v2", "v1", []app.ManifestVersion{{Name: "v1", Served: true}, {Name: "v2", Served: false}}},
+		{"explicit", "v1", "v1", []manifest.VersionDefinition{{Name: "v2", Served: true}, {Name: "v1", Served: true}}},
+		{"stable fallback", "", "v2", []manifest.VersionDefinition{{Name: "v1", Served: true}, {Name: "v2", Served: true}, {Name: "v3alpha1", Served: true}}},
+		{"alpha fallback", "", "v2alpha1", []manifest.VersionDefinition{{Name: "v1alpha1", Served: true}, {Name: "v2alpha1", Served: true}}},
+		{"unserved preferred", "v2", "v1", []manifest.VersionDefinition{{Name: "v1", Served: true}, {Name: "v2", Served: false}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			manifest := &app.ManifestData{Group: "example.ext.grafana.app", PreferredVersion: tc.preferred, Versions: tc.versions}
+			manifest := manifest.GroupDefinition{Group: "example.ext.grafana.app", PreferredVersion: tc.preferred, Versions: tc.versions}
 			group := APIGroup(manifest)
 			require.Equal(t, tc.want, group.PreferredVersion.Version)
 			require.Equal(t, group.PreferredVersion, group.Versions[0])
-			builder := &manifestBuilder{manifest: manifest, group: manifest.Group}
+			builder := &manifestBuilder{group: manifest}
 			versions := builder.GetGroupVersions()
 			require.Len(t, versions, len(group.Versions))
 			for i, version := range versions {
@@ -749,10 +745,10 @@ func TestHandlerListKindMatchesResource(t *testing.T) {
 	opts := allowAll(testOptions())
 	opts.Storage = UnifiedStorage(listClient{}, nil, nil)
 	plugin := testPlugin()
-	version := &plugin.Manifests[0].Versions[0]
-	second := version.Kinds[0]
-	second.Kind, second.Plural, second.Resource, second.Schema = "OtherKind", "OtherKinds", "otherkinds", nil
-	version.Kinds = append(version.Kinds, second)
+	second := plugin.Group.Kinds["TestKind"]
+	second.Plural, second.Resource = "OtherKinds", "otherkinds"
+	second.Versions = inVersions(manifest.VersionedKindDefinition{}, "v1alpha1")
+	editKind(&plugin.Group, "OtherKind", func(k *manifest.KindDefinition) { *k = second })
 	handler := withRequester(loadHandler(t, plugin, opts))
 
 	root := "/apis/example.ext.grafana.app/v1alpha1/namespaces/default/"

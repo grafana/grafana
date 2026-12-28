@@ -140,6 +140,34 @@ describe('GroupBy transformer', () => {
     });
   });
 
+  it.each([
+    { delimiters: 'commas', routes: ['eu,west', 'eu'], regions: ['blue', 'west,blue'] },
+    { delimiters: 'commas and backslashes', routes: ['edge\\', 'edge,\\'], regions: [',blue', 'blue'] },
+  ])('should keep field pairs with $delimiters in separate groups', async ({ routes, regions }) => {
+    const testSeries = toDataFrame({
+      fields: [
+        { name: 'route', type: FieldType.string, values: [...routes, routes[0]] },
+        { name: 'region', type: FieldType.string, values: [...regions, regions[0]] },
+        { name: 'requests', type: FieldType.number, values: [12, 20, 3] },
+      ],
+    });
+
+    const cfg: DataTransformerConfig<GroupByTransformerOptions> = {
+      id: DataTransformerID.groupBy,
+      options: {
+        fields: {
+          route: { operation: GroupByOperationID.groupBy, aggregations: [] },
+          region: { operation: GroupByOperationID.groupBy, aggregations: [] },
+          requests: { operation: GroupByOperationID.aggregate, aggregations: [ReducerID.sum] },
+        },
+      },
+    };
+
+    await expect(transformDataFrame([cfg], [testSeries])).toEmitValuesWith(([result]) => {
+      expect(result[0].fields.map((field) => field.values)).toEqual([routes, regions, [15, 20]]);
+    });
+  });
+
   it('should group by and compute a few calculations for each group of values', async () => {
     const testSeries = toDataFrame({
       name: 'A',
@@ -619,6 +647,20 @@ describe('shouldCalculateField()', () => {
 });
 
 describe('groupValuesByKey', () => {
+  it('should group missing and empty values together', () => {
+    const testSeries = toDataFrame({
+      fields: [
+        { name: 'message', type: FieldType.string, values: [null, '', null] },
+        { name: 'region', type: FieldType.string, values: ['west', 'west', 'west'] },
+      ],
+    });
+
+    const result = groupValuesByKey(testSeries, testSeries.fields);
+
+    expect(result.size).toBe(1);
+    expect(result.values().next().value?.message.values).toEqual([null, '', null]);
+  });
+
   it('should set the displayName but not the name', () => {
     const testSeries = toDataFrame({
       name: 'A',

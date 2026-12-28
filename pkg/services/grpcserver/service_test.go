@@ -107,7 +107,7 @@ func TestCoreAppsGRPCAuthentication(t *testing.T) {
 	opts := grpcplugin.ServiceOptions{
 		Authentication: auth.Settings{Authenticator: authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(authn.VerifierConfig{AllowedAudiences: []string{group}}, keyRetriever))},
 	}
-	handlers := sdkplugin.Handlers{Conversion: coreAppsIdentityServer{}, RouteHandler: coreAppsIdentityServer{}}
+	handlers := sdkplugin.Handlers{Conversion: coreAppsIdentityServer{}, CallRoute: coreAppsIdentityServer{}}
 	require.NoError(t, grpcplugin.RegisterServices(svc.GetServer(), handlers, opts))
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
 	t.Cleanup(func() {

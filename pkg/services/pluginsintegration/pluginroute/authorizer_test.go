@@ -6,26 +6,22 @@ import (
 
 	authnlib "github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
-	"github.com/stretchr/testify/require"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
-	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/services/user"
+	"github.com/stretchr/testify/require"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 func TestGetAuthorizerManifestKinds(t *testing.T) {
 	manifest := testManifest(t)
-	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope},
-		app.ManifestVersionKind{Kind: "Setting", Plural: "Settings", Resource: "settings", Scope: kindstore.ClusterScope, UserReadable: true},
-	)
+	addKind(&manifest, "Secret", clusterKind("secrets", false, "v1alpha1"))
+	addKind(&manifest, "Setting", clusterKind("settings", true, "v1alpha1"))
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate"] = spec3.PathProps{Post: &spec3.Operation{}}
 	manifest.Versions[1].OpenAPI.Paths["/settings/{name}/reload"] = spec3.PathProps{Post: &spec3.Operation{}}
 
@@ -300,8 +296,7 @@ const testGroup = "example.ext.grafana.app"
 func builderWithClusterKind(t *testing.T) *manifestBuilder {
 	t.Helper()
 	manifest := testManifest(t)
-	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope})
+	addKind(&manifest, "Secret", clusterKind("secrets", false, "v1alpha1"))
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate"] = spec3.PathProps{Post: &spec3.Operation{}}
 	return &manifestBuilder{
 		pluginID:      "test-app",
@@ -330,11 +325,11 @@ func authorize(t *testing.T, b *manifestBuilder, caller identity.Requester, attr
 // kindstore.New refuses a kind without a plural, so it has no resource to
 // police.
 func TestKindPoliciesSkipKindsWithoutPlural(t *testing.T) {
-	require.Nil(t, kindPolicies(nil))
-	policies := kindPolicies(&app.ManifestData{Versions: []app.ManifestVersion{{
-		Name: "v1", Served: true,
-		Kinds: []app.ManifestVersionKind{{Kind: "NoPlural", Scope: kindstore.ClusterScope}},
-	}}})
+	require.Empty(t, kindPolicies(manifest.GroupDefinition{}))
+	policies := kindPolicies(manifest.GroupDefinition{
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
+		Kinds:    map[string]manifest.KindDefinition{"NoPlural": clusterKind("", false, "v1")},
+	})
 	require.Empty(t, policies)
 }
 
@@ -343,8 +338,7 @@ func TestKindPoliciesSkipKindsWithoutPlural(t *testing.T) {
 // further down is still recognised.
 func TestGetAuthorizerParameterizedCustomRoute(t *testing.T) {
 	manifest := testManifest(t)
-	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds,
-		app.ManifestVersionKind{Kind: "Secret", Plural: "Secrets", Resource: "secrets", Scope: kindstore.ClusterScope})
+	addKind(&manifest, "Secret", clusterKind("secrets", false, "v1alpha1"))
 	manifest.Versions[1].OpenAPI.Paths["/secrets/{name}/rotate/{key}"] = spec3.PathProps{Post: &spec3.Operation{}}
 	b := &manifestBuilder{
 		pluginID:      "test-app",

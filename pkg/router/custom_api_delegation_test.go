@@ -63,22 +63,22 @@ func (p *fakeDelegatePlugin) AdmissionReview(_ context.Context, req *pluginproto
 	spec, _ := obj["spec"].(map[string]any)
 	if spec["title"] == "forbidden" {
 		return pluginproto.AdmissionReviewResponse_builder{
-			Allowed: proto.Bool(false),
+			Allowed: new(false),
 			Error: pluginproto.StatusResult_builder{
-				Message: proto.String("the plugin refuses forbidden titles"),
+				Message: new("the plugin refuses forbidden titles"),
 				Code:    proto.Int32(http.StatusUnprocessableEntity),
 			}.Build(),
 		}.Build(), nil
 	}
 	if req.GetOperation() != pluginproto.AdmissionReviewRequest_OPERATION_CREATE {
-		return pluginproto.AdmissionReviewResponse_builder{Allowed: proto.Bool(true)}.Build(), nil
+		return pluginproto.AdmissionReviewResponse_builder{Allowed: new(true)}.Build(), nil
 	}
 	spec["stamp"] = "from-plugin"
 	mutated, err := json.Marshal(obj)
 	if err != nil {
 		return nil, err
 	}
-	return pluginproto.AdmissionReviewResponse_builder{Allowed: proto.Bool(true), ObjectBytes: mutated}.Build(), nil
+	return pluginproto.AdmissionReviewResponse_builder{Allowed: new(true), ObjectBytes: mutated}.Build(), nil
 }
 
 func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -93,8 +93,8 @@ func (p *fakeDelegatePlugin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (p *fakeDelegatePlugin) client(t *testing.T) v3grpcplugin.Client {
 	t.Helper()
 	client, stop, err := v3grpcplugin.NewInProcessClient(sdkplugin.Handlers{
-		Admission:    p,
-		RouteHandler: routes.NewRouteHandler(p),
+		Admission: p,
+		CallRoute: routes.NewHandler(p),
 	}, v3grpcplugin.ServiceOptions{
 		Authentication: auth.Settings{InsecureSkipAuthentication: true},
 	})

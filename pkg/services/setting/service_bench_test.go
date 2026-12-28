@@ -126,9 +126,7 @@ func runExpiringRound(b *testing.B, svc Service, ctx context.Context, buffers []
 	roundStart := time.Now()
 	for index := range buffers {
 		buffers[index] = buffers[index][:0]
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			for scheduled := roundStart; scheduled.Before(roundStart.Add(expiringRound)); scheduled = scheduled.Add(expiringTick) {
 				if wait := time.Until(scheduled); wait > 0 {
 					time.Sleep(wait)
@@ -140,7 +138,7 @@ func runExpiringRound(b *testing.B, svc Service, ctx context.Context, buffers []
 					return
 				}
 			}
-		}()
+		})
 	}
 	group.Wait()
 }

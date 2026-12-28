@@ -127,6 +127,12 @@ func TestEvalUnitSeparatesKindsSharingAUID(t *testing.T) {
 	assert.Equal(t, "1/recordingrule/test-uid", r.EvalUnit().String())
 }
 
+func TestRuleKeyMatchesModel(t *testing.T) {
+	for _, src := range []*models.AlertRule{testAlertRule(), testRecordingRule()} {
+		assert.Equal(t, src.GetRuleKey(), decodeSingle(t, src).RuleKey())
+	}
+}
+
 func TestDecodeEditorFlagsAndImported(t *testing.T) {
 	src := testAlertRule()
 	src.Metadata.EditorSettings = models.EditorSettings{SimplifiedQueryAndExpressionsSection: true, SimplifiedNotificationsSection: true}
@@ -153,6 +159,31 @@ func TestDecodeRoutingLabels(t *testing.T) {
 	}
 }
 
+func TestDecodeNotificationSettingsFingerprint(t *testing.T) {
+	t.Run("no settings", func(t *testing.T) {
+		_, ok := decodeSingle(t, testAlertRule()).NotificationSettingsFingerprint()
+		assert.False(t, ok)
+	})
+	mute := &models.NotificationSettings{ContactPointRouting: &models.ContactPointRouting{Receiver: "receiver", MuteTimeIntervals: []string{"t1"}}}
+	active := &models.NotificationSettings{ContactPointRouting: &models.ContactPointRouting{Receiver: "receiver", ActiveTimeIntervals: []string{"t1"}}}
+	for name, settings := range map[string]*models.NotificationSettings{
+		"mute":   mute,
+		"active": active,
+		"policy": {PolicyRouting: &models.PolicyRouting{Policy: "policy"}},
+		"empty":  {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := testAlertRule()
+			src.NotificationSettings = settings
+			// The toggle is off, so the routing labels of mute and active are the same: the fingerprint must not follow it.
+			fp, ok := Decode([]*models.AlertRule{src}, nil, nil, DecodeOptions{Features: featuremgmt.WithFeatures()})[0].NotificationSettingsFingerprint()
+			assert.True(t, ok)
+			assert.Equal(t, uint64(settings.Fingerprint(nil)), fp)
+		})
+	}
+	assert.NotEqual(t, mute.Fingerprint(nil), active.Fingerprint(nil))
+}
+
 func TestGetEvalConditionMatchesModel(t *testing.T) {
 	withOrigin := func(labels map[string]string) *models.AlertRule {
 		r := testAlertRule()
@@ -171,9 +202,24 @@ func TestGetEvalConditionMatchesModel(t *testing.T) {
 		}),
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, src.GetEvalCondition(), decodeSingle(t, src).GetEvalCondition())
+			assert.Equal(t, src.GetEvalCondition(), decodeSingle(t, src).GetEvalCondition().ToModel())
+			assert.Equal(t,
+				src.GetEvalCondition().WithSource("scheduler").WithFolder("folder"),
+				decodeSingle(t, src).GetEvalCondition().WithSource("scheduler").WithFolder("folder").ToModel(),
+			)
 		})
 	}
+}
+
+func TestConditionWithMetadataCopies(t *testing.T) {
+	c := decodeSingle(t, testAlertRule()).GetEvalCondition()
+	before := maps.Clone(c.Metadata)
+
+	withBoth := c.WithSource("scheduler").WithFolder("folder")
+
+	assert.Equal(t, before, c.Metadata)
+	assert.Equal(t, "scheduler", withBoth.Metadata["Source"])
+	assert.Equal(t, "folder", withBoth.Metadata["Folder"])
 }
 
 func TestRuleIsImmutable(t *testing.T) {
@@ -213,7 +259,7 @@ func TestRuleIsImmutable(t *testing.T) {
 		*d.DashboardUID = "changed"
 		*d.PanelID = 99
 		c := r.GetEvalCondition()
-		c.Data[0].Model[0] = 'X'
+		c.Queries[0].Model[0] = 'X'
 		assert.Equal(t, snapshot, *r)
 	})
 }

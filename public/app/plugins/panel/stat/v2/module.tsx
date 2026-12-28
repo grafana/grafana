@@ -1,6 +1,6 @@
 import { PanelPlugin } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { BigValueColorMode, BigValueGraphMode, PercentChangeColorMode } from '@grafana/schema';
+import { BigValueGraphMode, PercentChangeColorMode } from '@grafana/schema';
 import { commonOptionsBuilder } from '@grafana/ui';
 
 import { statPanelChangedHandler } from '../StatMigrations';
@@ -9,6 +9,7 @@ import { defaultOptions } from '../panelcfg.gen';
 import { statSuggestionsSupplier } from '../suggestions';
 
 import { StatPanel } from './StatPanel';
+import { DEFAULT_COLOR_STYLE, DEFAULT_FIXED_COLOR } from './color/colorStyle';
 import { DEFAULT_SHOW_LABEL } from './label';
 import { DEFAULT_LAYOUT, DEFAULT_SIZE } from './layout/typeSpec';
 import { shouldMigrateStatV2, statV2MigrationHandler } from './migrations';
@@ -74,24 +75,26 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
 
     builder
       .addSelect({
-        path: 'colorMode',
-        name: t('stat.name-color-modcolor-mode-options.label', 'Color mode'),
-        defaultValue: BigValueColorMode.Value,
+        path: 'colorStyle',
+        name: t('stat.name-color-style', 'Color style'),
+        defaultValue: DEFAULT_COLOR_STYLE,
         category: mainCategory,
         settings: {
           options: [
-            { value: BigValueColorMode.None, label: t('stat.color-mode-options.label-none', 'None') },
-            { value: BigValueColorMode.Value, label: t('stat.color-mode-options.label-value', 'Value') },
-            {
-              value: BigValueColorMode.Background,
-              label: t('stat.color-mode-options.label-background-gradient', 'Background Gradient'),
-            },
-            {
-              value: BigValueColorMode.BackgroundSolid,
-              label: t('stat.color-mode-options.label-background-solid', 'Background Solid'),
-            },
+            { value: 'default', label: t('stat.color-style-options.label-default', 'Default background') },
+            { value: 'solid', label: t('stat.color-style-options.label-solid', 'Solid') },
+            { value: 'gradient', label: t('stat.color-style-options.label-gradient', 'Gradient') },
+            { value: 'wash', label: t('stat.color-style-options.label-wash', 'Text color and wash') },
+            { value: 'fixed', label: t('stat.color-style-options.label-fixed', 'Fixed color') },
           ],
         },
+      })
+      .addColorPicker({
+        path: 'fixedColor',
+        name: t('stat.name-fixed-color', 'Fixed color'),
+        defaultValue: DEFAULT_FIXED_COLOR,
+        category: mainCategory,
+        showIf: (config) => config.colorStyle === 'fixed',
       })
       .addRadio({
         path: 'graphMode',
