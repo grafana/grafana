@@ -142,10 +142,12 @@ export function swapItems<T>(items: T[], [oldIndex, newIndex]: SwapOperation): v
   items.splice(newIndex, 0, movedItem);
 }
 
+export class RuleNotFoundError extends Error {}
+
 function findRuleIndex(rules: PostableRuleDTO[], identifier: EditableRuleIdentifier) {
   const index = rules.findIndex(ruleFinder(identifier));
   if (index === -1) {
-    throw new Error('no rule matching identifier found');
+    throw new RuleNotFoundError('no rule matching identifier found');
   }
 
   return index;

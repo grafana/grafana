@@ -12,7 +12,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/auth"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkplugin "github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
@@ -52,11 +52,11 @@ type wrappedInstaller struct {
 	appsdk.AppInstaller
 }
 
-func v3TestManifest() sdkmanifest.GroupDefinition {
-	return sdkmanifest.GroupDefinition{
+func v3TestManifest() manifest.GroupDefinition {
+	return manifest.GroupDefinition{
 		Group:            "widget.grafana.app",
 		PreferredVersion: "v1",
-		Versions:         []sdkmanifest.VersionDefinition{{Name: "v1", Served: true}},
+		Versions:         []manifest.VersionDefinition{{Name: "v1", Served: true}},
 	}
 }
 

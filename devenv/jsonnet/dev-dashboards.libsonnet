@@ -89,6 +89,7 @@
     "opentsdb": (import '../dev-dashboards/datasource-opentsdb/opentsdb.json'),
     "opentsdb_v23": (import '../dev-dashboards/datasource-opentsdb/opentsdb_v23.json'),
     "panel-geomap": (import '../dev-dashboards/panel-geomap/panel-geomap.json'),
+    "panel-stat-layout-overflow": (import '../dev-dashboards/panel-stat/panel-stat-layout-overflow.json'),
     "panel-stat-tests": (import '../dev-dashboards/panel-stat/panel-stat-tests.json'),
     "panel_test_piechart": (import '../dev-dashboards/panel-piechart/panel_test_piechart.json'),
     "panel_tests_bar_gauge": (import '../dev-dashboards/panel-bargauge/panel_tests_bar_gauge.json'),

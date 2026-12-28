@@ -25,9 +25,6 @@ func testKind(gvk schema.GroupVersionKind, kind manifest.KindDefinition, version
 	if kind.Resource == "" {
 		kind.Resource = "testkinds"
 	}
-	if kind.Plural == "" {
-		kind.Plural = "TestKinds"
-	}
 	kind.Versions = map[string]manifest.VersionedKindDefinition{gvk.Version: version}
 	return kind
 }
@@ -55,7 +52,7 @@ func testManifest(t *testing.T) manifest.GroupDefinition {
 			{Name: "v1alpha1", Served: true},
 		},
 		Kinds: map[string]manifest.KindDefinition{"TestKind": {
-			Plural: "TestKinds", Resource: "testkinds",
+			Resource: "testkinds",
 			Versions: map[string]manifest.VersionedKindDefinition{
 				"v0alpha1": {Schema: testSchema(t, `{
 					"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},

@@ -12,7 +12,6 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
-	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/stretchr/testify/require"
 	"k8s.io/kube-openapi/pkg/spec3"
@@ -286,7 +285,7 @@ func (matchedRoute) ServeHTTP(http.ResponseWriter, *http.Request) {}
 // the settings API serves its group, and registers its proxy routes on a mux
 // the way the settings API mounts them, relative to the version.
 func settingsRouteMux(settings *app.ManifestData) (*http.ServeMux, error) {
-	group, err := manifestcompat.GroupDefinition(settings)
+	group, err := GroupFromAppManifest(settings)
 	if err != nil {
 		return nil, err
 	}
