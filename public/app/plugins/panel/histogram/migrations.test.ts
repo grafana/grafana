@@ -66,12 +66,17 @@ describe('Histogram migrations', () => {
     expect(options).toEqual({});
   });
 
-  it('keeps matching options and custom field config from a non-graph panel', () => {
+  it('keeps matching options and custom field config from a panel that was showing a histogram', () => {
+    const byName = { id: 'byName', options: 'A' };
+    // The rules the caller kept (standard) or restored from the edit session (custom.hideFrom)
+    const currentOverrides = [
+      { matcher: byName, properties: [{ id: 'unit', value: 'ms' }] },
+      { matcher: byName, properties: [{ id: 'custom.hideFrom', value: { viz: true } }] },
+    ];
     const panel = {
       options: { bucketCount: 30 },
-      fieldConfig: { defaults: { unit: 'short', custom: { lineWidth: 1 } }, overrides: [] },
+      fieldConfig: { defaults: { unit: 'short', custom: { lineWidth: 1 } }, overrides: currentOverrides },
     } as unknown as PanelModel;
-    const byName = { id: 'byName', options: 'A' };
 
     const options = changeToHistogramPanelMigrationHandler(
       panel,
@@ -96,16 +101,26 @@ describe('Histogram migrations', () => {
     expect(options).toEqual({ bucketCount: 12, combine: true });
     expect(panel.fieldConfig).toEqual({
       defaults: { unit: 'short', custom: { lineWidth: 1, fillOpacity: 40 } },
-      overrides: [
-        {
-          matcher: byName,
-          properties: [
-            { id: 'custom.lineWidth', value: 3 },
-            { id: 'unit', value: 'ms' },
-          ],
-        },
-      ],
+      overrides: [...currentOverrides, { matcher: byName, properties: [{ id: 'custom.lineWidth', value: 3 }] }],
     });
+  });
+
+  it('leaves Histogram alone when the previous panel was not showing a histogram', () => {
+    const fieldConfig = { defaults: { custom: { fillOpacity: 80 } }, overrides: [] };
+    const panel = { options: {}, fieldConfig } as unknown as PanelModel;
+
+    const options = changeToHistogramPanelMigrationHandler(
+      panel,
+      'timeseries',
+      { legend: { showLegend: false }, tooltip: { mode: 'multi' } },
+      {
+        defaults: { custom: { fillOpacity: 0, lineWidth: 1 } },
+        overrides: [{ matcher: { id: 'byName', options: 'A' }, properties: [{ id: 'custom.fillOpacity', value: 60 }] }],
+      }
+    );
+
+    expect(options).toEqual({});
+    expect(panel.fieldConfig).toBe(fieldConfig);
   });
 
   it('returns empty options when migrating from graph with non-histogram xaxis mode', () => {

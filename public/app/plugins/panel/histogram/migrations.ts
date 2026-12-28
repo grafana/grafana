@@ -31,30 +31,37 @@ export const changeToHistogramPanelMigrationHandler: PanelTypeChangedHandler = (
     return {};
   }
 
+  const options = omitBy(pick(prevOptions, optionKeys), isNil);
+
+  // Panel state always holds the previous plugin's defaults under the shared names (legend, fillOpacity),
+  // so only a panel that was showing a histogram has settings worth keeping.
+  if (!histogramKeys.some((key) => key in options)) {
+    return {};
+  }
+
   // The caller clears custom field config before this runs, so matching settings have to be put back here.
   const custom = omitBy(pick(prevFieldConfig?.defaults?.custom, customKeys), isNil);
-  const overrides = (prevFieldConfig?.overrides ?? [])
+  const customOverrides = (prevFieldConfig?.overrides ?? [])
     .map((rule) => ({
       ...rule,
-      properties: rule.properties.filter(
-        (p) => !p.id.startsWith('custom.') || customKeys.includes(p.id.slice('custom.'.length))
-      ),
+      properties: rule.properties.filter((p) => customKeys.some((key) => p.id === `custom.${key}`)),
     }))
     .filter((rule) => rule.properties.length > 0);
 
-  if (!isEmpty(custom) || overrides.some((rule) => rule.properties.some((p) => p.id.startsWith('custom.')))) {
+  if (!isEmpty(custom) || customOverrides.length > 0) {
     panel.fieldConfig = {
       ...panel.fieldConfig,
       defaults: { ...panel.fieldConfig?.defaults, custom: { ...panel.fieldConfig?.defaults?.custom, ...custom } },
-      overrides,
+      // Appended, because the current list already holds the rules the caller kept or restored.
+      overrides: [...(panel.fieldConfig?.overrides ?? []), ...customOverrides],
     };
   }
 
-  const options = omitBy(pick(prevOptions, optionKeys), isNil);
-  return isEmpty(options) ? {} : { ...panel.options, ...options };
+  return { ...panel.options, ...options };
 };
 
-const optionKeys = ['bucketCount', 'bucketSize', 'bucketOffset', 'combine', 'legend', 'tooltip'];
+const histogramKeys = ['bucketCount', 'bucketSize', 'bucketOffset', 'combine'];
+const optionKeys = [...histogramKeys, 'legend', 'tooltip'];
 const customKeys = ['stacking', 'lineWidth', 'fillOpacity', 'gradientMode'];
 
 function graphToHistogramOptions(graphOptions: GraphOptions): {
