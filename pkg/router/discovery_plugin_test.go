@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/apis/apps/v1alpha1"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	"github.com/grafana/grafana/pkg/plugins/auth"
@@ -64,7 +65,7 @@ func TestGroupSummaryHandler(t *testing.T) {
 	}
 }
 
-func TestDeclaredAccess(t *testing.T) {
+func TestDeclarationAccess(t *testing.T) {
 	grant := func(resource string) app.KindPermission {
 		return app.KindPermission{Group: "folder.grafana.app", Resource: resource, Actions: []app.KindPermissionAction{"get"}}
 	}
@@ -78,55 +79,209 @@ func TestDeclaredAccess(t *testing.T) {
 	unreadable := legacy
 	unreadable.Manifests = append(unreadable.Manifests[:1:1], &app.ManifestData{Group: "c.ext.grafana.app", RoleBindings: &app.ManifestRoleBindings{Additional: map[string][]string{"team": {"reader"}}}})
 
+	const folders = `{"group":"folder.grafana.app","resource":"folders","actions":["get"]}`
 	for name, tc := range map[string]struct {
 		plugin definition.PluginDefinition
-		want   *accessSummary
+		want   string
 	}{
 		"plugin manifest": {definition.PluginDefinition{Plugin: &manifest.PluginManifest{
-			Access: manifest.PluginAccess{Kinds: make([]manifest.KindPermission, 2), Delegated: make([]manifest.KindPermission, 3), Permissions: make([]manifest.Permission, 1)},
-			Roles:  manifest.PluginRoles{Declare: map[string]manifest.Role{"reader": {}, "writer": {}}},
-		}}, &accessSummary{Kinds: 2, Delegated: 3, Permissions: 1, Roles: 2}},
-		"plugin manifest without access": {definition.PluginDefinition{Plugin: &manifest.PluginManifest{}}, &accessSummary{}},
-		"app manifests, each grant once": {legacy, &accessSummary{Kinds: 2, Delegated: 1, Permissions: 1, Roles: 1}},
-		"part of it can't be read":       {unreadable, nil},
-		"nothing declared":               {definition.PluginDefinition{}, nil},
+			Access: manifest.PluginAccess{
+				Kinds:       []manifest.KindPermission{{Group: "folder.grafana.app", Resource: "folders", Actions: []manifest.KindPermissionAction{"get"}}},
+				Permissions: []manifest.Permission{{Action: "folders:read", Scope: "folders:*"}},
+			},
+			Roles: manifest.PluginRoles{
+				Declare:  map[string]manifest.Role{"reader": {Title: "Reader", Description: "Reads"}},
+				Bindings: &manifest.RoleBindings{Viewer: []string{}, Admin: []string{"reader"}},
+			},
+		}}, `{"access":{"kinds":[` + folders + `],"permissions":[{"action":"folders:read","scope":"folders:*"}]},
+			"roles":{"declare":{"reader":{"title":"Reader","description":"Reads"}},"bindings":{"viewer":[],"admin":["reader"]}}}`},
+		"plugin manifest without access": {definition.PluginDefinition{Plugin: &manifest.PluginManifest{}}, `{"access":{}}`},
+		"app manifests, each grant once": {legacy, `{"access":{"kinds":[` + folders + `,{"group":"folder.grafana.app","resource":"other","actions":["get"]}],
+			"delegated":[` + folders + `],"permissions":[{"action":"folders:read","scope":""}]},
+			"roles":{"declare":{"reader":{"title":"","description":""}}}}`},
+		"part of it can't be read": {unreadable, `{}`},
+		"nothing declared":         {definition.PluginDefinition{}, `{}`},
 	} {
-		t.Run(name, func(t *testing.T) { require.Equal(t, tc.want, declaredAccess(tc.plugin)) })
+		t.Run(name, func(t *testing.T) {
+			got, err := json.Marshal(declarationOf(tc.plugin))
+			require.NoError(t, err)
+			require.JSONEq(t, tc.want, string(got))
+		})
 	}
 }
 
 // Reconcile keeps a backend while its key is unchanged, so the key must change
-// for the list to show new access.
-func TestGroupSummaryShowsChangedAccess(t *testing.T) {
-	entry := testDeploymentWithPluginManifest(t, testPluginManifest)
-	PrepareRemotePlugin(t.Context(), &entry.Definition)
-	plugins := newTestRemotePlugins(t, PluginDependencies{})
-	before := remoteBackend(t, plugins, entry, false)
+// for the list to show what changed.
+func TestPluginSummaryShowsWhatChanged(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*manifest.PluginManifest)
+		want   string
+	}{
+		"access": {func(p *manifest.PluginManifest) {
+			p.Access.Delegated = []manifest.KindPermission{{Group: "folder.grafana.app", Resource: "folders", Actions: []manifest.KindPermissionAction{"get"}}}
+		}, `"access":{"delegated":[{"group":"folder.grafana.app","resource":"folders","actions":["get"]}]}`},
+		"roles": {func(p *manifest.PluginManifest) {
+			p.Roles = manifest.PluginRoles{Declare: map[string]manifest.Role{"new-role": {Title: "New", Description: "New"}}}
+		}, `"new-role"`},
+		"title":   {func(p *manifest.PluginManifest) { p.Title = "New title" }, `"title":"New title"`},
+		"version": {func(p *manifest.PluginManifest) { p.Version = "9.8.7" }, `"version":"9.8.7"`},
+		"runnables": {func(p *manifest.PluginManifest) {
+			p.Runnables = []manifest.Runnable{{Target: "sync", Description: "Syncs widgets"}, {Target: "cleanup"}}
+		}, `"runnables":[{"target":"sync","description":"Syncs widgets"},{"target":"cleanup"}]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			entry := testDeploymentWithPluginManifest(t, testPluginManifest)
+			PrepareRemotePlugin(t.Context(), &entry.Definition)
+			plugins := newTestRemotePlugins(t, PluginDependencies{})
+			before := remoteBackend(t, plugins, entry, false)
 
-	changed := *entry.Definition.Plugin
-	changed.Access = manifest.PluginAccess{Delegated: []manifest.KindPermission{{Group: "secret-group.grafana.app", Resource: "things", Actions: []manifest.KindPermissionAction{"get"}}}}
-	entry.Definition.Plugin = &changed
-	after := remoteBackend(t, plugins, entry, false)
-	require.NotEqual(t, before.Key(), after.Key())
+			changed := *entry.Definition.Plugin
+			tc.change(&changed)
+			entry.Definition.Plugin = &changed
+			after := remoteBackend(t, plugins, entry, false)
+			require.NotEqual(t, before.Key(), after.Key())
 
-	rec := newDefinitionRouter(t, nil, after)(http.MethodGet, definitionDiscoveryList)
-	require.Equal(t, http.StatusOK, rec.Code)
-	var list struct{ Items []map[string]json.RawMessage }
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
-	require.Len(t, list.Items, 1)
-	require.JSONEq(t, `{"handler":"managed","access":{"delegated":1}}`, string(list.Items[0]["backend"]))
-	require.NotContains(t, rec.Body.String(), "secret-group", "any caller can read the list, so it has only counts")
+			require.NotContains(t, newDefinitionRouter(t, nil, before)(http.MethodGet, pluginDiscoveryList).Body.String(), tc.want)
+			serve := newDefinitionRouter(t, nil, after)
+			rec := serve(http.MethodGet, pluginDiscoveryList)
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Contains(t, rec.Body.String(), tc.want)
+			require.NotContains(t, serve(http.MethodGet, definitionDiscoveryList).Body.String(), `"access"`)
+		})
+	}
 }
 
-func TestAccessSummaryLeavesOutZeroCounts(t *testing.T) {
-	for want, access := range map[string]*accessSummary{
-		`{"handler":"managed","access":{"kinds":2,"roles":1}}`: {Kinds: 2, Roles: 1},
-		`{"handler":"managed","access":{}}`:                    {},
-		`{"handler":"managed"}`:                                nil,
-	} {
-		got, err := json.Marshal(backendSummary{Handler: processedByManaged, Access: access})
+func TestDeclarationOf(t *testing.T) {
+	var plugin definition.PluginDefinition
+	plugin.JSONData.Name, plugin.JSONData.Info.Version, plugin.JSONData.Backend = "From plugin.json", "1.0.0", true
+	require.Equal(t, pluginDeclaration{Title: "From plugin.json", Version: "1.0.0", Server: true}, declarationOf(plugin))
+
+	plugin.Plugin = &manifest.PluginManifest{Title: "From the manifest", Runnables: []manifest.Runnable{{Target: "sync"}}}
+	require.Equal(t, pluginDeclaration{
+		Title: "From the manifest", Version: "1.0.0", Server: true, Access: &v1alpha1.PluginManifestAccess{},
+		Runnables: []v1alpha1.PluginManifestRunnable{{Target: "sync"}},
+	}, declarationOf(plugin), "the manifest wins where it says something")
+
+	require.Equal(t, pluginDeclaration{Title: "playlist", Access: &v1alpha1.PluginManifestAccess{}},
+		appDeclaration(&app.ManifestData{AppName: "playlist", Group: "playlist.grafana.app"}))
+}
+
+func TestMergeDeclarations(t *testing.T) {
+	declare := func(pm manifest.PluginManifest) pluginDeclaration {
+		return declarationOf(definition.PluginDefinition{Plugin: &pm})
+	}
+	grant := func(resource string) manifest.KindPermission {
+		return manifest.KindPermission{Group: "folder.grafana.app", Resource: resource}
+	}
+	reads, writes := manifest.RoleKind{Group: "g", Kind: "Widget", Verbs: []string{"get"}}, manifest.RoleKind{Group: "g", Kind: "Widget", Verbs: []string{"update"}}
+	first := declare(manifest.PluginManifest{
+		Title: "Widgets", Runnables: []manifest.Runnable{{Target: "sync", Description: "Syncs"}},
+		Access: manifest.PluginAccess{Kinds: []manifest.KindPermission{grant("a")}},
+		Roles:  manifest.PluginRoles{Declare: map[string]manifest.Role{"editor": {Title: "Editor", Description: "Old", Kinds: []manifest.RoleKind{reads}}}},
+	})
+	second := declare(manifest.PluginManifest{
+		Title: "Widgets 2", Version: "2.0.0", Server: true,
+		Runnables: []manifest.Runnable{{Target: "cleanup"}, {Target: "sync", Description: "Syncs more"}},
+		Access:    manifest.PluginAccess{Kinds: []manifest.KindPermission{grant("a"), grant("b")}},
+		Roles: manifest.PluginRoles{Declare: map[string]manifest.Role{
+			"editor": {Title: "Editor", Description: "Reworded", Kinds: []manifest.RoleKind{reads, writes}}, "admin": {Title: "Admin"},
+		}},
+	})
+	want := declare(manifest.PluginManifest{
+		Title: "Widgets", Version: "2.0.0", Server: true,
+		Runnables: []manifest.Runnable{{Target: "sync", Description: "Syncs"}, {Target: "cleanup"}},
+		Access:    manifest.PluginAccess{Kinds: []manifest.KindPermission{grant("a"), grant("b")}},
+		Roles: manifest.PluginRoles{Declare: map[string]manifest.Role{
+			"editor": {Title: "Editor", Description: "Old", Kinds: []manifest.RoleKind{reads, writes}}, "admin": {Title: "Admin"},
+		}},
+	})
+	toJSON := func(d pluginDeclaration) string {
+		out, err := json.Marshal(d)
 		require.NoError(t, err)
-		require.JSONEq(t, want, string(got))
+		return string(out)
+	}
+	before := toJSON(first)
+	require.JSONEq(t, toJSON(want), toJSON(first.merge(second)))
+	require.Equal(t, before, toJSON(first), "the backends' own declarations are not changed")
+
+	unknown := pluginDeclaration{Title: "Widgets"}
+	require.JSONEq(t, before, toJSON(unknown.merge(first)))
+	require.JSONEq(t, before, toJSON(first.merge(unknown)))
+}
+
+func TestPluginSummaryHasServerWhenDeployedWithOne(t *testing.T) {
+	doc := buildPluginSummaries([]Backend{&PluginBackend{pluginID: "widgets-app", group: testAPIGroup(manifestTestGroup, "v1"), hasBackend: true}})
+	require.Contains(t, string(doc.body), `"server":true`)
+}
+
+func TestServePluginSummaries(t *testing.T) {
+	backend := func(id, group string, access *v1alpha1.PluginManifestAccess) Backend {
+		return &PluginBackend{pluginID: id, group: testAPIGroup(group, "v1"), key: group, declared: pluginDeclaration{Access: access}}
+	}
+	grants := func(resources ...string) *v1alpha1.PluginManifestAccess {
+		var out v1alpha1.PluginManifestAccess
+		for _, resource := range resources {
+			out.Kinds = append(out.Kinds, v1alpha1.PluginManifestKindPermission{Group: "g", Resource: resource})
+		}
+		return &out
+	}
+	keep := func(h http.Handler) http.Handler { return h }
+	serve := newDefinitionRouter(t, nil,
+		WrapBackend(backend("widgets-app", "widgets.ext.grafana.app", grants("a")), keep),
+		backend("widgets-app", "gadgets.ext.grafana.app", grants("a", "b")),
+		backend("widgets-app", "gears.ext.grafana.app", nil),
+		backend("quiet-app", "quiet.ext.grafana.app", grants()),
+		backend("unknown-app", "unknown.ext.grafana.app", nil),
+		&aggregateBackend{group: testAPIGroup("forwarded.grafana.app", "v1"), key: "f"},
+	)
+	rec := serve(http.MethodGet, pluginDiscoveryList)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `{"apiVersion":"discovery/v1alpha2","kind":"PluginSummaryList","items":[
+		{"id":"quiet-app","groups":["quiet.ext.grafana.app"],"access":{}},
+		{"id":"unknown-app","groups":["unknown.ext.grafana.app"]},
+		{"id":"widgets-app","groups":["gadgets.ext.grafana.app","gears.ext.grafana.app","widgets.ext.grafana.app"],"access":{"kinds":[{"group":"g","resource":"a"},{"group":"g","resource":"b"}]}}
+	]}`, rec.Body.String())
+	require.NotEmpty(t, rec.Header().Get("ETag"))
+
+	require.Equal(t, rec.Body.String(), serve(http.MethodGet, pluginDiscoveryList+"/").Body.String())
+	require.Equal(t, http.StatusNotFound, serve(http.MethodGet, pluginDiscoveryList+"/widgets-app").Code)
+	rec = serve(http.MethodPost, pluginDiscoveryList)
+	require.Equal(t, http.StatusMethodNotAllowed, rec.Code)
+	require.Contains(t, rec.Body.String(), "plugins.discovery")
+
+	require.JSONEq(t, `{"apiVersion":"discovery/v1alpha2","kind":"PluginSummaryList","items":[]}`,
+		newDefinitionRouter(t, nil)(http.MethodGet, pluginDiscoveryList).Body.String())
+}
+
+// A plugin can have both hidden and visible groups, and one with only hidden
+// groups must not be listed.
+func TestVisibilityFiltersThePluginSummaries(t *testing.T) {
+	f := newVisibilityFixture(t, false)
+	backends := make([]Backend, 0, 3)
+	for group, id := range map[string]string{publicGroup: "shared-app", internalGroup: "shared-app", installedGroup: "installed-app"} {
+		backends = append(backends, &PluginBackend{pluginID: id, group: testAPIGroup(group, "v1"), key: group})
+	}
+	f.router = NewGrafanaRouter(stubLoader{}, nil)
+	require.NoError(t, f.router.SetGroupVisibility([]string{internalGroup}, f.namespaces))
+	for _, b := range backends {
+		f.router.served[b.Group().Name] = &handlerEntry{backend: b, handler: http.NotFoundHandler(), lastKey: b.Key(), breaker: newGroupBreaker(b.Group().Name)}
+	}
+	f.router.publish(t.Context())
+
+	for _, tc := range visibilityCases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := f.serve(newRequestAs(http.MethodGet, pluginDiscoveryList, tc.requester))
+			require.Equal(t, http.StatusOK, rec.Code)
+			require.Equal(t, "private", rec.Header().Get("Cache-Control"))
+			var list pluginSummaryList
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+			groups := []string{}
+			for _, plugin := range list.Items {
+				require.NotEmpty(t, plugin.Groups)
+				groups = append(groups, plugin.Groups...)
+			}
+			require.ElementsMatch(t, tc.want, groups)
+		})
 	}
 }
 

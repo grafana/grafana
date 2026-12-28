@@ -234,6 +234,7 @@ func TestDiscoveryOpenAPIDescribesTheDefinitions(t *testing.T) {
 	require.NoError(t, json.Unmarshal(discoveryOpenAPIDoc.body, &doc))
 	for path, name := range map[string]string{
 		definitionDiscoveryList:                      "GroupSummaryList",
+		pluginDiscoveryList:                          "PluginSummaryList",
 		definitionDiscoveryGroups + "{group}":        "GroupDefinition",
 		definitionDiscoveryGroups + "{group}/{kind}": "KindDefinition",
 	} {

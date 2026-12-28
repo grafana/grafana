@@ -440,11 +440,14 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     (managed, but some hooks or custom routes call a plugin process), `proxy`, `mixed`, or
     `embedded` (temporary, single-tenant only). Any caller can read it, so it never holds the
     source, which can name an internal deployment; that is on the status page. A new backend that
-    processes requests in this process must implement `localProcessor`. `backend.access` has only
-    counts of what the plugin declares, for the same reason, and they are part of the backend's key
-    (`pluginManifestKeyData`), so a change in access alone republishes the list.
-  - No document has `Operator`, `ExtraPermissions`, `Roles` or `RoleBindings`, since a v3 group holds
-    none of them. Keep it so: an operator's webhook URLs are addresses inside the app's deployment,
+    processes requests in this process must implement `localProcessor`.
+  - `/plugins` lists the plugins that serve those groups as a `PluginSummaryList`: what is true of a
+    whole plugin, by ID, not of one group. A plugin with no group the caller may see is not listed,
+    and neither are its hidden groups. What it declares (`pluginDeclaration`: title,
+    version, server, runnables, access and roles) is in the format of the plugin manifest. It is part
+    of the backend's key (`pluginManifestKeyData`), so a change in it alone republishes the list.
+  - No manifest or group document has `Operator`, `ExtraPermissions`, `Roles` or `RoleBindings`, since
+    a v3 group holds none of them. Keep it so: an operator's webhook URLs are addresses inside the app's deployment,
     and nothing grants access from discovery. Search drops them too (`searchManifest`), so both of
     its sources hash the same.
   - `discovery` is reserved. A target that is itself a router lists it, so `DiscoverGroups`

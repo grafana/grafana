@@ -78,6 +78,9 @@ type manifestDocs struct {
 	// The summaries of groups, for each view, rendered on first request.
 	publicSummaries   onceDoc
 	internalSummaries onceDoc
+	// The same for the summaries of plugins.
+	publicPlugins   onceDoc
+	internalPlugins onceDoc
 }
 
 // indexDocSet is one view's index, rendered on its first request.
@@ -173,6 +176,8 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		group, resource = defPath.group, groupsResource
 	} else if path == definitionDiscoveryList {
 		resource = groupsResource
+	} else if path == pluginDiscoveryList {
+		resource = pluginsResource
 	}
 	hidden := (isManifest || isDefinition) && !r.visible(req.Context(), v, group)
 	if hidden {
@@ -205,6 +210,8 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		r.serveManifestList(w, req, docs(), v)
 	case definitionDiscoveryList:
 		serveCachedDoc(w, req, r.groupSummariesFor(req.Context(), v))
+	case pluginDiscoveryList:
+		serveCachedDoc(w, req, r.pluginSummariesFor(req.Context(), v))
 	case manifestDiscoveryStatus:
 		r.serveRouterStatus(w, req)
 	case discoveryAgentsMD:

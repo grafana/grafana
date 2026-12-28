@@ -26,8 +26,8 @@ type CoreApp struct {
 	// Group is the API group the app serves.
 	Group  manifest.GroupDefinition
 	Client clientv3.Client
-	// access is what the app's manifest declares, or nil when not known.
-	access *accessSummary
+	// declared is what the app's manifest declares about it.
+	declared pluginDeclaration
 }
 
 // coreAppsLoader serves core apps next to the groups of the loader it wraps. A
@@ -90,7 +90,7 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	}
 	backend.source = SourceCore
 	backend.inProcess = true
-	backend.access = a.access
+	backend.declared = a.declared
 	return backend, nil
 }
 

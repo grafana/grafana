@@ -362,7 +362,7 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, group *manifest.G
 			group = &settings
 		}
 	}
-	access := declaredAccess(plugin)
+	declared := declarationOf(plugin)
 	plugin.Manifests = nil
 	plugin.Plugin = nil
 	if !settingsBackend {
@@ -372,8 +372,8 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, group *manifest.G
 		Definition definition.PluginDefinition
 		Group      *manifest.GroupDefinition
 		Host       string
-		Access     *accessSummary
-	}{plugin, group, host, access})
+		Declared   pluginDeclaration
+	}{plugin, group, host, declared})
 }
 
 // ErrNoServedVersions is returned for a manifest that declares no served
@@ -424,7 +424,7 @@ func newPluginBackend(plugin definition.PluginDefinition, name string, client Pl
 	if err != nil {
 		return nil, err
 	}
-	backend.access = declaredAccess(plugin)
+	backend.declared = declarationOf(plugin)
 	return backend, nil
 }
 
@@ -501,7 +501,7 @@ func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginC
 		client:     client,
 		deps:       deps,
 		hasBackend: plugin.JSONData.Backend,
-		access:     declaredAccess(plugin),
+		declared:   declarationOf(plugin),
 	}, nil
 }
 
@@ -538,9 +538,9 @@ type PluginBackend struct {
 	// process, so the group works without a plugin running.
 	inProcess bool
 
-	// access is what the plugin declares, or nil when that is not known. It is
-	// part of the key, for the group list.
-	access *accessSummary
+	// declared is what the plugin declares about itself. It is part of the
+	// key, for the plugin list.
+	declared pluginDeclaration
 
 	// ownedBy, when set, is the manifest handler's pluginroute.Options.OwnedBy.
 	ownedBy func(identity.Requester) bool

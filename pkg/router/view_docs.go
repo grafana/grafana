@@ -32,6 +32,7 @@ type viewDocEntry struct {
 	groupList onceDoc
 	openAPI   onceDoc
 	summaries onceDoc
+	plugins   onceDoc
 	index     indexDocSet
 }
 

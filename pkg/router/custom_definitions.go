@@ -171,7 +171,7 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 	}
 	b.source = sourceCustomAPIs
 	b.inProcess = true
-	b.access = manifestAccess(manifest)
+	b.declared = appDeclaration(manifest)
 	return &definitionsBackend{PluginBackend: b}, nil
 }
 
