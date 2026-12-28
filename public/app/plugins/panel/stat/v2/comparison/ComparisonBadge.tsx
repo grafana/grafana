@@ -8,6 +8,7 @@ import { Tooltip, useStyles2 } from '@grafana/ui';
 import { getTypeSpec } from '../layout/typeSpec';
 import { type StatSize } from '../types';
 
+import { getBadgeGeometry } from './badgeGeometry';
 import { type ComparisonContent, type ComparisonDirection } from './comparison';
 
 export interface ComparisonBadgeProps {
@@ -84,41 +85,45 @@ const getStyles = (
   height: number,
   inline: boolean,
   appearance?: { background: string; icon: string; text: string }
-) => ({
-  container: css({
-    display: 'flex',
-    alignItems: 'center',
-    gap: theme.spacing(1),
-    marginTop: inline ? 0 : theme.spacing(0.5),
-    minWidth: 0,
-  }),
-  badge: css({
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: theme.spacing(0.5),
-    height,
-    padding: theme.spacing(0, 0.75),
-    borderRadius: height / 2,
-    background: appearance?.background ?? getBadgeBackground(theme, color),
-    // Neutral text keeps contrast on any badge color.
-    color: appearance?.text ?? theme.colors.text.primary,
-    fontFamily: theme.typography.fontFamily,
-    fontSize: Math.round(height * 0.7),
-    lineHeight: 1,
-    whiteSpace: 'nowrap',
-  }),
-  icon: css({
-    width: Math.round(height * 0.5),
-    height: Math.round(height * 0.5),
-    color: appearance?.icon ?? color,
-    flexShrink: 0,
-  }),
-  basis: css({
-    fontSize: Math.round(height * 0.7),
-    // On a colored fill the secondary text color is not readable, so the basis uses the stat's text color.
-    color: appearance?.text ?? theme.colors.text.secondary,
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  }),
-});
+) => {
+  const geometry = getBadgeGeometry(height);
+
+  return {
+    container: css({
+      display: 'flex',
+      alignItems: 'center',
+      gap: geometry.basisGap,
+      marginTop: inline ? 0 : geometry.marginTop,
+      minWidth: 0,
+    }),
+    badge: css({
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: geometry.iconGap,
+      height,
+      padding: `0 ${geometry.paddingX}px`,
+      borderRadius: height / 2,
+      background: appearance?.background ?? getBadgeBackground(theme, color),
+      // Neutral text keeps contrast on any badge color.
+      color: appearance?.text ?? theme.colors.text.primary,
+      fontFamily: theme.typography.fontFamily,
+      fontSize: geometry.fontSize,
+      lineHeight: 1,
+      whiteSpace: 'nowrap',
+    }),
+    icon: css({
+      width: geometry.iconSize,
+      height: geometry.iconSize,
+      color: appearance?.icon ?? color,
+      flexShrink: 0,
+    }),
+    basis: css({
+      fontSize: geometry.fontSize,
+      // On a colored fill the secondary text color is not readable, so the basis uses the stat's text color.
+      color: appearance?.text ?? theme.colors.text.secondary,
+      whiteSpace: 'nowrap',
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+    }),
+  };
+};

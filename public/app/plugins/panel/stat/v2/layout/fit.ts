@@ -1,5 +1,6 @@
 import { measureText } from '@grafana/ui';
 
+import { getBadgeGeometry } from '../comparison/badgeGeometry';
 import { type StatSize } from '../types';
 
 import { type StatTypeSpec } from './typeSpec';
@@ -10,14 +11,9 @@ export const MAX_STAT_SCALE = 3;
 export const MAX_SUPPORT_SCALE = 1.5;
 // With a chart, the text keeps to this share of the side the chart shares with it.
 const TEXT_SHARE_WITH_CHART = 0.5;
-const BADGE_MARGIN = 4;
 const UNIT_GAP = 4;
-// Mirror the ComparisonBadge and header styles, so the supporting text is measured as it renders.
+// Mirrors the gap between the label and the badge in the StatLayout header.
 const HEADER_GAP = 8;
-const BADGE_PADDING_X = 12;
-const BADGE_ICON_GAP = 4;
-const BADGE_FONT_RATIO = 0.7;
-const BADGE_ICON_RATIO = 0.5;
 const LABEL_FONT_WEIGHT = 400;
 
 export interface FitInput {
@@ -80,7 +76,8 @@ export function getStatScale({
   // Large keeps the badge on its own row below the stat; small and medium put it beside the label.
   const badgeBelow = size === 'large' && hasBadge;
   const headerHeight = hasLabel || (hasBadge && !badgeBelow) ? Math.max(spec.labelLineHeight, spec.badgeHeight) : 0;
-  const supportHeight = headerHeight + (badgeBelow ? BADGE_MARGIN + spec.badgeHeight : 0);
+  const supportHeight =
+    headerHeight + (badgeBelow ? getBadgeGeometry(spec.badgeHeight).marginTop + spec.badgeHeight : 0);
 
   if (statWidth <= 0 || availWidth <= 0 || availHeight <= 0) {
     return NO_SCALE;
@@ -113,13 +110,9 @@ function getBadgeWidth(
   basisText: string | undefined,
   measure: NonNullable<FitInput['measure']>
 ): number {
-  const fontSize = Math.round(height * BADGE_FONT_RATIO);
-  const pill =
-    BADGE_PADDING_X +
-    Math.round(height * BADGE_ICON_RATIO) +
-    BADGE_ICON_GAP +
-    (badgeText ? measure(badgeText, fontSize, LABEL_FONT_WEIGHT) : 0);
-  return pill + (basisText ? HEADER_GAP + measure(basisText, fontSize, LABEL_FONT_WEIGHT) : 0);
+  const { paddingX, iconSize, iconGap, basisGap, fontSize } = getBadgeGeometry(height);
+  const pill = 2 * paddingX + iconSize + iconGap + (badgeText ? measure(badgeText, fontSize, LABEL_FONT_WEIGHT) : 0);
+  return pill + (basisText ? basisGap + measure(basisText, fontSize, LABEL_FONT_WEIGHT) : 0);
 }
 
 export function scaleTypeSpec(spec: StatTypeSpec, scale: StatScale): StatTypeSpec {
