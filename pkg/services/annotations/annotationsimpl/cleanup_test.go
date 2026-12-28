@@ -209,12 +209,6 @@ func TestIntegrationMaxAgeCleanup(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	const day = 24 * time.Hour
-	settings := annotations.CleanupSettings{
-		Alerting: setting.AnnotationCleanupSettings{MaxAge: 2 * day},
-		API:      setting.AnnotationCleanupSettings{MaxAge: 15 * day},
-		// Dashboard has no max age, so its annotations are kept.
-	}
-
 	for _, batchSize := range []int64{1, 2, 100} {
 		t.Run("batch size "+strconv.FormatInt(batchSize, 10), func(t *testing.T) {
 			store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
@@ -231,7 +225,10 @@ func TestIntegrationMaxAgeCleanup(t *testing.T) {
 
 			cfg := setting.NewCfg()
 			cfg.AnnotationCleanupJobBatchSize = batchSize
-			affected, _, err := ProvideCleanupService(store, cfg).Run(t.Context(), settings)
+			cfg.AlertingAnnotationCleanupSetting = setting.AnnotationCleanupSettings{MaxAge: 2 * day}
+			cfg.APIAnnotationCleanupSettings = setting.AnnotationCleanupSettings{MaxAge: 15 * day}
+			// Dashboard has no max age, so its annotations are kept.
+			affected, _, err := ProvideCleanupService(store, cfg).Run(t.Context(), cfg)
 			require.NoError(t, err)
 			assert.Equal(t, int64(4), affected)
 			assert.Equal(t, []int64{1, 3, 5}, annotationIDs(t, store))
@@ -254,7 +251,7 @@ func TestIntegrationMaxAgeCleanupContinuesAfterLastID(t *testing.T) {
 	maxAge := setting.AnnotationCleanupSettings{MaxAge: 24 * time.Hour}
 	cleaner := NewXormStore(cfg, log.NewNopLogger(), &afterFirstBatchDB{DB: store, fn: func() {
 		insertAnnotations(t, store, annotations.Item{ID: 1, AlertID: 10, Created: old})
-	}}, nil, nil, nil)
+	}}, nil, nil)
 
 	_, err := cleaner.CleanAnnotations(t.Context(), maxAge, alertAnnotationType)
 	require.NoError(t, err)
