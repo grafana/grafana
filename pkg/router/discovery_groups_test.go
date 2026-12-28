@@ -10,6 +10,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/apis/apps/v1alpha1"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/kube-openapi/pkg/spec3"
@@ -450,4 +451,67 @@ func TestBackendProcessedBy(t *testing.T) {
 	doc := buildGroupSummaries(t.Context(), []Backend{aggregate}, map[string]manifest.GroupDefinition{manifestTestGroup: {Group: manifestTestGroup}})
 	require.Contains(t, string(doc.body), `"backend":{"handler":"proxy"}`)
 	require.NotContains(t, string(doc.body), "internal-name", "any caller can read the list, so it never names the target")
+}
+
+// The groups the router forwards have no definition of their own, so theirs are
+// the app manifests compiled into this binary.
+func TestCompiledInGroupsRenderBehindOtherServers(t *testing.T) {
+	compiledIn := resource.AppManifests()
+	groups := builtinGroups(t.Context(), compiledIn)
+	require.Contains(t, groups, "dashboard.grafana.app")
+
+	for name, group := range groups {
+		var served []string
+		for _, v := range group.Versions {
+			if v.Served {
+				served = append(served, v.Name)
+			}
+		}
+		if len(served) == 0 {
+			continue
+		}
+		all := testAPIGroup(name, served...)
+		embedded := &embeddedBackend{group: all, key: "embedded"}
+		backends := map[string]Backend{
+			processedByProxy:    &aggregateBackend{group: all, key: "aggregate"},
+			processedByEmbedded: embedded,
+		}
+		if len(served) > 1 {
+			backends[processedByMixed] = splitVersions(markRemoteService(&aggregateBackend{group: testAPIGroup(name, served[0]), key: "remote"}), embedded)
+		}
+		for handler, backend := range backends {
+			t.Run(name+"/"+handler, func(t *testing.T) {
+				serve := newDefinitionRouter(t, compiledIn, backend)
+				get := func(path string, into any) {
+					rec := serve(http.MethodGet, definitionDiscoveryList+path)
+					require.Equal(t, http.StatusOK, rec.Code, path)
+					require.NoError(t, json.Unmarshal(rec.Body.Bytes(), into), path)
+				}
+				var list groupSummaryList
+				get("", &list)
+				require.Len(t, list.Items, 1)
+				summary := list.Items[0]
+				require.Equal(t, handler, summary.Backend.Handler)
+				require.ElementsMatch(t, served, summary.Versions)
+
+				var definition struct {
+					Group    string
+					Versions []struct{ Name string }
+					Kinds    map[string]json.RawMessage
+				}
+				get("/"+name, &definition)
+				require.Equal(t, name, definition.Group)
+				require.Len(t, definition.Versions, len(served), "every served version, whichever server has it")
+				require.Len(t, definition.Kinds, len(summary.Kinds))
+				for _, kind := range summary.Kinds {
+					require.Contains(t, definition.Kinds, kind.Kind)
+					var doc map[string]any
+					get("/"+name+"/"+kind.Kind, &doc)
+				}
+				if name == "dashboard.grafana.app" {
+					require.Contains(t, definition.Kinds, "Dashboard", "not a stub")
+				}
+			})
+		}
+	}
 }
