@@ -14,6 +14,7 @@ import { backspaceKeymap, navigationKeymap, scrollMarginExtension } from './focu
 import {
   emptyOrderedTaskMarkerRange,
   enclosingListKind,
+  followingOrderedTaskRenumber,
   markdownLivePreview,
   newlineInsertionPoint,
   nextListContinuation,
@@ -46,7 +47,7 @@ function continueChecklist(view: EditorView) {
     const marker = nextOrderedTaskContinuation(state, pos);
     if (marker !== undefined) {
       view.dispatch({
-        changes: { from: insertAt, insert: '\n' + marker },
+        changes: [{ from: insertAt, insert: '\n' + marker }, ...followingOrderedTaskRenumber(state, pos)],
         selection: { anchor: insertAt + 1 + marker.length },
         scrollIntoView: true,
       });

@@ -275,6 +275,33 @@ export function nextListContinuation(state: EditorState, pos: number): string | 
   return undefined;
 }
 
+interface OrderedTaskItem {
+  listItem: SyntaxNode;
+  marker: SyntaxNode;
+  taskMarker: SyntaxNode;
+  hasContent: boolean;
+}
+
+/**
+ * The ordered task item at `pos` — its list item node, list marker, task marker, and whether it
+ * holds anything beyond its own markers — or `undefined` when `pos` is not on an ordered task.
+ * Shared by the continuation and list-exit decisions so the two cannot drift apart: Enter must
+ * continue exactly the items this does not report as empty, and exit exactly the ones it does.
+ */
+function orderedTaskItemAt(state: EditorState, pos: number): OrderedTaskItem | undefined {
+  const listItem = findEnclosingMarkNode(syntaxTree(state), pos, ['ListItem']);
+  const marker = listItem?.getChild('ListMark');
+  if (!listItem || !marker || listItem.parent?.name !== 'OrderedList') {
+    return undefined;
+  }
+  const taskMarker = listItem.getChild('Task')?.getChild('TaskMarker');
+  if (!taskMarker) {
+    return undefined;
+  }
+  const hasContent = state.sliceDoc(taskMarker.to, listItem.to).trim().length > 0;
+  return { listItem, marker, taskMarker, hasContent };
+}
+
 /**
  * The continuation for an ordered task item at `pos` — its indentation, the next number, and an
  * unchecked box (e.g. `  2. [ ] `) — or `undefined` when `pos` isn't on an ordered task, or the item
@@ -283,27 +310,27 @@ export function nextListContinuation(state: EditorState, pos: number): string | 
  * box: `1. [x] First` followed by Enter becomes `2. ` instead of `2. [ ] `.
  */
 export function nextOrderedTaskContinuation(state: EditorState, pos: number): string | undefined {
-  const listItem = findEnclosingMarkNode(syntaxTree(state), pos, ['ListItem']);
-  const marker = listItem?.getChild('ListMark');
-  if (!listItem || !marker || listItem.parent?.name !== 'OrderedList') {
+  const item = orderedTaskItemAt(state, pos);
+  if (!item || !item.hasContent) {
     return undefined;
   }
-
-  const taskMarker = listItem.getChild('Task')?.getChild('TaskMarker');
-  if (!taskMarker) {
+  // Continuing from inside the hidden prefix (the caret before the end of the checkbox, reached
+  // with Home or arrow keys) would split the marker; only continue once the caret is past it.
+  if (pos < item.taskMarker.to) {
     return undefined;
   }
-  const hasContent = state.sliceDoc(taskMarker.to, listItem.to).trim().length > 0;
-  if (!hasContent) {
-    return undefined;
-  }
-
-  const currentNumber = parseInt(state.sliceDoc(marker.from, marker.to), 10);
+  const markerText = state.sliceDoc(item.marker.from, item.marker.to);
+  const currentNumber = parseInt(markerText, 10);
   if (Number.isNaN(currentNumber)) {
     return undefined;
   }
-  const indent = state.doc.lineAt(listItem.from).text.match(/^\s*/)?.[0] ?? '';
-  return `${indent}${currentNumber + 1}. [ ] `;
+  // The continuation repeats everything before the marker on its line (indentation and any
+  // blockquote marks), so a quoted or nested task continues inside its own context, and it
+  // keeps the marker's own delimiter: CommonMark treats `1)` continued as `2.` as a new list.
+  const line = state.doc.lineAt(item.listItem.from);
+  const prefix = line.text.slice(0, item.listItem.from - line.from);
+  const delimiter = markerText.trimEnd().slice(-1);
+  return `${prefix}${currentNumber + 1}${delimiter} [ ] `;
 }
 
 /**
@@ -317,21 +344,46 @@ export function emptyOrderedTaskMarkerRange(
   state: EditorState,
   pos: number
 ): { from: number; to: number } | undefined {
-  const listItem = findEnclosingMarkNode(syntaxTree(state), pos, ['ListItem']);
-  const marker = listItem?.getChild('ListMark');
-  if (!listItem || !marker || listItem.parent?.name !== 'OrderedList') {
+  const item = orderedTaskItemAt(state, pos);
+  if (!item || item.hasContent) {
     return undefined;
   }
+  // Start at the line start, not the item start: the item span excludes its leading indent,
+  // so clearing from there would leave a nested item's indentation behind on the emptied line.
+  return { from: state.doc.lineAt(item.listItem.from).from, to: item.listItem.to };
+}
 
-  const taskMarker = listItem.getChild('Task')?.getChild('TaskMarker');
-  if (!taskMarker) {
-    return undefined;
+/**
+ * Change specs renumbering every ordered task item after the one at `pos` in its list by one,
+ * for when a continuation is inserted ahead of them: the inserted item takes the next number,
+ * so the items behind it shift up or their source numbers duplicate. Each item keeps its own
+ * delimiter. Empty when the item at `pos` is the last of its list or is not an ordered task.
+ */
+export function followingOrderedTaskRenumber(state: EditorState, pos: number): ChangeSpec[] {
+  const item = orderedTaskItemAt(state, pos);
+  if (!item) {
+    return [];
   }
-  const hasContent = state.sliceDoc(taskMarker.to, listItem.to).trim().length > 0;
-  if (hasContent) {
-    return undefined;
+  const changes: ChangeSpec[] = [];
+  for (
+    let sibling = item.listItem.nextSibling;
+    sibling && sibling.name === 'ListItem';
+    sibling = sibling.nextSibling
+  ) {
+    const siblingMarker = sibling.getChild('ListMark');
+    const siblingTask = sibling.getChild('Task');
+    if (!siblingMarker || !siblingTask) {
+      break;
+    }
+    const markerText = state.sliceDoc(siblingMarker.from, siblingMarker.to);
+    const number = parseInt(markerText, 10);
+    if (Number.isNaN(number)) {
+      break;
+    }
+    const delimiter = markerText.trimEnd().slice(-1);
+    changes.push({ from: siblingMarker.from, to: siblingMarker.to, insert: `${number + 1}${delimiter}` });
   }
-  return { from: listItem.from, to: listItem.to };
+  return changes;
 }
 
 /** Converts selected lines to checklist items, or removes the markers when all are already tasks. */
@@ -704,7 +756,9 @@ export function buildDecorations(state: EditorState, styles: MarkdownEditorStyle
         hiddenRanges.push(Decoration.replace({}).range(node.from, node.to));
       } else if (node.name === 'ListItem') {
         const listMark = node.node.getChild('ListMark');
-        if (node.node.getChild('Task') && listMark) {
+        // Bullet tasks hide their mark: the checkbox replaces it. Ordered tasks keep theirs
+        // visible, so a numbered checklist still reads as numbered in the preview.
+        if (node.node.getChild('Task') && listMark && node.node.parent?.name === 'BulletList') {
           hide(listMark.from, listMark.to + 1);
         }
         listItemDecorations(node, state, styles, ranges);

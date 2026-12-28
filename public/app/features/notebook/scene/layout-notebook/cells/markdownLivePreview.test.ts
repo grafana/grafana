@@ -12,6 +12,7 @@ import {
   emptyOrderedTaskMarkerRange,
   enclosingListKind,
   findEnclosingMarkNode,
+  followingOrderedTaskRenumber,
   inlineMarkRange,
   INLINE_CODE_NODE,
   ITALIC_NODE,
@@ -245,6 +246,13 @@ describe('buildDecorations', () => {
     expect(isHidden(decorations, 6, 8)).toBe(false);
   });
 
+  it('keeps the number of an ordered task visible in the preview', () => {
+    const state = createState('1. [x] First', { anchor: 12 }); // caret at the end of the doc
+    const decorations = decorationsIn(state, STYLES);
+
+    expect(isHidden(decorations, 0, 2)).toBe(false);
+  });
+
   it('hides link brackets, parens and the URL, styling only the link text', () => {
     const state = createState('[grafana](https://grafana.com)', { anchor: 30 }); // caret at the end of the doc
     const decorations = decorationsIn(state, STYLES);
@@ -373,6 +381,21 @@ describe('checklists', () => {
     expect(nextOrderedTaskContinuation(createState(doc), doc.length)).toBe('  2. [ ] ');
   });
 
+  it('keeps the parenthesis delimiter when continuing a numbered task', () => {
+    const doc = '1) [x] First';
+    expect(nextOrderedTaskContinuation(createState(doc), doc.length)).toBe('2) [ ] ');
+  });
+
+  it('preserves the blockquote prefix when continuing a quoted numbered task', () => {
+    const doc = '> 1. [x] First';
+    expect(nextOrderedTaskContinuation(createState(doc), doc.length)).toBe('> 2. [ ] ');
+  });
+
+  it('does not continue a numbered task from inside its prefix', () => {
+    const doc = '1. [x] First';
+    expect(nextOrderedTaskContinuation(createState(doc), 2)).toBeUndefined();
+  });
+
   it.each(['1. [ ] ', '1. [x] '])('does not continue an empty numbered task %s', (doc) => {
     expect(nextOrderedTaskContinuation(createState(doc), doc.length)).toBeUndefined();
   });
@@ -384,6 +407,21 @@ describe('checklists', () => {
   it('marks only the empty item when it follows a filled numbered task', () => {
     const doc = '1. [x] First\n2. [ ] ';
     expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toEqual({ from: 13, to: doc.length });
+  });
+
+  it('marks a nested empty numbered task for list exit from its line start', () => {
+    const doc = '- Parent\n  2. [ ] ';
+    expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toEqual({ from: 9, to: doc.length });
+  });
+
+  it('renumbers the numbered tasks following a continued one', () => {
+    const doc = '1. [x] First\n2. [ ] Second';
+    expect(followingOrderedTaskRenumber(createState(doc), 12)).toEqual([{ from: 13, to: 15, insert: '3.' }]);
+  });
+
+  it('renumbers nothing when the continued numbered task is the last one', () => {
+    const doc = '1. [x] First';
+    expect(followingOrderedTaskRenumber(createState(doc), doc.length)).toEqual([]);
   });
 
   it.each(['1. [ ] First', '- [ ] ', '1. ', 'plain text'])('has no list exit for %s', (doc) => {
