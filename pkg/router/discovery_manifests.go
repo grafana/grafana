@@ -500,9 +500,9 @@ func backendGroupDefinition(b Backend) (manifest.GroupDefinition, bool) {
 }
 
 // backendManifest is the backend's group as an app manifest, which discovery
-// still publishes, with what its AppInfoProvider says about the group's app.
-// Without one the app is named by the first label of the group, as a core
-// app is. It is false when the backend has no group, or it does not convert.
+// still publishes. The app is named by the plugin's ID, by which clients find
+// its pages and translations, or by the group when no plugin serves it. It is
+// false when the backend has no group, or it does not convert.
 func backendManifest(b Backend) (*app.ManifestData, bool) {
 	group, ok := backendGroupDefinition(b)
 	if !ok {
@@ -512,13 +512,11 @@ func backendManifest(b Backend) (*app.ManifestData, bool) {
 	if err != nil {
 		return nil, false
 	}
-	if p, ok := b.(AppInfoProvider); ok {
-		if info, ok := p.AppInfo(); ok {
-			m.AppName, m.AppDisplayName = info.Name, info.Title
+	m.AppName, m.AppDisplayName = group.Group, group.Group
+	if p, ok := b.(PluginStatusProvider); ok {
+		if plugin, ok := p.PluginStatus(); ok && plugin.ID != "" {
+			m.AppName = plugin.ID
 		}
-	}
-	if m.AppName == "" {
-		m.AppName, _, _ = strings.Cut(group.Group, ".")
 	}
 	return m, true
 }

@@ -871,11 +871,18 @@ func TestPrepareRemotePluginFillsPluginManifest(t *testing.T) {
 // plugin ID, sends only app manifests: the group is converted from them.
 func TestRemotePluginsServeAnEntryWithoutPluginManifest(t *testing.T) {
 	p := newTestRemotePlugins(t, PluginDependencies{})
-	for name, entry := range map[string]definition.PluginDeployment{
-		"plugin entry": testDeployment(testDeploymentHost),
-		"bridge entry": {Host: testDeploymentHost, Definition: definition.PluginDefinition{Manifests: testDeployment("").Definition.Manifests}},
+	for name, tc := range map[string]struct {
+		entry   definition.PluginDeployment
+		appName string
+	}{
+		"plugin entry": {testDeployment(testDeploymentHost), "grafana-appsdktest-app"},
+		"bridge entry": {
+			definition.PluginDeployment{Host: testDeploymentHost, Definition: definition.PluginDefinition{Manifests: testDeployment("").Definition.Manifests}},
+			"appsdktest.ext.grafana.app",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			entry := tc.entry
 			PrepareRemotePlugin(t.Context(), &entry.Definition)
 			backend := remoteBackend(t, p, entry, false)
 			group, ok := backend.GroupDefinition()
@@ -885,7 +892,7 @@ func TestRemotePluginsServeAnEntryWithoutPluginManifest(t *testing.T) {
 			published, ok := backendManifest(backend)
 			require.True(t, ok, "the app manifest is still published")
 			require.Equal(t, group.Group, published.Group)
-			require.Equal(t, "grafana-appsdktest-app", published.AppName, "clients find a plugin's pages by its app name")
+			require.Equal(t, tc.appName, published.AppName, "the plugin's ID, by which clients find its pages, or else the group")
 
 			wrapped, ok := (&wrappedBackend{Backend: backend}).GroupDefinition()
 			require.True(t, ok)
@@ -897,10 +904,10 @@ func TestRemotePluginsServeAnEntryWithoutPluginManifest(t *testing.T) {
 	require.False(t, ok)
 }
 
-// Discovery publishes a plugin's ID and title with its group, from the plugin
-// manifest, and none of its access or roles.
-func TestRemotePluginsPublishThePluginsAppInfo(t *testing.T) {
-	plugin := strings.Replace(testPluginManifest, `"server": true,`, `"server": true, "title": "Test App",
+// Discovery publishes a plugin's ID with its group, and none of its access or
+// roles.
+func TestRemotePluginsPublishThePluginID(t *testing.T) {
+	plugin := strings.Replace(testPluginManifest, `"server": true,`, `"server": true,
 		"access": {"kinds": [{"group": "folder.grafana.app", "resource": "folders", "actions": ["get"]}]},
 		"roles": {"declare": {"reader": {"title": "Reader", "kinds": [{"group": "appsdktest.ext.grafana.app", "kind": "Thing", "verbs": ["get"]}]},
 			"other": {"title": "Other", "kinds": [{"group": "grafana-appsdktest-app", "kind": "Settings", "verbs": ["get"]}]}}},`, 1)
@@ -913,7 +920,6 @@ func TestRemotePluginsPublishThePluginsAppInfo(t *testing.T) {
 	published, ok := backendManifest(backend)
 	require.True(t, ok)
 	require.Equal(t, "grafana-appsdktest-app", published.AppName)
-	require.Equal(t, "Test App", published.AppDisplayName)
 	doc, err := appManifestJSON(published)
 	require.NoError(t, err)
 	var served appmanifestv1alpha2.AppManifest
@@ -921,10 +927,6 @@ func TestRemotePluginsPublishThePluginsAppInfo(t *testing.T) {
 	require.Nil(t, served.Spec.ExtraPermissions, "access is not published")
 	require.Empty(t, served.Spec.Roles, "roles are not published")
 	require.Nil(t, served.Spec.RoleBindings, "role bindings are not published")
-
-	retitled := testDeploymentWithPluginManifest(t, strings.Replace(plugin, `"title": "Test App"`, `"title": "Renamed"`, 1))
-	PrepareRemotePlugin(t.Context(), &retitled.Definition)
-	require.NotEqual(t, backend.Key(), remoteBackend(t, p, retitled, false).Key(), "a new title republishes the document")
 }
 
 // A kind that moves between versions is served from its first version, and the

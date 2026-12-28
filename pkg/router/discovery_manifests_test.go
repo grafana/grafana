@@ -43,7 +43,9 @@ func (b *fakeManifestBackend) GroupDefinition() (manifest.GroupDefinition, bool)
 	return testGroupDefinition(b.manifest), true
 }
 
-func (b *fakeManifestBackend) AppInfo() (AppInfo, bool) { return *manifestAppInfo(b.manifest), true }
+func (b *fakeManifestBackend) PluginStatus() (PluginStatus, bool) {
+	return PluginStatus{ID: b.manifest.AppName}, true
+}
 
 // testGroupDefinition is m as the v3 group a backend serves.
 func testGroupDefinition(m *app.ManifestData) manifest.GroupDefinition {
@@ -77,7 +79,6 @@ func testManifestBackends() []Backend {
 		fakeBackend: fakeBackend{key: "widgets-key", group: testAPIGroup(manifestTestGroup, "v1")},
 		manifest: &app.ManifestData{
 			AppName:          "widgets",
-			AppDisplayName:   "Widgets",
 			Group:            manifestTestGroup,
 			PreferredVersion: "v1",
 			Operator:         &app.ManifestOperatorInfo{URL: "https://operator.internal"},
@@ -140,8 +141,8 @@ func TestBuildManifestDocs(t *testing.T) {
 	indexDoc, _ := docs.indexDocs(false)
 	index := string(indexDoc.body)
 	require.Equal(t, "text/markdown; charset=utf-8", indexDoc.contentType)
-	require.Contains(t, index, "| `"+manifestTestGroup+"` | Widgets | v1 | v1 |")
-	require.Contains(t, index, "## Widgets (`"+manifestTestGroup+"`)")
+	require.Contains(t, index, "| `"+manifestTestGroup+"` | widgets | v1 | v1 |")
+	require.Contains(t, index, "## `"+manifestTestGroup+"`\n")
 	require.Contains(t, index, "Manifest: [`/apis/discovery/v1alpha2/manifests/"+manifestTestGroup+"`](/apis/discovery/v1alpha2/manifests/"+manifestTestGroup+")")
 	require.Contains(t, index, "| Widget | `widgets` | Namespaced |")
 	require.Contains(t, index, "- `GET /apis/"+manifestTestGroup+"/v1/namespaces/{namespace}/stats`: Widget stats \\| totals per namespace\n",
@@ -436,7 +437,7 @@ func TestManifestTextCannotBreakTheIndex(t *testing.T) {
 	const hostile = "a`b\\ | [x](https://evil.example) ![i](https://evil.example/i.png) *em* _u_ <b>h</b> &amp; \\"
 	backends := testManifestBackends()
 	m := backends[0].(*fakeManifestBackend).manifest
-	m.AppDisplayName = hostile
+	m.AppName = hostile
 	m.Versions[0].Kinds[0].Kind = hostile
 	m.Versions[0].OpenAPI.Paths["/namespaces/{namespace}/stats"].Get.Summary = hostile
 	_, pageDoc := buildManifestDocs(t.Context(), backends).indexDocs(false)
@@ -572,7 +573,7 @@ func TestPublishManifestDocsReusesUnchangedWork(t *testing.T) {
 	require.Zero(t, reads)
 
 	b2 := manifestBackend("b.ext.grafana.app", "b2")
-	b2.manifest.AppDisplayName = "B, revised"
+	b2.manifest.AppName = "b-revised"
 	r.publishManifestDocs(t.Context(), []Backend{a, b2})
 	second := r.manifestDocs.Load()
 	require.NotSame(t, first, second)
@@ -846,7 +847,7 @@ func TestBackendManifestPublishesEveryHook(t *testing.T) {
 
 	published, ok := backendManifest(backend)
 	require.True(t, ok)
-	require.Equal(t, "widgets", published.AppName, "without app info, the app is named by the group")
+	require.Equal(t, manifestTestGroup, published.AppName, "without a plugin, the app is named by the group")
 	for _, v := range published.Versions {
 		kind := v.Kinds[0]
 		require.True(t, kind.Conversion, v.Name)

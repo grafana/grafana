@@ -24,9 +24,7 @@ type CoreApp struct {
 	// with and the plugin_id its requests are recorded under.
 	PluginID string
 	// Group is the API group the app serves.
-	Group manifest.GroupDefinition
-	// App is published with Group under /apis/discovery.
-	App    AppInfo
+	Group  manifest.GroupDefinition
 	Client clientv3.Client
 }
 
@@ -75,8 +73,7 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	key, err := json.Marshal(struct {
 		PluginID string
 		Group    manifest.GroupDefinition
-		App      AppInfo
-	}{a.PluginID, a.Group, a.App})
+	}{a.PluginID, a.Group})
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +87,6 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 		return nil, err
 	}
 	backend.source = SourceCore
-	backend.appInfo = &a.App
 	return backend, nil
 }
 

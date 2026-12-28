@@ -42,24 +42,10 @@ type GroupDefinitionProvider interface {
 	GroupDefinition() (manifest.GroupDefinition, bool)
 }
 
-// AppInfoProvider is an optional Backend interface for a GroupDefinitionProvider
-// whose group belongs to an app. Discovery publishes the app's name and title
-// with the group, which holds neither. The result must change only when Key
-// does.
-type AppInfoProvider interface {
-	AppInfo() (AppInfo, bool)
-}
-
-// AppInfo is what a group's app manifest says about its app.
-type AppInfo struct {
-	// Name is the published appName. For a plugin it is the plugin ID, which
-	// clients use to find the plugin's pages and translations.
-	Name  string
-	Title string
-}
-
 // PluginStatusProvider is an optional Backend interface for a backend that
-// serves a plugin's APIs, so the router's status page can show the plugin.
+// serves a plugin's APIs, so the router's status page can show the plugin
+// and discovery can publish its ID as the group's appName, by which clients
+// find the plugin's pages and translations.
 // The result must change only when Key does.
 type PluginStatusProvider interface {
 	PluginStatus() (PluginStatus, bool)

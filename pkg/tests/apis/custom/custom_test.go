@@ -171,14 +171,12 @@ func TestIntegrationCustomApp(t *testing.T) {
 
 		var manifest struct {
 			Spec struct {
-				Group          string `json:"group"`
-				AppDisplayName string `json:"appDisplayName"`
+				Group string `json:"group"`
 			} `json:"spec"`
 		}
 		rsp := apis.DoRequest(helper, apis.RequestParams{User: admin, Path: "/apis/discovery/v1alpha2/manifests/" + group}, &manifest)
 		require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
 		assert.Equal(t, group, manifest.Spec.Group)
-		assert.Equal(t, "Inventory", manifest.Spec.AppDisplayName)
 	})
 
 	t.Run("objects of the defined kind are stored and served", func(t *testing.T) {
