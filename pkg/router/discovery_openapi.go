@@ -227,9 +227,9 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 			"plugin": text("The ID of the plugin that serves the group. Empty when none does, or it is not known."),
 			"backend": map[string]any{
 				"type": "string",
-				"enum": []string{processedByRouter, processedByEmbedded, processedByProxy, processedByMixed},
-				"description": "Where requests are processed: by the router itself, which may call a plugin for hooks and custom routes; " +
-					"by Grafana's embedded API server, in the same process; by another server the router forwards to (proxy); " +
+				"enum": []string{processedByManaged, processedByEmbedded, processedByProxy, processedByMixed},
+				"description": "Where requests are processed: by the router itself, which may call a plugin for hooks and custom routes (managed); " +
+					"by Grafana's embedded API server, in the same process, which is temporary and only in single-tenant Grafana (embedded); by another server the router forwards to (proxy); " +
 					"or by another server for some versions and the embedded API server for the rest (mixed).",
 			},
 			"preferredVersion": text("The preferred version."),
@@ -239,13 +239,22 @@ func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]an
 				"description": "The kinds in the served versions, by name.",
 				"items": map[string]any{
 					"type":     "object",
-					"required": []string{"kind", "resource", "clusterScoped", "versions"},
+					"required": []string{"kind", "resource", "versions"},
 					"properties": map[string]any{
 						"kind":          text("The kind's name, such as Dashboard."),
 						"resource":      text("The resource name in API paths."),
-						"clusterScoped": map[string]any{"type": "boolean", "description": "Whether the kind is cluster-scoped rather than namespaced."},
+						"clusterScoped": map[string]any{"type": "boolean", "description": "True when the kind is cluster-scoped. Absent for a namespaced kind."},
 						"versions":      texts("The served versions that have the kind."),
 						"capabilities":  object("What the kind declares it supports, as in its definition. An absent field has its default."),
+						"hooks": map[string]any{
+							"type":        "object",
+							"description": "Which hooks the kind has, without their scripts. Absent when it has none.",
+							"properties": map[string]any{
+								"mutation":   texts("The operations a hook may change, such as CREATE, or * for all of them."),
+								"validation": texts("The operations a hook checks, such as UPDATE, or * for all of them."),
+								"conversion": map[string]any{"type": "boolean", "description": "True when a hook converts objects between versions."},
+							},
+						},
 					},
 				},
 			},

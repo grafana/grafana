@@ -292,6 +292,8 @@ func TestServeGroupSummaries(t *testing.T) {
 	var definition map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(serve(http.MethodGet, definitionDiscoveryGroups+manifestTestGroup+"/Widget").Body.Bytes(), &definition))
 	require.NotContains(t, list.Items[1].Kinds[0], "capabilities", "a kind that declares none has none")
+	require.JSONEq(t, "true", string(list.Items[1].Kinds[0]["clusterScoped"]))
+	require.NotContains(t, list.Items[1].Kinds[1], "clusterScoped", "absent for a namespaced kind")
 	require.JSONEq(t, string(definition["capabilities"]), string(list.Items[1].Kinds[1]["capabilities"]), "the same as in the definition")
 	for _, item := range summarize(t, rec) {
 		require.Equal(t, http.StatusOK, serve(http.MethodGet, definitionDiscoveryGroups+item.Group).Code, "each listed group has a definition")
@@ -331,6 +333,51 @@ func TestCustomAPIGroupSummaryOnlyInItsNamespace(t *testing.T) {
 	require.Zero(t, f.backend.loads.Load(), "listing groups must not load one")
 }
 
+func TestSummarizeHooks(t *testing.T) {
+	type ops = []manifest.AdmissionOperation
+	script := &manifest.HookHandler{Engine: "risor", Script: "hook-script", Description: "hook-description"}
+	for name, tc := range map[string]struct {
+		hooks manifest.KindHooks
+		want  string
+	}{
+		"none": {manifest.KindHooks{}, `null`},
+		"every hook": {manifest.KindHooks{
+			Mutation:    &manifest.AdmissionHook{Operations: ops{"UPDATE", "CREATE"}, Default: script},
+			Validation:  []manifest.AdmissionHook{{Operations: ops{"DELETE"}, Default: script}, {Operations: ops{"CREATE", "DELETE"}, Default: script}},
+			Conversions: []manifest.ObjectConversion{{Engine: "risor", Source: "v1", Target: "v2", Script: "hook-script"}},
+		}, `{"mutation":["CREATE","UPDATE"],"validation":["CREATE","DELETE"],"conversion":true}`},
+		"any operation covers the others": {manifest.KindHooks{
+			Validation: []manifest.AdmissionHook{{Operations: ops{"CREATE"}, Default: script}, {Operations: ops{"*"}, Default: script}},
+		}, `{"validation":["*"]}`},
+		"one served version": {manifest.KindHooks{
+			Validation: []manifest.AdmissionHook{{Operations: ops{"UPDATE"}, Versions: map[string]manifest.HookHandler{"v2": *script}}},
+		}, `{"validation":["UPDATE"]}`},
+		"only a version that is not served": {manifest.KindHooks{
+			Mutation: &manifest.AdmissionHook{Operations: ops{"UPDATE"}, Versions: map[string]manifest.HookHandler{"v0": *script}},
+		}, `null`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before := manifest.GroupDefinition{Kinds: map[string]manifest.KindDefinition{"Widget": {Hooks: tc.hooks}}}.DeepCopy()
+			body, err := json.Marshal(summarizeHooks(tc.hooks, []string{"v1", "v2"}))
+			require.NoError(t, err)
+			require.JSONEq(t, tc.want, string(body), "no script or description")
+			require.Equal(t, before.Kinds["Widget"].Hooks, tc.hooks, "the served group is not changed")
+		})
+	}
+
+	group := manifest.GroupDefinition{
+		Group: manifestTestGroup,
+		// Served as v1beta1, which has v1's kinds and so its hooks.
+		Versions: []manifest.VersionDefinition{{Name: "v1beta1", Rewrite: "v1"}, {Name: "v1"}},
+		Kinds: map[string]manifest.KindDefinition{"Widget": {
+			Resource: "widgets", Versions: map[string]manifest.VersionedKindDefinition{"v1": {}},
+			Hooks: manifest.KindHooks{Mutation: &manifest.AdmissionHook{Operations: ops{"CREATE"}, Versions: map[string]manifest.HookHandler{"v1": *script}}},
+		}},
+	}
+	summary := summarizeGroup(&fakeBackend{group: testAPIGroup(manifestTestGroup, "v1beta1")}, group, nil)
+	require.Equal(t, &hookSummary{Mutation: ops{"CREATE"}}, summary.Kinds[0].Hooks)
+}
+
 func TestGroupSummaryNamesThePlugin(t *testing.T) {
 	group := testAPIGroup(manifestTestGroup, "v1")
 	groups := map[string]manifest.GroupDefinition{manifestTestGroup: {Group: manifestTestGroup}}
@@ -358,10 +405,10 @@ func TestBackendProcessedBy(t *testing.T) {
 		backend Backend
 		want    string
 	}{
-		"plugin":                      {plugin, "router"},
-		"wrapped plugin":              {WrapBackend(plugin, keep), "router"},
-		"custom API":                  {&customAPIBackend{PluginBackend: plugin}, "router"},
-		"custom definitions":          {&definitionsBackend{PluginBackend: plugin}, "router"},
+		"plugin":                      {plugin, "managed"},
+		"wrapped plugin":              {WrapBackend(plugin, keep), "managed"},
+		"custom API":                  {&customAPIBackend{PluginBackend: plugin}, "managed"},
+		"custom definitions":          {&definitionsBackend{PluginBackend: plugin}, "managed"},
 		"embedded":                    {embedded, "embedded"},
 		"aggregate":                   {aggregate, "proxy"},
 		"wrapped aggregate":           {WrapBackend(aggregate, keep), "proxy"},

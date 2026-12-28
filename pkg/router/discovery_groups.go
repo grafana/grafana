@@ -183,11 +183,46 @@ type groupSummary struct {
 type kindSummary struct {
 	Kind          string   `json:"kind"`
 	Resource      string   `json:"resource"`
-	ClusterScoped bool     `json:"clusterScoped"`
+	ClusterScoped bool     `json:"clusterScoped,omitempty"`
 	Versions      []string `json:"versions"`
 	// Capabilities are as in the kind's definition: only what it declares, so
 	// an absent one has its default.
 	Capabilities *v1alpha1.PluginManifestKindCapabilities `json:"capabilities,omitempty"`
+	Hooks        *hookSummary                             `json:"hooks,omitempty"`
+}
+
+// hookSummary says which hooks a kind has, not what they do: their scripts can
+// be large. Mutation and Validation are the operations hooked in any served
+// version, or just "*" for all of them.
+type hookSummary struct {
+	Mutation   []manifest.AdmissionOperation `json:"mutation,omitempty"`
+	Validation []manifest.AdmissionOperation `json:"validation,omitempty"`
+	Conversion bool                          `json:"conversion,omitempty"`
+}
+
+// summarizeHooks returns nil when no hook applies to versions.
+func summarizeHooks(hooks manifest.KindHooks, versions []string) *hookSummary {
+	operations := func(rules ...manifest.AdmissionHook) []manifest.AdmissionOperation {
+		var out []manifest.AdmissionOperation
+		for _, rule := range rules {
+			if slices.ContainsFunc(versions, func(v string) bool { _, ok := rule.Handler(v); return ok }) {
+				out = append(out, rule.Operations...)
+			}
+		}
+		if slices.Contains(out, manifest.AdmissionOperationAny) {
+			return []manifest.AdmissionOperation{manifest.AdmissionOperationAny}
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	out := hookSummary{Validation: operations(hooks.Validation...), Conversion: len(hooks.Conversions) > 0}
+	if hooks.Mutation != nil {
+		out.Mutation = operations(*hooks.Mutation)
+	}
+	if len(out.Mutation) == 0 && len(out.Validation) == 0 && !out.Conversion {
+		return nil
+	}
+	return &out
 }
 
 // buildGroupSummaries renders the list of the backends' groups. A group with no
@@ -243,12 +278,15 @@ func summarizeGroup(b Backend, group manifest.GroupDefinition, capabilities map[
 	for _, name := range slices.Sorted(maps.Keys(group.Kinds)) {
 		kind := group.Kinds[name]
 		summary := kindSummary{Kind: name, Resource: kind.Resource, ClusterScoped: kind.ClusterScoped != nil, Capabilities: capabilities[name]}
+		var declared []string
 		for _, version := range out.Versions {
 			if _, ok := kind.Versions[declaredIn[version]]; ok {
 				summary.Versions = append(summary.Versions, version)
+				declared = append(declared, declaredIn[version])
 			}
 		}
 		if len(summary.Versions) > 0 {
+			summary.Hooks = summarizeHooks(kind.Hooks, declared)
 			out.Kinds = append(out.Kinds, summary)
 		}
 	}

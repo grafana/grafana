@@ -25,10 +25,11 @@ const (
 // Where a group's requests are processed, as the group list reports it. Unlike a
 // source, which can name an internal deployment, any caller may see it.
 const (
-	// processedByRouter is the router itself: it runs the group's API, even
+	// processedByManaged is the router itself: it runs the group's API, even
 	// when hooks or custom routes call a plugin in another process.
-	processedByRouter = "router"
+	processedByManaged = "managed"
 	// processedByEmbedded is Grafana's embedded API server, in this process.
+	// Only single-tenant Grafana has one, and only until its groups are managed.
 	processedByEmbedded = "embedded"
 	// processedByProxy is another server, which the router forwards to.
 	processedByProxy = "proxy"
