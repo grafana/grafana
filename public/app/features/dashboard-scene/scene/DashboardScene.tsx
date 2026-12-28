@@ -1876,6 +1876,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       const api = await getDashboardAPI('v2');
       const dto = await api.getDashboardDTO(version.uid);
       dashScene = transformSaveModelSchemaV2ToScene(dto);
+      this.setInitialSaveModel(dto.spec, dto.metadata, dto.apiVersion);
     } else {
       const { DashboardModel } = await import(
         /* webpackChunkName: "dashboard-legacy-model" */ 'app/features/dashboard/state/DashboardModel'

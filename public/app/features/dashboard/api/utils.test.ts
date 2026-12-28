@@ -1,8 +1,19 @@
+import { applyPatch, type Operation } from 'fast-json-patch';
+
+import { config } from '@grafana/runtime';
 import { type Dashboard } from '@grafana/schema';
 import { type Spec as DashboardV2Spec, type Status } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags } from '@grafana/test-utils/unstable';
-import { DeprecatedInternalId, type Resource } from 'app/features/apiserver/types';
-import { type DashboardDataDTO } from 'app/types/dashboard';
+import {
+  AnnoKeyFolder,
+  AnnoKeyMessage,
+  AnnoKeySavedFromUI,
+  DeprecatedInternalId,
+  LabelKeyLifecycle,
+  LifecycleDraft,
+  type Resource,
+} from 'app/features/apiserver/types';
+import { type DashboardDataDTO, type DashboardMeta } from 'app/types/dashboard';
 
 import {
   failedFromVersion,
@@ -17,6 +28,7 @@ import {
   isV1ClassicDashboard,
   isV1DashboardCommand,
   isV2DashboardCommand,
+  patchDashboardResource,
   restoreDashboardResource,
 } from './utils';
 
@@ -223,5 +235,160 @@ describe('restoreDashboardResource', () => {
 
     await expect(restoreDashboardResource({ create }, resource)).rejects.toBe(alreadyExists);
     expect(create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('patchDashboardResource', () => {
+  const { versionString } = config.buildInfo;
+  const spec: Dashboard = { title: 'Edited', panels: [], schemaVersion: 1 };
+
+  beforeEach(() => {
+    config.buildInfo.versionString = 'Grafana v13';
+  });
+
+  afterEach(() => {
+    config.buildInfo.versionString = versionString;
+  });
+
+  function setup(metadata: { annotations?: Record<string, string>; labels?: Record<string, string> }) {
+    let stored: Resource<Dashboard> = {
+      apiVersion: 'dashboard.grafana.app/v1',
+      kind: 'Dashboard',
+      metadata: { name: 'dash-uid', resourceVersion: '1', creationTimestamp: '1', ...metadata },
+      spec: { title: 'Original', panels: [{ type: 'text' }], schemaVersion: 1, tags: ['old'] },
+    };
+    return {
+      get: jest.fn(async () => stored),
+      patch: jest.fn(async (_name: string, operations: Operation[]) => {
+        stored = applyPatch(stored, operations, true, false).newDocument;
+        return stored;
+      }),
+    };
+  }
+
+  function createMeta(
+    folderUid?: string,
+    annotations?: Record<string, string>,
+    labels?: Record<string, string>
+  ): DashboardMeta {
+    return { folderUid, k8s: { name: 'dash-uid', annotations, labels } };
+  }
+
+  it('replaces the spec and keeps metadata that changed elsewhere after the edit started', async () => {
+    const initialMeta = createMeta(
+      'folder-a',
+      { [AnnoKeyFolder]: 'folder-a', 'example.com/state': 'pending', 'example.com/removed': 'yes' },
+      { team: 'a' }
+    );
+    const client = setup({
+      annotations: { [AnnoKeyFolder]: 'folder-b', 'example.com/state': 'completed', 'example.com/added': 'yes' },
+      labels: { team: 'b', env: 'prod' },
+    });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      folderUid: 'folder-a',
+      k8s: initialMeta.k8s,
+      initialMeta,
+    });
+
+    expect(saved?.spec).toEqual({ title: 'Edited', panels: [], schemaVersion: 1 });
+    expect(saved?.metadata).toEqual({
+      name: 'dash-uid',
+      resourceVersion: '1',
+      creationTimestamp: '1',
+      annotations: {
+        [AnnoKeyFolder]: 'folder-b',
+        'example.com/state': 'completed',
+        'example.com/added': 'yes',
+        [AnnoKeySavedFromUI]: 'Grafana v13',
+      },
+      labels: { team: 'b', env: 'prod' },
+    });
+  });
+
+  it('writes the metadata that was changed in the editor', async () => {
+    const annotations = { [AnnoKeyFolder]: 'folder-a', 'example.com/changed': '1', 'example.com/removed': '1' };
+    const labels = { [LabelKeyLifecycle]: LifecycleDraft, team: 'a' };
+    const client = setup({ annotations, labels });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      folderUid: 'folder-b',
+      message: 'Move and publish',
+      publish: true,
+      k8s: createMeta('folder-a', { [AnnoKeyFolder]: 'folder-a', 'example.com/changed': '2' }, labels).k8s,
+      initialMeta: createMeta('folder-a', annotations, labels),
+    });
+
+    expect(saved?.metadata.annotations).toEqual({
+      [AnnoKeyFolder]: 'folder-b',
+      'example.com/changed': '2',
+      [AnnoKeyMessage]: 'Move and publish',
+      [AnnoKeySavedFromUI]: 'Grafana v13',
+    });
+    expect(saved?.metadata.labels).toEqual({ team: 'a' });
+  });
+
+  it('removes an annotation in the editor that is already gone from the server', async () => {
+    const client = setup({ annotations: { 'example.com/kept': '1' } });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      k8s: createMeta(undefined, { 'example.com/kept': '1' }).k8s,
+      initialMeta: createMeta(undefined, { 'example.com/kept': '1', 'example.com/removed': '1' }),
+    });
+
+    expect(saved?.metadata.annotations).toEqual({
+      'example.com/kept': '1',
+      [AnnoKeySavedFromUI]: 'Grafana v13',
+    });
+  });
+
+  it('clears the message of the previous save when saving without one', async () => {
+    const initialMeta = createMeta(undefined, {});
+    const client = setup({ annotations: { [AnnoKeyMessage]: 'Previous save' } });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      message: '',
+      k8s: initialMeta.k8s,
+      initialMeta,
+    });
+
+    expect(saved?.metadata.annotations).toEqual({ [AnnoKeySavedFromUI]: 'Grafana v13' });
+  });
+
+  it.each([
+    { scenario: 'still has none', stored: undefined, expected: {} },
+    {
+      scenario: 'gained some since',
+      stored: { 'example.com/state': 'completed' },
+      expected: { 'example.com/state': 'completed' },
+    },
+  ])('saves a dashboard loaded without annotations when the server $scenario', async ({ stored, expected }) => {
+    const client = setup({ annotations: stored });
+
+    const saved = await patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, initialMeta: {} });
+
+    expect(saved?.metadata.annotations).toEqual({ ...expected, [AnnoKeySavedFromUI]: 'Grafana v13' });
+  });
+
+  it('leaves the save to the caller when the dashboard no longer exists', async () => {
+    const notFound = { status: 404, data: { kind: 'Status', status: 'Failure', reason: 'NotFound' } };
+    const initialMeta = createMeta(undefined, {});
+    const client = { get: jest.fn(), patch: jest.fn().mockRejectedValue(notFound) };
+
+    await expect(
+      patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, k8s: initialMeta.k8s, initialMeta })
+    ).resolves.toBeUndefined();
+    expect(notFound).toHaveProperty('isHandled', true);
+  });
+
+  it('leaves the save to the caller when the metadata the edit started from is unknown', async () => {
+    const client = setup({ annotations: { 'example.com/state': 'completed' } });
+
+    await expect(patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec })).resolves.toBeUndefined();
+    expect(client.patch).not.toHaveBeenCalled();
   });
 });

@@ -1,20 +1,26 @@
+import { escapePathComponent, type Operation } from 'fast-json-patch';
 import { omit } from 'lodash';
 
-import { logWarning } from '@grafana/runtime';
+import { config, logWarning } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type Dashboard } from '@grafana/schema';
 import { type Status, type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { isRecord } from 'app/core/utils/isRecord';
 import {
+  AnnoKeyFolder,
   AnnoKeyGrantPermissions,
+  AnnoKeyMessage,
+  AnnoKeySavedFromUI,
   DeprecatedInternalId,
   isApiMachineryError,
+  LabelKeyLifecycle,
   type Resource,
   type ResourceClient,
   type ResourceClientRequestOptions,
+  type ResourceClientWriteParams,
   type ResourceForCreate,
 } from 'app/features/apiserver/types';
-import { type DashboardDataDTO } from 'app/types/dashboard';
+import { type DashboardDataDTO, type DashboardMeta } from 'app/types/dashboard';
 
 import { type SaveDashboardCommand } from '../components/SaveDashboard/types';
 
@@ -203,4 +209,69 @@ export function getRequestOptions(
     return undefined;
   }
   return { showErrorAlert: command.showErrorAlert };
+}
+
+function getChangedValues(initial: Record<string, unknown> = {}, current: Record<string, unknown> = {}) {
+  const changedKeys = Object.keys({ ...initial, ...current }).filter((key) => initial[key] !== current[key]);
+  return Object.fromEntries(changedKeys.map((key) => [key, current[key]]));
+}
+
+function toPatchOperations(path: string, values: Record<string, unknown>): Operation[] {
+  return Object.entries(values).flatMap<Operation>(([key, value]) => {
+    const target = `${path}/${escapePathComponent(key)}`;
+    return value === undefined
+      ? [
+          { op: 'add', path: target, value: '' },
+          { op: 'remove', path: target },
+        ]
+      : [{ op: 'add', path: target, value }];
+  });
+}
+
+function getDashboardPatch(
+  spec: object,
+  { k8s, folderUid, message, publish }: SaveDashboardCommand<unknown>,
+  initialMeta: DashboardMeta
+): Operation[] {
+  const annotations = {
+    ...getChangedValues(initialMeta.k8s?.annotations, k8s?.annotations),
+    ...(folderUid !== undefined && folderUid !== initialMeta.folderUid ? { [AnnoKeyFolder]: folderUid } : {}),
+    [AnnoKeyMessage]: message || undefined,
+    [AnnoKeySavedFromUI]: config.buildInfo.versionString,
+  };
+  const labels = publish ? omit(k8s?.labels, LabelKeyLifecycle) : k8s?.labels;
+
+  return [
+    { op: 'add', path: '/spec', value: spec },
+    ...toPatchOperations('/metadata/annotations', annotations),
+    ...toPatchOperations('/metadata/labels', getChangedValues(initialMeta.k8s?.labels, labels)),
+  ];
+}
+
+export async function patchDashboardResource<T extends object, S>(
+  client: Pick<ResourceClient<T, S>, 'get' | 'patch'>,
+  name: string,
+  spec: T,
+  command: SaveDashboardCommand<unknown>,
+  params?: ResourceClientWriteParams
+): Promise<Resource<T, S> | undefined> {
+  const { initialMeta } = command;
+  if (!initialMeta) {
+    return undefined;
+  }
+
+  try {
+    const operations = getDashboardPatch(spec, command, initialMeta);
+    const annotations = initialMeta.k8s?.annotations ?? (await client.get(name)).metadata.annotations;
+    if (!annotations) {
+      operations.unshift({ op: 'add', path: '/metadata/annotations', value: {} });
+    }
+    return await client.patch(name, operations, params, getRequestOptions(command));
+  } catch (error) {
+    if (!isApiMachineryError(error) || error.status !== 404) {
+      throw error;
+    }
+    error.isHandled = true;
+    return undefined;
+  }
 }

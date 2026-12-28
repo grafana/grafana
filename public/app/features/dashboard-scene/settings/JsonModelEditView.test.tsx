@@ -3,19 +3,26 @@ import { cleanup, render, screen } from 'test/test-utils';
 
 import { type FetchError } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
-import { defaultSpec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { defaultSpec, type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type MetaStatus } from 'app/features/apiserver/types';
+import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 
 import { transformSaveModelSchemaV2ToScene } from '../serialization/transformSaveModelSchemaV2ToScene';
 
 import { JsonModelEditView } from './JsonModelEditView';
 
 const saveDashboardMutationMock = jest.fn();
+const getDashboardDTOMock = jest.fn();
 
 jest.mock('app/features/browse-dashboards/api/browseDashboardsAPI', () => ({
   ...jest.requireActual('app/features/browse-dashboards/api/browseDashboardsAPI'),
   useSaveDashboardMutation: () => [saveDashboardMutationMock],
+}));
+
+jest.mock('app/features/dashboard/api/dashboard_api', () => ({
+  ...jest.requireActual('app/features/dashboard/api/dashboard_api'),
+  getDashboardAPI: async () => ({ getDashboardDTO: getDashboardDTOMock }),
 }));
 
 jest.mock('../v2schema/dashboardSchemaFetcher', () => ({
@@ -198,6 +205,30 @@ describe('JsonModelEditView settings redesign', () => {
       expect(await screen.findByRole('button', { name: expectedAction })).toBeInTheDocument();
     }
   );
+});
+
+describe('JsonModelEditView.onSaveSuccess', () => {
+  const createDashboardDTO = (annotations: Record<string, string>): DashboardWithAccessInfo<DashboardV2Spec> => ({
+    apiVersion: 'dashboard.grafana.app/v2',
+    kind: 'DashboardWithAccessInfo',
+    metadata: { name: 'my-uid', resourceVersion: '1', creationTimestamp: '2026-01-01T00:00:00Z', annotations },
+    spec: { ...defaultSpec(), title: 'Dashboard' },
+    access: { canSave: true },
+  });
+
+  it('measures the next save from the metadata that was loaded with the saved dashboard', async () => {
+    const dashboard = transformSaveModelSchemaV2ToScene(createDashboardDTO({ 'example.com/state': 'pending' }));
+    const view = new JsonModelEditView({});
+    dashboard.onEnterEditMode();
+    dashboard.setState({ editview: view });
+    view.setState({ jsonText: view.getJsonText() });
+    getDashboardDTOMock.mockResolvedValue(createDashboardDTO({ 'example.com/state': 'completed' }));
+
+    await view.onSaveSuccess({ uid: 'my-uid', version: 2, status: 'success', url: '/d/my-uid', slug: '' });
+
+    expect(dashboard.state.meta.k8s?.annotations).toEqual({ 'example.com/state': 'completed' });
+    expect(dashboard.getInitialState()?.meta.k8s?.annotations).toEqual({ 'example.com/state': 'completed' });
+  });
 });
 
 describe('JsonModelEditView save failures', () => {

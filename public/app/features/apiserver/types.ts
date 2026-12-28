@@ -8,6 +8,7 @@
  *
  */
 
+import { type Operation } from 'fast-json-patch';
 import { type Observable } from 'rxjs';
 
 import { type BackendSrvRequest, type FetchError, isFetchError } from '@grafana/runtime';
@@ -324,6 +325,12 @@ export interface ResourceClient<T = object, S = object, K = string> {
   ): Promise<Resource<T, S, K>>;
   update(
     obj: ResourceForCreate<T, K>,
+    params?: ResourceClientWriteParams,
+    requestOptions?: ResourceClientRequestOptions
+  ): Promise<Resource<T, S, K>>;
+  patch(
+    name: string,
+    operations: Operation[],
     params?: ResourceClientWriteParams,
     requestOptions?: ResourceClientRequestOptions
   ): Promise<Resource<T, S, K>>;

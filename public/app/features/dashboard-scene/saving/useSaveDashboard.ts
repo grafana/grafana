@@ -75,6 +75,7 @@ export function useSaveDashboard() {
           overwrite: options.overwrite,
           showErrorAlert: false,
           k8s: newDashboardUid ? { ...options.k8s, name: newDashboardUid } : options.k8s,
+          initialMeta: options.saveAsCopy ? undefined : (scene.getInitialState() ?? scene.state).meta,
           ...(newDashboardUid ? { create: true } : {}),
           publish: options.publish,
           createdFrom: getCreatedFrom({

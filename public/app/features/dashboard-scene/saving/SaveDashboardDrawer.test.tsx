@@ -560,6 +560,19 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.state.isDirty).toEqual(false);
     });
 
+    it('Sends the metadata from when the edit started next to the edited one', async () => {
+      const { dashboard, openAndRender } = setup({ meta: { folderUid: 'folder-a' } });
+      dashboard.setState({ meta: { ...dashboard.state.meta, folderUid: 'folder-b' } });
+      await openAndRender();
+      mockSaveDashboard();
+
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      const dataSent = saveDashboardMutationMock.mock.calls[0][0];
+      expect(dataSent.folderUid).toBe('folder-b');
+      expect(dataSent.initialMeta.folderUid).toBe('folder-a');
+    });
+
     it('Can handle save errors and overwrite', async () => {
       const { dashboard, openAndRender } = setup();
 
@@ -1086,6 +1099,7 @@ describe('SaveDashboardDrawer', () => {
       const dataSent = saveDashboardMutationMock.mock.calls[0][0];
       expect(dataSent.dashboard.uid).toEqual('');
       expect(dataSent.k8s).toBeUndefined();
+      expect(dataSent.initialMeta).toBeUndefined();
       expect(dataSent.createdFrom).toBe('save_as_copy');
     });
 

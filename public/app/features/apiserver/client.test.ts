@@ -1,3 +1,4 @@
+import { type Operation } from 'fast-json-patch';
 import { Subject, throwError } from 'rxjs';
 
 import { type LiveChannelEvent, LiveChannelEventType } from '@grafana/data';
@@ -28,15 +29,18 @@ describe('ScopedResourceClient', () => {
   let client: ScopedResourceClient;
   let postMock: jest.Mock;
   let putMock: jest.Mock;
+  let patchMock: jest.Mock;
   const gvr: GroupVersionResource = { group: 'test.grafana.app', version: 'v1', resource: 'testresources' };
 
   beforeEach(() => {
     jest.clearAllMocks();
     postMock = jest.fn().mockResolvedValue({ metadata: { name: 'created-resource' } });
     putMock = jest.fn().mockResolvedValue({ metadata: { name: 'updated-resource' } });
+    patchMock = jest.fn().mockResolvedValue({ metadata: { name: 'patched-resource' } });
     (getBackendSrv as jest.Mock).mockReturnValue({
       post: postMock,
       put: putMock,
+      patch: patchMock,
     });
     client = new ScopedResourceClient(gvr);
   });
@@ -68,6 +72,25 @@ describe('ScopedResourceClient', () => {
       await client.create({ metadata: { name: 'a' }, spec: {} });
 
       expect(postMock.mock.calls[0][2]).not.toHaveProperty('showErrorAlert');
+    });
+  });
+
+  describe('patch', () => {
+    it('sends the operations as a JSON patch with the write params and request options', async () => {
+      const operations: Operation[] = [{ op: 'add', path: '/spec', value: { title: 'New title' } }];
+
+      const result = await client.patch('a', operations, { fieldValidation: 'Ignore' }, { showErrorAlert: false });
+
+      expect(result).toEqual({ metadata: { name: 'patched-resource' } });
+      expect(patchMock).toHaveBeenCalledWith(
+        '/apis/test.grafana.app/v1/namespaces/default/testresources/a',
+        [{ op: 'add', path: '/spec', value: { title: 'New title' } }],
+        {
+          params: { fieldValidation: 'Ignore' },
+          headers: { 'Content-Type': 'application/json-patch+json' },
+          showErrorAlert: false,
+        }
+      );
     });
   });
 

@@ -33,7 +33,11 @@ import {
   AdHocFiltersVariable,
 } from '@grafana/scenes';
 import { type Dashboard, DashboardCursorSync, type LibraryPanel } from '@grafana/schema';
-import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import {
+  defaultSpec as defaultDashboardV2Spec,
+  type Spec as DashboardV2Spec,
+  type VariableKind,
+} from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
@@ -46,6 +50,7 @@ import {
   ManagerKind,
 } from 'app/features/apiserver/types';
 import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
@@ -60,6 +65,7 @@ import { buildPanelEditScene } from '../panel-edit/PanelEditor';
 import { openPanelEditor } from '../panel-edit/openPanelEditor';
 import { SaveDashboardDrawer } from '../saving/SaveDashboardDrawer';
 import { createWorker } from '../saving/createDetectChangesWorker';
+import { transformSaveModelSchemaV2ToScene } from '../serialization/transformSaveModelSchemaV2ToScene';
 import { buildGridItemForPanel, transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
@@ -110,10 +116,12 @@ afterEach(() => {
 });
 
 const mockRestoreDashboardVersion = jest.fn();
+const mockGetDashboardDTO = jest.fn();
 
 jest.mock('app/features/dashboard/api/dashboard_api', () => ({
   getDashboardAPI: () => ({
     restoreDashboardVersion: mockRestoreDashboardVersion,
+    getDashboardDTO: mockGetDashboardDTO,
   }),
 }));
 jest.mock('../serialization/transformSaveModelToScene');
@@ -2721,6 +2729,28 @@ describe('DashboardScene', () => {
         expect(scene.state.version).toBe(newVersion);
         expect(scene.state.isEditing).toBe(false);
       });
+    });
+
+    it('measures the next save of a v2 dashboard from the spec and metadata loaded after the restore', async () => {
+      const createDTO = (
+        description: string,
+        annotations: Record<string, string>
+      ): DashboardWithAccessInfo<DashboardV2Spec> => ({
+        apiVersion: 'dashboard.grafana.app/v2',
+        kind: 'DashboardWithAccessInfo',
+        metadata: { name: 'dash-1', resourceVersion: '1', creationTimestamp: '1', annotations },
+        spec: { ...defaultDashboardV2Spec(), description },
+        access: {},
+      });
+      const v2Scene = transformSaveModelSchemaV2ToScene(createDTO('before', { 'example.com/removed': 'yes' }));
+      mockRestoreDashboardVersion.mockResolvedValue({ version: 3 });
+      mockGetDashboardDTO.mockResolvedValue(createDTO('restored', { 'example.com/state': 'completed' }));
+      v2Scene.onEnterEditMode();
+
+      await v2Scene.onRestore({ ...getVersionMock(), data: defaultDashboardV2Spec() });
+
+      expect(v2Scene.getInitialSaveModel()?.description).toBe('restored');
+      expect(v2Scene.serializer.getK8SMetadata()?.annotations).toEqual({ 'example.com/state': 'completed' });
     });
 
     it('should call dashboardWatcher.reloadPage even if dashboard is in editing mode', async () => {

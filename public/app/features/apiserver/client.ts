@@ -1,3 +1,4 @@
+import { type Operation } from 'fast-json-patch';
 import { Observable, from, retry, catchError, filter, map, mergeMap } from 'rxjs';
 
 import { isLiveChannelMessageEvent, isLiveChannelStatusEvent, LiveChannelScope } from '@grafana/data';
@@ -155,6 +156,19 @@ export class ScopedResourceClient<T = object, S = object, K = string> implements
     }
     setSavedFromUIAnnotation(obj.metadata);
     return getBackendSrv().put<Resource<T, S, K>>(`${this.url}/${name}`, obj, { params, ...requestOptions });
+  }
+
+  public async patch(
+    name: string,
+    operations: Operation[],
+    params?: ResourceClientWriteParams,
+    requestOptions?: ResourceClientRequestOptions
+  ): Promise<Resource<T, S, K>> {
+    return getBackendSrv().patch<Resource<T, S, K>>(`${this.url}/${name}`, operations, {
+      params,
+      headers: { 'Content-Type': 'application/json-patch+json' },
+      ...requestOptions,
+    });
   }
 
   public async delete(name: string, showSuccessAlert: boolean): Promise<MetaStatus> {
