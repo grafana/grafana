@@ -1,9 +1,14 @@
-import { css, cx } from '@emotion/css';
+import { cx } from '@emotion/css';
 import { useState } from 'react';
 
-import { type ActionVariable, ActionVariableType, type GrafanaTheme2 } from '@grafana/data';
+import { type ActionVariable, ActionVariableType } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Field, IconButton, Input, Stack, Combobox, type ComboboxOption, useStyles2 } from '@grafana/ui';
+
+import { getEditorRowStyles } from './editorRowStyles';
+
+// the variable type field will always be shorter than key/name
+const TYPE_COLUMN_WIDTH = 14;
 
 interface Props {
   onChange: (v: ActionVariable[]) => void;
@@ -13,7 +18,7 @@ interface Props {
 const collator = new Intl.Collator();
 
 export const ActionVariablesEditor = ({ value, onChange }: Props) => {
-  const styles = useStyles2(getStyles);
+  const styles = useStyles2(getEditorRowStyles, TYPE_COLUMN_WIDTH);
   const [key, setKey] = useState('');
   const [name, setName] = useState('');
   const [type, setType] = useState<ActionVariableType>(ActionVariableType.String);
@@ -64,9 +69,9 @@ export const ActionVariablesEditor = ({ value, onChange }: Props) => {
     },
   ];
 
-  const keyLabel = t('actions.params-editor.placeholder-key', 'Key');
-  const nameLabel = t('actions.params-editor.placeholder-name', 'Name');
-  const typeLabel = t('actions.variables-editor.placeholder-type', 'Type');
+  const keyLabel = t('actions.params-editor.label-key', 'Key');
+  const nameLabel = t('actions.params-editor.label-name', 'Name');
+  const typeLabel = t('actions.variables-editor.label-type', 'Type');
 
   return (
     <Stack direction="column" gap={1}>
@@ -97,7 +102,7 @@ export const ActionVariablesEditor = ({ value, onChange }: Props) => {
             <Input disabled value={entry.name} aria-label={nameLabel} />
             <Input disabled value={entry.type} aria-label={typeLabel} />
             <IconButton
-              aria-label={t('actions.params-editor.aria-label-delete', 'Delete')}
+              aria-label={t('actions.params-editor.aria-label-delete-entry', 'Delete {{key}}', { key: entry.key })}
               onClick={removeVariable(entry.key)}
               name="trash-alt"
             />
@@ -107,20 +112,3 @@ export const ActionVariablesEditor = ({ value, onChange }: Props) => {
     </Stack>
   );
 };
-
-const getStyles = (theme: GrafanaTheme2) => ({
-  row: css({
-    display: 'grid',
-    gridTemplateColumns: `minmax(0, 1fr) minmax(0, 1fr) ${theme.spacing(14)} auto`,
-    gap: theme.spacing(1),
-    alignItems: 'end',
-  }),
-  listRow: css({
-    alignItems: 'center',
-  }),
-  addButton: css({
-    display: 'flex',
-    alignItems: 'center',
-    height: theme.spacing(theme.components.height.md),
-  }),
-});
