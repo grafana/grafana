@@ -3,6 +3,7 @@ package resourcepermissions
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -1264,6 +1265,10 @@ func TestIntegrationSetUserResourcePermissionManagedRoleInsertRace(t *testing.T)
 	var aRole *accesscontrol.Role
 	aCreated := make(chan struct{})
 	aCommit := make(chan struct{})
+	// A failed assertion must not leave A's transaction open, because it would
+	// block the table truncation that runs before the next test.
+	release := sync.OnceFunc(func() { close(aCommit) })
+	t.Cleanup(release)
 	aDone := make(chan error, 1)
 	go func() {
 		aDone <- sql.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
@@ -1276,7 +1281,11 @@ func TestIntegrationSetUserResourcePermissionManagedRoleInsertRace(t *testing.T)
 			return nil
 		})
 	}()
-	<-aCreated
+	select {
+	case <-aCreated:
+	case err := <-aDone:
+		t.Fatalf("A failed to create the managed role: %v", err)
+	}
 
 	bDone := make(chan error, 1)
 	go func() {
@@ -1296,7 +1305,7 @@ func TestIntegrationSetUserResourcePermissionManagedRoleInsertRace(t *testing.T)
 
 	require.Eventually(t, func() bool { return lockWaiters(t, sql, driver) > 0 }, 10*time.Second, 10*time.Millisecond,
 		"B should block on the role insert until A commits")
-	close(aCommit)
+	release()
 	require.NoError(t, <-aDone)
 	require.NoError(t, <-bDone)
 
