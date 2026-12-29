@@ -350,10 +350,11 @@ export function emptyOrderedTaskMarkerRange(
   }
   // Start at the line start, not the item start: the item span excludes its leading indent,
   // so clearing from there would leave a nested item's indentation behind on the emptied line.
-  // A blockquote prefix is not indentation, though: keep it, so the emptied line stays inside
-  // its quote instead of dropping out of the blockquote.
+  // A blockquote prefix is not indentation, though: keep the quote marks and one space after
+  // each, so the emptied line stays inside its quote without keeping the list indentation
+  // that followed the prefix.
   const line = state.doc.lineAt(item.listItem.from);
-  const quotePrefix = line.text.match(/^\s*(?:>\s*)+/)?.[0] ?? '';
+  const quotePrefix = line.text.match(/^\s*(?:> ?)+/)?.[0] ?? '';
   return { from: line.from + quotePrefix.length, to: item.listItem.to };
 }
 

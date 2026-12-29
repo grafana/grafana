@@ -419,6 +419,11 @@ describe('checklists', () => {
     expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toEqual({ from: 2, to: doc.length });
   });
 
+  it('clears the indentation when a quoted nested empty numbered task exits the list', () => {
+    const doc = '>   2. [ ] ';
+    expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toEqual({ from: 2, to: doc.length });
+  });
+
   it('renumbers the numbered tasks following a continued one', () => {
     const doc = '1. [x] First\n2. [ ] Second';
     expect(followingOrderedTaskRenumber(createState(doc), 12)).toEqual([{ from: 13, to: 15, insert: '3.' }]);
