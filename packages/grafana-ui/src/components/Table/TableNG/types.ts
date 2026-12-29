@@ -278,6 +278,8 @@ export interface RowExpanderNGProps {
 
 export interface SparklineCellProps {
   field: Field;
+  /** needed for the row and table range scopes */
+  frame?: DataFrame;
   rowIdx: number;
   theme: GrafanaTheme2;
   timeRange?: TimeRange;

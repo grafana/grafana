@@ -22,7 +22,7 @@ import { prepareSparklineValue } from '../../TableCellInspectorFormatters';
 import { MaybeWrapWithLink } from '../components/MaybeWrapWithLink';
 import { isTableCellStylesKeyEqual } from '../styles';
 import { type SparklineCellProps, type TableCellStyles } from '../types';
-import { getAlignmentFactor, getCellOptions, getSparklineColumnRange } from '../utils';
+import { getAlignmentFactor, getCellOptions, getSparklineRangeForScope } from '../utils';
 
 const defaultSparklineCellConfig: TableSparklineCellOptions = {
   type: TableCellDisplayMode.Sparkline,
@@ -38,7 +38,7 @@ const defaultSparklineCellConfig: TableSparklineCellOptions = {
 };
 
 export const SparklineCell = (props: SparklineCellProps) => {
-  const { field, value, theme, timeRange, rowIdx, width, onTimeRangeSelected } = props;
+  const { field, frame, value, theme, timeRange, rowIdx, width, onTimeRangeSelected } = props;
   const sparkline = prepareSparklineValue(value, field);
 
   if (!sparkline) {
@@ -63,14 +63,16 @@ export const SparklineCell = (props: SparklineCellProps) => {
     }
   });
 
-  // With Field min/max the column's range is shared so every row's sparkline is drawn on the same scale.
-  const range = (field.config.fieldMinMax && getSparklineColumnRange(field)) || getMinMaxAndDelta(sparkline.y);
+  const cellOptions = getTableSparklineCellOptions(field);
+
+  // A shared range draws sparklines on the same scale so they can be compared. Field min/max keeps meaning
+  // "share the column" for panels saved before the range scope option existed.
+  const rangeScope = cellOptions.rangeScope ?? (field.config.fieldMinMax ? 'column' : 'cell');
+  const range = getSparklineRangeForScope(rangeScope, field, frame, rowIdx) || getMinMaxAndDelta(sparkline.y);
   sparkline.y.config.min = range.min;
   sparkline.y.config.max = range.max;
   sparkline.y.state = { range };
   sparkline.timeRange = timeRange;
-
-  const cellOptions = getTableSparklineCellOptions(field);
 
   const config: FieldConfig<GraphFieldConfig> = {
     color: field.config.color,
