@@ -14,9 +14,9 @@ import (
 
 	authlib "github.com/grafana/authlib/types"
 
-	v3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	v3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins/auth"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin"
 	"github.com/grafana/grafana/pkg/plugins/log"
@@ -228,7 +228,7 @@ type Route struct {
 	AuthType     string                 `json:"authType"`
 	TokenAuth    *routes.ProxyTokenAuth `json:"tokenAuth"`
 	JwtTokenAuth *routes.ProxyTokenAuth `json:"jwtTokenAuth"`
-	Body         json.RawMessage        `json:"body"`
+	Body         json.RawMessage        `json:"body,omitempty"`
 }
 
 func (p *Plugin) PluginID() string {

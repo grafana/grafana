@@ -558,7 +558,7 @@ func TestElasticsearchDocumentRefsUseOneSnapshot(t *testing.T) {
 	require.ErrorIs(t, err, io.EOF)
 }
 
-func TestElasticsearchDocumentRefsRejectPartialPageAndClosePIT(t *testing.T) {
+func TestElasticsearchDocumentRefsRejectFailedPageAndClosePIT(t *testing.T) {
 	opts, scope := documentRefsTestIndex("", "test-generation")
 	name, err := generationIndexName(opts.Key.Namespace, scope.Indexes[0])
 	require.NoError(t, err)
@@ -575,10 +575,15 @@ func TestElasticsearchDocumentRefsRejectPartialPageAndClosePIT(t *testing.T) {
 		"pit_id": "first-page-pit", "_shards": elasticsearchObject{"total": 1, "successful": 1, "failed": 0},
 		"hits": elasticsearchObject{"hits": hits},
 	}
-	for scenario, nextPage := range map[string]string{
-		"timeout":            `{"pit_id":"updated-pit","timed_out":true,"_shards":{"total":1,"successful":1,"failed":0},"hits":{"hits":[]}}`,
-		"missing counts":     `{"pit_id":"updated-pit","_shards":{},"hits":{"hits":[]}}`,
-		"unaccounted shards": `{"pit_id":"updated-pit","_shards":{"total":2,"successful":1,"failed":0},"hits":{"hits":[]}}`,
+	for scenario, nextPage := range map[string]struct {
+		status   int
+		body     string
+		closePIT string
+	}{
+		"timeout":            {http.StatusOK, `{"pit_id":"updated-pit","timed_out":true,"_shards":{"total":1,"successful":1,"failed":0},"hits":{"hits":[]}}`, "updated-pit"},
+		"missing counts":     {http.StatusOK, `{"pit_id":"updated-pit","_shards":{},"hits":{"hits":[]}}`, "updated-pit"},
+		"unaccounted shards": {http.StatusOK, `{"pit_id":"updated-pit","_shards":{"total":2,"successful":1,"failed":0},"hits":{"hits":[]}}`, "updated-pit"},
+		"expired PIT":        {http.StatusNotFound, `{"error":{"type":"search_phase_execution_exception","root_cause":[{"type":"search_context_missing_exception"}]},"status":404}`, "first-page-pit"},
 	} {
 		t.Run(scenario, func(t *testing.T) {
 			var closed atomic.Bool
@@ -606,12 +611,13 @@ func TestElasticsearchDocumentRefsRejectPartialPageAndClosePIT(t *testing.T) {
 					if searched.Add(1) == 1 {
 						assert.NoError(t, json.NewEncoder(w).Encode(firstPage))
 					} else {
-						_, _ = io.WriteString(w, nextPage)
+						w.WriteHeader(nextPage.status)
+						_, _ = io.WriteString(w, nextPage.body)
 					}
 				case "DELETE /_pit":
 					var body elasticsearchObject
 					assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-					assert.Equal(t, "updated-pit", body["id"])
+					assert.Equal(t, nextPage.closePIT, body["id"])
 					closed.Store(true)
 					_, _ = io.WriteString(w, `{}`)
 				default:

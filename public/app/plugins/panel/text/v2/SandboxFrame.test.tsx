@@ -400,6 +400,29 @@ it('fails closed if bootstrap or rendering never completes', async () => {
 });
 
 it.each([
+  { name: 'protected', policy: textSandboxPolicy([], '/public/fonts/') },
+  { name: 'legacy', policy: undefined },
+])('sends content to a $name frame whose runtime becomes ready after the watchdog expired', async ({ policy }) => {
+  const options = props({ policy });
+  render(<SandboxFrame {...options} />);
+  const element = await frame();
+  const postMessage = jest.spyOn(element.contentWindow!, 'postMessage').mockImplementation(() => {});
+
+  // A busy main thread (e.g. a large dashboard mounting during a report render) delays the
+  // frame's ready notification until after the watchdog has already fired.
+  act(() => jest.advanceTimersByTime(WATCHDOG_TIMEOUT_MS));
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'error', resources: [] });
+
+  notify(element, 'ready');
+  expect(postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'render', html: '<p>Private content</p>' }),
+    policy === undefined ? window.location.origin : '*'
+  );
+  notify(element, 'rendered');
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'ready', resources: [] });
+});
+
+it.each([
   { name: 'Mermaid configuration', update: { mermaid: { securityLevel: 'strict' as const } } },
   { name: 'diagram error message', update: { diagramError: 'Updated error' } },
 ])('recreates the document when $name changes', async ({ update }) => {

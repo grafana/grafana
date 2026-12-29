@@ -135,6 +135,11 @@ type GoTypeResolver interface {
 	// group is not provided as a KindToGoType function is expected to exist on a per-group basis.
 	//nolint:revive
 	KindToGoType(kind, version string) (goType resource.Kind, exists bool)
+	RouteGoTypeResolver
+}
+
+// RouteGoTypeResolver resolves the Go types of an app's custom routes.
+type RouteGoTypeResolver interface {
 	// CustomRouteReturnGoType resolves the kind, version, path, and method into a go type which is returned
 	// from that custom route call. kind may be empty for resource routes.
 	// group is not provided as a CustomRouteReturnGoType function is expected to exist on a per-group basis.
@@ -162,15 +167,21 @@ var (
 var _ AppInstaller = (*defaultInstaller)(nil)
 
 type defaultInstaller struct {
+	// appProvider is nil for an app installed from handlers.
 	appProvider    app.Provider
 	appConfig      app.Config
-	resolver       GoTypeResolver
+	kindFor        func(kind, version string) (Kind, bool)
+	routeTypes     RouteGoTypeResolver
 	resourceConfig *serverstorage.ResourceConfig
 
-	app    app.App
-	appMux sync.Mutex
-	scheme *runtime.Scheme
-	codecs serializer.CodecFactory
+	// newHandlers is set for an app installed from handlers, and handlers once
+	// it is initialized. app is set for an app-sdk App once it is initialized.
+	newHandlers func(clientrest.Config) (AppHandlers, error)
+	handlers    AppHandlers
+	app         app.App
+	appMux      sync.Mutex
+	scheme      *runtime.Scheme
+	codecs      serializer.CodecFactory
 }
 
 // NewDefaultAppInstaller creates a new AppInstaller with default behavior for an app.Provider and app.Config.
@@ -180,7 +191,14 @@ func NewDefaultAppInstaller(appProvider app.Provider, appConfig app.Config, reso
 	installer := &defaultInstaller{
 		appProvider: appProvider,
 		appConfig:   appConfig,
-		resolver:    resolver,
+		kindFor: func(kind, version string) (Kind, bool) {
+			k, ok := resolver.KindToGoType(kind, version)
+			if !ok {
+				return Kind{}, false
+			}
+			return KindFromAppSDK(k), true
+		},
+		routeTypes: resolver,
 	}
 	if installer.appConfig.ManifestData.IsEmpty() {
 		// Fill in the manifest data from the Provider if we can
@@ -213,35 +231,35 @@ func (r *defaultInstaller) AddToScheme(scheme *runtime.Scheme) error {
 		return fmt.Errorf("failed to get kinds by group version: %w", err)
 	}
 
-	internalKinds := map[string]resource.Kind{}
-	kindsByGroup := map[string][]resource.Kind{}
+	internalKinds := map[string]Kind{}
+	kindsByGroup := map[string][]Kind{}
 	groupVersions := make([]schema.GroupVersion, 0) // nolint:prealloc
 	kindVersionPriorities := make(map[string][]string)
 	for gv, kinds := range kindsByGV {
 		for _, kind := range kinds {
-			priorities, ok := kindVersionPriorities[kind.Kind.Kind()]
+			priorities, ok := kindVersionPriorities[kind.Kind.Kind]
 			if !ok {
 				priorities = make([]string, 0)
 			}
 			priorities = append(priorities, gv.Version)
-			kindVersionPriorities[kind.Kind.Kind()] = priorities
+			kindVersionPriorities[kind.Kind.Kind] = priorities
 
 			scheme.AddKnownTypeWithName(kind.Kind.GroupVersionKind(), kind.Kind.ZeroValue())
-			scheme.AddKnownTypeWithName(gv.WithKind(kind.Kind.Kind()+"List"), kind.Kind.ZeroListValue())
+			scheme.AddKnownTypeWithName(gv.WithKind(kind.Kind.Kind+"List"), kind.Kind.ZeroListValue())
 			metav1.AddToGroupVersion(scheme, kind.Kind.GroupVersionKind().GroupVersion())
 			// Ensure that the internal kind uses the preferred version if possible,
 			// but otherwise make sure it always has _something_ set
-			if _, ok := internalKinds[kind.Kind.Kind()]; !ok || r.appConfig.ManifestData.PreferredVersion == gv.Version {
-				internalKinds[kind.Kind.Kind()] = kind.Kind
+			if _, ok := internalKinds[kind.Kind.Kind]; !ok || r.appConfig.ManifestData.PreferredVersion == gv.Version {
+				internalKinds[kind.Kind.Kind] = kind.Kind
 			}
-			if _, ok := kindsByGroup[kind.Kind.Group()]; !ok {
-				kindsByGroup[kind.Kind.Group()] = []resource.Kind{}
+			if _, ok := kindsByGroup[kind.Kind.Group]; !ok {
+				kindsByGroup[kind.Kind.Group] = []Kind{}
 			}
-			kindsByGroup[kind.Kind.Group()] = append(kindsByGroup[kind.Kind.Group()], kind.Kind)
+			kindsByGroup[kind.Kind.Group] = append(kindsByGroup[kind.Kind.Group], kind.Kind)
 
 			for cpath, pathProps := range kind.ManifestKind.Routes {
 				if pathProps.Get != nil {
-					if t, exists := r.resolver.CustomRouteQueryGoType(kind.Kind.Kind(), gv.Version, cpath, "GET"); exists {
+					if t, exists := r.routeTypes.CustomRouteQueryGoType(kind.Kind.Kind, gv.Version, cpath, "GET"); exists {
 						scheme.AddKnownTypes(gv, t)
 					}
 				}
@@ -279,18 +297,18 @@ func (r *defaultInstaller) AddToScheme(scheme *runtime.Scheme) error {
 
 	internalGv := schema.GroupVersion{Group: r.appConfig.ManifestData.Group, Version: runtime.APIVersionInternal}
 	for _, internalKind := range internalKinds {
-		scheme.AddKnownTypeWithName(internalGv.WithKind(internalKind.Kind()), internalKind.ZeroValue())
-		scheme.AddKnownTypeWithName(internalGv.WithKind(internalKind.Kind()+"List"), internalKind.ZeroListValue())
+		scheme.AddKnownTypeWithName(internalGv.WithKind(internalKind.Kind), internalKind.ZeroValue())
+		scheme.AddKnownTypeWithName(internalGv.WithKind(internalKind.Kind+"List"), internalKind.ZeroListValue())
 
-		for _, kind := range kindsByGroup[internalKind.Group()] {
-			if kind.Kind() != internalKind.Kind() {
+		for _, kind := range kindsByGroup[internalKind.Group] {
+			if kind.Kind != internalKind.Kind {
 				continue
 			}
 			if err = scheme.AddConversionFunc(kind.ZeroValue(), internalKind.ZeroValue(), r.conversionHandlerFunc(kind.GroupVersionKind(), internalKind.GroupVersionKind())); err != nil {
-				return fmt.Errorf("could not add conversion func for kind %s: %w", internalKind.Kind(), err)
+				return fmt.Errorf("could not add conversion func for kind %s: %w", internalKind.Kind, err)
 			}
 			if err = scheme.AddConversionFunc(internalKind.ZeroValue(), kind.ZeroValue(), r.conversionHandlerFunc(internalKind.GroupVersionKind(), kind.GroupVersionKind())); err != nil {
-				return fmt.Errorf("could not add conversion func for kind %s: %w", internalKind.Kind(), err)
+				return fmt.Errorf("could not add conversion func for kind %s: %w", internalKind.Kind, err)
 			}
 		}
 	}
@@ -320,6 +338,9 @@ func (r *defaultInstaller) AddToScheme(scheme *runtime.Scheme) error {
 }
 
 func (r *defaultInstaller) ManifestData() *app.ManifestData {
+	if r.appProvider == nil {
+		return &r.appConfig.ManifestData
+	}
 	return r.appProvider.Manifest().ManifestData
 }
 
@@ -328,7 +349,7 @@ func (r *defaultInstaller) GetOpenAPIDefinitions(callback common.ReferenceCallba
 	hasCustomRoutes := false
 	for _, v := range r.appConfig.ManifestData.Versions {
 		for _, manifestKind := range v.Kinds {
-			kind, ok := r.resolver.KindToGoType(manifestKind.Kind, v.Name)
+			kind, ok := r.kindFor(manifestKind.Kind, v.Name)
 			if !ok {
 				fmt.Printf("Resolver failed to look up version=%s, kind=%s. This will impact kind availability\n", v.Name, manifestKind.Kind) //nolint:revive
 				continue
@@ -437,7 +458,7 @@ func (r *defaultInstaller) InstallAPIs(server GenericAPIServer, optsGetter gener
 	for gv, kinds := range kindsByGV {
 		storage := map[string]rest.Storage{}
 		for _, kind := range kinds {
-			gvr := gv.WithResource(kind.Kind.Plural())
+			gvr := gv.WithResource(kind.Kind.Plural)
 			if r.resourceConfig != nil && !r.resourceConfig.ResourceEnabled(gvr) {
 				logging.DefaultLogger.Info("Skipping resource based on provided ResourceConfig", "kind", kind.Kind, "version", gv.Version, "group", group)
 				continue
@@ -446,17 +467,17 @@ func (r *defaultInstaller) InstallAPIs(server GenericAPIServer, optsGetter gener
 			// inherit whatever options it resolved for this group+version+resource.
 			s, err := newGenericStoreForKind(r.scheme, kind.Kind, restOptionsGetterForResource(optsGetter, gvr))
 			if err != nil {
-				return fmt.Errorf("failed to create store for kind %s: %w", kind.Kind.Kind(), err)
+				return fmt.Errorf("failed to create store for kind %s: %w", kind.Kind.Kind, err)
 			}
-			storage[kind.Kind.Plural()] = s
+			storage[kind.Kind.Plural] = s
 			// Loop through all subresources and set up storage
-			for sr := range kind.Kind.ZeroValue().GetSubresources() {
+			for _, sr := range kind.Kind.Subresources {
 				// Use *StatusREST for the status subresource for backwards compatibility with grafana
 				if sr == string(resource.SubresourceStatus) {
-					storage[fmt.Sprintf("%s/%s", kind.Kind.Plural(), resource.SubresourceStatus)] = newRegistryStatusStoreForKind(r.scheme, kind.Kind, s)
+					storage[fmt.Sprintf("%s/%s", kind.Kind.Plural, resource.SubresourceStatus)] = newRegistryStatusStoreForKind(r.scheme, kind.Kind, s)
 					continue
 				}
-				storage[fmt.Sprintf("%s/%s", kind.Kind.Plural(), sr)] = newSubresourceREST(s, r.scheme, kind.Kind, sr)
+				storage[fmt.Sprintf("%s/%s", kind.Kind.Plural, sr)] = newSubresourceREST(s, r.scheme, kind.Kind, sr)
 			}
 			for route, props := range kind.ManifestKind.Routes {
 				if route == "" {
@@ -465,18 +486,17 @@ func (r *defaultInstaller) InstallAPIs(server GenericAPIServer, optsGetter gener
 				if route[0] == '/' {
 					route = route[1:]
 				}
-				storage[fmt.Sprintf("%s/%s", kind.Kind.Plural(), route)] = &SubresourceConnector{
-					Methods: spec3PropsToConnectorMethods(props, kind.Kind.Kind(), gv.Version, route, r.resolver.CustomRouteReturnGoType),
+				storage[fmt.Sprintf("%s/%s", kind.Kind.Plural, route)] = &SubresourceConnector{
+					Methods: spec3PropsToConnectorMethods(props, kind.Kind.Kind, gv.Version, route, r.routeTypes.CustomRouteReturnGoType),
 					Route: CustomRoute{
 						Path: route,
 						Handler: func(ctx context.Context, writer app.CustomRouteResponseWriter, request *app.CustomRouteRequest) error {
 							logging.FromContext(ctx).Debug("Calling custom subresource route", "path", route, "namespace", request.ResourceIdentifier.Namespace, "name", request.ResourceIdentifier.Name, "gvk", kind.Kind.GroupVersionKind().String())
-							a, err := r.App()
-							if err != nil {
+							err := r.callCustomRoute(ctx, writer, request)
+							if errors.Is(err, ErrAppNotInitialized) {
 								logging.FromContext(ctx).Error("failed to get app for calling custom route", "error", err, "path", route, "namespace", request.ResourceIdentifier.Namespace, "name", request.ResourceIdentifier.Name, "gvk", kind.Kind.GroupVersionKind().String())
 								return err
 							}
-							err = a.CallCustomRoute(ctx, writer, request)
 							if errors.Is(err, app.ErrCustomRouteNotFound) {
 								return &apierrors.StatusError{
 									ErrStatus: metav1.Status{
@@ -636,7 +656,7 @@ func (r *defaultInstaller) registerResourceRouteOperation(ws *restful.WebService
 	if scope == resource.NamespacedScope {
 		lookup = path.Join("<namespace>", rpath)
 	}
-	responseType, ok := r.resolver.CustomRouteReturnGoType("", gv.Version, lookup, method)
+	responseType, ok := r.routeTypes.CustomRouteReturnGoType("", gv.Version, lookup, method)
 	if !ok {
 		// TODO: warn here?
 		responseType = &EmptyObject{}
@@ -665,7 +685,7 @@ func (r *defaultInstaller) registerResourceRouteOperation(ws *restful.WebService
 		return fmt.Errorf("unsupported method %s", method)
 	}
 	if op.RequestBody != nil {
-		if goBody, ok := r.resolver.CustomRouteRequestBodyGoType("", gv.Version, lookup, method); ok {
+		if goBody, ok := r.routeTypes.CustomRouteRequestBodyGoType("", gv.Version, lookup, method); ok {
 			builder = builder.Reads(goBody)
 		}
 	}
@@ -685,11 +705,6 @@ func (r *defaultInstaller) registerResourceRouteOperation(ws *restful.WebService
 	}
 
 	routeFunc := restful.RouteFunction(func(req *restful.Request, resp *restful.Response) {
-		a, err := r.App()
-		if err != nil {
-			writeCustomRouteError(req.Request.Context(), err, resp)
-			return
-		}
 		identifier := resource.FullIdentifier{
 			Group:   r.appConfig.ManifestData.Group,
 			Version: gv.Version,
@@ -697,7 +712,7 @@ func (r *defaultInstaller) registerResourceRouteOperation(ws *restful.WebService
 		if scope == resource.NamespacedScope {
 			identifier.Namespace = req.PathParameters()["namespace"]
 		}
-		err = a.CallCustomRoute(req.Request.Context(), resp, &app.CustomRouteRequest{
+		err := r.callCustomRoute(req.Request.Context(), resp, &app.CustomRouteRequest{
 			ResourceIdentifier: identifier,
 			Path:               rpath,
 			URL:                req.Request.URL,
@@ -798,6 +813,16 @@ func (r *defaultInstaller) AdmissionPlugin() admission.Factory {
 		}
 	}
 	if supportsMutation || supportsValidation {
+		if r.newHandlers != nil {
+			return func(_ io.Reader) (admission.Interface, error) {
+				return newAdmission(r.appConfig.ManifestData, func() admitter {
+					if r.handlers == nil {
+						return nil
+					}
+					return &handlersAdmitter{handlers: r.handlers, scheme: r.scheme, codecs: r.codecs}
+				}), nil
+			}
+		}
 		return func(_ io.Reader) (admission.Interface, error) {
 			return newAppAdmission(r.appConfig.ManifestData, func() app.App {
 				return r.app
@@ -811,8 +836,19 @@ func (r *defaultInstaller) AdmissionPlugin() admission.Factory {
 func (r *defaultInstaller) InitializeApp(cfg clientrest.Config) error {
 	r.appMux.Lock()
 	defer r.appMux.Unlock()
-	if r.app != nil {
+	if r.app != nil || r.handlers != nil {
 		return ErrAppAlreadyInitialized
+	}
+	if r.newHandlers != nil {
+		handlers, err := r.newHandlers(cfg)
+		if err != nil {
+			return err
+		}
+		if handlers == nil {
+			return errors.New("newHandlers returned no handlers")
+		}
+		r.handlers = handlers
+		return nil
 	}
 	initApp, err := r.appProvider.NewApp(app.Config{
 		KubeConfig:     cfg,
@@ -826,11 +862,31 @@ func (r *defaultInstaller) InitializeApp(cfg clientrest.Config) error {
 	return nil
 }
 
+// App returns the installer's app-sdk App. It returns ErrNoAppSDKApp for an
+// app installed from handlers.
 func (r *defaultInstaller) App() (app.App, error) {
+	if r.newHandlers != nil {
+		return nil, ErrNoAppSDKApp
+	}
 	if r.app == nil {
 		return nil, ErrAppNotInitialized
 	}
 	return r.app, nil
+}
+
+// callCustomRoute serves a custom route with the app.
+func (r *defaultInstaller) callCustomRoute(ctx context.Context, w app.CustomRouteResponseWriter, req *app.CustomRouteRequest) error {
+	if r.newHandlers != nil {
+		if r.handlers == nil {
+			return ErrAppNotInitialized
+		}
+		return r.handlers.CallCustomRoute(ctx, w, req)
+	}
+	a, err := r.App()
+	if err != nil {
+		return err
+	}
+	return a.CallCustomRoute(ctx, w, req)
 }
 
 func (r *defaultInstaller) GroupVersions() []schema.GroupVersion {
@@ -857,46 +913,62 @@ func (r *defaultInstaller) isCustomRouteEnabled(groupVersion schema.GroupVersion
 // registering resources in the scheme.
 func (r *defaultInstaller) conversionHandlerFunc(src, dst schema.GroupVersionKind) func(a, b any, _ conversion.Scope) error {
 	return func(a, b any, _ conversion.Scope) error {
-		if r.app == nil {
+		if r.app == nil && r.handlers == nil {
 			return errors.New("app is not initialized")
 		}
 		if r.scheme == nil {
 			return errors.New("scheme is not initialized")
 		}
-		aResourceObj, ok := a.(resource.Object)
+		aObj, ok := a.(runtime.Object)
 		if !ok {
-			return fmt.Errorf("object (%T) is not a resource.Object", a)
+			return fmt.Errorf("object (%T) is not a runtime.Object", a)
 		}
-		bResourceObj, ok := b.(resource.Object)
-		if !ok {
-			return fmt.Errorf("object (%T) is not a resource.Object", b)
-		}
-
-		rawInput, err := runtime.Encode(r.codecs.LegacyCodec(aResourceObj.GroupVersionKind().GroupVersion()), aResourceObj)
-		if err != nil {
-			return fmt.Errorf("failed to encode object %s: %w", aResourceObj.GetName(), err)
-		}
-
-		req := app.ConversionRequest{
-			SourceGVK: src,
-			TargetGVK: dst,
-			Raw: app.RawObject{
-				Raw:      rawInput,
-				Object:   aResourceObj,
-				Encoding: resource.KindEncodingJSON,
-			},
-		}
-		res, err := r.app.Convert(context.Background(), req)
-		if err != nil {
-			return fmt.Errorf("failed to convert object %s from %s to %s: %w", aResourceObj.GetName(), req.SourceGVK, req.TargetGVK, err)
-		}
-
 		bObj, ok := b.(runtime.Object)
 		if !ok {
 			return fmt.Errorf("object (%T) is not a runtime.Object", b)
 		}
+		aMeta, err := objectMeta(aObj)
+		if err != nil {
+			return err
+		}
 
-		return runtime.DecodeInto(r.codecs.UniversalDecoder(bResourceObj.GroupVersionKind().GroupVersion()), res.Raw, bObj)
+		// An object of the internal version has no apiVersion: it is src's Go type.
+		srcGV := aObj.GetObjectKind().GroupVersionKind().GroupVersion()
+		if srcGV.Empty() {
+			srcGV = src.GroupVersion()
+		}
+		rawInput, err := runtime.Encode(r.codecs.LegacyCodec(srcGV), aObj)
+		if err != nil {
+			return fmt.Errorf("failed to encode object %s: %w", aMeta.GetName(), err)
+		}
+
+		var converted []byte
+		if r.handlers != nil {
+			converted, err = r.handlers.Convert(context.Background(), rawInput, dst)
+		} else {
+			resourceObj, ok := a.(resource.Object)
+			if !ok {
+				return fmt.Errorf("object (%T) is not a resource.Object", a)
+			}
+			var res *app.RawObject
+			res, err = r.app.Convert(context.Background(), app.ConversionRequest{
+				SourceGVK: src,
+				TargetGVK: dst,
+				Raw: app.RawObject{
+					Raw:      rawInput,
+					Object:   resourceObj,
+					Encoding: resource.KindEncodingJSON,
+				},
+			})
+			if res != nil {
+				converted = res.Raw
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("failed to convert object %s from %s to %s: %w", aMeta.GetName(), src, dst, err)
+		}
+
+		return runtime.DecodeInto(r.codecs.UniversalDecoder(bObj.GetObjectKind().GroupVersionKind().GroupVersion()), converted, bObj)
 	}
 }
 
@@ -907,58 +979,58 @@ func (r *defaultInstaller) getManifestCustomRoutesOpenAPI(kind, ver string, rout
 			rpath = path.Join(routePathPrefix, rpath)
 		}
 		if pathProps.Get != nil {
-			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "GET", pathProps.Get, r.resolver.CustomRouteReturnGoType, defaultPkgPrefix, callback)
+			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "GET", pathProps.Get, r.routeTypes.CustomRouteReturnGoType, defaultPkgPrefix, callback)
 			defs[key] = val
 			if pathProps.Get.RequestBody != nil {
-				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "GET", pathProps.Get, r.resolver.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
+				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "GET", pathProps.Get, r.routeTypes.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
 				defs[key] = val
 			}
 		}
 		if pathProps.Post != nil {
-			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "POST", pathProps.Post, r.resolver.CustomRouteReturnGoType, defaultPkgPrefix, callback)
+			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "POST", pathProps.Post, r.routeTypes.CustomRouteReturnGoType, defaultPkgPrefix, callback)
 			defs[key] = val
 			if pathProps.Post.RequestBody != nil {
-				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "POST", pathProps.Post, r.resolver.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
+				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "POST", pathProps.Post, r.routeTypes.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
 				defs[key] = val
 			}
 		}
 		if pathProps.Put != nil {
-			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "PUT", pathProps.Put, r.resolver.CustomRouteReturnGoType, defaultPkgPrefix, callback)
+			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "PUT", pathProps.Put, r.routeTypes.CustomRouteReturnGoType, defaultPkgPrefix, callback)
 			defs[key] = val
 			if pathProps.Put.RequestBody != nil {
-				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "PUT", pathProps.Put, r.resolver.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
+				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "PUT", pathProps.Put, r.routeTypes.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
 				defs[key] = val
 			}
 		}
 		if pathProps.Patch != nil {
-			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "PATCH", pathProps.Patch, r.resolver.CustomRouteReturnGoType, defaultPkgPrefix, callback)
+			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "PATCH", pathProps.Patch, r.routeTypes.CustomRouteReturnGoType, defaultPkgPrefix, callback)
 			defs[key] = val
 			if pathProps.Patch.RequestBody != nil {
-				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "PATCH", pathProps.Patch, r.resolver.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
+				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "PATCH", pathProps.Patch, r.routeTypes.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
 				defs[key] = val
 			}
 		}
 		if pathProps.Delete != nil {
-			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "DELETE", pathProps.Delete, r.resolver.CustomRouteReturnGoType, defaultPkgPrefix, callback)
+			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "DELETE", pathProps.Delete, r.routeTypes.CustomRouteReturnGoType, defaultPkgPrefix, callback)
 			defs[key] = val
 			if pathProps.Delete.RequestBody != nil {
-				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "DELETE", pathProps.Delete, r.resolver.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
+				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "DELETE", pathProps.Delete, r.routeTypes.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
 				defs[key] = val
 			}
 		}
 		if pathProps.Head != nil {
-			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "HEAD", pathProps.Head, r.resolver.CustomRouteReturnGoType, defaultPkgPrefix, callback)
+			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "HEAD", pathProps.Head, r.routeTypes.CustomRouteReturnGoType, defaultPkgPrefix, callback)
 			defs[key] = val
 			if pathProps.Head.RequestBody != nil {
-				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "HEAD", pathProps.Head, r.resolver.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
+				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "HEAD", pathProps.Head, r.routeTypes.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
 				defs[key] = val
 			}
 		}
 		if pathProps.Options != nil {
-			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "OPTIONS", pathProps.Options, r.resolver.CustomRouteReturnGoType, defaultPkgPrefix, callback)
+			key, val := r.getOperationResponseOpenAPI(kind, ver, rpath, "OPTIONS", pathProps.Options, r.routeTypes.CustomRouteReturnGoType, defaultPkgPrefix, callback)
 			defs[key] = val
 			if pathProps.Options.RequestBody != nil {
-				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "OPTIONS", pathProps.Options, r.resolver.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
+				key, val := r.getOperationRequestBodyOpenAPI(kind, ver, rpath, "OPTIONS", pathProps.Options, r.routeTypes.CustomRouteRequestBodyGoType, defaultPkgPrefix, callback)
 				defs[key] = val
 			}
 		}
@@ -1161,7 +1233,7 @@ func (r *defaultInstaller) getOperationRequestBodyOpenAPI(kind, ver, opPath, met
 }
 
 type KindAndManifestKind struct {
-	Kind         resource.Kind
+	Kind         Kind
 	ManifestKind app.ManifestVersionKind
 }
 
@@ -1171,7 +1243,7 @@ func (r *defaultInstaller) getKindsByGroupVersion() (map[schema.GroupVersion][]K
 	for _, v := range r.appConfig.ManifestData.Versions {
 		for _, manifestKind := range v.Kinds {
 			gv := schema.GroupVersion{Group: group, Version: v.Name}
-			kind, ok := r.resolver.KindToGoType(manifestKind.Kind, v.Name)
+			kind, ok := r.kindFor(manifestKind.Kind, v.Name)
 			if !ok {
 				return nil, fmt.Errorf("failed to resolve kind %s", manifestKind.Kind)
 			}
@@ -1606,12 +1678,12 @@ func (EmptyObject) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.pkg.apiserver.appsdk.EmptyObject"
 }
 
-func fieldLabelConversionFuncForKind(kind resource.Kind) func(label, value string) (string, string, error) {
+func fieldLabelConversionFuncForKind(kind Kind) func(label, value string) (string, string, error) {
 	return func(label, value string) (string, string, error) {
-		if label == "metadata.name" || (kind.Scope() != resource.ClusterScope && label == "metadata.namespace") {
+		if label == "metadata.name" || (kind.Namespaced && label == "metadata.namespace") {
 			return label, value, nil
 		}
-		fields := kind.SelectableFields()
+		fields := kind.SelectableFields
 		for _, field := range fields {
 			// Allow either dot-prefixed or no prefix for the selector
 			if field.FieldSelector == label || strings.TrimPrefix(field.FieldSelector, ".") == label {

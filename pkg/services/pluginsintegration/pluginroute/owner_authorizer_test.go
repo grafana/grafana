@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
@@ -23,18 +22,12 @@ import (
 // nil when the group has no such kind or declares no naming strategy for it.
 func ownerFor(t *testing.T, group, resource string) *ownerFromName {
 	t.Helper()
-	var manifest *app.ManifestData
-	switch group {
-	case "collections.grafana.app":
-		manifest = collectionsmanifest.LocalManifest().ManifestData
-	default:
+	if group != "collections.grafana.app" {
 		return nil
 	}
-	for _, version := range manifest.Versions {
-		for _, kind := range version.Kinds {
-			if strings.EqualFold(kind.Plural, resource) {
-				return ownerFromKind("", kind)
-			}
+	for _, kind := range collectionsmanifest.Group().Kinds {
+		if kind.Resource == resource {
+			return ownerFromKind("", kind)
 		}
 	}
 	return nil
@@ -214,12 +207,12 @@ func namespaceUserTeamOwner() *ownerFromName {
 // namespace's object: it is what keeps an anonymous merged read from folding in
 // every user's preferences.
 func TestOwnerFromKindNonUserNamespaceOnly(t *testing.T) {
-	kind := func(name string) app.ManifestVersionKind {
-		return app.ManifestVersionKind{
+	kind := func(name string) manifest.KindDefinition {
+		return manifest.KindDefinition{
 			Resource: name,
-			NamingStrategy: &app.ManifestKindNamingStrategy{
-				Mode:  app.NamingStrategyModeOwner,
-				Owner: &app.ManifestKindNamingStrategyOwner{Owners: []resource.Owner{resource.NamespaceResourceOwner}},
+			NamingStrategy: &manifest.NamingStrategy{
+				Mode:  manifest.NamingStrategyModeOwner,
+				Owner: &manifest.OwnerNamingStrategy{Owners: []resource.Owner{resource.NamespaceResourceOwner}},
 			},
 		}
 	}

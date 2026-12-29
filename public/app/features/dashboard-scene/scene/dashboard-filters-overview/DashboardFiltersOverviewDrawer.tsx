@@ -45,13 +45,14 @@ export class DashboardFiltersOverviewDrawer extends SceneObjectBase<DashboardFil
 function DashboardFiltersOverviewDrawerRenderer({ model }: SceneComponentProps<DashboardFiltersOverviewDrawer>) {
   const styles = useStyles2(getStyles);
   const [searchQuery, setSearchQuery] = useState('');
+  // Subscribe before the early return so the hook count stays stable across renders.
+  const { variables } = sceneGraph.getVariables(model).useState();
   const dashboard = model.getDashboard();
 
   if (!dashboard) {
     return null;
   }
 
-  const { variables } = sceneGraph.getVariables(dashboard).useState();
   const adHocVar = variables.find((v) => sceneUtils.isAdHocVariable(v));
   const groupByVar = variables.find((v) => sceneUtils.isGroupByVariable(v));
 

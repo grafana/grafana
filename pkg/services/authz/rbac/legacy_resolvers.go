@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/grafana/authlib/types"
@@ -164,6 +165,7 @@ func (s *Service) newLegacyScopeMutator(
 
 		// The authenticated RPC caller can be a service acting for another user.
 		// Resolvers must observe the checked subject, never that caller's privileges.
+		ctx = withLegacyResolverCallerContext(ctx, requester)
 		ctx = identity.WithRequester(ctx, requester)
 
 		scopes, err = resolver.Resolve(ctx, requester.GetOrgID(), scope)
@@ -184,6 +186,10 @@ func legacyScopeCacheable(ctx context.Context, resolver accesscontrol.ScopeAttri
 	// Transaction-local data must not escape into the shared cache. Global and
 	// internal requesters can resolve against a different organization.
 	if sqlstore.IsInTransaction(ctx) || req.globalIdentity != nil || req.internalRequester != nil {
+		return false
+	}
+	// Forwarded caller metadata may still reflect uncommitted changes.
+	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil && sqlstore.IsInTransaction(clientCtx) {
 		return false
 	}
 
@@ -255,7 +261,9 @@ func (s *Service) legacyResolverRequester(
 	}
 
 	if req.globalIdentity != nil {
-		return legacyGlobalResolverRequester(req, permissions), nil
+		requester := legacyGlobalResolverRequester(req, permissions)
+		restoreLegacyResolverCredentials(ctx, requester)
+		return requester, nil
 	}
 
 	requester := &identity.StaticRequester{
@@ -298,5 +306,19 @@ func (s *Service) legacyResolverRequester(
 		req.namespace.OrgID: grants,
 	}
 
+	restoreLegacyResolverCredentials(ctx, requester)
 	return requester, nil
+}
+
+func restoreLegacyResolverCredentials(ctx context.Context, requester *identity.StaticRequester) {
+	// Aggregated APIs require an ID token. A caller checking another subject must
+	// never lend that subject its credentials or replace the freshly loaded grants.
+	credentials, ok := ctx.Value(legacyResolverCredentialsKey{}).(legacyResolverCredentials)
+	if ok {
+		credentialsMatchRequester := credentials.matchesRequester(requester)
+
+		if credentialsMatchRequester {
+			requester.IDToken = credentials.idToken
+		}
+	}
 }

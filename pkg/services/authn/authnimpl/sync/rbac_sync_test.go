@@ -1070,3 +1070,51 @@ func TestRBACSync_DatasourceGroupWithCustomResource(t *testing.T) {
 		})
 	}
 }
+
+func TestRBACSync_SubresourceRestrictions(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		grant       string
+		userActions []string
+		expected    map[string][]string
+	}{
+		{
+			name:        "parent grant does not retain query access",
+			grant:       "datasource.grafana.app/datasources:create",
+			userActions: []string{"datasources:query"},
+			expected:    map[string][]string{},
+		},
+		{
+			name:        "query grant retains only query access",
+			grant:       "datasource.grafana.app/datasources/query:create",
+			userActions: []string{"datasources:read", "datasources:query"},
+			expected:    map[string][]string{"datasources:query": {"datasources:uid:*"}},
+		},
+		{
+			name:        "query grant cannot add access the user lacks",
+			grant:       "datasource.grafana.app/datasources/query:create",
+			userActions: []string{"datasources:read"},
+			expected:    map[string][]string{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := setupTestEnv(t)
+			require.NoError(t, s.permRegistry.RegisterPermission("datasources:create", ""))
+			require.NoError(t, s.permRegistry.RegisterPermission("datasources:read", "datasources:uid:"))
+			require.NoError(t, s.permRegistry.RegisterPermission("datasources:query", "datasources:uid:"))
+			ident := &authn.Identity{
+				ID: "user", Type: claims.TypeUser, OrgID: 1,
+				ClientParams: authn.ClientParams{
+					SyncPermissions: true,
+					FetchPermissionsParams: authn.FetchPermissionsParams{
+						AllowedActions:       tc.userActions,
+						K8sRestrictedActions: []string{tc.grant},
+					},
+				},
+			}
+			require.NoError(t, s.SyncPermissionsHook(t.Context(), ident, &authn.Request{}))
+			require.Equal(t, tc.expected, ident.Permissions[1])
+			require.Equal(t, []string{tc.grant}, ident.ClientParams.FetchPermissionsParams.K8sRestrictedActions)
+		})
+	}
+}

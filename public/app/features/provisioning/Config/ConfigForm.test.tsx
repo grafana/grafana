@@ -275,7 +275,16 @@ describe('ConfigForm', () => {
       await screen.findByText(/managed externally/i);
 
       const saveButton = await screen.findByRole('button', { name: /Save/ });
-      await waitFor(() => expect(saveButton).toBeDisabled());
+      await waitFor(() => expect(saveButton).toHaveAttribute('aria-disabled', 'true'));
+    });
+
+    it('explains why Save is disabled on hover', async () => {
+      const { user } = setup(terraformRepository());
+      await screen.findByText(/managed externally/i);
+
+      await user.hover(await screen.findByRole('button', { name: /Save/ }));
+
+      expect(await screen.findByText('This resource is managed externally and is read-only')).toBeInTheDocument();
     });
 
     // defaults.ini tells the operator that clearing bootstrap_path keeps the repository "for
@@ -330,7 +339,7 @@ describe('ConfigForm', () => {
       setup(managedRepository({ [AnnoKeyManagerKind]: ManagerKind.Repo, [AnnoKeyManagerIdentity]: 'some-repo' }));
 
       const saveButton = await screen.findByRole('button', { name: /Save/ });
-      await waitFor(() => expect(saveButton).toBeDisabled());
+      await waitFor(() => expect(saveButton).toHaveAttribute('aria-disabled', 'true'));
       expect(screen.getByText(/managed externally/i)).toBeInTheDocument();
     });
   });
