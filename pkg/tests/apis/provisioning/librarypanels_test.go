@@ -99,7 +99,7 @@ func TestIntegrationLibraryPanels_ProvisionedFolders(t *testing.T) {
 			"version":   res["version"],
 			"folderUid": managedFolderName,
 		}
-		patchLibraryElementURL := fmt.Sprintf("/api/library-elements/%f", +res["id"].(float64))
+		patchLibraryElementURL := fmt.Sprintf("/api/library-elements/%s", res["uid"].(string))
 		newLibraryElement, code, err := common.PatchHelper(t, *helper.K8sTestHelper, patchLibraryElementURL, updatedLibraryElement, helper.Org1.Admin)
 		require.Error(t, err)
 		require.Equal(t, http.StatusConflict, code)
