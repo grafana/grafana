@@ -1,7 +1,9 @@
 // This fixture uses handwritten AMD (the format associated with RequireJS) to test
 // external dependencies without a plugin build step. Grafana loads it through SystemJS,
 // which resolves these names through the host import map and passes their exports below.
-define(['react', '@grafana/data', 'echarts/core'], function (React, grafanaData, echarts) {
+define(['react', '@grafana/data', 'echarts/core', 'echarts/charts'], function (React, grafanaData, echarts, charts) {
+  echarts.use([charts.PieChart]);
+
   function Panel({ width, height }) {
     const element = React.useRef(null);
     const chart = React.useRef(null);

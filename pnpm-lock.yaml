@@ -336,9 +336,6 @@ importers:
       '@grafana/ui':
         specifier: workspace:*
         version: link:packages/grafana-ui
-      '@grafana/viz-ui':
-        specifier: git+https://github.com/grafana/dataviz.git#82d1ea2231d68a141804bf4d7be825fa8e178ede&path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime
-        version: https://codeload.github.com/grafana/dataviz/tar.gz/82d1ea2231d68a141804bf4d7be825fa8e178ede#path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime(echarts@6.1.0)
       '@hello-pangea/dnd':
         specifier: 18.0.1
         version: 18.0.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3956,12 +3953,6 @@ packages:
 
   '@grafana/tsconfig@2.0.0':
     resolution: {integrity: sha512-cxC3Htv/GidI5FeVGAzj/lYZTMMz/Cfsc8VOQFO3Ichjx3hUjyjeoBUIpVSVMnIjKUdA5ycdxtMYPHIuIrk8+A==}
-
-  '@grafana/viz-ui@https://codeload.github.com/grafana/dataviz/tar.gz/82d1ea2231d68a141804bf4d7be825fa8e178ede#path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime':
-    resolution: {gitHosted: true, integrity: sha512-BwQXTrL9LsPrDinmvBNZTENdBjJFUvBPsOjfBTEP7Bt0SgTHonAzkaCdGHBAky5ycPUttXBd7A4BiGOmnPjNNw==, path: /plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime, tarball: https://codeload.github.com/grafana/dataviz/tar.gz/82d1ea2231d68a141804bf4d7be825fa8e178ede}
-    version: 0.1.0
-    peerDependencies:
-      echarts: 6.1.0
 
   '@hapi/address@5.1.1':
     resolution: {integrity: sha512-A+po2d/dVoY7cYajycYI43ZbYMXukuopIsqCjh5QzsBCipDtdofHntljDlpccMjIfTy6UOkg+5KPriwYch2bXA==}
@@ -16762,10 +16753,6 @@ snapshots:
       - supports-color
 
   '@grafana/tsconfig@2.0.0': {}
-
-  '@grafana/viz-ui@https://codeload.github.com/grafana/dataviz/tar.gz/82d1ea2231d68a141804bf4d7be825fa8e178ede#path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime(echarts@6.1.0)':
-    dependencies:
-      echarts: 6.1.0
 
   '@hapi/address@5.1.1':
     dependencies:

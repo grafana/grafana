@@ -27,6 +27,17 @@ Grafana initializes the shared runtime. Concurrent subpath imports evaluate a si
 lazy module. The standalone dataviz renderer calls the same initializer on its own
 runtime. It can run in an MCP App without Grafana's plugin loader.
 
+Grafana registers the canvas renderer, tooltip, legend, axis pointer, LabelLayout
+and edge-label hooks. Consumers register their chart families with `core.use`
+before drawing. The shared renderer does this automatically.
+
+Until npm ships the runtime exports, `echartsRuntime/` contains the Apache-2.0
+sources from grafana/dataviz at 0e67a7eaf82b76511b6b8187f888d3464a5fda29,
+under `plugins/packages/@plugins/grafana-echarts/src/lib/echarts/extensions`.
+Replace them with `@grafana/viz-renderer/runtime` and
+`@grafana/viz-renderer/echarts/defaults` when published. Update the chunk
+matcher and audit at the same time.
+
 The initializer records its revision on the ECharts registration function. A
 second caller with the same revision reuses the completed registration.
 An incompatible revision or a partially initialized runtime fails before another
@@ -61,7 +72,7 @@ Rsdoctor module/chunk graphs and fails if ECharts, zrender, or the dataviz initi
 in initial chunks or spans multiple JavaScript assets. Compression is per asset;
 source maps are excluded.
 
-With host initialization, the audit found one lazy asset with 1,197,581 minified bytes,
+With the previous revision 1 initializer, the audit found one lazy asset with 1,197,581 minified bytes,
 399,496 gzip bytes, and 319,033 Brotli bytes. No initial chunk contains the audited modules.
 
 Before host initialization was added, the production build with the dedicated ECharts cache group emitted one lazy

@@ -189,15 +189,30 @@ describe('shared ECharts', () => {
     }
   });
 
-  it('renders a host-registered pie through concurrent subpath imports', async () => {
+  it('allows a separately loaded renderer to reuse the host edge-label hooks', async () => {
     SystemJS.addImportMap({
       imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
     });
-    const [renderers, core] = await Promise.all([
+    const core = await SystemJS.import('echarts/core');
+    const registerUpdateLifecycle = jest.fn();
+    await jest.isolateModulesAsync(async () => {
+      const { initializeECharts } = await import('./echartsRuntime/initializeECharts');
+      const { defaultExtensions } = await import('./echartsRuntime/shared');
+      initializeECharts({ ...core, registerUpdateLifecycle }, [], defaultExtensions);
+    });
+    expect(registerUpdateLifecycle).not.toHaveBeenCalled();
+  });
+
+  it('renders a consumer-registered pie through concurrent subpath imports', async () => {
+    SystemJS.addImportMap({
+      imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
+    });
+    const [charts, renderers, core] = await Promise.all([
+      SystemJS.import('echarts/charts'),
       SystemJS.import('echarts/renderers'),
       SystemJS.import('echarts/core'),
     ]);
-    core.use([renderers.SVGRenderer]);
+    core.use([charts.PieChart, renderers.SVGRenderer]);
     const chart = core.init(null, null, { renderer: 'svg', ssr: true, width: 300, height: 200 });
     try {
       chart.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 3 }] }] });

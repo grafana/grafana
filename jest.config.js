@@ -7,7 +7,6 @@ const esModules = [
   '@faker-js/faker',
   '@wojtekmaj/date-utils',
   'ol',
-  '@grafana/viz-ui',
   'echarts',
   'zrender',
   'd3',
