@@ -12,10 +12,8 @@ import {
 import { expect, test } from './fixtures';
 import { createDashboardViaAPI, flows } from './helpers';
 import { type Canvas, type Controls, type Rows, type Sidebar } from './page-objects';
-import { PINNED_FLAGS } from './pinnedFlags';
 
 test.use({
-  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -30,6 +28,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     canvas,
   }) => {
     await importDashboardWithRow(page, selectors, controls, canvas, 'Row presentation');
+    await rows.editActions('New row').openSettings();
 
     const rowTitle = 'New row';
     const row = rows.getContainer(rowTitle);
@@ -89,7 +88,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     await expect.poll(async () => (await row.boundingBox())!.height).toBeGreaterThan(initialHeight);
 
     await controls.enterEditMode();
-    await rows.select(rowTitle);
+    await rows.editActions(rowTitle).openSettings();
     await expect(fillScreen).toBeChecked();
     await expect(hideHeader).toBeChecked();
     await expectRowHeaderToBeMarkedAsHidden(title);
@@ -106,6 +105,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
   }) => {
     await test.step('Prepare a dashboard with two rows', async () => {
       await importDashboardWithRow(page, selectors, controls, canvas, 'Row collapse state');
+      await rows.editActions('New row').openSettings();
       await sidebar.rowOptions.setTitle('Overview');
       await addRow(canvas, rows, sidebar, 'Details');
       await flows.dashboards.saveDashboard(page, controls, { reloadPageAfterSave: false });
@@ -179,6 +179,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     }) => {
       await test.step('Prepare a dashboard with a row below the initial viewport', async () => {
         await importDashboardWithRow(page, selectors, controls, canvas, 'Row links');
+        await rows.editActions('New row').openSettings();
         await sidebar.rowOptions.setTitle('Overview');
         await addRow(canvas, rows, sidebar, 'Details');
         await flows.dashboards.saveDashboard(page, controls, { reloadPageAfterSave: false });
@@ -268,6 +269,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     const { url } = await createDashboardViaAPI(request, selectors, buildSubtitledPanelSpec());
     await page.goto(url);
     await controls.enterEditMode();
+    await sidebar.toolbar.clickButton('Options');
 
     await panels.getPanel(SUBTITLED_PANEL_TITLE).getByText(SUBTITLE, { exact: true }).click();
 

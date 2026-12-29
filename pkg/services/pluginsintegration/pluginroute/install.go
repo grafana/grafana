@@ -79,7 +79,7 @@ func (b *manifestBuilder) installAPIGroup(server *genericapiserver.GenericAPISer
 	}
 	unsafeConvertor := convertor
 	unsafeConvertor.ObjectConvertor = runtime.UnsafeObjectConvertor(info.Scheme)
-	apiGroup := metav1.APIGroup{Name: b.group}
+	apiGroup := metav1.APIGroup{Name: b.group.Group}
 	preferred := info.PrioritizedVersions[0]
 	apiGroup.PreferredVersion = metav1.GroupVersionForDiscovery{GroupVersion: preferred.String(), Version: preferred.Version}
 	servedVersions := make(map[string][]string)

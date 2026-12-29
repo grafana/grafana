@@ -740,7 +740,7 @@ func (s *persistentStore) deleteUnclaimedJob(ctx context.Context, logger logging
 	name := job.GetName()
 	rv := job.ResourceVersion
 
-	for attempt := 0; attempt < cleanupConflictRetries; attempt++ {
+	for range cleanupConflictRetries {
 		err := s.client.Jobs(namespace).Delete(ctx, name, metav1.DeleteOptions{
 			Preconditions: &metav1.Preconditions{ResourceVersion: &rv},
 		})

@@ -1,18 +1,28 @@
-import { act, render, screen, waitForElementToBeRemoved } from 'test/test-utils';
+import { HttpResponse } from 'msw';
+import { act, render, screen, waitFor, waitForElementToBeRemoved, within } from 'test/test-utils';
 
 import { config, setPluginComponentsHook, setPluginLinksHook, setReturnToPreviousHook } from '@grafana/runtime';
 import { AccessControlAction } from 'app/types/accessControl';
+import { type RulerRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
 import * as dataSourcesForRulesModule from '../hooks/useDataSourcesForRules';
 import { setupMswServer } from '../mockApi';
 import { grantUserPermissions } from '../mocks';
+import { grafanaRulerNamespace } from '../mocks/grafanaRulerApi';
 import { installControllableIntersectionObserver } from '../mocks/intersectionObserver';
-import { setPrometheusRules } from '../mocks/server/configure';
+import {
+  setFolderAccessControl,
+  setGrafanaPromRules,
+  setGrafanaRulerRuleGroupResolver,
+  setPrometheusRules,
+  setUpdateGrafanaRulerRuleNamespaceResolver,
+} from '../mocks/server/configure';
 import { alertingFactory } from '../mocks/server/db';
 import { RuleSource, type RulesFilter } from '../search/rulesSearchParser';
 import { setupDataSources } from '../testSetup/datasources';
 import { setupPrometheusAlertingPlugin } from '../testSetup/prometheusAlertingPlugin';
 import { SupportedPlugin } from '../types/pluginBridges';
+import { rulerRuleType } from '../utils/rules';
 
 import { FilterView } from './FilterView';
 
@@ -235,6 +245,78 @@ describe('RuleList - FilterView', () => {
       'href',
       '/alerting/mimir/namespaces/test-mimir-namespace/groups/test-group-4501/view'
     );
+  });
+});
+
+describe('RuleList - FilterView rule deletion', () => {
+  const folder = { uid: grafanaRulerNamespace.uid, title: grafanaRulerNamespace.name };
+  const [ruleToDelete, ruleToKeep] = alertingFactory.ruler.grafana.alertingRule.buildList(2).map((rule, index) => ({
+    ...rule,
+    grafana_alert: {
+      ...rule.grafana_alert,
+      title: index === 0 ? 'Rule to delete' : 'Rule to keep',
+      namespace_uid: folder.uid,
+      rule_group: 'delete-group',
+    },
+  }));
+
+  beforeEach(() => {
+    grantUserPermissions([
+      AccessControlAction.AlertingRuleExternalRead,
+      AccessControlAction.AlertingRuleRead,
+      AccessControlAction.AlertingRuleUpdate,
+      AccessControlAction.AlertingRuleDelete,
+    ]);
+    setFolderAccessControl({
+      [AccessControlAction.AlertingRuleRead]: true,
+      [AccessControlAction.AlertingRuleUpdate]: true,
+      [AccessControlAction.AlertingRuleDelete]: true,
+    });
+
+    // The ruler and the Prometheus endpoint share one group, like Grafana's own store does.
+    let rulerGroup: RulerRuleGroupDTO = { name: 'delete-group', interval: '1m', rules: [ruleToDelete, ruleToKeep] };
+    const servePromGroup = () =>
+      setGrafanaPromRules([
+        alertingFactory.prometheus.grafana.group.inFolder(folder.title, folder.uid).build({
+          name: rulerGroup.name,
+          rules: rulerGroup.rules.filter(rulerRuleType.grafana.rule).map((rule) =>
+            alertingFactory.prometheus.grafana.alertingRule.build({
+              uid: rule.grafana_alert.uid,
+              name: rule.grafana_alert.title,
+              folderUid: folder.uid,
+            })
+          ),
+        }),
+      ]);
+
+    servePromGroup();
+    setGrafanaRulerRuleGroupResolver(() => HttpResponse.json(rulerGroup, { status: 202 }));
+    setUpdateGrafanaRulerRuleNamespaceResolver(async ({ request }) => {
+      rulerGroup = await request.json();
+      servePromGroup();
+      return HttpResponse.json({ message: 'rule group updated successfully' }, { status: 202 });
+    });
+  });
+
+  it('should remove a deleted rule from the results', async () => {
+    const { user } = render(<FilterView filterState={getFilter({ ruleSource: RuleSource.Grafana })} />);
+    await loadMoreResults();
+
+    const deletedRow = await screen.findByRole('treeitem', { name: /Rule to delete/ });
+    await user.click(within(deletedRow).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: /delete/i }));
+    await user.click(await screen.findByRole('button', { name: 'Yes, delete' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Yes, delete' })).not.toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('treeitem', { name: /Rule to delete/ })).not.toBeInTheDocument();
+    });
+    // The search runs again from its first page.
+    await loadMoreResults();
+    expect(screen.getByRole('treeitem', { name: /Rule to keep/ })).toBeInTheDocument();
+    expect(screen.queryByRole('treeitem', { name: /Rule to delete/ })).not.toBeInTheDocument();
   });
 });
 

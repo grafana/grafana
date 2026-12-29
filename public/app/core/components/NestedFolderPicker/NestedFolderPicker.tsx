@@ -211,23 +211,10 @@ export function NestedFolderPicker({
 
   const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, click]);
 
-  const handleFolderExpand = useCallback(
-    async (row: DashboardsTreeItem, newOpenState: boolean) => {
-      const { uid } = row.item;
-      const openKey = getRowKey(row);
-      setFoldersOpenState((old) => ({ ...old, [openKey]: newOpenState }));
-
-      // Team / starred folders are virtual roots, so don't trigger browse pagination for them
-      if (uid === TEAM_FOLDERS_UID || uid === STARRED_FOLDERS_UID) {
-        return;
-      }
-
-      if (newOpenState && !foldersOpenState[openKey]) {
-        fetchFolderPage(uid);
-      }
-    },
-    [fetchFolderPage, foldersOpenState]
-  );
+  // An open folder lists placeholders until its children load, and those are what request them
+  const handleFolderExpand = useCallback((row: DashboardsTreeItem, newOpenState: boolean) => {
+    setFoldersOpenState((old) => ({ ...old, [getRowKey(row)]: newOpenState }));
+  }, []);
 
   const handleFolderSelect = useCallback(
     (item: DashboardViewItem) => {
