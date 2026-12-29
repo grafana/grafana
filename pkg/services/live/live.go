@@ -384,6 +384,10 @@ func (g *GrafanaLive) Run(ctx context.Context) error {
 	return eGroup.Wait()
 }
 
+func (g *GrafanaLive) Shutdown(ctx context.Context) error {
+	return g.node.Shutdown(ctx)
+}
+
 func (g *GrafanaLive) IsHA() bool {
 	return g.Cfg != nil && g.Cfg.LiveHAEngine != ""
 }

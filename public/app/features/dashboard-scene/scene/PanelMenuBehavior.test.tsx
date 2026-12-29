@@ -36,6 +36,7 @@ import * as storeModule from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { type ComposerSession } from '../composer/ComposerSession';
 import { buildPanelEditScene } from '../panel-edit/PanelEditor';
 import { DashboardInteractions } from '../utils/interactions';
 
@@ -318,6 +319,16 @@ describe('panelMenuBehavior', () => {
       expect(moreItemTexts).toContain('Copy');
       expect(moreItemTexts).not.toContain('Duplicate');
       expect(moreItemTexts).toContain('New library panel');
+    });
+
+    it('in composer mode over Editing, leaves out Duplicate and Remove, which the popover offers', async () => {
+      const { itemTexts, moreItemTexts } = await getMenuItems((scene) =>
+        scene.setState({ mode: 'composer', isEditing: true, composerEditing: true })
+      );
+
+      expect(moreItemTexts).toContain('Copy');
+      expect(moreItemTexts).not.toContain('Duplicate');
+      expect(itemTexts).not.toContain('Remove');
     });
 
     it.each([false, true])(
@@ -904,6 +915,29 @@ describe('panelMenuBehavior', () => {
       expect(moreMenu?.find((i) => i.text === 'Duplicate')).toBeDefined();
       expect(moreMenu?.find((i) => i.text === 'New library panel')).toBeDefined();
     });
+
+    it.each([
+      { when: 'over Editing', composerEditing: true, assistantWorking: false, offered: ['Duplicate', 'Remove'] },
+      { when: 'over Viewing', composerEditing: false, assistantWorking: false, offered: [] },
+      { when: 'over Editing during an Assistant turn', composerEditing: true, assistantWorking: true, offered: [] },
+    ])(
+      'in composer mode $when, offers $offered of Duplicate and Remove',
+      async ({ composerEditing, assistantWorking, offered }) => {
+        const { scene, menu, panel } = await buildTestScene({});
+        scene.setState({ mode: 'composer', isEditing: true, composerEditing });
+        jest.spyOn(scene, 'getComposerSession').mockReturnValue(composerSession({ assistantWorking }));
+        panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
+
+        menu.activate();
+        await waitFor(() => expect(menu.state.items?.length).toBeGreaterThan(0));
+
+        const items = menu.state.items ?? [];
+        const moreItems = items.find((i) => i.text === 'More...')?.subMenu ?? [];
+        const texts = [...moreItems, ...items].map((i) => i.text);
+        expect(texts).toContain('Copy');
+        expect(texts.filter((text) => text === 'Duplicate' || text === 'Remove')).toEqual(offered);
+      }
+    );
 
     it.each([
       { itemText: 'Duplicate', reportedItem: 'duplicate' },
@@ -1629,6 +1663,10 @@ describe('panelMenuBehavior', () => {
 
 interface SceneOptions {
   isEmbedded?: boolean;
+}
+
+function composerSession(state: Pick<ComposerSession, 'assistantWorking'>): ComposerSession {
+  return { ...state, subscribe: () => () => {} } as unknown as ComposerSession;
 }
 
 async function buildTestScene(options: SceneOptions) {
