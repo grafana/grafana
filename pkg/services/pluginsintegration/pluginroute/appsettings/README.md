@@ -1,7 +1,9 @@
 # App plugin settings API
 
 `Builder` serves the `v0alpha1` settings resource and its health,
-resource, and proxy subresources through the plugin v2 client. It supports legacy
+resource, and proxy subresources. The health and resource handlers call the plugin
+through `pluginBackend`, which takes the settings object. `v2Backend` is its only
+implementation: it translates the object to a v2 plugin context. The builder supports legacy
 settings storage, unified storage, and the configured dual-write migration policy.
 It does not install manifest kinds, custom v3 routes, or admission hooks.
 

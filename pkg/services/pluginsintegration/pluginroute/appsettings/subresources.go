@@ -19,14 +19,13 @@ import (
 func (b *Builder) SubresourceHandler(next http.Handler) http.Handler {
 	handlers := map[string]subresource{
 		"health": {methods: []string{http.MethodGet}, handler: &healthHandler{
-			group:           b.group,
-			client:          b.client,
-			contextProvider: b.getPluginContext,
+			group:    b.group,
+			backend:  b.backend,
+			settings: b.getSettings,
 		}},
 		"resources": {methods: forwardedMethods, handler: &resourcesHandler{
-			pluginID:        b.pluginJSON.ID,
-			client:          b.client,
-			contextProvider: b.getPluginContext,
+			backend:  b.backend,
+			settings: b.getSettings,
 		}},
 	}
 	if b.registersProxy() {

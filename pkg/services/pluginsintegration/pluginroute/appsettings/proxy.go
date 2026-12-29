@@ -25,8 +25,8 @@ import (
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
-// SettingsReader reads the settings a proxied request's route templates are
-// filled in from, with a loader for their decrypted secure values.
+// SettingsReader reads the settings a subresource request is served with, and a
+// loader for their decrypted secure values.
 type SettingsReader func(ctx context.Context) (*apppluginV0.Settings, pluginsettings.DecryptedSecureJSONLoader, error)
 
 // proxyHandler serves the proxy routes the settings manifest declares, and

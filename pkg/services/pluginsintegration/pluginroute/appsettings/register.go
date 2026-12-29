@@ -75,19 +75,18 @@ type Options struct {
 	WriteChecker pluginaccesscontrol.AppAccessChecker
 }
 
-// Builder serves app settings and their v2 health, resource and proxy endpoints.
+// Builder serves app settings and their health, resource and proxy endpoints.
 type Builder struct {
 	// The settings API group is the plugin ID.
-	group           string
-	pluginJSON      plugins.JSONData
-	settings        *manifest.GroupDefinition // declares the resources and proxy routes
-	client          PluginClient              // will only ever be called with the same plugin id!
-	contextProvider PluginContextWrapper
-	schemas         map[string]*pluginschema.PluginSchema
-	decrypter       decrypt.DecryptService
-	authorizer      authorizer.Authorizer
-	features        featuremgmt.FeatureToggles
-	tracer          tracing.Tracer
+	group      string
+	pluginJSON plugins.JSONData
+	settings   *manifest.GroupDefinition // declares the resources and proxy routes
+	backend    pluginBackend
+	schemas    map[string]*pluginschema.PluginSchema
+	decrypter  decrypt.DecryptService
+	authorizer authorizer.Authorizer
+	features   featuremgmt.FeatureToggles
+	tracer     tracing.Tracer
 
 	// optional configuration
 	opts Options
@@ -143,17 +142,16 @@ func NewBuilder(
 		return nil, err
 	}
 	return &Builder{
-		group:           plugin.JSONData.ID,
-		pluginJSON:      plugin.JSONData,
-		settings:        settings,
-		client:          client,
-		contextProvider: contextProvider,
-		schemas:         plugin.Schemas,
-		decrypter:       decrypter,
-		authorizer:      newSettingsAuthorizer(plugin.JSONData.ID, accessChecker, opts),
-		opts:            opts,
-		features:        features,
-		tracer:          tracer,
+		group:      plugin.JSONData.ID,
+		pluginJSON: plugin.JSONData,
+		settings:   settings,
+		backend:    &v2Backend{pluginID: plugin.JSONData.ID, client: client, contextProvider: contextProvider},
+		schemas:    plugin.Schemas,
+		decrypter:  decrypter,
+		authorizer: newSettingsAuthorizer(plugin.JSONData.ID, accessChecker, opts),
+		opts:       opts,
+		features:   features,
+		tracer:     tracer,
 	}, nil
 }
 
