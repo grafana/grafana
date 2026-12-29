@@ -329,6 +329,20 @@ SQL expressions that use regular expression functions have limitations such as:
 
 There may be other minor differences as well.
 
+### Column names that are SQL keywords
+
+Label keys and field names become column names, and some of them are words that the SQL parser reserves, such as `group`, `key`, `order` and `plan`. The parser reserves some words that MySQL itself allows as column names, so a query that works in MySQL can still fail here. If you use one of these names without quotes, the SQL expression fails with a syntax error.
+
+To use such a column, wrap its name in backticks:
+
+```sql
+SELECT `plan`, `group`, __value__
+FROM A
+WHERE `plan` = 'enterprise'
+```
+
+You can also rename the label or field in the data source query, for example with the `label_replace` function in PromQL.
+
 ### Schema changes and missing data
 
 SQL expressions have known limitations that may cause queries to fail or return unexpected results. These constraints are inherent to how the feature works, so keep them in mind when you build queries.
