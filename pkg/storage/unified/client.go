@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/fullstorydev/grpchan"
@@ -176,8 +177,8 @@ func (c *localResourceClient) Stop(ctx context.Context) error {
 		err = errors.Join(err, c.server.Stop(ctx))
 	}
 	// Keep QoS running while the server drains accepted writes.
-	for i := len(c.workers) - 1; i >= 0; i-- {
-		err = errors.Join(err, services.StopAndAwaitTerminated(ctx, c.workers[i]))
+	for _, worker := range slices.Backward(c.workers) {
+		err = errors.Join(err, services.StopAndAwaitTerminated(ctx, worker))
 	}
 	return err
 }
