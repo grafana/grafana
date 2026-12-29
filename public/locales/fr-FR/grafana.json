@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Ajouter",
       "aria-label-delete": "Supprimer",
+      "label-content-type": "",
       "placeholder-key": "Clé",
       "placeholder-name": "Nom",
       "placeholder-value": "Valeur"
@@ -3530,6 +3531,8 @@
         "success": "Règle ajoutée avec succès"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Règle supprimée avec succès"
       },
       "health": {
@@ -17748,6 +17751,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Afficher la variation en pourcentage",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Alignement du texte",
     "name-text-mode": "Mode texte",

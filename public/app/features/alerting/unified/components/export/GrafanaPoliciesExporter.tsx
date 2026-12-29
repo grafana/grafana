@@ -7,7 +7,7 @@ import { alertRuleApi } from '../../api/alertRuleApi';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, fileAndTerraformExportProviders } from './providers';
 interface GrafanaPoliciesPreviewProps {
   routeName?: string;
   exportFormat: ExportFormats;
@@ -28,7 +28,7 @@ const GrafanaPoliciesExporterPreview = ({ routeName = '', exportFormat, onClose 
 
   return (
     <FileExportPreview
-      format={exportFormat}
+      provider={fileAndTerraformExportProviders[exportFormat]}
       textDefinition={policiesDefinition}
       downloadFileName={downloadFileName}
       onClose={onClose}
@@ -49,7 +49,7 @@ export const GrafanaPoliciesExporter = ({ routeName = '', onClose }: GrafanaPoli
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onClose={onClose}
-      formatProviders={Object.values(allGrafanaExportProviders)}
+      formatProviders={Object.values(fileAndTerraformExportProviders)}
     >
       <GrafanaPoliciesExporterPreview exportFormat={activeTab} onClose={onClose} routeName={routeName} />
     </GrafanaExportDrawer>

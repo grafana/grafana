@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "추가",
       "aria-label-delete": "삭제",
+      "label-content-type": "",
       "placeholder-key": "키",
       "placeholder-name": "이름",
       "placeholder-value": "값"
@@ -3493,6 +3494,8 @@
         "success": "규칙 추가 완료"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "규칙 삭제 완료"
       },
       "health": {
@@ -17584,6 +17587,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "비율 변화 표시",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "문자 정렬",
     "name-text-mode": "텍스트 모드",

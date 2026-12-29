@@ -23,11 +23,11 @@ export function amendTable(prevTable: Table, nextTable: Table): Table {
     if (nLen) {
       // append, no overlap
       if (nStart > pEnd) {
-        outTable = prevTable.map((_, i) => prevTable[i].concat(nextTable[i])) as Table;
+        outTable = concatTables(prevTable, nextTable);
       }
       // prepend, no overlap
       else if (nEnd < pStart) {
-        outTable = nextTable.map((_, i) => nextTable[i].concat(prevTable[i])) as Table;
+        outTable = concatTables(nextTable, prevTable);
       }
       // full replace
       else if (nStart <= pStart && nEnd >= pEnd) {
@@ -41,24 +41,19 @@ export function amendTable(prevTable: Table, nextTable: Table): Table {
         let endIdx = closestIdx(nEnd, prevTimes);
         endIdx = prevTimes[endIdx] > nEnd ? endIdx - 1 : endIdx;
 
-        outTable = prevTable.map((_, i) =>
-          prevTable[i]
-            .slice(0, startIdx)
-            .concat(nextTable[i])
-            .concat(prevTable[i].slice(endIdx + 1))
-        ) as Table;
+        outTable = concatTables(sliceTable(prevTable, 0, startIdx), nextTable, sliceTable(prevTable, endIdx + 1));
       }
       // append, with overlap
       else if (nStart >= pStart) {
         let idx = closestIdx(nStart, prevTimes);
         idx = prevTimes[idx] < nStart ? idx - 1 : idx;
-        outTable = prevTable.map((_, i) => prevTable[i].slice(0, idx).concat(nextTable[i])) as Table;
+        outTable = concatTables(sliceTable(prevTable, 0, idx), nextTable);
       }
       // prepend, with overlap
       else if (nEnd >= pStart) {
         let idx = closestIdx(nEnd, prevTimes);
         idx = prevTimes[idx] < nEnd ? idx : idx + 1;
-        outTable = nextTable.map((_, i) => nextTable[i].concat(prevTable[i].slice(idx))) as Table;
+        outTable = concatTables(nextTable, sliceTable(prevTable, idx));
       }
     } else {
       outTable = prevTable;
@@ -102,4 +97,16 @@ export function trimTable(table: Table, fromTime: number, toTime: number): Table
   }
 
   return [times, ...vals];
+}
+
+function sliceTable([times, ...values]: Table, start: number, end?: number): Table {
+  return [times.slice(start, end), ...values.map((column) => column.slice(start, end))];
+}
+
+function concatTables(first: Table, ...rest: Table[]): Table {
+  const tables = [first, ...rest];
+  return [
+    tables.flatMap((table) => table[0]),
+    ...first.slice(1).map((_, index) => tables.flatMap((table) => table[index + 1])),
+  ];
 }

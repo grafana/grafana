@@ -7,7 +7,6 @@ plugin: apis: "preferences.grafana.app": {
 		v1alpha1: {rewrite: "v1"} // v1alpha1 and v1 are the same!
 	}
 	kinds: Preferences: {
-		pluralName:   "Preferences"
 		resource:     "preferences"
 		folderScoped: false
 		namingStrategy: {
