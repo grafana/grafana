@@ -702,6 +702,20 @@ describe('useAutoSyncConfiguration — save / disable', () => {
     expect(invalidatedTagSets(dispatchSpy)).toEqual([[...ALERTMANAGER_PROVIDED_ENTITY_TAGS]]);
   });
 
+  it('invalidates the Alertmanager entity caches after disabling sync', async () => {
+    setupStatefulAutoSyncConfig(server, { specUid: 'mimir-uid' });
+    setupDatasourcesEndpoint(server, [MIMIR_DS]);
+
+    const { result, dispatchSpy } = renderAutoSyncHookWithDispatchSpy();
+    await waitFor(() => expect(result.current.state).toEqual({ kind: 'configured', uid: 'mimir-uid' }));
+
+    await act(async () => {
+      await result.current.disableSync();
+    });
+
+    expect(invalidatedTagSets(dispatchSpy)).toEqual([[...ALERTMANAGER_PROVIDED_ENTITY_TAGS]]);
+  });
+
   it('does not invalidate the Alertmanager caches when the save fails', async () => {
     setupAutoSyncConfigAbsent(server);
     setupDatasourcesEndpoint(server, [MIMIR_DS]);
