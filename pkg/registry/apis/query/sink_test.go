@@ -3,7 +3,6 @@ package query
 import (
 	"bufio"
 	"bytes"
-	"compress/flate"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -207,9 +206,21 @@ func gunzip(t *testing.T, body []byte) string {
 	t.Helper()
 	r, err := gzip.NewReader(bytes.NewReader(body))
 	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, r.Close()) })
 	out, err := io.ReadAll(r)
 	require.NoError(t, err, "the compressed stream must be complete")
 	return string(out)
+}
+
+func assertFirstRecordFlushed(t *testing.T, body []byte) {
+	t.Helper()
+	r, err := gzip.NewReader(bytes.NewReader(body))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, r.Close()) })
+	// The stream has no trailer yet, but the first line must already be readable.
+	line, err := bufio.NewReader(r).ReadString('\n')
+	require.NoError(t, err)
+	assert.Contains(t, line, `"refId":"A"`)
 }
 
 func TestStreamSinkGzip(t *testing.T) {
@@ -219,10 +230,7 @@ func TestStreamSinkGzip(t *testing.T) {
 		sink.gzip = true
 
 		require.NoError(t, sink.OnChunk(frameChunk("A", "0")))
-		// A sync flush makes everything written so far readable, before the stream ends.
-		first, err := io.ReadAll(io.LimitReader(flate.NewReader(bytes.NewReader(rec.Body.Bytes()[10:])), 1<<20))
-		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
-		assert.Contains(t, string(first), `"refId":"A"`, "the first record must reach the client without waiting for the next one")
+		assertFirstRecordFlushed(t, rec.Body.Bytes())
 		require.NoError(t, sink.OnChunk(frameChunk("B", "0")))
 		assert.Equal(t, http.StatusOK, sink.finish())
 
@@ -289,11 +297,14 @@ func TestStreamSinkGzip(t *testing.T) {
 }
 
 // Fail the next write after the first record has been flushed.
-type failingGzipWriter struct{ *httptest.ResponseRecorder }
+type failingGzipWriter struct {
+	*httptest.ResponseRecorder
+	err error
+}
 
 func (w failingGzipWriter) Write(b []byte) (int, error) {
 	if w.Flushed {
-		return 0, io.ErrClosedPipe
+		return 0, w.err
 	}
 	return w.ResponseRecorder.Write(b)
 }
@@ -301,7 +312,7 @@ func (w failingGzipWriter) Write(b []byte) (int, error) {
 func TestStreamSinkGzipErrors(t *testing.T) {
 	for _, stage := range []string{"flush", "close"} {
 		t.Run(stage, func(t *testing.T) {
-			sink := newStreamSink(failingGzipWriter{httptest.NewRecorder()})
+			sink := newStreamSink(failingGzipWriter{httptest.NewRecorder(), io.ErrClosedPipe})
 			sink.gzip = true
 			require.NoError(t, sink.OnChunk(frameChunk("A", "0")))
 			if stage == "flush" {

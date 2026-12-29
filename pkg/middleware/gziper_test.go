@@ -80,6 +80,7 @@ func TestGziper(t *testing.T) {
 
 			handler := http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 				rw.WriteHeader(status)
+				require.NoError(t, http.NewResponseController(rw).Flush())
 			})
 			Gziper()(handler).ServeHTTP(web.NewResponseWriter(http.MethodGet, rec), req)
 

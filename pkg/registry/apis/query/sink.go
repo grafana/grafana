@@ -123,9 +123,11 @@ func (s *streamSink) abort() {
 	h.Del("Content-Type")
 	h.Del("X-Accel-Buffering")
 	h.Del("Cache-Control")
-	h.Del("Content-Encoding")
-	h.Del("Vary")
-	s.release()
+	if s.gz != nil {
+		h.Del("Content-Encoding")
+		h.Del("Vary")
+		s.release()
+	}
 }
 
 // out is where the records are written: the response, through the compressor when the stream is compressed.
@@ -196,8 +198,8 @@ func (s *streamSink) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
 // query.GetResponseCode gives for the errors of the records. A stream without any record is still a valid, empty
 // JSONL response.
 func (s *streamSink) finish() int {
+	defer s.end()
 	s.commit()
-	s.end()
 	return query.GetResponseCode(&backend.QueryDataResponse{Responses: s.failures})
 }
 
