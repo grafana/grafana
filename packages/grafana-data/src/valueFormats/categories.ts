@@ -131,7 +131,7 @@ export const getCategories = (): ValueFormatCategory[] => [
       {
         name: t('grafana-data.valueFormats.categories.acceleration.formats.name-feet-sec', 'Feet/sec²'),
         id: 'accFS2',
-        fn: toFixedUnit('f/sec²'),
+        fn: toFixedUnit('ft/sec²'),
       },
       {
         name: t('grafana-data.valueFormats.categories.acceleration.formats.name-g-unit', 'G unit'),
