@@ -3,15 +3,19 @@ package sqlkeeper
 import (
 	"context"
 	"fmt"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
+	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/secretkeeper/metrics"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/puzpuzpuz/xsync/v4"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -105,6 +109,48 @@ func (s *SQLKeeper) Expose(ctx context.Context, cfg secretv1beta1.KeeperConfig, 
 	s.metrics.ExposeDuration.WithLabelValues(string(cfg.Type())).Observe(time.Since(start).Seconds())
 
 	return exposedValue, nil
+}
+
+func (s *SQLKeeper) ExposeMany(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, secureValues []*secretv1beta1.SecureValue) (contracts.DecryptManyResult, error) {
+	getManyReq := make(map[string]int64, len(secureValues))
+	nameVersions := make([]string, 0, len(secureValues))
+	for _, sv := range secureValues {
+		getManyReq[sv.Name] = sv.Status.Version
+		nameVersions = append(nameVersions, sv.Name+":"+strconv.Itoa(int(sv.Status.Version)))
+	}
+
+	ctx, span := s.tracer.Start(ctx, "SQLKeeper.ExposeMany", trace.WithAttributes(
+		attribute.String("namespace", namespace.String()),
+		attribute.StringSlice("nameAndVersions", nameVersions),
+	))
+	defer span.End()
+
+	start := time.Now()
+	defer func() {
+		s.metrics.ExposeManyDuration.WithLabelValues(string(cfg.Type())).Observe(time.Since(start).Seconds())
+	}()
+
+	encryptedValues, err := s.store.GetMany(ctx, namespace, getManyReq)
+	if err != nil {
+		return nil, fmt.Errorf("unable to get encrypted values: %w", err)
+	}
+
+	exposed := xsync.NewMap[string, decrypt.DecryptResult](xsync.WithPresize(len(secureValues)))
+	var group sync.WaitGroup
+	for name, encryptedValue := range encryptedValues {
+		group.Go(func() {
+			exposedBytes, err := s.encryptionManager.Decrypt(ctx, namespace, encryptedValue.EncryptedPayload, contracts.EncryptionOption{})
+			if err != nil {
+				exposed.Store(name, decrypt.NewDecryptResultErr(err))
+				return
+			}
+			exposedValue := secretv1beta1.NewExposedSecureValue(string(exposedBytes))
+			exposed.Store(name, decrypt.NewDecryptResultValue(&exposedValue))
+		})
+	}
+	group.Wait()
+
+	return exposed, nil
 }
 
 func (s *SQLKeeper) RetrieveReference(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, ref string) (secretv1beta1.ExposedSecureValue, error) {

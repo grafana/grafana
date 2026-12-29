@@ -19,6 +19,7 @@ var (
 	// The SQL Commands
 	sqlEncryptedValueCreate     = mustTemplate("encrypted_value_create.sql")
 	sqlEncryptedValueRead       = mustTemplate("encrypted_value_read.sql")
+	sqlEncryptedValueReadMany   = mustTemplate("encrypted_value_read_many.sql")
 	sqlEncryptedValueUpdate     = mustTemplate("encrypted_value_update.sql")
 	sqlEncryptedValueUpdateBulk = mustTemplate("encrypted_value_update_bulk.sql")
 	sqlEncryptedValueDelete     = mustTemplate("encrypted_value_delete.sql")
@@ -66,6 +67,16 @@ type readEncryptedValue struct {
 // Validate is only used if we use `dbutil` from `unifiedstorage`
 func (r readEncryptedValue) Validate() error {
 	return nil // TODO
+}
+
+type readManyEncryptedValues struct {
+	sqltemplate.SQLTemplate
+	Namespace string
+	Versions  map[string]int64
+}
+
+func (r readManyEncryptedValues) Validate() error {
+	return nil
 }
 
 // Update Encrypted Value

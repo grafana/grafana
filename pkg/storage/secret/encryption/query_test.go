@@ -42,6 +42,16 @@ func TestEncryptedValueQueries(t *testing.T) {
 					},
 				},
 			},
+			sqlEncryptedValueReadMany: {
+				{
+					Name: "read_many",
+					Data: &readManyEncryptedValues{
+						SQLTemplate: mocks.NewTestingSQLTemplate(),
+						Namespace:   "ns",
+						Versions:    map[string]int64{"n1": 2, "n2": 7},
+					},
+				},
+			},
 			sqlEncryptedValueUpdate: {
 				{
 					Name: "update",

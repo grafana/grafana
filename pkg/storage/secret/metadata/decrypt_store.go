@@ -75,48 +75,21 @@ func (s *decryptStorage) decryptOne(ctx context.Context, namespace xkube.Namespa
 	start := time.Now()
 	// TEMPORARY: While we evaluate all of our auditing needs, provide one for decrypt operations.
 	defer func() {
-		// If at this point the identity is still empty, try to get it from the auth info in context.
-		if decrypterIdentity == "" {
-			if authInfo, ok := claims.AuthInfoFrom(ctx); authInfo != nil && ok {
-				if serviceIdentityList, ok := authInfo.GetExtra()[authn.ServiceIdentityKey]; ok && len(serviceIdentityList) > 0 {
-					decrypterIdentity = strings.TrimSpace(serviceIdentityList[0])
-				}
-			}
-		}
-
+		decrypterIdentity = decryptAuditIdentity(ctx, decrypterIdentity)
 		span.SetAttributes(attribute.String("decrypter.identity", decrypterIdentity))
-
-		args := []any{
-			"namespace", namespace.String(),
-			"secret_name", name,
-			"decrypter_identity", decrypterIdentity,
+		if identity, ok := grafanaDecryptIdentity(ctx); ok {
+			span.SetAttributes(attribute.String("grafana_decrypter.identity", identity))
 		}
-
-		// The service identity used for decryption is always what is from the signed token, but if the request is
-		// coming from grafana, the service identity will be grafana, but the request metadata will contain
-		// additional service identity information (such as coming from the provisioning service in grafana).
-		// we do this for auditing purposes.
-		if md, ok := metadata.FromIncomingContext(ctx); ok {
-			if svcIdentities := md.Get(contracts.HeaderGrafanaServiceIdentityName); len(svcIdentities) > 0 {
-				args = append(args, "grafana_decrypter_identity", svcIdentities[0])
-				span.SetAttributes(attribute.String("grafana_decrypter.identity", svcIdentities[0]))
-			}
-		}
-
-		decryptResultLabel := metrics.DecryptResultLabel(decryptErr)
 
 		if decryptErr == nil {
 			span.SetStatus(codes.Ok, "Decrypt succeeded")
-			args = append(args, "operation", "decrypt_secret_success")
 		} else {
 			span.SetStatus(codes.Error, "Decrypt failed")
 			span.RecordError(decryptErr)
-			args = append(args, "operation", "decrypt_secret_error", "error", decryptErr.Error(), "result", decryptResultLabel)
 		}
 
-		logging.FromContext(ctx).Info("Secrets Audit Log", args...)
-
-		s.metrics.DecryptDuration.WithLabelValues(decryptResultLabel, cmp.Or(decrypterIdentity, "unknown")).Observe(time.Since(start).Seconds())
+		logDecryptAudit(ctx, namespace, name, decrypterIdentity, decryptErr)
+		s.metrics.DecryptDuration.WithLabelValues(metrics.DecryptResultLabel(decryptErr), cmp.Or(decrypterIdentity, "unknown")).Observe(time.Since(start).Seconds())
 
 		// Do not leak error details to caller, return only the wrapped domain errors.
 		if decryptErr != nil {
@@ -166,6 +139,10 @@ func (s *decryptStorage) decryptOne(ctx context.Context, namespace xkube.Namespa
 		return "", fmt.Errorf("failed to get keeper for config: %v (%w)", err, contracts.ErrDecryptFailed)
 	}
 
+	return exposeSecureValue(ctx, keeper, keeperConfig, namespace, name, sv)
+}
+
+func exposeSecureValue(ctx context.Context, keeper contracts.Keeper, keeperConfig secretv1beta1.KeeperConfig, namespace xkube.Namespace, name string, sv *secretv1beta1.SecureValue) (secretv1beta1.ExposedSecureValue, error) {
 	if sv.Spec.Ref != nil {
 		exposedValue, err := keeper.RetrieveReference(ctx, keeperConfig, namespace, *sv.Spec.Ref)
 		if err != nil {
@@ -191,12 +168,72 @@ func (s *decryptStorage) decryptOne(ctx context.Context, namespace xkube.Namespa
 	return exposedValue, nil
 }
 
-func (s *decryptStorage) DecryptMany(ctx context.Context, namespace xkube.Namespace, names []string) (contracts.DecryptManyResult, error) {
+func decryptAuditIdentity(ctx context.Context, identity string) string {
+	if identity != "" {
+		return identity
+	}
+	if authInfo, ok := claims.AuthInfoFrom(ctx); ok && authInfo != nil {
+		if identities := authInfo.GetExtra()[authn.ServiceIdentityKey]; len(identities) > 0 {
+			return strings.TrimSpace(identities[0])
+		}
+	}
+	return ""
+}
+
+func grafanaDecryptIdentity(ctx context.Context) (string, bool) {
+	// Grafana can forward its caller's service identity separately from the signed token.
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		if identities := md.Get(contracts.HeaderGrafanaServiceIdentityName); len(identities) > 0 {
+			return identities[0], true
+		}
+	}
+	return "", false
+}
+
+func logDecryptAudit(ctx context.Context, namespace xkube.Namespace, name, identity string, err error) {
+	args := []any{
+		"namespace", namespace.String(),
+		"secret_name", name,
+		"decrypter_identity", identity,
+	}
+	if forwardedIdentity, ok := grafanaDecryptIdentity(ctx); ok {
+		args = append(args, "grafana_decrypter_identity", forwardedIdentity)
+	}
+	if err == nil {
+		args = append(args, "operation", "decrypt_secret_success")
+	} else {
+		args = append(args, "operation", "decrypt_secret_error", "error", err.Error(), "result", metrics.DecryptResultLabel(err))
+	}
+	logging.FromContext(ctx).Info("Secrets Audit Log", args...)
+}
+
+func (s *decryptStorage) DecryptMany(ctx context.Context, namespace xkube.Namespace, names []string) (response contracts.DecryptManyResult, responseErr error) {
 	ctx, span := s.tracer.Start(ctx, "DecryptStorage.DecryptMany", trace.WithAttributes(
 		attribute.String("namespace", namespace.String()),
 		attribute.StringSlice("names", names),
 	))
 	defer span.End()
+
+	defaultIdentity := decryptAuditIdentity(ctx, "")
+	auditIdentities := make(map[string]string, len(names))
+	for _, name := range names {
+		auditIdentities[name] = defaultIdentity
+	}
+	defer func() {
+		requestErr := responseErr
+		if requestErr != nil {
+			requestErr = fmt.Errorf("batch decrypt failed: %w", requestErr)
+		}
+		for name, identity := range auditIdentities {
+			if response != nil {
+				if result, ok := response.Load(name); ok {
+					logDecryptAudit(ctx, namespace, name, identity, result.Error())
+					continue
+				}
+			}
+			logDecryptAudit(ctx, namespace, name, identity, cmp.Or(requestErr, contracts.ErrDecryptFailed))
+		}
+	}()
 
 	// Basic authn check before reading a secure value metadata, it is here on purpose.
 	if _, ok := claims.AuthInfoFrom(ctx); !ok {
@@ -215,6 +252,88 @@ func (s *decryptStorage) DecryptMany(ctx context.Context, namespace xkube.Namesp
 		return nil, contracts.ErrDecryptNotFound
 	}
 
+	// ---- SERVER FLAG THIS ----
+	groupedResults := xsync.NewMap[string, decryptcontracts.DecryptResult](xsync.WithPresize(len(names)))
+	byKeeper := make(map[string][]*secretv1beta1.SecureValue)
+	for _, sv := range values {
+		decrypterIdentity, authorized, _ := s.decryptAuthorizer.Authorize(ctx, namespace, sv.Name, sv.Spec.Decrypters, sv.OwnerReferences)
+		if _, requested := auditIdentities[sv.Name]; requested && decrypterIdentity != "" {
+			auditIdentities[sv.Name] = decrypterIdentity
+		}
+		if !authorized {
+			groupedResults.Store(sv.Name, decryptcontracts.NewDecryptResultErr(contracts.ErrDecryptNotAuthorized))
+			continue
+		}
+		byKeeper[sv.Status.Keeper] = append(byKeeper[sv.Status.Keeper], sv)
+	}
+
+	var fallback sync.WaitGroup
+	for keeperName, secureValues := range byKeeper {
+		keeperConfig, err := s.keeperMetadataStorage.GetKeeperConfig(ctx, namespace.String(), keeperName, contracts.ReadOpts{})
+		var keeper contracts.Keeper
+		if err == nil {
+			keeper, err = s.keeperService.KeeperForConfig(keeperConfig)
+		}
+		if err != nil {
+			resultErr := contracts.ErrDecryptFailed
+			if errors.Is(err, context.Canceled) {
+				resultErr = context.Canceled
+			}
+			for _, sv := range secureValues {
+				groupedResults.Store(sv.Name, decryptcontracts.NewDecryptResultErr(resultErr))
+			}
+			continue
+		}
+
+		keeperMany, canBatch := keeper.(contracts.KeeperManyExposer)
+		var batch []*secretv1beta1.SecureValue
+		for _, sv := range secureValues {
+			if canBatch && sv.Spec.Ref == nil {
+				batch = append(batch, sv)
+				continue
+			}
+			fallback.Go(func() {
+				value, err := exposeSecureValue(ctx, keeper, keeperConfig, namespace, sv.Name, sv)
+				if err != nil {
+					domainErr := cmp.Or(errors.Unwrap(err), contracts.ErrDecryptFailed)
+					groupedResults.Store(sv.Name, decryptcontracts.NewDecryptResultErr(domainErr))
+					return
+				}
+				groupedResults.Store(sv.Name, decryptcontracts.NewDecryptResultValue(&value))
+			})
+		}
+		if len(batch) == 0 {
+			continue
+		}
+
+		results, err := keeperMany.ExposeMany(ctx, keeperConfig, namespace, batch)
+		for _, sv := range batch {
+			var result decryptcontracts.DecryptResult
+			var found bool
+			if err == nil && results != nil {
+				result, found = results.Load(sv.Name)
+			}
+			switch {
+			case errors.Is(err, context.Canceled), errors.Is(result.Error(), context.Canceled):
+				result = decryptcontracts.NewDecryptResultErr(context.Canceled)
+			case !found || result.Error() != nil:
+				result = decryptcontracts.NewDecryptResultErr(contracts.ErrDecryptFailed)
+			}
+			groupedResults.Store(sv.Name, result)
+		}
+	}
+	fallback.Wait()
+
+	if len(values) > 0 {
+		for _, name := range names {
+			if _, found := values[name]; !found {
+				groupedResults.Store(name, decryptcontracts.NewDecryptResultErr(contracts.ErrDecryptNotFound))
+			}
+		}
+		return groupedResults, nil
+	}
+	// ---- SERVER FLAG THIS ----
+
 	exposed := xsync.NewMap[string, decryptcontracts.DecryptResult](xsync.WithPresize(len(names)))
 	seen := make(map[string]struct{}, len(names))
 
@@ -232,6 +351,8 @@ func (s *decryptStorage) DecryptMany(ctx context.Context, namespace xkube.Namesp
 			continue
 		}
 
+		// The legacy path emits this event in decryptOne.
+		delete(auditIdentities, name)
 		group.Go(func() {
 			value, err := s.decryptOne(ctx, namespace, name, sv)
 			if err != nil {

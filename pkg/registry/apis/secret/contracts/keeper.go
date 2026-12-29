@@ -113,6 +113,11 @@ type Keeper interface {
 	Delete(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, name string, version int64) error
 }
 
+// KeeperManyExposer batches exposure of stored values. Resolve references with Keeper.RetrieveReference.
+type KeeperManyExposer interface {
+	ExposeMany(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, sv []*secretv1beta1.SecureValue) (DecryptManyResult, error)
+}
+
 // Service is the interface for secret keeper services.
 // This exists because OSS and Enterprise have different amounts of keepers available.
 type KeeperService interface {

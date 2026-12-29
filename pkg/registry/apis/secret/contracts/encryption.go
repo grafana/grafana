@@ -68,6 +68,9 @@ type EncryptedValueStorage interface {
 	Update(ctx context.Context, namespace xkube.Namespace, name string, version int64, encryptedData EncryptedPayload) error
 	UpdateBulk(ctx context.Context, namespace xkube.Namespace, updates []BulkUpdateRow, chunkSize int) error
 	Get(ctx context.Context, namespace xkube.Namespace, name string, version int64) (*EncryptedValue, error)
+	// GetMany returns the stored values matching the requested names and versions in namespace.
+	// Names without a matching version are omitted.
+	GetMany(ctx context.Context, namespace xkube.Namespace, values map[string]int64) (map[string]*EncryptedValue, error)
 	Delete(ctx context.Context, namespace xkube.Namespace, name string, version int64) error
 }
 

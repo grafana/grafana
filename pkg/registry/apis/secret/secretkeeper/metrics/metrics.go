@@ -11,10 +11,11 @@ const (
 
 // KeeperMetrics is a struct that contains all the metrics for an implementation of all keepers.
 type KeeperMetrics struct {
-	StoreDuration  *prometheus.HistogramVec
-	UpdateDuration *prometheus.HistogramVec
-	ExposeDuration *prometheus.HistogramVec
-	DeleteDuration *prometheus.HistogramVec
+	StoreDuration      *prometheus.HistogramVec
+	UpdateDuration     *prometheus.HistogramVec
+	ExposeDuration     *prometheus.HistogramVec
+	ExposeManyDuration *prometheus.HistogramVec
+	DeleteDuration     *prometheus.HistogramVec
 }
 
 func newKeeperMetrics() *KeeperMetrics {
@@ -40,6 +41,13 @@ func newKeeperMetrics() *KeeperMetrics {
 			Help:      "Duration of keeper expose operations",
 			Buckets:   prometheus.DefBuckets,
 		}, []string{"keeper_type"}),
+		ExposeManyDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace: namespace,
+			Subsystem: subsystem,
+			Name:      "expose_many_duration_seconds",
+			Help:      "Duration of keeper expose many operations",
+			Buckets:   prometheus.DefBuckets,
+		}, []string{"keeper_type"}),
 		DeleteDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Namespace: namespace,
 			Subsystem: subsystem,
@@ -59,6 +67,7 @@ func NewKeeperMetrics(reg prometheus.Registerer) *KeeperMetrics {
 			m.StoreDuration,
 			m.UpdateDuration,
 			m.ExposeDuration,
+			m.ExposeManyDuration,
 			m.DeleteDuration,
 		)
 	}

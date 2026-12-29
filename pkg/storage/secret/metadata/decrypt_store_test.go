@@ -2,9 +2,11 @@ package metadata_test
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace/noop"
 	grpcmetadata "google.golang.org/grpc/metadata"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -15,10 +17,17 @@ import (
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/testutils"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
+	"github.com/grafana/grafana/pkg/storage/secret/metadata"
+	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
+
+func TestMain(m *testing.M) {
+	testsuite.Run(m)
+}
 
 func TestIntegrationDecrypt(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
@@ -471,6 +480,208 @@ func TestIntegrationDecrypt(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "inline-value", exposed.DangerouslyExposeAndConsumeValue())
 	})
+}
+
+func TestIntegrationDecryptManyAcrossKeepers(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+
+	const namespace = xkube.Namespace("ns1")
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1, identity.WithServiceIdentityName("decrypter1"))
+	sut := testutils.Setup(t)
+
+	createSQLValue := func(name string) *secretv1beta1.SecureValue {
+		t.Helper()
+		sv, err := sut.CreateSv(ctx, func(cfg *testutils.CreateSvConfig) {
+			cfg.Sv.Name = name
+		})
+		require.NoError(t, err)
+		require.Equal(t, contracts.SystemKeeperName, sv.Status.Keeper)
+		return sv
+	}
+	sqlValue := createSQLValue("sql-value")
+	missingPayload := createSQLValue("missing-payload")
+	require.NoError(t, sut.EncryptedValueStorage.Delete(ctx, namespace, missingPayload.Name, missingPayload.Status.Version))
+	invalidPayload := createSQLValue("invalid-payload")
+	require.NoError(t, sut.EncryptedValueStorage.Update(ctx, namespace, invalidPayload.Name, invalidPayload.Status.Version, contracts.EncryptedPayload{
+		EncryptedData: []byte("invalid"),
+	}))
+	denied, err := sut.CreateSv(ctx, func(cfg *testutils.CreateSvConfig) {
+		cfg.Sv.Name = "denied"
+		cfg.Sv.Spec.Decrypters = []string{"another-decrypter"}
+	})
+	require.NoError(t, err)
+
+	createReference := func(name, keeper string) *secretv1beta1.SecureValue {
+		t.Helper()
+		sv, err := sut.SecureValueMetadataStorage.Create(ctx, keeper, &secretv1beta1.SecureValue{
+			ObjectMeta: v1.ObjectMeta{Name: name, Namespace: namespace.String()},
+			Spec: secretv1beta1.SecureValueSpec{
+				Decrypters: []string{"decrypter1"},
+				Ref:        new("external-ref"),
+			},
+		}, "actor-uid")
+		require.NoError(t, err)
+		require.NoError(t, sut.SecureValueMetadataStorage.SetVersionToActive(ctx, namespace, sv.Name, sv.Status.Version, 0))
+		return sv
+	}
+	const fallbackName = "single-value-keeper"
+	fallbackValue := createReference("fallback-ref", fallbackName)
+	orphanedValue := createReference("orphaned-ref", "missing-keeper")
+
+	var fallbackConfigReads atomic.Int64
+	keepers := decryptManyTestKeepers{
+		KeeperMetadataStorage: sut.KeeperMetadataStorage,
+		sqlKeeper:             sut.SystemKeeper,
+		fallbackName:          fallbackName,
+		fallbackConfigReads:   &fallbackConfigReads,
+	}
+	tracer := noop.NewTracerProvider().Tracer("test")
+	store, err := metadata.ProvideDecryptStorage(tracer, keepers, keepers, sut.SecureValueMetadataStorage, decrypt.ProvideDecryptAuthorizer(tracer, nil), nil)
+	require.NoError(t, err)
+
+	names := []string{sqlValue.Name, fallbackValue.Name, missingPayload.Name, invalidPayload.Name, denied.Name, orphanedValue.Name, "missing-metadata"}
+	logger := &mockLogger{}
+	results, err := store.DecryptMany(logging.Context(ctx, logger), namespace, names)
+	require.NoError(t, err)
+	require.NotNil(t, results)
+	require.Equal(t, len(names), results.Size())
+	require.Equal(t, int64(1), fallbackConfigReads.Load(), "fallback keeper config reads")
+
+	for name, want := range map[string]string{sqlValue.Name: "v1", fallbackValue.Name: "value-for-external-ref"} {
+		result, ok := results.Load(name)
+		require.True(t, ok, "missing result for %s", name)
+		require.NoError(t, result.Error(), "decrypt %s", name)
+		require.NotNil(t, result.Value())
+		require.Equal(t, want, result.Value().DangerouslyExposeAndConsumeValue())
+	}
+	for name, want := range map[string]error{
+		missingPayload.Name: contracts.ErrDecryptFailed,
+		invalidPayload.Name: contracts.ErrDecryptFailed,
+		denied.Name:         contracts.ErrDecryptNotAuthorized,
+		orphanedValue.Name:  contracts.ErrDecryptFailed,
+		"missing-metadata":  contracts.ErrDecryptNotFound,
+	} {
+		result, ok := results.Load(name)
+		require.True(t, ok, "missing result for %s", name)
+		require.EqualError(t, result.Error(), want.Error(), "decrypt %s", name)
+	}
+
+	requireDecryptAuditOutcomes(t, logger, map[string]string{
+		sqlValue.Name:       "success",
+		fallbackValue.Name:  "success",
+		missingPayload.Name: "error_generic_failure",
+		invalidPayload.Name: "error_generic_failure",
+		denied.Name:         "error_unauthorized",
+		orphanedValue.Name:  "error_generic_failure",
+		"missing-metadata":  "error_not_found",
+	})
+}
+
+func TestIntegrationDecryptManyAuditsEarlyReturns(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+
+	const namespace = xkube.Namespace("ns1")
+	ctx := identity.WithServiceIdentityContext(t.Context(), 1, identity.WithServiceIdentityName("decrypter1"))
+	sut := testutils.Setup(t)
+	allowed, err := sut.CreateSv(ctx)
+	require.NoError(t, err)
+	denied, err := sut.CreateSv(ctx, func(cfg *testutils.CreateSvConfig) {
+		cfg.Sv.Name = "denied"
+		cfg.Sv.Spec.Decrypters = []string{"another-decrypter"}
+	})
+	require.NoError(t, err)
+
+	canceledCtx, cancel := context.WithCancel(ctx)
+	cancel()
+
+	for _, tc := range []struct {
+		name    string
+		ctx     context.Context
+		names   []string
+		err     error
+		outcome string
+	}{
+		{"authentication failure", t.Context(), []string{allowed.Name, denied.Name}, contracts.ErrDecryptNotAuthorized, "error_unauthorized"},
+		{"canceled metadata read", canceledCtx, []string{allowed.Name, denied.Name}, context.Canceled, "error_context_canceled"},
+		{"missing names", ctx, []string{"missing-a", "missing-b", "missing-a"}, nil, "error_not_found"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logger := &mockLogger{}
+			_, err := sut.DecryptStorage.DecryptMany(logging.Context(tc.ctx, logger), namespace, tc.names)
+			require.ErrorIs(t, err, tc.err)
+			want := make(map[string]string, len(tc.names))
+			for _, name := range tc.names {
+				want[name] = tc.outcome
+			}
+			requireDecryptAuditOutcomes(t, logger, want)
+		})
+	}
+}
+
+func requireDecryptAuditOutcomes(t *testing.T, logger *mockLogger, want map[string]string) {
+	t.Helper()
+	got := make(map[string]string, len(want))
+	for i, msg := range logger.InfoMsgs {
+		if msg != "Secrets Audit Log" {
+			continue
+		}
+		fields := map[string]any{}
+		args := logger.InfoArgs[i]
+		for j := 0; j < len(args); j += 2 {
+			fields[args[j].(string)] = args[j+1]
+		}
+		name := fields["secret_name"].(string)
+		require.NotContains(t, got, name, "duplicate audit event")
+		switch fields["operation"] {
+		case "decrypt_secret_success":
+			got[name] = "success"
+		case "decrypt_secret_error":
+			got[name] = fields["result"].(string)
+		default:
+			t.Fatalf("unexpected audit operation %v", fields["operation"])
+		}
+	}
+	require.Equal(t, want, got)
+}
+
+type decryptManyTestKeepers struct {
+	contracts.KeeperMetadataStorage
+	sqlKeeper           contracts.Keeper
+	fallbackName        string
+	fallbackConfigReads *atomic.Int64
+}
+
+func (k decryptManyTestKeepers) GetKeeperConfig(ctx context.Context, namespace string, name string, opts contracts.ReadOpts) (secretv1beta1.KeeperConfig, error) {
+	if name == k.fallbackName {
+		k.fallbackConfigReads.Add(1)
+		return secretv1beta1.NewNamedKeeperConfig(name, &secretv1beta1.SystemKeeperConfig{}), nil
+	}
+	return k.KeeperMetadataStorage.GetKeeperConfig(ctx, namespace, name, opts)
+}
+
+func (k decryptManyTestKeepers) KeeperForConfig(cfg secretv1beta1.KeeperConfig) (contracts.Keeper, error) {
+	switch cfg.GetName() {
+	case contracts.SystemKeeperName:
+		return k.sqlKeeper, nil
+	case k.fallbackName:
+		return singleValueDecryptKeeper{}, nil
+	default:
+		return nil, contracts.ErrKeeperNotFound
+	}
+}
+
+type singleValueDecryptKeeper struct {
+	contracts.Keeper
+}
+
+func (singleValueDecryptKeeper) Expose(context.Context, secretv1beta1.KeeperConfig, xkube.Namespace, string, int64) (secretv1beta1.ExposedSecureValue, error) {
+	return "", contracts.ErrEncryptedValueNotFound
+}
+
+func (singleValueDecryptKeeper) RetrieveReference(_ context.Context, _ secretv1beta1.KeeperConfig, _ xkube.Namespace, ref string) (secretv1beta1.ExposedSecureValue, error) {
+	return secretv1beta1.NewExposedSecureValue("value-for-" + ref), nil
 }
 
 func createAuthContext(ctx context.Context, namespace string, permissions []string, svc string, identityType types.IdentityType) context.Context {

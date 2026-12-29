@@ -3,13 +3,19 @@ package sqlkeeper_test
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace/noop"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/secretkeeper/sqlkeeper"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/testutils"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 )
 
@@ -156,6 +162,71 @@ func Test_SQLKeeperSetup(t *testing.T) {
 		}))
 		assert.True(t, m.wasExecuted)
 	})
+}
+
+func TestSQLKeeperExposeManyDecryptsConcurrently(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{}, 2)
+		release := make(chan struct{})
+		manager := blockingBatchDecryptManager{started: started, release: release}
+		store := batchEncryptedValueStore{values: map[string]*contracts.EncryptedValue{
+			"good": {EncryptedPayload: contracts.EncryptedPayload{EncryptedData: []byte("value")}},
+			"bad":  {EncryptedPayload: contracts.EncryptedPayload{EncryptedData: []byte("invalid")}},
+		}}
+		keeper, err := sqlkeeper.NewSQLKeeper(noop.NewTracerProvider().Tracer("test"), manager, store, nil, nil, setting.NewCfg())
+		require.NoError(t, err)
+		cfg := secretv1beta1.NewNamedKeeperConfig("system", &secretv1beta1.SystemKeeperConfig{})
+		values := []*secretv1beta1.SecureValue{
+			{ObjectMeta: metav1.ObjectMeta{Name: "good"}},
+			{ObjectMeta: metav1.ObjectMeta{Name: "bad"}},
+		}
+
+		done := make(chan struct{})
+		var results contracts.DecryptManyResult
+		go func() {
+			defer close(done)
+			results, err = keeper.ExposeMany(t.Context(), cfg, "ns1", values)
+		}()
+
+		synctest.Wait()
+		startedBeforeRelease := len(started)
+		close(release)
+		<-done
+
+		require.Equal(t, 2, startedBeforeRelease, "both decryptions should start before either completes")
+		require.NoError(t, err)
+		good, ok := results.Load("good")
+		require.True(t, ok)
+		require.NoError(t, good.Error())
+		require.Equal(t, "value", good.Value().DangerouslyExposeAndConsumeValue())
+		bad, ok := results.Load("bad")
+		require.True(t, ok)
+		require.ErrorIs(t, bad.Error(), contracts.ErrDecryptFailed)
+	})
+}
+
+type batchEncryptedValueStore struct {
+	contracts.EncryptedValueStorage
+	values map[string]*contracts.EncryptedValue
+}
+
+func (s batchEncryptedValueStore) GetMany(context.Context, xkube.Namespace, map[string]int64) (map[string]*contracts.EncryptedValue, error) {
+	return s.values, nil
+}
+
+type blockingBatchDecryptManager struct {
+	contracts.EncryptionManager
+	started chan<- struct{}
+	release <-chan struct{}
+}
+
+func (m blockingBatchDecryptManager) Decrypt(_ context.Context, _ xkube.Namespace, payload contracts.EncryptedPayload, _ contracts.EncryptionOption) ([]byte, error) {
+	m.started <- struct{}{}
+	<-m.release
+	if string(payload.EncryptedData) == "invalid" {
+		return nil, contracts.ErrDecryptFailed
+	}
+	return payload.EncryptedData, nil
 }
 
 type mockMigrationExecutor struct {

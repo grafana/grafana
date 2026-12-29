@@ -252,6 +252,51 @@ func (s *encryptedValStorage) Get(ctx context.Context, namespace xkube.Namespace
 	}, nil
 }
 
+func (s *encryptedValStorage) GetMany(ctx context.Context, namespace xkube.Namespace, values map[string]int64) (map[string]*contracts.EncryptedValue, error) {
+	if len(values) == 0 {
+		return map[string]*contracts.EncryptedValue{}, nil
+	}
+
+	ctx, span := s.tracer.Start(ctx, "EncryptedValueStorage.GetMany", trace.WithAttributes(
+		attribute.String("namespace", namespace.String()),
+		attribute.Int("values", len(values)),
+	))
+	defer span.End()
+
+	req := &readManyEncryptedValues{
+		SQLTemplate: sqltemplate.New(s.dialect),
+		Namespace:   namespace.String(),
+		Versions:    values,
+	}
+	query, err := sqltemplate.Execute(sqlEncryptedValueReadMany, req)
+	if err != nil {
+		return nil, fmt.Errorf("executing template %q: %w", sqlEncryptedValueReadMany.Name(), err)
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, req.GetArgs()...)
+	if err != nil {
+		return nil, fmt.Errorf("getting encrypted value rows: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	found := make(map[string]*contracts.EncryptedValue, len(values))
+	for rows.Next() {
+		value := &contracts.EncryptedValue{}
+		if err := rows.Scan(&value.Namespace, &value.Name, &value.Version, &value.EncryptedData, &value.DataKeyID, &value.Created, &value.Updated); err != nil {
+			return nil, fmt.Errorf("failed to scan encrypted value row: %w", err)
+		}
+
+		if value.Namespace != req.Namespace {
+			return nil, fmt.Errorf("bug: expected namespace to be %s but returned %s for %s", req.Namespace, value.Namespace, value.Name)
+		}
+		found[value.Name] = value
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read rows error: %w", err)
+	}
+	return found, nil
+}
+
 func (s *encryptedValStorage) Delete(ctx context.Context, namespace xkube.Namespace, name string, version int64) error {
 	ctx, span := s.tracer.Start(ctx, "EncryptedValueStorage.Delete", trace.WithAttributes(
 		attribute.String("namespace", namespace.String()),

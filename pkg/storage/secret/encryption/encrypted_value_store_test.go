@@ -246,6 +246,45 @@ func TestEncryptedValueStoreImpl(t *testing.T) {
 	})
 }
 
+func TestIntegrationEncryptedValueStoreGetMany(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+
+	sut := testutils.Setup(t)
+
+	const namespace = xkube.Namespace("batch-ns")
+
+	create := func(ns xkube.Namespace, name string, version int64) *contracts.EncryptedValue {
+		t.Helper()
+		value, err := sut.EncryptedValueStorage.Create(t.Context(), ns, name, version, contracts.EncryptedPayload{
+			DataKeyID:     "key-" + name,
+			EncryptedData: fmt.Appendf(nil, "%s-%s-%d", ns, name, version),
+		})
+		require.NoError(t, err)
+		return value
+	}
+
+	alpha := create(namespace, "alpha", 2)
+	bravo := create(namespace, "bravo", 1)
+	create(namespace, "alpha", 1)
+	create(namespace, "wrong-version", 2)
+	create("other-ns", "wrong-namespace", 1)
+	create(namespace, "unrequested", 1)
+
+	store, err := encryption.ProvideEncryptedValueStorage(sut.Database, noop.NewTracerProvider().Tracer("test"))
+	require.NoError(t, err)
+
+	values, err := store.GetMany(t.Context(), namespace, map[string]int64{
+		"alpha":           2,
+		"bravo":           1,
+		"wrong-version":   1,
+		"wrong-namespace": 1,
+		"missing":         1,
+	})
+	require.NoError(t, err)
+	require.Equal(t, map[string]*contracts.EncryptedValue{"alpha": alpha, "bravo": bravo}, values)
+}
+
 // TestIntegrationEncryptedValueStoreUpdateBulk runs on every database: the
 // bulk update is a dialect-sensitive statement.
 func TestIntegrationEncryptedValueStoreUpdateBulk(t *testing.T) {
