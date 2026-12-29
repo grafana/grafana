@@ -53,7 +53,8 @@ func (m *mockWatchClient) RecvMsg(any) error            { return nil }
 
 type blockingWatchClient struct {
 	*mockWatchClient
-	receiving chan struct{}
+	receiving      chan struct{}
+	releaseReceive <-chan struct{}
 }
 
 func (m *blockingWatchClient) Recv() (*resourcepb.WatchEvent, error) {
@@ -61,6 +62,9 @@ func (m *blockingWatchClient) Recv() (*resourcepb.WatchEvent, error) {
 		close(m.receiving)
 	}
 	<-m.ctx.Done()
+	if m.releaseReceive != nil {
+		<-m.releaseReceive
+	}
 	return nil, m.ctx.Err()
 }
 
@@ -76,19 +80,21 @@ func TestStreamDecoderStop(t *testing.T) {
 			for range iterations {
 				ctx, cancel := context.WithCancel(testCtx)
 				client := &blockingWatchClient{mockWatchClient: &mockWatchClient{ctx: ctx}}
+				var releaseReceive context.CancelFunc
 				if waitForReceive {
 					client.receiving = make(chan struct{})
+					var receiveCtx context.Context
+					receiveCtx, releaseReceive = context.WithCancel(testCtx)
+					defer releaseReceive()
+					client.releaseReceive = receiveCtx.Done()
 				}
 				decoder := newStreamDecoder(client, func() runtime.Object { return &unstructured.Unstructured{} }, storage.Everything, JSONSerializer(), cancel, false)
 				watcher := watch.NewStreamWatcher(decoder, apierrors.NewClientErrorReporter(http.StatusInternalServerError, "WATCH", ""))
 				if waitForReceive {
-					select {
-					case <-client.receiving:
-					case <-testCtx.Done():
-						t.Fatal("watch did not start receiving")
-					}
+					assertStopWaitsForReceive(t, testCtx, watcher, client, releaseReceive)
+				} else {
+					watcher.Stop()
 				}
-				watcher.Stop()
 				select {
 				case event, ok := <-watcher.ResultChan():
 					require.False(t, ok, "stopped watch emitted an event: %v", event)
@@ -98,6 +104,40 @@ func TestStreamDecoderStop(t *testing.T) {
 				require.ErrorIs(t, ctx.Err(), context.Canceled)
 			}
 		})
+	}
+}
+
+func assertStopWaitsForReceive(t *testing.T, testCtx context.Context, watcher watch.Interface, client *blockingWatchClient, releaseReceive context.CancelFunc) {
+	t.Helper()
+
+	select {
+	case <-client.receiving:
+	case <-testCtx.Done():
+		t.Fatal("watch did not start receiving")
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		watcher.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-client.ctx.Done():
+	case <-testCtx.Done():
+		t.Fatal("Stop did not cancel the watch")
+	}
+
+	select {
+	case <-stopped:
+		t.Fatal("Stop returned while Recv was still blocked")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	releaseReceive()
+	select {
+	case <-stopped:
+	case <-testCtx.Done():
+		t.Fatal("Stop did not return after Recv was released")
 	}
 }
 
