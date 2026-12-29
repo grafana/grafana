@@ -40,6 +40,7 @@ const BASE_OPTIONS: Partial<StatV2Options> = {
   colorStyle: 'default',
   showLabel: true,
   labelText: '',
+  showValue: true,
   size: 'medium',
   layout: 'wide',
   comparison: 'short',
