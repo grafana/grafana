@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { seedDataSources } from 'test/helpers/seedDataSources';
 
@@ -113,8 +114,11 @@ describe('QueryEditorSidebar', () => {
       expect(custom).toHaveTextContent('Custom transformation (code defined)');
     });
 
-    it('renders them read-only, with none of the card affordances', () => {
+    it('renders them read-only, with none of the card affordances', async () => {
       const [prepended] = renderWithSystemTransformations([]);
+
+      await userEvent.hover(prepended);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Added automatically by the panel. Read-only.');
 
       // A `SidebarCard` is a role=button with delete/hide actions. There is nothing to select here —
       // a system transformation has no editor — and nothing to reorder or remove.
