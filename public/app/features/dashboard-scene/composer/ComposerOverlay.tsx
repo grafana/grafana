@@ -2086,7 +2086,7 @@ function getStyles(theme: GrafanaTheme2) {
       left: 0,
       zIndex: 1,
       pointerEvents: 'none',
-      maxWidth: 400,
+      maxWidth: 'min(400px, 100%)',
       padding: theme.spacing(0.5, 1),
       borderRadius: theme.shape.radius.default,
       border: `1px solid ${theme.components.tooltip.borderColor}`,
@@ -2094,7 +2094,8 @@ function getStyles(theme: GrafanaTheme2) {
       color: theme.components.tooltip.text,
       boxShadow: theme.shadows.z2,
       fontSize: theme.typography.bodySmall.fontSize,
-      whiteSpace: 'nowrap',
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
     }),
     anchorHost: css({
       position: 'absolute',
