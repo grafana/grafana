@@ -969,16 +969,16 @@ func Test_KV_SetVersionToActive(t *testing.T) {
 }
 
 func Test_KV_LeaseInactiveSecureValues(t *testing.T) {
-	ctx := t.Context()
-	sut := testutils.Setup(t, testutils.WithKVStorage())
-
 	t.Run("no secure value exists", func(t *testing.T) {
-		svs, err := sut.SecureValueMetadataStorage.LeaseInactiveSecureValues(ctx, 10)
+		sut := testutils.Setup(t, testutils.WithKVStorage())
+		svs, err := sut.SecureValueMetadataStorage.LeaseInactiveSecureValues(t.Context(), 10)
 		require.NoError(t, err)
 		require.Empty(t, svs)
 	})
 
 	t.Run("lease inactive secure values", func(t *testing.T) {
+		ctx := t.Context()
+		sut := testutils.Setup(t, testutils.WithKVStorage())
 		testSecureValue := &secretv1beta1.SecureValue{
 			Spec: secretv1beta1.SecureValueSpec{
 				Description: "test",
