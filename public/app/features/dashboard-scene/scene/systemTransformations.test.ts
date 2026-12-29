@@ -18,7 +18,7 @@ import {
 } from '../utils/systemTransformationTestUtils';
 import { activateFullSceneTree } from '../utils/test-utils';
 
-import { getResolvedSystemTransformations, NO_SYSTEM_TRANSFORMATIONS } from './systemTransformations';
+import { getPluginTransformations, NO_SYSTEM_TRANSFORMATIONS } from './systemTransformations';
 
 setPluginImportUtils(systemTransformationPluginImportUtils);
 
@@ -44,7 +44,7 @@ function buildPanel(applyPluginTransformations: boolean) {
   return { panel, transformer };
 }
 
-describe('getResolvedSystemTransformations', () => {
+describe('getPluginTransformations', () => {
   beforeAll(() => {
     standardTransformersRegistry.setInit(getStandardTransformers);
   });
@@ -56,13 +56,13 @@ describe('getResolvedSystemTransformations', () => {
     );
   });
 
-  it('returns what the plugin registered, with one identity until the pipeline changes', () => {
-    const { transformer } = buildPanel(true);
+  it('returns what the plugin registered', () => {
+    const { panel, transformer } = buildPanel(true);
 
-    const resolved = getResolvedSystemTransformations(transformer);
-
-    expect(resolved).toEqual({ prepend: [expect.objectContaining(EXTRACT_FIELDS_FIXTURE)], append: [passThrough] });
-    expect(getResolvedSystemTransformations(transformer)).toBe(resolved);
+    expect(getPluginTransformations(panel, transformer.getResolvedSystemTransformations())).toEqual({
+      prepend: [expect.objectContaining(EXTRACT_FIELDS_FIXTURE)],
+      append: [passThrough],
+    });
   });
 
   it('leaves out viewer changes, which the plugin did not register', () => {
@@ -70,9 +70,11 @@ describe('getResolvedSystemTransformations', () => {
 
     panel.getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, [{ id: 'organize', options: {} }]);
 
+    const resolved = transformer.getResolvedSystemTransformations();
+
     // Guards the premise: scenes runs the viewer's change in the same stage.
-    expect(transformer.getResolvedSystemTransformations().append).toHaveLength(2);
-    expect(getResolvedSystemTransformations(transformer).append).toEqual([passThrough]);
+    expect(resolved.append).toHaveLength(2);
+    expect(getPluginTransformations(panel, resolved).append).toEqual([passThrough]);
   });
 
   it('has nothing to show for viewer changes alone when the panel is not opted in', () => {
@@ -80,7 +82,9 @@ describe('getResolvedSystemTransformations', () => {
 
     panel.getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, [{ id: 'organize', options: {} }]);
 
-    expect(transformer.getResolvedSystemTransformations().append).toHaveLength(1);
-    expect(getResolvedSystemTransformations(transformer)).toBe(NO_SYSTEM_TRANSFORMATIONS);
+    const resolved = transformer.getResolvedSystemTransformations();
+
+    expect(resolved.append).toHaveLength(1);
+    expect(getPluginTransformations(panel, resolved)).toEqual(NO_SYSTEM_TRANSFORMATIONS);
   });
 });

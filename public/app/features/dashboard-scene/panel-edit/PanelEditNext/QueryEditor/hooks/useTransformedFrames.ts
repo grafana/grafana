@@ -181,7 +181,9 @@ function useStableArray<T>(value: T[], isSame: (a: T, b: T) => boolean = Object.
  * leaving every later render looking like one that is still waiting.
  */
 export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame[]): FrameReplay {
-  const stableConfigs = useStableArray(configs);
+  // By value: scenes builds new objects for the system transformations on every query result, and that
+  // is not a different pipeline.
+  const stableConfigs = useStableArray(configs, isSameConfig);
   const stableFrames = useStableArray(frames);
   const interpolatedConfigs = useInterpolatedConfigs(stableConfigs);
   const [transformed, setTransformed] = useState<TransformedFrames | undefined>(undefined);
