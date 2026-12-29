@@ -226,9 +226,11 @@ describe('GaugePanel', () => {
     const valueField = frameWithLinks.fields[0];
     valueField.getLinks = getLinksSupplier(frameWithLinks, valueField, {}, (v) => v);
 
-    renderGaugePanel(undefined, { series: [frameWithLinks] });
+    const { container } = renderGaugePanel(undefined, { series: [frameWithLinks] });
 
-    expect(screen.getByTestId('radial-gauge')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /data links/i })).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: /data links/i });
+    expect(button).toContainElement(screen.getByTestId('radial-gauge'));
+    expect(button).toHaveStyle({ padding: '0px' });
+    expect(container.firstElementChild).not.toHaveStyle({ overflow: 'hidden' });
   });
 });

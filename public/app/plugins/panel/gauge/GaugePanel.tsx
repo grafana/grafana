@@ -103,7 +103,7 @@ export function GaugePanel({
   const chartHeight = height - warningHeight;
 
   return (
-    <div style={{ width, height, overflow: 'hidden' }}>
+    <div style={{ width, height }}>
       {inlineNotice && (
         <div
           role="alert"
@@ -226,4 +226,5 @@ const getDataLinkMenuWrapperStyles = () =>
     cursor: 'context-menu',
     background: 'none',
     border: 'none',
+    padding: 0,
   });
