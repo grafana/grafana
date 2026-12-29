@@ -8,6 +8,7 @@ import { type Transformation } from '../types';
 import {
   NO_CONFIGS,
   precedingTransformations,
+  type TransformationConfigs,
   transformationTopic,
   useTransformedFrames,
 } from './useTransformedFrames';
@@ -15,6 +16,7 @@ import {
 interface UsePreviousTransformationOutputOptions {
   selectedTransformation: Transformation | null;
   transformations: Transformation[];
+  systemTransformations: TransformationConfigs;
   queryData: DataFrame[];
   queryTargets?: Array<{ refId: string }>;
 }
@@ -49,6 +51,7 @@ function mergeWithEmptyFrames(frames: DataFrame[], queryTargets?: Array<{ refId:
 export function usePreviousTransformationOutput({
   selectedTransformation,
   transformations,
+  systemTransformations,
   queryData,
   queryTargets,
 }: UsePreviousTransformationOutputOptions): DataFrame[] {
@@ -62,9 +65,9 @@ export function usePreviousTransformationOutput({
   const precedingConfigs = useMemo(
     () =>
       selectedTransformation && isInPipeline
-        ? precedingTransformations(selectedTransformation, transformations)
+        ? precedingTransformations(selectedTransformation, transformations, systemTransformations)
         : NO_CONFIGS,
-    [isInPipeline, selectedTransformation, transformations]
+    [isInPipeline, selectedTransformation, transformations, systemTransformations]
   );
 
   const precedingOutput = useTransformedFrames(precedingConfigs, queryData);

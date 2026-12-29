@@ -8,12 +8,13 @@ import { Combobox, Field, Stack, useStyles2 } from '@grafana/ui';
 import { FrameMultiSelectionEditor } from 'app/features/dashboard/components/TransformationsEditor/FrameSelectionEditor';
 
 import { usePreviousTransformationOutput } from './hooks/usePreviousTransformationOutput';
-import { framesForTopic } from './hooks/useTransformedFrames';
+import { framesForTopic, type TransformationConfigs } from './hooks/useTransformedFrames';
 import { type Transformation } from './types';
 
 interface TransformationFilterEditorProps {
   transformation: Transformation | null;
   transformations: Transformation[];
+  systemTransformations: TransformationConfigs;
   queryData?: PanelData;
   onUpdate: (oldConfig: DataTransformerConfig, newConfig: DataTransformerConfig) => void;
 }
@@ -28,6 +29,7 @@ interface TransformationFilterEditorProps {
 export function TransformationFilterEditor({
   transformation,
   transformations,
+  systemTransformations,
   queryData,
   onUpdate,
 }: TransformationFilterEditorProps) {
@@ -36,6 +38,7 @@ export function TransformationFilterEditor({
   const prevOutput = usePreviousTransformationOutput({
     selectedTransformation: transformation,
     transformations,
+    systemTransformations,
     queryData: framesForTopic(queryData, transformation),
     queryTargets: queryData?.request?.targets,
   });

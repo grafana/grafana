@@ -208,6 +208,20 @@ describe('useTransformedFrames', () => {
     expect(mockTransformDataFrame).toHaveBeenCalledWith([operator], frames, expect.any(Object));
   });
 
+  it('leaves the options of system transformations alone, as the pipeline does', () => {
+    // `origin` is what scenes tags them with. The user's `$env` still resolves beside it.
+    const system = { id: 'filterByValue', options: { value: '$env' }, origin: 'plugin', position: 'prepend' };
+    const mixed: TransformationConfigs = [system, ...withVariable];
+
+    renderHook(() => useTransformedFrames(mixed, frames));
+
+    expect(mockTransformDataFrame).toHaveBeenCalledWith(
+      [system, { id: 'filterByValue', options: { value: 'prod' } }],
+      frames,
+      expect.any(Object)
+    );
+  });
+
   it('still hands a context to transformers that resolve their own options', () => {
     // `formatTime` reads `ctx.interpolate` itself rather than relying on the pass above.
     renderHook(() => useTransformedFrames(configs, frames));
@@ -442,23 +456,28 @@ describe('useFrameReplay', () => {
 
 describe('precedingTransformations', () => {
   const all = [makeTransformation('joinByField'), makeTransformation('organize'), makeTransformation('reduce')];
+  const system: TransformationConfigs = [jest.fn()];
 
-  it('returns nothing for the first transformation, which nothing precedes', () => {
-    expect(precedingTransformations(all[0], all)).toEqual([]);
+  it('returns only the plugin transformations for the first one, which nothing else precedes', () => {
+    expect(precedingTransformations(all[0], all, system)).toEqual(system);
   });
 
-  it('returns the transformations ahead of the selected one, in pipeline order', () => {
-    expect(precedingTransformations(all[2], all)).toEqual([all[0].transformConfig, all[1].transformConfig]);
+  it('puts the plugin transformations ahead of the preceding user ones', () => {
+    expect(precedingTransformations(all[2], all, system)).toEqual([
+      ...system,
+      all[0].transformConfig,
+      all[1].transformConfig,
+    ]);
   });
 
   it('treats a transformation missing from the list as first rather than slicing by -1', () => {
     // `slice(0, -1)` would return every entry but the last, so the caller would replay
     // transformations that do not precede anything.
-    expect(precedingTransformations(makeTransformation('absent'), all)).toEqual([]);
+    expect(precedingTransformations(makeTransformation('absent'), all, system)).toEqual(system);
   });
 
   it('keeps one identity for "nothing precedes this", so a caller memo does not churn', () => {
-    expect(precedingTransformations(all[0], all)).toBe(NO_CONFIGS);
+    expect(precedingTransformations(all[0], all, NO_CONFIGS)).toBe(NO_CONFIGS);
   });
 
   it('leaves out annotation-topic transformations, which run over a different set of frames', () => {
@@ -471,7 +490,9 @@ describe('precedingTransformations', () => {
     const series = makeTransformation('organize');
     const selected = makeTransformation('reduce');
 
-    expect(precedingTransformations(selected, [annotations, series, selected])).toEqual([series.transformConfig]);
+    expect(precedingTransformations(selected, [annotations, series, selected], NO_CONFIGS)).toEqual([
+      series.transformConfig,
+    ]);
   });
 
   it('keeps only annotation-topic transformations ahead of an annotation-topic selection', () => {
@@ -479,7 +500,10 @@ describe('precedingTransformations', () => {
     const series = makeTransformation('organize');
     const selected = makeTransformation('reduce', { topic: DataTopic.Annotations });
 
-    expect(precedingTransformations(selected, [annotations, series, selected])).toEqual([annotations.transformConfig]);
+    // `system` too: the panel only ever runs the plugin's transformations over the series.
+    expect(precedingTransformations(selected, [annotations, series, selected], system)).toEqual([
+      annotations.transformConfig,
+    ]);
   });
 });
 

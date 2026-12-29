@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { map } from 'rxjs';
 
 import {
   type DataFrame,
@@ -23,6 +24,7 @@ import { DataTopic } from '@grafana/schema';
 
 import { usePreviousTransformationOutput } from '../hooks/usePreviousTransformationOutput';
 import { useTransformationGeneratedRefId } from '../hooks/useTransformationGeneratedRefId';
+import { NO_CONFIGS } from '../hooks/useTransformedFrames';
 import { type Transformation } from '../types';
 
 import { TransformationIdentifier } from './TransformationIdentifier';
@@ -101,11 +103,17 @@ function getTransformation(
   };
 }
 
-function renderIdentifier(transformation: Transformation, onUpdate = jest.fn(), data = getData()) {
+function renderIdentifier(
+  transformation: Transformation,
+  onUpdate = jest.fn(),
+  data = getData(),
+  systemTransformations = NO_CONFIGS
+) {
   render(
     <TransformationIdentifier
       transformation={transformation}
       transformations={[transformation]}
+      systemTransformations={systemTransformations}
       data={data}
       fallbackName="Merge series/tables"
       onUpdate={onUpdate}
@@ -130,6 +138,15 @@ describe('TransformationIdentifier', () => {
     renderIdentifier(transformation);
 
     expect(await screen.findByText('merge-A-B')).toBeInTheDocument();
+  });
+
+  it('generates the name from the frames the plugin transformations produce', async () => {
+    const transformation = getTransformation({ id: DataTransformerID.merge, options: {} }, true);
+    renderIdentifier(transformation, jest.fn(), getData(), [
+      () => map((frames) => frames.map((frame) => ({ ...frame, refId: `plugin-${frame.refId}` }))),
+    ]);
+
+    expect(await screen.findByText('merge-plugin-A-plugin-B')).toBeInTheDocument();
   });
 
   it('saves a pinned name', async () => {
@@ -186,6 +203,7 @@ describe('TransformationIdentifier', () => {
       <TransformationIdentifier
         transformation={transformation}
         transformations={[transformation]}
+        systemTransformations={NO_CONFIGS}
         data={getData()}
         fallbackName="Merge series/tables"
         onUpdate={onUpdate}
@@ -201,6 +219,7 @@ describe('TransformationIdentifier', () => {
         <TransformationIdentifier
           transformation={renamed}
           transformations={[renamed]}
+          systemTransformations={NO_CONFIGS}
           data={getData()}
           fallbackName="Merge series/tables"
           onUpdate={onUpdate}

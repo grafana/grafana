@@ -6,7 +6,7 @@ import { useStyles2 } from '@grafana/ui';
 
 import { usePreviousTransformationOutput } from '../hooks/usePreviousTransformationOutput';
 import { useTransformationGeneratedRefId } from '../hooks/useTransformationGeneratedRefId';
-import { framesForTopic } from '../hooks/useTransformedFrames';
+import { framesForTopic, type TransformationConfigs } from '../hooks/useTransformedFrames';
 import { type Transformation } from '../types';
 import { truncatedTextStyles } from '../utils';
 
@@ -15,6 +15,7 @@ import { EditableTransformationName } from './EditableTransformationName';
 interface TransformationIdentifierProps {
   transformation: Transformation;
   transformations: Transformation[];
+  systemTransformations: TransformationConfigs;
   data?: PanelData;
   /** Shown when this transformation produces no frame of its own to name. */
   fallbackName: string;
@@ -28,6 +29,7 @@ interface TransformationIdentifierProps {
 export function TransformationIdentifier({
   transformation,
   transformations,
+  systemTransformations,
   data,
   fallbackName,
   onUpdate,
@@ -52,6 +54,7 @@ export function TransformationIdentifier({
     <EditableIdentifier
       transformation={transformation}
       transformations={transformations}
+      systemTransformations={systemTransformations}
       data={data}
       onUpdate={onUpdate}
     />
@@ -66,16 +69,23 @@ export function TransformationIdentifier({
 function EditableIdentifier({
   transformation,
   transformations,
+  systemTransformations,
   data,
   onUpdate,
 }: Omit<TransformationIdentifierProps, 'fallbackName'>) {
   const rawData = framesForTopic(data, transformation);
 
-  const dynamicRefId = useTransformationGeneratedRefId({ transformation, transformations, rawData });
+  const dynamicRefId = useTransformationGeneratedRefId({
+    transformation,
+    transformations,
+    systemTransformations,
+    rawData,
+  });
 
   const previousOutput = usePreviousTransformationOutput({
     selectedTransformation: transformation,
     transformations,
+    systemTransformations,
     queryData: rawData,
     queryTargets: data?.request?.targets,
   });

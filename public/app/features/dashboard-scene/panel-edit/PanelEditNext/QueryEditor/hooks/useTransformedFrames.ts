@@ -45,13 +45,16 @@ function getTransformationContext(): DataTransformContext {
  * hands the editor a transformation matching on the literal `$var` the panel never ran.
  *
  * Custom operators are skipped, matching the pipeline: their options are captured in a closure, so
- * there is nothing here to resolve.
+ * there is nothing here to resolve. So are system transformations, which scenes tags with an `origin`
+ * and runs with their options exactly as the plugin wrote them.
  */
 export function interpolateConfigs<T extends TransformationConfigs[number]>(configs: T[]): T[] {
   const templateSrv = getTemplateSrv();
 
   return configs.map((config) =>
-    isInterpolatable(config) ? interpolateStrings(config, (value) => templateSrv.replace(value)) : config
+    isInterpolatable(config) && !('origin' in config)
+      ? interpolateStrings(config, (value) => templateSrv.replace(value))
+      : config
   );
 }
 
@@ -288,17 +291,25 @@ export function framesForTopic(data: PanelData | undefined, transformation: Tran
 }
 
 /**
- * What the pipeline runs ahead of `selected`: the user's transformations up to it.
+ * What the pipeline runs ahead of `selected`: the plugin's prepended `system` transformations, then the
+ * user's transformations up to it.
  *
  * Only entries sharing `selected`'s topic are kept, because the pipeline routes each topic through its
  * own pass — series transformations over `data.series`, annotation ones over `data.annotations`.
  * Replaying the other topic's entries would apply a transformation to frames it never receives.
+ * `VizPanel` drops every system transformation that is not for the series, so those never precede an
+ * annotation one.
  *
  * A `selected` the list does not contain is treated as first rather than sliced by its `-1` index,
  * which would silently drop the list's last entry.
  */
-export function precedingTransformations(selected: Transformation, all: Transformation[]): TransformationConfigs {
+export function precedingTransformations(
+  selected: Transformation,
+  all: Transformation[],
+  system: TransformationConfigs
+): TransformationConfigs {
   const topic = transformationTopic(selected);
+  const systemForTopic = topic === DataTopic.Series ? system : NO_CONFIGS;
   const selectedIndex = all.findIndex(({ transformId }) => transformId === selected.transformId);
 
   const preceding = all
@@ -306,5 +317,5 @@ export function precedingTransformations(selected: Transformation, all: Transfor
     .map(({ transformConfig }) => transformConfig)
     .filter((config) => (config.topic ?? DataTopic.Series) === topic);
 
-  return preceding.length === 0 ? NO_CONFIGS : preceding;
+  return systemForTopic.length === 0 && preceding.length === 0 ? NO_CONFIGS : [...systemForTopic, ...preceding];
 }
