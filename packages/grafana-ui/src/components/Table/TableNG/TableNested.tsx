@@ -615,6 +615,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
           );
         }
 
+        const { columnWidths } = getNestedLayout(row.__index);
         const nestedColumns = nestedColumnsMatrix[row.__index].columns;
         const nestedStripedRowClass = zebraStriping ? makeStripedRowClass(expandedRecords) : undefined;
 
@@ -640,8 +641,8 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
               }
               renderers={{ ...renderers, noRowsFallback: <EmptyTablePlaceholder noValue={noValue} /> }}
               onCellClick={onCellClick}
-              columnWidths={getNestedLayout(row.__index).columnWidths}
-              onColumnWidthsChange={handleNestedColumnWidthsChange}
+              columnWidths={columnWidths}
+              onColumnWidthsChange={(next) => handleNestedColumnWidthsChange(next, columnWidths)}
             />
           </div>
         );

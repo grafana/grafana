@@ -611,7 +611,11 @@ export function createNestedLayoutGetter(
   widths: number[],
   columnWidths = buildNestedColumnWidthsMap(fields, widths)
 ) {
-  const shared = { fields, widths, columnWidths };
+  const shared = {
+    fields,
+    widths,
+    columnWidths: columnWidths.size > fields.length ? buildNestedColumnWidthsMap(fields, widths) : columnWidths,
+  };
   const layouts = new Map<number, typeof shared>();
 
   return (index: number) => {
@@ -628,8 +632,7 @@ export function createNestedLayoutGetter(
           columnWidths.get(getDisplayName(field))?.width ??
           (field.config.custom?.width || undefined) ??
           (childFields.length === fields.length ? widths[i] : undefined) ??
-          field.config.custom?.minWidth ??
-          COLUMN.DEFAULT_WIDTH
+          Math.max(COLUMN.DEFAULT_WIDTH, field.config.custom?.minWidth ?? 0)
       );
       layout = {
         fields: childFields,
@@ -1250,7 +1253,7 @@ interface UseNestedColWidthsOptions {
 interface UseNestedColWidthsResult {
   nestedFieldWidths: number[];
   nestedColWidths: ColumnWidths;
-  handleNestedColumnWidthsChange: (newColWidths: ColumnWidths) => void;
+  handleNestedColumnWidthsChange: (newColWidths: ColumnWidths, previous?: ColumnWidths) => void;
 }
 
 /**
@@ -1296,23 +1299,36 @@ export function useNestedColWidths({
     });
   }, [configuredWidths, structureRev]);
 
-  // this is the representation that react-data-grid wants, which we derive from the source of truth (nestedFieldWidths) on every render
-  const nestedColWidths = useMemo(
+  // Child-only keys have no position in the reference array used for measurements.
+  const [childWidths, setChildWidths] = useState<ColumnWidths>(() => new Map());
+  useEffect(() => {
+    setChildWidths((current) => (current.size ? new Map() : current));
+  }, [structureRev]);
+
+  const referenceWidths = useMemo(
     () => buildNestedColumnWidthsMap(nestedVisibleFields, nestedFieldWidths),
     [nestedVisibleFields, nestedFieldWidths]
   );
+  const nestedColWidths = useMemo(
+    () => (childWidths.size ? new Map([...childWidths, ...referenceWidths]) : referenceWidths),
+    [childWidths, referenceWidths]
+  );
 
   const handleNestedColumnWidthsChange = useCallback(
-    (newColWidths: ColumnWidths) => {
-      setNestedFieldWidths(
-        nestedVisibleFields.map((f, idx) => {
-          const entry = newColWidths.get(getDisplayName(f));
-          // ColumnWidth always has a width property (both 'resized' and 'measured' variants)
-          return entry != null ? entry.width : nestedFieldWidths[idx];
-        })
-      );
+    (newColWidths: ColumnWidths, previous?: ColumnWidths) => {
+      // The grid reports the whole layout. Leave unchanged siblings free to inherit widths.
+      const changes = new Map([...newColWidths].filter(([key, entry]) => previous?.get(key)?.width !== entry.width));
+      const extras = [...changes].filter(([key]) => !referenceWidths.has(key));
+      if (changes.size > extras.length) {
+        setNestedFieldWidths((current) =>
+          nestedVisibleFields.map((field, i) => changes.get(getDisplayName(field))?.width ?? current[i])
+        );
+      }
+      if (extras.length) {
+        setChildWidths((current) => new Map([...current, ...extras]));
+      }
     },
-    [nestedVisibleFields, nestedFieldWidths]
+    [nestedVisibleFields, referenceWidths]
   );
 
   return { nestedFieldWidths, nestedColWidths, handleNestedColumnWidthsChange };

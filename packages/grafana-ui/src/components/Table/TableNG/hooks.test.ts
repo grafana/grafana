@@ -7,7 +7,7 @@ import { type DataGridHandle } from '@grafana/react-data-grid';
 import { TableCellDisplayMode } from '@grafana/schema';
 
 import { TableFilterProvider, useTableFilters } from './TableFilterContext';
-import { NESTED_TABLE_VERTICAL_PADDING, REFRESHED_NESTED_TABLE_VERTICAL_PADDING, TABLE } from './constants';
+import { COLUMN, NESTED_TABLE_VERTICAL_PADDING, REFRESHED_NESTED_TABLE_VERTICAL_PADDING, TABLE } from './constants';
 import {
   createNestedLayoutGetter,
   useFilteredRows,
@@ -2164,6 +2164,49 @@ describe('TableNG hooks', () => {
         values: [],
       }));
     }
+
+    it('keeps extra and renamed widths across grid updates without changing reference measurements', () => {
+      const fields = makeFields(['a', 'b']);
+      const entries = [makeFields(['a', 'b', 'extra']), makeFields(['a', 'renamed'], 0)].map((relabeledFields) => ({
+        raw: [],
+        final: [],
+        filterResult: emptyFilterResult,
+        relabeledFields,
+      }));
+      const { result } = renderHook(() => useNestedColWidths({ nestedVisibleFields: fields, availableWidth: 300 }));
+      const layout = (index: number) =>
+        createNestedLayoutGetter(entries, fields, result.current.nestedFieldWidths, result.current.nestedColWidths)(index);
+      const resize = (index: number, key: string, width: number) => {
+        const previous = layout(index).columnWidths;
+        const next = new Map(previous);
+        next.set(key, { type: 'resized', width });
+        act(() => result.current.handleNestedColumnWidthsChange(next, previous));
+      };
+
+      resize(0, 'extra', 190);
+      resize(1, 'a', 125);
+      resize(0, 'b', 140);
+      expect(layout(1).widths).toEqual([125, 140]);
+      resize(1, 'renamed', 220);
+
+      expect(result.current.nestedFieldWidths).toEqual([125, 140]);
+      expect([...layout(2).columnWidths.keys()]).toEqual(['a', 'b']);
+      expect(layout(0).widths).toEqual([125, 140, 190]);
+      expect(layout(0).columnWidths.get('extra')?.width).toBe(190);
+      expect(layout(1).widths).toEqual([125, 220]);
+      expect(layout(1).columnWidths.get('renamed')?.width).toBe(220);
+    });
+
+    it('uses the larger of default and minimum width for unmatched auto columns', () => {
+      const fields = makeFields(['a']);
+      const relabeledFields = makeFields(['a', 'small', 'large']);
+      relabeledFields[1].config.custom = { minWidth: COLUMN.DEFAULT_WIDTH - 10 };
+      relabeledFields[2].config.custom = { minWidth: COLUMN.DEFAULT_WIDTH + 10 };
+      const entries = [{ raw: [], final: [], filterResult: emptyFilterResult, relabeledFields }];
+      const layout = createNestedLayoutGetter(entries, fields, [100])(0);
+
+      expect(layout.widths).toEqual([100, COLUMN.DEFAULT_WIDTH, COLUMN.DEFAULT_WIDTH + 10]);
+    });
 
     it('initializes nestedFieldWidths and nestedColWidths from schema', () => {
       const fields = makeFields(['a', 'b']);
