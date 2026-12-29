@@ -23,7 +23,11 @@ export function setRemovalUsageReporter(value: Reporter | undefined) {
 }
 
 export function reportRemovalUsage(api: RemovalApi, meta?: PluginMeta) {
-  reporter?.(api, meta);
+  try {
+    reporter?.(api, meta);
+  } catch {
+    // Telemetry failures must not interrupt plugin execution.
+  }
 }
 
 export function useRemovalUsage(api: RemovalApi) {
