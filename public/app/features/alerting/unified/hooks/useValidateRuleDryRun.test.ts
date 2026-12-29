@@ -7,6 +7,7 @@ import { API_GROUP } from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
 
 import { setupMswServer } from '../mockApi';
 import { createAlertRuleHandlerV1Beta1, mockK8sAlertRule } from '../mocks/server/handlers/k8s/alertRules.k8s';
+import { mockK8sRecordingRule } from '../mocks/server/handlers/k8s/recordingrules.k8s';
 
 import { useValidateRuleDryRun } from './useValidateRuleDryRun';
 
@@ -56,20 +57,24 @@ describe('useValidateRuleDryRun', () => {
   });
 
   it('calls the recording-rule mutation when kind is RecordingRule', async () => {
+    const recordingRule = mockK8sRecordingRule({ uid: 'rec-1', title: 'cpu:usage:rate5m' });
     let posted = false;
+    let postedBody: unknown;
     server.use(
-      http.post(`/apis/${API_GROUP}/${V1BETA1}/namespaces/:namespace/recordingrules`, () => {
+      http.post(`/apis/${API_GROUP}/${V1BETA1}/namespaces/:namespace/recordingrules`, async ({ request }) => {
         posted = true;
+        postedBody = await request.json();
         return HttpResponse.json({}, { status: 201 });
       })
     );
 
     const { result } = renderHookWithKind('RecordingRule');
     await act(async () => {
-      await result.current.validate(rule, FOLDER);
+      await result.current.validate(recordingRule, FOLDER);
     });
 
     expect(posted).toBe(true);
+    expect((postedBody as { kind?: string }).kind).toBe('RecordingRule');
     expect(result.current.state).toEqual({ kind: 'success' });
   });
 

@@ -8,6 +8,21 @@ interface DryRunResponse {
   body?: unknown;
 }
 
+export function mockK8sRecordingRule({ uid, title }: { uid: string; title: string }): RecordingRule {
+  return {
+    apiVersion: `${API_GROUP}/${API_VERSION}`,
+    kind: 'RecordingRule',
+    metadata: { name: uid },
+    spec: {
+      title,
+      metric: title,
+      targetDatasourceUID: 'prometheus',
+      trigger: { interval: '1m' },
+      expressions: {},
+    },
+  };
+}
+
 function recordingRuleGetHandler(version: string, rules: RecordingRule[]) {
   return http.get<{ namespace: string; name: string }>(
     `/apis/${API_GROUP}/${version}/namespaces/:namespace/recordingrules/:name`,
