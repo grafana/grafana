@@ -6,6 +6,8 @@ import (
 
 	kjson "k8s.io/apimachinery/pkg/util/json"
 
+	authlib "github.com/grafana/authlib/types"
+
 	"github.com/grafana/grafana/pkg/api/routing"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -22,7 +24,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
-func ProvideService(cfg *setting.Cfg, sqlStore db.DB, routeRegister routing.RouteRegister, folderService folder.Service, features featuremgmt.FeatureToggles, ac accesscontrol.AccessControl, dashboardsService dashboards.DashboardService, clientConfigProvider grafanaapiserver.DirectRestConfigProvider, userService user.Service) *LibraryElementService {
+func ProvideService(cfg *setting.Cfg, sqlStore db.DB, routeRegister routing.RouteRegister, folderService folder.Service, features featuremgmt.FeatureToggles, ac accesscontrol.AccessControl, dashboardsService dashboards.DashboardService, clientConfigProvider grafanaapiserver.DirectRestConfigProvider, userService user.Service, accessClient authlib.AccessClient) *LibraryElementService {
 	l := &LibraryElementService{
 		Cfg:                       cfg,
 		SQLStore:                  sqlStore,
@@ -33,6 +35,7 @@ func ProvideService(cfg *setting.Cfg, sqlStore db.DB, routeRegister routing.Rout
 		log:                       log.New("library-elements"),
 		features:                  features,
 		AccessControl:             ac,
+		accessClient:              accessClient,
 		k8sHandler:                newLibraryElementsK8sHandler(cfg, clientConfigProvider, folderService, userService, dashboardsService),
 		// LegacyDatabaseProvider is left unset here: it must stay nil unless a deployment
 		// explicitly configures a routed database (see legacyDatabaseProvider).
@@ -42,9 +45,6 @@ func ProvideService(cfg *setting.Cfg, sqlStore db.DB, routeRegister routing.Rout
 
 	if routeRegister != nil {
 		l.registerAPIEndpoints()
-	}
-	if folderService != nil {
-		ac.RegisterScopeAttributeResolver(LibraryPanelUIDScopeResolver(l, l.folderService))
 	}
 	return l
 }
@@ -79,6 +79,7 @@ type LibraryElementService struct {
 	log               log.Logger
 	features          featuremgmt.FeatureToggles
 	AccessControl     accesscontrol.AccessControl
+	accessClient      authlib.AccessClient
 	k8sHandler        *libraryElementsK8sHandler
 	treeCache         *folderTreeCache
 	// LegacyDatabaseProvider selects the connection and table name for folder-deletion queries. If

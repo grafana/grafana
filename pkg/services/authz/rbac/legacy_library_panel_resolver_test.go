@@ -84,9 +84,8 @@ func TestIntegrationLegacyCheckReusesLibraryPanelResolver(t *testing.T) {
 			require.NoError(t, scopeResolverErr)
 
 			folders := &legacyCheckFolders{ac: ac}
-			// Normal service initialization registers the existing callback after
-			// AuthZ has already obtained the shared registry.
-			libraryelements.ProvideService(
+			// Retain the old resolver as a compatibility baseline for the migration.
+			service := libraryelements.ProvideService(
 				setting.NewCfg(),
 				database,
 				nil,
@@ -96,7 +95,9 @@ func TestIntegrationLegacyCheckReusesLibraryPanelResolver(t *testing.T) {
 				&legacyCheckDashboards{},
 				nil,
 				nil,
+				nil,
 			)
+			ac.RegisterScopeAttributeResolver(libraryelements.LibraryPanelUIDScopeResolver(service, folders))
 			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:           types.TypeAccessPolicy,
 				UserUID:        "rpc-caller",

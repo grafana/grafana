@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/stretchr/testify/require"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -18,14 +18,10 @@ import (
 	clientrest "k8s.io/client-go/rest"
 
 	folderV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/services/accesscontrol"
-	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	grafanaapiserver "github.com/grafana/grafana/pkg/services/apiserver"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/dashboards"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/folder/foldertest"
 	"github.com/grafana/grafana/pkg/services/libraryelements/model"
@@ -99,63 +95,6 @@ func TestWriteErrorMapsCreateNotFoundToMissingFolderWhenAggregationStripsDetails
 
 	require.Equal(t, http.StatusNotFound, recorder.Code)
 	require.JSONEq(t, `{"message":"folder not found","traceID":""}`, recorder.Body.String())
-}
-
-type panelFolderCaptureAccessControl struct {
-	actest.FakeAccessControl
-	uid       string
-	folderUID string
-}
-
-func (a *panelFolderCaptureAccessControl) Evaluate(ctx context.Context, _ identity.Requester, _ accesscontrol.Evaluator) (bool, error) {
-	a.folderUID, _ = panelFolderFromContext(ctx, a.uid)
-	return a.folderUID != "", nil
-}
-
-func TestAuthorizeLibraryPanelUIDUsesK8sFolderForRBAC(t *testing.T) {
-	flag := featuremgmt.FlagLibraryelementsKubernetesLibraryPanels
-	require.NoError(t, openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
-		flag: {
-			Key:            flag,
-			DefaultVariant: "enabled",
-			Variants:       map[string]any{"enabled": true},
-		},
-	})))
-	t.Cleanup(func() { _ = openfeature.SetProviderAndWait(openfeature.NoopProvider{}) })
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{
-			"apiVersion":"dashboard.grafana.app/v0alpha1",
-			"kind":"LibraryPanel",
-			"metadata":{"name":"panel-uid","annotations":{"grafana.app/folder":"folder-uid"}}
-		}`))
-	}))
-	t.Cleanup(server.Close)
-
-	accessControl := &panelFolderCaptureAccessControl{uid: "panel-uid"}
-	service := &LibraryElementService{
-		AccessControl: accessControl,
-		k8sHandler: newLibraryElementsK8sHandler(
-			nil,
-			testDirectRestConfigProvider{host: server.URL},
-			nil,
-			nil,
-			nil,
-		),
-	}
-	req := httptest.NewRequest(http.MethodGet, "/api/library-elements/panel-uid/connections", nil)
-	req = web.SetURLParams(req, map[string]string{":uid": "panel-uid"})
-	ctx := &contextmodel.ReqContext{
-		Context: &web.Context{Req: req},
-		SignedInUser: &user.SignedInUser{
-			OrgID: 1,
-		},
-	}
-
-	service.authorizeLibraryPanelUID(accesscontrol.EvalPermission(ActionLibraryPanelsRead)).(func(*contextmodel.ReqContext))(ctx)
-
-	require.Equal(t, "folder-uid", accessControl.folderUID)
 }
 
 func TestFilterK8sLibraryPanelsEmptyFolderFilter(t *testing.T) {
@@ -337,16 +276,16 @@ func TestFilterLibraryPanelsByPermission(t *testing.T) {
 	}
 
 	t.Run("All panels have valid permissions", func(t *testing.T) {
-		// Use fake AccessControl that allows all panels
-		ac := &fakeAccessControl{
-			evaluateFunc: func(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
+		// Use fake AccessClient that allows all panels
+		ac := &fakeLibraryPanelAccessClient{
+			checkFunc: func(ctx context.Context, user authlib.AuthInfo, req authlib.CheckRequest, parent string) (bool, error) {
 				return true, nil // all panels are allowed
 			},
 		}
 
 		service := &LibraryElementService{
-			AccessControl: ac,
-			log:           log.NewNopLogger(),
+			accessClient: ac,
+			log:          log.NewNopLogger(),
 		}
 
 		result, err := service.filterLibraryPanelsByPermission(reqContext, panels)
@@ -359,11 +298,11 @@ func TestFilterLibraryPanelsByPermission(t *testing.T) {
 	})
 
 	t.Run("Some panels have permission evaluation errors - graceful handling", func(t *testing.T) {
-		// Use controlled fake AccessControl to fail for the problematic panel
+		// Use controlled fake AccessClient to fail for the problematic panel
 		// We'll use a simple counter to fail on the second call (which should be the problematic panel)
 		callCount := 0
-		ac := &fakeAccessControl{
-			evaluateFunc: func(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
+		ac := &fakeLibraryPanelAccessClient{
+			checkFunc: func(ctx context.Context, user authlib.AuthInfo, req authlib.CheckRequest, parent string) (bool, error) {
 				callCount++
 				if callCount == 2 { // Second panel (problematic-panel)
 					// Simulate folder not found error during scope resolution
@@ -374,8 +313,8 @@ func TestFilterLibraryPanelsByPermission(t *testing.T) {
 		}
 
 		service := &LibraryElementService{
-			AccessControl: ac,
-			log:           log.NewNopLogger(),
+			accessClient: ac,
+			log:          log.NewNopLogger(),
 		}
 
 		result, err := service.filterLibraryPanelsByPermission(reqContext, panels)
@@ -393,10 +332,10 @@ func TestFilterLibraryPanelsByPermission(t *testing.T) {
 	})
 
 	t.Run("Permission denied for some panels - should be filtered out", func(t *testing.T) {
-		// Use official AccessControl mock to deny permission for the problematic panel (but no error)
+		// Use AccessClient mock to deny permission for the problematic panel (but no error)
 		callCount := 0
-		ac := &fakeAccessControl{
-			evaluateFunc: func(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
+		ac := &fakeLibraryPanelAccessClient{
+			checkFunc: func(ctx context.Context, user authlib.AuthInfo, req authlib.CheckRequest, parent string) (bool, error) {
 				callCount++
 				if callCount == 2 { // Second panel (problematic-panel)
 					return false, nil // denied but no error
@@ -406,8 +345,8 @@ func TestFilterLibraryPanelsByPermission(t *testing.T) {
 		}
 
 		service := &LibraryElementService{
-			AccessControl: ac,
-			log:           log.NewNopLogger(),
+			accessClient: ac,
+			log:          log.NewNopLogger(),
 		}
 
 		result, err := service.filterLibraryPanelsByPermission(reqContext, panels)
@@ -419,16 +358,16 @@ func TestFilterLibraryPanelsByPermission(t *testing.T) {
 	})
 
 	t.Run("All panels have permission evaluation errors - should return empty list", func(t *testing.T) {
-		// Use controlled fake AccessControl to fail for all panels
-		ac := &fakeAccessControl{
-			evaluateFunc: func(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
+		// Use controlled fake AccessClient to fail for all panels
+		ac := &fakeLibraryPanelAccessClient{
+			checkFunc: func(ctx context.Context, user authlib.AuthInfo, req authlib.CheckRequest, parent string) (bool, error) {
 				return false, errors.New("scope resolution failed")
 			},
 		}
 
 		service := &LibraryElementService{
-			AccessControl: ac,
-			log:           log.NewNopLogger(),
+			accessClient: ac,
+			log:          log.NewNopLogger(),
 		}
 
 		result, err := service.filterLibraryPanelsByPermission(reqContext, panels)
@@ -439,10 +378,10 @@ func TestFilterLibraryPanelsByPermission(t *testing.T) {
 	})
 
 	t.Run("Empty input should return empty output", func(t *testing.T) {
-		ac := &fakeAccessControl{}
+		ac := &fakeLibraryPanelAccessClient{}
 		service := &LibraryElementService{
-			AccessControl: ac,
-			log:           log.NewNopLogger(),
+			accessClient: ac,
+			log:          log.NewNopLogger(),
 		}
 
 		result, err := service.filterLibraryPanelsByPermission(reqContext, []model.LibraryElementDTO{})
@@ -452,28 +391,15 @@ func TestFilterLibraryPanelsByPermission(t *testing.T) {
 	})
 }
 
-// fakeAccessControl allows more granular control over evaluation results per call
-type fakeAccessControl struct {
-	evaluateFunc func(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error)
+type fakeLibraryPanelAccessClient struct {
+	authlib.AccessClient
+	checkFunc func(context.Context, authlib.AuthInfo, authlib.CheckRequest, string) (bool, error)
 }
 
-var _ accesscontrol.AccessControl = (*fakeAccessControl)(nil)
-
-func (f *fakeAccessControl) Evaluate(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
-	if f.evaluateFunc != nil {
-		return f.evaluateFunc(ctx, user, evaluator)
+func (f *fakeLibraryPanelAccessClient) Check(ctx context.Context, user authlib.AuthInfo, req authlib.CheckRequest, parent string) (authlib.CheckResponse, error) {
+	if f.checkFunc == nil {
+		return authlib.CheckResponse{Allowed: true}, nil
 	}
-	return true, nil
-}
-
-func (f *fakeAccessControl) RegisterScopeAttributeResolver(prefix string, resolver accesscontrol.ScopeAttributeResolver) {
-	// no-op for testing
-}
-
-func (f *fakeAccessControl) WithoutResolvers() accesscontrol.AccessControl {
-	return f
-}
-
-func (f *fakeAccessControl) InvalidateResolverCache(orgID int64, scope string) {
-	// no-op for testing
+	allowed, err := f.checkFunc(ctx, user, req, parent)
+	return authlib.CheckResponse{Allowed: allowed}, err
 }

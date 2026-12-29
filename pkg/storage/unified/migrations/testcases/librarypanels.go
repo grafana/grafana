@@ -60,7 +60,7 @@ func (tc *libraryPanelsTestCase) Setup(t *testing.T, helper *apis.K8sTestHelper)
 	cfg := helper.GetEnv().Cfg
 
 	libraryElements := libraryelements.ProvideService(cfg, sqlDB, nil, nil, nil,
-		&alwaysYesAccessControl{}, nil, nil, nil)
+		&alwaysYesAccessControl{}, nil, nil, nil, nil)
 
 	// root-level library panels: folders have their own migration and test case
 	for _, name := range []string{"lp-mig-test-1", "lp-mig-test-2", "lp-mig-test-3"} {

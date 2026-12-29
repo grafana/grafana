@@ -213,7 +213,7 @@ func RegisterAPIService(
 		snapshotOptions:          snapshotOptions,
 		namespacer:               namespacer,
 		dashboardActivityChannel: dashboardActivityChannel,
-		legacy:                   legacy.NewDashboardSQLAccess(dbp, namespacer, provisioning, accessControl),
+		legacy:                   legacy.NewDashboardSQLAccess(dbp, namespacer, provisioning, accessClient),
 		homeDashboard:            home.NewHomeDashboardSupport(cfg),
 		conversionMetrics:        conversion.NewMetrics(),
 		lifecycleExtras:          lifecycleExtras,

@@ -188,8 +188,12 @@ func (l *LibraryElementService) CreateElement(c context.Context, signedInUser id
 		return model.LibraryElementDTO{}, err
 	}
 
+	permissionFolderUID := folderUID
+	if permissionFolderUID == "" {
+		permissionFolderUID = ac.GeneralFolderUID
+	}
 	err = l.SQLStore.WithTransactionalDbSession(c, func(session *db.Session) error {
-		allowed, err := l.AccessControl.Evaluate(c, signedInUser, ac.EvalPermission(ActionLibraryPanelsCreate, folder.ScopeFoldersProvider.GetResourceScopeUID(folderUID)))
+		allowed, err := l.AccessControl.Evaluate(c, signedInUser, ac.EvalPermission(ActionLibraryPanelsCreate, folder.ScopeFoldersProvider.GetResourceScopeUID(permissionFolderUID)))
 		if err != nil {
 			return err
 		}

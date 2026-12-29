@@ -518,7 +518,7 @@ func setupTestScenario(t *testing.T) scenarioContext {
 		treeCache:                 newFolderTreeCache(folderSvc, false),
 	}
 
-	service.AccessControl.RegisterScopeAttributeResolver(LibraryPanelUIDScopeResolver(&service, folderSvc))
+	service.accessClient = testLibraryPanelRBACClient(t, ac)
 
 	// deliberate difference between signed in user and user in db to make it crystal clear
 	// what to expect in the tests

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -16,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardaccess"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/libraryelements/model"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
@@ -31,8 +33,26 @@ import (
 
 func TestIntegrationLibraryElementPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	for _, kubernetes := range []bool{false, true} {
+		t.Run(fmt.Sprintf("kubernetes=%t", kubernetes), func(t *testing.T) {
+			opts := testinfra.GrafanaOpts{}
+			if kubernetes {
+				opts.EnableFeatureToggles = []string{featuremgmt.FlagLibraryelementsKubernetesLibraryPanels}
+			} else {
+				opts.DisableFeatureToggles = []string{featuremgmt.FlagLibraryelementsKubernetesLibraryPanels}
+			}
+			testLibraryElementPermissions(t, opts)
+		})
+	}
+}
 
-	dir, path := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{})
+func testLibraryElementPermissions(t *testing.T, opts testinfra.GrafanaOpts) {
+	// The Kubernetes API preserves its not-found response for a missing folder.
+	missingFolderStatus := http.StatusBadRequest
+	if slices.Contains(opts.EnableFeatureToggles, featuremgmt.FlagLibraryelementsKubernetesLibraryPanels) {
+		missingFolderStatus = http.StatusNotFound
+	}
+	dir, path := testinfra.CreateGrafDir(t, opts)
 
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
@@ -70,7 +90,7 @@ func TestIntegrationLibraryElementPermissions(t *testing.T) {
 		})
 
 		t.Run("When a user tries to create a library panel in a folder that doesn't exist, it should fail", func(t *testing.T) {
-			createLibraryElement(t, grafanaListedAddr, "admin2", "admin", "non-existent-folder-uid", http.StatusBadRequest)
+			createLibraryElement(t, grafanaListedAddr, "admin2", "admin", "non-existent-folder-uid", missingFolderStatus)
 		})
 
 		t.Run("When editor tries to create a library panel in the General folder, it should succeed", func(t *testing.T) {
@@ -88,7 +108,7 @@ func TestIntegrationLibraryElementPermissions(t *testing.T) {
 		})
 
 		t.Run("When a user tries to patch a library panel by moving it to a folder that doesn't exist, it should fail", func(t *testing.T) {
-			patchLibraryElement(t, grafanaListedAddr, "admin2", "admin", uid, "non-existent-folder-uid", http.StatusBadRequest)
+			patchLibraryElement(t, grafanaListedAddr, "admin2", "admin", uid, "non-existent-folder-uid", missingFolderStatus)
 		})
 
 		t.Run("When editor tries to move library panel to folder, it should succeed", func(t *testing.T) {
@@ -160,8 +180,26 @@ func TestIntegrationLibraryElementPermissions(t *testing.T) {
 
 func TestIntegrationLibraryElementGranularPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	for _, kubernetes := range []bool{false, true} {
+		t.Run(fmt.Sprintf("kubernetes=%t", kubernetes), func(t *testing.T) {
+			opts := testinfra.GrafanaOpts{}
+			if kubernetes {
+				opts.EnableFeatureToggles = []string{featuremgmt.FlagLibraryelementsKubernetesLibraryPanels}
+			} else {
+				opts.DisableFeatureToggles = []string{featuremgmt.FlagLibraryelementsKubernetesLibraryPanels}
+			}
+			testLibraryElementGranularPermissions(t, opts)
+		})
+	}
+}
 
-	dir, path := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{})
+func testLibraryElementGranularPermissions(t *testing.T, opts testinfra.GrafanaOpts) {
+	// Kubernetes AuthZ denies before the legacy folder-visibility lookup.
+	createDeniedStatus, readDeniedStatus := http.StatusBadRequest, http.StatusNotFound
+	if slices.Contains(opts.EnableFeatureToggles, featuremgmt.FlagLibraryelementsKubernetesLibraryPanels) {
+		createDeniedStatus, readDeniedStatus = http.StatusForbidden, http.StatusForbidden
+	}
+	dir, path := testinfra.CreateGrafDir(t, opts)
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
 	require.NoError(t, err)
@@ -213,7 +251,7 @@ func TestIntegrationLibraryElementGranularPermissions(t *testing.T) {
 			// and the legacy create handler falls back to BadRequest. This
 			// matches the historical "you can't see the folder" semantics
 			// (a 4xx that doesn't disclose existence).
-			createLibraryElement(t, grafanaListedAddr, "granular-viewer", "granular-viewer", folder2UID, http.StatusBadRequest)
+			createLibraryElement(t, grafanaListedAddr, "granular-viewer", "granular-viewer", folder2UID, createDeniedStatus)
 		})
 
 		t.Run("When viewer doesn't have write access to general folder, they cannot create library element in general", func(t *testing.T) {
@@ -253,7 +291,7 @@ func TestIntegrationLibraryElementGranularPermissions(t *testing.T) {
 			// entirely; folderService.Get returns ErrFolderNotFound, which
 			// the legacy get handler maps to 404 (NotFound) — k8s-style
 			// "you don't see this resource" rather than 403.
-			getLibraryElement(t, grafanaListedAddr, "granular-viewer", "granular-viewer", inFolder2, http.StatusNotFound)
+			getLibraryElement(t, grafanaListedAddr, "granular-viewer", "granular-viewer", inFolder2, readDeniedStatus)
 		})
 
 		t.Run("When viewer has limited folder access, they only see library elements from accessible folders", func(t *testing.T) {
@@ -282,8 +320,21 @@ func TestIntegrationLibraryElementGranularPermissions(t *testing.T) {
 // scoped denial is a different code path (handled by the per-element filter) covered elsewhere.
 func TestIntegrationLibraryElementNameRouteRequiresReadPermission(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	for _, kubernetes := range []bool{false, true} {
+		t.Run(fmt.Sprintf("kubernetes=%t", kubernetes), func(t *testing.T) {
+			opts := testinfra.GrafanaOpts{}
+			if kubernetes {
+				opts.EnableFeatureToggles = []string{featuremgmt.FlagLibraryelementsKubernetesLibraryPanels}
+			} else {
+				opts.DisableFeatureToggles = []string{featuremgmt.FlagLibraryelementsKubernetesLibraryPanels}
+			}
+			testLibraryElementNameRouteRequiresReadPermission(t, opts)
+		})
+	}
+}
 
-	dir, path := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{})
+func testLibraryElementNameRouteRequiresReadPermission(t *testing.T, opts testinfra.GrafanaOpts) {
+	dir, path := testinfra.CreateGrafDir(t, opts)
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
 	require.NoError(t, err)
@@ -443,10 +494,9 @@ func makeHTTPRequest(t *testing.T, method, url string, body interface{}, expecte
 	require.NoError(t, err)
 	// nolint:errcheck
 	defer resp.Body.Close()
-	require.Equal(t, expectedStatus, resp.StatusCode)
-
 	respBody, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
+	require.Equal(t, expectedStatus, resp.StatusCode, string(respBody))
 	return respBody
 }
 

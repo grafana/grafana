@@ -20,6 +20,8 @@ import (
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
 
+	authlib "github.com/grafana/authlib/types"
+
 	dashboardV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	folderV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/api/dtos"
@@ -51,44 +53,53 @@ func (l *LibraryElementService) registerAPIEndpoints() {
 	authorize := ac.Middleware(l.AccessControl)
 
 	l.RouteRegister.Group("/api/library-elements", func(entities routing.RouteRegister) {
-		uidScope := ScopeLibraryPanelsProvider.GetResourceScopeUID(ac.Parameter(":uid"))
 		entities.Post("/", authorize(ac.EvalPermission(ActionLibraryPanelsCreate)), routing.Wrap(l.createHandler))
-		entities.Delete("/:uid", l.authorizeLibraryPanelUID(ac.EvalPermission(ActionLibraryPanelsDelete, uidScope)), routing.Wrap(l.deleteHandler))
+		entities.Delete("/:uid", authorize(ac.EvalPermission(ActionLibraryPanelsDelete)), l.authorizeLibraryPanelUID(utils.VerbDelete), routing.Wrap(l.deleteHandler))
 		entities.Get("/", authorize(ac.EvalPermission(ActionLibraryPanelsRead)), routing.Wrap(l.getAllHandler))
 		entities.Get("/:uid", authorize(ac.EvalPermission(ActionLibraryPanelsRead)), routing.Wrap(l.getHandler))
-		entities.Get("/:uid/connections/", l.authorizeLibraryPanelUID(ac.EvalPermission(ActionLibraryPanelsRead, uidScope)), routing.Wrap(l.getConnectionsHandler))
+		entities.Get("/:uid/connections/", authorize(ac.EvalPermission(ActionLibraryPanelsRead)), l.authorizeLibraryPanelUID(utils.VerbGet), routing.Wrap(l.getConnectionsHandler))
 		entities.Get("/name/:name", authorize(ac.EvalPermission(ActionLibraryPanelsRead)), routing.Wrap(l.getByNameHandler))
-		entities.Patch("/:uid", l.authorizeLibraryPanelUID(ac.EvalPermission(ActionLibraryPanelsWrite, uidScope)), routing.Wrap(l.patchHandler))
+		entities.Patch("/:uid", authorize(ac.EvalPermission(ActionLibraryPanelsWrite)), l.authorizeLibraryPanelUID(utils.VerbUpdate), routing.Wrap(l.patchHandler))
 	})
 }
 
-// authorizeLibraryPanelUID makes the legacy UID-scoped RBAC middleware work for
-// panels that exist only in the k8s store. The scope resolver normally discovers
-// a panel's folder from legacy SQL, which is unavailable in standalone/unified
-// storage. Fetch the k8s metadata with the service identity and seed the request
-// cache before evaluating the same legacy permission.
-func (l *LibraryElementService) authorizeLibraryPanelUID(evaluator ac.Evaluator) web.Handler {
-	authorize := ac.Middleware(l.AccessControl)(evaluator).(func(*contextmodel.ReqContext))
+// authorizeLibraryPanelUID resolves stored metadata before checking the original requester.
+func (l *LibraryElementService) authorizeLibraryPanelUID(verb string) web.Handler {
 	return func(c *contextmodel.ReqContext) {
-		if useKubernetesLibraryPanels(c.Req.Context()) {
-			uid := web.Params(c.Req)[":uid"]
+		ctx := c.Req.Context()
+		uid := web.Params(c.Req)[":uid"]
+		var folderUID string
+		namespace := request.GetNamespaceMapper(l.Cfg)(c.OrgID)
+		if useKubernetesLibraryPanels(ctx) {
 			client, ok := l.k8sHandler.getClient(c)
 			if !ok {
 				return
 			}
-			serviceCtx, _ := identity.WithServiceIdentity(c.Req.Context(), c.OrgID)
+			serviceCtx, _ := identity.WithServiceIdentity(ctx, c.OrgID)
 			panel, err := client.Get(serviceCtx, uid, v1.GetOptions{})
 			if err != nil {
 				l.k8sHandler.writeError(c, err)
 				return
 			}
-			folderUID := panel.GetAnnotations()[utils.AnnoKeyFolder]
-			c.Req = c.Req.WithContext(withPanelFolders(c.Req.Context(), []model.LibraryElementDTO{{
-				UID:       uid,
-				FolderUID: folderUID,
-			}}))
+			folderUID = panel.GetAnnotations()[utils.AnnoKeyFolder]
+			namespace = l.k8sHandler.namespacer(c.OrgID)
+		} else {
+			// Fetch authorization metadata as the service, just as on the Kubernetes path.
+			// Check below still uses the original user and context before invoking the handler.
+			serviceCtx, serviceRequester := identity.WithServiceIdentity(ctx, c.OrgID)
+			panel, err := l.getLibraryElementByUid(serviceCtx, serviceRequester, model.GetLibraryElementCommand{UID: uid, FolderName: dashboards.RootFolderName}, nil)
+			if err != nil {
+				l.toLibraryElementError(err, "Failed to get library element").WriteTo(c)
+				return
+			}
+			folderUID = panel.FolderUID
 		}
-		authorize(c)
+		allowed, err := CheckLibraryPanelAccess(ctx, l.accessClient, c.SignedInUser, namespace, verb, uid, folderUID)
+		if err != nil {
+			c.JsonApiErr(http.StatusInternalServerError, "unable to evaluate library panel permissions", err)
+		} else if !allowed {
+			c.JsonApiErr(http.StatusForbidden, "insufficient permissions for library panel", nil)
+		}
 	}
 }
 
@@ -217,7 +228,7 @@ func (l *LibraryElementService) deleteHandler(c *contextmodel.ReqContext) respon
 func (l *LibraryElementService) getHandler(c *contextmodel.ReqContext) response.Response {
 	ctx := c.Req.Context()
 	if useKubernetesLibraryPanels(ctx) {
-		l.k8sHandler.getK8sLibraryElement(c, l.AccessControl)
+		l.k8sHandler.getK8sLibraryElement(c, l.accessClient)
 		return nil // already handled in the k8s handler
 	}
 
@@ -232,7 +243,7 @@ func (l *LibraryElementService) getHandler(c *contextmodel.ReqContext) response.
 		return l.toLibraryElementError(err, "Failed to get library element")
 	}
 
-	allowed, err := l.AccessControl.Evaluate(ctx, c.SignedInUser, ac.EvalPermission(ActionLibraryPanelsRead, ScopeLibraryPanelsProvider.GetResourceScopeUID(web.Params(c.Req)[":uid"])))
+	allowed, err := l.checkLibraryPanelAccess(ctx, c.SignedInUser, utils.VerbGet, element.UID, element.FolderUID)
 	if err != nil {
 		return response.Error(http.StatusInternalServerError, "unable to evaluate library panel permissions", err)
 	} else if !allowed {
@@ -268,7 +279,7 @@ func (l *LibraryElementService) getAllHandler(c *contextmodel.ReqContext) respon
 	}
 
 	if useKubernetesLibraryPanels(c.Req.Context()) {
-		l.k8sHandler.getAllK8sLibraryElements(c, query)
+		l.k8sHandler.getAllK8sLibraryElements(c, query, l.accessClient)
 		return nil // already handled in the k8s handler
 	}
 	// Add cache entry to context for enabling folder tree caching
@@ -479,11 +490,9 @@ func (l *LibraryElementService) getByNameHandler(c *contextmodel.ReqContext) res
 
 func (l *LibraryElementService) filterLibraryPanelsByPermission(c *contextmodel.ReqContext, elements []model.LibraryElementDTO) ([]model.LibraryElementDTO, error) {
 	filteredPanels := make([]model.LibraryElementDTO, 0)
-	// Record each panel's folder so the permission scope resolver can skip the
-	// per-panel database lookup it would otherwise do to rediscover the folder.
-	ctx := withPanelFolders(c.Req.Context(), elements)
+	ctx := c.Req.Context()
 	for _, p := range elements {
-		allowed, err := l.AccessControl.Evaluate(ctx, c.SignedInUser, ac.EvalPermission(ActionLibraryPanelsRead, ScopeLibraryPanelsProvider.GetResourceScopeUID(p.UID)))
+		allowed, err := l.checkLibraryPanelAccess(ctx, c.SignedInUser, utils.VerbGet, p.UID, p.FolderUID)
 		if err != nil {
 			// This could fail because the folder that contains the library panel does not exist or the user doesn't have permissions to read it.
 			// We skip it instead of breaking the library panel list rendering flow and log the error.
@@ -696,7 +705,7 @@ func newLibraryElementsK8sHandler(cfg *setting.Cfg, clientConfigProvider grafana
 	}
 }
 
-func (lk8s *libraryElementsK8sHandler) getK8sLibraryElement(c *contextmodel.ReqContext, accessControl ac.AccessControl) {
+func (lk8s *libraryElementsK8sHandler) getK8sLibraryElement(c *contextmodel.ReqContext, accessClient authlib.AccessClient) {
 	uid := web.Params(c.Req)[":uid"]
 	client, ok := lk8s.getClient(c)
 	if !ok {
@@ -709,12 +718,8 @@ func (lk8s *libraryElementsK8sHandler) getK8sLibraryElement(c *contextmodel.ReqC
 		return
 	}
 
-	folderUID := out.GetAnnotations()[utils.AnnoKeyFolder]
-	authCtx := withPanelFolders(c.Req.Context(), []model.LibraryElementDTO{{UID: uid, FolderUID: folderUID}})
-	allowed, err := accessControl.Evaluate(authCtx, c.SignedInUser, ac.EvalPermission(
-		ActionLibraryPanelsRead,
-		ScopeLibraryPanelsProvider.GetResourceScopeUID(uid),
-	))
+	allowed, err := CheckLibraryPanelAccess(c.Req.Context(), accessClient, c.SignedInUser,
+		lk8s.namespacer(c.OrgID), utils.VerbGet, uid, out.GetAnnotations()[utils.AnnoKeyFolder])
 	if err != nil {
 		c.JsonApiErr(http.StatusInternalServerError, "unable to evaluate library panel permissions", err)
 		return
@@ -933,15 +938,8 @@ func (lk8s *libraryElementsK8sHandler) deleteK8sLibraryElement(c *contextmodel.R
 	})
 }
 
-// getAllK8sLibraryElements serves GET /api/library-elements from the k8s API.
-// Per-item read permissions (including folder inheritance) are enforced by the
-// stores themselves: the legacy store evaluates library.panels:read per item and
-// unified storage filters through the authz access client. This makes the legacy
-// handler's folder-tree post-filtering redundant here, with one deliberate
-// difference: a panel the user can read through a direct panel-scoped grant is
-// returned even when its parent folder is not viewable, whereas the legacy
-// folder-tree filter would hide it.
-func (lk8s *libraryElementsK8sHandler) getAllK8sLibraryElements(c *contextmodel.ReqContext, query model.SearchLibraryElementsQuery) {
+// getAllK8sLibraryElements filters readable panels before computing pagination and counts.
+func (lk8s *libraryElementsK8sHandler) getAllK8sLibraryElements(c *contextmodel.ReqContext, query model.SearchLibraryElementsQuery, accessClient authlib.AccessClient) {
 	if query.PerPage <= 0 {
 		query.PerPage = 100
 	}
@@ -963,7 +961,19 @@ func (lk8s *libraryElementsK8sHandler) getAllK8sLibraryElements(c *contextmodel.
 		return
 	}
 
-	filtered := lk8s.filterK8sLibraryPanels(c, items, query, folderUIDFilter)
+	readable := make([]unstructured.Unstructured, 0, len(items))
+	for _, item := range items {
+		allowed, err := CheckLibraryPanelAccess(c.Req.Context(), accessClient, c.SignedInUser,
+			lk8s.namespacer(c.OrgID), utils.VerbGet, item.GetName(), item.GetAnnotations()[utils.AnnoKeyFolder])
+		if err != nil {
+			c.JsonApiErr(http.StatusInternalServerError, "unable to evaluate library panel permissions", err)
+			return
+		}
+		if allowed {
+			readable = append(readable, item)
+		}
+	}
+	filtered := lk8s.filterK8sLibraryPanels(c, readable, query, folderUIDFilter)
 
 	sortAsc := query.SortDirection != sort.SortAlphaDesc.Name
 	sortK8sLibraryPanelsByTitle(filtered, sortAsc)
