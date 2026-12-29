@@ -152,7 +152,7 @@ func (h *Handler) serveSettings(w http.ResponseWriter, r *http.Request, namespac
 			upstream.WriteError(w, http.StatusBadRequest, "Cannot disable auto-enabled plugin")
 			return
 		}
-		if err := h.updateSettings(r, namespace, plugin.ID, cmd.Enabled, cmd.JSONData, cmd.SecureJSONData); err != nil {
+		if err := h.updateSettings(w, r, namespace, plugin.ID, cmd.Enabled, cmd.JSONData, cmd.SecureJSONData); err != nil {
 			writeSettingsError(w, err)
 			return
 		}

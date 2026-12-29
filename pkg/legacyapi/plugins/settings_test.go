@@ -174,6 +174,50 @@ func TestStandaloneSettingsWrites(t *testing.T) {
 			"POST /apis/canonical-app/v0alpha1/namespaces/default/app",
 		}, paths)
 	})
+	for _, tc := range []struct{ name, query, sent string }{
+		{name: "warns by default", query: "?other=x", sent: "fieldValidation=Warn"},
+		{name: "validates strictly on request", query: "?fieldValidation=Strict&other=x", sent: "fieldValidation=Strict"},
+		{name: "skips validation on request", query: "?fieldValidation=Ignore", sent: "fieldValidation=Ignore"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			strict := tc.sent == "fieldValidation=Strict"
+			var written bool
+			api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == metadataPath:
+					_, _ = w.Write([]byte(appMetadata))
+				case r.Method == http.MethodGet:
+					require.Empty(t, r.URL.RawQuery)
+					_, _ = w.Write([]byte(`{"spec":{}}`))
+				default:
+					written = true
+					require.Equal(t, tc.sent, r.URL.RawQuery)
+					if strict {
+						w.WriteHeader(http.StatusUnprocessableEntity)
+						_, _ = w.Write([]byte(`{"message":"spec is invalid"}`))
+						return
+					}
+					w.Header().Add("Warning", `299 - "first"`)
+					w.Header().Add("Warning", `299 - "second"`)
+					w.WriteHeader(http.StatusOK)
+				}
+			})
+			r := httptest.NewRequest(http.MethodPost, "/api/plugins/my-app/settings"+tc.query, strings.NewReader(`{"enabled":true}`))
+			r = r.WithContext(identity.WithRequester(r.Context(), &identity.StaticRequester{OrgID: 1, Namespace: "default"}))
+			w := httptest.NewRecorder()
+			(&Handler{API: api, SettingsWriteAPI: api, SettingsWriteChecker: func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
+				return authorizer.DecisionAllow, "", nil
+			}}).Serve(w, r, "default", Call{PluginID: "my-app", Subresource: Settings})
+			require.True(t, written)
+			if strict {
+				require.Equal(t, http.StatusUnprocessableEntity, w.Code)
+				require.Equal(t, "spec is invalid", decode(t, w)["message"])
+				return
+			}
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			require.Equal(t, []string{`299 - "first"`, `299 - "second"`}, w.Header().Values("Warning"))
+		})
+	}
 	t.Run("refuses disabling an auto-enabled app", func(t *testing.T) {
 		api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			require.Equal(t, metadataPath, r.URL.Path)
