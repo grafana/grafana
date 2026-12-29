@@ -102,10 +102,17 @@ export const LogsTableFieldSelector = ({
 
   const suggestedFields = useMemo(() => {
     return getSuggestedFields(dataFrames[0], displayedColumns, defaultColumns).filter(
-      (field) => field.name !== LOG_LINE_BODY_FIELD_NAME && field.name !== OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME
+      (field) =>
+        field.name in columnsWithMeta &&
+        field.name !== LOG_LINE_BODY_FIELD_NAME &&
+        field.name !== OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME
     );
-  }, [dataFrames, defaultColumns, displayedColumns, getSuggestedFields]);
-  const fields = useMemo(() => getFieldsWithStats(dataFrames), [dataFrames]);
+  }, [columnsWithMeta, dataFrames, defaultColumns, displayedColumns, getSuggestedFields]);
+  // The names come from `labels`, which still has the ones whose column a user transformation removed.
+  const fields = useMemo(
+    () => getFieldsWithStats(dataFrames).filter((field) => field.name in columnsWithMeta),
+    [columnsWithMeta, dataFrames]
+  );
 
   return width > FIELD_SELECTOR_MIN_WIDTH * 2 ? (
     <FieldSelector

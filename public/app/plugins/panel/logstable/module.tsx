@@ -9,9 +9,11 @@ import { LogsTable } from './LogsTable';
 import { logsTablePanelFieldConfig } from './logsTableFieldConfig';
 import { defaultOptions, type Options } from './panelcfg.gen';
 import { logstableSuggestionsSupplier } from './suggestions';
+import { getLogsSystemTransformations } from './transforms/extractLogsFieldsTransform';
 
 export const plugin = new PanelPlugin<Options & TableOptions, TableFieldConfig>(LogsTable)
   .useFieldConfig(logsTablePanelFieldConfig)
+  .setSystemTransformations(getLogsSystemTransformations)
   .setPanelOptions((builder) => {
     addTableCustomPanelOptions(builder);
     const logsTableCategory = [t('logstable.category-table', 'Logs Table')];

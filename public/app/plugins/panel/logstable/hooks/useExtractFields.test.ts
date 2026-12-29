@@ -1,4 +1,5 @@
 import { renderHook, waitFor } from '@testing-library/react';
+import { lastValueFrom } from 'rxjs';
 
 import {
   type DataLink,
@@ -9,6 +10,7 @@ import {
   LoadingState,
   standardEditorsRegistry,
   toDataFrame,
+  transformDataFrame,
 } from '@grafana/data';
 import { setTemplateSrv } from '@grafana/runtime';
 import { getAllOptionEditors } from 'app/core/components/OptionsUI/registry';
@@ -20,6 +22,7 @@ import { extractFieldsTransformer } from 'app/features/transformers/extractField
 // Internal package imports, but not exposed to end users, how do we expect plugin developers to test anything that contains a transform?
 import { mockTransformationsRegistry } from '../../../../../../packages/grafana-data/src/utils/tests/mockTransformationsRegistry';
 import { initTemplateSrv } from '../../../../../test/helpers/initTemplateSrv';
+import { getLogsSystemTransformations } from '../transforms/extractLogsFieldsTransform';
 
 import { useExtractFields } from './useExtractFields';
 
@@ -127,6 +130,22 @@ describe('useExtractFields', () => {
     // Give any pending async extraction a chance to resolve before asserting nothing happened.
     await Promise.resolve();
     expect(result.current.extractedFrame).toBeNull();
+  });
+
+  test('returns a frame that was extracted before it reached the panel as is', async () => {
+    const series = await lastValueFrom(
+      transformDataFrame(getLogsSystemTransformations({ series: testLogsDataFrame }), testLogsDataFrame)
+    );
+    const { result } = renderHook(() =>
+      useExtractFields({
+        rawTableFrame: series[0],
+        timeZone: 'utc',
+        loadingState: LoadingState.Done,
+        fieldConfig: { defaults: {}, overrides: [] },
+      })
+    );
+
+    expect(result.current.extractedFrame).toBe(series[0]);
   });
 
   test('re-extracts when a new frame arrives after loading completes', async () => {

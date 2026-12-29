@@ -45,6 +45,7 @@ import { onSortOrderChange } from './options/onSortOrderChange';
 import { type Options } from './options/types';
 import { type Options as LogsTableOptions } from './panelcfg.gen';
 import { getInitialRowIndex } from './props/getInitialRowIndex';
+import { omitExtractedLabels } from './transforms/extractLogsFieldsTransform';
 import {
   type BuildLinkToLogLine,
   isBuildLinkToLogLine,
@@ -81,7 +82,9 @@ export const LogsTable = ({
   const { app } = usePanelContext();
   const otelLogsFormattingEnabled = useBooleanFlagValue('otelLogsFormatting', false);
 
-  const rawTableFrame: DataFrame | null = data.series[frameIndex] ? data.series[frameIndex] : null;
+  const tableFrame: DataFrame | null = data.series[frameIndex] ? data.series[frameIndex] : null;
+  // CSV download extracts `labels` itself, and a label named `id` or `severity` must not be read as the field of the log.
+  const rawTableFrame = useMemo(() => (tableFrame ? omitExtractedLabels(tableFrame) : null), [tableFrame]);
   const logsFrame: LogsFrame | null = useMemo(
     () => (rawTableFrame ? parseLogsFrame(rawTableFrame) : null),
     [rawTableFrame]
@@ -225,7 +228,7 @@ export const LogsTable = ({
 
   // Extract fields transform
   const { extractedFrame } = useExtractFields({
-    rawTableFrame,
+    rawTableFrame: tableFrame,
     fieldConfig,
     timeZone,
     replaceVariables,
