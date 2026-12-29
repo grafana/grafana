@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Lägg till",
       "aria-label-delete": "Ta bort",
+      "label-content-type": "",
       "placeholder-key": "Nyckel",
       "placeholder-name": "Namn",
       "placeholder-value": "Värde"
@@ -3530,6 +3531,8 @@
         "success": "Regeln lades till korrekt"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Regeln har raderats"
       },
       "health": {
@@ -17748,6 +17751,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Visa procentuell förändring",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Text justering",
     "name-text-mode": "Textläge",

@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "追加",
       "aria-label-delete": "削除",
+      "label-content-type": "",
       "placeholder-key": "キー",
       "placeholder-name": "名前",
       "placeholder-value": "値"
@@ -3493,6 +3494,8 @@
         "success": "ルールの追加に成功しました"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "正常に削除されました"
       },
       "health": {
@@ -17584,6 +17587,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "変化率を表示",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "テキストの配置",
     "name-text-mode": "テキストモード",

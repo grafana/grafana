@@ -146,6 +146,53 @@ describe('Step2AlertRules', () => {
     hookMock.mockImplementation(runtime.useDataSourceInstanceList);
   });
 
+  it('says the overwrite check failed, and checks again when asked to retry', async () => {
+    const group = alertingFactory.ruler.grafana.group.build({ name: 'existing-group' });
+    let rulerRequests = 0;
+    server.use(
+      getCustomSearchHandler([
+        {
+          resource: 'folders',
+          name: 'existing-folder',
+          title: 'existing-namespace',
+          folder: 'target-folder',
+          field: {},
+        },
+      ]),
+      http.get('/api/ruler/grafana/api/v1/rules/existing-folder', () =>
+        ++rulerRequests === 1
+          ? HttpResponse.json({ message: 'unavailable' }, { status: 500 })
+          : HttpResponse.json({ 'existing-namespace': [group] })
+      )
+    );
+    const user = userEvent.setup();
+    render(
+      <TestWrapper
+        defaultValues={{
+          rulesSource: 'yaml',
+          rulesYamlFile: new File(
+            [
+              'namespace: existing-namespace\ngroups:\n  - name: incoming-group\n    rules:\n      - alert: Incoming alert\n        expr: up == 0\n',
+            ],
+            'existing-namespace.yaml',
+            { type: 'application/yaml' }
+          ),
+          targetFolder: { uid: 'target-folder', title: 'Target folder' },
+        }}
+      >
+        <Step2Content step1Completed={false} canImport={true} />
+      </TestWrapper>
+    );
+
+    expect(await screen.findByText('Could not check the target folder')).toBeInTheDocument();
+    expect(screen.queryByText('Some existing rules may be overwritten')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('Some existing rules may be overwritten')).toBeInTheDocument();
+    expect(screen.queryByText('Could not check the target folder')).not.toBeInTheDocument();
+  });
+
   it('previews overwritten rules as read-only JSON when warning details are expanded', async () => {
     const rule = alertingFactory.ruler.grafana.alertingRule.build({ grafana_alert: { title: 'Existing alert' } });
     const group = alertingFactory.ruler.grafana.group.build({ name: 'existing-group', rules: [rule] });

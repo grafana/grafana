@@ -59,8 +59,8 @@ describe('ParamsEditor', () => {
 
     render(<ParamsEditor value={existing} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    await user.type(screen.getAllByLabelText('Key')[0], 'alpha');
-    await user.type(screen.getAllByLabelText('Value')[0], 'first');
+    await user.type(screen.getByLabelText('Key', { selector: 'input:enabled' }), 'alpha');
+    await user.type(screen.getByLabelText('Value', { selector: 'input:enabled' }), 'first');
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(mockOnChange).toHaveBeenCalledWith([
@@ -75,8 +75,8 @@ describe('ParamsEditor', () => {
 
     render(<ParamsEditor value={existing} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    await user.type(screen.getAllByLabelText('Key')[0], 'key1');
-    await user.type(screen.getAllByLabelText('Value')[0], 'newValue');
+    await user.type(screen.getByLabelText('Key', { selector: 'input:enabled' }), 'key1');
+    await user.type(screen.getByLabelText('Value', { selector: 'input:enabled' }), 'newValue');
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(mockOnChange).toHaveBeenCalledWith([['key1', 'newValue']]);
@@ -91,10 +91,9 @@ describe('ParamsEditor', () => {
 
     render(<ParamsEditor value={existing} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
-    expect(deleteButtons).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Delete keyB' })).toBeInTheDocument();
 
-    await user.click(deleteButtons[0]);
+    await user.click(screen.getByRole('button', { name: 'Delete keyA' }));
 
     expect(mockOnChange).toHaveBeenCalledWith([['keyB', 'valueB']]);
   });
@@ -136,14 +135,13 @@ describe('ParamsEditor', () => {
 
     render(<ParamsEditor value={existing} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    const keyInputs = screen.getAllByLabelText('Key');
-    const valueInputs = screen.getAllByLabelText('Value');
-    expect(keyInputs).toHaveLength(2);
-    expect(keyInputs[1]).toHaveValue('headerName');
-    expect(keyInputs[1]).toBeDisabled();
-    expect(valueInputs).toHaveLength(2);
-    expect(valueInputs[1]).toHaveValue('headerValue');
-    expect(valueInputs[1]).toBeDisabled();
+    const keyInput = screen.getByDisplayValue('headerName');
+    expect(keyInput).toHaveAccessibleName('Key');
+    expect(keyInput).toBeDisabled();
+
+    const valueInput = screen.getByDisplayValue('headerValue');
+    expect(valueInput).toHaveAccessibleName('Value');
+    expect(valueInput).toBeDisabled();
   });
 
   it('resets the add button to disabled after a param is added', async () => {
