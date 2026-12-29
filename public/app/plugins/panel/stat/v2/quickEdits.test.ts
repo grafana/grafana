@@ -35,7 +35,7 @@ describe('stat v2 quick edits', () => {
   it('offers the label options in the text edit, not the removed text mode', () => {
     const { optionIds } = getTextEdit();
 
-    expect(optionIds).toEqual(expect.arrayContaining(['showLabel', 'labelText']));
+    expect(optionIds).toEqual(expect.arrayContaining(['showLabel', 'labelText', 'showValue']));
     expect(optionIds).not.toContain('textMode');
   });
 

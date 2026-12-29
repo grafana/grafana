@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Tambahkan",
       "aria-label-delete": "Hapus",
+      "label-content-type": "",
       "placeholder-key": "Kunci",
       "placeholder-name": "Nama",
       "placeholder-value": "Nilai"
@@ -3493,6 +3494,8 @@
         "success": "Aturan berhasil ditambahkan"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Aturan berhasil dihapus"
       },
       "health": {
@@ -17584,6 +17587,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Tampilkan perubahan persen",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Perataan teks",
     "name-text-mode": "Mode teks",

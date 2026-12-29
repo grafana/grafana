@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Dodaj",
       "aria-label-delete": "Usuń",
+      "label-content-type": "",
       "placeholder-key": "Klucz",
       "placeholder-name": "Imię",
       "placeholder-value": "Wartość"
@@ -3604,6 +3605,8 @@
         "success": "Reguła dodana poprawnie"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Reguła usunięta poprawnie"
       },
       "health": {
@@ -18076,6 +18079,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Pokaż procent zmian",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Wyrównanie tekstu",
     "name-text-mode": "Tryb tekstowy",

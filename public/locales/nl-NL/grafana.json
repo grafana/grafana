@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Toevoegen",
       "aria-label-delete": "Verwijderen",
+      "label-content-type": "",
       "placeholder-key": "Sleutel",
       "placeholder-name": "Naam",
       "placeholder-value": "Waarde"
@@ -3530,6 +3531,8 @@
         "success": "Regel is toegevoegd"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Regel is verwijderd"
       },
       "health": {
@@ -17748,6 +17751,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Procentuele verandering",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Tekstuitlijning",
     "name-text-mode": "Tekstmodus",

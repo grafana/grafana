@@ -109,7 +109,7 @@ func openAPISpecs(c *cli.Context, target string) ([]openAPISpec, error) {
 				},
 			}
 			for _, v := range sdkopenapi.ServedVersions(&group) {
-				specs = append(specs, openAPISpec{group.Group, v, func() (*spec3.OpenAPI, error) { return sdkopenapi.Build(&group, v, opts) }})
+				specs = append(specs, openAPISpec{group.Group, v, func() (*spec3.OpenAPI, error) { return pluginroute.BuildGroupOpenAPI(&group, v, opts) }})
 			}
 		}
 		return specs, nil
