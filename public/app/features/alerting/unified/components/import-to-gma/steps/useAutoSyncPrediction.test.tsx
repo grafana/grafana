@@ -12,6 +12,7 @@ import {
   mimirAlertmanagerDataSourcePayload,
   setupDatasourcesEndpoint,
 } from '../../../mocks/server/configure/datasources';
+import { captureRequests } from '../../../mocks/server/events';
 import { setupAutoSyncConfig } from '../../../mocks/server/handlers/k8s/config.k8s';
 import { ALERTING_API_SERVER_BASE_URL } from '../../../mocks/server/utils';
 
@@ -49,7 +50,20 @@ beforeEach(() => {
   setupDatasourcesEndpoint(server, [MIMIR]);
 });
 
+afterEach(() => {
+  server.events.removeAllListeners();
+});
+
 describe('useAutoSyncPrediction', () => {
+  it('does not request the datasource list, which it never reads', async () => {
+    const requests = await captureRequests();
+
+    const { result } = renderPrediction();
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    expect(requests.map(({ url }) => new URL(url).pathname)).not.toContain('/api/datasources');
+  });
+
   it('predicts the name the first sync would use once everything has loaded', async () => {
     const { result } = renderPrediction();
 
