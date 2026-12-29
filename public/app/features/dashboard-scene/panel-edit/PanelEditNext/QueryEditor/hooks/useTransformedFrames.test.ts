@@ -294,6 +294,20 @@ describe('useTransformedFrames', () => {
     expect(result.current).not.toBe(nextFrames);
   });
 
+  it('holds the last output while it runs a custom operator that was built anew', () => {
+    const rebuilt = jest.fn();
+
+    const { result, rerender } = renderHook(({ c }: { c: TransformationConfigs }) => useTransformedFrames(c, frames), {
+      initialProps: { c: [jest.fn()] },
+    });
+
+    mockTransformDataFrame.mockReturnValue(new Observable(() => {}));
+    act(() => rerender({ c: [rebuilt] }));
+
+    expect(result.current).toBe(emitted);
+    expect(mockTransformDataFrame).toHaveBeenLastCalledWith([rebuilt], frames, expect.any(Object));
+  });
+
   it('drops what it was holding when the pipeline itself changes', () => {
     // A different set of configs is a different shape, so the previous output is not a stand-in for
     // it the way the same pipeline's last output is.

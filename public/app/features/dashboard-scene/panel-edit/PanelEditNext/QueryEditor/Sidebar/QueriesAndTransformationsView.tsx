@@ -105,10 +105,10 @@ export function QueriesAndTransformationsView() {
             onDragEnd={onTransformationDragEnd}
           />
         )}
-        <SystemTransformationCards transformations={systemTransformations.append} position="append" />
         {showTransformationGhost && (
           <GhostSidebarCard id={PENDING_CARD_ID.transformation} type={QueryEditorType.Transformation} />
         )}
+        <SystemTransformationCards transformations={systemTransformations.append} position="append" />
         {showTransformationsEmptyState && (
           <SectionEmptyState message={t('query-editor-next.sidebar.transformations-empty', 'No transformations')} />
         )}

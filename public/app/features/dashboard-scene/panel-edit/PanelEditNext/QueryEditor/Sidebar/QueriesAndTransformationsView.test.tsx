@@ -8,6 +8,7 @@ import { reportInteraction } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
+import { type QueryEditorUIState } from '../QueryEditorContext';
 import { dashboardDsSettingsMock, ds1SettingsMock, renderWithQueryEditorProvider } from '../testUtils';
 import { type Transformation } from '../types';
 
@@ -54,11 +55,13 @@ describe('QueryEditorSidebar', () => {
       systemTransformations: ResolvedSystemTransformations = {
         prepend: [{ id: 'limit', options: {} }],
         append: [{ id: 'reduce', options: {} }],
-      }
+      },
+      uiStateOverrides: Partial<QueryEditorUIState> = {}
     ) {
       renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
         transformations,
         panelState: { systemTransformations },
+        uiStateOverrides,
       });
 
       return screen.getAllByTestId(selectors.components.Transforms.systemTransformationRow);
@@ -89,6 +92,15 @@ describe('QueryEditorSidebar', () => {
       expect(
         screen.getByRole('list', { name: 'Panel transformations, applied after your transformations' })
       ).toContainElement(appended);
+    });
+
+    it('shows the placeholder for a new transformation where it will be added', () => {
+      const [prepended, appended] = renderWithSystemTransformations([], undefined, { pendingTransformation: {} });
+
+      // New ones go to the end of the user's list, which is still ahead of the appended group.
+      const placeholder = screen.getByText('New Transformation');
+      expect(prepended.compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(appended.compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
     });
 
     it('still names a transformation the registry cannot', () => {

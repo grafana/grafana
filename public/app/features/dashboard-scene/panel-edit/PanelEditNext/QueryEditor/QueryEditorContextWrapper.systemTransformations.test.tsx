@@ -1,6 +1,13 @@
+import { map } from 'rxjs';
 import { act, render, screen, waitFor } from 'test/test-utils';
 
-import { getDefaultTimeRange, LoadingState, standardTransformersRegistry, toDataFrame } from '@grafana/data';
+import {
+  type DataFrame,
+  getDefaultTimeRange,
+  LoadingState,
+  standardTransformersRegistry,
+  type SystemTransformationsSupplier,
+} from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { setPluginImportUtils } from '@grafana/runtime';
 import { SceneDataTransformer, SceneQueryRunner, SceneTimeRange, VizPanel } from '@grafana/scenes';
@@ -30,10 +37,13 @@ setPluginImportUtils(systemTransformationPluginImportUtils);
 
 const timeRange = getDefaultTimeRange();
 
-function queryResult(extraField?: string) {
-  const frame = frameWithLabels();
-  const fields = extraField ? [...frame.fields, { ...frame.fields[0], name: extraField }] : frame.fields;
-  return { state: LoadingState.Done, series: [toDataFrame({ ...frame, fields })], timeRange };
+function withField(frame: DataFrame, name: string): DataFrame {
+  // `state` caches the display name of the field this copies.
+  return { ...frame, fields: [...frame.fields, { ...frame.fields[0], name, state: undefined }] };
+}
+
+function queryResult(frame = frameWithLabels()) {
+  return { state: LoadingState.Done, series: [frame], timeRange };
 }
 
 describe('system transformations of a real panel', () => {
@@ -41,8 +51,16 @@ describe('system transformations of a real panel', () => {
     standardTransformersRegistry.setInit(getStandardTransformers);
   });
 
-  it('keeps the fields the plugin produces in the editor while a refresh is transformed', async () => {
-    registerPlugin('logs-table', (plugin) => plugin.setSystemTransformations(() => [EXTRACT_FIELDS_FIXTURE]));
+  it.each<{ registers: string; name: string; supplier: SystemTransformationsSupplier }>([
+    { registers: 'a config', name: 'Extract fields', supplier: () => [EXTRACT_FIELDS_FIXTURE] },
+    {
+      // The only kind that cannot be compared by value, so a new one is always a different pipeline.
+      registers: 'a new custom operator on every call',
+      name: 'Custom transformation (code defined)',
+      supplier: () => [() => map((frames) => frames.map((frame) => withField(frame, 'level')))],
+    },
+  ])('keeps the fields from $registers in the editor while a refresh is transformed', async ({ name, supplier }) => {
+    registerPlugin('logs-table', (plugin) => plugin.setSystemTransformations(supplier));
 
     const queryRunner = new SceneQueryRunner({ queries: [], data: queryResult(), runQueriesMode: 'manual' });
     const panel = new VizPanel({
@@ -67,15 +85,13 @@ describe('system transformations of a real panel', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-rfd-droppable-id="query-sidebar-transformations"]')).toBeInTheDocument();
     });
-    expect(screen.getByTestId(selectors.components.Transforms.systemTransformationRow)).toHaveTextContent(
-      'Extract fields'
-    );
+    expect(screen.getByTestId(selectors.components.Transforms.systemTransformationRow)).toHaveTextContent(name);
 
     await user.click(screen.getByRole('button', { name: 'Organize fields by name' }));
 
     const renameLevel = await screen.findByPlaceholderText('Rename level');
 
-    await act(async () => queryRunner.setState({ data: queryResult('added') }));
+    await act(async () => queryRunner.setState({ data: queryResult(withField(frameWithLabels(), 'added')) }));
 
     // The refresh has reached the editor, so the row has been through the gap before its output landed.
     expect(await screen.findByPlaceholderText('Rename added')).toBeInTheDocument();
