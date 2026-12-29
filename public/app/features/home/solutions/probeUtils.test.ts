@@ -9,7 +9,7 @@ import {
   getDataSourceInstanceList,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
+import { FlagKeys, getDataSourceEndpointByUid, setDataSourceInstanceSettings } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import {
@@ -35,6 +35,12 @@ jest.mock('@grafana/runtime', () => ({
   getDataSourceInstanceList: jest.fn(),
   getDefaultDataSourceInstanceListItem: jest.fn(),
 }));
+jest.mock('@grafana/runtime/internal', () => {
+  const runtime = jest.requireActual<{ getDataSourceEndpointByUid: typeof getDataSourceEndpointByUid }>(
+    '@grafana/runtime/internal'
+  );
+  return { ...runtime, getDataSourceEndpointByUid: jest.fn(runtime.getDataSourceEndpointByUid) };
+});
 const getDataSourceInstanceListMock = jest.mocked(getDataSourceInstanceList);
 const healthGetMock = jest.fn();
 
@@ -157,6 +163,47 @@ describe('probeProxyGet', () => {
     jest.mocked(getBackendSrv).mockReturnValue({ fetch: mockFetch } as unknown as BackendSrv);
   });
 
+  afterEach(() => {
+    setDataSourceInstanceSettings({});
+    setTestFlags({});
+  });
+
+  it('uses the datasource API for an enabled proxy', async () => {
+    setDataSourceInstanceSettings({
+      Tempo: {
+        name: 'Tempo',
+        uid: 'tempo',
+        type: 'tempo',
+        meta: { id: 'tempo' } as DataSourceInstanceListItem['meta'],
+        access: 'proxy',
+        readOnly: false,
+        jsonData: {},
+      },
+    });
+    setTestFlags({ 'datasources.apiserver.fe-allowed-types': { proxy: ['tempo'] } });
+    mockFetch.mockReturnValue(of({ data: { traces: [] } }));
+
+    await expect(probeProxyGet('tempo', 'api/search', params)).resolves.toEqual({ traces: [] });
+    expect(mockFetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: '/apis/tempo.datasource.grafana.app/v0alpha1/namespaces/default/datasources/tempo/proxy/api/search',
+        params,
+      })
+    );
+  });
+
+  it('does not send a request if the probe is aborted during settings lookup', async () => {
+    const lookup = deferred<Awaited<ReturnType<typeof getDataSourceEndpointByUid>>>();
+    jest.mocked(getDataSourceEndpointByUid).mockReturnValueOnce(lookup.promise);
+    const controller = new AbortController();
+    const promise = probeProxyGet('tempo', 'api/search', params, PROBE_TIMEOUT_MS, controller.signal);
+    controller.abort();
+    lookup.resolve({ url: '/api/datasources/proxy/uid/tempo', useNewApi: false });
+
+    await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('resolves with the response body of a proxied GET', async () => {
     mockFetch.mockReturnValue(of({ data: { traces: [] } }));
 
@@ -171,11 +218,17 @@ describe('probeProxyGet', () => {
   });
 
   it('unsubscribes a request still pending when the parent aborts', async () => {
+    const started = deferred<void>();
     const teardown = jest.fn();
-    mockFetch.mockReturnValue(new Observable(() => teardown));
+    mockFetch.mockReturnValue(
+      new Observable(() => {
+        started.resolve();
+        return teardown;
+      })
+    );
     const controller = new AbortController();
     const promise = probeProxyGet('tempo', 'api/search', params, PROBE_TIMEOUT_MS, controller.signal);
-
+    await started.promise;
     controller.abort();
 
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
