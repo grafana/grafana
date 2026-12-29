@@ -90,10 +90,8 @@ func TestIntegrationLocalStorageClientStop(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, kvDB.Close()) })
 			reg := prometheus.NewRegistry()
-			type contextKey struct{}
-			ctx := context.WithValue(t.Context(), contextKey{}, t.Name())
 			discovery := contextManifestDiscovery{contexts: make(chan context.Context, 1)}
-			client, err := ProvideUnifiedStorageClient(ctx, &Options{
+			client, err := ProvideUnifiedStorageClient(&Options{
 				Cfg: cfg, DB: store, EDB: dbProvider, KV: resource.NewBadgerKV(kvDB),
 				Features: featuremgmt.WithFeatures(), Tracer: tracing.NewNoopTracerService(), Reg: reg,
 				Authzc: authlib.FixedAccessClient(true), ManifestDiscovery: discovery,
@@ -103,19 +101,22 @@ func TestIntegrationLocalStorageClientStop(t *testing.T) {
 			require.True(t, ok, "local client hid the owned server's lifecycle")
 			stop := sync.OnceValue(func() error { return stopper.Stop(context.WithoutCancel(t.Context())) })
 			t.Cleanup(func() { require.NoError(t, stop()) })
+			var manifestContext context.Context
 			if storageType == options.StorageTypeUnified {
 				select {
-				case observed := <-discovery.contexts:
-					require.Equal(t, t.Name(), observed.Value(contextKey{}), "manifest watcher lost the initializer context")
+				case manifestContext = <-discovery.contexts:
 				case <-time.After(10 * time.Second):
 					t.Fatal("manifest watcher did not start")
 				}
 			}
 			req := &resourcepb.ListStoredResourcesRequest{Namespace: "default"}
-			ctx = identity.WithServiceIdentityContext(ctx, 1)
+			ctx := identity.WithServiceIdentityContext(t.Context(), 1)
 			_, err = client.ListStoredResources(ctx, req)
 			require.NoError(t, err)
 			require.NoError(t, stop())
+			if manifestContext != nil {
+				require.ErrorIs(t, manifestContext.Err(), context.Canceled, "manifest watcher survived storage shutdown")
+			}
 			_, err = client.ListStoredResources(ctx, req)
 			require.ErrorContains(t, err, "service is stopped")
 		})
@@ -246,7 +247,7 @@ func TestProvideUnifiedStorageClientRejectsLegacyBlobURL(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.Raw.Section("grafana-apiserver").Key("blob_url").SetValue("mem://")
 
-	_, err := ProvideUnifiedStorageClient(t.Context(), &Options{Cfg: cfg}, nil, nil, nil, nil)
+	_, err := ProvideUnifiedStorageClient(&Options{Cfg: cfg}, nil, nil, nil, nil)
 	require.ErrorContains(t, err, "blob_url is no longer supported")
 }
 
@@ -263,7 +264,7 @@ func TestUnifiedStorageClient(t *testing.T) {
 			resourceServer.resetCalls()
 			indexServer.resetCalls()
 
-			client, err := newClient(t.Context(),
+			client, err := newClient(
 				options.StorageOptions{
 					StorageType: options.StorageTypeUnifiedGrpc,
 					Address:     resourceServerAddress,
@@ -307,7 +308,7 @@ func TestUnifiedStorageClient(t *testing.T) {
 			resourceServer.resetCalls()
 			indexServer.resetCalls()
 
-			client, err := newClient(t.Context(),
+			client, err := newClient(
 				options.StorageOptions{
 					StorageType:         options.StorageTypeUnifiedGrpc,
 					Address:             resourceServerAddress,

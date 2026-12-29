@@ -37,12 +37,14 @@ func NewFederatedClient(base resource.ResourceClient, sql legacysql.LegacyDataba
 		stats:          stats,
 	}
 	if stopper, ok := base.(resource.ResourceServerStopper); ok {
-		return struct {
-			resource.ResourceClient
-			resource.ResourceServerStopper
-		}{client, stopper}
+		return &stoppableFederatedClient{federatedClient: client, ResourceServerStopper: stopper}
 	}
 	return client
+}
+
+type stoppableFederatedClient struct {
+	*federatedClient
+	resource.ResourceServerStopper
 }
 
 type federatedClient struct {

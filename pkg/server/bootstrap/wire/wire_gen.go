@@ -595,7 +595,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	storageMetrics := resource.ProvideStorageMetrics(registerer)
 	bleveIndexMetrics := resource.ProvideIndexMetrics(registerer)
 	gcGate := resource.NewGCGate()
-	v5, err := unified.ProvideUnifiedStorageClient(ctx, options, storageMetrics, bleveIndexMetrics, vectorMetrics, gcGate)
+	v5, err := unified.ProvideUnifiedStorageClient(options, storageMetrics, bleveIndexMetrics, vectorMetrics, gcGate)
 	if err != nil {
 		return nil, err
 	}
@@ -1411,7 +1411,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	storageMetrics := resource.ProvideStorageMetrics(registerer)
 	bleveIndexMetrics := resource.ProvideIndexMetrics(registerer)
 	gcGate := resource.NewGCGate()
-	v5, err := unified.ProvideUnifiedStorageClient(ctx, options, storageMetrics, bleveIndexMetrics, vectorMetrics, gcGate)
+	v5, err := unified.ProvideUnifiedStorageClient(options, storageMetrics, bleveIndexMetrics, vectorMetrics, gcGate)
 	if err != nil {
 		return nil, err
 	}
@@ -2662,7 +2662,7 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 	storageMetrics := resource.ProvideStorageMetrics(reg)
 	bleveIndexMetrics := resource.ProvideIndexMetrics(reg)
 	gcGate := resource.NewGCGate()
-	v5, err := unified.ProvideUnifiedStorageClient(ctx, options, storageMetrics, bleveIndexMetrics, vectorMetrics, gcGate)
+	v5, err := unified.ProvideUnifiedStorageClient(options, storageMetrics, bleveIndexMetrics, vectorMetrics, gcGate)
 	if err != nil {
 		return nil, err
 	}
