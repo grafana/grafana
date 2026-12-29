@@ -3,13 +3,9 @@ package appsettings
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
-
-	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
@@ -95,14 +91,9 @@ func (b *v2Backend) ServeResources(w http.ResponseWriter, req *http.Request, set
 	}
 
 	proxyutil.PrepareProxyRequest(clonedReq)
-	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, maxResourceBodySize))
+	body, err := readResourceBody(w, req)
 	if err != nil {
 		m.SetError()
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			_ = errhttp.Write(req.Context(), k8serrors.NewRequestEntityTooLargeError(err.Error()), w)
-			return
-		}
-		backend.Logger.Error("failed to read request body", "error", err)
 		_ = errhttp.Write(req.Context(), err, w)
 		return
 	}

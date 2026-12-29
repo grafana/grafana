@@ -28,13 +28,21 @@ var (
 		},
 		[]string{"endpoint", "plugin_id"},
 	)
+
+	appSubresourceV2Fallbacks = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "grafana_app_apiserver_subresource_v2_fallbacks_total",
+			Help: "Total app subresource requests sent to the v2 client of a plugin that should serve v3, by endpoint and plugin.",
+		},
+		[]string{"endpoint", "plugin_id"},
+	)
 )
 
 func registerSubresourceMetrics(reg prometheus.Registerer) {
 	if reg == nil {
 		return
 	}
-	for _, collector := range []prometheus.Collector{appSubresourceRequests, appSubresourceRequestDuration} {
+	for _, collector := range []prometheus.Collector{appSubresourceRequests, appSubresourceRequestDuration, appSubresourceV2Fallbacks} {
 		if err := reg.Register(collector); err != nil {
 			if _, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); !ok {
 				panic(err)

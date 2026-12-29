@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/grafana/grafana/pkg/legacyapi/internal/upstream"
@@ -114,7 +115,13 @@ func (h *Handler) updateSettings(r *http.Request, namespace, pluginID string, en
 	if err != nil {
 		return err
 	}
-	rsp, err = upstream.Do(h.SettingsWriteAPI, r, method, path, nil, body)
+	// The settings API validates writes for some plugins. Pass on the caller's
+	// choice, so that it can be relaxed here too.
+	var query url.Values
+	if mode := r.URL.Query().Get("fieldValidation"); mode != "" {
+		query = url.Values{"fieldValidation": {mode}}
+	}
+	rsp, err = upstream.Do(h.SettingsWriteAPI, r, method, path, query, body)
 	if err != nil {
 		return err
 	}

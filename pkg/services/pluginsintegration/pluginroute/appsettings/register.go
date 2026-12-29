@@ -64,6 +64,14 @@ type Options struct {
 	SendUserHeader           bool // from cfg
 	PluginsAppsSkipVerifyTLS bool // from cfg
 
+	// ClientV3, when set, is called for health and resources instead of the v2
+	// client, which serves what the plugin does not implement in v3. It must
+	// authenticate its calls. Settings writes are then also validated against
+	// the schema the plugin declares.
+	ClientV3 ClientV3
+	// ClientV3Available, when set, is whether ClientV3 can be called now.
+	ClientV3Available func(context.Context) bool
+
 	// When this exists, dual write settings will be used
 	LegacyStore grafanarest.Storage
 
@@ -93,6 +101,8 @@ type Builder struct {
 
 	// Get values from storage
 	getter getter
+
+	validateSpec specValidator // nil when settings are not validated
 
 	secureValues secureValuesCache
 	proxy        *proxyHandler
@@ -141,18 +151,26 @@ func NewBuilder(
 	if err != nil {
 		return nil, err
 	}
-	return &Builder{
+	var calls pluginBackend = &v2Backend{pluginID: plugin.JSONData.ID, client: client, contextProvider: contextProvider}
+	if opts.ClientV3 != nil {
+		calls = &v3Backend{pluginID: plugin.JSONData.ID, client: opts.ClientV3, available: opts.ClientV3Available, v2: calls}
+	}
+	b := &Builder{
 		group:      plugin.JSONData.ID,
 		pluginJSON: plugin.JSONData,
 		settings:   settings,
-		backend:    &v2Backend{pluginID: plugin.JSONData.ID, client: client, contextProvider: contextProvider},
+		backend:    calls,
 		schemas:    plugin.Schemas,
 		decrypter:  decrypter,
 		authorizer: newSettingsAuthorizer(plugin.JSONData.ID, accessChecker, opts),
 		opts:       opts,
 		features:   features,
 		tracer:     tracer,
-	}, nil
+	}
+	if opts.ClientV3 != nil {
+		b.validateSpec = b.newSpecValidator()
+	}
+	return b, nil
 }
 
 // settingsRoutes returns the routes the settings manifest declares. When they
