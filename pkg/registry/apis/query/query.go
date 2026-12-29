@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
+	"crypto/rand"
 	"net/http"
 	"slices"
 	"strconv"
