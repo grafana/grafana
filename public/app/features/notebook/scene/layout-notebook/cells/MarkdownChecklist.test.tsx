@@ -173,6 +173,27 @@ describe('notebook checklists', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('keeps the quote marker when Enter exits an empty quoted numbered task', async () => {
+    const onSubmit = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <MarkdownCellEditor
+        content={{ kind: 'Markdown', spec: { text: '> 1. [x] First\n> 2. [ ] ' } }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+      />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({
+      kind: 'Markdown',
+      spec: { text: '> 1. [x] First\n> ' },
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('leaves a numbered checklist when Enter is pressed on an empty numbered task', async () => {
     const onSubmit = jest.fn();
     const onChange = jest.fn();

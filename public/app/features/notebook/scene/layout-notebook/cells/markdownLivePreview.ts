@@ -350,20 +350,31 @@ export function emptyOrderedTaskMarkerRange(
   }
   // Start at the line start, not the item start: the item span excludes its leading indent,
   // so clearing from there would leave a nested item's indentation behind on the emptied line.
-  return { from: state.doc.lineAt(item.listItem.from).from, to: item.listItem.to };
+  // A blockquote prefix is not indentation, though: keep it, so the emptied line stays inside
+  // its quote instead of dropping out of the blockquote.
+  const line = state.doc.lineAt(item.listItem.from);
+  const quotePrefix = line.text.match(/^\s*(?:>\s*)+/)?.[0] ?? '';
+  return { from: line.from + quotePrefix.length, to: item.listItem.to };
 }
 
 /**
- * Change specs renumbering every ordered task item after the one at `pos` in its list by one,
- * for when a continuation is inserted ahead of them: the inserted item takes the next number,
- * so the items behind it shift up or their source numbers duplicate. Each item keeps its own
- * delimiter. Empty when the item at `pos` is the last of its list or is not an ordered task.
+ * Change specs renumbering every item after the ordered task at `pos` in its list, in
+ * sequence, for when a continuation is inserted ahead of them: the inserted item takes the
+ * next number, and the items behind it follow in sequence whether they are tasks or not,
+ * so repeated or gapped source numbers cannot leave duplicates behind. Each item keeps
+ * its own delimiter. Empty when the item at `pos` is the last of its list or is not an
+ * ordered task.
  */
 export function followingOrderedTaskRenumber(state: EditorState, pos: number): ChangeSpec[] {
   const item = orderedTaskItemAt(state, pos);
   if (!item) {
     return [];
   }
+  const currentNumber = parseInt(state.sliceDoc(item.marker.from, item.marker.to), 10);
+  if (Number.isNaN(currentNumber)) {
+    return [];
+  }
+  let nextNumber = currentNumber + 2;
   const changes: ChangeSpec[] = [];
   for (
     let sibling = item.listItem.nextSibling;
@@ -371,8 +382,7 @@ export function followingOrderedTaskRenumber(state: EditorState, pos: number): C
     sibling = sibling.nextSibling
   ) {
     const siblingMarker = sibling.getChild('ListMark');
-    const siblingTask = sibling.getChild('Task');
-    if (!siblingMarker || !siblingTask) {
+    if (!siblingMarker) {
       break;
     }
     const markerText = state.sliceDoc(siblingMarker.from, siblingMarker.to);
@@ -381,7 +391,10 @@ export function followingOrderedTaskRenumber(state: EditorState, pos: number): C
       break;
     }
     const delimiter = markerText.trimEnd().slice(-1);
-    changes.push({ from: siblingMarker.from, to: siblingMarker.to, insert: `${number + 1}${delimiter}` });
+    if (number !== nextNumber) {
+      changes.push({ from: siblingMarker.from, to: siblingMarker.to, insert: `${nextNumber}${delimiter}` });
+    }
+    nextNumber++;
   }
   return changes;
 }

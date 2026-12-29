@@ -414,6 +414,11 @@ describe('checklists', () => {
     expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toEqual({ from: 9, to: doc.length });
   });
 
+  it('keeps the blockquote marker when a quoted empty numbered task exits the list', () => {
+    const doc = '> 2. [ ] ';
+    expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toEqual({ from: 2, to: doc.length });
+  });
+
   it('renumbers the numbered tasks following a continued one', () => {
     const doc = '1. [x] First\n2. [ ] Second';
     expect(followingOrderedTaskRenumber(createState(doc), 12)).toEqual([{ from: 13, to: 15, insert: '3.' }]);
@@ -422,6 +427,22 @@ describe('checklists', () => {
   it('renumbers nothing when the continued numbered task is the last one', () => {
     const doc = '1. [x] First';
     expect(followingOrderedTaskRenumber(createState(doc), doc.length)).toEqual([]);
+  });
+
+  it('renumbers plain items between numbered tasks as well', () => {
+    const doc = '1. [x] First\n2. Plain\n3. [ ] Third';
+    expect(followingOrderedTaskRenumber(createState(doc), 12)).toEqual([
+      { from: 13, to: 15, insert: '3.' },
+      { from: 22, to: 24, insert: '4.' },
+    ]);
+  });
+
+  it('renumbers repeated source numbers into a sequence', () => {
+    const doc = '1. [x] First\n1. [ ] Second\n1. [ ] Third';
+    expect(followingOrderedTaskRenumber(createState(doc), 12)).toEqual([
+      { from: 13, to: 15, insert: '3.' },
+      { from: 27, to: 29, insert: '4.' },
+    ]);
   });
 
   it.each(['1. [ ] First', '- [ ] ', '1. ', 'plain text'])('has no list exit for %s', (doc) => {
