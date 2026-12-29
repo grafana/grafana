@@ -102,7 +102,7 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
     return sceneGraph.getTimeRange(this._dashboard);
   }
 
-  public fetchVersions = (append = false): void => {
+  public fetchVersions = async (append = false): Promise<void> => {
     const { uid, meta } = this._dashboard.state;
     const isDashboardTemplate = Boolean(meta.isDashboardTemplate);
     const dashboardTemplateUid = meta.dashboardTemplateUid;
@@ -113,28 +113,40 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
 
     this.setState({ isAppending: append });
 
-    const options = { limit: VERSIONS_FETCH_LIMIT, continueToken: append ? this._continueToken : undefined };
+    const shown = new Set(append ? this.versions.map((v) => v.version) : []);
+    let continueToken = append ? this._continueToken : undefined;
+    const seenTokens = new Set([continueToken]);
 
-    let loader: Promise<ResourceList<unknown>>;
-    if (isDashboardTemplate && dashboardTemplateUid) {
-      loader = getDashboardTemplateExtension().listHistory(dashboardTemplateUid, options);
-    } else {
-      loader = getDashboardAPI().then((api) => api.listDashboardHistory(uid!, options));
+    try {
+      let versions: RevisionModel[];
+      // Metadata-only writes can fill entire pages without adding a new generation.
+      // Check if we need to continue fetching more versions based on the continue token and already shown versions.
+      do {
+        const options = { limit: VERSIONS_FETCH_LIMIT, continueToken };
+        let result: ResourceList<unknown>;
+        if (isDashboardTemplate && dashboardTemplateUid) {
+          result = await getDashboardTemplateExtension().listHistory(dashboardTemplateUid, options);
+        } else {
+          const api = await getDashboardAPI();
+          result = await api.listDashboardHistory(uid!, options);
+        }
+
+        versions = this.transformToRevisionModels(result.items, isDashboardTemplate).filter(
+          (v) => !shown.has(v.version)
+        );
+        const nextToken = result.metadata.continue ?? '';
+        continueToken = seenTokens.has(nextToken) ? '' : nextToken;
+        seenTokens.add(continueToken);
+      } while (continueToken && versions.length === 0);
+
+      const merged = [...(append ? this.versions : []), ...this.decorateVersions(uniqBy(versions, 'version'))];
+      this._continueToken = continueToken;
+      this.setState({ isLoading: false, versions: orderBy(merged, 'version', 'desc') });
+    } catch (err) {
+      console.log(err);
+    } finally {
+      this.setState({ isAppending: false });
     }
-
-    loader
-      .then((result) => {
-        const versions = this.transformToRevisionModels(result.items, isDashboardTemplate);
-        const merged = [...(append ? this.versions : []), ...this.decorateVersions(versions)];
-        this._continueToken = result.metadata.continue ?? '';
-        this.setState({
-          isLoading: false,
-          // History is newest first. Metadata-only writes can repeat a generation, even across pages.
-          versions: orderBy(uniqBy(merged, 'version'), 'version', 'desc'),
-        });
-      })
-      .catch((err) => console.log(err))
-      .finally(() => this.setState({ isAppending: false }));
   };
 
   private transformToRevisionModels(items: Array<Resource<unknown>>, isDashboardTemplate = false): RevisionModel[] {

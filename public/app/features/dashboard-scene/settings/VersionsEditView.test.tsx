@@ -163,14 +163,16 @@ describe('VersionsEditView', () => {
 
     type Page = Array<ReturnType<typeof createTestResource>>;
 
-    async function renderHistory({ firstPage, secondPage }: { firstPage: Page; secondPage: Page }) {
+    async function renderHistory(pages: Page[]) {
       const user = userEvent.setup();
       mockUseGetDisplayMappingQuery.mockReturnValue({ data: { display: [] } });
-      mockListDashboardHistory.mockImplementation(async (_, { continueToken }) =>
-        continueToken === 'page-2'
-          ? { metadata: { continue: '' }, items: secondPage }
-          : { metadata: { continue: 'page-2' }, items: firstPage }
-      );
+      mockListDashboardHistory.mockImplementation(async (_, { continueToken }) => {
+        const index = Number(continueToken ?? 0);
+        return {
+          metadata: { continue: index + 1 < pages.length ? String(index + 1) : '' },
+          items: pages[index],
+        };
+      });
       const { versionsView } = await buildTestScene();
       render(<versionsView.Component model={versionsView} />);
 
@@ -181,10 +183,10 @@ describe('VersionsEditView', () => {
       const latest = createTestResource(4, '2024-01-04T00:00:00Z');
       latest.metadata.annotations['grafana.app/message'] = 'Latest note';
       const earlier = createTestResource(4, '2024-01-04T00:00:00Z');
-      const user = await renderHistory({
-        firstPage: [latest, earlier],
-        secondPage: [earlier, createTestResource(3, '2024-01-03T00:00:00Z')],
-      });
+      const user = await renderHistory([
+        [latest, earlier],
+        [earlier, createTestResource(3, '2024-01-03T00:00:00Z')],
+      ]);
 
       await user.click(await screen.findByRole('checkbox', versionCheckbox(4)));
       await user.click(screen.getByRole('button', showMore));
@@ -194,11 +196,38 @@ describe('VersionsEditView', () => {
       expect(screen.getByRole('cell', { name: 'Latest note' })).toBeInTheDocument();
     });
 
+    it('skips duplicate-only pages in one click and stops at the first page with a new version', async () => {
+      const latest = createTestResource(4, '2024-01-04T00:00:00Z');
+      const user = await renderHistory([
+        [latest],
+        [latest, latest],
+        [createTestResource(3, '2024-01-03T00:00:00Z')],
+        [createTestResource(2, '2024-01-02T00:00:00Z')],
+      ]);
+
+      await user.click(await screen.findByRole('button', showMore));
+
+      expect(await screen.findByRole('checkbox', versionCheckbox(3))).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', versionCheckbox(2))).not.toBeInTheDocument();
+      expect(screen.getByRole('button', showMore)).toBeEnabled();
+    });
+
+    it('hides Show more after one click when all remaining pages contain only duplicates', async () => {
+      const latest = createTestResource(4, '2024-01-04T00:00:00Z');
+      const user = await renderHistory([[latest], [latest], [latest]]);
+
+      await user.click(await screen.findByRole('checkbox', versionCheckbox(4)));
+      await user.click(screen.getByRole('button', showMore));
+
+      expect(screen.getByRole('checkbox', versionCheckbox(4))).toBeChecked();
+      expect(screen.queryByRole('button', showMore)).not.toBeInTheDocument();
+    });
+
     it('allows loading more versions after returning from Compare', async () => {
-      const user = await renderHistory({
-        firstPage: [createTestResource(4, '2024-01-04T00:00:00Z'), createTestResource(3, '2024-01-03T00:00:00Z')],
-        secondPage: [createTestResource(2, '2024-01-02T00:00:00Z')],
-      });
+      const user = await renderHistory([
+        [createTestResource(4, '2024-01-04T00:00:00Z'), createTestResource(3, '2024-01-03T00:00:00Z')],
+        [createTestResource(2, '2024-01-02T00:00:00Z')],
+      ]);
 
       await user.click(await screen.findByRole('checkbox', versionCheckbox(4)));
       await user.click(screen.getByRole('checkbox', versionCheckbox(3)));
@@ -211,10 +240,10 @@ describe('VersionsEditView', () => {
     });
 
     it('keeps versions newest first when a later page returns newer versions', async () => {
-      const user = await renderHistory({
-        firstPage: [createTestResource(4, '2024-01-04T00:00:00Z'), createTestResource(1, '2024-01-01T00:00:00Z')],
-        secondPage: [createTestResource(3, '2024-01-03T00:00:00Z'), createTestResource(2, '2024-01-02T00:00:00Z')],
-      });
+      const user = await renderHistory([
+        [createTestResource(4, '2024-01-04T00:00:00Z'), createTestResource(1, '2024-01-01T00:00:00Z')],
+        [createTestResource(3, '2024-01-03T00:00:00Z'), createTestResource(2, '2024-01-02T00:00:00Z')],
+      ]);
 
       await user.click(await screen.findByRole('button', showMore));
       await screen.findByRole('checkbox', versionCheckbox(2));
