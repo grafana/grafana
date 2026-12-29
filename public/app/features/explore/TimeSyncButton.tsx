@@ -11,7 +11,9 @@ export function TimeSyncButton(props: TimeSyncButtonProps) {
 
   const syncTimesTooltip = () => {
     const { isSynced } = props;
-    const tooltip = isSynced ? 'Unsync all views' : 'Sync all views to this time range';
+    const tooltip = isSynced
+      ? t('explore.time-sync-button.tooltip-unsync-all-views', 'Unsync all views')
+      : t('explore.time-sync-button.tooltip-sync-all-views', 'Sync all views to this time range');
     return <>{tooltip}</>;
   };
 
