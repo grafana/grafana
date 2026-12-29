@@ -7,6 +7,7 @@ import {
   getDisplayProcessor,
   getDisplayValueAlignmentFactors,
   getFieldDisplayValues,
+  type PanelNotice,
   type PanelProps,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -20,6 +21,7 @@ import {
   type VizRepeaterRenderValueProps,
 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
+import { usePanelNotices } from '@grafana/ui/unstable';
 
 import { RadialGauge } from './RadialGauge/RadialGauge';
 import { type Options } from './panelcfg.gen';
@@ -76,7 +78,22 @@ export function GaugePanel({
   const rawNeutral = typeof options.neutral === 'string' ? replaceVariables(options.neutral).trim() : options.neutral;
   const numeric = rawNeutral == null || rawNeutral === '' ? undefined : Number(rawNeutral);
   const neutral = Number.isFinite(numeric) ? numeric : undefined;
-  const renderValue = useMemo(() => renderValueFactory(options, neutral), [options, neutral]);
+  const invalidNeutral = numeric !== undefined && neutral === undefined;
+  const notices = useMemo<PanelNotice[]>(() => {
+    if (!invalidNeutral) {
+      return [];
+    }
+
+    return [
+      {
+        id: 'invalid-neutral',
+        severity: 'warning',
+        text: t('gauge.invalid-neutral', 'Neutral value must be a single finite number. Using the gauge minimum.'),
+      },
+    ];
+  }, [invalidNeutral]);
+  const panelNotices = usePanelNotices(notices);
+  const renderValue = useMemo(() => renderValueFactory({ ...options, neutral }), [options, neutral]);
 
   if (values[0]?.display?.text === 'No data') {
     return <PanelDataErrorView panelId={id} fieldConfig={fieldConfig} data={data} needsNumberField />;
@@ -84,6 +101,7 @@ export function GaugePanel({
 
   return (
     <Stack direction="row" justifyContent="center" alignItems="center" height={'100%'}>
+      {!panelNotices && notices.length > 0 && <div role="alert">{notices[0].text}</div>}
       <VizRepeater
         getValues={() => values}
         renderValue={renderValue}
@@ -102,7 +120,7 @@ export function GaugePanel({
   );
 }
 
-const renderValueFactory = (options: Options, neutral?: number) => {
+const renderValueFactory = (options: Omit<Options, 'neutral'> & { neutral?: number }) => {
   const renderRadialGauge = (
     {
       width,
@@ -123,7 +141,7 @@ const renderValueFactory = (options: Options, neutral?: number) => {
         gradient={options.effects?.gradient}
         height={height}
         nameManualFontSize={options.text?.titleSize}
-        neutral={neutral}
+        neutral={options.neutral}
         roundedBars={options.barShape === 'rounded'}
         segmentCount={options.segmentCount}
         segmentSpacing={options.segmentSpacing}

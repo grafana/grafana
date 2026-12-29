@@ -13,11 +13,17 @@ import {
   VizOrientation,
 } from '@grafana/data';
 import { BarGaugeSizing } from '@grafana/schema';
+import { usePanelNotices } from '@grafana/ui/unstable';
 
 import { getPanelProps } from '../test-utils';
 
 import { GaugePanel } from './GaugePanel';
 import { defaultOptions, type Options } from './panelcfg.gen';
+
+jest.mock('@grafana/ui/unstable', () => ({
+  ...jest.requireActual('@grafana/ui/unstable'),
+  usePanelNotices: jest.fn(() => ({})),
+}));
 
 jest.mock('./RadialGauge/RadialGauge', () => ({
   RadialGauge: ({ values: [value], neutral }: { values: FieldDisplay[]; neutral?: number }) => (
@@ -78,6 +84,7 @@ describe('GaugePanel', () => {
     renderGaugePanel({ neutral });
 
     expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', String(neutral));
+    expect(usePanelNotices).toHaveBeenLastCalledWith([]);
   });
 
   it('updates neutral when the dashboard variable changes', () => {
@@ -94,14 +101,38 @@ describe('GaugePanel', () => {
     expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', '0');
   });
 
-  it.each(['', '  ', '$target', '12ms', '1,2', 'Infinity', 'NaN'])(
+  it.each([undefined, '', '  '])('uses the minimum without warning for neutral %s', (neutral) => {
+    renderGaugePanel({ neutral });
+
+    expect(screen.getByTestId('radial-gauge')).not.toHaveAttribute('data-neutral');
+    expect(usePanelNotices).toHaveBeenLastCalledWith([]);
+  });
+
+  it('shows an inline warning when the host does not support notices', () => {
+    jest.mocked(usePanelNotices).mockReturnValueOnce(undefined);
+    renderGaugePanel({ neutral: 'invalid' });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Neutral value must be a single finite number');
+    expect(screen.getByTestId('radial-gauge')).not.toHaveAttribute('data-neutral');
+  });
+
+  it.each(['$target', '12ms', '1,2', 'Infinity', 'NaN'])(
     'falls back to the gauge minimum when neutral resolves to "%s"',
     (target) => {
       const props = getGaugeProps({ neutral: '$target' });
       props.replaceVariables = (value) => (value === '$target' ? target : value);
-      render(<GaugePanel {...props} />);
+      const { rerender } = render(<GaugePanel {...props} />);
 
       expect(screen.getByTestId('radial-gauge')).not.toHaveAttribute('data-neutral');
+      expect(usePanelNotices).toHaveBeenLastCalledWith([
+        { id: 'invalid-neutral', severity: 'warning', text: expect.stringContaining('Using the gauge minimum') },
+      ]);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      props.replaceVariables = (value) => (value === '$target' ? '0' : value);
+      rerender(<GaugePanel {...props} renderCounter={2} />);
+      expect(usePanelNotices).toHaveBeenLastCalledWith([]);
+      expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', '0');
     }
   );
 
