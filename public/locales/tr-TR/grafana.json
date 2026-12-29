@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Ekle",
       "aria-label-delete": "Sil",
+      "label-content-type": "",
       "placeholder-key": "Anahtar",
       "placeholder-name": "Ad",
       "placeholder-value": "Değer"
@@ -3530,6 +3531,8 @@
         "success": "Kural başarıyla eklendi"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Kural başarıyla silindi"
       },
       "health": {
@@ -17748,6 +17751,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Yüzde değişimini göster",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Metin hizalama",
     "name-text-mode": "Metin modu",

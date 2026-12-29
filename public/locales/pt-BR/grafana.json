@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Adicionar",
       "aria-label-delete": "Excluir",
+      "label-content-type": "",
       "placeholder-key": "Chave",
       "placeholder-name": "Nome",
       "placeholder-value": "Valor"
@@ -3530,6 +3531,8 @@
         "success": "Regra adicionada"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Regra excluída"
       },
       "health": {
@@ -17748,6 +17751,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Exibir alteração de percentual",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Alinhamento do texto",
     "name-text-mode": "Modo de texto",
