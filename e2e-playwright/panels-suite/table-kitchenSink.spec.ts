@@ -121,22 +121,22 @@ test.describe('Panels test: Table - Kitchen Sink', { tag: ['@panels', '@table'] 
     );
 
     // confirm that "State" column is hidden by default.
-    expect(page.getByRole('row').nth(0)).not.toContainText('State');
+    await expect(page.getByRole('row').nth(0)).not.toContainText('State');
     // toggle the "State" column visibility via the override we set up in the kitchen sink panel.
     const hideStateColumnSwitch = stateOverride.locator('label').last();
     await hideStateColumnSwitch.click();
-    expect(page.getByRole('row').nth(0)).toContainText('State');
+    await expect(page.getByRole('row').nth(0)).toContainText('State');
 
     // now change the display name of the "State" column.
     const displayNameInput = stateOverride.locator('input[value="State"]').last();
     await displayNameInput.fill('State (renamed)');
     await displayNameInput.press('Enter');
-    expect(page.getByRole('row').nth(0)).toContainText('State (renamed)');
+    await expect(page.getByRole('row').nth(0)).toContainText('State (renamed)');
 
     // toggle the "State" column visibility again to hide it again. this confirms that we avoid bugs related to
     // array lengths between the fields array and the column widths array.
     await hideStateColumnSwitch.click();
-    expect(page.getByRole('row').nth(0)).not.toContainText('State');
+    await expect(page.getByRole('row').nth(0)).not.toContainText('State');
 
     // since the previous assertion is just for the absence of text, let's also confirm that the table is
     // actually still on the page and that an error has not been throw.
@@ -247,7 +247,7 @@ test.describe('Panels test: Table - Kitchen Sink', { tag: ['@panels', '@table'] 
     // in a second, though.
     const smallRowStatus = await getRowStatus(page);
     expect(smallRowStatus.end).toBeGreaterThan(1);
-    expect(page.getByRole('grid').getByRole('row')).toHaveCount(smallRowStatus.end + 2); // +2 for header and footer rows
+    await expect(page.getByRole('grid').getByRole('row')).toHaveCount(smallRowStatus.end + 2); // +2 for header and footer rows
 
     // change cell height to Large
     await dashboardPage
@@ -257,7 +257,7 @@ test.describe('Panels test: Table - Kitchen Sink', { tag: ['@panels', '@table'] 
       .click();
     const largeRowStatus = await getRowStatus(page);
     expect(largeRowStatus.end).toBeLessThan(smallRowStatus.end);
-    expect(page.getByRole('grid').getByRole('row')).toHaveCount(largeRowStatus.end + 2); // +2 for header and footer rows
+    await expect(page.getByRole('grid').getByRole('row')).toHaveCount(largeRowStatus.end + 2); // +2 for header and footer rows
 
     // click a page over with the directional nav
     await page.getByLabel('next page').click();

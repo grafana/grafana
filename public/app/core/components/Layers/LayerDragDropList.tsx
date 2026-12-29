@@ -69,6 +69,10 @@ export const LayerDragDropList = <T extends LayerElement>({
                         {...provided.dragHandleProps}
                         onClick={() => onSelect(element)}
                         onKeyDown={(e) => {
+                          // Keys pressed in the name input or on the action buttons belong to them, not to the row
+                          if (e.target !== e.currentTarget) {
+                            return;
+                          }
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
                             onSelect(element);

@@ -44,9 +44,9 @@ describe('statV2PresetsSupplier', () => {
     }
   });
 
-  it('shows the label from the data, so a preset replaces a hidden label and custom text saved on the panel', () => {
+  it('shows the label from the data and the value, so a preset replaces hidden and custom text saved on the panel', () => {
     for (const preset of [...presetsFor(1), ...presetsFor(3), ...presetsFor(6)]) {
-      expect(preset.options).toMatchObject({ showLabel: true, labelText: '' });
+      expect(preset.options).toMatchObject({ showLabel: true, labelText: '', showValue: true });
     }
   });
 

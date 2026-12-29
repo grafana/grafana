@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Hozzáadás",
       "aria-label-delete": "Törlés",
+      "label-content-type": "",
       "placeholder-key": "Kulcs",
       "placeholder-name": "Név",
       "placeholder-value": "Érték"
@@ -3530,6 +3531,8 @@
         "success": "Szabály sikeresen hozzáadva"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Szabály törlése sikeres"
       },
       "health": {
@@ -17748,6 +17751,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Változások százalékos arányának megjelenítése",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Szöveg igazítása",
     "name-text-mode": "Szöveges mód",

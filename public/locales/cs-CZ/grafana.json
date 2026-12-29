@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "Přidat",
       "aria-label-delete": "Odstranit",
+      "label-content-type": "",
       "placeholder-key": "Klíč",
       "placeholder-name": "Název",
       "placeholder-value": "Hodnota"
@@ -3604,6 +3605,8 @@
         "success": "Pravidlo bylo úspěšně přidáno"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Pravidlo bylo úspěšně odstraněno"
       },
       "health": {
@@ -18076,6 +18079,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Zobrazit procentuální změnu",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Zarovnání textu",
     "name-text-mode": "Textový režim",

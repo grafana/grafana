@@ -64,10 +64,7 @@ func (b *manifestBuilder) GetAPIRoutes(gv schema.GroupVersion) *builder.APIRoute
 	}
 	apiRoutes.Namespace = append(apiRoutes.Namespace, searchHandlers...)
 
-	if keys := b.keysRoutes(gv); keys != nil {
-		apiRoutes.Root = append(apiRoutes.Root, keys.Root...)
-		apiRoutes.Namespace = append(apiRoutes.Namespace, keys.Namespace...)
-	}
+	apiRoutes.Root = b.keysRoutes(gv)
 
 	if !hasRoutes(apiRoutes) {
 		return nil
@@ -252,14 +249,14 @@ func (b *manifestBuilder) searchRoutes(gv schema.GroupVersion) ([]builder.APIRou
 }
 
 // keysRoutes builds the generic list-keys endpoints for the kinds this version
-// serves, at both scopes.
+// serves at cluster scope.
 //
 // Delegated to keysroutes for the same reason as searchRoutes: which kinds get
 // the endpoint is not a decision this builder should be making on its own, so the
 // config toggle and the namespaced-kind rule are applied in one place and a
 // plugin-served manifest agrees with the same manifest served as a custom
 // resource definition.
-func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) *builder.APIRoutes {
+func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) []builder.APIRouteHandler {
 	if b.store == nil {
 		return nil
 	}
@@ -275,7 +272,7 @@ func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) *builder.APIRoutes 
 	// One manifest and one served version in, so at most one entry matches.
 	for _, gvRoutes := range built {
 		if gvRoutes.GroupVersion == gv {
-			return gvRoutes.Routes
+			return gvRoutes.Routes.Root
 		}
 	}
 	return nil
