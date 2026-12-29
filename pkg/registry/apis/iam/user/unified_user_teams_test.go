@@ -17,7 +17,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/selection"
 	apirequest "k8s.io/apiserver/pkg/endpoints/request"
-	"k8s.io/utils/ptr"
 
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -81,7 +80,7 @@ func TestUnifiedUserTeamsFieldValueResponse(t *testing.T) {
 		page, err := backend.ListUserTeams(ctx, UserTeamsQuery{Namespace: "stacks-1", UserUID: "alice", Limit: limit})
 		require.NoError(t, err)
 		require.Equal(t, []iamv0.GetUserTeamsUserTeam{
-			{User: "alice", Team: "team-a", TeamInternalId: ptr.To(int64(42)), Permission: "admin"},
+			{User: "alice", Team: "team-a", TeamInternalId: new(int64(42)), Permission: "admin"},
 			{User: "alice", Team: "team-b", Permission: "member", External: true},
 		}, page.Items)
 		if limit == 2 {

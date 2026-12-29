@@ -37,7 +37,7 @@ import { getTextColorForAlphaBackground } from '../../../utils/colors';
 import { getTagDimensions } from '../../Tags/Tag';
 import { TableCellInspectorMode } from '../TableCellInspector';
 import { isGeoValue, prepareSparklineValue } from '../TableCellInspectorFormatters';
-import { isJsonObjectOrArrayString, isSparklineValue } from '../cellUtils';
+import { formatJsonString, isJsonObjectOrArrayString, isSparklineValue } from '../cellUtils';
 import { type TableCellOptions } from '../types';
 
 import { getCellLinks } from './cellLinks';
@@ -1977,8 +1977,7 @@ export const displayJsonValue: (field: Field) => DisplayProcessor = (field: Fiel
     if (!Array.isArray(value) && !isPlainObject(value)) {
       const formattedValue = formattedValueToString(displayValue);
       try {
-        const parsed = JSON.parse(formattedValue);
-        jsonText = JSON.stringify(parsed, null, ' ');
+        jsonText = formatJsonString(formattedValue, ' ');
       } catch {
         jsonText = formattedValue; // Keep original if not valid JSON
       }

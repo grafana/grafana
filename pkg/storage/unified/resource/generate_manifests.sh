@@ -29,15 +29,16 @@ apps/alerting/alertenrichment/pkg/generated/manifestdata
 
 # Find all paths and store them
 find apps -name '*.go' 2>/dev/null | \
-  xargs grep -l 'func LocalManifest() app.Manifest' 2>/dev/null | \
-  $AWK -v excluded="$EXCLUDED_MANIFESTS" '
-  BEGIN { n = split(excluded, lines, "\n"); for (i = 1; i <= n; i++) if (lines[i] != "") skip[lines[i]] = 1 }
+  xargs grep -H -e 'func LocalManifest() app.Manifest' -e 'func Group() manifest.GroupDefinition' 2>/dev/null | \
+  excluded="$EXCLUDED_MANIFESTS" $AWK '
+  BEGIN { n = split(ENVIRON["excluded"], lines, "\n"); for (i = 1; i <= n; i++) if (lines[i] != "") skip[lines[i]] = 1 }
   {
-    path = $1
+    split($1, fields, ":")
+    path = fields[1]
     sub(/\/[^\/]+\.go$/, "", path)
     if (path in skip) next
-    if (match(path, /^apps\/(.+)\/pkg/, arr)) {
-      print path
+    if (path ~ /^apps\/.+\/pkg/) {
+      print path, ($2 == "Group()" ? "core" : "app")
     }
   }' | sort > "$TEMP_FILE"
 
@@ -53,14 +54,17 @@ package resource
 import (
 	"github.com/grafana/grafana-app-sdk/app"
 
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 HEADER
 
 # Generate imports with duplicate handling
 $AWK '{
   path = $1
-  if (match(path, /^apps\/(.+)\/pkg/, arr)) {
-    app = arr[1]
-    pkg = app
+  if (path ~ /^apps\/.+\/pkg/) {
+    pkg = path
+    sub(/^apps\//, "", pkg)
+    sub(/\/pkg.*/, "", pkg)
     gsub("/", "_", pkg)
 
     # Handle duplicates by adding numeric suffix
@@ -93,9 +97,10 @@ MIDDLE
 # Generate manifest calls with same duplicate handling
 $AWK '{
   path = $1
-  if (match(path, /^apps\/(.+)\/pkg/, arr)) {
-    app = arr[1]
-    pkg = app
+  if (path ~ /^apps\/.+\/pkg/) {
+    pkg = path
+    sub(/^apps\//, "", pkg)
+    sub(/\/pkg.*/, "", pkg)
     gsub("/", "_", pkg)
 
     # Handle duplicates by adding numeric suffix (same logic as above)
@@ -107,7 +112,10 @@ $AWK '{
       seen[pkg] = 1
     }
 
-    print "\t\t" pkg ".LocalManifest().ManifestData,"
+    if ($2 == "core")
+      print "\t\tcoreManifest(" pkg ".Group()),"
+    else
+      print "\t\t" pkg ".LocalManifest().ManifestData,"
   }
 }' "$TEMP_FILE" >> "$OUTPUT_FILE"
 
@@ -116,6 +124,14 @@ echo "$EXTERNAL_MANIFESTS" | $AWK 'NF { print "\t\t" $1 ".LocalManifest().Manife
 # Close function
 cat >> "$OUTPUT_FILE" << 'FOOTER'
 	}
+}
+
+func coreManifest(group manifest.GroupDefinition) *app.ManifestData {
+	md, err := manifestcompat.CoreAppManifest(group)
+	if err != nil {
+		panic(err)
+	}
+	return md
 }
 FOOTER
 

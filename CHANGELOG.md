@@ -1,3 +1,30 @@
+<!-- 13.4.1 START -->
+
+# 13.4.1 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111006
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
+### Features and enhancements
+
+- **Git Sync:** Keep user annotations in files and report the ones it ignores [#140177](https://github.com/grafana/grafana/pull/140177), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
+- **Provisioning:** Stop requesting branches when the branch can't be changed [#140114](https://github.com/grafana/grafana/pull/140114), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
+
+### Bug fixes
+
+- **Dashboards:** Fix crash when a constant variable references itself [#140829](https://github.com/grafana/grafana/pull/140829), [@ivanortegaalba](https://github.com/ivanortegaalba)
+- **Dashboards:** Keep row and tab variables working after undoing a layout switch [#140297](https://github.com/grafana/grafana/pull/140297), [@jackeddisciple](https://github.com/jackeddisciple)
+- **Dashboards:** Reject v2 specs on v0 and v1 updates [#140663](https://github.com/grafana/grafana/pull/140663), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
+- **Public dashboards:** Fix rendering across organizations [#140559](https://github.com/grafana/grafana/pull/140559), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
+
+<!-- 13.4.1 END -->
 <!-- 13.4.0 START -->
 
 # 13.4.0 (2026-12-08)
@@ -81,6 +108,26 @@
 - **Menu:** Forward data attributes on Menu.Item to the menuitem element [#138235](https://github.com/grafana/grafana/pull/138235), [@ckbedwell](https://github.com/ckbedwell)
 
 <!-- 13.4.0 END -->
+<!-- 13.3.4 START -->
+
+# 13.3.4 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
+### Bug fixes
+
+- **OpenFeature:** Return 404 for undefined flags on the static OFREP endpoint [#140450](https://github.com/grafana/grafana/pull/140450), [@grafana-writer[bot]](https://github.com/grafana-writer[bot])
+- **Public dashboards:** Fix rendering across organizations [#140564](https://github.com/grafana/grafana/pull/140564), [@macabu](https://github.com/macabu)
+
+<!-- 13.3.4 END -->
 <!-- 13.3.3 START -->
 
 # 13.3.3 (2026-12-08)
@@ -311,6 +358,26 @@
 - **Runtime:** Stabilize plugin settings APIs [#134723](https://github.com/grafana/grafana/pull/134723), [@leventebalogh](https://github.com/leventebalogh)
 
 <!-- 13.3.0 END -->
+<!-- 13.2.9 START -->
+
+# 13.2.9 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
+### Bug fixes
+
+- **Azure Monitor:** Fix metrics queries skipping the Batch API after picking a metric namespace [#140864](https://github.com/grafana/grafana/pull/140864), [@bossinc](https://github.com/bossinc)
+- **Public dashboards:** Fix rendering across organizations [#140563](https://github.com/grafana/grafana/pull/140563), [@macabu](https://github.com/macabu)
+
+<!-- 13.2.9 END -->
 <!-- 13.2.8 START -->
 
 # 13.2.8 (2026-12-08)
@@ -636,6 +703,22 @@
 - **Tag:** Fix crash when picking an out of bounds `colorIndex` [#129579](https://github.com/grafana/grafana/pull/129579), [@ashharrison90](https://github.com/ashharrison90)
 
 <!-- 13.2.0 END -->
+<!-- 13.1.13 START -->
+
+# 13.1.13 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111019
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
+<!-- 13.1.13 END -->
 <!-- 13.1.12 START -->
 
 # 13.1.12 (2026-12-08)
@@ -1029,6 +1112,22 @@
 - **TimeOfDayPicker:** use Combobox [#123777](https://github.com/grafana/grafana/pull/123777), [@leeoniya](https://github.com/leeoniya)
 
 <!-- 13.1.0 END -->
+<!-- 13.0.16 START -->
+
+# 13.0.16 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111019
+- Security: Fix CVE-2026-111023
+- Security: Fix CVE-2026-119063
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-130404
+- Security: Fix CVE-2026-142621
+
+<!-- 13.0.16 END -->
 <!-- 13.0.15 START -->
 
 # 13.0.15 (2026-12-08)
@@ -1617,6 +1716,19 @@
 - **TextLink:** Fix icon positioning if text wraps [#118233](https://github.com/grafana/grafana/pull/118233), [@ashharrison90](https://github.com/ashharrison90)
 
 <!-- 13.0.0 END -->
+<!-- 12.4.18 START -->
+
+# 12.4.18 (2026-12-22)
+
+### Security
+
+- Security: Fix CVE-2026-110329
+- Security: Fix CVE-2026-111019
+- Security: Fix CVE-2026-130388
+- Security: Fix CVE-2026-130389
+- Security: Fix CVE-2026-142621
+
+<!-- 12.4.18 END -->
 <!-- 12.4.17 START -->
 
 # 12.4.17 (2026-12-08)

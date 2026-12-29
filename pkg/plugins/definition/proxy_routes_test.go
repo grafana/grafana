@@ -1,11 +1,13 @@
 package definition
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/grafana/authlib/types"
@@ -15,6 +17,21 @@ import (
 	"github.com/grafana/grafana-app-sdk/routes"
 	"github.com/grafana/grafana/pkg/plugins"
 )
+
+var proxyMethods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions}
+var anyMethods = []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions}
+
+func derivedProxyPaths(routes []*plugins.Route) (map[string]spec3.PathProps, error) {
+	manifest, err := loadSettings(appWithRoutes(routes))
+	if err != nil {
+		return nil, err
+	}
+	paths := map[string]spec3.PathProps{}
+	for path, props := range manifest.Versions[0].OpenAPI.Paths {
+		paths[strings.TrimPrefix(path, SettingsProxyRoot)] = props
+	}
+	return paths, nil
+}
 
 func methodsOf(props spec3.PathProps) []string {
 	var methods []string
@@ -26,8 +43,8 @@ func methodsOf(props spec3.PathProps) []string {
 	return methods
 }
 
-func TestProxyRoutesToOpenAPIPaths(t *testing.T) {
-	paths, err := ProxyRoutesToOpenAPI([]*plugins.Route{
+func TestDerivedProxyPaths(t *testing.T) {
+	paths, err := derivedProxyPaths([]*plugins.Route{
 		{Path: "api/admin", Method: http.MethodPost},
 		{Path: "api/*"},
 		{Path: "items/:id/", Method: http.MethodGet},
@@ -61,9 +78,9 @@ func TestProxyRoutesToOpenAPIPaths(t *testing.T) {
 	require.Equal(t, []string{"name_", "path_"}, names, "every path parameter is documented")
 }
 
-func TestProxyRoutesToOpenAPIKeepsTheFirstRouteForARequest(t *testing.T) {
+func TestDerivedProxyPathsKeepsTheFirstRouteForARequest(t *testing.T) {
 	first := &plugins.Route{Path: "api/:id", Method: http.MethodGet, URL: "https://first"}
-	paths, err := ProxyRoutesToOpenAPI([]*plugins.Route{
+	paths, err := derivedProxyPaths([]*plugins.Route{
 		first,
 		{Path: "api/:other", URL: "https://second"},
 	})
@@ -80,7 +97,7 @@ func TestProxyRoutesToOpenAPIKeepsTheFirstRouteForARequest(t *testing.T) {
 	require.Equal(t, "https://second", post.URL)
 }
 
-func TestProxyRoutesToOpenAPIRefusesWhatItCannotConvert(t *testing.T) {
+func TestDerivedProxyPathsRefusesWhatItCannotConvert(t *testing.T) {
 	for _, route := range []*plugins.Route{
 		{Path: ""},
 		{Path: "/"},
@@ -98,7 +115,7 @@ func TestProxyRoutesToOpenAPIRefusesWhatItCannotConvert(t *testing.T) {
 		{Path: "a", Method: http.MethodTrace},
 	} {
 		t.Run(route.Path+" "+route.Method, func(t *testing.T) {
-			paths, err := ProxyRoutesToOpenAPI([]*plugins.Route{{Path: "fine"}, route})
+			paths, err := derivedProxyPaths([]*plugins.Route{{Path: "fine"}, route})
 			require.Error(t, err)
 			require.Nil(t, paths, "a plugin is converted completely or not at all")
 		})
@@ -127,21 +144,24 @@ func fullRoute() *plugins.Route {
 
 func TestProxyRouteFromOperationRoundTrips(t *testing.T) {
 	route := fullRoute()
-	paths, err := ProxyRoutesToOpenAPI([]*plugins.Route{route})
+	paths, err := derivedProxyPaths([]*plugins.Route{route})
 	require.NoError(t, err)
 	props := paths["/api/{path:*}"]
 
 	got, ok, err := ProxyRouteFromOperation("/api/{path:*}", http.MethodPost, props.Post)
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.Equal(t, route, got, "the converted route is the declared one, body byte for byte")
+	var compact bytes.Buffer
+	require.NoError(t, json.Compact(&compact, route.Body))
+	route.Body = compact.Bytes()
+	require.Equal(t, route, got)
 }
 
 func TestProxyRouteFromOperationReadsJSON(t *testing.T) {
 	route := fullRoute()
 	// What JSON can represent: a compact body.
 	route.Body = json.RawMessage(`{"grant_type":"client_credentials","id":"{{.JsonData.id}}"}`)
-	paths, err := ProxyRoutesToOpenAPI([]*plugins.Route{route})
+	paths, err := derivedProxyPaths([]*plugins.Route{route})
 	require.NoError(t, err)
 
 	// As a manifest declaring the route itself would be read.
@@ -159,7 +179,7 @@ func TestProxyRouteFromOperationReadsJSON(t *testing.T) {
 
 func TestProxyRouteFromOperation(t *testing.T) {
 	t.Run("a route can still name HEAD", func(t *testing.T) {
-		paths, err := ProxyRoutesToOpenAPI([]*plugins.Route{{Path: "a", Method: http.MethodHead}})
+		paths, err := derivedProxyPaths([]*plugins.Route{{Path: "a", Method: http.MethodHead}})
 		require.NoError(t, err)
 		require.Equal(t, []string{http.MethodHead}, methodsOf(paths["/a"]))
 	})
@@ -212,7 +232,7 @@ func TestProxyTargetCarriesEveryRouteField(t *testing.T) {
 }
 
 func TestWithoutProxyExtension(t *testing.T) {
-	paths, err := ProxyRoutesToOpenAPI([]*plugins.Route{{Path: "api", Method: http.MethodGet}})
+	paths, err := derivedProxyPaths([]*plugins.Route{{Path: "api", Method: http.MethodGet}})
 	require.NoError(t, err)
 	props := paths["/api"]
 	props.Get.AddExtension("x-other", true)
@@ -221,4 +241,15 @@ func TestWithoutProxyExtension(t *testing.T) {
 	require.NotContains(t, published.Get.Extensions, routes.ExtensionProxy)
 	require.Equal(t, true, published.Get.Extensions["x-other"])
 	require.Contains(t, props.Get.Extensions, routes.ExtensionProxy, "the served operation keeps it")
+}
+
+func TestDerivedProxyBody(t *testing.T) {
+	for _, body := range []json.RawMessage{nil, json.RawMessage("null"), json.RawMessage(`{"id":9007199254740993,"template":"{{.JsonData.id}}&x"}`)} {
+		paths, err := derivedProxyPaths([]*plugins.Route{{Path: "api", Method: http.MethodPost, URL: "https://api", Body: body}})
+		require.NoError(t, err)
+		got, ok, err := ProxyRouteFromOperation("/api", http.MethodPost, paths["/api"].Post)
+		require.NoError(t, err)
+		require.True(t, ok)
+		require.Equal(t, body, got.Body)
+	}
 }

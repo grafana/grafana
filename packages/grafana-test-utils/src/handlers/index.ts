@@ -7,12 +7,7 @@ export {
   DASHBOARD_PREFERENCES_MERGED_URL,
 } from './apis/dashboard.grafana.app/v2beta1/handlers';
 export { starsRoute, starUpdateRoute } from './apis/collections.grafana.app/v1alpha1/handlers';
-export {
-  getAPIGroupHandler,
-  getAppKindHandlers,
-  getKindSearchHandler,
-  kindSearchRoute,
-} from './apis/kindSearch/handlers';
+export { getKindSearchHandler, kindSearchRoute } from './apis/kindSearch/handlers';
 export type { MockAppKind, MockAppKindObject } from './apis/kindSearch/handlers';
 export {
   getCustomSearchHandler,

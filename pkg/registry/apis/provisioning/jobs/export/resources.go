@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -14,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
@@ -24,6 +27,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
+	foldermodel "github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/libraryelements"
 	grafanautil "github.com/grafana/grafana/pkg/util"
 )
@@ -167,10 +171,9 @@ func ExportResources(ctx context.Context, options provisioning.ExportJobOptions,
 // cannot be resolved is recorded as a failed item in the job summary.
 //
 // Unlike the full export, this does not write the entire instance folder tree.
-// Only the folders the requested resources need are exported: an explicitly
-// named folder, and the parent-folder ancestry of every requested resource.
-// A resource whose folder was not named still lands at its nested path because
-// that folder (and its ancestors) is generated on demand from the folder API.
+// Named folders and all their descendants are exported as long
+// as they are not managed by another manager.
+// A named folder with no named folder above it is written at the top of the repository.
 func ExportSpecificResources(ctx context.Context, options provisioning.ExportJobOptions, folderClient dynamic.ResourceInterface, clients resources.ResourceClients, repositoryResources resources.RepositoryResources, progress jobs.JobProgressRecorder, generateNewUIDs bool) error {
 	progress.SetMessage(ctx, "start selective resource export")
 
@@ -182,19 +185,18 @@ func ExportSpecificResources(ctx context.Context, options provisioning.ExportJob
 	}
 	resolved := make(map[schema.GroupKind]resolvedKind)
 
-	// pendingResource pairs a fetched, non-folder resource with the shim needed
-	// to write it. Resources are written only after their folder ancestry has
-	// been exported so each one resolves to its correct nested path.
-	type pendingResource struct {
-		item *unstructured.Unstructured
-		shim conversionShim
-	}
-	var pending []pendingResource
+	// pendingResources holds the fetched, non-folder resources. They are written only
+	// after their folder ancestry has been exported so each one resolves to its
+	// correct nested path.
+	var pendingResources []pendingResource
 
-	// folderUIDs accumulates every folder whose ancestry must be written:
-	// explicitly named folders plus the parent folder of each requested
-	// resource. Duplicates are harmless; collectFolderAncestry de-duplicates.
+	// folderUIDs accumulates every folder to write: explicitly named folders plus
+	// the parent folder of each requested resource. The ancestry of the parent
+	// folders is written too
 	var folderUIDs []string
+
+	// namedFolderUIDs are the folders the caller named.
+	namedFolderUIDs := sets.New[string]()
 
 	for _, ref := range options.Resources {
 		kind := schema.GroupKind{Group: ref.Group, Kind: ref.Kind}
@@ -223,7 +225,18 @@ func ExportSpecificResources(ctx context.Context, options provisioning.ExportJob
 		// An explicitly named folder is exported as part of the folder tree
 		// (with its ancestry) rather than as a standalone resource file.
 		if rk.gvr.GroupResource() == resources.FolderResource.GroupResource() {
+			// The admission validator rejects this too. Without it, the walk below
+			// would treat every top-level folder as a child of the root.
+			if foldermodel.IsRootFolderUID(ref.Name) {
+				result.WithError(errors.New("the root folder cannot be selected; select its subfolders instead"))
+				progress.Record(ctx, result.Build())
+				if err := progress.TooManyErrors(); err != nil {
+					return err
+				}
+				continue
+			}
 			folderUIDs = append(folderUIDs, ref.Name)
+			namedFolderUIDs.Insert(ref.Name)
 			continue
 		}
 
@@ -249,16 +262,122 @@ func ExportSpecificResources(ctx context.Context, options provisioning.ExportJob
 				folderUIDs = append(folderUIDs, folder)
 			}
 		}
-		pending = append(pending, pendingResource{item: item, shim: rk.shim})
+		pendingResources = append(pendingResources, pendingResource{item: item, shim: rk.shim})
 	}
 
-	if err := exportFolderAncestry(ctx, options, folderClient, repositoryResources, progress, folderUIDs); err != nil {
+	// A named folder stands for its whole subtree: every subfolder is written
+	// to the repository and its resources are exported too.
+	// detachedFolderUIDs holds the named folders that are written without their ancestors.
+	detachedFolderUIDs := sets.New[string]()
+	// contentFolderUIDs are the folders whose resources are exported: the named
+	// folders that can be exported, and all their subfolders.
+	var contentFolderUIDs sets.Set[string]
+	var subfolders []resources.Folder
+	if namedFolderUIDs.Len() > 0 {
+		listing, err := listSubfolders(ctx, folderClient, namedFolderUIDs)
+		if err != nil {
+			return err
+		}
+		folderGVK := schema.GroupVersionKind{Group: resources.FolderKind.Group, Kind: resources.FolderKind.Kind}
+		for _, uid := range sets.List(listing.managedNamedFolderUIDs) {
+			namedFolderUIDs.Delete(uid)
+			result := jobs.NewGVKResult(uid, folderGVK).
+				WithError(fmt.Errorf("folder %q is managed by another manager or generated by another app and cannot be exported", uid)).
+				Build()
+			progress.Record(ctx, result)
+			if err := progress.TooManyErrors(); err != nil {
+				return err
+			}
+		}
+		// The caller did not name these subfolders, so they only get a warning.
+		for _, uid := range slices.Sorted(maps.Keys(listing.managedSubfolderOwnerByUID)) {
+			result := jobs.NewGVKResult(uid, folderGVK).
+				WithAction(repository.FileActionIgnored).
+				WithWarning(fmt.Errorf("subfolder skipped, with everything below it: %w", resources.NewFolderManagedByOtherError(uid, listing.managedSubfolderOwnerByUID[uid]))).
+				Build()
+			progress.Record(ctx, result)
+		}
+		detachedFolderUIDs = listing.detachedFolderUIDs
+		contentFolderUIDs = namedFolderUIDs.Clone()
+		for _, f := range listing.descendants {
+			contentFolderUIDs.Insert(f.ID)
+		}
+		subfolders = listing.descendants
+	}
+
+	if err := exportFolderAncestry(ctx, options, folderClient, repositoryResources, progress, folderUIDs, subfolders, detachedFolderUIDs); err != nil {
 		return err
 	}
 
-	for _, p := range pending {
+	// exportedKeys lets the folder expansion below skip a resource that was also named
+	// on its own, so it is written once.
+	exportedKeys := sets.New[string]()
+	for _, p := range pendingResources {
+		exportedKeys.Insert(resourceKey(p.item))
 		if err := exportItem(ctx, p.item, options, p.shim, repositoryResources, progress, generateNewUIDs, true); err != nil {
 			return err
+		}
+	}
+
+	return exportFolderContents(ctx, options, clients, repositoryResources, progress, generateNewUIDs, contentFolderUIDs, exportedKeys)
+}
+
+type pendingResource struct {
+	item *unstructured.Unstructured
+	shim conversionShim
+}
+
+func resourceKey(item *unstructured.Unstructured) string {
+	return item.GroupVersionKind().GroupKind().String() + "/" + item.GetName()
+}
+
+// exportFolderContents exports the resources in the folders. The caller did not
+// name these resources, so managed ones are skipped without an error.
+//
+// FIXME: we list every resource of each folder-scoped kind and filter by folder
+// in memory. The list call has no folder filter for these kinds.
+func exportFolderContents(
+	ctx context.Context,
+	options provisioning.ExportJobOptions,
+	clients resources.ResourceClients,
+	repositoryResources resources.RepositoryResources,
+	progress jobs.JobProgressRecorder,
+	generateNewUIDs bool,
+	folderUIDs sets.Set[string],
+	skipKeys sets.Set[string],
+) error {
+	if folderUIDs.Len() == 0 {
+		return nil
+	}
+
+	progress.SetMessage(ctx, "export resources in selected folders")
+	for _, supported := range clients.SupportedResources() {
+		if !supported.IsFolderScoped() || supported.GroupKind == resources.FolderKind.GroupKind() {
+			continue
+		}
+
+		client, gvr, err := clientForExport(ctx, clients, supported.GroupKind)
+		if err != nil {
+			return fmt.Errorf("get client for %s: %w", supported.Kind, err)
+		}
+
+		shim := conversionForExport(gvr, clients)
+
+		err = resources.ForEach(ctx, client, func(item *unstructured.Unstructured) error {
+			meta, err := utils.MetaAccessor(item)
+			if err != nil {
+				return fmt.Errorf("extracting meta accessor for resource %s: %w", item.GetName(), err)
+			}
+			if !folderUIDs.Has(meta.GetFolder()) {
+				return nil
+			}
+			if skipKeys.Has(resourceKey(item)) {
+				return nil
+			}
+			return exportItem(ctx, item, options, shim, repositoryResources, progress, generateNewUIDs, false)
+		})
+		if err != nil {
+			return fmt.Errorf("export %s in selected folders: %w", gvr.Resource, err)
 		}
 	}
 

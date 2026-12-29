@@ -64,6 +64,37 @@ In Grafana Cloud, the number of Grafana-managed alert rules you can create depen
 
 Only users with **Edit** permissions for the folder storing the rules can edit or delete Grafana-managed alert rules. Only admins can restore deleted Grafana-managed alert rules.
 
+### Recreate a deleted folder with a specific UID
+
+In Grafana Cloud, if a folder containing alert rules is deleted, you must recreate the folder with its original UID before you can restore the rules. Restoring to a missing folder fails with a `403` error.
+
+To recreate a deleted folder using its original UID, follow these steps:
+
+1. Create a service account token with permission to create folders.
+1. Find your stack ID under **My Account** > **Stacks** in your Grafana Cloud account portal.
+1. Run the following `curl` command:
+
+   ```bash
+   curl -X POST \
+     "https://<SLUG>.grafana.net/apis/folder.grafana.app/v1/namespaces/stacks-<STACK_ID>/folders" \
+     -H "Authorization: Bearer $GRAFANA_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "apiVersion": "folder.grafana.app/v1",
+       "kind": "Folder",
+       "metadata": { "name": "<ORIGINAL_FOLDER_UID>" },
+       "spec": { "title": "<FOLDER_TITLE>" }
+     }'
+   ```
+
+   Replace the following placeholders:
+
+   - `<SLUG>`: Your Grafana Cloud stack slug, the subdomain in your Grafana URL.
+   - `<STACK_ID>`: Your numeric Grafana Cloud stack ID.
+   - `$GRAFANA_TOKEN`: Your service account token.
+   - `<ORIGINAL_FOLDER_UID>`: The original folder UID.
+   - `<FOLDER_TITLE>`: The display title for the new folder.
+
 ### Provisioning
 
 Note that if you delete an alert resource created in the UI, you can no longer retrieve it.
