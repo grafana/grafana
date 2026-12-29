@@ -40,6 +40,7 @@ const BASE_OPTIONS: Partial<StatV2Options> = {
   colorStyle: 'default',
   showLabel: true,
   labelText: '',
+  showValue: true,
   size: 'medium',
   layout: 'wide',
   comparison: 'short',
@@ -158,9 +159,9 @@ export const statV2PresetsSupplier: VisualizationPresetsSupplier<StatV2Options, 
     return [];
   }
 
-  const { frameCount } = dataSummary;
+  const seriesCount = dataSummary.fieldCountByType(FieldType.number);
 
-  if (frameCount === 1) {
+  if (seriesCount === 1) {
     return [
       mediumWashPreset(),
       smallWashPreset(),
@@ -172,7 +173,7 @@ export const statV2PresetsSupplier: VisualizationPresetsSupplier<StatV2Options, 
     ];
   }
 
-  if (frameCount < FEW_SERIES_THRESHOLD) {
+  if (seriesCount < FEW_SERIES_THRESHOLD) {
     return [columnsWashPreset(), bandsWashPreset(), columnsPreset(), bandsPreset()];
   }
 

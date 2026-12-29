@@ -5,7 +5,6 @@ import (
 
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
-	"k8s.io/utils/ptr"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -149,7 +148,7 @@ func TestBuildLegacyCheckDoesNotInferInternalProfile(t *testing.T) {
 	req, err := ProvideAccessControlTest().buildLegacyCheckRequest(requester, accesscontrol.EvalPermission("dashboards:create"), types.OrgNamespaceFormatter)
 	require.NoError(t, err)
 	require.Equal(t, legacyclient.LegacyCheckRequest{
-		RequesterOrgID: ptr.To(legacyInternalRequestTestOrgID),
+		RequesterOrgID: new(legacyInternalRequestTestOrgID),
 		Namespace:      types.OrgNamespaceFormatter(legacyInternalRequestTestOrgID),
 		Evaluator:      accesscontrol.EvalPermission("dashboards:create"),
 		InternalIdentity: &legacyclient.LegacyInternalIdentity{
