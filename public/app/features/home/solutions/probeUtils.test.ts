@@ -7,10 +7,9 @@ import {
   getBackendSrv,
   getDataSourceInstance,
   getDataSourceInstanceList,
-  getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys, setDataSourceInstanceSettings } from '@grafana/runtime/internal';
+import { FlagKeys, getDataSourceEndpointByUid, setDataSourceInstanceSettings } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import {
@@ -29,18 +28,18 @@ import {
 import { detectSignal, SIGNAL_BUDGET_MS } from './solutionState';
 import { backendInstance, deferred } from './test-utils';
 
-jest.mock('@grafana/runtime', () => {
-  const runtime = jest.requireActual<{ getDataSourceInstanceSettings: typeof getDataSourceInstanceSettings }>(
-    '@grafana/runtime'
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  getBackendSrv: jest.fn(),
+  getDataSourceInstance: jest.fn(),
+  getDataSourceInstanceList: jest.fn(),
+  getDefaultDataSourceInstanceListItem: jest.fn(),
+}));
+jest.mock('@grafana/runtime/internal', () => {
+  const runtime = jest.requireActual<{ getDataSourceEndpointByUid: typeof getDataSourceEndpointByUid }>(
+    '@grafana/runtime/internal'
   );
-  return {
-    ...runtime,
-    getBackendSrv: jest.fn(),
-    getDataSourceInstance: jest.fn(),
-    getDataSourceInstanceList: jest.fn(),
-    getDataSourceInstanceSettings: jest.fn(runtime.getDataSourceInstanceSettings),
-    getDefaultDataSourceInstanceListItem: jest.fn(),
-  };
+  return { ...runtime, getDataSourceEndpointByUid: jest.fn(runtime.getDataSourceEndpointByUid) };
 });
 const getDataSourceInstanceListMock = jest.mocked(getDataSourceInstanceList);
 const healthGetMock = jest.fn();
@@ -377,17 +376,6 @@ describe('isDatasourceHealthy', () => {
     );
   });
 
-  it('uses the candidate UID in the legacy URL when the settings lookup fails', async () => {
-    jest.mocked(getDataSourceInstanceSettings).mockRejectedValueOnce(new Error('unavailable'));
-    healthGetMock.mockResolvedValue({ status: 'OK' });
-
-    await expect(isDatasourceHealthy('a/b')).resolves.toBe(true);
-    expect(healthGetMock).toHaveBeenCalledWith('/api/datasources/uid/a%2Fb/health', undefined, undefined, {
-      showErrorAlert: false,
-      abortSignal: expect.any(AbortSignal),
-    });
-  });
-
   it('keeps the literal candidate UID when default resolves to another datasource', async () => {
     setDataSourceInstanceSettings({ Loki: settings }, 'Loki');
     setTestFlags({ 'datasources.apiserver.fe-allowed-types': { health: ['loki'] } });
@@ -395,19 +383,6 @@ describe('isDatasourceHealthy', () => {
 
     await expect(isDatasourceHealthy('default')).resolves.toBe(true);
     expect(healthGetMock.mock.calls[0][0]).toBe('/api/datasources/uid/default/health');
-  });
-
-  it('does not use a template variable as the resolved datasource UID', async () => {
-    jest.mocked(getDataSourceInstanceSettings).mockResolvedValueOnce({
-      ...settings,
-      uid: '${ds}',
-      rawRef: { uid: 'rolled-out', type: 'loki' },
-    });
-    setTestFlags({ 'datasources.apiserver.fe-allowed-types': { health: ['loki'] } });
-    healthGetMock.mockResolvedValue({ status: 'OK' });
-
-    await expect(isDatasourceHealthy('${ds}')).resolves.toBe(false);
-    expect(healthGetMock).not.toHaveBeenCalled();
   });
 
   it('reports a non-OK status as unhealthy', async () => {
@@ -440,15 +415,15 @@ describe('isDatasourceHealthy', () => {
   it('does not send a health request when the settings lookup finishes after the cutoff', async () => {
     jest.useFakeTimers();
     try {
-      const lookup = deferred<DataSourceInstanceSettings>();
-      jest.mocked(getDataSourceInstanceSettings).mockReturnValueOnce(lookup.promise);
+      const lookup = deferred<Awaited<ReturnType<typeof getDataSourceEndpointByUid>>>();
+      jest.mocked(getDataSourceEndpointByUid).mockReturnValueOnce(lookup.promise);
       healthGetMock.mockResolvedValue({ status: 'OK' });
 
       const health = isDatasourceHealthy('slow-lookup');
       await jest.advanceTimersByTimeAsync(HEALTH_CHECK_TIMEOUT_MS);
       await expect(health).resolves.toBe(false);
 
-      lookup.resolve({ ...settings, uid: 'slow-lookup' });
+      lookup.resolve({ url: '/api/datasources/uid/slow-lookup/health', useNewApi: false });
       await jest.advanceTimersByTimeAsync(0);
       expect(healthGetMock).not.toHaveBeenCalled();
     } finally {

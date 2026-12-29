@@ -8,10 +8,9 @@ import {
   getBackendSrv,
   getDataSourceInstance,
   getDataSourceInstanceList,
-  getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys, getDataSourceEndpoint, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { FlagKeys, getDataSourceEndpointByUid, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 /**
  * A lazily-started, shared solution fact derived from the solution's datasource: the first read
@@ -235,15 +234,10 @@ export function isDatasourceHealthy(uid: string): Promise<boolean> {
     cache = createTtlCachedPromise(
       () =>
         withDeadline(HEALTH_CHECK_TIMEOUT_MS, undefined, async (signal) => {
-          const settings = await getDataSourceInstanceSettings({ uid }).catch(() => undefined);
+          const { url } = await getDataSourceEndpointByUid('health', uid);
           if (signal.aborted) {
             return false;
           }
-          // The lookup also resolves aliases such as `default`; only the candidate's own settings pick the route.
-          const url =
-            settings?.uid === uid
-              ? getDataSourceEndpoint('health', settings).url
-              : `/api/datasources/uid/${encodeURIComponent(uid)}/health`;
           const result = await getBackendSrv().get<{ status?: string }>(url, undefined, undefined, {
             showErrorAlert: false,
             abortSignal: signal,
