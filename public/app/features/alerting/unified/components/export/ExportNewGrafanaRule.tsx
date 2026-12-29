@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom-v5-compat';
+
 import { t } from '@grafana/i18n';
 
 import { getAlertRulesNavId } from '../../navigation/useAlertRulesNav';
@@ -6,6 +8,9 @@ import { AlertingPageWrapper } from '../AlertingPageWrapper';
 import { RuleManifestForm } from '../rule-editor/alert-rule-form/RuleManifestForm';
 
 function ExportNewGrafanaRulePage() {
+  const [params] = useSearchParams();
+  const kind = params.get('kind') === 'recording' ? 'RecordingRule' : 'AlertRule';
+
   return (
     <AlertingPageWrapper
       navId={getAlertRulesNavId()}
@@ -14,7 +19,7 @@ function ExportNewGrafanaRulePage() {
         subTitle: 'Export a new rule definition in Terraform(HCL) format. Any changes you make will not be saved.',
       }}
     >
-      <RuleManifestForm kind="AlertRule" />
+      <RuleManifestForm kind={kind} />
     </AlertingPageWrapper>
   );
 }
