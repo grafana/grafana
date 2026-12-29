@@ -2357,6 +2357,13 @@
       "recommended": "Recommended",
       "validation-failed": "Failed to validate IRM integration name. Is the OnCall API available?"
     },
+    "k8s-rule-manifest-from-form": {
+      "validate": "Validate",
+      "validate-409": "A rule with this name already exists in the folder",
+      "validate-rejected": "The manifest was not accepted",
+      "validate-success": "Manifest validated against the alerting API",
+      "validating": "Validating…"
+    },
     "k8s-rule-manifest-preview": {
       "load-failed-body": "The rule could not be fetched from the alerting API.",
       "load-failed-title": "Failed to load rule",
