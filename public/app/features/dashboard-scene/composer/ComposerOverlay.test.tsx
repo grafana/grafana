@@ -1079,6 +1079,11 @@ describe('regions', () => {
   it('stretches over content that overflows its container, so tall regions are drawn whole', async () => {
     const { session, annotate } = setup();
     const overlayRoot = screen.getByTestId('dashboard-composer-overlay').parentElement!;
+    const container = overlayRoot.parentElement!;
+    Object.defineProperties(container, {
+      clientHeight: { value: 768, configurable: true },
+      clientWidth: { value: 1024, configurable: true },
+    });
     // The dashboard body overflows the container down to 2400px.
     const body = document.createElement('div');
     Object.defineProperties(body, {
@@ -1089,7 +1094,7 @@ describe('regions', () => {
       offsetWidth: { value: 1024 },
       scrollWidth: { value: 1024 },
     });
-    overlayRoot.parentElement!.appendChild(body);
+    container.appendChild(body);
     // jsdom does not lay out: report the stretched overlay the way a browser would.
     contentRect = { ...contentRect, height: 2400 };
     let pick: Promise<unknown> = Promise.resolve();
@@ -1106,7 +1111,8 @@ describe('regions', () => {
     annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
     await nextFrame();
 
-    expect(overlayRoot).toHaveStyle({ minHeight: '2400px', minWidth: '1024px' });
+    expect(overlayRoot.style.minHeight).toBe('2400px');
+    expect(overlayRoot.style.minWidth).toBe('');
     expect(screen.getByTestId('composer-annotation-outline-r')).toHaveStyle({
       left: '150px',
       top: '250px',
@@ -1119,7 +1125,7 @@ describe('regions', () => {
   it('forces no minimum size on the overlay while the content fits its container', async () => {
     const { startPick } = setup();
     startPick();
-    const overlayRoot = screen.getByTestId('dashboard-composer-overlay');
+    const overlayRoot = screen.getByTestId('dashboard-composer-overlay').parentElement!;
     const container = overlayRoot.parentElement!;
     Object.defineProperties(container, {
       clientHeight: { value: 768, configurable: true },
