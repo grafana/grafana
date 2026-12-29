@@ -45,7 +45,7 @@ type preferenceStorage struct {
 }
 
 func (s *preferenceStorage) New() runtime.Object {
-	return preferences.PreferencesKind().ZeroValue()
+	return preferences.PreferencesKind().NewObject()
 }
 
 func (s *preferenceStorage) Destroy() {}
@@ -55,11 +55,11 @@ func (s *preferenceStorage) NamespaceScoped() bool {
 }
 
 func (s *preferenceStorage) GetSingularName() string {
-	return strings.ToLower(preferences.PreferencesKind().Kind())
+	return strings.ToLower(preferences.PreferencesKind().Kind)
 }
 
 func (s *preferenceStorage) NewList() runtime.Object {
-	return preferences.PreferencesKind().ZeroListValue()
+	return preferences.PreferencesKind().NewList()
 }
 
 func (s *preferenceStorage) ConvertToTable(ctx context.Context, object runtime.Object, tableOptions runtime.Object) (*metav1.Table, error) {

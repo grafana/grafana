@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -90,5 +91,38 @@ func TestIntegrationProvisioning_AsyncCascadeDeletesOrphanedManagedFolders(t *te
 			require.NoError(t, err)
 			require.True(t, found, "the requester is recorded with the delete")
 		})
+	}
+}
+
+// Removing a repository deletes its folders as provisioning. They must not be handed to the cascade
+// controller: its writes to them would be routed to the repository, which cannot act for it.
+func TestIntegrationProvisioning_AsyncCascadeRemovesTheFoldersOfADeletedRepository(t *testing.T) {
+	helper := env.GetCleanHelper(t)
+
+	const repo = "removed-async"
+	helper.CreateLocalRepo(t, common.TestRepo{
+		Name:       repo,
+		SyncTarget: "folder",
+		Copies:     map[string]string{"../testdata/text-options.json": "nested/dashboard.json"},
+	})
+	folders := helper.RequireRepoFolderCount(t, repo, 2)
+
+	t.Cleanup(func() {
+		for _, f := range folders {
+			_, err := helper.Folders.Resource.Patch(context.WithoutCancel(t.Context()), f.GetName(), types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`), metav1.PatchOptions{})
+			if !apierrors.IsNotFound(err) {
+				require.NoError(t, err)
+			}
+		}
+	})
+
+	require.NoError(t, helper.Repositories.Resource.Delete(t.Context(), repo, metav1.DeleteOptions{}))
+	helper.WaitForRepositoryDeleted(t, repo)
+
+	for _, f := range folders {
+		require.EventuallyWithT(t, func(c *assert.CollectT) {
+			_, err := helper.Folders.Resource.Get(t.Context(), f.GetName(), metav1.GetOptions{})
+			assert.True(c, apierrors.IsNotFound(err), "folder %s should be deleted, got %v", f.GetName(), err)
+		}, common.WaitTimeoutDefault, common.WaitIntervalDefault)
 	}
 }

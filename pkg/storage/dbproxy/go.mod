@@ -3,8 +3,8 @@ module github.com/grafana/grafana/pkg/storage/dbproxy
 go 1.27.5
 
 require (
-	github.com/grafana/authlib v0.0.0-20261215163247-eb72f3808904
-	github.com/grafana/authlib/types v0.0.0-20261211011153-4b874a68d322
+	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec
+	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
 	github.com/stretchr/testify v1.12.1
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12

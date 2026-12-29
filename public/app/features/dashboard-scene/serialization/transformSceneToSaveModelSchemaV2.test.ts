@@ -2044,7 +2044,7 @@ describe('vizPanelToSchemaV2 subtitle', () => {
     const loaded = buildVizPanel(vizPanelToSchemaV2(vizPanel, undefined, false) as PanelKind);
 
     expect(loaded.state.subtitle).toBe('hello');
-    expect(loaded.state.description).toBe('');
+    expect(loaded.state.description).toBeUndefined();
   });
 
   it('should omit subtitle when the panel has none', () => {
