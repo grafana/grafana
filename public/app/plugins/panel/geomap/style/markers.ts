@@ -122,7 +122,7 @@ export const circleMarker = (cfg: StyleConfigValues) => {
 export const polyStyle = (cfg: StyleConfigValues) => {
   return new Style({
     fill: getFillColor(cfg),
-    stroke: new Stroke({ color: cfg.color, width: cfg.lineWidth ?? 1 }),
+    stroke: new Stroke({ color: cfg.lineColor ?? cfg.color, width: cfg.lineWidth ?? 1 }),
     text: textLabel(cfg),
   });
 };

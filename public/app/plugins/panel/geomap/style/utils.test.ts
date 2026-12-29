@@ -38,6 +38,7 @@ describe('style utils', () => {
       {
         "base": {
           "color": "#37872D",
+          "lineColor": undefined,
           "lineWidth": 1,
           "opacity": 0.4,
           "rotation": 0,
@@ -56,6 +57,12 @@ describe('style utils', () => {
         "maker": [Function],
       }
     `);
+  });
+  it('should track the field driving the stroke color', async () => {
+    const state = await getStyleConfigState({ lineColor: { field: 'Status', fixed: 'red' } });
+
+    expect(state.fields?.lineColor).toBe('Status');
+    expect(state.base.lineColor).toBe('#F2495C');
   });
   it('should return correct displacement array for top left', async () => {
     const symbolAlign: SymbolAlign = { horizontal: HorizontalAlign.Left, vertical: VerticalAlign.Top };

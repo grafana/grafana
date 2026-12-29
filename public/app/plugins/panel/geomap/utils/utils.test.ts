@@ -259,8 +259,10 @@ describe('getStyleDimension', () => {
   const frame = undefined;
 
   // getStyleDimension only reads style.config and style.fields
-  const styleState = (fields?: StyleConfigState['fields']): StyleConfigState =>
-    ({ config: defaultStyleConfig, fields }) as unknown as StyleConfigState;
+  const styleState = (
+    fields?: StyleConfigState['fields'],
+    config: StyleConfig = defaultStyleConfig
+  ): StyleConfigState => ({ config, fields }) as unknown as StyleConfigState;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -298,6 +300,25 @@ describe('getStyleDimension', () => {
     expect(getScalarDimension).toHaveBeenCalledTimes(1);
     expect(getScaledDimension).not.toHaveBeenCalled();
     expect(getTextDimension).not.toHaveBeenCalled();
+  });
+
+  it('builds a stroke color dimension when a field drives the stroke color', () => {
+    const lineColor = { field: 'status', fixed: 'red' };
+    const style = styleState({ lineColor: 'status' }, { ...defaultStyleConfig, lineColor });
+
+    getStyleDimension(frame, style, theme);
+
+    expect(getColorDimension).toHaveBeenCalledTimes(1);
+    expect(getColorDimension).toHaveBeenCalledWith(frame, lineColor, theme);
+  });
+
+  it('builds a stroke color dimension from a custom config only when it sets a stroke color', () => {
+    const lineColor = { field: 'status', fixed: 'red' };
+
+    getStyleDimension(frame, styleState(), theme, { color: defaultStyleConfig.color, lineColor });
+
+    expect(getColorDimension).toHaveBeenCalledTimes(2);
+    expect(getColorDimension).toHaveBeenCalledWith(frame, lineColor, theme);
   });
 
   it('builds no dimensions when style.fields is undefined and there is no custom config', () => {

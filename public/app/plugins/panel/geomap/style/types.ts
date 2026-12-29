@@ -25,6 +25,8 @@ export interface StyleConfig {
 
   // For non-points
   lineWidth?: number;
+  // Falls back to `color` when unset
+  lineColor?: ColorDimensionConfig;
 
   // Used for points and dynamic text
   size?: ScaleDimensionConfig;
@@ -117,6 +119,7 @@ export interface StyleConfigValues {
   color: string;
   opacity?: number;
   lineWidth?: number;
+  lineColor?: string;
   size?: number;
   symbol?: string; // the point symbol
   symbolAlign?: SymbolAlign;
@@ -146,6 +149,7 @@ export enum GeoJSONLineStyles {
 /** When the style depends on a field */
 export interface StyleConfigFields {
   color?: string;
+  lineColor?: string;
   size?: string;
   text?: string;
   rotation?: string;
@@ -153,6 +157,7 @@ export interface StyleConfigFields {
 
 export interface StyleDimensions {
   color?: DimensionSupplier<string>;
+  lineColor?: DimensionSupplier<string>;
   size?: DimensionSupplier<number>;
   text?: DimensionSupplier<string>;
   rotation?: DimensionSupplier<number>;
