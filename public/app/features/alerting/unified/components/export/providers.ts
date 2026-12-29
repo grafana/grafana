@@ -46,7 +46,7 @@ const K8sYamlExportProvider: ExportProvider<'yaml'> = {
   type: 'kubernetes',
 };
 
-export const allGrafanaExportProviders = {
+export const fileAndTerraformExportProviders = {
   [JsonExportProvider.exportFormat]: JsonExportProvider,
   [YamlExportProvider.exportFormat]: YamlExportProvider,
   [HclExportProvider.exportFormat]: HclExportProvider,
@@ -57,10 +57,10 @@ export const allGrafanaExportProviders = {
  * the GMA rule pages export `rules.alerting.grafana.app` resources, which are consumed by `kubectl` /
  * server-side pipelines, not by the Terraform provider.
  */
-export const k8sManifestExportProviders = {
+export const kubernetesExportProviders = {
   [K8sYamlExportProvider.exportFormat]: K8sYamlExportProvider,
   [K8sJsonExportProvider.exportFormat]: K8sJsonExportProvider,
 } as const;
 
-export type ExportFormats = keyof typeof allGrafanaExportProviders;
-export type K8sManifestExportFormats = keyof typeof k8sManifestExportProviders;
+export type ExportFormats = keyof typeof fileAndTerraformExportProviders;
+export type K8sManifestExportFormats = keyof typeof kubernetesExportProviders;

@@ -14,33 +14,20 @@ import {
   DOCS_URL_TERRAFORM_PROVISIONING,
 } from '../../utils/docs';
 
-import { type ExportFormats, type ExportProvider, type ProvisioningType, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, type ExportProvider, type ProvisioningType } from './providers';
 
 interface FileExportPreviewProps {
-  format: ExportFormats;
+  provider: ExportProvider<ExportFormats>;
   textDefinition: string;
 
   /*** Filename without extension ***/
   downloadFileName: string;
   onClose: () => void;
-
-  /**
-   * Caller-supplied provider. Needed when the same format maps to more than one provisioning type
-   * (e.g. `json` is both a File-provisioning and a Kubernetes-manifest export). Falls back to the
-   * file-provisioning provider for the given format when omitted.
-   */
-  provider?: ExportProvider<ExportFormats>;
 }
 
-export function FileExportPreview({
-  format,
-  textDefinition,
-  downloadFileName,
-  onClose,
-  provider: providerOverride,
-}: FileExportPreviewProps) {
+export function FileExportPreview({ provider, textDefinition, downloadFileName, onClose }: FileExportPreviewProps) {
   const styles = useStyles2(fileExportPreviewStyles);
-  const provider = providerOverride ?? allGrafanaExportProviders[format];
+  const format = provider.exportFormat;
 
   const onDownload = useCallback(() => {
     const blob = new Blob([textDefinition], {

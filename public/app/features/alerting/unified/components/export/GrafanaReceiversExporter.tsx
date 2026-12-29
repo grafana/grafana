@@ -7,7 +7,7 @@ import { alertRuleApi } from '../../api/alertRuleApi';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, fileAndTerraformExportProviders } from './providers';
 
 interface GrafanaReceiversExportPreviewProps {
   exportFormat: ExportFormats;
@@ -29,7 +29,7 @@ const GrafanaReceiversExportPreview = ({ decrypt, exportFormat, onClose }: Grafa
 
   return (
     <FileExportPreview
-      format={exportFormat}
+      provider={fileAndTerraformExportProviders[exportFormat]}
       textDefinition={receiverDefinition}
       downloadFileName={downloadFileName}
       onClose={onClose}
@@ -50,7 +50,7 @@ export const GrafanaReceiversExporter = ({ onClose, decrypt }: GrafanaReceiversE
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onClose={onClose}
-      formatProviders={Object.values(allGrafanaExportProviders)}
+      formatProviders={Object.values(fileAndTerraformExportProviders)}
     >
       <Alert
         title={t(

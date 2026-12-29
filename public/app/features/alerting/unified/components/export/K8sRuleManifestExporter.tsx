@@ -8,7 +8,7 @@ import { Alert, LoadingPlaceholder } from '@grafana/ui';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, type K8sManifestExportFormats, k8sManifestExportProviders } from './providers';
+import { type ExportFormats, type K8sManifestExportFormats, kubernetesExportProviders } from './providers';
 import { sanitizeRuleForExport } from './sanitizeRuleForExport';
 
 interface K8sRuleManifestExporterProps {
@@ -37,7 +37,7 @@ export function K8sRuleManifestExporter({ rule, onClose }: K8sRuleManifestExport
         }
       }}
       onClose={onClose}
-      formatProviders={Object.values(k8sManifestExportProviders)}
+      formatProviders={Object.values(kubernetesExportProviders)}
     >
       <K8sRuleManifestPreview rule={rule} format={activeTab} onClose={onClose} />
     </GrafanaExportDrawer>
@@ -85,11 +85,10 @@ function K8sRuleManifestPreview({ rule, format, onClose }: K8sRuleManifestPrevie
 
   return (
     <FileExportPreview
-      format={format}
+      provider={kubernetesExportProviders[format]}
       textDefinition={text}
       downloadFileName={name}
       onClose={onClose}
-      provider={k8sManifestExportProviders[format]}
     />
   );
 }
