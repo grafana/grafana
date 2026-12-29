@@ -49,7 +49,7 @@ interface WorldmapOptions {
   thresholds?: string;
   colors?: string[];
   initialZoom?: unknown;
-  mapCenter: string;
+  mapCenter?: string;
   mapCenterLatitude?: unknown;
   mapCenterLongitude?: unknown;
 }
@@ -160,7 +160,7 @@ function worldmapToGeomapOptions(angular: WorldmapOptions): {
   // mapCenterLongitude: 14,
   //
   // Map center (from worldmap)
-  const mapCenters: Record<string, string> = {
+const mapCenters: Partial<Record<string, string>> = {
     '(0°, 0°)': MapCenterID.Zero,
     'North America': 'north-america',
     Europe: 'europe',
@@ -168,7 +168,7 @@ function worldmapToGeomapOptions(angular: WorldmapOptions): {
     'SE Asia': 'se-asia',
     'Last GeoHash': MapCenterID.Coordinates, // MapCenterID.LastPoint,
   };
-  options.view.id = mapCenters[angular.mapCenter];
+options.view.id = angular.mapCenter ? mapCenters[angular.mapCenter] : undefined;
   options.view.lat = asNumber(angular.mapCenterLatitude);
   options.view.lon = asNumber(angular.mapCenterLongitude);
   return { fieldConfig, options, xform };
