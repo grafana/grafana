@@ -1,0 +1,16 @@
+/**
+ * The specs declare paths from the root of the host (`/api`, `/apis`), so when Grafana is served from a
+ * sub-path the requests Swagger UI builds from them miss it. The page is served at `<sub-path>/swagger`,
+ * which makes its own directory the sub-path.
+ */
+export function withSubPath(requestUrl: string, pageUrl: string): string {
+  const base = new URL('.', pageUrl);
+  const url = new URL(requestUrl, pageUrl);
+
+  if (url.origin !== base.origin || url.pathname.startsWith(base.pathname)) {
+    return requestUrl;
+  }
+
+  url.pathname = base.pathname + url.pathname.substring(1);
+  return url.href;
+}
