@@ -1,5 +1,5 @@
 import { renderHook } from '@testing-library/react';
-import { Observable } from 'rxjs';
+import { Observable, of } from 'rxjs';
 
 import { type DataFrame, transformDataFrame } from '@grafana/data';
 import { DataTopic } from '@grafana/schema';
@@ -98,6 +98,31 @@ describe('usePreviousTransformationOutput', () => {
       { refId: 'A', name: 'A-series', fields: [], length: 0 },
       { refId: 'B', fields: [], length: 0 },
     ]);
+  });
+
+  it('does not add back a query whose frames an earlier transformation consumed', () => {
+    const transformations = [makeTransformation('organize')];
+    const returnedFrames: DataFrame[] = [
+      { refId: 'A', fields: [], length: 0 },
+      { refId: 'B', fields: [], length: 0 },
+    ];
+    const combined: DataFrame[] = [{ refId: 'C', fields: [], length: 0 }];
+    const queryTargets = [{ refId: 'A' }, { refId: 'B' }, { refId: 'missing' }];
+    const systemTransformations = [jest.fn()];
+    mockTransformDataFrame.mockReturnValue(of(combined));
+
+    const { result } = renderHook(() =>
+      usePreviousTransformationOutput({
+        selectedTransformation: transformations[0],
+        transformations,
+        systemTransformations,
+        queryData: returnedFrames,
+        queryTargets,
+      })
+    );
+
+    // A and B are gone by this stage, so a filter on either matches nothing.
+    expect(result.current.map(({ refId }) => refId)).toEqual(['C', 'missing']);
   });
 
   it('replays only annotation-topic transformations and adds no requested refIds ahead of an annotation-topic one', () => {

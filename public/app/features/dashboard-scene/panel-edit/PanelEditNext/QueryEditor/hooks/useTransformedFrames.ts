@@ -126,8 +126,9 @@ function isSameConfig(a: TransformationConfigs[number], b: TransformationConfigs
 }
 
 /**
- * Whether the output of `a` can stand in for `b` until `b` has run. Looser than {@link isSameConfig}:
- * two custom operators cannot be compared, so one in the same position is taken for the same stage.
+ * Whether an editor can go on showing the output of `a` until `b` has run. Looser than
+ * {@link isSameConfig}: two custom operators cannot be compared, so one in the same position is taken
+ * for the same stage. That is a guess, good enough to look at but not to run anything over.
  */
 function isSameStage(a: TransformationConfigs[number], b: TransformationConfigs[number]): boolean {
   return (typeof a === 'function' && typeof b === 'function') || isSameConfig(a, b);
@@ -240,14 +241,20 @@ export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame
   // the same pipeline last produced is the right shape, so it stands in until the new one lands.
   // Output from a *different* pipeline is not held: that shape is genuinely gone. A variable change
   // is not one of those — the user's list of transformations is unchanged, so its last output still
-  // stands in while the re-resolved replay runs. Neither is a plugin that builds its custom operator
-  // anew for every query result.
-  const isThisPipeline =
-    transformed !== undefined && compareArrayValues(transformed.configs, stableConfigs, isSameStage);
+  // stands in while the re-resolved replay runs.
+  if (transformed?.configs === stableConfigs) {
+    return { frames: transformed.frames, settled: transformed.settled, configs: interpolatedConfigs };
+  }
 
-  return isThisPipeline
-    ? { frames: transformed.frames, settled: transformed.settled, configs: interpolatedConfigs }
-    : { frames: stableFrames, settled: NO_FRAMES, configs: interpolatedConfigs };
+  // A plugin can build its custom operator anew for every query result, so its last output is still
+  // shown. It has not settled: the new operator may be a different one.
+  const canStandIn = transformed !== undefined && compareArrayValues(transformed.configs, stableConfigs, isSameStage);
+
+  return {
+    frames: canStandIn ? transformed.frames : stableFrames,
+    settled: NO_FRAMES,
+    configs: interpolatedConfigs,
+  };
 }
 
 /** {@link useFrameReplay} for the callers that only need something to show. */

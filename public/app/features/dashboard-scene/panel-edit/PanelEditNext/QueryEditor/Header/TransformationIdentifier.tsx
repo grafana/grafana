@@ -2,11 +2,12 @@ import { css } from '@emotion/css';
 import { useMemo } from 'react';
 
 import { type DataTransformerConfig, type PanelData, transformerUsesDynamicRefId } from '@grafana/data';
+import { DataTopic } from '@grafana/schema';
 import { useStyles2 } from '@grafana/ui';
 
 import { usePreviousTransformationOutput } from '../hooks/usePreviousTransformationOutput';
 import { useTransformationGeneratedRefId } from '../hooks/useTransformationGeneratedRefId';
-import { framesForTopic, type TransformationConfigs } from '../hooks/useTransformedFrames';
+import { framesForTopic, type TransformationConfigs, transformationTopic } from '../hooks/useTransformedFrames';
 import { type Transformation } from '../types';
 import { truncatedTextStyles } from '../utils';
 
@@ -82,18 +83,21 @@ function EditableIdentifier({
     rawData,
   });
 
+  const queryTargets = data?.request?.targets;
   const previousOutput = usePreviousTransformationOutput({
     selectedTransformation: transformation,
     transformations,
     systemTransformations,
     queryData: rawData,
-    queryTargets: data?.request?.targets,
+    queryTargets,
   });
 
-  const reservedRefIds = useMemo(
-    () => previousOutput.map(({ refId }) => refId).filter((refId): refId is string => !!refId),
-    [previousOutput]
-  );
+  const isSeriesTopic = transformationTopic(transformation) === DataTopic.Series;
+  const reservedRefIds = useMemo(() => {
+    // Query names stay taken even once an earlier transformation has consumed their frames.
+    const taken = isSeriesTopic && queryTargets ? [...previousOutput, ...queryTargets] : previousOutput;
+    return taken.map(({ refId }) => refId).filter((refId): refId is string => !!refId);
+  }, [isSeriesTopic, previousOutput, queryTargets]);
 
   return (
     <EditableTransformationName

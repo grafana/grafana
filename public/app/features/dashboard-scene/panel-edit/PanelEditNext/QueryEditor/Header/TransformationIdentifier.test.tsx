@@ -195,6 +195,21 @@ describe('TransformationIdentifier', () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
+  it('rejects the name of a query whose frames an earlier transformation consumed', async () => {
+    const transformation = getTransformation({ id: DataTransformerID.merge, options: {} }, true);
+    const request = { targets: [{ refId: 'A' }, { refId: 'B' }] } as PanelData['request'];
+    const onUpdate = renderIdentifier(transformation, jest.fn(), { ...getData(), request }, [
+      () => map(([frame]) => [{ ...frame, refId: 'C' }]),
+    ]);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: /edit transformation name/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Transformation name' }), 'A');
+    await user.click(document.body);
+
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
   it('returns focus to the rename button once Enter commits a pinned name', async () => {
     const transformation = getTransformation({ id: DataTransformerID.merge, options: {} }, true);
     const onUpdate = jest.fn();

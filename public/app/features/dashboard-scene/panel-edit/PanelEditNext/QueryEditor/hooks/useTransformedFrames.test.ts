@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 
 import { type DataFrame, type PanelData, transformDataFrame } from '@grafana/data';
 import { DataTopic } from '@grafana/schema';
@@ -433,6 +433,28 @@ describe('useFrameReplay', () => {
     act(() => rerender({ data: nextFrames }));
 
     expect(result.current.settled).toBe(emitted);
+  });
+
+  it('reports nothing settled until a replaced custom operator has emitted, though it still shows the last output', () => {
+    // The replacement can produce another schema, and nothing tells the two operators apart up front.
+    const otherSchema = makeFrames(['other-schema']);
+    const delayed = new Subject<DataFrame[]>();
+
+    const { result, rerender } = renderHook(({ c }: { c: TransformationConfigs }) => useFrameReplay(c, frames), {
+      initialProps: { c: [jest.fn()] },
+    });
+    expect(result.current.settled).toBe(emitted);
+
+    mockTransformDataFrame.mockReturnValue(delayed);
+    act(() => rerender({ c: [jest.fn()] }));
+
+    expect(result.current.frames).toBe(emitted);
+    expect(result.current.settled).toEqual([]);
+
+    act(() => delayed.next(otherSchema));
+
+    expect(result.current.frames).toBe(otherSchema);
+    expect(result.current.settled).toBe(otherSchema);
   });
 
   it('reports nothing settled when the replay fails, though it still shows the frames', () => {
