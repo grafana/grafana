@@ -14,7 +14,6 @@ import { t } from '@grafana/i18n';
 import { PanelDataErrorView } from '@grafana/runtime';
 import {
   DataLinksContextMenu,
-  Stack,
   useStyles2,
   useTheme2,
   VizRepeater,
@@ -99,24 +98,46 @@ export function GaugePanel({
     return <PanelDataErrorView panelId={id} fieldConfig={fieldConfig} data={data} needsNumberField />;
   }
 
+  const inlineNotice = !panelNotices && notices[0];
+  const warningHeight = inlineNotice ? Math.min(24, height) : 0;
+  const chartHeight = height - warningHeight;
+
   return (
-    <Stack direction="row" justifyContent="center" alignItems="center" height={'100%'}>
-      {!panelNotices && notices.length > 0 && <div role="alert">{notices[0].text}</div>}
-      <VizRepeater
-        getValues={() => values}
-        renderValue={renderValue}
-        width={width}
-        height={height}
-        source={data}
-        autoGrid={true}
-        itemSpacing={16}
-        renderCounter={renderCounter}
-        orientation={options.orientation}
-        minVizHeight={options.sizing === 'auto' ? 0 : options.minVizHeight}
-        minVizWidth={options.sizing === 'auto' ? 0 : options.minVizWidth}
-        getAlignmentFactors={getDisplayValueAlignmentFactors}
-      />
-    </Stack>
+    <div style={{ width, height, overflow: 'hidden' }}>
+      {inlineNotice && (
+        <div
+          role="alert"
+          title={inlineNotice.text}
+          style={{
+            height: warningHeight,
+            lineHeight: `${warningHeight}px`,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {inlineNotice.text}
+        </div>
+      )}
+      {chartHeight > 0 && (
+        <div style={{ height: chartHeight }}>
+          <VizRepeater
+            getValues={() => values}
+            renderValue={renderValue}
+            width={width}
+            height={chartHeight}
+            source={data}
+            autoGrid={true}
+            itemSpacing={16}
+            renderCounter={renderCounter}
+            orientation={options.orientation}
+            minVizHeight={options.sizing === 'auto' ? 0 : options.minVizHeight}
+            minVizWidth={options.sizing === 'auto' ? 0 : options.minVizWidth}
+            getAlignmentFactors={getDisplayValueAlignmentFactors}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 

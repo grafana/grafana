@@ -26,9 +26,21 @@ jest.mock('@grafana/ui/unstable', () => ({
 }));
 
 jest.mock('./RadialGauge/RadialGauge', () => ({
-  RadialGauge: ({ values: [value], neutral }: { values: FieldDisplay[]; neutral?: number }) => (
+  RadialGauge: ({
+    values: [value],
+    neutral,
+    width,
+    height,
+  }: {
+    values: FieldDisplay[];
+    neutral?: number;
+    width: number;
+    height: number;
+  }) => (
     <div
       data-testid="radial-gauge"
+      data-width={width}
+      data-height={height}
       data-neutral={neutral}
       data-min={value.field.min}
       data-max={value.field.max}
@@ -108,12 +120,30 @@ describe('GaugePanel', () => {
     expect(usePanelNotices).toHaveBeenLastCalledWith([]);
   });
 
-  it('shows an inline warning when the host does not support notices', () => {
-    jest.mocked(usePanelNotices).mockReturnValueOnce(undefined);
-    renderGaugePanel({ neutral: 'invalid' });
+  it('reserves only the inline warning height and restores the full gauge when corrected', () => {
+    jest.mocked(usePanelNotices).mockReturnValueOnce(undefined).mockReturnValueOnce(undefined);
+    const props = { ...getGaugeProps({ neutral: 'invalid' }), width: 160, height: 100 };
+    const { rerender } = render(<GaugePanel {...props} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Neutral value must be a single finite number');
-    expect(screen.getByTestId('radial-gauge')).not.toHaveAttribute('data-neutral');
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Neutral value must be a single finite number');
+    expect(alert).toHaveStyle({ height: '24px', whiteSpace: 'nowrap', overflow: 'hidden' });
+    const gauge = screen.getByTestId('radial-gauge');
+    expect(gauge).not.toHaveAttribute('data-neutral');
+    expect(gauge).toHaveAttribute('data-width', '160');
+    expect(gauge).toHaveAttribute('data-height', '76');
+
+    rerender(<GaugePanel {...props} options={{ ...props.options, neutral: 0 }} renderCounter={2} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-height', '100');
+  });
+
+  it('bounds the inline warning when there is no room for the gauge', () => {
+    jest.mocked(usePanelNotices).mockReturnValueOnce(undefined);
+    render(<GaugePanel {...getGaugeProps({ neutral: 'invalid' })} width={32} height={12} />);
+
+    expect(screen.getByRole('alert')).toHaveStyle({ height: '12px' });
+    expect(screen.queryByTestId('radial-gauge')).not.toBeInTheDocument();
   });
 
   it.each(['$target', '12ms', '1,2', 'Infinity', 'NaN'])(
@@ -128,6 +158,7 @@ describe('GaugePanel', () => {
         { id: 'invalid-neutral', severity: 'warning', text: expect.stringContaining('Using the gauge minimum') },
       ]);
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-height', String(props.height));
 
       props.replaceVariables = (value) => (value === '$target' ? '0' : value);
       rerender(<GaugePanel {...props} renderCounter={2} />);
