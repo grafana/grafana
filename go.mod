@@ -288,7 +288,6 @@ require (
 	gopkg.in/evanphx/json-patch.v4 v4.13.0 // @grafana/identity-access-team
 	gopkg.in/ini.v1 v1.67.2 // @grafana/alerting-backend
 	gopkg.in/mail.v2 v2.3.1 // @grafana/grafana-backend-group
-	gopkg.in/yaml.v2 v2.4.0 // @grafana/identity-access-team
 	k8s.io/api v0.37.4 // @grafana/grafana-app-platform-squad
 	k8s.io/apiextensions-apiserver v0.37.4 // @grafana/grafana-app-platform-squad
 	k8s.io/apimachinery v0.37.4 // @grafana/grafana-app-platform-squad
@@ -695,6 +694,7 @@ require (
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/src-d/go-errors.v1 v1.0.0 // indirect
 	gopkg.in/telebot.v3 v3.3.8 // indirect
+	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	k8s.io/kms v0.37.4 // indirect
 	k8s.io/streaming v0.37.4 // indirect
