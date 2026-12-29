@@ -344,7 +344,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       source,
       startedAt: performance.now(),
       manualChanges: false,
-      assistantChanges: false,
+      // Pending changes are the Assistant's, already in the dashboard's state when the period starts,
+      // so no write of its own records them.
+      assistantChanges: Boolean(getScenePendingChangePreview(this.state)?.previewing),
       manualEdits: new Map(),
       aiEdits: new Map(),
       // A save ends a period without leaving Composer, so the next one can start with Composer already open.

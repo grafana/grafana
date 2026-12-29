@@ -1,4 +1,6 @@
+import { renderHook, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
+import { getWrapper } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
@@ -7,7 +9,7 @@ import { backendSrv } from 'app/core/services/backend_srv';
 import { configureStore } from 'app/store/configureStore';
 import { dispatch } from 'app/types/store';
 
-import { searchNotebookTitles } from './notebookSearchApi';
+import { searchNotebookTitles, useSearchNotebooksInfiniteQuery } from './notebookSearchApi';
 
 const NOTEBOOKS_URL = '/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/notebooks';
 const NOTEBOOKS_SEARCH_URL = `${NOTEBOOKS_URL}/search`;
@@ -32,6 +34,27 @@ function captureSearches(respond: () => Response) {
   return bodies;
 }
 
+const notTerminating = { key: 'grafana.app/terminating', operator: 'NotIn', values: ['true'] };
+
+// A notebook whose delete has started stays stored, labelled terminating, until its comments are
+// cleaned up. Every search leaves it out, so it disappears from the UI as soon as it is deleted.
+describe('searchNotebooks', () => {
+  it('leaves out notebooks being deleted, keeping the label selector the caller sent', async () => {
+    const bodies = captureSearches(() => HttpResponse.json({ items: [hit], metadata: {} }));
+    const callerSelector = { key: 'team', operator: 'In', values: ['sre'] };
+
+    const { result } = renderHook(
+      () => useSearchNotebooksInfiniteQuery({ limit: 50, labelSelector: { matchExpressions: [callerSelector] } }),
+      { wrapper: getWrapper({}) }
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(bodies).toEqual([
+      expect.objectContaining({ labelSelector: { matchExpressions: [callerSelector, notTerminating] } }),
+    ]);
+  });
+});
+
 describe('searchNotebookTitles', () => {
   // A fresh store per case, so one case's cached entries cannot answer the next case's search.
   beforeEach(() => {
@@ -48,6 +71,7 @@ describe('searchNotebookTitles', () => {
         kind: 'SearchQuery',
         where: { text: { value: 'Incident', fields: ['title'] } },
         fields: ['title'],
+        labelSelector: { matchExpressions: [notTerminating] },
         limit: 10,
       },
     ]);

@@ -578,7 +578,7 @@ func TestDoConcurrentCallsKeepResultsIndependent(t *testing.T) {
 		}
 		outcomes := make(chan outcome, searches)
 		var group sync.WaitGroup
-		for i := 0; i < searches; i++ {
+		for i := range searches {
 			group.Add(1)
 			go func(i int) {
 				defer group.Done()

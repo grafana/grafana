@@ -20,6 +20,10 @@ import (
 	"strings"
 	"time"
 
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/definition"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -37,10 +41,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	"k8s.io/apiserver/pkg/endpoints/request"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 // defaultMaxResponseBytes bounds a webhook response when no limit is given.
@@ -69,11 +69,11 @@ type client struct {
 	client           *http.Client
 	maxResponseBytes int64
 	credentials      func(context.Context, http.Header) error
-	// kinds holds the admission hooks the manifest declares for each kind. One
+	// kinds holds the admission hooks the group declares for each kind. One
 	// v3 review covers both hooks, but the operator serves each at its own
 	// endpoint, and fails a review for a kind it has no hook for.
 	kinds    map[schema.GroupVersionKind]httpAdmissionKind
-	webhooks app.ManifestOperatorWebhookProperties
+	webhooks definition.OperatorWebhooks
 }
 
 type httpAdmissionKind struct {
@@ -113,14 +113,15 @@ type Options struct {
 // the v3 authentication of the gRPC clients would exchange a token it never
 // sends.
 //
-// manifest declares the operator's admission hooks, and is the only way to know
+// group declares the operator's admission hooks, and is the only way to know
 // them: one v3 review asks for both hooks, but the operator serves each at its
 // own endpoint, and answers a kind without that hook with a plain-text 500 that
 // is indistinguishable from a real failure, short of matching app-sdk's error
-// text. Its operator.webhooks names the webhook paths. Routes do not use it.
+// text. webhooks names the paths the operator serves its webhooks at. Routes
+// use neither.
 //
 // Deprecated: see the package documentation.
-func NewClient(host string, manifest *app.ManifestData, opts Options) (clientv3.Client, error) {
+func NewClient(host string, group manifest.GroupDefinition, webhooks definition.OperatorWebhooks, opts Options) (clientv3.Client, error) {
 	base, err := url.Parse(host)
 	if err != nil {
 		return nil, fmt.Errorf("baasbridge: parsing plugin host %q: %w", host, err)
@@ -145,20 +146,15 @@ func NewClient(host string, manifest *app.ManifestData, opts Options) (clientv3.
 		client:           httpClient,
 		maxResponseBytes: maxResponseBytes,
 		credentials:      opts.RouteCredentials,
-		kinds:            httpAdmissionKinds(manifest),
-		webhooks:         webhookPaths(manifest),
+		kinds:            httpAdmissionKinds(group),
+		webhooks:         webhookPaths(webhooks),
 	}, nil
 }
 
-// webhookPaths returns the paths the manifest's operator serves its webhooks
-// at. A missing or empty path is app-sdk's default, which is also what the
-// AppManifest schema fills in for a missing one.
-func webhookPaths(manifest *app.ManifestData) app.ManifestOperatorWebhookProperties {
-	var paths app.ManifestOperatorWebhookProperties
-	if manifest != nil && manifest.Operator != nil && manifest.Operator.Webhooks != nil {
-		paths = *manifest.Operator.Webhooks
-	}
-	return app.ManifestOperatorWebhookProperties{
+// webhookPaths fills in app-sdk's default for an empty path, which is also
+// what the AppManifest schema fills in for a missing one.
+func webhookPaths(paths definition.OperatorWebhooks) definition.OperatorWebhooks {
+	return definition.OperatorWebhooks{
 		ConversionPath: cmp.Or(paths.ConversionPath, "/convert"),
 		ValidationPath: cmp.Or(paths.ValidationPath, "/validate"),
 		MutationPath:   cmp.Or(paths.MutationPath, "/mutate"),
@@ -195,45 +191,52 @@ func NewTransport(tlsConfig *tls.Config, responseHeaderTimeout time.Duration) ht
 	return otelhttp.NewTransport(transport)
 }
 
-func httpAdmissionKinds(manifest *app.ManifestData) map[schema.GroupVersionKind]httpAdmissionKind {
+// httpAdmissionKinds returns the hooks each kind version sends to the
+// operator: those with the plugin engine. The operator cannot run a script.
+func httpAdmissionKinds(group manifest.GroupDefinition) map[schema.GroupVersionKind]httpAdmissionKind {
 	out := map[schema.GroupVersionKind]httpAdmissionKind{}
-	if manifest == nil {
-		return out
-	}
-	for _, version := range manifest.Versions {
-		for _, kind := range version.Kinds {
-			if kind.Admission == nil {
+	for _, version := range group.Versions {
+		for _, name := range group.KindNamesForVersion(version.Name) {
+			kind := group.Kinds[name]
+			k := httpAdmissionKind{plural: kind.Resource, validation: httpAdmissionOperations(kind.Hooks.Validation, version.Name)}
+			if kind.Hooks.Mutation != nil {
+				k.mutation = httpAdmissionOperations([]manifest.AdmissionHook{*kind.Hooks.Mutation}, version.Name)
+			}
+			if k.validation == nil && k.mutation == nil {
 				continue
 			}
-			k := httpAdmissionKind{plural: kind.Resource}
-			if kind.Admission.Validation != nil {
-				k.validation = httpAdmissionOperations(kind.Admission.Validation.Operations)
-			}
-			if kind.Admission.Mutation != nil {
-				k.mutation = httpAdmissionOperations(kind.Admission.Mutation.Operations)
-			}
-			out[schema.GroupVersionKind{Group: manifest.Group, Version: version.Name, Kind: kind.Kind}] = k
+			out[schema.GroupVersionKind{Group: group.Group, Version: version.Name, Kind: name}] = k
 		}
 	}
 	return out
 }
 
-func httpAdmissionOperations(ops []app.AdmissionOperation) map[pluginproto.AdmissionReviewRequest_Operation]bool {
-	out := map[pluginproto.AdmissionReviewRequest_Operation]bool{}
-	for _, op := range ops {
-		switch op {
-		case app.AdmissionOperationAny:
-			out[pluginproto.AdmissionReviewRequest_OPERATION_CREATE] = true
-			out[pluginproto.AdmissionReviewRequest_OPERATION_UPDATE] = true
-			out[pluginproto.AdmissionReviewRequest_OPERATION_DELETE] = true
-		case app.AdmissionOperationCreate:
-			out[pluginproto.AdmissionReviewRequest_OPERATION_CREATE] = true
-		case app.AdmissionOperationUpdate:
-			out[pluginproto.AdmissionReviewRequest_OPERATION_UPDATE] = true
-		case app.AdmissionOperationDelete:
-			out[pluginproto.AdmissionReviewRequest_OPERATION_DELETE] = true
-		case app.AdmissionOperationConnect:
-			// The v3 review cannot express CONNECT.
+// httpAdmissionOperations returns the operations hooks send to the operator
+// for version, or nil when none does.
+func httpAdmissionOperations(hooks []manifest.AdmissionHook, version string) map[pluginproto.AdmissionReviewRequest_Operation]bool {
+	var out map[pluginproto.AdmissionReviewRequest_Operation]bool
+	for _, hook := range hooks {
+		if handler, ok := hook.Handler(version); !ok || handler.Engine != "plugin" {
+			continue
+		}
+		if out == nil {
+			out = map[pluginproto.AdmissionReviewRequest_Operation]bool{}
+		}
+		for _, op := range hook.Operations {
+			switch op {
+			case manifest.AdmissionOperationAny:
+				out[pluginproto.AdmissionReviewRequest_OPERATION_CREATE] = true
+				out[pluginproto.AdmissionReviewRequest_OPERATION_UPDATE] = true
+				out[pluginproto.AdmissionReviewRequest_OPERATION_DELETE] = true
+			case manifest.AdmissionOperationCreate:
+				out[pluginproto.AdmissionReviewRequest_OPERATION_CREATE] = true
+			case manifest.AdmissionOperationUpdate:
+				out[pluginproto.AdmissionReviewRequest_OPERATION_UPDATE] = true
+			case manifest.AdmissionOperationDelete:
+				out[pluginproto.AdmissionReviewRequest_OPERATION_DELETE] = true
+			case manifest.AdmissionOperationConnect:
+				// The v3 review cannot express CONNECT.
+			}
 		}
 	}
 	return out
@@ -258,7 +261,7 @@ func (c *client) AdmissionReview(ctx context.Context, in *pluginproto.AdmissionR
 	gvk := schema.GroupVersionKind{Group: in.GetKind().GetGroup(), Version: in.GetKind().GetVersion(), Kind: in.GetKind().GetKind()}
 	kind, ok := c.kinds[gvk]
 	if !ok {
-		return nil, fmt.Errorf("baasbridge: the manifest declares no admission hooks for %s", gvk)
+		return nil, fmt.Errorf("baasbridge: the group declares no admission hooks for %s", gvk)
 	}
 	op, ok := httpAdmissionOperation(in.GetOperation())
 	if !ok {

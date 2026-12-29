@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -69,9 +70,7 @@ func tlsStatus(t *testing.T, srv *httptest.Server, keys map[string]string) (int,
 		"router_access_policy_token": "policy",
 		"router_audience":            "router-audience",
 	}
-	for k, v := range keys {
-		conf[k] = v
-	}
+	maps.Copy(conf, keys)
 	cfg, err := readRouterProxyConfig(cfgWithSwagger(t, conf))
 	require.NoError(t, err)
 	base, err := newRouterTransport(cfg, "", log.NewNopLogger())

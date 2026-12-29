@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Simpan"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Izin"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Akun Layanan",
       "team": "Tim",
       "user": "Pengguna"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -276,19 +284,14 @@
       "cancel-button": "Batalkan"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +299,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +313,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +329,6 @@
       "confirmText-disable-user": "Nonaktifkan pengguna",
       "delete-button": "Hapus pengguna",
       "disable-button": "Nonaktifkan pengguna",
-      "edit-button": "Edit",
       "enable-button": "Aktifkan pengguna",
       "label-numerical-identifier": "Pengidentifikasi numerik",
       "label-password": "Kata sandi",
@@ -3435,6 +3432,15 @@
       "title-grafanamanaged-alert": "Aturan ini bukan aturan peringatan yang dikelola Grafana",
       "title-unknown-error": "Kesalahan tidak diketahui"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Membuat",
       "deleting": "Menghapus",
@@ -4938,6 +4944,16 @@
       "success-multiple": "Dasbor dihapus",
       "success-single": "Dasbor dihapus",
       "view-recently-deleted": "Lihat dasbor yang dihapus"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_other": "",
+      "dashboards_other": "",
+      "library-panels_other": "",
+      "recording-rules_other": "",
+      "subfolders_other": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Untuk menghapus folder ini, hapus folder dari repositori Anda."
@@ -9102,6 +9118,14 @@
       "current-value": "Nilai saat ini: {{currentValue}} ",
       "label-state-name": "Nama status"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -14266,6 +14290,9 @@
       "unknown-author": "Anonim",
       "count_other": "{{count}} notebook"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Notebook {{date}}"
     },
@@ -14397,6 +14424,52 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Buat",
       "description": "Setiap organisasi berisi dasbor, sumber data, dan konfigurasinya sendiri yang tidak dapat dibagikan antar-organisasi. Meskipun pengguna mungkin milik lebih dari satu organisasi, beberapa organisasi paling sering digunakan dalam penyebaran multi-penyewa.",
@@ -14415,6 +14488,10 @@
     },
     "select-org-page": {
       "description": "Anda telah diundang ke organisasi lain! Pilih organisasi yang ingin Anda gunakan sekarang. Anda bisa mengubahnya nanti kapan saja."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Kembali",
@@ -16789,6 +16866,13 @@
       "turned-off": "Muat ulang otomatis nonaktif"
     }
   },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
+  },
   "return-to-previous": {
     "button": {
       "label": "Kembali ke {{title}}"
@@ -17862,7 +17946,7 @@
           "manage-members-and-settings": "Kelola anggota dan pengaturan"
         },
         "text": {
-          "settings": "Pengaturan"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -17876,7 +17960,9 @@
         }
       },
       "text": {
-        "members": "Anggota"
+        "members": "Anggota",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -17908,12 +17994,25 @@
       "pro-tip": "Tetapkan izin folder dan dasbor ke tim, bukan pengguna untuk memudahkan administrasi. <2>Pelajari selengkapnya</2>",
       "title": "Anda belum membuat tim"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Tambah grup",
       "add-group-button": "Tambah grup",
       "aria-label-remove": "Hapus grup {{groupName}}",
+      "description": "",
       "external-group-id": "ID Grup Eksternal",
-      "external-group-sync": "Sinkronisasi grup eksternal",
       "label-add-external-group": "Tambah grup eksternal",
       "title-there-external-groups": "Tidak ada grup eksternal untuk disinkronkan",
       "tooltip-add-external-group": "Contoh grup LDAP: {{example}}"
@@ -17933,6 +18032,7 @@
         "delete-modal-text": "Tindakan ini akan menghapus tim \"<1>{{ teamName }}</1>\".",
         "title-edit-team": "Edit tim",
         "tooltip-delete-button": "Hapus {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Edit tim"
       },
       "failed-to-check-folders": "Gagal memeriksa apakah tim memiliki folder. Silakan coba lagi.",
@@ -17951,16 +18051,15 @@
           "name": "Nama",
           "path": "Jalur lengkap"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Hal ini opsional dan secara spesifik digunakan untuk mengatur avatar profil tim (melalui service Gravatar)",
-      "label-email": "Email",
-      "label-name": "Nama",
-      "label-numerical-identifier": "Pengidentifikasi numerik",
-      "label-role": "Peran",
-      "label-team-details": "Detail tim",
-      "save": "Simpan detail tim"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

@@ -67,9 +67,8 @@ func isCanceled(err error) bool {
 // client here, so an upstream 4xx describes a server-side dependency failure, not a caller error.
 // deleting selects the delete-check message, so a refused delete says why it was refused.
 func countFailedError(err error, deleting bool) error {
-	var countErr *federated.CountError
 	resources := "folder contents"
-	if errors.As(err, &countErr) {
+	if countErr, ok := errors.AsType[*federated.CountError](err); ok {
 		names := make([]string, 0, len(countErr.Resources))
 		for _, resource := range countErr.Resources {
 			switch resource {

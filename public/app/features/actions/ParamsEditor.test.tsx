@@ -20,8 +20,8 @@ describe('ParamsEditor', () => {
   it('renders empty state with disabled add button', () => {
     render(<ParamsEditor value={[]} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    expect(screen.getByPlaceholderText('Key')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Value')).toBeInTheDocument();
+    expect(screen.getByLabelText('Key')).toBeInTheDocument();
+    expect(screen.getByLabelText('Value')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
   });
 
@@ -33,11 +33,11 @@ describe('ParamsEditor', () => {
     expect(addButton).toBeDisabled();
 
     // SuggestionsInput propagates its value to the parent on blur, so tab out after typing.
-    await user.type(screen.getByPlaceholderText('Key'), 'myKey');
+    await user.type(screen.getByLabelText('Key'), 'myKey');
     await user.tab();
     expect(addButton).toBeDisabled();
 
-    await user.type(screen.getByPlaceholderText('Value'), 'myValue');
+    await user.type(screen.getByLabelText('Value'), 'myValue');
     await user.tab();
     expect(addButton).toBeEnabled();
   });
@@ -46,8 +46,8 @@ describe('ParamsEditor', () => {
     const user = userEvent.setup();
     render(<ParamsEditor value={[]} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    await user.type(screen.getByPlaceholderText('Key'), 'myKey');
-    await user.type(screen.getByPlaceholderText('Value'), 'myValue');
+    await user.type(screen.getByLabelText('Key'), 'myKey');
+    await user.type(screen.getByLabelText('Value'), 'myValue');
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(mockOnChange).toHaveBeenCalledWith([['myKey', 'myValue']]);
@@ -59,8 +59,8 @@ describe('ParamsEditor', () => {
 
     render(<ParamsEditor value={existing} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    await user.type(screen.getByPlaceholderText('Key'), 'alpha');
-    await user.type(screen.getByPlaceholderText('Value'), 'first');
+    await user.type(screen.getAllByLabelText('Key')[0], 'alpha');
+    await user.type(screen.getAllByLabelText('Value')[0], 'first');
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(mockOnChange).toHaveBeenCalledWith([
@@ -75,8 +75,8 @@ describe('ParamsEditor', () => {
 
     render(<ParamsEditor value={existing} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    await user.type(screen.getByPlaceholderText('Key'), 'key1');
-    await user.type(screen.getByPlaceholderText('Value'), 'newValue');
+    await user.type(screen.getAllByLabelText('Key')[0], 'key1');
+    await user.type(screen.getAllByLabelText('Value')[0], 'newValue');
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(mockOnChange).toHaveBeenCalledWith([['key1', 'newValue']]);
@@ -119,14 +119,14 @@ describe('ParamsEditor', () => {
       <ParamsEditor value={existing} onChange={mockOnChange} suggestions={mockSuggestions} contentTypeHeader={true} />
     );
 
-    expect(screen.getByDisplayValue('Content-Type')).toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('Content-Type')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Content-Type')).toBeInTheDocument();
   });
 
   it('updates Content-Type via the dedicated selector', async () => {
     render(<ParamsEditor value={[]} onChange={mockOnChange} suggestions={mockSuggestions} contentTypeHeader={true} />);
 
-    await selectOptionInTest(screen.getByRole('combobox'), 'application/json');
+    await selectOptionInTest(screen.getByLabelText('Content-Type'), 'application/json');
 
     expect(mockOnChange).toHaveBeenCalledWith([['Content-Type', 'application/json']]);
   });
@@ -136,18 +136,22 @@ describe('ParamsEditor', () => {
 
     render(<ParamsEditor value={existing} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    const nameInput = screen.getByDisplayValue('headerName');
-    const valueInput = screen.getByDisplayValue('headerValue');
-    expect(nameInput).toBeDisabled();
-    expect(valueInput).toBeDisabled();
+    const keyInputs = screen.getAllByLabelText('Key');
+    const valueInputs = screen.getAllByLabelText('Value');
+    expect(keyInputs).toHaveLength(2);
+    expect(keyInputs[1]).toHaveValue('headerName');
+    expect(keyInputs[1]).toBeDisabled();
+    expect(valueInputs).toHaveLength(2);
+    expect(valueInputs[1]).toHaveValue('headerValue');
+    expect(valueInputs[1]).toBeDisabled();
   });
 
   it('resets the add button to disabled after a param is added', async () => {
     const user = userEvent.setup();
     render(<ParamsEditor value={[]} onChange={mockOnChange} suggestions={mockSuggestions} />);
 
-    await user.type(screen.getByPlaceholderText('Key'), 'k');
-    await user.type(screen.getByPlaceholderText('Value'), 'v');
+    await user.type(screen.getByLabelText('Key'), 'k');
+    await user.type(screen.getByLabelText('Value'), 'v');
     await user.click(screen.getByRole('button', { name: 'Add' }));
 
     // The input row is remounted with cleared key/value state, so the add button is disabled again.

@@ -111,7 +111,12 @@ func (w *Worker) Process(ctx context.Context, repo repository.Repository, job pr
 	}
 
 	if opts.Ref == "" {
-		progress.ResetResults(true)
+		// The pull sets the repository status from the same recorder, so the delete
+		// warnings must not be in it during the pull. Add them back after the pull,
+		// so the job still shows them.
+		deleteWarnings := progress.WarningSummaries()
+		progress.ResetResults(false)
+		defer progress.RestoreWarnings(deleteWarnings)
 		progress.SetMessage(ctx, "pull resources")
 
 		syncJob := provisioning.Job{
