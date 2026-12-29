@@ -90,11 +90,10 @@ export function buildCellHeightMeasurers(
       const cellType = getCellOptions(field).type;
       if (cellType === TableCellDisplayMode.DataLinks) {
         setupMeasurerForIdx(TableCellDisplayMode.DataLinks, fieldIdx);
-      } else if (cellType === TableCellDisplayMode.Pill && field.type === FieldType.other) {
-        // Pill vs Auto rendering depends on whether the frame holds arrays, but nested
-        // measurers are built from the first frame only, so measure both ways (max wins).
+      } else if (cellType === TableCellDisplayMode.Pill && (field.type === FieldType.string || field.type === FieldType.other)) {
+        // Don't inspect the values (e.g. for arrays): nested measurers are built from the first
+        // frame's fields, so a value-based check would not hold for later frames.
         setupMeasurerForIdx(TableCellDisplayMode.Pill, fieldIdx);
-        setupMeasurerForIdx(TableCellDisplayMode.Auto, fieldIdx);
       } else if (rendersAsPill(field)) {
         setupMeasurerForIdx(TableCellDisplayMode.Pill, fieldIdx);
       } else if (rendersAsJson(field) || getCellRenderer(field, getCellOptions(field)) === AutoCellRenderer) {

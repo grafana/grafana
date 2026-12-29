@@ -83,9 +83,9 @@ describe('buildCellHeightMeasurers', () => {
     expect(measurers![0].rawValue).toBeUndefined();
   });
 
-  it('measures an other Pill column both ways, as nested frames may differ on arrays', () => {
-    // Nested measurers come from the first frame; a later frame holding arrays renders
-    // pills (and vice versa), so both measurers must cover the column.
+  it('measures an other Pill column as pills regardless of values, as nested frames may differ on arrays', () => {
+    // Nested measurers come from the first frame, so a value-based check (e.g. for arrays)
+    // would not hold for later frames; only the pill measurer covers the column.
     for (const values of [[{ a: 1 }], [['tag1', 'tag2']]]) {
       const field: Field = {
         name: 'Tags',
@@ -94,9 +94,9 @@ describe('buildCellHeightMeasurers', () => {
         config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
       };
       const measurers = buildCellHeightMeasurers([field], ctx, theme)!;
-      expect(measurers).toHaveLength(2);
-      expect(measurers.find((m) => m.rawValue)?.fieldIdxs).toEqual([0]);
-      expect(measurers.find((m) => m.estimate != null)?.fieldIdxs).toEqual([0]);
+      expect(measurers).toHaveLength(1);
+      expect(measurers[0].rawValue).toBe(true);
+      expect(measurers[0].fieldIdxs).toEqual([0]);
     }
   });
 
