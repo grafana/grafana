@@ -449,7 +449,7 @@ describe('isDatasourceHealthy', () => {
       await expect(health).resolves.toBe(false);
 
       lookup.resolve({ ...settings, uid: 'slow-lookup' });
-      await lookup.promise;
+      await jest.advanceTimersByTimeAsync(0);
       expect(healthGetMock).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
