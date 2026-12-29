@@ -125,18 +125,18 @@ describe('getUrlSearchParams', () => {
     z: true,
   };
 
+  const originalSearch = win.location.search;
+
+  afterEach(() => {
+    win.location.search = originalSearch;
+  });
+
   it('should take into account multi-value and boolean parameters', () => {
     const params = urlUtil.getUrlSearchParams();
     expect(params).toStrictEqual(expectedParams);
   });
 
   describe('repeated keys mixing boolean and valued params', () => {
-    const originalSearch = win.location.search;
-
-    afterEach(() => {
-      win.location.search = originalSearch;
-    });
-
     it('should not throw when a boolean param is followed by the same param with a value', () => {
       win.location.search = '?production&dh_stamp&dh_stamp=%22payments%22';
 
@@ -166,19 +166,19 @@ describe('getUrlSearchParams', () => {
   });
 
   describe('malformed percent-encoding', () => {
-    const originalSearch = win.location.search;
+    it.each([
+      { desc: 'key of a valued param', search: '?%E0%A4%A=1&ok=1', expected: { '%E0%A4%A': ['1'], ok: ['1'] } },
+      { desc: 'value', search: '?a=100%&ok=1', expected: { a: ['100%'], ok: ['1'] } },
+      { desc: 'bare key', search: '?100%&ok', expected: { '100%': true, ok: true } },
+      {
+        desc: 'value between valid values of one key',
+        search: '?a=1&a=%E0%A4%A&a=2',
+        expected: { a: ['1', '%E0%A4%A', '2'] },
+      },
+    ])('should keep a malformed $desc as written', ({ search, expected }) => {
+      win.location.search = search;
 
-    afterEach(() => {
-      win.location.search = originalSearch;
-    });
-
-    it('should skip malformed keys and values without throwing', () => {
-      win.location.search = '?%E0%A4%A=1&foo=%E0%A4%A&100%&ok=hello%20world&flag';
-
-      expect(urlUtil.getUrlSearchParams()).toStrictEqual({
-        ok: ['hello world'],
-        flag: true,
-      });
+      expect(urlUtil.getUrlSearchParams()).toStrictEqual(expected);
     });
   });
 });
