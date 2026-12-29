@@ -2,6 +2,7 @@ package unified
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -159,6 +160,24 @@ func ProvideUnifiedStorageClient(opts *Options,
 	return client, err
 }
 
+type localResourceClient struct {
+	resource.ResourceClient
+	server  resource.ResourceServerStopper
+	backend services.Service
+	cancel  context.CancelFunc
+}
+
+func (c *localResourceClient) Stop(ctx context.Context) error {
+	err := c.server.Stop(ctx)
+	if c.cancel != nil {
+		c.cancel()
+	}
+	if c.backend != nil {
+		err = errors.Join(err, services.StopAndAwaitTerminated(ctx, c.backend))
+	}
+	return err
+}
+
 func newClient(opts options.StorageOptions,
 	cfg *setting.Cfg,
 	features featuremgmt.FeatureToggles,
@@ -181,9 +200,7 @@ func newClient(opts options.StorageOptions,
 	eventSubscriber nats.Subscriber,
 	watchExpiry resource.WatchExpiry,
 	manifestDiscovery resource.ManifestDiscovery,
-) (resource.ResourceClient, error) {
-	ctx := context.Background()
-
+) (client resource.ResourceClient, err error) {
 	switch opts.StorageType {
 	case options.StorageTypeFile:
 		backend, err := sql.NewFileBackend(cfg, kvStore)
@@ -198,7 +215,7 @@ func newClient(opts options.StorageOptions,
 		if err != nil {
 			return nil, err
 		}
-		return resource.NewLocalResourceClient(server), nil
+		return &localResourceClient{ResourceClient: resource.NewLocalResourceClient(server), server: server}, nil
 
 	case options.StorageTypeUnifiedGrpc:
 		if opts.Address == "" {
@@ -237,6 +254,16 @@ func newClient(opts options.StorageOptions,
 		if err != nil {
 			return nil, err
 		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer func() {
+			if err != nil {
+				cancel()
+				if stopper, ok := backend.(resource.ResourceServerStopper); ok {
+					err = errors.Join(err, stopper.Stop(context.Background()))
+				}
+			}
+		}()
 
 		// Snapshots live in the storage KV, so the store can only be built once the backend exists.
 		var snapshotStore search.RemoteIndexStore
@@ -330,7 +357,13 @@ func newClient(opts options.StorageOptions,
 			return nil, err
 		}
 
-		return resource.NewLocalResourceClient(server), nil
+		backendService, _ := backend.(services.Service)
+		return &localResourceClient{
+			ResourceClient: resource.NewLocalResourceClient(server),
+			server:         server,
+			backend:        backendService,
+			cancel:         cancel,
+		}, nil
 	}
 }
 
