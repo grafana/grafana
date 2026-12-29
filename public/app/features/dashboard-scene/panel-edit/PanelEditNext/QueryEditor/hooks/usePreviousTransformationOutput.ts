@@ -10,7 +10,7 @@ import {
   precedingTransformations,
   type TransformationConfigs,
   transformationTopic,
-  useTransformedFrames,
+  useFrameReplay,
 } from './useTransformedFrames';
 
 interface UsePreviousTransformationOutputOptions {
@@ -27,15 +27,16 @@ const NO_FRAMES: DataFrame[] = [];
 /**
  * Adds an empty frame for every query target that returned nothing, so it can still be picked.
  *
- * Judged by `queryData` rather than by `frames` alone: a target that did return, but is missing from
- * `frames`, was consumed by an earlier transformation and can no longer match anything.
+ * Judged by the query result `frames` was made from (`source`) as well as by `frames`: a target that did
+ * return, but is missing from `frames`, was consumed by an earlier transformation and can no longer
+ * match anything.
  */
 function mergeWithEmptyFrames(
   frames: DataFrame[],
-  queryData: DataFrame[],
+  source: DataFrame[],
   queryTargets: Array<{ refId: string }> = []
 ): DataFrame[] {
-  const present = new Set([...frames, ...queryData].map(({ refId }) => refId));
+  const present = new Set([...frames, ...source].map(({ refId }) => refId));
   const missing = queryTargets.filter(({ refId }) => !present.has(refId));
 
   return [...frames, ...missing.map(({ refId }) => ({ refId, fields: [], length: 0 }))];
@@ -72,7 +73,7 @@ export function usePreviousTransformationOutput({
     [isInPipeline, selectedTransformation, transformations, systemTransformations]
   );
 
-  const precedingOutput = useTransformedFrames(precedingConfigs, queryData);
+  const { frames: precedingOutput, source } = useFrameReplay(precedingConfigs, queryData);
 
   // Requested refIds are series queries; annotation frames do not come from them.
   const isAnnotationTopic =
@@ -80,7 +81,7 @@ export function usePreviousTransformationOutput({
   const requestedTargets = isAnnotationTopic ? undefined : queryTargets;
 
   return useMemo(
-    () => (isInPipeline ? mergeWithEmptyFrames(precedingOutput, queryData, requestedTargets) : NO_FRAMES),
-    [isInPipeline, precedingOutput, queryData, requestedTargets]
+    () => (isInPipeline ? mergeWithEmptyFrames(precedingOutput, source, requestedTargets) : NO_FRAMES),
+    [isInPipeline, precedingOutput, source, requestedTargets]
   );
 }

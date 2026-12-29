@@ -203,13 +203,14 @@ export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame
     }
 
     let subscription: Subscription | undefined;
-    const settle = (result: DataFrame[]) => setTransformed({ configs: stableConfigs, frames: result, settled: result });
+    const settle = (result: DataFrame[]) =>
+      setTransformed({ configs: stableConfigs, source: stableFrames, frames: result, settled: result });
     const fail = (err: unknown) => {
       logTransformationFailure(err);
       // The untransformed frames are the closest shape there is to show, but this pipeline never
       // produced them, so nothing settled: a replay piped off a failure would run over frames the
       // panel never had. Recorded against `stableConfigs` all the same, so the failure settles.
-      setTransformed({ configs: stableConfigs, frames: stableFrames, settled: NO_FRAMES });
+      setTransformed({ configs: stableConfigs, source: stableFrames, frames: stableFrames, settled: NO_FRAMES });
     };
 
     try {
@@ -231,7 +232,7 @@ export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame
 
   if (stableConfigs.length === 0) {
     // An empty pipeline produces its input, so there is no gap for anything to stand in over.
-    return { frames: stableFrames, settled: stableFrames, configs: interpolatedConfigs };
+    return { source: stableFrames, frames: stableFrames, settled: stableFrames, configs: interpolatedConfigs };
   }
 
   // Held across a data change, dropped across a pipeline change. `transformDataFrame` resolves a
@@ -243,7 +244,7 @@ export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame
   // is not one of those — the user's list of transformations is unchanged, so its last output still
   // stands in while the re-resolved replay runs.
   if (transformed?.configs === stableConfigs) {
-    return { frames: transformed.frames, settled: transformed.settled, configs: interpolatedConfigs };
+    return { ...transformed, configs: interpolatedConfigs };
   }
 
   // A plugin can build its custom operator anew for every query result, so its last output is still
@@ -251,6 +252,7 @@ export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame
   const canStandIn = transformed !== undefined && compareArrayValues(transformed.configs, stableConfigs, isSameStage);
 
   return {
+    source: canStandIn ? transformed.source : stableFrames,
     frames: canStandIn ? transformed.frames : stableFrames,
     settled: NO_FRAMES,
     configs: interpolatedConfigs,
@@ -274,8 +276,12 @@ export function useTransformedFrames(configs: TransformationConfigs, frames: Dat
  * `configs` are those configs with their variables resolved. Anything describing what the replay did
  * — which frames a filter admitted, say — has to read these rather than the originals, which still
  * hold the literal `$var` that never reached `transformDataFrame`.
+ *
+ * `source` is what `frames` was made from. It is one query behind while `frames` is, so comparing the
+ * two has to read this rather than the latest query result.
  */
 export interface FrameReplay {
+  source: DataFrame[];
   frames: DataFrame[];
   settled: DataFrame[];
   configs: TransformationConfigs;
@@ -284,6 +290,7 @@ export interface FrameReplay {
 /** What a replay produced, tagged with the pipeline that produced it, so a later one is not mistaken for it. */
 interface TransformedFrames {
   configs: TransformationConfigs;
+  source: DataFrame[];
   frames: DataFrame[];
   settled: DataFrame[];
 }
