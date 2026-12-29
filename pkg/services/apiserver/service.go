@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -516,7 +515,8 @@ func (s *service) start(ctx context.Context) error {
 
 	notFoundHandler := notfoundhandler.New(s.codecs, genericapifilters.NoMuxAndDiscoveryIncompleteKey)
 
-	if err := appinstaller.RegisterPostStartHooks(s.appInstallers, serverConfig); err != nil {
+	initializeApps, err := appinstaller.RegisterPostStartHooks(s.appInstallers, serverConfig)
+	if err != nil {
 		return fmt.Errorf("failed to register post start hooks for app installers: %w", err)
 	}
 
@@ -687,14 +687,7 @@ func (s *service) start(ctx context.Context) error {
 		Fn: grafanaresponsewriter.WrapHandler(http.HandlerFunc(s.serveRouted)),
 	}
 
-	for _, installer := range s.appInstallers {
-		err := installer.InitializeApp(*s.restConfig)
-		if err != nil && !errors.Is(err, appsdkapiserver.ErrAppAlreadyInitialized) {
-			return err
-		}
-	}
-
-	return nil
+	return initializeApps()
 }
 
 func (s *service) startCoreServer(
