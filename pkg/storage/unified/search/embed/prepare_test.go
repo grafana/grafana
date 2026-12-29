@@ -2,7 +2,6 @@ package embed_test
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed"
@@ -30,7 +29,6 @@ func TestPrepareItemsRejectsInvalidSelectedItem(t *testing.T) {
 		{"empty title", embed.Item{UID: "dash", Title: "\x00", Content: "ok"}, "items[1]: title is empty after removing NUL characters"},
 		{"uid", embed.Item{UID: "secret\x00", Title: "ok", Content: "ok"}, "items[1]: uid contains a NUL character"},
 		{"subresource", embed.Item{UID: "dash", Subresource: "secret\x00", Title: "ok", Content: "ok"}, "items[1]: subresource contains a NUL character"},
-		{"folder", embed.Item{UID: "dash", Folder: "secret\x00", Title: "ok", Content: "ok"}, "items[1]: folder contains a NUL character"},
 		{"nested metadata value", embed.Item{UID: "dash", Title: "ok", Content: "ok", Metadata: json.RawMessage(`{"outer":[{"inner":"secret\u0000"}]}`)}, "items[1]: metadata contains a NUL character in a string value"},
 		{"duplicate metadata key", embed.Item{UID: "dash", Title: "ok", Content: "ok", Metadata: json.RawMessage(`{"valid":1,"secret\u0000":2,"secret\u0000":3}`)}, "items[1]: metadata contains a NUL character in a key"},
 		{"overwritten metadata value", embed.Item{UID: "dash", Title: "ok", Content: "ok", Metadata: json.RawMessage(`{"same":"secret\u0000","same":"ok"}`)}, "items[1]: metadata contains a NUL character in a string value"},
@@ -43,16 +41,5 @@ func TestPrepareItemsRejectsInvalidSelectedItem(t *testing.T) {
 			require.EqualError(t, err, tt.want)
 			require.NotContains(t, err.Error(), "secret")
 		})
-	}
-}
-
-func TestValidateResourceKeyAllowsOptionalEmptyFields(t *testing.T) {
-	require.NoError(t, embed.ValidateResourceKey("", "", "", ""))
-	for i, field := range []string{"group", "resource", "namespace", "name"} {
-		vals := []string{"g", "r", "ns", "name"}
-		vals[i] = "secret\x00"
-		err := embed.ValidateResourceKey(vals[0], vals[1], vals[2], vals[3])
-		require.EqualError(t, err, field+" contains a NUL character")
-		require.False(t, strings.Contains(err.Error(), "secret"))
 	}
 }

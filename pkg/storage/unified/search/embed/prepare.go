@@ -19,19 +19,8 @@ var (
 	errMetadataValue = errors.New("metadata contains a NUL character in a string value")
 )
 
-// ValidateResourceKey rejects identifiers that cannot be stored as PostgreSQL text.
-func ValidateResourceKey(group, resource, namespace, name string) error {
-	for _, field := range []struct{ name, value string }{
-		{"group", group}, {"resource", resource}, {"namespace", namespace}, {"name", name},
-	} {
-		if strings.ContainsRune(field.value, 0) {
-			return fmt.Errorf("%s contains a NUL character", field.name)
-		}
-	}
-	return nil
-}
-
-// ValidateFolderUID checks the source annotation before callers resolve or update a folder.
+// ValidateFolderUID checks the folder annotation before lookup or update.
+// Bulk imports supply it separately from the validated storage key.
 func ValidateFolderUID(folder string) error {
 	if strings.ContainsRune(folder, 0) {
 		return errors.New("folder contains a NUL character")
@@ -72,6 +61,7 @@ func PrepareItems(items []Item) ([]Item, error) {
 	return prepared, nil
 }
 
+// clean strips NULs from content and display titles so PostgreSQL can store them as text.
 func (item Item) clean() (Item, bool) {
 	cleaned := item
 	cleaned.Content = strings.ReplaceAll(item.Content, "\x00", "")
@@ -79,13 +69,14 @@ func (item Item) clean() (Item, bool) {
 	return cleaned, cleaned.Content != item.Content || cleaned.Title != item.Title
 }
 
+// validate requires nonempty content and title after cleaning, rejects NULs in
+// the UID and subresource, and checks the structured metadata.
 func (item Item) validate() error {
-	for _, field := range []struct{ name, value string }{
-		{"uid", item.UID}, {"subresource", item.Subresource}, {"folder", item.Folder},
-	} {
-		if strings.ContainsRune(field.value, 0) {
-			return fmt.Errorf("%s contains a NUL character", field.name)
-		}
+	if strings.ContainsRune(item.UID, 0) {
+		return errors.New("uid contains a NUL character")
+	}
+	if strings.ContainsRune(item.Subresource, 0) {
+		return errors.New("subresource contains a NUL character")
 	}
 	if item.Content == "" {
 		return errors.New("content is empty after removing NUL characters")
@@ -96,6 +87,8 @@ func (item Item) validate() error {
 	return validateMetadata(item.Metadata)
 }
 
+// validateMetadata accepts absent metadata or a JSON object without NULs in
+// decoded keys or string values, leaving valid bytes unchanged.
 func validateMetadata(raw json.RawMessage) error {
 	if len(raw) == 0 {
 		return nil

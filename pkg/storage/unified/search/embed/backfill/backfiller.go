@@ -550,11 +550,6 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 		span:             span,
 		start:            time.Now(),
 	}
-	if err := embed.ValidateResourceKey(group, res, namespace, name); err != nil {
-		b.skipPermanentItem("extract", "[invalid]", group, res, "[invalid]", err)
-		item.status = "skipped_permanent_error"
-		return item, nil
-	}
 	span.SetAttributes(
 		attribute.String("group", group),
 		attribute.String("resource", res),
@@ -602,13 +597,14 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 		return item, nil
 	}
 
-	// Storage errors fail the job so the next backfill run retries this item, unlike permanent Extract errors.
 	folderUID := embed.FolderUIDFromValue(iter.Value())
 	if err := embed.ValidateFolderUID(folderUID); err != nil {
 		b.skipPermanentItem("extract", namespace, group, res, name, err)
 		item.status = "skipped_permanent_error"
 		return item, nil
 	}
+
+	// Storage errors fail the job so the next backfill run retries this item, unlike permanent Extract errors.
 	folderTitle, err := b.resolveFolderTitle(ctx, namespace, folderUID)
 	if err != nil {
 		return item, fmt.Errorf("resolve folder title %s/%s: %w", namespace, name, err)

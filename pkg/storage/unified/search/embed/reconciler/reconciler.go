@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"math"
 	"reflect"
-	"strings"
 	"sync"
 	"time"
 
@@ -704,20 +703,13 @@ func (s *Reconciler) processListedEvent(ctx context.Context, builder embed.Build
 	}
 	s.retries[k] = retryState{rv: ev.rv, attempts: ev.attempts, seen: true}
 	logger := s.log.FromContext(ctx)
-	loggedNamespace, loggedName := ev.namespace, ev.name
-	if strings.ContainsRune(ev.namespace, 0) {
-		loggedNamespace = "[invalid]"
-	}
-	if strings.ContainsRune(ev.name, 0) {
-		loggedName = "[invalid]"
-	}
 	if ev.attempts >= maxEventAttempts {
 		logger.Error("reconciler: dropping event past retry cap; cursor will advance past it",
-			"namespace", loggedNamespace, "name", loggedName, "rv", ev.rv, "err", err)
+			"namespace", ev.namespace, "name", ev.name, "rv", ev.rv, "err", err)
 		s.metrics.ReconcilerEventsDroppedTotal.WithLabelValues(ev.group, ev.resource, "retries_exhausted").Inc()
 		return false, abort
 	}
-	logger.Warn("reconciler: process event", "namespace", loggedNamespace, "name", loggedName,
+	logger.Warn("reconciler: process event", "namespace", ev.namespace, "name", ev.name,
 		"rv", ev.rv, "attempts", ev.attempts, "err", err)
 	s.metrics.ReconcilerRetriesTotal.WithLabelValues(ev.group, ev.resource).Inc()
 	return true, abort
@@ -752,10 +744,6 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 			time.Since(start).Seconds(),
 		)
 	}()
-	if err := embed.ValidateResourceKey(ev.group, ev.resource, ev.namespace, ev.name); err != nil {
-		statusLabel = "extract_error"
-		return fmt.Errorf("prepare extraction: %w", err)
-	}
 
 	storageNamespace := ev.namespace
 	if embed.IsClusterScoped(builder) {
