@@ -29,6 +29,7 @@ import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unst
 import { DashboardScene } from '../../../scene/DashboardScene';
 import { DashboardGridItem } from '../../../scene/layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../../../scene/layout-default/DefaultGridLayoutManager';
+import { NO_SYSTEM_TRANSFORMATIONS } from '../../../scene/systemTransformations';
 import { buildPanelEditScene } from '../../PanelEditor';
 import { QueryEditorType } from '../constants';
 
@@ -343,7 +344,11 @@ describe('QueryEditorRenderer', () => {
         <QueryEditorProvider
           dsState={{ datasource: undefined, dsSettings: undefined, dsError: undefined }}
           qrState={{ queries: [queryA, queryB], data: undefined, queryError: undefined }}
-          panelState={{ panel: new VizPanel({ key: 'panel-1' }), transformations: [] }}
+          panelState={{
+            panel: new VizPanel({ key: 'panel-1' }),
+            transformations: [],
+            systemTransformations: NO_SYSTEM_TRANSFORMATIONS,
+          }}
           alertingState={{ alertRules: [], loading: false, isDashboardSaved: true }}
           uiState={{
             selectedQuery,
@@ -422,7 +427,11 @@ describe('QueryEditorRenderer', () => {
         <QueryEditorProvider
           dsState={{ datasource: undefined, dsSettings: undefined, dsError: undefined }}
           qrState={{ queries: [queryA, queryB], data: undefined, queryError: undefined }}
-          panelState={{ panel: new VizPanel({ key: 'panel-1' }), transformations: [] }}
+          panelState={{
+            panel: new VizPanel({ key: 'panel-1' }),
+            transformations: [],
+            systemTransformations: NO_SYSTEM_TRANSFORMATIONS,
+          }}
           alertingState={{ alertRules: [], loading: false, isDashboardSaved: true }}
           uiState={{
             selectedQuery,
