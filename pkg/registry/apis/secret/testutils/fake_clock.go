@@ -1,19 +1,27 @@
 package testutils
 
-import "time"
+import (
+	"sync"
+	"time"
+)
 
 type FakeClock struct {
-	Current time.Time
+	mu      sync.RWMutex
+	current time.Time
 }
 
 func NewFakeClock() *FakeClock {
-	return &FakeClock{Current: time.Now()}
+	return &FakeClock{current: time.Now()}
 }
 
 func (c *FakeClock) Now() time.Time {
-	return c.Current
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.current
 }
 
 func (c *FakeClock) AdvanceBy(duration time.Duration) {
-	c.Current = c.Current.Add(duration)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.current = c.current.Add(duration)
 }

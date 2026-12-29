@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
+	"github.com/grafana/authlib/authz"
 	"github.com/grafana/authlib/types"
 	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 
@@ -55,8 +56,8 @@ const LocalAccessPolicyTokenPrefix = "g_local_plugin_"
 
 // localAccessPolicyHolder is what a local access policy token was issued to.
 type localAccessPolicyHolder struct {
-	pluginID string
-	manifest *app.ManifestData
+	pluginID  string
+	manifests []*app.ManifestData
 }
 
 var localAccessPolicyTokens = struct {
@@ -70,9 +71,9 @@ var localAccessPolicyTokens = struct {
 // starts the plugin's process, passes it only to that process, and revokes it
 // when the process stops or is replaced (see RevokeLocalAccessPolicyToken).
 //
-// manifest is the app manifest of that process's plugin. The exchange builds
-// the token's policy from it, not from other copies of the plugin on disk.
-func IssueLocalAccessPolicyToken(pluginID string, manifest *app.ManifestData) (string, error) {
+// The exchange uses the manifests loaded for this process, which can differ
+// from other copies of the plugin on disk.
+func IssueLocalAccessPolicyToken(pluginID string, manifests ...*app.ManifestData) (string, error) {
 	if pluginID == "" {
 		return "", errors.New("local plugin token exchange: a plugin ID is required")
 	}
@@ -84,7 +85,7 @@ func IssueLocalAccessPolicyToken(pluginID string, manifest *app.ManifestData) (s
 
 	localAccessPolicyTokens.Lock()
 	defer localAccessPolicyTokens.Unlock()
-	localAccessPolicyTokens.byToken[token] = localAccessPolicyHolder{pluginID: pluginID, manifest: manifest}
+	localAccessPolicyTokens.byToken[token] = localAccessPolicyHolder{pluginID: pluginID, manifests: slices.Clone(manifests)}
 	return token, nil
 }
 
@@ -107,13 +108,13 @@ func LocalAccessPolicyTokenFromEnv(env []string) string {
 	return ""
 }
 
-// LookupLocalAccessPolicyToken returns the plugin and app manifest token was
+// LookupLocalAccessPolicyToken returns the plugin and manifests the token was
 // issued with by IssueLocalAccessPolicyToken, if it has not since been revoked.
-func LookupLocalAccessPolicyToken(token string) (pluginID string, manifest *app.ManifestData, ok bool) {
+func LookupLocalAccessPolicyToken(token string) (pluginID string, manifests []*app.ManifestData, ok bool) {
 	localAccessPolicyTokens.Lock()
 	defer localAccessPolicyTokens.Unlock()
 	holder, ok := localAccessPolicyTokens.byToken[token]
-	return holder.pluginID, holder.manifest, ok
+	return holder.pluginID, slices.Clone(holder.manifests), ok
 }
 
 // SignLocalAccessToken signs an access token for the plugin of policy, as a
@@ -130,6 +131,65 @@ func SignLocalAccessToken(ctx context.Context, policy LocalAccessPolicy, req aut
 		return "", err
 	}
 	return e.signForPolicy(ctx, policy, req)
+}
+
+// narrowDelegated is what a token delegates when restricted to restriction:
+// each permission the restriction names that a delegated permission covers.
+// A delegated permission covers itself and anything narrower, as Grafana
+// checks a token's permissions: a group it matches, any resource if it names
+// none, and any verb if its verb is *. So a plugin delegated acme.ext.grafana.app:*
+// can ask for a token for acme.ext.grafana.app/widgets:get alone.
+func narrowDelegated(delegated, restriction []string) []string {
+	var narrowed []string
+	for _, r := range restriction {
+		if !slices.Contains(narrowed, r) && slices.ContainsFunc(delegated, func(p string) bool { return covers(p, r) }) {
+			narrowed = append(narrowed, r)
+		}
+	}
+	return narrowed
+}
+
+// covers reports whether a token delegating granted allows everything one
+// delegating requested allows: the same group or one granted's wildcard group
+// matches, the same resource and subresource or any if granted names none, and
+// the same verb, any if granted's is *, or list if granted's is get, since a
+// list request is also allowed by get. A resource's grant doesn't cover its
+// subresources: authlib lets it only while subresource grants are migrated,
+// and narrowing to one would outlast that.
+func covers(granted, requested string) bool {
+	if granted == requested {
+		return true
+	}
+	g, ok := authz.ParseTokenPermission(granted)
+	if !ok {
+		return false
+	}
+	r, ok := authz.ParseTokenPermission(requested)
+	if !ok || !groupMatches(g.Group, r.Group) {
+		return false
+	}
+	if g.Verb != "*" && g.Verb != r.Verb && (g.Verb != "get" || r.Verb != "list") {
+		return false
+	}
+	return g.Resource == "" || (g.Resource == r.Resource && g.Subresource == r.Subresource)
+}
+
+// groupMatches reports whether a permission on group pattern applies to group,
+// as authlib matches a token's permission against a request's group: exactly,
+// or for an allowlisted wildcard group, with each * one non-empty segment.
+func groupMatches(pattern, group string) bool {
+	if !strings.HasPrefix(pattern, "*") {
+		return pattern == group
+	}
+	if !authz.IsAllowedWildcardGroup(pattern) {
+		return false
+	}
+	prefix, ok := strings.CutSuffix(group, pattern[strings.LastIndex(pattern, "*")+1:])
+	if !ok {
+		return false
+	}
+	segments := strings.Split(prefix, ".")
+	return len(segments) == strings.Count(pattern, "*") && !slices.Contains(segments, "")
 }
 
 // LocalServiceIdentity is the service identity claim on tokens signed for
@@ -163,9 +223,7 @@ func (e *localExchanger) signForPolicy(ctx context.Context, policy LocalAccessPo
 	// Like a token exchange, the restriction narrows only what is delegated.
 	delegated := policy.DelegatedPermissions
 	if len(req.RestrictedDelegatedPermissions) > 0 {
-		delegated = slices.DeleteFunc(slices.Clone(delegated), func(p string) bool {
-			return !slices.Contains(req.RestrictedDelegatedPermissions, p)
-		})
+		delegated = narrowDelegated(delegated, req.RestrictedDelegatedPermissions)
 	}
 	lifetime := localTokenTTL
 	if req.Subject == nil && req.SubjectToken == "" {

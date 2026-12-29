@@ -1,26 +1,14 @@
 package pluginroute
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 
-	"github.com/prometheus/client_golang/prometheus"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/runtime/serializer"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-	"k8s.io/apiserver/pkg/registry/generic"
-	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/plugins"
-	"github.com/grafana/grafana/pkg/services/apiserver/appinstaller"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 // OpenAPIOptions are the parts of a running server's configuration that are
@@ -33,31 +21,24 @@ type OpenAPIOptions struct {
 	BuildVersion string
 }
 
-// ServedVersions returns the versions a manifest serves, preferred version first.
-func ServedVersions(manifest *app.ManifestData) []string {
-	if manifest == nil {
-		return nil
-	}
-	group := APIGroup(manifest)
-	out := make([]string, len(group.Versions))
-	for i, v := range group.Versions {
+// ServedVersions returns the versions a group serves, preferred version first.
+func ServedVersions(group manifest.GroupDefinition) []string {
+	discovery := APIGroup(group)
+	out := make([]string, len(discovery.Versions))
+	for i, v := range discovery.Versions {
 		out[i] = v.Version
 	}
 	return out
 }
 
 // BuildOpenAPI renders the OpenAPI v3 spec the router serves for one version of
-// a plugin manifest, without storage or a running plugin backend. An empty
+// a plugin's API group, without storage or a running plugin backend. An empty
 // version renders the preferred one.
-//
-// The spec is requested from the same handler NewHandler builds for the router,
-// so the two cannot drift. Search, trash, hybrid and list-keys routes are always
-// registered, as the generated contract describes every route a plugin can get.
-func BuildOpenAPI(pluginID string, manifest *app.ManifestData, version string, opts OpenAPIOptions) (*spec3.OpenAPI, error) {
-	if err := ValidateManifest(pluginID, manifest); err != nil {
+func BuildOpenAPI(pluginID string, group manifest.GroupDefinition, version string, opts OpenAPIOptions) (*spec3.OpenAPI, error) {
+	if err := ValidateManifest(pluginID, group); err != nil {
 		return nil, err
 	}
-	versions := ServedVersions(manifest)
+	versions := ServedVersions(group)
 	if len(versions) == 0 {
 		return nil, fmt.Errorf("plugin %s has no served versions", pluginID)
 	}
@@ -69,67 +50,17 @@ func BuildOpenAPI(pluginID string, manifest *app.ManifestData, version string, o
 			pluginID, version, strings.Join(versions, ", "))
 	}
 
-	handler, err := NewHandler(pluginID, manifest, Options{
-		PluginInfo:   opts.PluginInfo,
-		BuildVersion: opts.BuildVersion,
-		// The resource handlers must be installed for their paths to be in the
-		// spec, but no request ever reaches storage.
-		Storage: func(*runtime.Scheme, serializer.CodecFactory, []schema.GroupVersion) (generic.RESTOptionsGetter, error) {
-			return appinstaller.NewNoopRESTOptionsGetter(), nil
-		},
-		ClientV3: offlineClientV3,
-		AccessChecker: func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
-			return authorizer.DecisionAllow, "", nil
-		},
-		Search:           offlineSearchClient{},
-		Store:            offlineStoreClient{},
-		HybridAPIEnabled: true,
-		KeysAPIEnabled:   true,
-		MetricsRegister:  prometheus.NewRegistry(),
-	})
-	if err != nil {
+	if err := checkServable(pluginID, group); err != nil {
 		return nil, err
 	}
-	defer handler.Destroy()
-
-	path := "/openapi/v3/apis/" + manifest.Group + "/" + version
-	ctx := identity.WithServiceIdentityContext(context.Background(), 1)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
-	if err != nil {
+	b := &manifestBuilder{
+		pluginID: pluginID,
+		group:    group,
+		opts:     Options{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion},
+	}
+	// Keep the server's reserved kind and resource checks without starting it.
+	if err := b.InstallSchema(runtime.NewScheme()); err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/json")
-	res := &bufferedResponse{header: http.Header{}, code: http.StatusOK}
-	handler.ServeHTTP(res, req)
-	if res.code != http.StatusOK {
-		return nil, fmt.Errorf("rendering %s: %d %s", path, res.code, strings.TrimSpace(res.body.String()))
-	}
-
-	oas := &spec3.OpenAPI{}
-	if err := json.Unmarshal(res.body.Bytes(), oas); err != nil {
-		return nil, fmt.Errorf("rendering %s: %w", path, err)
-	}
-	return oas, nil
-}
-
-// bufferedResponse holds the one response BuildOpenAPI reads back, without
-// pulling net/http/httptest into the server binary.
-type bufferedResponse struct {
-	header      http.Header
-	code        int
-	wroteHeader bool
-	body        bytes.Buffer
-}
-
-func (r *bufferedResponse) Header() http.Header { return r.header }
-
-func (r *bufferedResponse) WriteHeader(code int) {
-	if !r.wroteHeader {
-		r.code, r.wroteHeader = code, true
-	}
-}
-
-func (r *bufferedResponse) Write(b []byte) (int, error) {
-	r.wroteHeader = true
-	return r.body.Write(b)
+	return b.buildOpenAPI(version, nil)
 }

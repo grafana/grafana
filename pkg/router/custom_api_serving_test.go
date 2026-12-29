@@ -14,13 +14,13 @@ import (
 	"time"
 
 	"github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/kube-openapi/pkg/handler3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 )
 
 // Namespace groups in these tests are <name>.<namespace>.ns.test.
@@ -144,9 +144,9 @@ func (b *nsBackend) handler(i int) *nsHandler {
 	return b.handlers[i]
 }
 
-func (b *nsBackend) Manifest() (*app.ManifestData, bool) {
-	return &app.ManifestData{AppName: "inventory", Group: b.group.Name, PreferredVersion: "v1",
-		Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}, true
+func (b *nsBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
+	return testGroupDefinition(&app.ManifestData{AppName: "inventory", Group: b.group.Name, PreferredVersion: "v1",
+		Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}), true
 }
 
 func (b *nsBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, bool) {

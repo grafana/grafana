@@ -7,7 +7,7 @@ import { alertRuleApi } from '../../api/alertRuleApi';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, fileAndTerraformExportProviders } from './providers';
 
 interface GrafanaRuleExportPreviewProps {
   alertUid: string;
@@ -29,7 +29,7 @@ const GrafanaRuleExportPreview = ({ alertUid, exportFormat, onClose }: GrafanaRu
 
   return (
     <FileExportPreview
-      format={exportFormat}
+      provider={fileAndTerraformExportProviders[exportFormat]}
       textDefinition={ruleTextDefinition}
       downloadFileName={downloadFileName}
       onClose={onClose}
@@ -50,7 +50,7 @@ export const GrafanaRuleExporter = ({ onClose, alertUid }: GrafanaRulerExporterP
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onClose={onClose}
-      formatProviders={Object.values(allGrafanaExportProviders)}
+      formatProviders={Object.values(fileAndTerraformExportProviders)}
     >
       <GrafanaRuleExportPreview alertUid={alertUid} exportFormat={activeTab} onClose={onClose} />
     </GrafanaExportDrawer>
