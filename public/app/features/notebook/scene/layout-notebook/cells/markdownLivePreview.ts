@@ -345,7 +345,10 @@ export function emptyOrderedTaskMarkerRange(
   pos: number
 ): { from: number; to: number } | undefined {
   const item = orderedTaskItemAt(state, pos);
-  if (!item || item.hasContent) {
+  if (!item) {
+    return unparsedEmptyOrderedTaskRange(state, pos);
+  }
+  if (item.hasContent) {
     return undefined;
   }
   // Start at the line start, not the item start: the item span excludes its leading indent,
@@ -356,6 +359,28 @@ export function emptyOrderedTaskMarkerRange(
   const line = state.doc.lineAt(item.listItem.from);
   const quotePrefix = line.text.match(/^\s*(?:>\s*)*> ?/)?.[0] ?? '';
   return { from: line.from + quotePrefix.length, to: item.listItem.to };
+}
+
+/**
+ * The list-exit range for an empty ordered task the parser folded into the parent item's
+ * paragraph: a nested `2. [ ] ` with nothing after the box gets no list item node of its own
+ * (the parser only opens the nested list once the item has content), so the tree lookup in
+ * emptyOrderedTaskMarkerRange misses it. Inside a list item, the line alone — an ordered
+ * marker and a box, and nothing else — is enough to recognize it.
+ */
+function unparsedEmptyOrderedTaskRange(
+  state: EditorState,
+  pos: number
+): { from: number; to: number } | undefined {
+  const line = state.doc.lineAt(pos);
+  if (!/^\s*(?:>\s*)*\d+[.)]\s+\[[ xX]\]\s*$/.test(line.text)) {
+    return undefined;
+  }
+  if (!findEnclosingMarkNode(syntaxTree(state), pos, ['ListItem'])) {
+    return undefined;
+  }
+  const quotePrefix = line.text.match(/^\s*(?:>\s*)*> ?/)?.[0] ?? '';
+  return { from: line.from + quotePrefix.length, to: line.to };
 }
 
 /**
