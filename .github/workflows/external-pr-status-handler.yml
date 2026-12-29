@@ -1,4 +1,5 @@
 name: External PR Status Handler
+run-name: "${{ inputs.pr_number && format('Sweep PR #{0}', inputs.pr_number) || 'External PR Status Handler' }}"
 
 # Updates the Slack card of a triaged external PR when it is assigned, reviewed,
 # closed or merged. Runs when the trigger workflow completes. The logic is
@@ -9,24 +10,32 @@ on:
   workflow_run:  # zizmor: ignore[dangerous-triggers] the PR is found from the run and the assignment is checked against GitHub
     workflows: ["External PR Status Trigger"]
     types: [completed]
+  # Started by external-pr-notify-sweep for carded PRs whose trigger run is waiting for
+  # approval. The run name records the PR, so the sweep hands each waiting run over once.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: PR number
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: status-pr-handler-${{ github.event.workflow_run.id }}
+  group: status-pr-handler-${{ github.event.workflow_run.id || format('sweep-{0}', inputs.pr_number) }}
   cancel-in-progress: false
 
 env:
   # community-triage logic version this repo is pinned to. Bump deliberately;
   # re-resolve with: git ls-remote https://github.com/grafana/community-triage main
-  TRIAGE_REF: c58b5c62cd7d2818de8c9bfd9bffadbca714a523 # trufflehog:ignore
+  TRIAGE_REF: 731d2165cbef41d1d0b82f3c704a42fa0786ee49 # trufflehog:ignore
 
 jobs:
   resolve:
     name: Resolve the PR from the triggering run
     runs-on: ubuntu-arm64-small
     timeout-minutes: 5
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     permissions:
       contents: read       # checkout the resolve action
       actions: read        # download trigger artifact
@@ -38,12 +47,14 @@ jobs:
 
     steps:
       - name: Checkout the resolve action
+        if: github.event_name == 'workflow_run'
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
           persist-credentials: false
           sparse-checkout: .github/actions/resolve-workflow-run-pr
 
       - name: Download PR event
+        if: github.event_name == 'workflow_run'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
         with:
           name: pr-number
@@ -53,19 +64,39 @@ jobs:
 
       - name: Resolve the PR from the triggering run
         id: pr
+        if: github.event_name == 'workflow_run'
         uses: ./.github/actions/resolve-workflow-run-pr
         with:
           pr-number-file: /tmp/pr-number/pr-number.txt
 
+      - name: Read the PR the sweep named
+        id: named
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::pr_number must be a number"
+            exit 1
+          fi
+          PR=$(gh api "repos/$REPO/pulls/$PR_NUMBER")
+          {
+            printf 'number=%s\n' "$PR_NUMBER"
+            printf 'author_association=%s\n' "$(jq -r .author_association <<<"$PR")"
+            printf 'labels=%s\n' "$(jq -c '[.labels[].name]' <<<"$PR")"
+          } >>"$GITHUB_OUTPUT"
+
       - name: Check the PR has a card and the event
-        if: steps.pr.outputs.number != ''
+        if: steps.pr.outputs.number != '' || steps.named.outputs.number != ''
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
-          LABELS: ${{ steps.pr.outputs.labels }}
-          ASSOCIATION: ${{ steps.pr.outputs.author_association }}
+          PR_NUMBER: ${{ steps.pr.outputs.number || steps.named.outputs.number }}
+          LABELS: ${{ steps.pr.outputs.labels || steps.named.outputs.labels }}
+          ASSOCIATION: ${{ steps.pr.outputs.author_association || steps.named.outputs.author_association }}
           TRIGGER_EVENT: ${{ github.event.workflow_run.event }}
           RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
         run: |

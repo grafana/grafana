@@ -98,10 +98,21 @@ export function parseYamlToRulerRulesConfigDTO(
   return { [namespace]: groups };
 }
 
-export async function parseYamlFileToRulerRulesConfigDTO(
+// A picked file is parsed from several places, so each one shares the result. Picking a file again gives a new
+// File object, which is why a stale entry can't be served.
+const parsedFiles = new WeakMap<File, Map<string, Promise<RulerCloudRulesConfigDTO>>>();
+
+export function parseYamlFileToRulerRulesConfigDTO(
   file: File,
   defaultNamespace: string
 ): Promise<RulerCloudRulesConfigDTO> {
-  const yamlContent = await file.text();
-  return parseYamlToRulerRulesConfigDTO(yamlContent, defaultNamespace);
+  const parsedByNamespace = parsedFiles.get(file) ?? new Map<string, Promise<RulerCloudRulesConfigDTO>>();
+  parsedFiles.set(file, parsedByNamespace);
+
+  let parsed = parsedByNamespace.get(defaultNamespace);
+  if (!parsed) {
+    parsed = file.text().then((yamlContent) => parseYamlToRulerRulesConfigDTO(yamlContent, defaultNamespace));
+    parsedByNamespace.set(defaultNamespace, parsed);
+  }
+  return parsed;
 }

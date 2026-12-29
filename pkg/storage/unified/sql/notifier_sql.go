@@ -2,6 +2,7 @@ package sql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -22,20 +23,25 @@ var (
 	errInvalidPollingInterval = fmt.Errorf("pollingInterval must be greater than 0")
 	errDoneRequired           = fmt.Errorf("done is required")
 	errDialectRequired        = fmt.Errorf("dialect is required")
+
+	errPollerStopped = fmt.Errorf("poller stopped")
 )
+
+const defaultPollPageSize = 1000
 
 // pollingNotifier is a notifier that polls the database for new events.
 type pollingNotifier struct {
 	dialect         sqltemplate.Dialect
 	pollingInterval time.Duration
 	watchBufferSize int
+	pollPageSize    int
 
 	log            logging.Logger
 	storageMetrics *resource.StorageMetrics
 
 	bulkLock      *bulkLock
 	listLatestRVs func(ctx context.Context) (groupResourceRV, error)
-	historyPoll   func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error)
+	historyPoll   func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error)
 
 	done <-chan struct{}
 }
@@ -44,13 +50,14 @@ type pollingNotifierConfig struct {
 	dialect         sqltemplate.Dialect
 	pollingInterval time.Duration
 	watchBufferSize int
+	pollPageSize    int
 
 	log            logging.Logger
 	storageMetrics *resource.StorageMetrics
 
 	bulkLock      *bulkLock
 	listLatestRVs func(ctx context.Context) (groupResourceRV, error)
-	historyPoll   func(ctx context.Context, grp string, res string, since int64) ([]*historyPollResponse, error)
+	historyPoll   func(ctx context.Context, grp string, res string, since int64, limit int) ([]*historyPollResponse, error)
 
 	done <-chan struct{}
 }
@@ -92,10 +99,15 @@ func newPollingNotifier(cfg *pollingNotifierConfig) (*pollingNotifier, error) {
 	if storageMetrics == nil {
 		storageMetrics = resource.ProvideStorageMetrics(nil)
 	}
+	pollPageSize := cfg.pollPageSize
+	if pollPageSize <= 0 {
+		pollPageSize = defaultPollPageSize
+	}
 	return &pollingNotifier{
 		dialect:         cfg.dialect,
 		pollingInterval: cfg.pollingInterval,
 		watchBufferSize: cfg.watchBufferSize,
+		pollPageSize:    pollPageSize,
 		log:             cfg.log,
 		bulkLock:        cfg.bulkLock,
 		listLatestRVs:   cfg.listLatestRVs,
@@ -124,6 +136,8 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 	defer t.Stop()
 
 	polledAt := groupResourceRV{}
+	// Collections whose last poll stopped at the latest RV with rows left.
+	pending := map[string]bool{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -154,19 +168,29 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 					}
 
 					// We don't need to poll if the RV hasn't changed.
-					if since[group][resource] >= latestRV || polledAt[group][resource] == latestRV {
+					pendingKey := group + "/" + resource
+					if !pending[pendingKey] && (since[group][resource] >= latestRV || polledAt[group][resource] == latestRV) {
 						continue
 					}
 
 					// Poll for new events since the last known RV.
-					next, err := p.poll(ctx, group, resource, since[group][resource], stream)
+					next, more, err := p.poll(ctx, group, resource, since[group][resource], latestRV, stream)
+					if more {
+						pending[pendingKey] = true
+					} else {
+						delete(pending, pendingKey)
+					}
+					if next > since[group][resource] {
+						since[group][resource] = next
+					}
+					if errors.Is(err, errPollerStopped) || (err != nil && p.stopped(ctx)) {
+						span.End()
+						return
+					}
 					if err != nil {
 						p.log.Error("polling for resource", "err", err)
 						t.Reset(p.pollingInterval)
 						continue
-					}
-					if next > since[group][resource] {
-						since[group][resource] = next
 					}
 					// Every commit moves the table value, so an unchanged one
 					// means nothing new became visible since this poll.
@@ -180,51 +204,121 @@ func (p *pollingNotifier) poller(ctx context.Context, since groupResourceRV, str
 	}
 }
 
-func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, since int64, stream chan<- *resource.WrittenEvent) (int64, error) {
+// poll sends the events of a collection after since, one bounded page at a
+// time, and returns the RV up to which every RV group has been sent, which is
+// since when nothing was sent. It stops paging once until is reached, so a
+// collection that keeps being written to cannot starve the others, and then
+// reports more, because rows past until may not have moved the latest RV
+// (e.g. a bulk import whose RV bump failed). It returns errPollerStopped if
+// the poller is stopped while sending, even when the stream is full.
+func (p *pollingNotifier) poll(ctx context.Context, grp string, res string, since int64, until int64, stream chan<- *resource.WrittenEvent) (int64, bool, error) {
 	ctx, span := tracer.Start(ctx, "sql.pollingNotifier.poll")
 	defer span.End()
 
-	start := time.Now()
-	records, err := p.historyPoll(ctx, grp, res, since)
-	if err != nil {
-		return 0, fmt.Errorf("poll history: %w", err)
-	}
-	p.storageMetrics.PollerLatency.Observe(time.Since(start).Seconds())
+	limit := p.pollPageSize
+	for {
+		start := time.Now()
+		records, err := p.historyPoll(ctx, grp, res, since, limit)
+		if err != nil {
+			return since, true, fmt.Errorf("poll history: %w", err)
+		}
+		p.storageMetrics.PollerLatency.Observe(time.Since(start).Seconds())
 
-	var nextRV int64
-	for _, rec := range records {
-		if rec.Key.Group == "" || rec.Key.Resource == "" || rec.Key.Name == "" {
-			return nextRV, fmt.Errorf("missing key in response")
+		full := len(records) >= limit
+		if full {
+			// Rows sharing the page's last RV may continue on the next page,
+			// so they are left for it rather than advancing past them.
+			lastRV := records[len(records)-1].ResourceVersion
+			n := len(records)
+			for n > 0 && records[n-1].ResourceVersion == lastRV {
+				n--
+			}
+			if n == 0 {
+				limit *= 2
+				continue
+			}
+			records = records[:n]
+			limit = p.pollPageSize
 		}
-		nextRV = rec.ResourceVersion
-		prevRV := rec.PreviousRV
-		if prevRV == nil {
-			prevRV = new(int64)
-		}
-		stream <- &resource.WrittenEvent{
-			Value: rec.Value,
-			Key: &resourcepb.ResourceKey{
-				Namespace: rec.Key.Namespace,
-				Group:     rec.Key.Group,
-				Resource:  rec.Key.Resource,
-				Name:      rec.Key.Name,
-			},
-			Type:            resourcepb.WatchEvent_Type(rec.Action),
-			PreviousRV:      *prevRV,
-			Folder:          rec.Folder,
-			ResourceVersion: rec.ResourceVersion,
-			// Timestamp:  , // TODO: add timestamp
-		}
-		p.log.Debug("poller sent event to stream",
-			"namespace", rec.Key.Namespace,
-			"group", rec.Key.Group,
-			"resource", rec.Key.Resource,
-			"name", rec.Key.Name,
-			"action", rec.Action,
-			"rv", rec.ResourceVersion)
-	}
 
-	return nextRV, nil
+		// Send one RV group at a time, validating it first, so a bad row
+		// neither interrupts a partly sent group nor holds back the groups
+		// before it.
+		for i := 0; i < len(records); {
+			rv := records[i].ResourceVersion
+			j := i
+			for j < len(records) && records[j].ResourceVersion == rv {
+				j++
+			}
+			group := records[i:j]
+			for _, rec := range group {
+				if rec.Key.Group == "" || rec.Key.Resource == "" || rec.Key.Name == "" {
+					return since, true, fmt.Errorf("missing key in response")
+				}
+			}
+			for _, rec := range group {
+				if err := p.sendEvent(ctx, stream, rec); err != nil {
+					return since, true, err
+				}
+			}
+			since = rv
+			i = j
+		}
+		if !full || since >= until {
+			return since, full, nil
+		}
+	}
+}
+
+func (p *pollingNotifier) sendEvent(ctx context.Context, stream chan<- *resource.WrittenEvent, rec *historyPollResponse) error {
+	prevRV := rec.PreviousRV
+	if prevRV == nil {
+		prevRV = new(int64)
+	}
+	event := &resource.WrittenEvent{
+		Value: rec.Value,
+		Key: &resourcepb.ResourceKey{
+			Namespace: rec.Key.Namespace,
+			Group:     rec.Key.Group,
+			Resource:  rec.Key.Resource,
+			Name:      rec.Key.Name,
+		},
+		Type:            resourcepb.WatchEvent_Type(rec.Action),
+		PreviousRV:      *prevRV,
+		Folder:          rec.Folder,
+		ResourceVersion: rec.ResourceVersion,
+		// Timestamp:  , // TODO: add timestamp
+	}
+	// A ready stream would otherwise win the select at random after a stop.
+	if p.stopped(ctx) {
+		return errPollerStopped
+	}
+	select {
+	case stream <- event:
+	case <-ctx.Done():
+		return errPollerStopped
+	case <-p.done:
+		return errPollerStopped
+	}
+	p.log.Debug("poller sent event to stream",
+		"namespace", rec.Key.Namespace,
+		"group", rec.Key.Group,
+		"resource", rec.Key.Resource,
+		"name", rec.Key.Name,
+		"action", rec.Action,
+		"rv", rec.ResourceVersion)
+	return nil
+}
+
+func (p *pollingNotifier) stopped(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return true
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
 }
 
 func (p *pollingNotifier) send(_ context.Context, _ *resource.WrittenEvent) {

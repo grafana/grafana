@@ -226,7 +226,9 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const isFromAfterTo = value?.to?.isBefore(value.from);
   const timePickerIcon = isFromAfterTo ? 'exclamation-triangle' : 'clock-nine';
 
-  const currentTimeRange = formattedRange(value, timeZone, quickRanges);
+  const timeZoneAbbreviation = rangeUtil.describeTimeRangeAbbreviation(value, timeZone);
+  const formattedTimeRange = formattedRange(value, timeZone, quickRanges);
+  const currentTimeRange = timeZoneAbbreviation ? `${formattedTimeRange} ${timeZoneAbbreviation}` : formattedTimeRange;
 
   return (
     <ButtonGroup className={styles.container} ref={setReference}>

@@ -114,7 +114,7 @@ export function buildVizPanelState(
     applyPluginTransformations: pluginTransformationsEnabled(),
     key: getVizPanelKeyForPanelId(id ?? panel.spec.id),
     title: panel.spec.title?.substring(0, 5000),
-    description: panel.spec.description,
+    description: panel.spec.description || undefined,
     subtitle: panel.spec.subtitle,
     pluginId: panel.spec.vizConfig.group,
     // An empty/absent version means the caller didn't pin one (it's optional in

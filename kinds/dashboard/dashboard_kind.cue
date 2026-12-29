@@ -102,6 +102,9 @@ lineage: schemas: [{
 
 			// When set to true, the dashboard will load all panels in the dashboard when it's loaded.
 			preload?: bool
+
+			// When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+			hideControlsInKiosk?: bool
 		} @cuetsy(kind="interface") @grafana(TSVeneer="type")
 
 		///////////////////////////////////////

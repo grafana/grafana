@@ -57,8 +57,8 @@ interface ComposerEnterOptions {
    * The dashboard stays in Viewing or Editing, with its usual edits and shortcuts.
    * Only the pins and the tools bar belong to Composer.
    * Selecting a tool enters Composer. Clearing the tool leaves it.
-   * Leaving Composer another way, such as Discard, an editor or panel view, keeps the tool and the session.
-   * The dashboard goes back into Composer once it shows again.
+   * Leaving Composer another way, such as Discard or an editor, keeps the tool and the session.
+   * The dashboard goes back into Composer once it shows again. Expanding a panel stays in Composer.
    * The session ends on exit, navigation, the flag turning off, or closing a floating sidebar.
    * Dashboards only.
    * Without this option the session starts on Select, and leaving Composer ends it.

@@ -397,11 +397,11 @@ describe('AnnoListPanel', () => {
   });
 
   describe('with the k8s annotations client gates ON (FE FF + backend platform)', () => {
-    const SEARCH_URL = '/apis/annotation.grafana.app/v0alpha1/namespaces/stack-1/search';
+    const SEARCH_URL = '/apis/annotation.grafana.app/v1beta1/namespaces/stack-1/search';
     const DISPLAY_URL = '/apis/iam.grafana.app/v0alpha1/namespaces/stack-1/display';
 
     const k8sAnnotation = {
-      apiVersion: 'annotation.grafana.app/v0alpha1',
+      apiVersion: 'annotation.grafana.app/v1beta1',
       kind: 'Annotation',
       metadata: {
         name: 'a-14',

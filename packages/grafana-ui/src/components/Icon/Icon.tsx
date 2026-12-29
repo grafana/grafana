@@ -2,7 +2,7 @@ import { css, cx } from '@emotion/css';
 import { useCallback, useState, useRef, memo, forwardRef } from 'react';
 import SVG from 'react-inlinesvg';
 
-import { type GrafanaTheme2, isIconName } from '@grafana/data';
+import { type GrafanaTheme2, isIconName, textUtil } from '@grafana/data';
 
 import { useStyles2 } from '../../themes/ThemeContext';
 import { type IconName, type IconType, type IconSize } from '../../types/icon';
@@ -94,8 +94,9 @@ export const Icon = memo(
     ({ size = 'md', type = 'default', name: nameProp, className, style, title = '', ...rest }, ref) => {
       const styles = useStyles2(getIconStyles);
       const { nameToUse: name, handleLoad } = useIconWorkaround(nameProp);
+      const isKnownIcon = isIconName(name);
 
-      if (!isIconName(name)) {
+      if (!isKnownIcon) {
         console.warn('Icon component passed an invalid icon name', name);
       }
 
@@ -136,6 +137,7 @@ export const Icon = memo(
           title={title}
           className={composedClassName}
           style={style}
+          preProcessor={isKnownIcon ? undefined : textUtil.sanitizeUntrustedSVGContent}
           // render an empty element with the correct dimensions while loading
           // this prevents content layout shift whilst the icon asynchronously loads
           // which happens even if the icon is in the cache(!)

@@ -2,7 +2,6 @@ package frontend
 
 import (
 	"context"
-	"io"
 	"net"
 	"net/http"
 	"time"
@@ -30,14 +29,6 @@ import (
 )
 
 var tracer = otel.Tracer("github.com/grafana/grafana/pkg/services/frontend")
-
-// Initialize metrics
-var bootErrorMetric = promauto.NewCounter(prometheus.CounterOpts{
-	Namespace: "grafana",
-	Subsystem: "frontend",
-	Name:      "boot_errors_total",
-	Help:      "Total number of frontend boot errors",
-})
 
 var settingsFetchMetric = promauto.NewCounterVec(prometheus.CounterOpts{
 	Namespace: "grafana",
@@ -201,11 +192,6 @@ func (s *frontendService) registerRoutes(m *web.Mux) {
 		}
 	})
 
-	// Frontend boot error reporting endpoint
-	// GET because all POST requests are passed to the backend, even though POST is more correct. The frontend
-	// uses cache busting to ensure requests aren't cached.
-	s.routeGet(m, "/-/fe-boot-error", s.handleBootError)
-
 	// Preview assets MUST NOT be reachable unless explicitly configured.
 	if s.previewCfg.Configured() {
 		s.routeGet(m, previewAssetsPath, s.previewAssetsHandler.handleGet)
@@ -218,33 +204,4 @@ func (s *frontendService) registerRoutes(m *web.Mux) {
 
 	// All other requests return index.html
 	s.routeGet(m, "/*", s.index.HandleRequest)
-}
-
-// handleBootError handles frontend boot error reports
-func (s *frontendService) handleBootError(w http.ResponseWriter, r *http.Request) {
-	// Read the request body
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		s.log.Error("failed to read boot error request body", "error", err)
-		http.Error(w, "Bad request", http.StatusBadRequest)
-		return
-	}
-
-	defer func() {
-		if err := r.Body.Close(); err != nil {
-			s.log.Warn("Failed to close response body", "err", err)
-		}
-	}()
-
-	// Increment the Prometheus counter
-	bootErrorMetric.Inc()
-
-	// Log the error details
-	s.log.Error("frontend boot error reported", "error", body)
-
-	// Return success response
-	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write([]byte("OK")); err != nil {
-		s.log.Error("failed to write boot error response", "error", err)
-	}
 }

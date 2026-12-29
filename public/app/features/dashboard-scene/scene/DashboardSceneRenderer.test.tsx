@@ -195,7 +195,7 @@ describe('DashboardSceneRenderer Composer', () => {
     expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument();
   });
 
-  it('hides the Composer overlay in panel view, where its tools cannot work, and shows it again back on the dashboard', async () => {
+  it('keeps the Composer overlay over an expanded panel, where its tools work too', async () => {
     const dashboard = setup([
       new AutoGridItem({ body: new VizPanel({ key: 'panel-1', title: 'CPU', pluginId: 'text' }) }),
     ]);
@@ -206,15 +206,12 @@ describe('DashboardSceneRenderer Composer', () => {
     expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
 
     act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
-    await waitFor(() => expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument());
-    expect(dashboard.state.viewPanel).toBe('panel-1');
+    await waitFor(() => expect(dashboard.state.viewPanel).toBe('panel-1'));
+    expect(screen.getByTestId('dashboard-composer-overlay')).toBeInTheDocument();
     expect(dashboard.getComposerSession()).toBe(session);
-
-    act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
-    expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
   });
 
-  it('keeps a selected tool and its waiting pick through panel view, and goes back into Composer after', async () => {
+  it('keeps a selected tool and its waiting pick while a panel is expanded', async () => {
     const dashboard = setup([
       new AutoGridItem({ body: new VizPanel({ key: 'panel-1', title: 'CPU', pluginId: 'text' }) }),
     ]);
@@ -231,13 +228,15 @@ describe('DashboardSceneRenderer Composer', () => {
     });
 
     await act(async () => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
-    await waitFor(() => expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument());
-    expect(getDashboardMode(dashboard.state)).toBe('view');
-
-    await act(async () => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
-    expect(await screen.findByTestId('dashboard-composer-overlay')).toBeInTheDocument();
+    await waitFor(() => expect(dashboard.state.viewPanel).toBe('panel-1'));
+    expect(screen.getByTestId('dashboard-composer-overlay')).toBeInTheDocument();
     expect(getDashboardMode(dashboard.state)).toBe('composer');
     expect(session.tool).toBe('select');
+    expect(session.getOverlayState().picking).toBe(true);
+
+    await act(async () => dashboard.urlSync?.updateFromUrl({ viewPanel: null }));
+    expect(screen.getByTestId('dashboard-composer-overlay')).toBeInTheDocument();
+    expect(getDashboardMode(dashboard.state)).toBe('composer');
     expect(session.getOverlayState().picking).toBe(true);
     expect(resolved).not.toHaveBeenCalled();
   });

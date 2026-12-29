@@ -14,12 +14,14 @@ const AnnotationHeaderField = ({
   annotation,
   index,
   labelId,
+  qualityRequired,
 }: {
   annotationField: FieldArrayWithId<RuleFormValues, 'annotations', 'id'>;
   annotations: Array<{ key: string; value: string }>;
   annotation: Annotation;
   index: number;
   labelId: string;
+  qualityRequired?: boolean;
 }) => {
   const { control } = useFormContext<RuleFormValues>();
 
@@ -31,7 +33,8 @@ const AnnotationHeaderField = ({
             name={`annotations.${index}.key`}
             defaultValue={annotationField.key}
             render={({ field: { ref, ...field } }) => {
-              if (!annotationLabels[annotation]) {
+              const annotationLabel = annotationLabels[annotation];
+              if (!annotationLabel && !qualityRequired) {
                 return <CustomAnnotationHeaderField field={field} />;
               }
 
@@ -45,7 +48,7 @@ const AnnotationHeaderField = ({
                   label = '';
                   break;
                 default:
-                  label = annotationLabels[annotation] && annotationLabels[annotation] + ' (optional)';
+                  label = qualityRequired ? (annotationLabel ?? field.value) : annotationLabel + ' (optional)';
               }
 
               return (

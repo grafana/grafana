@@ -5,7 +5,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	dashv2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
@@ -21,8 +20,8 @@ func TestV1ToV2Editable(t *testing.T) {
 		want     bool
 	}{
 		{name: "default", want: true},
-		{name: "editable", editable: ptr.To(true), want: true},
-		{name: "read only", editable: ptr.To(false)},
+		{name: "editable", editable: new(true), want: true},
+		{name: "read only", editable: new(false)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := map[string]any{"title": "Classic", "schemaVersion": int64(41)}
@@ -32,7 +31,55 @@ func TestV1ToV2Editable(t *testing.T) {
 			in := &dashv1.Dashboard{Spec: dashv1.DashboardSpec{Object: spec}}
 			out := &dashv2.Dashboard{}
 			require.NoError(t, scheme.Convert(in, out, nil))
-			require.Equal(t, ptr.To(tc.want), out.Spec.Editable)
+			require.Equal(t, new(tc.want), out.Spec.Editable)
+		})
+	}
+}
+
+func TestHideControlsInKioskRoundTrip(t *testing.T) {
+	scheme := newTestScheme(t)
+	for _, tc := range []struct {
+		name   string
+		setKey bool
+		value  any
+		want   *bool
+	}{
+		{name: "omitted"},
+		{name: "nil", setKey: true, value: nil},
+		{name: "false", setKey: true, value: false},
+		{name: "string true", setKey: true, value: "true"},
+		{name: "number", setKey: true, value: 1},
+		{name: "true", setKey: true, value: true, want: new(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := map[string]any{"title": "Kiosk", "schemaVersion": int64(41)}
+			if tc.setKey {
+				spec["hideControlsInKiosk"] = tc.value
+			}
+			v1 := &dashv1.Dashboard{Spec: dashv1.DashboardSpec{Object: spec}}
+			v2a := &dashv2alpha1.Dashboard{}
+			v2b := &dashv2beta1.Dashboard{}
+			v2 := &dashv2.Dashboard{}
+			require.NoError(t, scheme.Convert(v1, v2a, nil))
+			require.Equal(t, tc.want, v2a.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(v2a, v2b, nil))
+			require.Equal(t, tc.want, v2b.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(v2b, v2, nil))
+			require.Equal(t, tc.want, v2.Spec.HideControlsInKiosk)
+
+			backV2b := &dashv2beta1.Dashboard{}
+			backV2a := &dashv2alpha1.Dashboard{}
+			backV1 := &dashv1.Dashboard{}
+			require.NoError(t, scheme.Convert(v2, backV2b, nil))
+			require.Equal(t, tc.want, backV2b.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(backV2b, backV2a, nil))
+			require.Equal(t, tc.want, backV2a.Spec.HideControlsInKiosk)
+			require.NoError(t, scheme.Convert(backV2a, backV1, nil))
+			if tc.want == nil {
+				require.NotContains(t, backV1.Spec.Object, "hideControlsInKiosk")
+			} else {
+				require.Equal(t, *tc.want, backV1.Spec.Object["hideControlsInKiosk"])
+			}
 		})
 	}
 }
@@ -78,7 +125,7 @@ func TestV1ToV2SeparatesQueryMetadataFromPluginOptions(t *testing.T) {
 			require.True(t, query.Hidden)
 			require.Equal(t, "prometheus", query.Query.Group)
 			require.NotNil(t, query.Query.Datasource)
-			require.Equal(t, ptr.To(tc.wantUID), query.Query.Datasource.Name)
+			require.Equal(t, new(tc.wantUID), query.Query.Datasource.Name)
 			// The scene serializer spreads plugin options over these query fields.
 			require.Equal(t, "up", query.Query.Spec["expr"])
 			for _, key := range []string{"hide", "refId", "datasource"} {
@@ -93,7 +140,7 @@ func TestV2beta1TransformationRoundTrip(t *testing.T) {
 	transformation := dashv2beta1.DashboardTransformationKind{
 		Kind: "reduce",
 		Spec: dashv2beta1.DashboardDataTransformerConfig{
-			Id: "reduce", RefId: ptr.To("reduced"), Disabled: ptr.To(true),
+			Id: "reduce", RefId: new("reduced"), Disabled: new(true),
 			Options: map[string]any{"reducers": []any{"max"}},
 		},
 	}
@@ -110,7 +157,7 @@ func TestV2beta1TransformationRoundTrip(t *testing.T) {
 	require.Equal(t, []dashv2.DashboardTransformationKind{{
 		Kind: "Transformation", Group: "reduce",
 		Spec: dashv2.DashboardTransformationSpec{
-			RefId: ptr.To("reduced"), Disabled: ptr.To(true), Options: map[string]any{"reducers": []any{"max"}},
+			RefId: new("reduced"), Disabled: new(true), Options: map[string]any{"reducers": []any{"max"}},
 		},
 	}}, items)
 

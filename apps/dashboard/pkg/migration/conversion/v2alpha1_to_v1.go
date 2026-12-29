@@ -3,6 +3,7 @@ package conversion
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"go.opentelemetry.io/otel/attribute"
 	"k8s.io/apimachinery/pkg/conversion"
@@ -81,6 +82,9 @@ func convertDashboardSpec_V2alpha1_to_V1(ctx context.Context, in *dashv2alpha1.D
 	}
 	if in.Revision != nil {
 		dashboard["revision"] = *in.Revision
+	}
+	if in.HideControlsInKiosk != nil && *in.HideControlsInKiosk {
+		dashboard["hideControlsInKiosk"] = *in.HideControlsInKiosk
 	}
 
 	// Convert time settings
@@ -1481,9 +1485,7 @@ func convertQueryVariableToV1(variable *dashv2alpha1.DashboardQueryVariableKind)
 	} else {
 		// Copy query spec as-is
 		queryCopy := make(map[string]interface{})
-		for k, v := range querySpec {
-			queryCopy[k] = v
-		}
+		maps.Copy(queryCopy, querySpec)
 		varMap["query"] = queryCopy
 	}
 
@@ -1867,9 +1869,7 @@ func convertAnnotationsToV1(annotations []dashv2alpha1.DashboardAnnotationQueryK
 		if annotation.Spec.Query != nil {
 			// Copy query spec as target
 			target := make(map[string]interface{})
-			for k, v := range annotation.Spec.Query.Spec {
-				target[k] = v
-			}
+			maps.Copy(target, annotation.Spec.Query.Spec)
 			if len(target) > 0 {
 				annotationMap["target"] = target
 			}
