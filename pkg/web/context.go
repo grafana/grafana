@@ -34,6 +34,7 @@ import (
 // Context represents the runtime context of current request of Macaron instance.
 // It is the integration of most frequently used middlewares and helper methods.
 type Context struct {
+	env string
 	mws []Middleware
 
 	Req      *http.Request
@@ -118,7 +119,7 @@ func (ctx *Context) JSON(status int, data any) {
 	ctx.Resp.Header().Set(headerContentType, contentTypeJSON)
 	ctx.Resp.WriteHeader(status)
 	enc := json.NewEncoder(ctx.Resp)
-	if Env != PROD {
+	if ctx.env != PROD {
 		enc.SetIndent("", "  ")
 	}
 	if err := enc.Encode(data); err != nil {
