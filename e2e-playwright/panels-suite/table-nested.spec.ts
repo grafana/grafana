@@ -1,13 +1,11 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
-
 import { getCell, waitForTableLoad, getColumnIdx, getCellHeight } from './table-utils';
 
 const DASHBOARD_UID = 'dcb9f5e9-8066-4397-889e-864b99555dbb';
 const NESTED_COMPLEX_DASHBOARD_UID = '1846eebb-eb2f-4d86-a17e-f0084118cdad';
 
-test.use({ openFeature: { flags: PINNED_FLAGS }, viewport: { width: 2000, height: 4000 } });
+test.use({ viewport: { width: 2000, height: 4000 } });
 
 test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () => {
   test('a11y', { tag: ['@a11y'] }, async ({ gotoDashboardPage, scanForA11yViolations, selectors, page }) => {
@@ -35,6 +33,10 @@ test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () 
       options: {
         runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
       },
+      // Floating UI adds focusable aria-hidden guard spans around the popover so Tab
+      // can move in and out of the portalled content. Axe reports them as aria-hidden-focus
+      // more info [here](https://github.com/grafana/grafana/issues/140537#issuecomment-7952527829)
+      exclude: '[data-floating-ui-focus-guard]',
     });
     expect(report).toHaveNoA11yViolations({
       ignoredRules: ['page-has-heading-one', 'region'],

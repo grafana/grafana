@@ -17,13 +17,10 @@ import {
   type StagedExtraConfig,
   encodeRouteMatchersQuery,
   getReceiverIntegrationTypes,
-  getTimeIntervalNames,
-  parseStagedAlertmanagerConfig,
-  resolveMergedNames,
   summarizeMatchRecord,
   summarizeRouteMatchers,
-  summarizeStagedConfig,
 } from './stagedConfig';
+import { useParsedStagedConfig } from './useParsedStagedConfig';
 
 const GRAFANA_AM = { alertmanager: GRAFANA_RULES_SOURCE_NAME };
 
@@ -107,14 +104,14 @@ export function StagedConfiguration({
     'alerting.settings.import.no-write-permission',
     "You don't have permission to modify the imported configuration."
   );
-  const config = parseStagedAlertmanagerConfig(stagedConfig.alertmanager_config);
-  const { data: contactPoints } = useListContactPoints({}, { skip: !config?.receivers?.length });
+  const parsed = useParsedStagedConfig(stagedConfig, liveConfig);
+  const { data: contactPoints } = useListContactPoints({}, { skip: !parsed?.config.receivers?.length });
   const receiverUidsByTitle = useMemo(
     () => new Map((contactPoints?.items ?? []).map((item) => [item.spec.title, item.metadata.name])),
     [contactPoints]
   );
 
-  if (!config) {
+  if (!parsed) {
     return (
       <Alert
         severity="error"
@@ -127,23 +124,10 @@ export function StagedConfiguration({
     );
   }
 
-  const summary = summarizeStagedConfig(config, stagedConfig.template_files);
+  const { config, summary, receiverLinkNames, timeIntervalLinkNames } = parsed;
   const receivers = config.receivers ?? [];
   const childRoutes = config.route?.routes ?? [];
   const inhibitRules = config.inhibit_rules ?? [];
-
-  // Link targets, which are the post-merge names — they differ from the labels below (the staged config's
-  // own names) whenever a staged resource collides with a live one.
-  const receiverLinkNames = resolveMergedNames(
-    summary.receivers,
-    (liveConfig?.receivers ?? []).map((receiver) => receiver.name),
-    stagedConfig.identifier
-  );
-  const timeIntervalLinkNames = resolveMergedNames(
-    summary.timeIntervals,
-    liveConfig ? getTimeIntervalNames(liveConfig) : [],
-    stagedConfig.identifier
-  );
 
   const sections: AccordionSection[] = [];
 

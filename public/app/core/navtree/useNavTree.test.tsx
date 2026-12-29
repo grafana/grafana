@@ -5,7 +5,7 @@ import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { render, screen, waitFor } from 'test/test-utils';
 
 import { config, setBackendSrv } from '@grafana/runtime';
-import { getAppKindHandlers, getKindSearchHandler, starUpdateRoute } from '@grafana/test-utils/handlers';
+import { getKindSearchHandler, starUpdateRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import {
   getFolderFixtures,
@@ -236,7 +236,7 @@ describe('useNavTree', () => {
   it('re-searches a starred plugin object its plugin reports saved, and shows the saved title', async () => {
     setMockStarredDashboards([]);
     setMockStarred(MOCK_APP_KIND.group, MOCK_APP_KIND.kind, [THING]);
-    server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: THING, title: 'Old title' }]));
+    server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: THING, title: 'Old title' }]));
     setupSearchMock([]);
 
     render(<TestHarness />);
@@ -397,7 +397,7 @@ describe('useNavTree', () => {
       setMockStarredFolders([folderUid]);
       setMockStarred(MOCK_APP_KIND.group, MOCK_APP_KIND.kind, [THING]);
       // The title sorts before both other titles, so a pure alphabetical sort would render it first
-      server.use(...getAppKindHandlers(MOCK_APP_KIND, [{ name: THING, title: 'AAA Thing' }]));
+      server.use(getKindSearchHandler(MOCK_APP_KIND, [{ name: THING, title: 'AAA Thing' }]));
       setupSearchMock([
         { uid: dashUid, name: 'My Dashboard', url: `/d/${dashUid}`, kind: 'dashboard' },
         { uid: folderUid, name: 'My Folder', url: `/dashboards/f/${folderUid}`, kind: 'folder' },

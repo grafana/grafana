@@ -381,6 +381,33 @@ func TestUpdateMarksOnlyUnifiedReplayAsMirrored(t *testing.T) {
 	require.True(t, IsMirroredUpdate(unified.updateCalls[0].args[0].(context.Context)))
 }
 
+func TestCreateMarksOnlyUnifiedReplayAsMirrored(t *testing.T) {
+	for name, errorIsOK := range map[string]bool{"in the foreground": false, "in the background": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				legacy := &fakeStorage{}
+				legacy.onCreate(exampleObj, nil)
+				unified := &fakeStorage{}
+				unified.onCreate(exampleObjNoRV, nil)
+				dw := &dualWriter{
+					legacy:  legacy,
+					unified: unified,
+					getMode: func(context.Context) (bool, bool) { return false, errorIsOK },
+				}
+
+				_, err := dw.Create(t.Context(), exampleObjNoRV.DeepCopyObject(), nil, &metav1.CreateOptions{})
+				require.NoError(t, err)
+				synctest.Wait()
+				require.Len(t, legacy.createCalls, 1)
+				require.Len(t, unified.createCalls, 1)
+				require.False(t, rest.IsMirroredCreate(legacy.createCalls[0].args[0].(context.Context)))
+				require.True(t, rest.IsMirroredCreate(unified.createCalls[0].args[0].(context.Context)))
+				require.False(t, rest.IsMirroredUpdate(unified.createCalls[0].args[0].(context.Context)), "the create marker is not the update one")
+			})
+		})
+	}
+}
+
 func TestMode1_UpdateBackgroundOutlivesRequest(t *testing.T) {
 	// A stalled background call fails as a deadlock, without wall-clock deadlines.
 	synctest.Test(t, func(t *testing.T) {

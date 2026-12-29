@@ -11,9 +11,9 @@ import { type ImportFormValues, type RulesImportSpec } from './types';
 
 /**
  * Step 2's Next and Skip handlers, and what the step imports once Next has validated it.
- * WizardStep and NextButton own the stepper state; these only update form values and say whether to proceed.
+ * WizardStep and NextButton own the stepper state; these only say whether to proceed.
  */
-export function useRulesStepNavigation({ control, trigger, getValues, setValue }: UseFormReturn<ImportFormValues>) {
+export function useRulesStepNavigation({ control, trigger, getValues }: UseFormReturn<ImportFormValues>) {
   const { setStepCompleted } = useStepperState();
   const [validated, setValidated] = useState<{ values: RulesSpecValues; spec: RulesImportSpec }>();
 
@@ -33,10 +33,8 @@ export function useRulesStepNavigation({ control, trigger, getValues, setValue }
       return false;
     }
     setValidated({ values, spec });
-    setValue('step2Completed', true);
-    setValue('step2Skipped', false);
     return true;
-  }, [trigger, getValues, setValue]);
+  }, [trigger, getValues]);
 
   // An edit after Next makes the spec stale, so un-complete the step. Compared deeply because
   // useWatch returns copies of object fields.
@@ -45,17 +43,14 @@ export function useRulesStepNavigation({ control, trigger, getValues, setValue }
   const rulesSpec = isStale ? undefined : validated?.spec;
   useEffect(() => {
     if (isStale) {
-      setValue('step2Completed', false);
       setStepCompleted(StepKey.Rules, false);
     }
-  }, [isStale, setValue, setStepCompleted]);
+  }, [isStale, setStepCompleted]);
 
   const onSkip = useCallback(() => {
-    setValue('step2Completed', false);
-    setValue('step2Skipped', true);
     setValidated(undefined);
     trackImportToGMAWizardStepSkipped({ step: 'rules' });
-  }, [setValue]);
+  }, []);
 
   return { rulesSpec, onNext, onSkip };
 }

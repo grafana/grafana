@@ -167,8 +167,7 @@ func TestBuild_ListKeysOptOutWinsAcrossDuplicateDeclarations(t *testing.T) {
 	}
 }
 
-// A kind reaching only one slot is served at one scope and absent at the other.
-func TestBuild_MountsBothScopes(t *testing.T) {
+func TestBuild_MountsOnlyAtClusterScope(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.grafana.app", Version: "v1"}
 	builders := []builder.APIGroupBuilder{&fakeBuilder{gvs: []schema.GroupVersion{gv}}}
 	manifests := []*app.ManifestData{{
@@ -186,7 +185,7 @@ func TestBuild_MountsBothScopes(t *testing.T) {
 
 	want := map[string][]string{gv.String(): {"widgets/list-keys"}}
 	assert.Equal(t, want, paths(routes), "cluster-wide mount")
-	assert.Equal(t, want, namespacedPaths(routes), "namespaced mount")
+	assert.Empty(t, namespacedPaths(routes))
 }
 
 func TestBuild_MountsBuilderAdvertisedKinds(t *testing.T) {
@@ -201,7 +200,7 @@ func TestBuild_MountsBuilderAdvertisedKinds(t *testing.T) {
 
 	want := map[string][]string{gv.String(): {"widgets/list-keys"}}
 	assert.Equal(t, want, paths(routes), "cluster-wide mount")
-	assert.Equal(t, want, namespacedPaths(routes), "namespaced mount")
+	assert.Empty(t, namespacedPaths(routes))
 }
 
 func TestBuild_SkipsBuilderAdvertisedClusterScopedKinds(t *testing.T) {
@@ -241,7 +240,7 @@ func TestBuild_MountsKindsDeclaredByManifestAndBuilderOnce(t *testing.T) {
 
 	want := map[string][]string{gv.String(): {"widgets/list-keys"}}
 	assert.Equal(t, want, paths(routes), "cluster-wide mount")
-	assert.Equal(t, want, namespacedPaths(routes), "namespaced mount")
+	assert.Empty(t, namespacedPaths(routes))
 }
 
 func TestBuild_ListFilteredResourceManifestsDisableListKeys(t *testing.T) {
@@ -255,20 +254,17 @@ func TestBuild_ListFilteredResourceManifestsDisableListKeys(t *testing.T) {
 	}}
 
 	routes := Build(true, nil, fakeStore{}, []builder.APIGroupBuilder{b}, nil)
-	root := paths(routes)
-	namespaced := namespacedPaths(routes)
-
-	for _, got := range []map[string][]string{root, namespaced} {
-		assert.NotContains(t, got, "preferences.grafana.app/v1")
-		assert.NotContains(t, got, "preferences.grafana.app/v1alpha1")
-		assert.NotContains(t, got, "collections.grafana.app/v1alpha1")
-		assert.NotContains(t, got["iam.grafana.app/v0alpha1"], "resourcepermissions/list-keys")
-		assert.Contains(t, got["iam.grafana.app/v0alpha1"], "users/list-keys")
-		assert.Contains(t, got["dashboard.grafana.app/v1"], "dashboards/list-keys")
-		// A kind in the same version mounts list-keys, so the absence below is the manifest's doing.
-		assert.Contains(t, got["dashboard.grafana.app/v2beta1"], "variables/list-keys")
-		assert.NotContains(t, got["dashboard.grafana.app/v2beta1"], "dashboardpreferences/list-keys")
-	}
+	got := paths(routes)
+	assert.Empty(t, namespacedPaths(routes))
+	assert.NotContains(t, got, "preferences.grafana.app/v1")
+	assert.NotContains(t, got, "preferences.grafana.app/v1alpha1")
+	assert.NotContains(t, got, "collections.grafana.app/v1alpha1")
+	assert.NotContains(t, got["iam.grafana.app/v0alpha1"], "resourcepermissions/list-keys")
+	assert.Contains(t, got["iam.grafana.app/v0alpha1"], "users/list-keys")
+	assert.Contains(t, got["dashboard.grafana.app/v1"], "dashboards/list-keys")
+	// A kind in the same version mounts list-keys, so the absence below is the manifest's doing.
+	assert.Contains(t, got["dashboard.grafana.app/v2beta1"], "variables/list-keys")
+	assert.NotContains(t, got["dashboard.grafana.app/v2beta1"], "dashboardpreferences/list-keys")
 }
 
 // A cluster-scoped kind has nothing to list across, so it must reach neither slot.

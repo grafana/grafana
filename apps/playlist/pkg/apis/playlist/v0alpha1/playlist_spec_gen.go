@@ -2,8 +2,6 @@
 
 package v0alpha1
 
-// Shared item definition for all versions
-// +k8s:openapi-gen=true
 type PlaylistItem = PlaylistPlaylistItem
 
 // NewPlaylistItem creates a new PlaylistItem object.
@@ -12,7 +10,6 @@ func NewPlaylistItem() *PlaylistItem {
 }
 
 // Shared item definition for all versions
-// +k8s:openapi-gen=true
 type PlaylistPlaylistItem struct {
 	// type of the item.
 	Type PlaylistPlaylistItemType `json:"type"`
@@ -39,7 +36,6 @@ func (PlaylistPlaylistItem) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.playlist.pkg.apis.playlist.v0alpha1.PlaylistPlaylistItem"
 }
 
-// +k8s:openapi-gen=true
 type PlaylistSpec struct {
 	Title    string         `json:"title"`
 	Interval string         `json:"interval"`
@@ -58,7 +54,6 @@ func (PlaylistSpec) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.playlist.pkg.apis.playlist.v0alpha1.PlaylistSpec"
 }
 
-// +k8s:openapi-gen=true
 type PlaylistPlaylistItemType string
 
 const (

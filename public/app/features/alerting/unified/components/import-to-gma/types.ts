@@ -54,8 +54,6 @@ export interface ImportFormValues {
   autoSyncNotificationsEnabled?: boolean;
 
   // Step 2: Alert rules
-  step2Completed: boolean;
-  step2Skipped: boolean;
   selectedRoutingTree: string; // Routing tree name from the API or from Step 1
   rulesSource: 'datasource' | 'yaml';
   rulesDatasourceUID?: string;
