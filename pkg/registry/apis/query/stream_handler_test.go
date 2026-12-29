@@ -161,7 +161,7 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 			})
 			handler.ServeHTTP(rec, req)
 			resp := rec.Result()
-			defer resp.Body.Close()
+			t.Cleanup(func() { assert.NoError(t, resp.Body.Close()) })
 
 			assert.Equal(t, tt.wantHTTPStatus, rec.Code)
 			assert.Equal(t, []int{tt.wantReported}, reported, "reportStatus is called once, with the status of the response")
