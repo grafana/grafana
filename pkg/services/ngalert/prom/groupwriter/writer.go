@@ -115,9 +115,14 @@ func (w *Writer) DeleteGroups(ctx context.Context, orgID int64, groups []GroupKe
 		if err != nil {
 			return err
 		}
-		rules = converted(inGroup(rules, g.Title))
-		found = found || len(rules) > 0
-		if err := w.deleteGroup(ctx, c, orgID, g, rules, manager); err != nil {
+		rules = inGroup(rules, g.Title)
+		toDelete := converted(rules)
+		if len(rules) > 0 && len(toDelete) == 0 {
+			// None of the group's rules will be deleted, so they still need their sequence.
+			continue
+		}
+		found = found || len(toDelete) > 0
+		if err := w.deleteGroup(ctx, c, orgID, g, toDelete, manager); err != nil {
 			return err
 		}
 	}

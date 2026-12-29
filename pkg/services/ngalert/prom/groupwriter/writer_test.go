@@ -257,6 +257,29 @@ func TestDeleteGroups(t *testing.T) {
 		require.Contains(t, stored(store), "rec")
 	})
 
+	t.Run("keeps the sequence of a group whose rules aren't converted rules", func(t *testing.T) {
+		w, clients, store := setup(t)
+		// A group imported as editable doesn't keep the Prometheus definitions.
+		editable := newRule("rec", true)
+		editable.Metadata = models.AlertRuleMetadata{}
+		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, editable)}, utils.ManagerProperties{}, ""))
+		clients.Ops = nil
+
+		require.ErrorIs(t, w.DeleteGroups(t.Context(), orgID, []GroupKey{{FolderUID: folder, Title: "g"}}, utils.ManagerProperties{}), models.ErrAlertRuleGroupNotFound)
+		require.Empty(t, clients.Ops)
+		require.Contains(t, clients.Sequences, seqName)
+		require.Contains(t, stored(store), "rec")
+	})
+
+	t.Run("deletes the sequence of a group whose rules are already gone", func(t *testing.T) {
+		w, clients, store := setup(t)
+		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, newRule("rec", true))}, convertedManager, ""))
+		store.Rules[orgID] = nil
+
+		require.ErrorIs(t, w.DeleteGroups(t.Context(), orgID, []GroupKey{{FolderUID: folder, Title: "g"}}, convertedManager), models.ErrAlertRuleGroupNotFound)
+		require.Empty(t, clients.Sequences)
+	})
+
 	t.Run("reports a group without converted rules as not found", func(t *testing.T) {
 		w, _, _ := setup(t)
 		require.ErrorIs(t, w.DeleteGroups(t.Context(), orgID, []GroupKey{{FolderUID: folder, Title: "g"}}, convertedManager), models.ErrAlertRuleGroupNotFound)
