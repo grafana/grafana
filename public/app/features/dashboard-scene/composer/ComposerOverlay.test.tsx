@@ -3574,6 +3574,15 @@ describe('tools', () => {
     expect(session.getToolsHost()).toBeNull();
   });
 
+  it('keeps the staged removal outline of a partly visible panel inside the overlay', () => {
+    const { annotate } = setup();
+    panelRect = { left: 700, top: 600, width: 400, height: 300 };
+
+    annotate([item({ state: 'staged', tone: 'remove' })]);
+
+    expect(screen.getByTestId('composer-annotation-outline-a')).toHaveStyle({ width: '324px', height: '168px' });
+  });
+
   it('draws an element marked for removal in the error colour while staged, with a trash icon on its pin', () => {
     const { annotate } = setup();
     annotate([item({ state: 'staged', tone: 'remove' })]);

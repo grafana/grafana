@@ -317,8 +317,8 @@ export function ComposerOverlay({
     const root = rootRef.current;
     if (root) {
       observer?.observe(root);
-      // The overlay covers at least the content it measured, so a page that narrows (the extension sidebar
-      // docking next to it) does not resize the overlay itself: watch the container and its content too.
+      // When content overflows, the overlay's minimum size can keep it from shrinking with the container.
+      // Watch the container and its content too, so we know when to update or clear that minimum.
       const container = root.parentElement;
       if (container) {
         observer?.observe(container);
@@ -1097,12 +1097,16 @@ export function ComposerOverlay({
     styles.cursorPickingVariables,
   ]);
 
-  const belowControls = (ref: ElementRef, box: Box) =>
-    isControlRef(ref)
-      ? clipToControls(box, layout)
-      : session.scrollsUnderControls(ref)
-        ? clipBelowControls(box, layout.controlsBottom)
-        : box;
+  const belowControls = (ref: ElementRef, box: Box) => {
+    const inside = clipToOverlay(box, layout);
+    if (!inside) {
+      return null;
+    }
+    if (isControlRef(ref)) {
+      return clipToControls(inside, layout);
+    }
+    return session.scrollsUnderControls(ref) ? clipBelowControls(inside, layout.controlsBottom) : inside;
+  };
   const hoverBox = hovered && clipHover(hovered, layout);
   // Select can still pick individual variables and layers, which get their own outlines.
   const draftBox = draft && dragSelectsElements ? clipBelowControls(draft, layout.controlsBottom) : draft;
