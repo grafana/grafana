@@ -614,7 +614,7 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 		return item, fmt.Errorf("resolve folder title %s/%s: %w", namespace, name, err)
 	}
 
-	items, err := builder.Extract(ctx, item.key, iter.Value(), folderTitle)
+	items, err := embed.ExtractPreparedItems(ctx, builder.Builder, item.key, iter.Value(), folderTitle)
 	if errors.Is(err, embed.ErrSkip) {
 		if exists {
 			item.action = backfillUpdateFolder
@@ -625,15 +625,6 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 	}
 	if err != nil {
 		// Extract is deterministic over stored bytes; failures are permanent.
-		b.skipPermanentItem("extract", namespace, group, res, name, err)
-		item.status = "skipped_permanent_error"
-		return item, nil
-	}
-	if resCap := builder.MaxItemsPerResource(); resCap > 0 && len(items) > resCap {
-		items = items[:resCap]
-	}
-	items, err = embed.PrepareItems(items)
-	if err != nil {
 		b.skipPermanentItem("extract", namespace, group, res, name, err)
 		item.status = "skipped_permanent_error"
 		return item, nil

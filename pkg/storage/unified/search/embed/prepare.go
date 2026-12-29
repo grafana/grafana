@@ -2,11 +2,15 @@ package embed
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
+
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 var (
@@ -35,31 +39,61 @@ func ValidateFolderUID(folder string) error {
 	return nil
 }
 
-// PrepareItems validates a complete extraction before its caller compares or writes any item.
+// ExtractPreparedItems selects and prepares a complete extraction before comparison or writes.
+func ExtractPreparedItems(ctx context.Context, builder Builder, key *resourcepb.ResourceKey, value []byte, folderTitle string) ([]Item, error) {
+	items, err := builder.Extract(ctx, key, value, folderTitle)
+	if err != nil {
+		return nil, err
+	}
+	if maxItems := builder.MaxItemsPerResource(); maxItems > 0 && len(items) > maxItems {
+		items = items[:maxItems]
+	}
+	return PrepareItems(items)
+}
+
+// PrepareItems validates a complete selected set before its caller compares or writes any item.
 func PrepareItems(items []Item) ([]Item, error) {
-	prepared := make([]Item, len(items))
+	var prepared []Item
 	for i, item := range items {
-		for _, field := range []struct{ name, value string }{
-			{"uid", item.UID}, {"subresource", item.Subresource}, {"folder", item.Folder},
-		} {
-			if strings.ContainsRune(field.value, 0) {
-				return nil, fmt.Errorf("items[%d]: %s contains a NUL character", i, field.name)
-			}
-		}
-		item.Content = strings.ReplaceAll(item.Content, "\x00", "")
-		item.Title = strings.ReplaceAll(item.Title, "\x00", "")
-		if item.Content == "" {
-			return nil, fmt.Errorf("items[%d]: content is empty after removing NUL characters", i)
-		}
-		if item.Title == "" {
-			return nil, fmt.Errorf("items[%d]: title is empty after removing NUL characters", i)
-		}
-		if err := validateMetadata(item.Metadata); err != nil {
+		cleaned, changed := item.clean()
+		if err := cleaned.validate(); err != nil {
 			return nil, fmt.Errorf("items[%d]: %w", i, err)
 		}
-		prepared[i] = item
+		if changed {
+			if prepared == nil {
+				prepared = slices.Clone(items)
+			}
+			prepared[i] = cleaned
+		}
+	}
+	if prepared == nil {
+		return items, nil
 	}
 	return prepared, nil
+}
+
+func (item Item) clean() (Item, bool) {
+	cleaned := item
+	cleaned.Content = strings.ReplaceAll(item.Content, "\x00", "")
+	cleaned.Title = strings.ReplaceAll(item.Title, "\x00", "")
+	return cleaned, cleaned.Content != item.Content || cleaned.Title != item.Title
+}
+
+func (item Item) validate() error {
+	for _, field := range []struct{ name, value string }{
+		{"uid", item.UID}, {"subresource", item.Subresource}, {"folder", item.Folder},
+	} {
+		if strings.ContainsRune(field.value, 0) {
+			return fmt.Errorf("%s contains a NUL character", field.name)
+		}
+	}
+	if item.Content == "" {
+		return errors.New("content is empty after removing NUL characters")
+	}
+	if item.Title == "" {
+		return errors.New("title is empty after removing NUL characters")
+	}
+	return validateMetadata(item.Metadata)
 }
 
 func validateMetadata(raw json.RawMessage) error {
@@ -75,68 +109,20 @@ func validateMetadata(raw json.RawMessage) error {
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
-	tok, err := dec.Token()
-	if err != nil || tok != json.Delim('{') {
-		return errMetadataJSON
-	}
-	if err := inspectObject(dec); err != nil {
-		return err
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return errMetadataJSON
-	}
-	return nil
-}
-
-func inspectObject(dec *json.Decoder) error {
-	for dec.More() {
-		key, err := dec.Token()
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return nil
+		}
 		if err != nil {
 			return errMetadataJSON
 		}
-		name, ok := key.(string)
-		if !ok {
-			return errMetadataJSON
-		}
-		if strings.ContainsRune(name, 0) {
-			return errMetadataKey
-		}
-		if err := inspectValue(dec); err != nil {
-			return err
-		}
-	}
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
-		return errMetadataJSON
-	}
-	return nil
-}
-
-func inspectValue(dec *json.Decoder) error {
-	tok, err := dec.Token()
-	if err != nil {
-		return errMetadataJSON
-	}
-	switch value := tok.(type) {
-	case string:
-		if strings.ContainsRune(value, 0) {
+		if value, ok := tok.(string); ok && strings.ContainsRune(value, 0) {
+			// In valid JSON only an object key can be followed by a colon.
+			if bytes.HasPrefix(bytes.TrimSpace(raw[dec.InputOffset():]), []byte(":")) {
+				return errMetadataKey
+			}
 			return errMetadataValue
 		}
-	case json.Delim:
-		switch value {
-		case '{':
-			return inspectObject(dec)
-		case '[':
-			for dec.More() {
-				if err := inspectValue(dec); err != nil {
-					return err
-				}
-			}
-			if end, err := dec.Token(); err != nil || end != json.Delim(']') {
-				return errMetadataJSON
-			}
-		default:
-			return errMetadataJSON
-		}
 	}
-	return nil
 }
