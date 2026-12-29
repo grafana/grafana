@@ -236,10 +236,10 @@ export function isDatasourceHealthy(uid: string): Promise<boolean> {
       () =>
         withDeadline(HEALTH_CHECK_TIMEOUT_MS, undefined, async (signal) => {
           const settings = await getDataSourceInstanceSettings({ uid }).catch(() => undefined);
-          // Settings lookup can resolve aliases and template variables. The probe targets the candidate's UID.
-          if (signal.aborted || settings?.rawRef) {
+          if (signal.aborted) {
             return false;
           }
+          // The lookup also resolves aliases such as `default`; only the candidate's own settings pick the route.
           const url =
             settings?.uid === uid
               ? getDataSourceEndpoint('health', settings).url
