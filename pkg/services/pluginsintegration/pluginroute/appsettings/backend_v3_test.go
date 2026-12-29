@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
@@ -252,6 +253,29 @@ func TestV3BackendServeResources(t *testing.T) {
 		res := serve(t, b, "hello")
 		require.Equal(t, http.StatusAccepted, res.Code)
 		require.Equal(t, "partial", res.Body.String())
+		require.Empty(t, v2.resources)
+	})
+
+	t.Run("replays an unknown-length body at the limit", func(t *testing.T) {
+		limit := maxResourceBodySize
+		maxResourceBodySize = 5
+		t.Cleanup(func() { maxResourceBodySize = limit })
+		b, v2 := newV3TestBackend(t, "example-app", nil, nil)
+		req := httptest.NewRequest(http.MethodPost, v3ResourcesURL, iotest.OneByteReader(strings.NewReader("hello")))
+		res := httptest.NewRecorder()
+		b.ServeResources(res, req, v3TestSettings(), v3TestSecure)
+		require.Equal(t, http.StatusOK, res.Code)
+		require.Equal(t, []string{"hello"}, v2.resources)
+	})
+
+	t.Run("does not forward a partial request body", func(t *testing.T) {
+		b, v2 := newV3TestBackend(t, "example-app", nil, nil)
+		body := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(errors.New("private read error")))
+		req := httptest.NewRequest(http.MethodPost, v3ResourcesURL, body)
+		res := httptest.NewRecorder()
+		b.ServeResources(res, req, v3TestSettings(), v3TestSecure)
+		require.Equal(t, http.StatusInternalServerError, res.Code)
+		require.NotContains(t, res.Body.String(), "private read error")
 		require.Empty(t, v2.resources)
 	})
 

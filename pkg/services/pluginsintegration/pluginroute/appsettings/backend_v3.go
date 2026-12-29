@@ -141,9 +141,6 @@ func (b *v3Backend) callRoute(w http.ResponseWriter, req *http.Request, settings
 	}()
 
 	forwarded, err := resourceRequest(req)
-	if err == nil {
-		body, err = readResourceBody(w, req)
-	}
 	if err != nil {
 		m.SetError()
 		_ = errhttp.Write(ctx, err, w)
@@ -156,7 +153,7 @@ func (b *v3Backend) callRoute(w http.ResponseWriter, req *http.Request, settings
 	proxyutil.PrepareProxyRequest(forwarded)
 	// A v3 plugin gets the URL as requested, below /apis.
 	forwarded.URL = &url.URL{Path: req.URL.Path, RawPath: req.URL.RawPath, RawQuery: req.URL.RawQuery}
-	forwarded = withBody(forwarded, body)
+	forwarded.Body = limitResourceBody(w, req, m)
 
 	call := &routeCall{client: b.client}
 	v3grpcplugin.NewRouteHTTPHandler(call).ServeHTTP(&routeCallWriter{ResponseWriter: w, call: call},
@@ -167,8 +164,8 @@ func (b *v3Backend) callRoute(w http.ResponseWriter, req *http.Request, settings
 			Path:      path,
 			Resource:  obj,
 		})))
-	if call.unimplemented {
-		return false, body
+	if call.unimplemented() {
+		return false, call.body
 	}
 	if call.err != nil {
 		logger.FromContext(ctx).Error("Plugin resource request failed", "pluginId", b.pluginID, "error", call.err)
@@ -184,50 +181,41 @@ func withBody(req *http.Request, body []byte) *http.Request {
 	return &r
 }
 
-// routeCall is one call to the plugin's routes. It waits for the first
-// response, since gRPC reports an unimplemented service only then.
+// routeCall keeps the body already read by the SDK for a possible v2 retry.
+// gRPC may report an unimplemented service on the first Recv.
 type routeCall struct {
-	client        v3grpcplugin.RouteClient
-	unimplemented bool
-	err           error
+	client  v3grpcplugin.RouteClient
+	body    []byte
+	started bool
+	err     error
 }
 
 func (c *routeCall) CallRoute(ctx context.Context, in *pluginproto.CallRouteRequest) (grpc.ServerStreamingClient[pluginproto.CallRouteResponse], error) {
+	c.body = in.GetBody()
 	stream, err := c.client.CallRoute(ctx, in)
 	if err != nil {
-		return nil, c.failed(err)
+		c.err = err
+		return nil, err
 	}
-	first, err := stream.Recv()
-	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, c.failed(err)
-	}
-	return &routeCallStream{ServerStreamingClient: stream, call: c, first: first, firstErr: err}, nil
+	return &routeCallStream{ServerStreamingClient: stream, call: c}, nil
 }
 
-func (c *routeCall) failed(err error) error {
-	c.unimplemented = isUnimplemented(err)
-	c.err = err
-	return err
+func (c *routeCall) unimplemented() bool {
+	// Once the response has started, it is too late to retry over v2.
+	return !c.started && isUnimplemented(c.err)
 }
 
 type routeCallStream struct {
 	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
-	call     *routeCall
-	first    *pluginproto.CallRouteResponse
-	firstErr error
-	started  bool
+	call *routeCall
 }
 
 func (s *routeCallStream) Recv() (*pluginproto.CallRouteResponse, error) {
-	if !s.started {
-		s.started = true
-		first := s.first
-		s.first = nil
-		return first, s.firstErr
-	}
 	res, err := s.ServerStreamingClient.Recv()
-	if err != nil && !errors.Is(err, io.EOF) {
-		// The response has started, so it is too late to use v2.
+	if err == nil {
+		s.call.started = true
+		s.call.body = nil
+	} else if !errors.Is(err, io.EOF) {
 		s.call.err = err
 	}
 	return res, err
@@ -242,7 +230,7 @@ type routeCallWriter struct {
 }
 
 func (w *routeCallWriter) Header() http.Header {
-	if !w.call.unimplemented {
+	if !w.call.unimplemented() {
 		return w.ResponseWriter.Header()
 	}
 	if w.dropped == nil {
@@ -252,13 +240,13 @@ func (w *routeCallWriter) Header() http.Header {
 }
 
 func (w *routeCallWriter) WriteHeader(code int) {
-	if !w.call.unimplemented {
+	if !w.call.unimplemented() {
 		w.ResponseWriter.WriteHeader(code)
 	}
 }
 
 func (w *routeCallWriter) Write(p []byte) (int, error) {
-	if w.call.unimplemented {
+	if w.call.unimplemented() {
 		return len(p), nil
 	}
 	return w.ResponseWriter.Write(p)

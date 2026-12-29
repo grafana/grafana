@@ -1,6 +1,7 @@
 package appsettings
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -31,17 +32,33 @@ func (r *resourcesHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	r.backend.ServeResources(w, req, settings, secure)
 }
 
-// readResourceBody reads the body to forward. A body over the limit is a
-// request entity too large error.
-func readResourceBody(w http.ResponseWriter, req *http.Request) ([]byte, error) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, maxResourceBodySize))
+// limitResourceBody applies the same limit and HTTP error mapping whether
+// Grafana or the plugin SDK reads the body.
+func limitResourceBody(w http.ResponseWriter, req *http.Request, metric *subresourceMetric) io.ReadCloser {
+	return &resourceBody{
+		ReadCloser: http.MaxBytesReader(w, req.Body, maxResourceBodySize),
+		ctx:        req.Context(),
+		metric:     metric,
+	}
+}
+
+type resourceBody struct {
+	io.ReadCloser
+	ctx    context.Context
+	metric *subresourceMetric
+}
+
+func (b *resourceBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == nil || err == io.EOF { //nolint:errorlint // Only a bare EOF ends the request body successfully.
+		return n, err
+	}
+	b.metric.SetError()
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		return nil, k8serrors.NewRequestEntityTooLargeError(err.Error())
+		return n, k8serrors.NewRequestEntityTooLargeError(err.Error())
 	}
-	if err != nil {
-		logger.FromContext(req.Context()).Error("Failed to read request body", "error", err)
-	}
-	return body, err
+	logger.FromContext(b.ctx).Error("Failed to read request body", "error", err)
+	return n, k8serrors.NewInternalError(errors.New("failed to read request body"))
 }
 
 func resourceRequest(req *http.Request) (*http.Request, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -91,9 +92,8 @@ func (b *v2Backend) ServeResources(w http.ResponseWriter, req *http.Request, set
 	}
 
 	proxyutil.PrepareProxyRequest(clonedReq)
-	body, err := readResourceBody(w, req)
+	body, err := io.ReadAll(limitResourceBody(w, req, m))
 	if err != nil {
-		m.SetError()
 		_ = errhttp.Write(req.Context(), err, w)
 		return
 	}
