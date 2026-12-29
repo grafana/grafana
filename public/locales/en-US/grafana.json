@@ -62,14 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Add",
-      "aria-label-delete": "Delete",
+      "aria-label-delete-entry": "Delete {{key}}",
       "label-content-type": "Content-Type",
-      "placeholder-key": "Key",
-      "placeholder-name": "Name",
-      "placeholder-value": "Value"
+      "label-key": "Key",
+      "label-name": "Name",
+      "label-value": "Value"
     },
     "variables-editor": {
-      "placeholder-type": "Type"
+      "label-type": "Type"
     }
   },
   "admin": {
