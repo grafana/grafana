@@ -162,18 +162,22 @@ func ProvideUnifiedStorageClient(opts *Options,
 
 type localResourceClient struct {
 	resource.ResourceClient
-	server  resource.ResourceServerStopper
-	backend services.Service
-	cancel  context.CancelFunc
+	server          resource.ResourceServerStopper
+	manifestWatcher services.Service
+	workers         []services.Service
 }
 
 func (c *localResourceClient) Stop(ctx context.Context) error {
-	err := c.server.Stop(ctx)
-	if c.cancel != nil {
-		c.cancel()
+	var err error
+	if c.manifestWatcher != nil {
+		err = services.StopAndAwaitTerminated(ctx, c.manifestWatcher)
 	}
-	if c.backend != nil {
-		err = errors.Join(err, services.StopAndAwaitTerminated(ctx, c.backend))
+	if c.server != nil {
+		err = errors.Join(err, c.server.Stop(ctx))
+	}
+	// Keep QoS running while the server drains accepted writes.
+	for i := len(c.workers) - 1; i >= 0; i-- {
+		err = errors.Join(err, services.StopAndAwaitTerminated(ctx, c.workers[i]))
 	}
 	return err
 }
@@ -255,13 +259,14 @@ func newClient(opts options.StorageOptions,
 			return nil, err
 		}
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx := context.Background()
+		local := &localResourceClient{}
 		defer func() {
 			if err != nil {
-				cancel()
-				if stopper, ok := backend.(resource.ResourceServerStopper); ok {
-					err = errors.Join(err, stopper.Stop(context.Background()))
-				}
+				stopCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				local.server, _ = backend.(resource.ResourceServerStopper)
+				err = errors.Join(err, local.Stop(stopCtx))
 			}
 		}()
 
@@ -278,11 +283,13 @@ func newClient(opts options.StorageOptions,
 		if err != nil {
 			return nil, err
 		}
-		if err := configureInProcessManifests(ctx, cfg, searchOptions, manifestDiscovery, reg); err != nil {
+		local.manifestWatcher, err = configureInProcessManifests(ctx, cfg, searchOptions, manifestDiscovery, reg)
+		if err != nil {
 			return nil, err
 		}
 
 		if backendService, ok := backend.(services.Service); ok {
+			local.workers = append(local.workers, backendService)
 			if err := services.StartAndAwaitRunning(ctx, backendService); err != nil {
 				return nil, fmt.Errorf("failed to start storage backend: %w", err)
 			}
@@ -328,6 +335,7 @@ func newClient(opts options.StorageOptions,
 				return nil, fmt.Errorf("failed to create scheduler: %w", err)
 			}
 
+			local.workers = append(local.workers, queue, scheduler)
 			if err := services.StartAndAwaitRunning(ctx, queue); err != nil {
 				return nil, fmt.Errorf("failed to start queue: %w", err)
 			}
@@ -357,17 +365,13 @@ func newClient(opts options.StorageOptions,
 			return nil, err
 		}
 
-		backendService, _ := backend.(services.Service)
-		return &localResourceClient{
-			ResourceClient: resource.NewLocalResourceClient(server),
-			server:         server,
-			backend:        backendService,
-			cancel:         cancel,
-		}, nil
+		local.ResourceClient = resource.NewLocalResourceClient(server)
+		local.server = server
+		return local, nil
 	}
 }
 
-func configureInProcessManifests(ctx context.Context, cfg *setting.Cfg, searchOptions resource.SearchOptions, discovery resource.ManifestDiscovery, reg prometheus.Registerer) error {
+func configureInProcessManifests(ctx context.Context, cfg *setting.Cfg, searchOptions resource.SearchOptions, discovery resource.ManifestDiscovery, reg prometheus.Registerer) (services.Service, error) {
 	if cfg.ManifestApiServerAddress != "" || cfg.ManifestDiscoveryAddress != "" {
 		cfg.Logger.Warn("manifest_api_server_address and manifest_discovery_url are ignored by in-process storage; search reads the router's discovery manifests in-process")
 	}
@@ -389,10 +393,11 @@ func configureInProcessManifests(ctx context.Context, cfg *setting.Cfg, searchOp
 		watcherReg := prometheus.WrapRegistererWith(prometheus.Labels{"component": "search"}, reg)
 		watcher := resource.NewLocalManifestWatcher(discovery, watcherReg, searchOptions.ManifestReloader(watcherLog, manifests), watcherLog)
 		if err := watcher.StartAsync(ctx); err != nil {
-			return fmt.Errorf("failed to start manifest watcher: %w", err)
+			return nil, fmt.Errorf("failed to start manifest watcher: %w", err)
 		}
+		return watcher, nil
 	}
-	return nil
+	return nil, nil
 }
 
 func NewStorageApiSearchClient(cfg *setting.Cfg, features featuremgmt.FeatureToggles) (resourcepb.ResourceIndexClient, error) {

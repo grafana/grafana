@@ -9,8 +9,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/grafana/dskit/services"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,6 +34,73 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
+
+type resourceStopFunc func(context.Context) error
+
+func (f resourceStopFunc) Stop(ctx context.Context) error { return f(ctx) }
+
+func TestLocalResourceClientWaitsForWorkers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		watcherRelease, schedulerRelease := make(chan struct{}), make(chan struct{})
+		defer func() {
+			if watcherRelease != nil {
+				close(watcherRelease)
+			}
+			if schedulerRelease != nil {
+				close(schedulerRelease)
+			}
+		}()
+		startWorker := func(release <-chan struct{}) services.Service {
+			worker := services.NewIdleService(nil, func(error) error {
+				if release != nil {
+					<-release
+				}
+				return nil
+			})
+			require.NoError(t, services.StartAndAwaitRunning(ctx, worker))
+			return worker
+		}
+		watcher := startWorker(watcherRelease)
+		queue := startWorker(nil)
+		scheduler := startWorker(schedulerRelease)
+		serverStopped := make(chan struct{})
+		client := &localResourceClient{
+			server: resourceStopFunc(func(context.Context) error {
+				close(serverStopped)
+				return nil
+			}),
+			manifestWatcher: watcher,
+			workers:         []services.Service{queue, scheduler},
+		}
+		stopped := make(chan error, 1)
+		go func() { stopped <- client.Stop(t.Context()) }()
+		synctest.Wait()
+		select {
+		case <-serverStopped:
+			t.Fatal("resource server stopped before the manifest watcher had shut down")
+		default:
+		}
+		require.Equal(t, services.Stopping, watcher.State())
+		close(watcherRelease)
+		watcherRelease = nil
+		synctest.Wait()
+		require.Equal(t, services.Terminated, watcher.State())
+		require.Equal(t, services.Stopping, scheduler.State())
+		require.Equal(t, services.Running, queue.State())
+		select {
+		case err := <-stopped:
+			t.Fatalf("Stop returned before the scheduler had shut down: %v", err)
+		default:
+		}
+		close(schedulerRelease)
+		schedulerRelease = nil
+		require.NoError(t, <-stopped)
+		require.Equal(t, services.Terminated, scheduler.State())
+		require.Equal(t, services.Terminated, queue.State())
+	})
+}
 
 func clientIdentityCounts(t *testing.T) map[string]float64 {
 	t.Helper()

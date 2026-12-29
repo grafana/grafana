@@ -151,7 +151,8 @@ func TestConfigureInProcessManifests_PreservesProvisioning(t *testing.T) {
 				cfg.Logger = log.NewNopLogger()
 				cfg.ProvisioningPath = root
 				cfg.EnableEmbeddedAPIExtensions = tc.embedded
-				require.NoError(t, configureInProcessManifests(t.Context(), cfg, opts, discovery, nil))
+				_, err := configureInProcessManifests(t.Context(), cfg, opts, discovery, nil)
+				require.NoError(t, err)
 
 				widget := schema.GroupVersionResource{Group: "custom.ext.grafana.app", Version: "v1", Resource: "widgets"}
 				widgetKey := resource.NewLowerGroupResource(widget.Group, widget.Resource)
