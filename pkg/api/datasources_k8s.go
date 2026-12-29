@@ -208,59 +208,6 @@ func (hs *HTTPServer) callK8sDataSourceResourceHandler() web.Handler {
 	}
 }
 
-func (hs *HTTPServer) callK8sDataSourceHealthHandler() web.Handler {
-	return func(c *contextmodel.ReqContext) {
-		ctx := c.Req.Context()
-		flagEnabled, _ := openfeature.NewDefaultClient().BooleanValue(ctx, featuremgmt.FlagDatasourcesApiServerEnableHealthEndpointRedirect, false, openfeature.TransactionContext(ctx))
-
-		if !flagEnabled {
-			hs.dsEndpointRedirects.WithLabelValues("health", "", "legacy").Inc()
-			hs.CheckDatasourceHealthWithUID(c).WriteTo(c)
-			return
-		}
-
-		dsUID := web.Params(c.Req)[":uid"]
-		if !util.IsValidShortUID(dsUID) {
-			response.Error(http.StatusBadRequest, "UID is invalid", nil).WriteTo(c)
-			return
-		}
-
-		conns, err := hs.dsConnectionClient.GetConnectionByUID(c.Req.Context(), c.OrgID, dsUID) //nolint:staticcheck
-		if err != nil {
-			if strings.Contains(err.Error(), "not found") {
-				response.Error(http.StatusNotFound, "Data source not found", nil).WriteTo(c)
-				return
-			}
-			response.Error(http.StatusInternalServerError, "Failed to lookup datasource connection", err).WriteTo(c)
-			return
-		}
-
-		if len(conns.Items) > 1 {
-			response.Error(http.StatusConflict, "duplicate datasource connections found with this name", nil).WriteTo(c)
-			return
-		}
-
-		if len(conns.Items) == 0 {
-			response.Error(http.StatusNotFound, "Data source not found", nil).WriteTo(c)
-			return
-		}
-
-		conn := conns.Items[0]
-
-		if forceLocal, reason := hs.datasourceRequiresSTPaths(ctx, dsUID, c.SignedInUser, c.SkipDSCache); forceLocal {
-			c.Logger.Debug("forcing legacy path for health request", "reason", reason, "uid", dsUID)
-			hs.dsEndpointRedirects.WithLabelValues("health", pluginTypeFromConnection(conn), "legacy").Inc()
-			hs.CheckDatasourceHealthWithUID(c).WriteTo(c)
-			return
-		}
-
-		namespace := hs.namespacer(c.GetOrgID())
-		c.Req.URL.Path = fmt.Sprintf("/apis/%s/%s/namespaces/%s/datasources/%s/health", conn.APIGroup, apiVersionForLegacy, namespace, conn.Name)
-		hs.dsEndpointRedirects.WithLabelValues("health", pluginTypeFromConnection(conn), "remote").Inc()
-		hs.clientConfigProvider.DirectlyServeHTTP(c.Resp, c.Req)
-	}
-}
-
 // datasourceRequiresSTPaths returns true (and a reason) when the datasource has
 // properties that are not yet supported in the Multi Tenant flow.
 //   - IP-range access control is enabled globally

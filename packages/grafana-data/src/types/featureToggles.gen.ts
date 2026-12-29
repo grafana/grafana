@@ -1058,11 +1058,6 @@ export interface FeatureToggles {
   */
   analyticsFramework?: boolean;
   /**
-  * Redirect datasource health requests from the legacy API routes to the new datasource api group endpoints.
-  * @default false
-  */
-  datasourcesApiServerEnableHealthEndpointRedirect?: boolean;
-  /**
   * Enables an inline version of Log Details that creates no new scrolls
   * @default true
   */
