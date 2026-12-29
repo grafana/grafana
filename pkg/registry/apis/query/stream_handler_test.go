@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -162,11 +161,6 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 
 			builder.QueryDatasources(rec, req)
 
-			if tt.recording {
-				assert.Equal(t, 1.0, testutil.ToFloat64(builder.ruleRequests.WithLabelValues("recording", "single_prometheus_instant", "none")))
-			} else {
-				assert.Zero(t, testutil.CollectAndCount(builder.ruleRequests))
-			}
 			assert.Equal(t, tt.wantHTTPStatus, rec.Code)
 			assert.Equal(t, []int{tt.wantReported}, reported, "reportStatus is called once, with the status of the response")
 			assert.Zero(t, tt.client.queryDataCalls, "the query runs once, through QueryChunkedData")

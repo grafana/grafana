@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	apiruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -53,7 +52,6 @@ type QueryAPIBuilder struct {
 
 	tracer                 tracing.Tracer
 	metrics                *metrics.ExprMetrics
-	ruleRequests           *prometheus.CounterVec
 	instanceProvider       clientapi.InstanceProvider
 	registry               datasourceV0.DataSourceApiServerRegistry
 	converter              *expr.ResultConverter
@@ -98,14 +96,10 @@ func NewQueryAPIBuilder(
 		authorizer:           ar,
 		registry:             registry,
 		metrics:              metrics.NewQueryServiceExpressionsMetrics(registerer),
-		ruleRequests: promauto.With(registerer).NewCounterVec(prometheus.CounterOpts{
-			Name: "grafana_ds_querier_rule_requests_total",
-			Help: "Rule query requests prepared for execution by rule type, datasource inputs and explicit server-side expression type.",
-		}, []string{"rule_type", "inputs", "expression"}),
-		tracer:      tracer,
-		features:    features,
-		queryTypes:  queryTypes,
-		connections: connections,
+		tracer:               tracer,
+		features:             features,
+		queryTypes:           queryTypes,
+		connections:          connections,
 		converter: &expr.ResultConverter{
 			Features: features,
 			Tracer:   tracer,
