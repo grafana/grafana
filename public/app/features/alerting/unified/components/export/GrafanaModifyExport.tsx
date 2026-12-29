@@ -15,7 +15,7 @@ import { rulerRuleType } from '../../utils/rules';
 import { createRelativeUrl } from '../../utils/url';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
 import { AlertingPageWrapper } from '../AlertingPageWrapper';
-import { ModifyExportRuleForm } from '../rule-editor/alert-rule-form/ModifyExportRuleForm';
+import { RuleManifestForm } from '../rule-editor/alert-rule-form/RuleManifestForm';
 
 function GrafanaModifyExport() {
   const { id } = useParams();
@@ -81,9 +81,10 @@ function RuleModifyExport({ ruleIdentifier }: { ruleIdentifier: RuleIdentifier }
 
   if (rulerRule && rulerRuleType.grafana.rule(rulerRule.rule)) {
     return (
-      <ModifyExportRuleForm
+      <RuleManifestForm
         ruleForm={formValuesFromExistingRule(rulerRule)}
-        alertUid={rulerRule.rule.grafana_alert.uid}
+        existingK8sName={rulerRule.rule.grafana_alert.uid}
+        kind="AlertRule"
       />
     );
   }
