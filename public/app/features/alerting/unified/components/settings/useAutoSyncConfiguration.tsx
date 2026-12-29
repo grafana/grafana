@@ -78,7 +78,7 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
       refetchOnMountOrArgChange: true,
       skip: skip || !canReadConfig,
     });
-  const [updateSource, { isLoading: isUpdating }] = useUpdateAutoSyncSource();
+  const { setSource, clearSource, isLoading: isUpdating } = useUpdateAutoSyncSource();
 
   const autoSyncEligibleAlertmanagers = useMemo(() => filterMimirCortexDatasources(allDatasources), [allDatasources]);
   const source = useMemo(() => deriveSyncSource(configResource), [configResource]);
@@ -130,7 +130,7 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
     }
 
     try {
-      await updateSource(uid);
+      await (uid ? setSource({ uid }) : clearSource());
       if (!opts?.silent) {
         notify.success(
           uid

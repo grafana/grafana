@@ -30,7 +30,7 @@ export function usePromoteStagedConfig(
 ): UsePromoteStagedConfigResult {
   const notifyApp = useAppNotification();
   const [promote, { isLoading: isPromoting }] = convertApi.usePromoteAlertmanagerConfigMutation();
-  const [updateSource, { isLoading: isClearingAutoSync }] = useUpdateAutoSyncSource();
+  const { clearSource, isLoading: isClearingAutoSync } = useUpdateAutoSyncSource();
   const { currentData: configResource } = useAutoSyncConfigQuery();
 
   const isSubmitting = isPromoting || isClearingAutoSync;
@@ -46,7 +46,7 @@ export function usePromoteStagedConfig(
    */
   const clearAutoSync = async (): Promise<boolean> => {
     try {
-      await updateSource('');
+      await clearSource();
       return true;
     } catch (err) {
       logError(new Error(stringifyErrorLike(err)));

@@ -34,18 +34,18 @@ describe('useUpdateAutoSyncSource', () => {
     const { patchSpy } = setupStatefulAutoSyncConfig(server);
     const { result } = renderUpdateHook();
 
-    await act(async () => result.current[0]('mimir-uid'));
+    await act(async () => result.current.setSource({ uid: 'mimir-uid' }));
 
     expect(patchSpy).toHaveBeenCalledWith([
       { op: 'add', path: '/spec/externalAlertmanagerSync', value: { datasourceUid: 'mimir-uid' } },
     ]);
   });
 
-  it('clears the source with an empty value when the UID is empty', async () => {
+  it('clears the source with an empty value', async () => {
     const { patchSpy } = setupStatefulAutoSyncConfig(server, { specUid: 'mimir-uid' });
     const { result } = renderUpdateHook();
 
-    await act(async () => result.current[0](''));
+    await act(async () => result.current.clearSource());
 
     expect(patchSpy).toHaveBeenCalledWith([{ op: 'add', path: '/spec/externalAlertmanagerSync', value: {} }]);
   });
@@ -54,7 +54,7 @@ describe('useUpdateAutoSyncSource', () => {
     setupStatefulAutoSyncConfig(server);
     const { result, invalidatedTagSets } = renderUpdateHook();
 
-    await act(async () => result.current[0]('mimir-uid'));
+    await act(async () => result.current.setSource({ uid: 'mimir-uid' }));
 
     expect(invalidatedTagSets()).toEqual([[...ALERTMANAGER_PROVIDED_ENTITY_TAGS]]);
   });
@@ -65,7 +65,7 @@ describe('useUpdateAutoSyncSource', () => {
 
     let failure: unknown;
     await act(async () => {
-      failure = await result.current[0]('mimir-uid').catch((error: unknown) => error);
+      failure = await result.current.setSource({ uid: 'mimir-uid' }).catch((error: unknown) => error);
     });
 
     expect(isNotFoundError(failure)).toBe(true);
@@ -78,7 +78,7 @@ describe('useUpdateAutoSyncSource', () => {
 
     let failure: unknown;
     await act(async () => {
-      failure = await result.current[0]('mimir-uid').catch((error: unknown) => error);
+      failure = await result.current.setSource({ uid: 'mimir-uid' }).catch((error: unknown) => error);
     });
 
     expect(failure).toMatchObject({ status: 403 });
@@ -88,31 +88,32 @@ describe('useUpdateAutoSyncSource', () => {
   it('reports loading while a write is in flight', async () => {
     setupStatefulAutoSyncConfig(server);
     const { result } = renderUpdateHook();
-    expect(result.current[1].isLoading).toBe(false);
+    expect(result.current.isLoading).toBe(false);
 
     let write!: Promise<void>;
     act(() => {
-      write = result.current[0]('mimir-uid');
+      write = result.current.setSource({ uid: 'mimir-uid' });
     });
-    expect(result.current[1].isLoading).toBe(true);
+    expect(result.current.isLoading).toBe(true);
 
     await act(async () => write);
-    expect(result.current[1].isLoading).toBe(false);
+    expect(result.current.isLoading).toBe(false);
   });
 
-  it('returns the same function across rerenders and while a write is in flight', async () => {
+  it('returns the same functions across rerenders and while a write is in flight', async () => {
     setupStatefulAutoSyncConfig(server);
     const { result, rerender } = renderUpdateHook();
-    const first = result.current[0];
+    const { setSource, clearSource } = result.current;
 
     rerender();
     let write!: Promise<void>;
     act(() => {
-      write = result.current[0]('mimir-uid');
+      write = result.current.setSource({ uid: 'mimir-uid' });
     });
 
-    expect(result.current[1].isLoading).toBe(true);
-    expect(result.current[0]).toBe(first);
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.setSource).toBe(setSource);
+    expect(result.current.clearSource).toBe(clearSource);
     await act(async () => write);
   });
 });
