@@ -2,8 +2,7 @@
 // POST /apis/{group}/{version}/{resource}/list-keys.
 //
 // It reads identities out of unified storage without fetching object bodies, so a
-// controller can take a state-of-the-world snapshot cheaply. Served namespaced,
-// and cluster-wide for the service identity.
+// controller can take a state-of-the-world snapshot cheaply.
 //
 // POST rather than GET because GET would permanently shadow an object of that
 // name, and nothing is registered for POST on {resource}/{name}.
@@ -18,14 +17,12 @@ import (
 	"net/http"
 	"strconv"
 
+	claims "github.com/grafana/authlib/types"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apiserver/pkg/endpoints/request"
-
-	claims "github.com/grafana/authlib/types"
 
 	storagev0 "github.com/grafana/grafana/pkg/apis/storage/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -72,16 +69,6 @@ func NewHandler(store resourcepb.ResourceStoreClient, tracer trace.Tracer) *Hand
 // served from legacy (dual-write mode 0-2) the result can be empty or stale while
 // the normal list returns real data.
 func (h *Handler) ListKeysFor(kind kindRef) http.HandlerFunc {
-	return h.listKeys(kind, false)
-}
-
-// ListKeysInNamespaceFor returns the POST handler for one kind's namespaced keys
-// endpoint. Open to any caller permitted to list the kind there.
-func (h *Handler) ListKeysInNamespaceFor(kind kindRef) http.HandlerFunc {
-	return h.listKeys(kind, true)
-}
-
-func (h *Handler) listKeys(kind kindRef, namespaced bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, span := h.tracer.Start(r.Context(), "keys.v1.listKeys", trace.WithAttributes(
 			attribute.String("keys.group", kind.group),
@@ -90,16 +77,7 @@ func (h *Handler) listKeys(kind kindRef, namespaced bool) http.HandlerFunc {
 		))
 		defer span.End()
 
-		// Empty for the cluster-wide route, which lists every namespace.
-		namespace := ""
-		if namespaced {
-			var err error
-			if namespace, err = namespaceFrom(ctx); err != nil {
-				errhttp.Write(ctx, err, w)
-				return
-			}
-			span.SetAttributes(attribute.String("keys.namespace", namespace))
-		} else if err := h.requireClusterWideServiceCaller(ctx, kind); err != nil {
+		if err := h.requireClusterWideServiceCaller(ctx, kind); err != nil {
 			errhttp.Write(ctx, err, w)
 			return
 		}
@@ -116,9 +94,8 @@ func (h *Handler) listKeys(kind kindRef, namespaced bool) http.HandlerFunc {
 			NextPageToken: opts.Continue,
 			Options: &resourcepb.ListOptions{
 				Key: &resourcepb.ResourceKey{
-					Group:     kind.group,
-					Resource:  kind.resource,
-					Namespace: namespace,
+					Group:    kind.group,
+					Resource: kind.resource,
 				},
 			},
 		}
@@ -140,7 +117,7 @@ func (h *Handler) listKeys(kind kindRef, namespaced bool) http.HandlerFunc {
 		if err != nil {
 			h.log.FromContext(ctx).Error("list-keys failed",
 				"group", kind.group, "resource", kind.resource,
-				"namespace", namespace, "error", err)
+				"error", err)
 			errhttp.Write(ctx, resource.StatusErrorFromGRPC(err), w)
 			return
 		}
@@ -159,20 +136,6 @@ type kindRef struct {
 }
 
 const wildcardNamespace = "*"
-
-// namespaceFrom resolves the namespace the route was mounted with.
-func namespaceFrom(ctx context.Context) (string, error) {
-	namespace, ok := request.NamespaceFrom(ctx)
-	if !ok || namespace == "" {
-		return "", apierrors.NewBadRequest("namespace is required")
-	}
-	// A wildcard would reach the backend as a namespace literally named "*".
-	// Cluster-wide reads have their own route.
-	if namespace == wildcardNamespace {
-		return "", apierrors.NewBadRequest("listing keys across namespaces is not supported on the namespaced endpoint")
-	}
-	return namespace, nil
-}
 
 // requireClusterWideServiceCaller guards the cross-namespace read: an access policy,
 // scoped to every namespace. Scope alone is not enough, because on-behalf-of copies the

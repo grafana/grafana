@@ -785,13 +785,16 @@ func (alertRule *AlertRule) GetGroupKey() AlertRuleGroupKey {
 	return AlertRuleGroupKey{OrgID: alertRule.OrgID, NamespaceUID: alertRule.NamespaceUID, RuleGroup: alertRule.RuleGroup}
 }
 
+// DefaultMissingSeriesEvalsToResolve is the number of missing evaluations after which an alert instance
+// resolves when the rule does not set one.
+const DefaultMissingSeriesEvalsToResolve int64 = 2
+
 // GetMissingSeriesEvalsToResolve returns the number of consecutive evaluation intervals
 // to wait before resolving an alert rule instance when its data is missing.
-// If not configured, it returns the default value (2), which means the alert
-// resolves after missing for two evaluation intervals.
+// If not configured, it returns DefaultMissingSeriesEvalsToResolve.
 func (alertRule *AlertRule) GetMissingSeriesEvalsToResolve() int64 {
 	if alertRule.MissingSeriesEvalsToResolve == nil {
-		return 2 // default value
+		return DefaultMissingSeriesEvalsToResolve
 	}
 
 	return *alertRule.MissingSeriesEvalsToResolve

@@ -96,9 +96,10 @@ func (b *APIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 		&prefsv1.Preferences{},
 		&prefsv1.PreferencesList{},
 	)
+	// The embedded store and OpenAPI definitions use the v1 type for both versions.
 	scheme.AddKnownTypes(gvv1alpha1,
-		&prefsv1alpha1.Preferences{},
-		&prefsv1alpha1.PreferencesList{},
+		&prefsv1.Preferences{},
+		&prefsv1.PreferencesList{},
 	)
 
 	// Required for patch (hub version) -- avoids "no kind is registered for the type"
