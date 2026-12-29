@@ -3,6 +3,11 @@ import { HttpResponse, http } from 'msw';
 import { API_GROUP, API_VERSION, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { API_VERSION as API_VERSION_V1BETA1 } from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
 
+interface DryRunResponse {
+  status: number;
+  body?: unknown;
+}
+
 function recordingRuleGetHandler(version: string, rules: RecordingRule[]) {
   return http.get<{ namespace: string; name: string }>(
     `/apis/${API_GROUP}/${version}/namespaces/:namespace/recordingrules/:name`,
@@ -23,5 +28,14 @@ export const getRecordingRuleHandler = (rules: RecordingRule[] = []) => recordin
 export const getRecordingRuleHandlerV1Beta1 = (rules: RecordingRule[] = []) =>
   recordingRuleGetHandler(API_VERSION_V1BETA1, rules);
 
-const handlers = [getRecordingRuleHandler(), getRecordingRuleHandlerV1Beta1()];
+export const createRecordingRuleHandlerV1Beta1 = (
+  responder: (body: RecordingRule) => DryRunResponse = (body) => ({ status: 201, body })
+) =>
+  http.post(`/apis/${API_GROUP}/${API_VERSION_V1BETA1}/namespaces/:namespace/recordingrules`, async ({ request }) => {
+    const body = (await request.json()) as RecordingRule;
+    const { status, body: responseBody } = responder(body);
+    return HttpResponse.json(responseBody ?? {}, { status });
+  });
+
+const handlers = [getRecordingRuleHandler(), getRecordingRuleHandlerV1Beta1(), createRecordingRuleHandlerV1Beta1()];
 export default handlers;
