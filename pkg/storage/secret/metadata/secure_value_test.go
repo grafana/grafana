@@ -50,6 +50,8 @@ func (m versionMap) requireSame(t require.TestingT, namespace, name string, vers
 
 //nolint:gocyclo
 func TestPropertyStateMachine(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name                   string
 		opts                   []func(*testutils.SetupConfig)
@@ -59,6 +61,8 @@ func TestPropertyStateMachine(t *testing.T) {
 		{name: "kv", opts: []func(*testutils.SetupConfig){testutils.WithKVStorage()}, rejectCreateOverActive: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tt := t
 
 			rapid.Check(tt, func(t *rapid.T) {
@@ -278,6 +282,8 @@ func TestPropertyStateMachine(t *testing.T) {
 
 //nolint:gocyclo
 func TestKVAndSQLBackendMatch(t *testing.T) {
+	t.Parallel()
+
 	tt := t
 	rapid.Check(t, func(t *rapid.T) {
 		sqlSut := testutils.Setup(tt)
