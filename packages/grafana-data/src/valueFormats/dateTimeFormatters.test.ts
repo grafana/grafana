@@ -485,3 +485,19 @@ describe('seconds', () => {
     expect(zeroSeconds.suffix).toBe(' s');
   });
 });
+
+describe('dateTimeAsIsoNoDateIfToday', () => {
+  it('evaluates today using the dashboard timezone rather than the browser timezone', () => {
+    // 2026-12-16 19:00:00 UTC -> 2026-12-17 00:30:00 in Asia/Kolkata (next day)
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 11, 16, 19, 0, 0));
+    try {
+      const yesterdayKolkataNoon = Date.UTC(2026, 11, 16, 6, 30, 0); // 2026-12-16 12:00:00 IST (same UTC day, previous IST day)
+      const todayKolkataMidnight = Date.UTC(2026, 11, 16, 18, 35, 0); // 2026-12-17 00:05:00 IST
+
+      expect(dateTimeAsIsoNoDateIfToday(yesterdayKolkataNoon, 0, 0, 'Asia/Kolkata').text).toBe('2026-12-16 12:00:00');
+      expect(dateTimeAsIsoNoDateIfToday(todayKolkataMidnight, 0, 0, 'Asia/Kolkata').text).toBe('00:05:00');
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+});
