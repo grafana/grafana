@@ -22,7 +22,7 @@ type PendingPin = {
 const pendingPins = new WeakMap<HTMLElement, PendingPin>();
 let nextPinGeneration = 0;
 
-export function alignGridScroll(element: HTMLElement, edge: 'start' | 'end'): void {
+function alignGridScroll(element: HTMLElement, edge: 'start' | 'end'): void {
   const maxScroll = Math.max(0, element.scrollHeight - element.clientHeight);
   element.scrollTop = edge === 'start' ? 0 : maxScroll;
 }
