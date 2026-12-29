@@ -2,9 +2,8 @@ import { lastValueFrom } from 'rxjs';
 
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
-import { getDataSourceEndpoint } from '../../utils/DataSourceWithBackend';
+import { getDataSourceEndpointByUid } from '../../utils/DataSourceWithBackend';
 import { getBackendSrv, type BackendSrvRequest, type FetchResponse } from '../backendSrv';
-import { getDataSourceInstanceSettings } from '../dataSource/settings';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { logPluginSettingsDebug, logPluginSettingsError } from '../pluginSettings/logging';
 import { getApiVersion, isAuthError, assertPluginIdFormat, assertApiVersion, assertUIDFormat } from '../pluginUtils';
@@ -23,7 +22,7 @@ interface ProxyArgs {
 
 function callPluginProxy<T>(
   { routePath, uid, showErrorAlert, request }: ProxyArgs,
-  endpoint: ReturnType<typeof getDataSourceEndpoint>
+  endpoint: Awaited<ReturnType<typeof getDataSourceEndpointByUid>>
 ): Promise<FetchResponse<T>> {
   const { method = 'GET', headers, data, params, abortSignal, credentials, responseType } = request ?? {};
 
@@ -90,11 +89,7 @@ export async function callDataSourcePluginProxy<T = unknown>({
   }
 
   const version = apiVersion ?? (await getApiVersion());
-  const settings = await getDataSourceInstanceSettings({ uid }).catch(() => undefined);
-  const endpoint =
-    settings?.uid === uid && !settings.rawRef && (settings.meta?.id ?? settings.type) === pluginId
-      ? getDataSourceEndpoint('proxy', settings, version)
-      : { url: `/api/datasources/proxy/uid/${uid}`, useNewApi: false };
+  const endpoint = await getDataSourceEndpointByUid('proxy', uid, { pluginId, apiVersion: version });
 
   if (meta || endpoint.useNewApi) {
     assertApiVersion(version);
