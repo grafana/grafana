@@ -1958,6 +1958,7 @@ type convertPrometheusSrvOptions struct {
 	groupClients                 **groupwritertest.Clients
 	withoutRuleSequences         bool
 	requests                     *prometheus.CounterVec
+	ruleValidator                provisioning.RuleMutationValidator
 }
 
 // withGroupClients sets clients to the rules API that the server writes converted groups to.
@@ -2050,6 +2051,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		folderService:                foldertest.NewFakeService(),
 		rulerSync:                    fakeRulerSyncChecker{},
 		requests:                     metrics.NewAPIMetrics(nil).ConvertRequests,
+		ruleValidator:                provisioning.NoopRuleMutationValidator{},
 	}
 
 	for _, opt := range opts {
@@ -2087,7 +2089,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 		log.New("test"),
 		&provisioning.NotificationSettingsValidatorProviderFake{},
 		options.fakeAccessControlRuleService,
-		provisioning.NoopRuleMutationValidator{},
+		options.ruleValidator,
 	)
 
 	cfg := &setting.UnifiedAlertingSettings{
@@ -3060,6 +3062,54 @@ func TestGrafanaNamespacesToPrometheus(t *testing.T) {
 			require.Contains(t, result, tt.wantNamespace)
 		})
 	}
+}
+
+func TestRouteConvertPrometheusProvisioningQualityEnforcement(t *testing.T) {
+	provenance := fakes.NewFakeProvisioningStore()
+	srv, _, ruleStore := createConvertPrometheusSrv(t, withoutRuleSequences(), withProvenanceStore(provenance), func(opts *convertPrometheusSrvOptions) {
+		opts.ruleValidator = rejectingRuleValidator{}
+	})
+	req := createRequestCtx()
+	req.Req.Header.Set(disableProvenanceHeaderName, "true")
+	group := apimodels.PrometheusRuleGroup{
+		Name:     "group",
+		Interval: prommodel.Duration(time.Minute),
+		Rules:    []apimodels.PrometheusRule{{Alert: "Alert", Expr: "vector(1) > 0"}},
+	}
+
+	resp := srv.RouteConvertPrometheusPostRuleGroup(req, "namespace", group)
+	require.Equal(t, http.StatusAccepted, resp.Status(), string(resp.Body()))
+	imported := rulesInGroup(t, ruleStore)
+	require.Len(t, imported, 1)
+	original := imported[0].Copy()
+	require.Empty(t, original.Annotations["summary"])
+
+	group.Rules[0].Expr = "vector(2) > 0"
+	resp = srv.RouteConvertPrometheusPostRuleGroup(req, "namespace", group)
+	require.Equal(t, http.StatusAccepted, resp.Status(), string(resp.Body()))
+	imported = rulesInGroup(t, ruleStore)
+	require.Len(t, imported, 1)
+	stored := imported[0].Copy()
+	require.Equal(t, original.UID, stored.UID)
+	require.NotEqual(t, original.Data, stored.Data)
+	require.Empty(t, stored.Annotations["summary"])
+	manager, err := provenance.GetManagerProperties(t.Context(), stored, 1)
+	require.NoError(t, err)
+	require.Equal(t, utils.ManagerProperties{}, manager)
+
+	edited := *stored.Copy()
+	edited.Title += " edited"
+	replacement := &models.AlertRuleGroup{
+		Title:     stored.RuleGroup,
+		FolderUID: stored.NamespaceUID,
+		Interval:  stored.IntervalSeconds,
+		Rules:     []models.AlertRule{edited},
+	}
+	err = srv.alertRuleService.ReplaceRuleGroups(req.Req.Context(), req.SignedInUser, []*models.AlertRuleGroup{replacement}, manager, "")
+	require.ErrorContains(t, err, "do not meet an alert rule quality policy")
+	unchanged := rulesInGroup(t, ruleStore)
+	require.Len(t, unchanged, 1)
+	require.Equal(t, stored.Title, unchanged[0].Title)
 }
 
 func TestRouteConvertPrometheusRuleSequences(t *testing.T) {

@@ -355,6 +355,15 @@ export function getAppRoutes(): RouteDescriptor[] {
       ),
     },
     {
+      path: '/org/dashboards',
+      component: SafeDynamicImport(
+        () =>
+          import(
+            /* webpackChunkName: "OrgDashboardPreferencesPage" */ '../features/org/dashboard-preferences/OrgDashboardPreferencesPage'
+          )
+      ),
+    },
+    {
       path: '/org/new',
       component: SafeDynamicImport(() => import(/* webpackChunkName: "NewOrgPage" */ 'app/features/org/NewOrgPage')),
     },

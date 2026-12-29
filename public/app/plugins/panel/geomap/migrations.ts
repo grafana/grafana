@@ -39,7 +39,22 @@ export const mapPanelChangedHandler: PanelTypeChangedHandler = (panel, prevPlugi
   return {};
 };
 
-function worldmapToGeomapOptions(angular: any): {
+interface WorldmapOptions {
+  mouseWheelZoom?: unknown;
+  decimals?: unknown;
+  circleMaxSize?: unknown;
+  circleMinSize?: unknown;
+  valueName?: string;
+  locationData?: string;
+  thresholds?: string;
+  colors?: string[];
+  initialZoom?: unknown;
+  mapCenter?: string;
+  mapCenterLatitude?: unknown;
+  mapCenterLongitude?: unknown;
+}
+
+function worldmapToGeomapOptions(angular: WorldmapOptions): {
   fieldConfig: FieldConfigSource;
   options: Options;
   xform?: DataTransformerConfig;
@@ -145,7 +160,7 @@ function worldmapToGeomapOptions(angular: any): {
   // mapCenterLongitude: 14,
   //
   // Map center (from worldmap)
-  const mapCenters: any = {
+  const mapCenters: Partial<Record<string, string>> = {
     '(0°, 0°)': MapCenterID.Zero,
     'North America': 'north-america',
     Europe: 'europe',
@@ -153,7 +168,7 @@ function worldmapToGeomapOptions(angular: any): {
     'SE Asia': 'se-asia',
     'Last GeoHash': MapCenterID.Coordinates, // MapCenterID.LastPoint,
   };
-  options.view.id = mapCenters[angular.mapCenter];
+  options.view.id = (angular.mapCenter && mapCenters[angular.mapCenter]) || MapCenterID.Zero;
   options.view.lat = asNumber(angular.mapCenterLatitude);
   options.view.lon = asNumber(angular.mapCenterLongitude);
   return { fieldConfig, options, xform };

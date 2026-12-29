@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"errors"
+	"maps"
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 
@@ -93,9 +94,7 @@ func (s writtenSeries) merge(other writtenSeries) writtenSeries {
 		if s[target] == nil {
 			s[target] = make(seriesSet, len(set))
 		}
-		for fp, labels := range set {
-			s[target][fp] = labels
-		}
+		maps.Copy(s[target], set)
 	}
 	return s
 }
@@ -108,9 +107,7 @@ func (s writtenSeries) compacted() writtenSeries {
 			continue
 		}
 		c := make(seriesSet, len(set))
-		for fp, labels := range set {
-			c[fp] = labels
-		}
+		maps.Copy(c, set)
 		out[target] = c
 	}
 	return out

@@ -21,7 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/datasources"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/writer"
 	"github.com/grafana/grafana/pkg/setting"
@@ -38,7 +38,7 @@ type EvaluatorFactory interface {
 // RuleEvaluatorFactory builds evaluators for engine rules. The scheduler depends on it instead of
 // EvaluatorFactory so that the engine does not need models.Condition.
 type RuleEvaluatorFactory interface {
-	CreateForRule(ctx EvaluationContext, condition rule.Condition) (ConditionEvaluator, error)
+	CreateForRule(ctx EvaluationContext, condition enginerule.Condition) (ConditionEvaluator, error)
 }
 
 // ForRules adapts an EvaluatorFactory into a RuleEvaluatorFactory.
@@ -50,7 +50,7 @@ type ruleEvaluatorFactory struct {
 	EvaluatorFactory
 }
 
-func (f ruleEvaluatorFactory) CreateForRule(ctx EvaluationContext, condition rule.Condition) (ConditionEvaluator, error) {
+func (f ruleEvaluatorFactory) CreateForRule(ctx EvaluationContext, condition enginerule.Condition) (ConditionEvaluator, error) {
 	return f.Create(ctx, condition.ToModel())
 }
 
