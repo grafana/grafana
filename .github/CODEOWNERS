@@ -141,7 +141,6 @@
 /pkg/cmd/grafana-cli/commands/upgrade_all_command_test.go @grafana/grafana-catalog
 /pkg/components/apikeygen/ @grafana/identity-squad
 /pkg/components/satokengen/ @grafana/identity-squad
-/pkg/components/dashdiffs/ @grafana/grafana-app-platform-squad
 /pkg/components/imguploader/ @grafana/alerting-squad
 /pkg/components/loki/ @grafana/alerting-squad
 /pkg/components/simplejson/ @grafana/grafana-backend-services-squad
