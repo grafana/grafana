@@ -340,10 +340,7 @@ export function nextOrderedTaskContinuation(state: EditorState, pos: number): st
  * CodeMirror's markup continuation counts the checkbox as content on an ordered item and
  * continues the number instead, so the editor clears the markers itself.
  */
-export function emptyOrderedTaskMarkerRange(
-  state: EditorState,
-  pos: number
-): { from: number; to: number } | undefined {
+export function emptyOrderedTaskMarkerRange(state: EditorState, pos: number): { from: number; to: number } | undefined {
   const item = orderedTaskItemAt(state, pos);
   if (!item) {
     return unparsedEmptyOrderedTaskRange(state, pos);
@@ -368,10 +365,7 @@ export function emptyOrderedTaskMarkerRange(
  * emptyOrderedTaskMarkerRange misses it. Inside a list item, the line alone — an ordered
  * marker and a box, and nothing else — is enough to recognize it.
  */
-function unparsedEmptyOrderedTaskRange(
-  state: EditorState,
-  pos: number
-): { from: number; to: number } | undefined {
+function unparsedEmptyOrderedTaskRange(state: EditorState, pos: number): { from: number; to: number } | undefined {
   const line = state.doc.lineAt(pos);
   if (!/^\s*(?:>\s*)*\d+[.)]\s+\[[ xX]\]\s*$/.test(line.text)) {
     return undefined;
@@ -402,11 +396,7 @@ export function followingOrderedTaskRenumber(state: EditorState, pos: number): C
   }
   let nextNumber = currentNumber + 2;
   const changes: ChangeSpec[] = [];
-  for (
-    let sibling = item.listItem.nextSibling;
-    sibling && sibling.name === 'ListItem';
-    sibling = sibling.nextSibling
-  ) {
+  for (let sibling = item.listItem.nextSibling; sibling && sibling.name === 'ListItem'; sibling = sibling.nextSibling) {
     const siblingMarker = sibling.getChild('ListMark');
     if (!siblingMarker) {
       break;
