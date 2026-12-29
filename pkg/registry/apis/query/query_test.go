@@ -363,10 +363,6 @@ func TestRuleRequests(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("FromAlert", "true")
 		req.Header.Set("X-Rule-Type", ruleType)
-		if ruleType == "recording" {
-			// This request must fall back to buffered execution because it has an expression.
-			req.Header.Set("Accept", "application/jsonl")
-		}
 		rec := httptest.NewRecorder()
 		builder.QueryDatasources(rec, req)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

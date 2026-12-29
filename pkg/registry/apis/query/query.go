@@ -349,9 +349,8 @@ func handleQueryOrStream(
 		return nil, false, err
 	}
 
-	fromAlert := pq.headers[models.FromAlertHeaderName] == "true"
-	ruleType := models.RuleType(pq.headers["X-Rule-Type"])
-	if fromAlert {
+	if pq.headers[models.FromAlertHeaderName] == "true" {
+		ruleType := models.RuleType(pq.headers["X-Rule-Type"])
 		// Count once before dispatch, including when streaming falls back to a buffered query.
 		if ruleType != models.RuleTypeRecording && ruleType != models.RuleTypeAlerting {
 			ruleType = "unknown"
@@ -365,13 +364,8 @@ func handleQueryOrStream(
 		}
 	}
 
-	accept := httpreq.Header.Get("Accept")
-	recording := accept == "application/jsonl" && fromAlert && ruleType == models.RuleTypeRecording
-	if recording || (!fromAlert && chunked.IsRequestingChunkedResponse(accept)) {
+	if chunked.IsRequestingChunkedResponse(httpreq.Header.Get("Accept")) {
 		sink := newStreamSink(w)
-		if recording {
-			sink.contentType = accept
-		}
 		rsp, handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
 		switch {
 		case rsp != nil && !sink.committed():
