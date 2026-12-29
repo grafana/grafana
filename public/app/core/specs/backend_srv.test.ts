@@ -1,6 +1,6 @@
 import { NEVER, Observable, Subject, of, lastValueFrom, throwError } from 'rxjs';
 import { fromFetch } from 'rxjs/fetch';
-import { delay, toArray } from 'rxjs/operators';
+import { delay, retry, toArray } from 'rxjs/operators';
 
 import { AppEvents, DataQueryErrorType, type EventBusExtended, PathValidationError } from '@grafana/data';
 import { type BackendSrvRequest, type FetchError, type FetchResponse } from '@grafana/runtime';
@@ -173,6 +173,17 @@ describe('backendSrv', () => {
       url: '/query',
       body: bodyOf(new Uint8Array([1, 2]), new Uint8Array([3])),
       ...overrides,
+    });
+
+    it('retries a chunked request with a fresh abort signal', () => {
+      const { srv, fromFetchMock } = createSrv(NEVER);
+      fromFetchMock.mockReturnValueOnce(throwError(() => new Error('Connection lost')));
+
+      const subscription = srv.chunked({ url: '/query' }).pipe(retry(1)).subscribe();
+
+      expect(fromFetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+      expect(fromFetchMock.mock.calls[1][1].signal.aborted).toBe(false);
+      subscription.unsubscribe();
     });
 
     it('sends a POST with the body, the request headers and the same defaults as fetch()', async () => {
@@ -1408,10 +1419,12 @@ describe('backendSrv', () => {
       it('then a new request with the same requestId cancels it', () => {
         const { backendSrv, mockReader, errors } = setup();
 
-        backendSrv.resolveCancelerIfExists('A');
+        const replacement = backendSrv.chunked({ url: '/api/chunked-data', method: 'GET', requestId: 'A' }).subscribe();
 
         expect(mockReader.cancel).toHaveBeenCalled();
         expect(errors).toEqual([expect.objectContaining({ cancelled: true, type: DataQueryErrorType.Cancelled })]);
+        expect(replacement.closed).toBe(false);
+        replacement.unsubscribe();
       });
 
       it('then cancelAllInFlightRequests cancels it', () => {
