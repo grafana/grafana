@@ -27,6 +27,8 @@ type streamDecoder struct {
 	serializer  Serializer
 	cancelWatch context.CancelFunc
 	done        sync.WaitGroup
+	mu          sync.Mutex
+	closed      bool
 
 	sendInitialEvents   bool
 	initialBookmarkSent bool
@@ -57,7 +59,13 @@ func (d *streamDecoder) toObject(w *resourcepb.WatchEvent_Resource) (runtime.Obj
 
 // nolint: gocyclo // we may be able to simplify this in the future, but this is a complex function by nature
 func (d *streamDecoder) Decode() (action watch.EventType, object runtime.Object, err error) {
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return watch.Error, nil, io.EOF
+	}
 	d.done.Add(1)
+	d.mu.Unlock()
 	defer d.done.Done()
 	logger := logging.FromContext(d.client.Context())
 decode:
@@ -238,6 +246,9 @@ decode:
 }
 
 func (d *streamDecoder) Close() {
+	d.mu.Lock()
+	d.closed = true
+	d.mu.Unlock()
 	// Close the send stream
 	err := d.client.CloseSend()
 	if err != nil {
