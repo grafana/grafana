@@ -6,11 +6,9 @@ import { t } from '@grafana/i18n';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
-import { useDispatch } from 'app/types/store';
 
 import { logError } from '../../Analytics';
-import { ALERTMANAGER_PROVIDED_ENTITY_TAGS, alertmanagerApi } from '../../api/alertmanagerApi';
-import { CONFIG_SINGLETON_NAME, configApi, useAutoSyncConfigQuery } from '../../api/configApi';
+import { useAutoSyncConfigQuery } from '../../api/configApi';
 import { dataSourcesApi } from '../../api/dataSourcesApi';
 import { isNotFoundError } from '../../api/util';
 import {
@@ -29,6 +27,8 @@ import {
 } from '../../utils/autoSync';
 import { AUTO_SYNC_CONFIG_POLL_INTERVAL_MS } from '../../utils/constants';
 import { stringifyErrorLike } from '../../utils/misc';
+
+import { useUpdateAutoSyncSource } from './useUpdateAutoSyncSource';
 
 export interface UseAutoSyncConfigurationResult {
   state: AutoSyncState;
@@ -78,7 +78,7 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
       refetchOnMountOrArgChange: true,
       skip: skip || !canReadConfig,
     });
-  const [updateConfig, updateConfigState] = configApi.useUpdateConfigMutation();
+  const { setSource, clearSource, isLoading: isUpdating } = useUpdateAutoSyncSource();
 
   const autoSyncEligibleAlertmanagers = useMemo(() => filterMimirCortexDatasources(allDatasources), [allDatasources]);
   const source = useMemo(() => deriveSyncSource(configResource), [configResource]);
@@ -96,7 +96,6 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
   const syncHealth = useMemo(() => deriveSyncHealth(configResource, source.uid), [configResource, source.uid]);
 
   const notify = useAppNotification();
-  const dispatch = useDispatch();
 
   // Nothing else reports a failed read, and the tooltip is only seen by an admin who hovers it. Keyed
   // on the message, not the error object, which the poll hands back new on every failing tick.
@@ -131,21 +130,7 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
     }
 
     try {
-      await updateConfig({
-        name: CONFIG_SINGLETON_NAME,
-        // Spec-scoped patch, not a whole-object PUT: the worker writes `status` every tick, so a PUT
-        // pinning metadata.resourceVersion 409s. Patching the parent path survives it being absent.
-        patch: [
-          {
-            op: 'add',
-            path: '/spec/externalAlertmanagerSync',
-            value: uid ? { datasourceUid: uid } : {},
-          },
-        ],
-      }).unwrap();
-      // updateConfig invalidates only 'Config', in a different RTKQ slice; toggling sync rewrites the
-      // Alertmanager entities the worker imports.
-      dispatch(alertmanagerApi.util.invalidateTags([...ALERTMANAGER_PROVIDED_ENTITY_TAGS]));
+      await (uid ? setSource({ uid }) : clearSource());
       if (!opts?.silent) {
         notify.success(
           uid
@@ -182,7 +167,7 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
     save: (uidOverride?: string, opts?: { silent?: boolean }) => persist(uidOverride ?? selectedUid, opts),
     // Clearing the UID, not deleting: delete is denied on the singleton, and admission permits clearing.
     disableSync: () => persist(''),
-    isPending: updateConfigState.isLoading,
+    isPending: isUpdating,
     isLoading: isLoadingConfig || isLoadingDatasources,
     isReady,
     notReadyMessage,
