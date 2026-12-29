@@ -237,6 +237,8 @@ const PLAN_ARRANGE_ACTIONS = new Set<DashboardActionMeta['actionId']>([
   'tab.move',
 ]);
 
+const COMPOSER_MANUAL_ACTIONS = new Set<DashboardActionMeta['actionId']>(['panel.duplicate', 'panel.remove']);
+
 type PanelStyles = {
   fieldConfig?: { defaults: Partial<FieldConfig> };
   options?: Record<string, unknown>;
@@ -519,9 +521,17 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     if (isArrangingPlan(this.state)) {
       return meta !== undefined && PLAN_ARRANGE_ACTIONS.has(meta.actionId);
     }
-    // In Composer only Assistant writes; one over Viewing switches Composer to Editing first.
     if (isComposerMode(this.state)) {
-      return this._assistantWrites > 0 && (isComposerEditing(this.state) || this.startComposerEditingForAssistant());
+      if (this._assistantWrites === 0) {
+        return (
+          meta !== undefined &&
+          COMPOSER_MANUAL_ACTIONS.has(meta.actionId) &&
+          isComposerEditing(this.state) &&
+          !this.getComposerSession()?.assistantWorking
+        );
+      }
+      // An Assistant write over Viewing switches Composer to Editing first.
+      return isComposerEditing(this.state) || this.startComposerEditingForAssistant();
     }
     if (dashboardModesEnabled() && getDashboardMode(this.state) === 'agent' && this._assistantWrites === 0) {
       return this.setDashboardMode('edit', 'manual_change');
