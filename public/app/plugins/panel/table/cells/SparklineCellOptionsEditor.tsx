@@ -45,9 +45,8 @@ function getChartCellConfig(cfg: GraphFieldConfig): SetFieldConfigOptionsArgs<Gr
         name: t('table.name-sparkline-range-scope', 'Shared range'),
         description: t(
           'table.description-sparkline-range-scope',
-          'Draw sparklines on the same y range so they can be compared.'
+          'Draw sparklines on the same y range so they can be compared. When not set, sparklines share the column range if Field min/max is on, and are drawn on their own range otherwise.'
         ),
-        defaultValue: 'cell',
         settings: {
           options: [
             { value: 'cell', label: t('table.sparkline-range-scope-cell', 'Cell') },

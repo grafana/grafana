@@ -2072,7 +2072,11 @@ function calculateSparklineColumnRange(field: Field): NumericRange | null {
 /** @internal How widely a sparkline column shares its y range. */
 export type SparklineRangeScope = 'cell' | 'row' | 'column' | 'table';
 
+// Fields hidden from the visualization are not drawn, so they must not widen a shared range.
 function isSparklineField(field: Field): boolean {
+  if (field.config.custom?.hideFrom?.viz === true) {
+    return false;
+  }
   const type = getCellOptions(field).type;
   return (
     type === TableCellDisplayMode.Sparkline ||
@@ -2101,8 +2105,6 @@ function mergeSparklineRanges(
   }
   return { min, max, delta: max - min };
 }
-
-const sparklineTableRanges = new WeakMap<DataFrame, NumericRange | null>();
 
 /**
  * The y range a sparkline shares with others, or undefined when it should be drawn on its own range
@@ -2135,13 +2137,9 @@ export function getSparklineRangeForScope(
       if (!frame) {
         return undefined;
       }
-      let range = sparklineTableRanges.get(frame);
-      if (range === undefined) {
-        range =
-          mergeSparklineRanges(frame.fields.filter(isSparklineField).map((f) => getSparklineColumnRange(f))) ?? null;
-        sparklineTableRanges.set(frame, range);
-      }
-      return range ?? undefined;
+      // Column ranges are cached per values array, so this only merges a few cached ranges. It is not cached
+      // per frame, because a frame can keep its identity while its values or sparkline options change.
+      return mergeSparklineRanges(frame.fields.filter(isSparklineField).map((f) => getSparklineColumnRange(f)));
     }
     default:
       return undefined;
