@@ -114,7 +114,8 @@ func (pd *PublicDashboardServiceImpl) GetPublicDashboardForView(ctx context.Cont
 	if isDashboardV2(dash) {
 		sanitizeDataV2(dash.Data)
 	} else {
-		dash.Data.Get("timepicker").Set("hidden", !pubdash.TimeSelectionEnabled)
+		// Dashboards created through the API can omit timepicker, and Get would return a detached value for it.
+		dash.Data.SetPath([]string{"timepicker", "hidden"}, !pubdash.TimeSelectionEnabled)
 		sanitizeData(dash.Data)
 	}
 
