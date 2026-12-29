@@ -156,6 +156,64 @@ func TestRunBackfill_NoIncompleteJobs_NoOp(t *testing.T) {
 	assert.Empty(t, vec.completedJobIDs)
 }
 
+type malformedLaterDashboardBuilder struct{ embed.Builder }
+
+func (b malformedLaterDashboardBuilder) Extract(ctx context.Context, key *resourcepb.ResourceKey, value []byte, folderTitle string) ([]embed.Item, error) {
+	items, err := b.Builder.Extract(ctx, key, value, folderTitle)
+	if err == nil && key.Name == "bad" {
+		items = append(items, embed.Item{UID: key.Name, Title: "other", Content: "other", Subresource: "panel/2", Metadata: json.RawMessage(`{"nested":{"rowName":"bad\u0000"}}`)})
+	}
+	return items, err
+}
+
+func TestRunBackfill_InvalidLaterItemPreservesVersionWhileValidNeighborEmbeds(t *testing.T) {
+	storage := newFakeStorage()
+	storage.listItems = []listItem{makeListItem("ns", "bad", 50), makeListItem("ns", "good", 60)}
+	var good map[string]any
+	require.NoError(t, json.Unmarshal(storage.listItems[1].Value, &good))
+	good["panels"].([]any)[0].(map[string]any)["description"] = "CPU\x00 usage"
+	value, err := json.Marshal(good)
+	require.NoError(t, err)
+	storage.listItems[1].Value = value
+	vec := newFakeVector()
+	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
+	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
+	vec.seedEmbeddedRows("ns", "test-model", "dashboards", "bad", 1, "panel/1", "stale")
+	before := vec.rows[rowsKey("ns", "test-model", "dashboards", "bad")]["panel/1"]
+	b, provider := newBackfillerWithEmbedder(t, storage, vec, malformedLaterDashboardBuilder{dashboard.New()})
+	b.runBackfill(t.Context())
+	require.Equal(t, 1, provider.calls)
+	require.Len(t, provider.texts, 1)
+	require.Len(t, provider.texts[0], 1)
+	require.NotContains(t, provider.texts[0][0], "\x00")
+	require.Len(t, vec.replaceCalls, 1)
+	require.Equal(t, "good", vec.replaceCalls[0].UID)
+	require.Equal(t, "ns", vec.replaceCalls[0].Namespace)
+	require.NotContains(t, vec.replaceCalls[0].Changed[0].Content, "\x00")
+	require.Equal(t, before, vec.rows[rowsKey("ns", "test-model", "dashboards", "bad")]["panel/1"])
+	require.Contains(t, vec.rows[rowsKey("ns", "test-model", "dashboards", "bad")], "stale")
+	require.Empty(t, vec.updateCalls)
+}
+
+func TestRunBackfill_InvalidFolderAnnotationCannotRefreshSkippedResource(t *testing.T) {
+	storage := newFakeStorage()
+	storage.listItems = []listItem{makeListItemWithFolder("ns", "skip", 50, "bad\x00folder")}
+	vec := newFakeVector()
+	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
+	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
+	vec.seedEmbeddedRows("ns", "test-model", "dashboards", "skip", 1, "panel/1")
+	key := rowsKey("ns", "test-model", "dashboards", "skip")
+	row := vec.rows[key]["panel/1"]
+	row.Folder = "original-folder"
+	vec.rows[key]["panel/1"] = row
+	b := newBackfillerWithBuilders(t, storage, vec, skippingBuilder{dashboard.New()})
+	b.runBackfill(t.Context())
+	require.Equal(t, "original-folder", vec.rows[key]["panel/1"].Folder)
+	require.Equal(t, 1, vec.rows[key]["panel/1"].ContentVersion)
+	require.Empty(t, vec.replaceCalls)
+	require.Empty(t, vec.updateCalls)
+}
+
 func TestRun_LockUnavailable_SkipsAllWork(t *testing.T) {
 	storage := newFakeStorage()
 	storage.listItems = []listItem{makeListItem("ns", "a", 1)}
@@ -841,6 +899,39 @@ func TestRunBackfillJob_VersionStale_IdenticalContent_SkipsEmbedAndTouchesVersio
 	obs := m.BackfillItemDuration.WithLabelValues("dashboard.grafana.app", "dashboards", "skipped_identical_content")
 	require.NoError(t, obs.(prometheus.Metric).Write(&got))
 	assert.Equal(t, uint64(1), got.GetHistogram().GetSampleCount(), "the skipped_identical_content status label must be observed")
+}
+
+func TestRunBackfillJob_NULBearingExtractionMatchesCleanStoredContent(t *testing.T) {
+	storage := newFakeStorage()
+	item := makeListItem("ns", "dash-a", 50)
+	var dashboardData map[string]any
+	require.NoError(t, json.Unmarshal(item.Value, &dashboardData))
+	panel := dashboardData["panels"].([]any)[0].(map[string]any)
+	panel["description"] = "CPU\x00 usage"
+	panel["targets"] = []any{map[string]any{"expr": "sum(rate(cpu\x00_total[5m]))"}}
+	var err error
+	item.Value, err = json.Marshal(dashboardData)
+	require.NoError(t, err)
+	storage.listItems = []listItem{item}
+
+	extracted := extractDashboardItems(t, "ns", "dash-a", item.Value, "")
+	require.Len(t, extracted, 1)
+	require.Contains(t, extracted[0].Content, "\x00")
+	const cleanContent = "dash-a-title → CPU → CPU usage\nsum(rate(cpu_total[5m]))"
+	vec := newFakeVector()
+	vec.jobs = []vector.BackfillJob{{ID: 1, Model: "test-model", StoppingRV: 100}}
+	vec.jobContentVersion = map[int64]int{1: dashboard.New().Version()}
+	vec.seedStoredContent("ns", "test-model", "dashboards", "dash-a", "panel/1", cleanContent, 1)
+	b, provider := newBackfillerWithEmbedder(t, storage, vec, dashboard.New())
+	b.runBackfill(t.Context())
+
+	require.Zero(t, provider.calls)
+	require.Empty(t, vec.replaceCalls)
+	require.Empty(t, vec.upserts)
+	require.Equal(t, cleanContent, vec.rows[rowsKey("ns", "test-model", "dashboards", "dash-a")]["panel/1"].Content)
+	require.Equal(t, dashboard.New().Version(), vec.rows[rowsKey("ns", "test-model", "dashboards", "dash-a")]["panel/1"].ContentVersion)
+	require.Equal(t, []updateCall{{"ns", "test-model", "dashboards", "dash-a", dashboard.New().Version()}}, vec.updateCalls)
+	require.Equal(t, []int64{1}, vec.completedJobIDs)
 }
 
 // TestRunBackfillJob_VersionStale_FolderedDashboard_ContentDiffers_FullReEmbed

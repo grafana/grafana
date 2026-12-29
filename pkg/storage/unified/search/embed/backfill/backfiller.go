@@ -550,6 +550,11 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 		span:             span,
 		start:            time.Now(),
 	}
+	if err := embed.ValidateResourceKey(group, res, namespace, name); err != nil {
+		b.skipPermanentItem("extract", "[invalid]", group, res, "[invalid]", err)
+		item.status = "skipped_permanent_error"
+		return item, nil
+	}
 	span.SetAttributes(
 		attribute.String("group", group),
 		attribute.String("resource", res),
@@ -598,7 +603,13 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 	}
 
 	// Storage errors fail the job so the next backfill run retries this item, unlike permanent Extract errors.
-	folderTitle, err := b.resolveFolderTitle(ctx, namespace, iter.Value())
+	folderUID := embed.FolderUIDFromValue(iter.Value())
+	if err := embed.ValidateFolderUID(folderUID); err != nil {
+		b.skipPermanentItem("extract", namespace, group, res, name, err)
+		item.status = "skipped_permanent_error"
+		return item, nil
+	}
+	folderTitle, err := b.resolveFolderTitle(ctx, namespace, folderUID)
 	if err != nil {
 		return item, fmt.Errorf("resolve folder title %s/%s: %w", namespace, name, err)
 	}
@@ -607,7 +618,7 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 	if errors.Is(err, embed.ErrSkip) {
 		if exists {
 			item.action = backfillUpdateFolder
-			item.folder = embed.FolderUIDFromValue(iter.Value())
+			item.folder = folderUID
 		}
 		item.status = "skipped_extract"
 		return item, nil
@@ -620,6 +631,12 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 	}
 	if resCap := builder.MaxItemsPerResource(); resCap > 0 && len(items) > resCap {
 		items = items[:resCap]
+	}
+	items, err = embed.PrepareItems(items)
+	if err != nil {
+		b.skipPermanentItem("extract", namespace, group, res, name, err)
+		item.status = "skipped_permanent_error"
+		return item, nil
 	}
 	item.items = items
 	if len(items) == 0 {
@@ -768,9 +785,8 @@ func identicalContent(stored map[string]string, extracted []embed.Item) bool {
 	return true
 }
 
-// resolveFolderTitle resolves the value's folder annotation to a title via the per-run cache.
-func (b *VectorBackfiller) resolveFolderTitle(ctx context.Context, namespace string, value []byte) (string, error) {
-	folderUID := embed.FolderUIDFromValue(value)
+// resolveFolderTitle resolves a folder annotation to a title via the per-run cache.
+func (b *VectorBackfiller) resolveFolderTitle(ctx context.Context, namespace, folderUID string) (string, error) {
 	if folderUID == "" {
 		return "", nil
 	}

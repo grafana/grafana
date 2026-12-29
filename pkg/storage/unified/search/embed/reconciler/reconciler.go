@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 
@@ -703,13 +704,20 @@ func (s *Reconciler) processListedEvent(ctx context.Context, builder embed.Build
 	}
 	s.retries[k] = retryState{rv: ev.rv, attempts: ev.attempts, seen: true}
 	logger := s.log.FromContext(ctx)
+	loggedNamespace, loggedName := ev.namespace, ev.name
+	if strings.ContainsRune(ev.namespace, 0) {
+		loggedNamespace = "[invalid]"
+	}
+	if strings.ContainsRune(ev.name, 0) {
+		loggedName = "[invalid]"
+	}
 	if ev.attempts >= maxEventAttempts {
 		logger.Error("reconciler: dropping event past retry cap; cursor will advance past it",
-			"namespace", ev.namespace, "name", ev.name, "rv", ev.rv, "err", err)
+			"namespace", loggedNamespace, "name", loggedName, "rv", ev.rv, "err", err)
 		s.metrics.ReconcilerEventsDroppedTotal.WithLabelValues(ev.group, ev.resource, "retries_exhausted").Inc()
 		return false, abort
 	}
-	logger.Warn("reconciler: process event", "namespace", ev.namespace, "name", ev.name,
+	logger.Warn("reconciler: process event", "namespace", loggedNamespace, "name", loggedName,
 		"rv", ev.rv, "attempts", ev.attempts, "err", err)
 	s.metrics.ReconcilerRetriesTotal.WithLabelValues(ev.group, ev.resource).Inc()
 	return true, abort
@@ -744,6 +752,10 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 			time.Since(start).Seconds(),
 		)
 	}()
+	if err := embed.ValidateResourceKey(ev.group, ev.resource, ev.namespace, ev.name); err != nil {
+		statusLabel = "extract_error"
+		return fmt.Errorf("prepare extraction: %w", err)
+	}
 
 	storageNamespace := ev.namespace
 	if embed.IsClusterScoped(builder) {
@@ -778,7 +790,12 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 		Name:      ev.name,
 	}
 
-	folderTitle, err := s.folderTitleResolver.Title(ctx, ev.namespace, embed.FolderUIDFromValue(ev.value))
+	folderUID := embed.FolderUIDFromValue(ev.value)
+	if err := embed.ValidateFolderUID(folderUID); err != nil {
+		statusLabel = "extract_error"
+		return fmt.Errorf("prepare extraction: %w", err)
+	}
+	folderTitle, err := s.folderTitleResolver.Title(ctx, ev.namespace, folderUID)
 	if err != nil {
 		statusLabel = "folder_title_error"
 		return fmt.Errorf("resolve folder title: %w", err)
@@ -787,7 +804,7 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 	items, err := builder.Extract(ctx, key, ev.value, folderTitle)
 	if errors.Is(err, embed.ErrSkip) {
 		// Preserved vectors must use the current folder for search authorization.
-		if err := s.vectorBackend.UpdateFolder(ctx, storageNamespace, s.batchEmbedder.Model(), partition, ev.name, embed.FolderUIDFromValue(ev.value)); err != nil {
+		if err := s.vectorBackend.UpdateFolder(ctx, storageNamespace, s.batchEmbedder.Model(), partition, ev.name, folderUID); err != nil {
 			statusLabel = "update_folder_error"
 			return fmt.Errorf("update skipped resource folder: %w", err)
 		}
@@ -800,6 +817,11 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 	}
 	if maxItems := builder.MaxItemsPerResource(); maxItems > 0 && len(items) > maxItems {
 		items = items[:maxItems]
+	}
+	items, err = embed.PrepareItems(items)
+	if err != nil {
+		statusLabel = "extract_error"
+		return fmt.Errorf("prepare extraction: %w", err)
 	}
 
 	model := s.batchEmbedder.Model()

@@ -638,7 +638,8 @@ type fakeText struct {
 	dim      int
 	calls    int     // number of EmbedText invocations
 	textSets [][]int // counts of texts per call (per-call sizes)
-	failNext error   // if non-nil, returned from the next EmbedText call
+	texts    [][]string
+	failNext error // if non-nil, returned from the next EmbedText call
 }
 
 func (f *fakeText) EmbedText(_ context.Context, in embedder.EmbedTextInput) (embedder.EmbedTextOutput, error) {
@@ -646,6 +647,7 @@ func (f *fakeText) EmbedText(_ context.Context, in embedder.EmbedTextInput) (emb
 	defer f.mu.Unlock()
 	f.calls++
 	f.textSets = append(f.textSets, []int{len(in.Texts)})
+	f.texts = append(f.texts, slices.Clone(in.Texts))
 	if f.failNext != nil {
 		err := f.failNext
 		f.failNext = nil

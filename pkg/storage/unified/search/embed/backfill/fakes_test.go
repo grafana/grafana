@@ -644,10 +644,12 @@ type fakeText struct {
 	dim   int
 	err   error
 	calls int // number of EmbedText invocations; proves the skip-identical path never reaches the provider
+	texts [][]string
 }
 
 func (f *fakeText) EmbedText(_ context.Context, in embedder.EmbedTextInput) (embedder.EmbedTextOutput, error) {
 	f.calls++
+	f.texts = append(f.texts, append([]string(nil), in.Texts...))
 	if f.err != nil {
 		return embedder.EmbedTextOutput{}, f.err
 	}
