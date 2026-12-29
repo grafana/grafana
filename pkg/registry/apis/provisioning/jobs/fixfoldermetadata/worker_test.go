@@ -2,15 +2,21 @@ package fixfoldermetadata
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 )
@@ -25,8 +31,59 @@ func newFolderClientFactory(t *testing.T) resources.ClientFactory {
 	cf := resources.NewMockClientFactory(t)
 	clients := resources.NewMockResourceClients(t)
 	cf.On("Clients", mock.Anything, mock.Anything).Return(clients, nil).Maybe()
-	clients.On("Folder", mock.Anything).Return(nil, testFolderGVK, nil).Maybe()
+	clients.On("Folder", mock.Anything).Return(newFolderClient().Resource(resources.FolderResource), testFolderGVK, nil).Maybe()
 	return cf
+}
+
+// newFolderClient returns a fake folder client holding the given folders.
+func newFolderClient(objs ...runtime.Object) *dynamicfake.FakeDynamicClient {
+	return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), objs...)
+}
+
+func folderObj(name, sourcePath string) *unstructured.Unstructured {
+	obj := &unstructured.Unstructured{}
+	obj.SetGroupVersionKind(testFolderGVK)
+	obj.SetName(name)
+	meta, _ := utils.MetaAccessor(obj)
+	meta.SetSourceProperties(utils.SourceProperties{Path: sourcePath})
+	return obj
+}
+
+func TestFolderUID(t *testing.T) {
+	folder := resources.ParseFolder("team/", "test-repo")
+	gvr := resources.FolderResource
+
+	t.Run("keeps the path-derived UID when no folder has it", func(t *testing.T) {
+		uid, err := folderUID(t.Context(), newFolderClient().Resource(gvr), folder)
+		require.NoError(t, err)
+		require.Equal(t, folder.ID, uid)
+	})
+
+	t.Run("keeps the path-derived UID when the folder lives at this path", func(t *testing.T) {
+		client := newFolderClient(folderObj(folder.ID, "team")).Resource(gvr)
+		uid, err := folderUID(t.Context(), client, folder)
+		require.NoError(t, err)
+		require.Equal(t, folder.ID, uid)
+	})
+
+	t.Run("uses a fresh UID when a folder at another path owns it", func(t *testing.T) {
+		client := newFolderClient(folderObj(folder.ID, "moved/")).Resource(gvr)
+		uid, err := folderUID(t.Context(), client, folder)
+		require.NoError(t, err)
+		require.NotEmpty(t, uid)
+		require.NotEqual(t, folder.ID, uid)
+	})
+
+	t.Run("fails instead of picking a UID when the lookup fails", func(t *testing.T) {
+		lookupErr := errors.New("folder API unavailable")
+		fake := newFolderClient()
+		fake.PrependReactor("get", gvr.Resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+			return true, nil, lookupErr
+		})
+		uid, err := folderUID(t.Context(), fake.Resource(gvr), folder)
+		require.ErrorIs(t, err, lookupErr)
+		require.Empty(t, uid)
+	})
 }
 
 func TestWorker_IsSupported(t *testing.T) {

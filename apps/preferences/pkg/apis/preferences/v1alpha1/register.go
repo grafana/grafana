@@ -14,15 +14,15 @@ import (
 
 var PreferencesResourceInfo = utils.NewResourceInfo(APIGroup, APIVersion,
 	"preferences", "preferences", "Preferences",
-	func() runtime.Object { return &Preferences{} },
-	func() runtime.Object { return &PreferencesList{} },
+	func() runtime.Object { return &prefsv1.Preferences{} },
+	func() runtime.Object { return &prefsv1.PreferencesList{} },
 	utils.TableColumns{
 		Definition: []metav1.TableColumnDefinition{
 			{Name: "Name", Type: "string", Format: "name"},
 			{Name: "Created At", Type: "date"},
 		},
 		Reader: func(obj any) ([]any, error) {
-			p, ok := obj.(*Preferences)
+			p, ok := obj.(*prefsv1.Preferences)
 			if ok && p != nil {
 				return []any{
 					p.Name,

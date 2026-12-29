@@ -6,6 +6,9 @@ import (
 	"errors"
 	"testing"
 
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -14,10 +17,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/warning"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 var testAdmissionGVK = schema.GroupVersionKind{Group: "test-app", Version: "v0alpha1", Kind: "TestKind"}
@@ -50,7 +49,7 @@ func allowed(objectBytes []byte, warnings ...string) *pluginproto.AdmissionRevie
 	return rsp
 }
 
-func admissionTestStore(client clientv3.AdmissionClient, mutation, validation []app.AdmissionOperation) *Store {
+func admissionTestStore(client clientv3.AdmissionClient, mutation, validation []manifest.AdmissionOperation) *Store {
 	return &Store{
 		gvk:        testAdmissionGVK,
 		admission:  client,
@@ -89,7 +88,7 @@ func TestNewAdmissionOps(t *testing.T) {
 	require.Nil(t, newAdmissionOps(nil))
 
 	// CONNECT cannot be reviewed, so a kind declaring only it declares nothing.
-	require.Nil(t, newAdmissionOps([]app.AdmissionOperation{app.AdmissionOperationConnect}))
+	require.Nil(t, newAdmissionOps([]manifest.AdmissionOperation{manifest.AdmissionOperationConnect}))
 
 	// ANY is the three operations the v3 request can express; CONNECT has to be
 	// declared on its own.
@@ -97,10 +96,10 @@ func TestNewAdmissionOps(t *testing.T) {
 		admission.Create: true,
 		admission.Update: true,
 		admission.Delete: true,
-	}, newAdmissionOps([]app.AdmissionOperation{app.AdmissionOperationAny}))
+	}, newAdmissionOps([]manifest.AdmissionOperation{manifest.AdmissionOperationAny}))
 
 	require.Equal(t, admissionOps{admission.Create: true},
-		newAdmissionOps([]app.AdmissionOperation{app.AdmissionOperationCreate}))
+		newAdmissionOps([]manifest.AdmissionOperation{manifest.AdmissionOperationCreate}))
 }
 
 // A kind that declares no admission capability must never reach the plugin.
@@ -118,8 +117,8 @@ func TestAdmissionNotDeclared(t *testing.T) {
 func TestAdmissionOnlyDeclaredOperations(t *testing.T) {
 	client := &reviewClient{rsp: allowed(nil)}
 	s := admissionTestStore(client,
-		[]app.AdmissionOperation{app.AdmissionOperationUpdate},
-		[]app.AdmissionOperation{app.AdmissionOperationDelete})
+		[]manifest.AdmissionOperation{manifest.AdmissionOperationUpdate},
+		[]manifest.AdmissionOperation{manifest.AdmissionOperationDelete})
 
 	obj := testObject()
 	require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
@@ -138,7 +137,7 @@ func TestAdmissionOnlyDeclaredOperations(t *testing.T) {
 func TestAdmissionRequestPayload(t *testing.T) {
 	t.Run("create sends only the incoming object", func(t *testing.T) {
 		client := &reviewClient{rsp: allowed(nil)}
-		s := admissionTestStore(client, []app.AdmissionOperation{app.AdmissionOperationAny}, nil)
+		s := admissionTestStore(client, []manifest.AdmissionOperation{manifest.AdmissionOperationAny}, nil)
 
 		require.NoError(t, s.MutateAdmission(t.Context(),
 			attributes(testObject(), nil, admission.Create, "")))
@@ -160,7 +159,7 @@ func TestAdmissionRequestPayload(t *testing.T) {
 	// Delete carries no incoming object; without the stored one the hook has nothing to judge.
 	t.Run("delete sends only the stored object", func(t *testing.T) {
 		client := &reviewClient{rsp: allowed(nil)}
-		s := admissionTestStore(client, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
+		s := admissionTestStore(client, nil, []manifest.AdmissionOperation{manifest.AdmissionOperationAny})
 
 		require.NoError(t, s.ValidateAdmission(t.Context(),
 			attributes(nil, testObject(), admission.Delete, "")))
@@ -173,7 +172,7 @@ func TestAdmissionRequestPayload(t *testing.T) {
 func TestMutatingAdmission(t *testing.T) {
 	t.Run("an empty response leaves the object alone", func(t *testing.T) {
 		s := admissionTestStore(&reviewClient{rsp: allowed(nil)},
-			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
+			[]manifest.AdmissionOperation{manifest.AdmissionOperationAny}, nil)
 
 		obj := testObject()
 		require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
@@ -187,7 +186,7 @@ func TestMutatingAdmission(t *testing.T) {
 		require.NoError(t, err)
 
 		s := admissionTestStore(&reviewClient{rsp: allowed(raw)},
-			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
+			[]manifest.AdmissionOperation{manifest.AdmissionOperationAny}, nil)
 
 		obj := testObject()
 		require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
@@ -209,7 +208,7 @@ func TestMutatingAdmission(t *testing.T) {
 		require.NoError(t, err)
 
 		s := admissionTestStore(&reviewClient{rsp: allowed(raw)},
-			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
+			[]manifest.AdmissionOperation{manifest.AdmissionOperationAny}, nil)
 
 		obj := testObject()
 		require.NoError(t, s.MutateAdmission(t.Context(), attributes(obj, nil, admission.Create, "")))
@@ -234,7 +233,7 @@ func TestMutatingAdmission(t *testing.T) {
 		require.NoError(t, err)
 
 		s := admissionTestStore(&reviewClient{rsp: allowed(raw)},
-			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
+			[]manifest.AdmissionOperation{manifest.AdmissionOperationAny}, nil)
 
 		obj := testObject()
 		entries := []metav1.ManagedFieldsEntry{{
@@ -265,7 +264,7 @@ func TestMutatingAdmission(t *testing.T) {
 		require.NoError(t, err)
 
 		s := admissionTestStore(&reviewClient{rsp: allowed(raw)},
-			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
+			[]manifest.AdmissionOperation{manifest.AdmissionOperationAny}, nil)
 
 		obj := testObject()
 		require.NoError(t, s.MutateAdmission(t.Context(),
@@ -275,7 +274,7 @@ func TestMutatingAdmission(t *testing.T) {
 
 	t.Run("an unparsable response fails the request", func(t *testing.T) {
 		s := admissionTestStore(&reviewClient{rsp: allowed([]byte("not json"))},
-			[]app.AdmissionOperation{app.AdmissionOperationAny}, nil)
+			[]manifest.AdmissionOperation{manifest.AdmissionOperationAny}, nil)
 
 		err := s.MutateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.True(t, apierrors.IsInternalError(err), "got %v", err)
@@ -290,7 +289,7 @@ func TestMutatingAdmissionOnDelete(t *testing.T) {
 	require.NoError(t, err)
 
 	client := &reviewClient{rsp: allowed(mutated)}
-	s := admissionTestStore(client, []app.AdmissionOperation{app.AdmissionOperationAny}, nil)
+	s := admissionTestStore(client, []manifest.AdmissionOperation{manifest.AdmissionOperationAny}, nil)
 
 	old := testObject()
 	require.NoError(t, s.MutateAdmission(t.Context(),
@@ -305,7 +304,7 @@ func TestAdmissionDenial(t *testing.T) {
 	t.Run("a bare denial is reported as forbidden", func(t *testing.T) {
 		rsp := &pluginproto.AdmissionReviewResponse{}
 		rsp.SetAllowed(false)
-		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
+		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []manifest.AdmissionOperation{manifest.AdmissionOperationAny})
 
 		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.True(t, apierrors.IsForbidden(err), "got %v", err)
@@ -333,7 +332,7 @@ func TestAdmissionDenial(t *testing.T) {
 		rsp.SetAllowed(false)
 		rsp.SetError(status)
 
-		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
+		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []manifest.AdmissionOperation{manifest.AdmissionOperationAny})
 		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 
 		require.True(t, apierrors.IsInvalid(err), "got %v", err)
@@ -357,7 +356,7 @@ func TestAdmissionDenial(t *testing.T) {
 			rsp.SetAllowed(false)
 			rsp.SetError(status)
 
-			s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
+			s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []manifest.AdmissionOperation{manifest.AdmissionOperationAny})
 			err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 
 			var apiStatus apierrors.APIStatus
@@ -375,7 +374,7 @@ func TestAdmissionDenial(t *testing.T) {
 		rsp.SetAllowed(true)
 		rsp.SetError(status)
 
-		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []app.AdmissionOperation{app.AdmissionOperationAny})
+		s := admissionTestStore(&reviewClient{rsp: rsp}, nil, []manifest.AdmissionOperation{manifest.AdmissionOperationAny})
 		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "hook exploded")
@@ -384,7 +383,7 @@ func TestAdmissionDenial(t *testing.T) {
 	// A declared hook that cannot be reached must fail closed, not admit silently.
 	t.Run("a transport failure fails the request", func(t *testing.T) {
 		s := admissionTestStore(&reviewClient{err: errors.New("connection refused")},
-			nil, []app.AdmissionOperation{app.AdmissionOperationAny})
+			nil, []manifest.AdmissionOperation{manifest.AdmissionOperationAny})
 
 		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.True(t, apierrors.IsInternalError(err), "got %v", err)
@@ -394,7 +393,7 @@ func TestAdmissionDenial(t *testing.T) {
 	// is more useful to the caller than a generic 500.
 	t.Run("an API status error is passed through", func(t *testing.T) {
 		s := admissionTestStore(&reviewClient{err: apierrors.NewServiceUnavailable("no v3 backend")},
-			nil, []app.AdmissionOperation{app.AdmissionOperationAny})
+			nil, []manifest.AdmissionOperation{manifest.AdmissionOperationAny})
 
 		err := s.ValidateAdmission(t.Context(), attributes(testObject(), nil, admission.Create, ""))
 		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
@@ -406,7 +405,7 @@ func TestAdmissionWarnings(t *testing.T) {
 	ctx := warning.WithWarningRecorder(t.Context(), recorder)
 
 	s := admissionTestStore(&reviewClient{rsp: allowed(nil, "deprecated field", "second")},
-		nil, []app.AdmissionOperation{app.AdmissionOperationAny})
+		nil, []manifest.AdmissionOperation{manifest.AdmissionOperationAny})
 
 	require.NoError(t, s.ValidateAdmission(ctx, attributes(testObject(), nil, admission.Create, "")))
 	require.Equal(t, []string{"deprecated field", "second"}, recorder.warnings)
@@ -423,7 +422,7 @@ func (r *warningRecorder) AddWarning(_, text string) {
 // A kind declaring both capabilities is reviewed once, in the mutating phase, and
 // that single response has to carry both outcomes.
 func TestAdmissionSingleCallCoversBothCapabilities(t *testing.T) {
-	both := []app.AdmissionOperation{app.AdmissionOperationAny}
+	both := []manifest.AdmissionOperation{manifest.AdmissionOperationAny}
 	ctx := t.Context()
 
 	t.Run("the one call mutates and admits", func(t *testing.T) {
@@ -460,8 +459,8 @@ func TestAdmissionSingleCallCoversBothCapabilities(t *testing.T) {
 	t.Run("a validate-only operation still calls", func(t *testing.T) {
 		client := &reviewClient{rsp: allowed(nil)}
 		s := admissionTestStore(client,
-			[]app.AdmissionOperation{app.AdmissionOperationCreate},
-			[]app.AdmissionOperation{app.AdmissionOperationCreate, app.AdmissionOperationDelete})
+			[]manifest.AdmissionOperation{manifest.AdmissionOperationCreate},
+			[]manifest.AdmissionOperation{manifest.AdmissionOperationCreate, manifest.AdmissionOperationDelete})
 
 		require.NoError(t, s.MutateAdmission(ctx, attributes(nil, testObject(), admission.Delete, "")))
 		require.Zero(t, client.call)
@@ -473,44 +472,65 @@ func TestAdmissionSingleCallCoversBothCapabilities(t *testing.T) {
 func TestNewAdmissionCapabilities(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
 	client := &reviewClient{}
+	plugin := &manifest.HookHandler{Engine: "plugin"}
 
-	newStore := func(t *testing.T, capabilities *app.AdmissionCapabilities) *Store {
+	newStore := func(t *testing.T, hooks manifest.KindHooks) (*Store, error) {
 		t.Helper()
 		opts, _ := newStoreOpts(t, gvk)
-		s, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced", Admission: capabilities,
-		}, client, nil, opts, nil)
-		require.NoError(t, err)
-		return s
+		return New(gvk, testKind(gvk, manifest.KindDefinition{Hooks: hooks}, manifest.VersionedKindDefinition{}), client, nil, opts, nil)
 	}
 
-	t.Run("no admission block leaves both hooks off", func(t *testing.T) {
-		s := newStore(t, nil)
+	t.Run("no hooks leaves both off", func(t *testing.T) {
+		s, err := newStore(t, manifest.KindHooks{})
+		require.NoError(t, err)
 		require.Nil(t, s.mutation)
 		require.Nil(t, s.validation)
 	})
 
-	// An empty operations list is documented as equivalent to no capability.
 	t.Run("empty operations leave the hook off", func(t *testing.T) {
-		s := newStore(t, &app.AdmissionCapabilities{
-			Mutation:   &app.MutationCapability{},
-			Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{}},
+		s, err := newStore(t, manifest.KindHooks{
+			Mutation:   &manifest.AdmissionHook{Default: plugin},
+			Validation: []manifest.AdmissionHook{{Operations: []manifest.AdmissionOperation{}, Default: plugin}},
 		})
+		require.NoError(t, err)
 		require.Nil(t, s.mutation)
 		require.Nil(t, s.validation)
 	})
 
-	t.Run("declared operations are wired per capability", func(t *testing.T) {
-		s := newStore(t, &app.AdmissionCapabilities{
-			Mutation: &app.MutationCapability{Operations: []app.AdmissionOperation{
-				app.AdmissionOperationCreate,
-			}},
-			Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{
-				app.AdmissionOperationCreate, app.AdmissionOperationUpdate,
-			}},
+	t.Run("declared operations are wired per hook", func(t *testing.T) {
+		s, err := newStore(t, manifest.KindHooks{
+			Mutation: &manifest.AdmissionHook{Operations: []manifest.AdmissionOperation{
+				manifest.AdmissionOperationCreate,
+			}, Default: plugin},
+			Validation: []manifest.AdmissionHook{
+				{Operations: []manifest.AdmissionOperation{manifest.AdmissionOperationCreate}, Default: plugin},
+				{Operations: []manifest.AdmissionOperation{manifest.AdmissionOperationUpdate}, Default: plugin},
+			},
 		})
+		require.NoError(t, err)
 		require.Equal(t, admissionOps{admission.Create: true}, s.mutation)
 		require.Equal(t, admissionOps{admission.Create: true, admission.Update: true}, s.validation)
+	})
+
+	t.Run("a hook for other versions leaves it off", func(t *testing.T) {
+		s, err := newStore(t, manifest.KindHooks{
+			Validation: []manifest.AdmissionHook{{
+				Operations: []manifest.AdmissionOperation{manifest.AdmissionOperationAny},
+				Versions:   map[string]manifest.HookHandler{"v2": *plugin},
+			}},
+		})
+		require.NoError(t, err)
+		require.Nil(t, s.validation)
+	})
+
+	t.Run("a scripted hook is refused", func(t *testing.T) {
+		_, err := newStore(t, manifest.KindHooks{
+			Validation: []manifest.AdmissionHook{{
+				Operations: []manifest.AdmissionOperation{manifest.AdmissionOperationAny},
+				Default:    &manifest.HookHandler{Engine: "cel", Script: "true"},
+			}},
+		})
+		require.ErrorContains(t, err, "admission rule requires native plugin SDK hook execution")
 	})
 }
 
@@ -518,21 +538,20 @@ func TestNewAdmissionCapabilities(t *testing.T) {
 // every write to the kind. Catch it while the API group is being built.
 func TestNewRequiresClientForAdmission(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v1alpha1", Kind: "TestKind"}
-	kind := app.ManifestVersionKind{
-		Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced",
-		Admission: &app.AdmissionCapabilities{
-			Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{
-				app.AdmissionOperationCreate,
-			}},
-		},
-	}
+	plugin := &manifest.HookHandler{Engine: "plugin"}
+	kind := testKind(gvk, manifest.KindDefinition{Hooks: manifest.KindHooks{
+		Validation: []manifest.AdmissionHook{{
+			Operations: []manifest.AdmissionOperation{manifest.AdmissionOperationCreate},
+			Default:    plugin,
+		}},
+	}}, manifest.VersionedKindDefinition{})
 
 	opts, _ := newStoreOpts(t, gvk)
 	_, err := New(gvk, kind, nil, nil, opts, nil)
 	require.ErrorContains(t, err, "no plugin client")
 
-	// An admission block that declares nothing needs no client.
-	kind.Admission = &app.AdmissionCapabilities{Validation: &app.ValidationCapability{}}
+	// A hook that declares no operations needs no client.
+	kind.Hooks.Validation = []manifest.AdmissionHook{{Default: plugin}}
 	opts, _ = newStoreOpts(t, gvk)
 	_, err = New(gvk, kind, nil, nil, opts, nil)
 	require.NoError(t, err)

@@ -308,7 +308,7 @@ func getCustomVeneerAttr(v cue.Value) ([]tsVeneerAttr, error) {
 
 			aterr := valError(v, "@grafana(TSVeneer=\"x\") requires one or more of the following separated veneer types for x: %s", allowedTSVeneersString())
 			var some bool
-			for _, tgt := range strings.Split(av, "|") {
+			for tgt := range strings.SplitSeq(av, "|") {
 				some = true
 				if !allowedTSVeneers[tgt] {
 					return nil, aterr

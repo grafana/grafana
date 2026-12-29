@@ -1,5 +1,6 @@
 import { type Locator, test } from '@playwright/test';
 
+import { SectionEditActions } from './EditActions';
 import { PageObject } from './PageObject';
 
 /** A row of a rows layout in the dashboard canvas */
@@ -71,6 +72,11 @@ export class Rows extends PageObject {
         }
       });
     }
+  }
+
+  /** Returns the edit actions popover of a row, opened through its title */
+  editActions(rowTitle: string): SectionEditActions<'Row'> {
+    return new SectionEditActions(this.page, this.getTitle(rowTitle), `row "${rowTitle}"`, 'Row');
   }
 
   /** Collapses an expanded row, expands a collapsed one */

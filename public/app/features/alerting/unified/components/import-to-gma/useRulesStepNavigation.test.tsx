@@ -2,7 +2,8 @@ import { type PropsWithChildren } from 'react';
 import { useForm } from 'react-hook-form';
 import { act, renderHook } from 'test/test-utils';
 
-import { StepperStateProvider } from './Wizard/StepperState';
+import { StepperStateProvider, useStepperState } from './Wizard/StepperState';
+import { StepKey } from './Wizard/types';
 import { mockImportFormValues } from './testUtils';
 import { type ImportFormValues } from './types';
 import { useRulesStepNavigation } from './useRulesStepNavigation';
@@ -33,7 +34,7 @@ function setup({ formValues = {}, fileError }: { formValues?: Partial<ImportForm
     () => {
       const form = useForm<ImportFormValues>({ defaultValues: mockImportFormValues(formValues) });
       form.register('rulesYamlFile', { validate });
-      return { form, navigation: useRulesStepNavigation(form) };
+      return { form, navigation: useRulesStepNavigation(form), stepper: useStepperState() };
     },
     { wrapper: Wrapper }
   );
@@ -56,18 +57,15 @@ describe('useRulesStepNavigation', () => {
 
     expect(validate).toHaveBeenCalled();
     expect(proceed).toBe(false);
-    expect(result.current.form.getValues('step2Completed')).toBe(false);
     expect(result.current.navigation.rulesSpec).toBeUndefined();
   });
 
-  it('completes the step and keeps what it imports when the YAML file passes the check', async () => {
+  it('keeps what it imports when the YAML file passes the check', async () => {
     const { result } = setup({ formValues: completeYamlValues });
 
     const proceed = await clickNext(result);
 
     expect(proceed).toBe(true);
-    expect(result.current.form.getValues('step2Completed')).toBe(true);
-    expect(result.current.form.getValues('step2Skipped')).toBe(false);
     expect(result.current.navigation.rulesSpec).toMatchObject({
       type: 'yaml',
       datasource: { uid: 'yaml-target-uid' },
@@ -99,7 +97,6 @@ describe('useRulesStepNavigation', () => {
 
     expect(proceed).toBe(false);
     expect(result.current.navigation.rulesSpec).toBeUndefined();
-    expect(result.current.form.getValues('step2Completed')).toBe(false);
   });
 
   it('does not check a YAML file when the rules come from a data source', async () => {
@@ -120,7 +117,6 @@ describe('useRulesStepNavigation', () => {
     const proceed = await clickNext(result);
 
     expect(proceed).toBe(false);
-    expect(result.current.form.getValues('step2Completed')).toBe(false);
     expect(result.current.navigation.rulesSpec).toBeUndefined();
   });
 
@@ -130,14 +126,33 @@ describe('useRulesStepNavigation', () => {
     expect(result.current.navigation.rulesSpec).toBeUndefined();
   });
 
-  it('drops what it imports and un-completes the step when a value is edited after Next', async () => {
+  it('drops what it imports when a value is edited after Next', async () => {
     const { result } = setup({ formValues: completeDataSourceValues });
     await clickNext(result);
 
     act(() => result.current.form.setValue('targetDatasourceUID', 'other-uid'));
 
     expect(result.current.navigation.rulesSpec).toBeUndefined();
-    expect(result.current.form.getValues('step2Completed')).toBe(false);
+  });
+
+  it('un-completes the Rules step in the stepper when a value is edited after Next', async () => {
+    const { result } = setup({ formValues: completeDataSourceValues });
+    await clickNext(result);
+    act(() => result.current.stepper.setStepCompleted(StepKey.Rules, true));
+    expect(result.current.stepper.isStepCompleted(StepKey.Rules)).toBe(true);
+
+    act(() => result.current.form.setValue('targetDatasourceUID', 'other-uid'));
+
+    expect(result.current.stepper.isStepCompleted(StepKey.Rules)).toBe(false);
+  });
+
+  it('drops what it imports when the source is cleared after Next', async () => {
+    const { result } = setup({ formValues: completeDataSourceValues });
+    await clickNext(result);
+
+    act(() => result.current.form.setValue('rulesDatasourceUID', undefined));
+
+    expect(result.current.navigation.rulesSpec).toBeUndefined();
   });
 
   it('keeps what it imports when a value is set to an equal copy, as watching an object field returns', async () => {
@@ -148,7 +163,6 @@ describe('useRulesStepNavigation', () => {
     act(() => result.current.form.setValue('targetFolder', { ...folder }));
 
     expect(result.current.navigation.rulesSpec).toMatchObject({ targetFolder: folder });
-    expect(result.current.form.getValues('step2Completed')).toBe(true);
   });
 
   it('forgets what it imports when the step is skipped', async () => {
@@ -158,6 +172,5 @@ describe('useRulesStepNavigation', () => {
     act(() => result.current.navigation.onSkip());
 
     expect(result.current.navigation.rulesSpec).toBeUndefined();
-    expect(result.current.form.getValues('step2Skipped')).toBe(true);
   });
 });

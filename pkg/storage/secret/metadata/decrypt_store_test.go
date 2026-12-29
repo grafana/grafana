@@ -2,6 +2,7 @@ package metadata_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -496,11 +497,14 @@ func createAuthContext(ctx context.Context, namespace string, permissions []stri
 
 type mockLogger struct {
 	logging.Logger
+	mu       sync.Mutex
 	InfoMsgs []string
 	InfoArgs [][]any
 }
 
 func (m *mockLogger) Info(msg string, args ...any) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.InfoMsgs = append(m.InfoMsgs, msg)
 	m.InfoArgs = append(m.InfoArgs, args)
 }

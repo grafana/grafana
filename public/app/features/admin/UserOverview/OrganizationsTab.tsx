@@ -5,13 +5,12 @@ import {
   useRemoveOrgUserMutation,
   useUpdateOrgUserMutation,
 } from 'app/api/clients/legacy';
+import { ActionError } from 'app/core/components/RequestState/ActionError';
+import { LoadState } from 'app/core/components/RequestState/LoadState';
+import { useAction } from 'app/core/components/RequestState/useAction';
 import { type UserDTO } from 'app/types/user';
 
 import { UserOrgs } from '../UserOrgs';
-
-import { ActionError } from './ActionError';
-import { LoadState } from './LoadState';
-import { useAction } from './hooks';
 
 export function OrganizationsTab({ user }: { user: UserDTO }) {
   const [addOrgUser] = useAddOrgUserMutation();
