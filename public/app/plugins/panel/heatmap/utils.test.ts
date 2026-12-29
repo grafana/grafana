@@ -2850,3 +2850,49 @@ describe('Regression tests', () => {
     });
   });
 });
+
+describe('heatmapPathsDense x size', () => {
+  // 1000px-wide plot
+  function drawnWidths(xs: number[], interval?: number) {
+    const rect = jest.fn();
+    jest.spyOn(uPlot, 'orient').mockImplementation((u, seriesIdx, cb) => {
+      // 1 x unit = 1px
+      const toPx = (v: number) => v;
+      // @ts-expect-error only the arguments used by the dense path builder
+      cb(null, null, null, { distr: 1 }, { distr: 1, min: 0, max: 10 }, toPx, toPx, 0, 0, 1000, 100, null, null, rect);
+      return null;
+    });
+
+    const ys = xs.map((_, i) => i % 2);
+    const counts = xs.map(() => 1);
+
+    heatmapPathsDense({
+      each: jest.fn(),
+      gap: 0,
+      getXInterval: () => interval,
+      disp: { fill: { values: () => counts.map(() => 0), index: ['red'] } },
+    })(createMockU([xs, ys, counts]), 1);
+
+    return rect.mock.calls.map((call) => call[3]);
+  }
+
+  beforeAll(() => {
+    global.Path2D ??= class {} as unknown as typeof Path2D;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('uses the smallest gap when the first gap is much wider', () => {
+    expect(drawnWidths([0, 0, 800, 800, 900, 900])).toEqual([100, 100, 100, 100, 100, 100]);
+  });
+
+  it('uses the interval when there is a single x value', () => {
+    expect(drawnWidths([500, 500], 50)).toEqual([50, 50]);
+  });
+
+  it('keeps cells visible when there is a single x value and no interval', () => {
+    expect(drawnWidths([500, 500])).toEqual([10, 10]);
+  });
+});

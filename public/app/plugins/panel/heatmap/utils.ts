@@ -593,8 +593,41 @@ export function prepConfig(opts: PrepConfigOpts) {
 
 const CRISP_EDGES_GAP_MIN = 4;
 
+// share of the plot width given to a cell when the data does not say how wide it is
+const UNKNOWN_X_SIZE_RATIO = 0.01;
+
+/**
+ * Width of a dense heatmap cell in x units. Uses the smallest gap between columns, since the first gap is too wide when
+ * data has holes. The interval is a lower bound and the only hint when there is a single column.
+ */
+export function getDenseXStep(xs: number[], yBinQty: number, interval?: number | null): number | undefined {
+  let minGap = Infinity;
+
+  for (let i = yBinQty; i < xs.length; i += yBinQty) {
+    const gap = xs[i] - xs[i - yBinQty];
+
+    if (gap > 0) {
+      minGap = Math.min(minGap, gap);
+    }
+  }
+
+  const step = Math.max(Number.isFinite(minGap) ? minGap : 0, interval ?? 0);
+
+  return step > 0 ? step : undefined;
+}
+
 export function heatmapPathsDense(opts: PathbuilderOpts) {
-  const { disp, each, gap = 1, hideLE = -Infinity, hideGE = Infinity, xAlign = 1, yAlign = 1, ySizeDivisor = 1 } = opts;
+  const {
+    disp,
+    each,
+    gap = 1,
+    hideLE = -Infinity,
+    hideGE = Infinity,
+    xAlign = 1,
+    yAlign = 1,
+    ySizeDivisor = 1,
+    getXInterval,
+  } = opts;
 
   const round = gap! >= CRISP_EDGES_GAP_MIN ? Math.round : (v: number) => v;
 
@@ -638,7 +671,7 @@ export function heatmapPathsDense(opts: PathbuilderOpts) {
         let yBinQty = dlen - ys.lastIndexOf(ys[0]);
         let xBinQty = dlen / yBinQty;
         let yBinIncr = ys[1] - ys[0] || scaleY.max! - scaleY.min!;
-        let xBinIncr = xs[yBinQty] - xs[0];
+        let xBinIncr = getDenseXStep(xs, yBinQty, getXInterval?.());
 
         // uniform tile sizes based on zoom level
         let xSize: number;
@@ -648,8 +681,10 @@ export function heatmapPathsDense(opts: PathbuilderOpts) {
           // For log scales, calculate cell size from actual adjacent bucket positions
           const nextXValue = xs[yBinQty] ?? xs[0] * scaleX.log!;
           xSize = Math.abs(valToPosX(nextXValue, scaleX, xDim, xOff) - valToPosX(xs[0], scaleX, xDim, xOff));
-        } else {
+        } else if (xBinIncr != null) {
           xSize = Math.abs(valToPosX(xBinIncr, scaleX, xDim, xOff) - valToPosX(0, scaleX, xDim, xOff));
+        } else {
+          xSize = xDim * UNKNOWN_X_SIZE_RATIO;
         }
 
         if (scaleY.distr === 3) {
