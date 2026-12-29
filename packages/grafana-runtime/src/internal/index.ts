@@ -20,6 +20,7 @@ export { setSettingsAccessReporter, type SettingsAccessSource } from '../utils/t
 export { ExpressionDatasourceRef } from '../utils/expressionRef';
 export {
   getDataSourceEndpoint,
+  getDataSourceEndpointByUid,
   standardStreamOptionsProvider,
   toStreamingDataResponse,
 } from '../utils/DataSourceWithBackend';

@@ -137,6 +137,12 @@ export async function syncDataSourceInstanceSettings(settings: BootDataSourceSet
   applySnapshot(snapshot);
 }
 
+// Endpoint callers already have a UID. Resolving a reference here could substitute a name, variable or org default.
+export async function getDataSourceInstanceSettingsByUid(uid: string): Promise<DataSourceInstanceSettings | undefined> {
+  await awaitFill();
+  return loadSettingsCached(uid);
+}
+
 /**
  * Look up the instance settings for a data source from the in-memory cache
  * populated at boot. Call {@link reloadDataSourceInstanceSettings} to refresh

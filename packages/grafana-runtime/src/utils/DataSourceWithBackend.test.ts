@@ -18,10 +18,13 @@ import {
 
 import { config } from '../config';
 import { type BackendSrv, type BackendSrvRequest, type FetchResponse } from '../services';
+import { setDataSourceInstanceSettings } from '../services/dataSource/settings';
+import { BootDataSource } from '../services/dataSource/sources/bootDataSource';
 
 import {
   DataSourceWithBackend,
   getDataSourceEndpoint,
+  getDataSourceEndpointByUid,
   type HealthCheckResult,
   HealthStatus,
   standardStreamOptionsProvider,
@@ -134,6 +137,42 @@ describe('getDataSourceEndpoint', () => {
     };
 
     expect(getDataSourceEndpoint('proxy', settings).url).toBe('/api/datasources/proxy/uid/abc');
+  });
+});
+
+describe('getDataSourceEndpointByUid', () => {
+  afterEach(() => {
+    setDataSourceInstanceSettings({});
+  });
+
+  it('uses the literal UID even when it is also a reference to the org default', async () => {
+    const { ds } = createMockDatasource();
+    const settings = ds.datasourceInstanceSettings;
+    setDataSourceInstanceSettings(
+      { primary: settings, other: { ...settings, uid: 'default', name: 'other', type: 'tempo' } },
+      settings.name
+    );
+    mockGetObjectValue.mockReturnValueOnce({ proxy: ['tempo'] });
+
+    await expect(getDataSourceEndpointByUid('proxy', 'default', { apiVersion: 'v1' })).resolves.toEqual({
+      url: '/apis/tempo.datasource.grafana.app/v1/namespaces/default/datasources/default/proxy',
+      useNewApi: true,
+    });
+  });
+
+  it('falls back to the requested UID when the settings source fails', async () => {
+    const { ds } = createMockDatasource();
+    setDataSourceInstanceSettings({ test: ds.datasourceInstanceSettings });
+    const load = jest.spyOn(BootDataSource.prototype, 'loadSettings').mockRejectedValueOnce(new Error('unavailable'));
+    try {
+      await expect(getDataSourceEndpointByUid('health', 'a/b')).resolves.toEqual({
+        url: '/api/datasources/uid/a%2Fb/health',
+        useNewApi: false,
+      });
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      load.mockRestore();
+    }
   });
 });
 

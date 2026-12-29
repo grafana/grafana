@@ -32,7 +32,7 @@ import {
   StreamingFrameAction,
   type StreamingFrameOptions,
 } from '../services';
-import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
+import { getDataSourceInstanceSettings, getDataSourceInstanceSettingsByUid } from '../services/dataSource/settings';
 
 import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
@@ -126,9 +126,23 @@ function toHealthCheckResult(v: DatasourcesV0HealthCheckResult): HealthCheckResu
   };
 }
 
+type DataSourceEndpoint = 'resources' | 'health' | 'proxy';
+
+export async function getDataSourceEndpointByUid(
+  endpoint: DataSourceEndpoint,
+  uid: string,
+  { pluginId, apiVersion }: { pluginId?: string; apiVersion?: string } = {}
+) {
+  const settings = await getDataSourceInstanceSettingsByUid(uid).catch(() => undefined);
+  if (settings?.uid !== uid || (pluginId !== undefined && (settings.meta?.id ?? settings.type) !== pluginId)) {
+    return getLegacyDataSourceEndpoint(endpoint, encodeURIComponent(uid));
+  }
+  return getDataSourceEndpoint(endpoint, settings, apiVersion);
+}
+
 // Callers with instance settings can select a route without loading the datasource plugin.
 export function getDataSourceEndpoint(
-  endpoint: 'resources' | 'health' | 'proxy',
+  endpoint: DataSourceEndpoint,
   settings: DataSourceInstanceSettings,
   apiVersion = 'v0alpha1'
 ) {
@@ -155,11 +169,12 @@ export function getDataSourceEndpoint(
     };
   }
 
-  const url =
-    endpoint === 'proxy'
-      ? `/api/datasources/proxy/uid/${settings.uid}`
-      : `/api/datasources/uid/${settings.uid}/${endpoint}`;
-  return { url, useNewApi };
+  return getLegacyDataSourceEndpoint(endpoint, settings.uid);
+}
+
+function getLegacyDataSourceEndpoint(endpoint: DataSourceEndpoint, uid: string) {
+  const url = endpoint === 'proxy' ? `/api/datasources/proxy/uid/${uid}` : `/api/datasources/uid/${uid}/${endpoint}`;
+  return { url, useNewApi: false };
 }
 
 interface PreparedQuery {
