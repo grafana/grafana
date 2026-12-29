@@ -1,16 +1,15 @@
 import { lastValueFrom, Observable, of } from 'rxjs';
 
-import { type DataSourceInstanceListItem, type DataSourceInstanceSettings } from '@grafana/data';
+import { type DataSourceInstanceListItem } from '@grafana/data';
 import {
   type BackendSrv,
   type DataSourceWithBackend,
   getBackendSrv,
   getDataSourceInstance,
   getDataSourceInstanceList,
-  getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys, setDataSourceInstanceSettings } from '@grafana/runtime/internal';
+import { FlagKeys, getDataSourceEndpointByUid, setDataSourceInstanceSettings } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import {
@@ -29,18 +28,18 @@ import {
 import { detectSignal, SIGNAL_BUDGET_MS } from './solutionState';
 import { backendInstance, deferred } from './test-utils';
 
-jest.mock('@grafana/runtime', () => {
-  const runtime = jest.requireActual<{ getDataSourceInstanceSettings: typeof getDataSourceInstanceSettings }>(
-    '@grafana/runtime'
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  getBackendSrv: jest.fn(),
+  getDataSourceInstance: jest.fn(),
+  getDataSourceInstanceList: jest.fn(),
+  getDefaultDataSourceInstanceListItem: jest.fn(),
+}));
+jest.mock('@grafana/runtime/internal', () => {
+  const runtime = jest.requireActual<{ getDataSourceEndpointByUid: typeof getDataSourceEndpointByUid }>(
+    '@grafana/runtime/internal'
   );
-  return {
-    ...runtime,
-    getBackendSrv: jest.fn(),
-    getDataSourceInstance: jest.fn(),
-    getDataSourceInstanceList: jest.fn(),
-    getDataSourceInstanceSettings: jest.fn(runtime.getDataSourceInstanceSettings),
-    getDefaultDataSourceInstanceListItem: jest.fn(),
-  };
+  return { ...runtime, getDataSourceEndpointByUid: jest.fn(runtime.getDataSourceEndpointByUid) };
 });
 const getDataSourceInstanceListMock = jest.mocked(getDataSourceInstanceList);
 const healthGetMock = jest.fn();
@@ -194,12 +193,12 @@ describe('probeProxyGet', () => {
   });
 
   it('does not send a request if the probe is aborted during settings lookup', async () => {
-    const lookup = deferred<DataSourceInstanceSettings | undefined>();
-    jest.mocked(getDataSourceInstanceSettings).mockReturnValueOnce(lookup.promise);
+    const lookup = deferred<Awaited<ReturnType<typeof getDataSourceEndpointByUid>>>();
+    jest.mocked(getDataSourceEndpointByUid).mockReturnValueOnce(lookup.promise);
     const controller = new AbortController();
     const promise = probeProxyGet('tempo', 'api/search', params, PROBE_TIMEOUT_MS, controller.signal);
     controller.abort();
-    lookup.resolve(undefined);
+    lookup.resolve({ url: '/api/datasources/proxy/uid/tempo', useNewApi: false });
 
     await expect(promise).rejects.toMatchObject({ name: 'AbortError' });
     expect(mockFetch).not.toHaveBeenCalled();

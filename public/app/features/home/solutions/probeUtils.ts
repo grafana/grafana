@@ -8,10 +8,9 @@ import {
   getBackendSrv,
   getDataSourceInstance,
   getDataSourceInstanceList,
-  getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys, getDataSourceEndpoint, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { FlagKeys, getDataSourceEndpointByUid, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 /**
  * A lazily-started, shared solution fact derived from the solution's datasource: the first read
@@ -84,14 +83,10 @@ export async function probeProxyGet<T>(
   signal?: AbortSignal
 ): Promise<T> {
   return withDeadline(timeoutMs, signal, async (s) => {
-    const settings = await getDataSourceInstanceSettings({ uid }).catch(() => undefined);
+    const { url: baseUrl } = await getDataSourceEndpointByUid('proxy', uid);
     if (s.aborted) {
       throw new DOMException('Request aborted', 'AbortError');
     }
-    const baseUrl =
-      settings?.uid === uid && !settings.rawRef
-        ? getDataSourceEndpoint('proxy', settings).url
-        : `/api/datasources/proxy/uid/${encodeURIComponent(uid)}`;
     const url = `${baseUrl}/${path}`;
     return lastValueFrom(
       getBackendSrv()
