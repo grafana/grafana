@@ -37,7 +37,7 @@ overrides:
   "shell-quote": "1.11.0"
   "tmp": "0.2.7"
   "react-calendar@^6.0.0": "6.0.1"
-  "axios": "1.20.0"
+  "axios": "1.21.0"
   "@grafana/data>@braintree/sanitize-url": "7.0.1"
   "smol-toml@1.6.1": "1.9.0"
 

@@ -1,6 +1,8 @@
 import { cx } from '@emotion/css';
 import { memo } from 'react';
 
+import { selectors } from '@grafana/e2e-selectors';
+
 import { clearButtonStyles } from '../Button/StyledButton.styles';
 import { FormattedValueDisplay } from '../FormattedValueDisplay/FormattedValueDisplay';
 
@@ -31,7 +33,12 @@ export const BigValue = memo<Props>((props) => {
 
   if (!onClick) {
     return (
-      <div className={className} style={panelStyles} title={tooltip}>
+      <div
+        className={className}
+        style={panelStyles}
+        title={tooltip}
+        data-testid={selectors.components.Panels.Visualization.BigValue.container}
+      >
         <div style={valueAndTitleContainerStyles}>
           {textValues.title && <div style={titleStyles}>{textValues.title}</div>}
           <FormattedValueDisplay value={textValues} style={valueStyles} />
@@ -54,6 +61,7 @@ export const BigValue = memo<Props>((props) => {
       style={panelStyles}
       onClick={onClick}
       title={tooltip}
+      data-testid={selectors.components.Panels.Visualization.BigValue.container}
     >
       <div style={valueAndTitleContainerStyles}>
         {textValues.title && <div style={titleStyles}>{textValues.title}</div>}

@@ -1,17 +1,23 @@
 import { PanelOptionsEditorBuilder, standardEditorsRegistry, standardFieldConfigEditorRegistry } from '@grafana/data';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 
+import { getStatQuickEdits } from '../quickEdits';
+
 import { plugin } from './module';
 import { type StatV2Options } from './types';
 
 standardEditorsRegistry.setInit(getAllOptionEditors);
 standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
 
-function getOptionIds() {
+function getOptions() {
   const builder = new PanelOptionsEditorBuilder<StatV2Options>();
   plugin.getPanelOptionsSupplier()(builder, { data: [] });
+  return builder.getItems();
+}
+
+function getOptionIds() {
   const fieldIds = plugin.fieldConfigRegistry.list().map((item) => (item.isCustom ? `custom.${item.path}` : item.path));
-  return [...builder.getItems().map((item) => item.id), ...fieldIds];
+  return [...getOptions().map((item) => item.id), ...fieldIds];
 }
 
 function getTextEdit() {
@@ -27,15 +33,28 @@ describe('stat v2 quick edits', () => {
     const ids = getOptionIds();
     const named = plugin.getQuickEdits().flatMap((edit) => edit.optionIds);
 
-    // The shared Text edit still names the v1 orientation, which v2 replaced with layout. Left for the
-    // change that gives v2 its own layout edit.
-    expect(named.filter((id) => !ids.includes(id) && id !== 'orientation')).toEqual([]);
+    expect(named.filter((id) => !ids.includes(id))).toEqual([]);
+  });
+
+  it.each([
+    ['small', false],
+    ['medium', true],
+    ['large', true],
+  ] as const)('respects layout visibility in the %s text edit', (size, visible) => {
+    const layout = getOptions().find((item) => item.id === 'layout');
+
+    expect(getTextEdit().optionIds).toContain('layout');
+    expect(layout?.showIf?.({ size } as StatV2Options, undefined)).toBe(visible);
+  });
+
+  it('keeps orientation in the v1 text edit', () => {
+    expect(getStatQuickEdits().find((edit) => edit.id === 'text')?.optionIds).toContain('orientation');
   });
 
   it('offers the label options in the text edit, not the removed text mode', () => {
     const { optionIds } = getTextEdit();
 
-    expect(optionIds).toEqual(expect.arrayContaining(['showLabel', 'labelText']));
+    expect(optionIds).toEqual(expect.arrayContaining(['showLabel', 'labelText', 'showValue']));
     expect(optionIds).not.toContain('textMode');
   });
 
