@@ -145,7 +145,7 @@ func build(kinds []servedKind, enabled bool, tracer tracing.Tracer, store resour
 	}
 
 	handler := keysapi.NewHandler(store, tracer)
-	scopes := map[schema.GroupVersion]*routeScopes{}
+	routes := map[schema.GroupVersion][]keysapi.Route{}
 	mounted := map[schema.GroupVersionResource]bool{}
 	for _, k := range kinds {
 		// Without a resource name the route would mount at the group root.
@@ -157,34 +157,15 @@ func build(kinds []servedKind, enabled bool, tracer tracing.Tracer, store resour
 			continue
 		}
 		mounted[gvr] = true
-		if scopes[k.gv] == nil {
-			scopes[k.gv] = &routeScopes{}
-		}
-		scopes[k.gv].cluster = append(scopes[k.gv].cluster,
+		routes[k.gv] = append(routes[k.gv],
 			handler.ListKeysRoute(k.gv.Group, k.gv.Version, k.resource, k.kind))
-		scopes[k.gv].namespaced = append(scopes[k.gv].namespaced,
-			handler.ListKeysInNamespaceRoute(k.gv.Group, k.gv.Version, k.resource, k.kind))
 	}
 
-	return toGroupVersionRoutes(scopes)
-}
-
-// The scopes share a path and differ only in where they mount.
-type routeScopes struct {
-	cluster    []keysapi.Route
-	namespaced []keysapi.Route
-}
-
-func toGroupVersionRoutes(scopes map[schema.GroupVersion]*routeScopes) []builder.GroupVersionRoutes {
-	out := make([]builder.GroupVersionRoutes, 0, len(scopes))
-	for gv, s := range scopes {
+	out := make([]builder.GroupVersionRoutes, 0, len(routes))
+	for gv, groupRoutes := range routes {
 		out = append(out, builder.GroupVersionRoutes{
 			GroupVersion: gv,
-			// Namespace prefixes .../namespaces/{namespace}/.
-			Routes: &builder.APIRoutes{
-				Root:      toHandlers(s.cluster),
-				Namespace: toHandlers(s.namespaced),
-			},
+			Routes:       &builder.APIRoutes{Root: toHandlers(groupRoutes)},
 		})
 	}
 	return out
