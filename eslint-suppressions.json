@@ -794,11 +794,6 @@
       "count": 2
     }
   },
-  "public/app/core/components/AccessControl/PermissionList.tsx": {
-    "@grafana/no-gf-form": {
-      "count": 1
-    }
-  },
   "public/app/core/components/AppChrome/ExtensionSidebar/ExtensionSidebar.tsx": {
     "react-hooks/static-components": {
       "count": 1
@@ -974,9 +969,6 @@
     }
   },
   "public/app/features/admin/ldap/LdapDrawer.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 23
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -1051,7 +1043,7 @@
   },
   "public/app/features/alerting/unified/components/notification-policies/EditNotificationPolicyForm.tsx": {
     "@grafana/require-no-margin": {
-      "count": 13
+      "count": 3
     }
   },
   "public/app/features/alerting/unified/components/notification-policies/PoliciesTree.tsx": {
@@ -1077,17 +1069,7 @@
       "count": 1
     },
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
-  "public/app/features/alerting/unified/components/receivers/form/fields/SubformArrayField.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "public/app/features/alerting/unified/components/receivers/form/fields/SubformField.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 7
     }
   },
   "public/app/features/alerting/unified/components/receivers/form/fields/TemplateSelector.tsx": {
@@ -1981,11 +1963,6 @@
   },
   "public/app/features/datasources/components/BuildDashboardButton.tsx": {
     "@grafana/no-config-feature-toggles": {
-      "count": 1
-    }
-  },
-  "public/app/features/datasources/components/ButtonRow.tsx": {
-    "@grafana/no-gf-form": {
       "count": 1
     }
   },

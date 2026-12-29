@@ -3,6 +3,7 @@ import type VectorTileLayer from 'ol/layer/VectorTile';
 import type VectorTileSource from 'ol/source/VectorTile';
 
 import { type EventBus, type GrafanaTheme2, type MapLayerOptions } from '@grafana/data';
+import { config } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/feature-flags';
 
@@ -21,6 +22,9 @@ const map = {} as OpenLayersMap;
 const eventBus = {} as EventBus;
 const lightTheme = { isDark: false } as GrafanaTheme2;
 const darkTheme = { isDark: true } as GrafanaTheme2;
+
+/** A full tile server, unlike the bundled map, offers every flavor and ZXY tiles */
+const TILE_SERVER = 'https://tiles.example.com/';
 
 /** Trimmed from a generated Protomaps style: one fill, six labels, two borders, four roads */
 const STYLE = {
@@ -180,9 +184,20 @@ describe('Protomaps basemap', () => {
     { desc: 'black for auto in a dark theme', flavor: ProtomapsFlavor.Auto, theme: darkTheme, file: 'black' },
     { desc: 'an explicit flavor regardless of theme', flavor: ProtomapsFlavor.Light, theme: darkTheme, file: 'light' },
   ])('loads $desc', async ({ flavor, theme, file }) => {
-    await initLayer({ flavor }, theme);
+    await initLayer({ server: TILE_SERVER, flavor }, theme);
 
-    expect(fetch).toHaveBeenCalledWith(`http://localhost:8095/styles/${file}.json`);
+    expect(fetch).toHaveBeenCalledWith(`${TILE_SERVER}styles/${file}.json`);
+  });
+
+  // The bundled map ships only the white and black styles and a single archive
+  it.each([
+    { desc: 'its white style in a light theme', theme: lightTheme, file: 'white' },
+    { desc: 'its black style in a dark theme', theme: darkTheme, file: 'black' },
+  ])('ignores a saved flavor and ZXY delivery for the bundled map, loading $desc', async ({ theme, file }) => {
+    const layer = await initLayer({ flavor: ProtomapsFlavor.Light, delivery: TileDelivery.ZXY }, theme);
+
+    expect(fetch).toHaveBeenCalledWith(`http://localhost/public/maps/basemap/styles/${file}.json`);
+    expect(layer.getSource()).toBeInstanceOf(PMTilesVectorSource);
   });
 
   it('reads tiles from the PMTiles archive by default', async () => {
@@ -190,7 +205,7 @@ describe('Protomaps basemap', () => {
 
     const source = layer.getSource();
     expect(source).toBeInstanceOf(PMTilesVectorSource);
-    expect((source as PMTilesVectorSource).getArchiveUrl()).toBe('http://localhost:8095/planet.pmtiles');
+    expect((source as PMTilesVectorSource).getArchiveUrl()).toBe('http://localhost/public/maps/basemap/planet.pmtiles');
   });
 
   // On a live map the source changes for other reasons before the archive request settles
@@ -209,7 +224,7 @@ describe('Protomaps basemap', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(warn).toHaveBeenCalledWith(
-      'Failed to load Protomaps basemap archive from http://localhost:8095/planet.pmtiles:',
+      'Failed to load Protomaps basemap archive from http://localhost/public/maps/basemap/planet.pmtiles:',
       new Error('Bad response code: 404')
     );
   });
@@ -228,16 +243,16 @@ describe('Protomaps basemap', () => {
 
     expect(layer.getSource()?.getState()).toBe('error');
     expect(warn).toHaveBeenCalledWith(
-      'Failed to load Protomaps basemap archive from http://localhost:8095/planet.pmtiles:',
+      'Failed to load Protomaps basemap archive from http://localhost/public/maps/basemap/planet.pmtiles:',
       new Error('Bad response code: 404')
     );
   });
 
   it('requests one URL per tile for ZXY delivery', async () => {
-    const layer = await createLayer({ delivery: TileDelivery.ZXY });
+    const layer = await createLayer({ server: TILE_SERVER, delivery: TileDelivery.ZXY });
 
     const source = layer.getSource() as VectorTileSource;
-    expect(source.getUrls()).toEqual(['http://localhost:8095/tiles/{z}/{x}/{y}.mvt']);
+    expect(source.getUrls()).toEqual([`${TILE_SERVER}tiles/{z}/{x}/{y}.mvt`]);
   });
 
   it.each([
@@ -247,9 +262,9 @@ describe('Protomaps basemap', () => {
       style: 'https://tiles.example.com/basemap/v1/styles/white.json',
     },
     {
-      desc: 'falls back to the dev server for a non-http URL',
+      desc: 'falls back to the bundled map for a non-http URL',
       server: 'javascript:alert(1)',
-      style: 'http://localhost:8095/styles/white.json',
+      style: 'http://localhost/public/maps/basemap/styles/white.json',
     },
   ])('$desc', async ({ server, style }) => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -259,6 +274,20 @@ describe('Protomaps basemap', () => {
     expect(fetch).toHaveBeenCalledWith(style);
   });
 
+  it('serves the bundled map from under the instance sub path', async () => {
+    const appSubUrl = config.appSubUrl;
+    config.appSubUrl = '/grafana';
+    try {
+      const layer = await createLayer({});
+
+      expect((layer.getSource() as PMTilesVectorSource).getArchiveUrl()).toBe(
+        'http://localhost/grafana/public/maps/basemap/planet.pmtiles'
+      );
+    } finally {
+      config.appSubUrl = appSubUrl;
+    }
+  });
+
   // ol-mapbox-style would otherwise replace the PMTiles source with one built from the style's own
   it('styles the source it was given rather than one from the style', async () => {
     await initLayer({});
@@ -266,7 +295,7 @@ describe('Protomaps basemap', () => {
     expect(applyStyleMock.mock.calls[0][2]).toEqual({
       source: 'protomaps',
       updateSource: false,
-      styleUrl: 'http://localhost:8095/styles/white.json',
+      styleUrl: 'http://localhost/public/maps/basemap/styles/white.json',
     });
   });
 
@@ -313,7 +342,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('keeps labels as quiet as the default basemap’s, so they stay under the panel’s data', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Light, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Light, showLabels: true });
 
     const minorRoads = appliedLayer('roads_labels_minor');
     const pois = appliedLayer('pois');
@@ -327,7 +356,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('draws region names in the default basemap’s size and weight, without a halo', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Light, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Light, showLabels: true });
 
     const region = appliedStyle().layers.find((layer: { id: string }) => layer.id === 'places_region');
     expect(region.layout).toEqual({
@@ -491,7 +520,7 @@ describe('Protomaps basemap', () => {
     { flavor: ProtomapsFlavor.White, land: '#fafaf8', border: '#f2e6e7' },
     { flavor: ProtomapsFlavor.Black, land: '#0e0e0e', border: '#5c5e5e' },
   ])('paints $flavor in the colors of the default basemap it stands in for', async ({ flavor, land, border }) => {
-    await initLayer({ flavor, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor, showLabels: true });
 
     const layers = appliedStyle().layers;
     const layer = (id: string) => layers.find((candidate: { id: string }) => candidate.id === id);
@@ -503,7 +532,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('draws highways as thin and light as the default basemap’s further out, where they would compete with data', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.White });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.White });
 
     const highway = appliedStyle().layers.find((layer: { id: string }) => layer.id === 'roads_highway');
     expect(highway.paint['line-color']).toEqual([
@@ -527,7 +556,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('draws secondary roads in the dark default basemap’s blue-grey at every zoom, unlike primary roads', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Black });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Black });
 
     const major = appliedStyle().layers.find((layer: { id: string }) => layer.id === 'roads_major');
     const bySecondary = (primary: string) => [
@@ -546,7 +575,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('draws tunnels in the default basemap’s flat colors, and the dark default basemap’s service roads darker than the land', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Black });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Black });
 
     const layer = (id: string) => appliedStyle().layers.find((candidate: { id: string }) => candidate.id === id);
     expect(layer('roads_tunnels_major').paint['line-color']).toEqual([
@@ -565,10 +594,10 @@ describe('Protomaps basemap', () => {
   });
 
   it('paints only colors, leaving which labels show and from which zoom as they were', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.White, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.White, showLabels: true });
     const white = appliedStyle().layers;
     applyStyleMock.mockClear();
-    await initLayer({ flavor: ProtomapsFlavor.Light, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Light, showLabels: true });
     const light = appliedStyle().layers;
 
     const placement = ({ id, minzoom, filter, layout }: Record<string, unknown>) => ({ id, minzoom, filter, layout });
@@ -576,7 +605,7 @@ describe('Protomaps basemap', () => {
   });
 
   it('leaves the other flavors in their generated colors', async () => {
-    await initLayer({ flavor: ProtomapsFlavor.Light, showLabels: true });
+    await initLayer({ server: TILE_SERVER, flavor: ProtomapsFlavor.Light, showLabels: true });
 
     expect(appliedLayer('earth').paint).toBeUndefined();
     expect(appliedLayer('boundaries_country').paint['line-color']).toBe('#adadad');
@@ -603,7 +632,7 @@ describe('Protomaps basemap', () => {
     const layer = await initLayer({});
 
     expect(warn).toHaveBeenCalledWith(
-      'Failed to load Protomaps basemap style from http://localhost:8095/styles/white.json:',
+      'Failed to load Protomaps basemap style from http://localhost/public/maps/basemap/styles/white.json:',
       new Error('404 Not Found')
     );
     expect(layer.getStyle()).toBeNull();

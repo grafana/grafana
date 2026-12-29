@@ -281,12 +281,12 @@ export class TabsLayoutManager
       switch (gridLayoutType) {
         case GridLayoutType.AutoGridLayout:
           if (!(tab.getLayout() instanceof AutoGridLayoutManager)) {
-            tab.switchLayout(AutoGridLayoutManager.createFromLayout(tab.getLayout()));
+            tab.switchLayout(AutoGridLayoutManager.createFromLayout(tab.getLayout()), true);
           }
           break;
         case GridLayoutType.GridLayout:
           if (!(tab.getLayout() instanceof DefaultGridLayoutManager)) {
-            tab.switchLayout(DefaultGridLayoutManager.createFromLayout(tab.getLayout()));
+            tab.switchLayout(DefaultGridLayoutManager.createFromLayout(tab.getLayout()), true);
           }
           break;
       }
@@ -554,9 +554,11 @@ export class TabsLayoutManager
       throw new Error('Parent object is not a LayoutParent');
     }
 
+    const emptyLayout = tabsAfterRemoval.length ? undefined : AutoGridLayoutManager.createEmpty();
+
     const perform = () => {
-      if (!tabsAfterRemoval.length) {
-        parent.switchLayout(AutoGridLayoutManager.createEmpty());
+      if (emptyLayout) {
+        parent.switchLayout(emptyLayout, true);
       } else {
         const newCurrentTabIndex = tabIndex > 0 ? tabIndex - 1 : 0;
         this.setState({
@@ -568,8 +570,8 @@ export class TabsLayoutManager
 
     const thisLayout = this;
     const undo = () => {
-      if (!tabsAfterRemoval.length) {
-        parent.switchLayout(thisLayout);
+      if (emptyLayout) {
+        parent.switchLayout(thisLayout, true);
       } else {
         this.setState({
           tabs: tabsBeforeRemoval,

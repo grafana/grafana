@@ -1,6 +1,7 @@
 package libraryelements
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -102,8 +103,9 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 				},
 				"targets": []interface{}{
 					map[string]interface{}{
-						"refId": "A",
-						"expr":  "test_query",
+						"refId":   "A",
+						"expr":    "test_query",
+						"queryID": int64(9007199254740993),
 					},
 				},
 			},
@@ -155,7 +157,6 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 	require.Equal(t, dtos.GetGravatarUrl(cfg, testUser.Email), result.Meta.UpdatedBy.AvatarUrl)
 	require.Equal(t, []string{testUser.UID}, userSvc.ListUsersByIdOrUidCalls[0].Uids)
 
-	// fmt.Printf("%s\n", result.Model)
 	require.JSONEq(t, `{
 		"datasource": { "type": "testdata", "uid": "test-datasource" },
 		"description": "Test description",
@@ -166,11 +167,20 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 		"links": [{ "title": "Test Link", "url": "https://example.com" }],
 		"options": { "content": "Test content" },
 		"pluginVersion": "1.0.0",
-		"targets": [{ "refId": "A", "expr": "test_query" }],
+		"targets": [{ "refId": "A", "expr": "test_query", "queryID": 9007199254740993 }],
 		"title": "Test Panel Title",
 		"transparent": true,
 		"type": "text"
 	}`, string(result.Model))
+
+	var stored struct {
+		Targets []struct {
+			QueryID int64 `json:"queryID"`
+		} `json:"targets"`
+	}
+	require.NoError(t, json.Unmarshal(result.Model, &stored))
+	require.Len(t, stored.Targets, 1)
+	require.Equal(t, int64(9007199254740993), stored.Targets[0].QueryID)
 
 	handler.folderService = &foldertest.FakeService{ExpectedError: folder.ErrAccessDenied}
 	result, err = handler.unstructuredToLegacyLibraryPanelDTO(reqContext, *unstructuredObj)

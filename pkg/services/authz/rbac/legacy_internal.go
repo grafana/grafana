@@ -16,38 +16,122 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authn"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
-	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 )
 
 type embeddedLegacyCheckServer struct {
 	authzv1.UnimplementedLegacyAuthzServiceServer
-	service     *Service
-	shadowCache *legacyShadowCache
+	service *Service
 }
 
 // RegisterEmbeddedLegacyCheckServer permits internal identity assertions only on
 // an in-process channel. Ordinary Service registration rejects these assertions.
 func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Service) error {
-	shadowCache, err := newLegacyShadowCache()
-	if err != nil {
-		return err
-	}
-
 	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{
-		service:     service,
-		shadowCache: shadowCache,
+		service: service,
 	})
 	return nil
 }
 
 func (s *embeddedLegacyCheckServer) LegacyCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+	ctx = s.withLegacyResolverCredentials(ctx)
 	if shadow.IsShadow(inprocgrpc.ClientContext(ctx)) {
 		ctx = shadow.WithContext(ctx)
 		return s.service.withLegacyCheckInstrumentation(ctx, req, s.legacyShadowCheck)
 	}
 
 	return s.service.withLegacyCheckInstrumentation(ctx, req, s.service.legacyCheck)
+}
+
+type legacyResolverCredentialsKey struct{}
+
+// Keep the RPC deadline, cancellation and server values while making the
+// matching caller's request-local resolver data available as a fallback.
+type legacyResolverCallerContext struct {
+	context.Context
+	caller context.Context
+}
+
+func (c legacyResolverCallerContext) Value(key any) any {
+	if value := c.Context.Value(key); value != nil {
+		return value
+	}
+	if _, ok := key.(sqlstore.ContextSessionKey); ok {
+		// The RPC handler can outlive the caller's transaction after cancellation.
+		return nil
+	}
+	return c.caller.Value(key)
+}
+
+func withLegacyResolverCallerContext(ctx context.Context, requester identity.Requester) context.Context {
+	clientCtx := inprocgrpc.ClientContext(ctx)
+	if clientCtx == nil {
+		return ctx
+	}
+	credentials, ok := ctx.Value(legacyResolverCredentialsKey{}).(legacyResolverCredentials)
+	if !ok || !credentials.matchesRequester(requester) {
+		return ctx
+	}
+
+	return legacyResolverCallerContext{Context: ctx, caller: clientCtx}
+}
+
+type legacyResolverCredentials struct {
+	subject   string
+	userID    int64
+	namespace string
+	orgID     int64
+	idToken   string
+}
+
+func (c legacyResolverCredentials) matchesRequester(requester identity.Requester) bool {
+	subjectMatches := c.subject == requester.GetUID()
+	if !subjectMatches && c.userID > 0 {
+		// Numeric fallback subjects must match both the typed ID and the stored
+		// internal ID, so a numeric UID cannot borrow another user's context.
+		requesterID, err := requester.GetInternalID()
+		subjectMatches = err == nil && c.subject == requester.GetID() && c.userID == requesterID
+	}
+	return subjectMatches && c.namespace == requester.GetNamespace() && c.orgID == requester.GetOrgID()
+}
+
+func (s *embeddedLegacyCheckServer) withLegacyResolverCredentials(ctx context.Context) context.Context {
+	clientCtx := inprocgrpc.ClientContext(ctx)
+	if clientCtx == nil {
+		return ctx
+	}
+	caller, err := identity.GetRequester(clientCtx)
+	if err != nil {
+		return ctx
+	}
+
+	namespace := caller.GetNamespace()
+	namespaceOrgID := caller.GetOrgID()
+	if namespaceOrgID == accesscontrol.NoOrgID || namespaceOrgID == accesscontrol.GlobalOrgID {
+		// Match the request builder's instance anchor without treating a global
+		// organization ID as a tenant namespace.
+		if namespace == "" || namespace == types.OrgNamespaceFormatter(namespaceOrgID) {
+			const globalNamespaceAnchorOrgID int64 = 1
+			namespaceOrgID, namespace = globalNamespaceAnchorOrgID, ""
+		}
+	}
+	if namespace == "" && s.service.legacyScopeNamespace != nil {
+		namespace = s.service.legacyScopeNamespace(namespaceOrgID)
+	}
+
+	// Snapshot normalized caller identity even without a token: both credentials
+	// and request-local context use it to verify the checked subject.
+	credentials := legacyResolverCredentials{
+		subject:   caller.GetUID(),
+		namespace: namespace,
+		orgID:     caller.GetOrgID(),
+		idToken:   caller.GetIDToken(),
+	}
+	if userID, err := caller.GetInternalID(); err == nil {
+		credentials.userID = userID
+	}
+	return context.WithValue(ctx, legacyResolverCredentialsKey{}, credentials)
 }
 
 func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (response *authzv1.LegacyCheckResponse, err error) {
@@ -58,18 +142,9 @@ func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *
 		}
 	}()
 
-	// Identity and permission caches remain isolated from primary checks. Eligible
-	// scope resolutions share the AuthZ-owned cache to avoid repeated resource lookups.
-	comparison := *s.service
-	comparison.idCache = newCacheWrap[store.UserIdentifiers](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
-	comparison.permCache = &noopCache[map[string]bool]{}
-	comparison.permDenialCache = &noopCache[bool]{}
-	comparison.userTeamCache = newCacheWrap[[]int64](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
-	comparison.basicRoleCache = newCacheWrap[store.BasicRole](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
-	comparison.folderCache = &noopCache[folderTree]{}
-	comparison.teamIDCache = &noopCache[map[int64]string]{}
-
-	return comparison.legacyCheck(ctx, req)
+	// Shadow and authoritative LegacyCheck share their dedicated AuthZ entries,
+	// isolated from ordinary Check and deprecated AccessControl caches.
+	return s.service.legacyCheck(ctx, req)
 }
 
 func (s *Service) prepareLegacyInternalEvaluation(

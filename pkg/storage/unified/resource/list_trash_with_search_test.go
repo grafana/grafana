@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -503,22 +504,25 @@ func TestTrashListServicePermissionErrors(t *testing.T) {
 					if path == "store" {
 						resp, err = s.listFromTrash(ctx, req)
 					} else {
-						resp, err = s.listTrashFromSearch(ctx, req)
+						// Through List, so the error is checked as gRPC clients receive it.
+						// Search answers trash only for a collection, not a named object.
+						req.Options.Key = &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}
+						listCtx, metricsState := withRequestMetricsState(ctx)
+						resp, err = s.List(listCtx, req)
+						// The store path returns the same error, so a fallback would skip the conversion under test.
+						require.Equal(t, listPathTrashSearch, metricsState.listPath)
 					}
 					if granted {
 						require.NoError(t, err)
 						require.Empty(t, resp.Items)
 						return
 					}
-					if path == "store" {
-						require.Nil(t, resp)
-						respErr := rpcErrorResult(t, err)
-						require.Equal(t, int32(http.StatusInternalServerError), respErr.GetCode())
-						require.Contains(t, respErr.GetMessage(), "dashboard.grafana.app/dashboards:set_permissions")
-					} else {
-						require.ErrorIs(t, err, ErrServiceCannotDelegate)
-						require.Nil(t, resp)
-					}
+					require.Nil(t, resp)
+					respErr := rpcErrorResult(t, err)
+					require.Equal(t, codes.PermissionDenied, status.Code(err))
+					require.Equal(t, int32(http.StatusForbidden), respErr.GetCode())
+					require.Equal(t, string(metav1.StatusReasonForbidden), respErr.GetReason())
+					require.Contains(t, respErr.GetMessage(), "dashboard.grafana.app/dashboards:set_permissions")
 				})
 			}
 		})

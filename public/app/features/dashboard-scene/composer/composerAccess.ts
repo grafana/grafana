@@ -13,8 +13,7 @@ export function canEnterComposer(scene: DashboardScene | null): ComposerEnterChe
   if (!scene?.isActive) {
     return { ok: false, reason: 'no_document' };
   }
-  const { uid, meta, planning, editPanel, editview, viewPanel, editable } = scene.state;
-  // v1 covers saved dashboards in the plain dashboard view only.
+  const { uid, meta, planning, editPanel, editview, editable } = scene.state;
   if (
     !dashboardComposerEnabled() ||
     !uid ||
@@ -22,8 +21,8 @@ export function canEnterComposer(scene: DashboardScene | null): ComposerEnterChe
     planning ||
     editPanel ||
     editview ||
-    viewPanel ||
-    isComposerMode(scene.state)
+    isComposerMode(scene.state) ||
+    scene.getComposerSession() !== undefined
   ) {
     return { ok: false, reason: 'unsupported' };
   }

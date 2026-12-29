@@ -36,6 +36,7 @@ func TestProxyRouteAccessChecker(t *testing.T) {
 	}{
 		{"datasources:query", "query", "create"},
 		{"datasources:read", "", "get"},
+		{"datasources:write", "", "update"},
 		{"datasources:delete", "", "delete"},
 		{"datasources.permissions:read", "", "get_permissions"},
 		{"datasources.permissions:write", "", "set_permissions"},
@@ -110,6 +111,7 @@ func TestProxyRouteDelegatedActions(t *testing.T) {
 					verb        string
 				}{
 					{"datasources:query", "query", "create"},
+					{"datasources:write", "", "update"},
 					{"alert.rules.external:read", "alertrules", "get"},
 					{"alert.rules.external:write", "alertrules", "update"},
 					{"alert.instances.external:read", "alertinstances", "get"},
@@ -119,7 +121,7 @@ func TestProxyRouteDelegatedActions(t *testing.T) {
 				} {
 					allowed, err := check(krequest.WithNamespace(t.Context(), "stacks-11"), &user.SignedInUser{}, "ds-1", tc.action)
 					require.NoError(t, err)
-					want := tc.verb == grantedVerb && (scope == "" || scope == "/datasources/"+tc.subresource)
+					want := tc.verb == grantedVerb && (scope == "" || scope == "/datasources" || scope == "/datasources/"+tc.subresource)
 					require.Equal(t, want, allowed, tc.action)
 				}
 			})

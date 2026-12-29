@@ -22,6 +22,7 @@ import {
   canCreateNotifier,
   getLegacyVersionLabel,
   getOptionsForVersion,
+  getTemplateKindForVersion,
   isDeprecated,
   isLegacyVersion,
 } from '../../../utils/notifier-versions';
@@ -29,6 +30,7 @@ import { OnCallIntegrationType } from '../grafanaAppReceivers/onCall/useOnCallIn
 
 import { ChannelOptions } from './ChannelOptions';
 import { CollapsibleSection } from './CollapsibleSection';
+import { IntegrationTemplateKindContext } from './IntegrationTemplateKindContext';
 import { type Notifier } from './notifiers';
 
 interface Props<R extends ChannelValues> {
@@ -103,6 +105,7 @@ export function ChannelSubForm<R extends ChannelValues>({
       if (initialValues && name === typeFieldPath && value === initialValues.type && type === 'change') {
         setValue(settingsFieldPath, initialValues.settings);
         setValue(secureFieldsPath, initialValues.secureFields);
+        setValue(versionFieldPath, initialValues.version);
       } else if (name === typeFieldPath && type === 'change') {
         // When switching to a new notifier, set the default settings to remove all existing settings
         // from the previous notifier
@@ -242,6 +245,9 @@ export function ChannelSubForm<R extends ChannelValues>({
   // This ensures legacy (v0) integrations display the correct schema
   const versionedOptions = notifier ? getOptionsForVersion(notifier.dto, integrationVersion) : [];
 
+  // Read from the form: the version is cleared when the type changes, unlike integrationVersion
+  const templateKind = getTemplateKindForVersion(watch(versionFieldPath));
+
   // if there are mandatory options defined, optional options will be hidden by a collapse
   // if there aren't mandatory options, all options will be shown without collapse
   const mandatoryOptions = versionedOptions.filter((o) => o.required);
@@ -359,41 +365,43 @@ export function ChannelSubForm<R extends ChannelValues>({
                 </Trans>
               </Alert>
             )}
-            <ChannelOptions<R>
-              defaultValues={defaultValues}
-              selectedChannelOptions={mandatoryOptions.length ? mandatoryOptions : optionalOptions}
-              errors={errors}
-              onResetSecureField={onResetSecureField}
-              onDeleteSubform={onDeleteSubform}
-              integrationPrefix={channelFieldPath}
-              readOnly={!isEditable}
-              canEditProtectedFields={canEditProtectedFields}
-              customValidators={customValidators}
-            />
-            {!!(mandatoryOptions.length && optionalOptions.length) && (
-              <CollapsibleSection
-                label={t('alerting.channel-sub-form.label-section', 'Optional {{name}} settings', {
-                  name: notifier.dto.name,
-                })}
-              >
-                {notifier.dto.info && (
-                  <Alert title="" severity="info">
-                    {notifier.dto.info}
-                  </Alert>
-                )}
-                <ChannelOptions<R>
-                  defaultValues={defaultValues}
-                  selectedChannelOptions={optionalOptions}
-                  onResetSecureField={onResetSecureField}
-                  onDeleteSubform={onDeleteSubform}
-                  errors={errors}
-                  integrationPrefix={channelFieldPath}
-                  readOnly={!isEditable}
-                  canEditProtectedFields={canEditProtectedFields}
-                  customValidators={customValidators}
-                />
-              </CollapsibleSection>
-            )}
+            <IntegrationTemplateKindContext.Provider value={templateKind}>
+              <ChannelOptions<R>
+                defaultValues={defaultValues}
+                selectedChannelOptions={mandatoryOptions.length ? mandatoryOptions : optionalOptions}
+                errors={errors}
+                onResetSecureField={onResetSecureField}
+                onDeleteSubform={onDeleteSubform}
+                integrationPrefix={channelFieldPath}
+                readOnly={!isEditable}
+                canEditProtectedFields={canEditProtectedFields}
+                customValidators={customValidators}
+              />
+              {!!(mandatoryOptions.length && optionalOptions.length) && (
+                <CollapsibleSection
+                  label={t('alerting.channel-sub-form.label-section', 'Optional {{name}} settings', {
+                    name: notifier.dto.name,
+                  })}
+                >
+                  {notifier.dto.info && (
+                    <Alert title="" severity="info">
+                      {notifier.dto.info}
+                    </Alert>
+                  )}
+                  <ChannelOptions<R>
+                    defaultValues={defaultValues}
+                    selectedChannelOptions={optionalOptions}
+                    onResetSecureField={onResetSecureField}
+                    onDeleteSubform={onDeleteSubform}
+                    errors={errors}
+                    integrationPrefix={channelFieldPath}
+                    readOnly={!isEditable}
+                    canEditProtectedFields={canEditProtectedFields}
+                    customValidators={customValidators}
+                  />
+                </CollapsibleSection>
+              )}
+            </IntegrationTemplateKindContext.Provider>
             <CollapsibleSection
               label={t('alerting.channel-sub-form.label-notification-settings', 'Notification settings')}
             >

@@ -5,6 +5,7 @@ import {
   type DataFrame,
   type Field,
   type GrafanaTheme2,
+  type InterpolateFunction,
   type KeyValue,
   type TimeRange,
   type FieldConfigSource,
@@ -16,7 +17,7 @@ import { type CellRendererProps, type Column } from '@grafana/react-data-grid';
 import { type MatcherScope, type TableCellHeight } from '@grafana/schema';
 
 import { type TableCellInspectorMode } from '../TableCellInspector';
-import { type TableCellOptions } from '../types';
+import { type GetActionsFunction, type TableCellOptions, type TableFooterCalc } from '../types';
 
 import { type TableRowTransformations } from './TableFilterContext';
 import { type CellOption } from './cellMenuOptions';
@@ -33,8 +34,6 @@ type TableColumnResizeActionCallback = (fieldDisplayName: string, width: number,
 type TableSortByActionCallback = (state: TableSortByFieldState[]) => void;
 type TableDisplayedRowIndicesCallback = (rowIndices: number[]) => void;
 type FooterItem = Array<KeyValue<string>> | string | undefined;
-
-type GetActionsFunction = (frame: DataFrame, field: Field, rowIndex: number) => ActionModel[];
 
 export type GetActionsFunctionLocal = (field: Field, rowIndex: number) => ActionModel[];
 
@@ -141,6 +140,9 @@ interface BaseTableProps {
   onFieldAddToAssistant?: (frame: DataFrame, field: Field) => void;
   onCellFilterAdded?: TableFilterActionCallback;
   onCellAddToAssistant?: (frame: DataFrame, field: Field, rowIndex: number) => void;
+  /** @deprecated Configure footer reducers on fields instead. */
+  footerOptions?: TableFooterCalc;
+  /** @deprecated Configure footer reducers on fields instead. */
   footerValues?: FooterItem[];
   frozenColumns?: number;
   enablePagination?: boolean;
@@ -168,6 +170,8 @@ interface BaseTableProps {
   initialRowIndex?: number;
   fieldConfig?: FieldConfigSource;
   getActions?: GetActionsFunction;
+  /** @deprecated Capture variable interpolation in your getActions callback instead. */
+  replaceVariables?: InterpolateFunction;
   /**
    * Renders every row into the DOM instead of only the visible window. Needed when the
    * table is captured as a static image (PDF reporting) rather than scrolled by a user.

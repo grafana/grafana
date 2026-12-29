@@ -20,10 +20,12 @@ permissions:
   contents: read
 
 concurrency:
-  # Preserve every scheduled build so it can dispatch the downstream nightly workflow.
-  group: ${{ github.workflow }}-${{ (inputs.source-event || github.event_name) == 'schedule' && github.run_id || 'default' }}
+  # One group per branch. Groups are shared by the whole repository, so without the ref a push to one
+  # branch cancels the pending build of another, such as a release branch.
+  # Scheduled builds each get their own group, so that every one can dispatch the downstream nightly workflow.
+  group: ${{ github.workflow }}-${{ (inputs.source-event || github.event_name) == 'schedule' && github.run_id || github.ref }}
   # Let builds finish even when main receives commits faster than we can build them.
-  # Non-scheduled builds keep only the newest pending run, so builds can catch up.
+  # Non-scheduled builds keep only the newest pending run of their branch, so builds can catch up.
   cancel-in-progress: false
 
 # Builds the following artifacts:

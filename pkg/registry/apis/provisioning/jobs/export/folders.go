@@ -8,6 +8,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/dynamic"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
@@ -49,7 +50,7 @@ func ExportFolders(ctx context.Context, options provisioning.ExportJobOptions, f
 	}
 
 	progress.SetMessage(ctx, "write folders to repository")
-	if err := writeFolderTree(ctx, options, repositoryResources, tree, progress); err != nil {
+	if err := writeFolderTree(ctx, options, repositoryResources, tree, progress, nil); err != nil {
 		return fmt.Errorf("write folders to repository: %w", err)
 	}
 
@@ -57,11 +58,9 @@ func ExportFolders(ctx context.Context, options provisioning.ExportJobOptions, f
 }
 
 // writeFolderTree replicates every folder in tree to the repository, recording
-// each folder as a job result. It is shared by the full-tree export and by the
-// selective export, which only assembles the folders that the requested
-// resources actually need.
-func writeFolderTree(ctx context.Context, options provisioning.ExportJobOptions, repositoryResources resources.RepositoryResources, tree resources.FolderTree, progress jobs.JobProgressRecorder) error {
-	if err := checkFolderPathCollisions(ctx, tree); err != nil {
+// each folder as a job result. It is shared by the full-tree and selective export
+func writeFolderTree(ctx context.Context, options provisioning.ExportJobOptions, repositoryResources resources.RepositoryResources, tree resources.FolderTree, progress jobs.JobProgressRecorder, detachedFolderUIDs sets.Set[string]) error {
+	if err := checkFolderPathCollisions(ctx, tree, detachedFolderUIDs); err != nil {
 		return err
 	}
 
@@ -97,15 +96,23 @@ func writeFolderTree(ctx context.Context, options provisioning.ExportJobOptions,
 // still land under the shared path, so one folder's on-disk metadata would
 // silently represent the wrong UID/title. Refuse loudly instead, naming both
 // folders so the user can rename one.
-func checkFolderPathCollisions(ctx context.Context, tree resources.FolderTree) error {
-	seen := make(map[string]resources.Folder)
+//
+// A folder in detachedFolderUIDs is written at the top of the repository, so it can share
+// a path with a folder that sat below another parent before. The error says so.
+func checkFolderPathCollisions(ctx context.Context, tree resources.FolderTree, detachedFolderUIDs sets.Set[string]) error {
+	folderByPath := make(map[string]resources.Folder)
 	return tree.Walk(ctx, func(_ context.Context, folder resources.Folder, _ string) error {
-		if prev, dup := seen[folder.Path]; dup && prev.ID != folder.ID {
-			return fmt.Errorf(
-				"folders %q (%s) and %q (%s) both export to path %q; rename one so their normalized paths differ",
-				prev.Title, prev.ID, folder.Title, folder.ID, folder.Path)
+		if prev, dup := folderByPath[folder.Path]; dup && prev.ID != folder.ID {
+			prevDetached := detachedFolderUIDs.Has(prev.ID)
+			detachedNow := detachedFolderUIDs.Has(folder.ID)
+			hint := "rename one so their normalized paths differ"
+			if prevDetached || detachedNow {
+				hint = "a selected folder is written at the top of the repository; select only one of them, or rename one"
+			}
+			return fmt.Errorf("folders %q (%s) and %q (%s) both export to path %q; %s",
+				prev.Title, prev.ID, folder.Title, folder.ID, folder.Path, hint)
 		}
-		seen[folder.Path] = folder
+		folderByPath[folder.Path] = folder
 		return nil
 	})
 }
@@ -116,7 +123,10 @@ func checkFolderPathCollisions(ctx context.Context, tree resources.FolderTree) e
 // API, collecting each ancestor so the full nested path can be reconstructed,
 // then writes that limited tree. A folder that was not explicitly requested is
 // generated here purely so its child resources resolve to a valid path.
-func exportFolderAncestry(ctx context.Context, options provisioning.ExportJobOptions, folderClient dynamic.ResourceInterface, repositoryResources resources.RepositoryResources, progress jobs.JobProgressRecorder, folderUIDs []string) error {
+//
+// The walk stops at a folder in detachedFolderUIDs. That folder is written at the top of
+// the repository, without its ancestors.
+func exportFolderAncestry(ctx context.Context, options provisioning.ExportJobOptions, folderClient dynamic.ResourceInterface, repositoryResources resources.RepositoryResources, progress jobs.JobProgressRecorder, folderUIDs []string, subfolders []resources.Folder, detachedFolderUIDs sets.Set[string]) error {
 	if len(folderUIDs) == 0 {
 		return nil
 	}
@@ -124,21 +134,148 @@ func exportFolderAncestry(ctx context.Context, options provisioning.ExportJobOpt
 	progress.SetMessage(ctx, "export folders for selected resources")
 
 	tree := resources.NewEmptyFolderTree()
-	// seen guards against re-fetching ancestors shared by multiple resources.
-	seen := make(map[string]struct{})
+	// seenFolderUIDs guards against re-fetching ancestors shared by multiple resources.
+	seenFolderUIDs := sets.New[string]()
 	for _, uid := range folderUIDs {
-		if err := collectFolderAncestry(ctx, uid, folderClient, tree, seen); err != nil {
+		if err := collectFolderAncestry(ctx, uid, folderClient, tree, seenFolderUIDs, detachedFolderUIDs); err != nil {
 			return err
 		}
 	}
 
-	return writeFolderTree(ctx, options, repositoryResources, tree, progress)
+	// The listing already holds these folders, so no API call is needed.
+	for _, f := range subfolders {
+		tree.Add(f, f.ParentID)
+	}
+
+	return writeFolderTree(ctx, options, repositoryResources, tree, progress, detachedFolderUIDs)
+}
+
+// subfolderListing is the result of listSubfolders.
+type subfolderListing struct {
+	// descendants holds every folder below a named folder, including a named folder
+	// that sits below another named folder.
+	descendants []resources.Folder
+	// detachedFolderUIDs holds the named folders that have no named folder above
+	// them. The export writes each at the top of the repository, without its ancestors.
+	detachedFolderUIDs sets.Set[string]
+	// managedNamedFolderUIDs holds the named folders that another manager owns or
+	// another app generated. The export reports an error for each.
+	managedNamedFolderUIDs sets.Set[string]
+	// managedSubfolderOwnerByUID maps each subfolder that is below a named folder and
+	// owned the same way to its owner. The caller did not name it, so the export
+	// reports a warning.
+	// Ex. key = this-is-my-folder-uid, val = terraform - indicating
+	// this folder is managed by terraform
+	managedSubfolderOwnerByUID map[string]string
+}
+
+// listSubfolders lists every folder below the named folders, at any depth.
+// It lists the folder API once and walks the parent links in memory, so the
+// cost does not grow with the number of named folders.
+// Example, when the caller names FolderA, FolderC and FolderF:
+//
+//	FolderA                <- named
+//	  FolderB
+//	    FolderC            <- named, below FolderA
+//	  FolderD              <- owned by another manager
+//	    FolderE
+//	FolderF                <- named, owned by another manager
+//
+//	descendants:                FolderB, FolderC (both are below FolderA)
+//	detachedFolderUIDs:         FolderA (no named folder above it)
+//	managedNamedFolderUIDs:     FolderF
+//	managedSubfolderOwnerByUID: FolderD (FolderE is below it and is not listed)
+//
+// A detached folder is written at the top of the repository. A named folder that
+// is a descendant, such as FolderC, keeps its parent.
+//
+// The walk does not enter a folder that another manager owns, or that another
+// app generated. Everything below such a folder belongs to its owner, so it must
+// not be written into this repository. This also applies to a named folder.
+func listSubfolders(ctx context.Context, folderClient dynamic.ResourceInterface, namedFolderUIDs sets.Set[string]) (subfolderListing, error) {
+	// FIXME: we load the UID and title of every folder in the instance into
+	// memory. A folder only points to its parent, and the list call cannot filter
+	// by parent. The folders "children" subresource could replace this list. It
+	// returns no manager information, and it reads from the search index.
+	childrenByParentUID := make(map[string][]resources.Folder)
+	ownerByUID := make(map[string]string)
+	err := resources.ForEach(ctx, folderClient, func(item *unstructured.Unstructured) error {
+		meta, err := utils.MetaAccessor(item)
+		if err != nil {
+			return fmt.Errorf("extract meta accessor for folder %q: %w", item.GetName(), err)
+		}
+		if manager, managed := meta.GetManagerProperties(); managed {
+			ownerByUID[item.GetName()] = string(manager.Kind)
+		} else if isAppGeneratedResource(item.GetName()) {
+			ownerByUID[item.GetName()] = "another app"
+		}
+		parent := meta.GetFolder()
+		childrenByParentUID[parent] = append(childrenByParentUID[parent], resources.Folder{
+			ID:       item.GetName(),
+			Title:    meta.FindTitle(item.GetName()),
+			ParentID: parent,
+		})
+		return nil
+	})
+	if err != nil {
+		return subfolderListing{}, fmt.Errorf("list folders: %w", err)
+	}
+
+	listing := subfolderListing{
+		managedNamedFolderUIDs:     sets.New[string](),
+		managedSubfolderOwnerByUID: make(map[string]string),
+	}
+	visitedUIDs := sets.New[string]()
+	queue := make([]string, 0, len(namedFolderUIDs))
+	for uid := range namedFolderUIDs {
+		if _, ok := ownerByUID[uid]; ok {
+			listing.managedNamedFolderUIDs.Insert(uid)
+			continue
+		}
+		visitedUIDs.Insert(uid)
+		queue = append(queue, uid)
+	}
+	for len(queue) > 0 {
+		uid := queue[0]
+		queue = queue[1:]
+		for _, child := range childrenByParentUID[uid] {
+			if owner, ok := ownerByUID[child.ID]; ok {
+				// A named folder below another named folder is already in managedNamedFolderUIDs.
+				if !namedFolderUIDs.Has(child.ID) {
+					listing.managedSubfolderOwnerByUID[child.ID] = owner
+				}
+				continue
+			}
+			if visitedUIDs.Has(child.ID) {
+				// A named folder below another named folder. It is already queued.
+				if namedFolderUIDs.Has(child.ID) {
+					listing.descendants = append(listing.descendants, child)
+				}
+				continue
+			}
+			visitedUIDs.Insert(child.ID)
+			listing.descendants = append(listing.descendants, child)
+			queue = append(queue, child.ID)
+		}
+	}
+
+	// The limit applies to the selected folders only, not to the whole instance.
+	if visitedUIDs.Len() > resources.MaxNumberOfFolders {
+		return subfolderListing{}, fmt.Errorf("the selected folders contain %d folders, but at most %d folders can be exported", visitedUIDs.Len(), resources.MaxNumberOfFolders)
+	}
+
+	descendantUIDs := sets.New[string]()
+	for _, d := range listing.descendants {
+		descendantUIDs.Insert(d.ID)
+	}
+	listing.detachedFolderUIDs = namedFolderUIDs.Difference(descendantUIDs).Difference(listing.managedNamedFolderUIDs)
+	return listing, nil
 }
 
 // collectFolderAncestry adds the folder identified by folderUID and its
 // ancestors to tree by walking the parent chain through the folder API. The
 // chain must be present so the tree can derive each folder's path from the
-// titles of its ancestors. Folders already in seen (and therefore already in
+// titles of its ancestors. Folders already in seenFolderUIDs (and therefore already in
 // the tree with their own ancestry) are skipped.
 //
 // The walk stops at the first folder already owned by a manager (repository,
@@ -147,13 +284,18 @@ func exportFolderAncestry(ctx context.Context, options provisioning.ExportJobOpt
 // ExportFolders pass, which skips folders with a manager identity. Ancestors
 // above a managed boundary are intentionally not collected — the path then
 // roots at the highest unmanaged folder, exactly as the full export resolves it.
-func collectFolderAncestry(ctx context.Context, folderUID string, folderClient dynamic.ResourceInterface, tree resources.FolderTree, seen map[string]struct{}) error {
+//
+// The walk also stops at a folder in detachedFolderUIDs. That folder is added with no
+// parent, so its path starts at the top of the repository. On sync, the parent
+// of a folder follows its repository path. Writing the ancestors would keep the
+// folder under its old parent, and the caller did not select those ancestors.
+func collectFolderAncestry(ctx context.Context, folderUID string, folderClient dynamic.ResourceInterface, tree resources.FolderTree, seenFolderUIDs sets.Set[string], detachedFolderUIDs sets.Set[string]) error {
 	current := folderUID
 	// Unified storage now stamps the root parent as "general" instead of "";
 	// stop the walk at either sentinel so we don't try to fetch a non-existent
 	// "general" folder object.
 	for !folder.IsRootFolderUID(current) {
-		if _, ok := seen[current]; ok {
+		if seenFolderUIDs.Has(current) {
 			return nil
 		}
 		if tree.Count() >= resources.MaxNumberOfFolders {
@@ -169,9 +311,14 @@ func collectFolderAncestry(ctx context.Context, folderUID string, folderClient d
 		if err != nil {
 			return fmt.Errorf("extract meta accessor for folder %q: %w", current, err)
 		}
-		seen[current] = struct{}{}
+		seenFolderUIDs.Insert(current)
 
 		if _, managed := meta.GetManagerProperties(); managed || isAppGeneratedResource(current) {
+			return nil
+		}
+
+		if detachedFolderUIDs.Has(current) {
+			tree.Add(resources.Folder{Title: meta.FindTitle(current), ID: current}, "")
 			return nil
 		}
 

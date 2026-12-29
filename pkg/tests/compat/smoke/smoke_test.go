@@ -543,6 +543,10 @@ type skipFile struct {
 	LegacyStorage       map[string]string           `yaml:"legacy_storage"`
 	APIVersionMismatch  map[string]apiVersionWaiver `yaml:"api_version_mismatch"`
 	StaleWritesAccepted map[string]string           `yaml:"stale_writes_accepted"`
+	// Removed lists resources this build no longer serves on purpose. Unlike the other
+	// sections it is not checked against what the build serves, because the point is that
+	// the older version still writes them.
+	Removed map[string]string `yaml:"removed"`
 }
 
 // apiVersionWaiver is an api_version_mismatch entry: the server returns another apiVersion
@@ -607,6 +611,7 @@ func readSkipFile(t *testing.T) skipFile {
 func (f skipFile) resolve() (skips map[schema.GroupResource]string, stale map[schema.GroupResource]string) {
 	reasons := map[string]string{}
 	maps.Copy(reasons, f.All)
+	maps.Copy(reasons, f.Removed)
 	if extensions.IsEnterprise {
 		maps.Copy(reasons, f.Enterprise)
 	} else {

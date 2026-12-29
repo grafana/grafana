@@ -6,12 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"math"
 	"sort"
 	"sync"
 	"time"
 	"unsafe"
 
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -39,7 +40,7 @@ func (r *ruleRegistry) getOrCreate(context context.Context, rf ruleWithFolder, f
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	key := rf.rule.GetKey()
+	key := rf.rule.Key()
 	rule, ok := r.rules[key]
 	if !ok {
 		rule = factory.new(context, rf)
@@ -89,7 +90,7 @@ func (r *ruleRegistry) keyMap() map[models.AlertRuleKey]struct{} {
 
 type Evaluation struct {
 	scheduledAt time.Time
-	rule        *models.AlertRule
+	rule        *enginerule.Rule
 	folderTitle string
 	afterEval   func()
 }
@@ -100,49 +101,43 @@ func (e *Evaluation) Fingerprint() fingerprint {
 
 type alertRulesRegistry struct {
 	ruleSequenceFingerprints map[string]uint64
-	rules                    map[models.AlertRuleKey]*models.AlertRule
+	rules                    map[models.AlertRuleKey]*enginerule.Rule
 	folderTitles             map[models.FolderKey]string
 	// minRuleInterval is the floor applied to every rule's interval in set.
 	minRuleInterval time.Duration
+	features        featuremgmt.FeatureToggles
 	mu              sync.RWMutex
 }
 
-// all returns all rules in the registry.
-func (r *alertRulesRegistry) all() ([]*models.AlertRule, map[models.FolderKey]string) {
+// scheduled returns all rules in the registry. The rules are shared, which is safe because a rule cannot be
+// changed.
+func (r *alertRulesRegistry) scheduled() ([]*enginerule.Rule, map[models.FolderKey]string) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	result := make([]*models.AlertRule, 0, len(r.rules))
+	result := make([]*enginerule.Rule, 0, len(r.rules))
 	for _, rule := range r.rules {
 		result = append(result, rule)
 	}
 	return result, r.folderTitles
 }
 
-func (r *alertRulesRegistry) get(k models.AlertRuleKey) *models.AlertRule {
+// get returns the rule with the given key, or nil if it is not in the registry.
+func (r *alertRulesRegistry) get(k models.AlertRuleKey) *enginerule.Rule {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.rules[k]
 }
 
-// set replaces all rules in the registry. Rules belonging to a sequence are
-// enriched with synthetic group names, sequential indices, and the sequence's
-// interval (no-op when sequences is empty). Intervals below minRuleInterval are
-// raised to it. Both happen before the rules are published, because readers
-// access the stored pointers without holding the lock. Returns the difference
-// between the previous and the new version of the registry.
-func (r *alertRulesRegistry) set(rules []*models.AlertRule, folders map[models.FolderKey]string, ruleSequences []models.SchedulableRuleSequence) diff {
+// set replaces all rules in the registry with the rules built from the stored rules, which works out sequence
+// membership and the effective interval. It never changes the stored rules.
+// Returns the difference between the previous and the new version of the registry.
+func (r *alertRulesRegistry) set(stored []*models.AlertRule, folders map[models.FolderKey]string, ruleSequences []models.SchedulableRuleSequence) diff {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	models.EnrichRulesWithSequenceMembership(rules, ruleSequences)
-	minInterval := int64(r.minRuleInterval.Seconds())
+	rules := enginerule.Decode(stored, folders, ruleSequences, r.decodeOptions())
+	rulesMap := make(map[models.AlertRuleKey]*enginerule.Rule, len(rules))
 	for _, rule := range rules {
-		if rule.IntervalSeconds < minInterval {
-			rule.IntervalSeconds = minInterval
-		}
-	}
-	rulesMap := make(map[models.AlertRuleKey]*models.AlertRule)
-	for _, rule := range rules {
-		rulesMap[rule.GetKey()] = rule
+		rulesMap[rule.Key()] = rule
 	}
 	d := r.getDiff(rulesMap)
 	r.rules = rulesMap
@@ -156,24 +151,34 @@ func (r *alertRulesRegistry) set(rules []*models.AlertRule, folders map[models.F
 	return d
 }
 
-// update inserts or replaces a rule in the registry.
-func (r *alertRulesRegistry) update(rule *models.AlertRule) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.rules[rule.GetKey()] = rule
+func (r *alertRulesRegistry) decodeOptions() enginerule.DecodeOptions {
+	return enginerule.DecodeOptions{Features: r.features, MinInterval: r.minRuleInterval}
+}
+
+// displayGroup is the group the metrics show a rule under: the sequence group name for members of a stored
+// sequence, otherwise the stored group.
+func displayGroup(r *enginerule.Rule) string {
+	if s := r.Sequence(); s != nil && s.Source == enginerule.SequenceFromStore {
+		if g, err := models.NewRuleSequenceGroup(s.ID); err == nil {
+			return g.String()
+		}
+	}
+	//nolint:staticcheck // the metrics still label rules with the legacy group
+	return r.Display().Group
 }
 
 // del removes pair that has specific key from alertRulesRegistry.
 // Returns 2-tuple where the first element is value of the removed pair
 // and the second element indicates whether element with the specified key existed.
-func (r *alertRulesRegistry) del(k models.AlertRuleKey) (*models.AlertRule, bool) {
+func (r *alertRulesRegistry) del(k models.AlertRuleKey) (*enginerule.Rule, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rule, ok := r.rules[k]
-	if ok {
-		delete(r.rules, k)
+	if !ok {
+		return nil, false
 	}
-	return rule, ok
+	delete(r.rules, k)
+	return rule, true
 }
 
 func (r *alertRulesRegistry) isEmpty() bool {
@@ -204,7 +209,7 @@ func (r *alertRulesRegistry) rulesNeedUpdate(keys []models.AlertRuleKeyWithVersi
 	}
 	for _, key := range keys {
 		rule, ok := r.rules[key.AlertRuleKey]
-		if !ok || rule.Version != key.Version {
+		if !ok || rule.Version() != key.Version {
 			return true
 		}
 	}
@@ -221,13 +226,13 @@ func (d diff) IsEmpty() bool {
 
 // getDiff calculates difference between the list of rules fetched previously and provided keys. Returns diff where
 // updated - a list of keys that exist in the registry but with different version,
-func (r *alertRulesRegistry) getDiff(rules map[models.AlertRuleKey]*models.AlertRule) diff {
+func (r *alertRulesRegistry) getDiff(rules map[models.AlertRuleKey]*enginerule.Rule) diff {
 	result := diff{
 		updated: map[models.AlertRuleKey]struct{}{},
 	}
 	for key, newRule := range rules {
 		oldRule, ok := r.rules[key]
-		if !ok || newRule.Version == oldRule.Version {
+		if !ok || newRule.Version() == oldRule.Version() {
 			// a new rule or not updated
 			continue
 		}
@@ -246,14 +251,17 @@ func (f fingerprint) String() string {
 var fingerprintSeparator = []byte{255}
 
 type ruleWithFolder struct {
-	rule        *models.AlertRule
+	rule        *enginerule.Rule
 	folderTitle string
 }
 
 // Fingerprint calculates a fingerprint of the fields that determine the rule state (such as the state cache ID).
-// Changing any other field keeps the fingerprint, so the state of the rule is not reset.
+// Changing any other field keeps the fingerprint, so the state of the rule is not reset. Alerting and recording
+// rules hash different fields.
 func (r ruleWithFolder) Fingerprint() fingerprint {
-	rule := r.rule
+	e := r.rule
+	labels := e.Labels()
+	queries := e.Queries()
 
 	sum := fnv.New64()
 
@@ -276,11 +284,17 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 		binary.LittleEndian.PutUint64(tmp, uint64(u))
 		writeBytes(tmp)
 	}
+	writeBool := func(b bool) {
+		if b {
+			writeInt(1)
+		} else {
+			writeInt(0)
+		}
+	}
 
 	// allocate a slice that will be used for sorting keys, so we allocate it only once
 	var keys []string
-	maxLen := int(math.Max(math.Max(float64(len(rule.Annotations)), float64(len(rule.Labels))), float64(len(rule.Data))))
-	if maxLen > 0 {
+	if maxLen := max(len(labels), len(queries)); maxLen > 0 {
 		keys = make([]string, maxLen)
 	}
 
@@ -302,22 +316,23 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 			writeString(lbls[name])
 		}
 	}
-	writeQuery := func() {
+	// writeQuery hashes the queries. thresholdCondition is the RefID of a condition whose threshold model is
+	// not hashed (see below), or empty to hash every model.
+	writeQuery := func(thresholdCondition string) {
 		// The order of queries is not important as they represent an expression tree.
 		// Therefore, the order of elements should not change the hash. Sort by RefID because it is the unique key.
 		var thresholdRef string
 		isThreshold := false
-		for i, q := range rule.Data {
+		for i, q := range queries {
 			keys[i] = q.RefID
-			if q.RefID == rule.Condition {
-				cq := q
-				thresholdRef, isThreshold, _ = cq.ThresholdReferenceVar()
+			if thresholdCondition != "" && q.RefID == thresholdCondition {
+				thresholdRef, isThreshold, _ = q.ThresholdReferenceVar()
 			}
 		}
-		sub := keys[:len(rule.Data)]
+		sub := keys[:len(queries)]
 		sort.Strings(sub)
 		for _, id := range sub {
-			for _, q := range rule.Data {
+			for _, q := range queries {
 				if q.RefID == id {
 					writeString(q.RefID)
 					writeString(q.DatasourceUID)
@@ -328,7 +343,7 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 					// through unchanged. So nothing about a threshold condition's own model can change the state
 					// cache ID, except which upstream query it reads from (its "expression" field), which is hashed
 					// instead of the model in that case.
-					if q.RefID == rule.Condition && isThreshold {
+					if isThreshold && q.RefID == thresholdCondition {
 						writeString(thresholdRef)
 					} else {
 						writeBytes(q.Model)
@@ -339,35 +354,46 @@ func (r ruleWithFolder) Fingerprint() fingerprint {
 		}
 	}
 
-	// fields that determine the rule state
-	writeString(rule.UID)
-	writeString(rule.Title)
-	writeString(rule.NamespaceUID)
+	writeString(e.UID())
+	writeString(e.Title())
+	writeString(e.FolderUID())
 	writeString(r.folderTitle)
-	writeLabels(rule.Labels)
-	writeString(rule.Condition)
+	writeLabels(labels)
+
+	if rec := e.Recording(); rec != nil {
+		// A recording rule has no alert state: what it writes is decided by its output and target. It has no
+		// condition, no-data or error mapping, panel link or notification settings. Its output is the value of
+		// the From node, so every query model counts, a threshold's included.
+		writeString(rec.Metric)
+		writeString(rec.From)
+		writeString(rec.TargetDatasourceUID)
+		writeQuery("")
+		writeBool(e.Paused())
+		return fingerprint(sum.Sum64())
+	}
+
+	// fields that determine the alert rule state
+	alerting := e.Alerting()
+	writeString(e.Condition())
 	// they decide which cache IDs states get: the Error result adds labels and NoData/Error mapping changes how states are created
-	writeString(string(rule.NoDataState))
-	writeString(string(rule.ExecErrState))
-	writeQuery()
+	writeString(string(alerting.NoDataState))
+	writeString(string(alerting.ExecErrState))
+	writeQuery(e.Condition())
 	// They mirror the __dashboardUid__/__panelId__ rule annotations, which end up in state annotations
 	// and are reused from the cached state where rule annotations are not re-expanded (NoData/Error
 	// mapping, missing series, patch). A link change must reset the state to avoid stale links.
-	if rule.DashboardUID != nil {
-		writeString(*rule.DashboardUID)
+	display := e.Display()
+	if display.DashboardUID != nil {
+		writeString(*display.DashboardUID)
 	}
-	if rule.PanelID != nil {
-		writeInt(*rule.PanelID)
-	}
-
-	if rule.IsPaused {
-		writeInt(1)
-	} else {
-		writeInt(0)
+	if display.PanelID != nil {
+		writeInt(*display.PanelID)
 	}
 
-	if rule.NotificationSettings != nil {
-		binary.LittleEndian.PutUint64(tmp, uint64(rule.NotificationSettings.Fingerprint(nil)))
+	writeBool(e.Paused())
+
+	if fp, ok := e.NotificationSettingsFingerprint(); ok {
+		binary.LittleEndian.PutUint64(tmp, fp)
 		writeBytes(tmp)
 	}
 

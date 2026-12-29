@@ -380,6 +380,7 @@ func TestIntegrationUserSearch_AccessControl(t *testing.T) {
 				for _, hit := range res.Hits {
 					require.NotNil(t, hit.AccessControl, "expected AccessControl map on hit %s", hit.Login)
 					require.True(t, hit.AccessControl["org.users:read"], "admin should have org.users:read on %s", hit.Login)
+					require.True(t, hit.AccessControl["users.permissions:read"], "admin should have users.permissions:read on %s", hit.Login)
 				}
 			})
 

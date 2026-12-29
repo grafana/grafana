@@ -9,7 +9,8 @@ metaV0Alpha1: {
 	search: {
 		endpoint: false
 	}
-	// Metadata is computed from providers and has no persisted status.
+	// Metadata is computed from providers and is never persisted. Its status only reports why a
+	// plugin's metadata could not be resolved and is not written by operators.
 	schema: {
 		spec: {
 			pluginJson: #JSONData
@@ -30,6 +31,15 @@ metaV0Alpha1: {
 			children?: [...string]
 			// +listType=atomic
 			aliasIds?: [...string]
+		}
+		status: {
+			// Present when the plugin's metadata could not be resolved. The spec is then empty, so identify
+			// the plugin by metadata.name and check this before reading anything else.
+			resolution?: {
+				reason:    "NotFound" | "Unavailable" | "Invalid"
+				message:   string
+				retryable: bool
+			}
 		}
 	}
 }
@@ -153,6 +163,7 @@ metaV0Alpha1: {
 }
 
 #Include: {
+	slug?:       string
 	uid?:        string
 	type?:       "dashboard" | "page" | "panel" | "datasource"
 	name?:       string

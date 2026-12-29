@@ -22,7 +22,7 @@ KeeperSpec: {
 
 #AWSAssumeRole: {
 	assumeRoleArn: string
-	externalID:    string
+	externalID?:   string
 }
 
 KeeperStatus: {

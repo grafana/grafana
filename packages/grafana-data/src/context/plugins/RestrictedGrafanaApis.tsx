@@ -28,13 +28,15 @@ export interface DashboardMutationAPI {
  */
 interface ComposerAPI {
   readonly version: 1;
+  /** This Grafana takes `optionalTool` in `enter`. */
+  readonly optionalToolSessions?: true;
   canEnter(target?: {
     resource: 'dashboard' | 'notebook';
     uid: string;
   }): { ok: true } | { ok: false; reason: 'no_document' | 'no_permission' | 'unsupported' };
   enter(
     target?: { resource: 'dashboard' | 'notebook'; uid: string },
-    options?: { presentation?: 'floating' | 'none' }
+    options?: { presentation?: 'floating' | 'none'; optionalTool?: boolean }
   ): Promise<unknown>;
   /**
    * Without `options`, the listener enters Composer on dashboards only. Return `false` from the listener to

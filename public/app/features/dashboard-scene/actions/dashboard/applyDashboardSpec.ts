@@ -9,6 +9,7 @@ import {
   sceneUtils,
   type SceneObjectUrlValue,
   type SceneObjectUrlValues,
+  SceneVariableSet,
 } from '@grafana/scenes';
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 
@@ -17,6 +18,7 @@ import { type TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManage
 import { buildDashboardWithAccessInfoFromScene } from '../../serialization/buildDashboardWithAccessInfoFromScene';
 import { transformSaveModelSchemaV2ToScene } from '../../serialization/transformSaveModelSchemaV2ToScene';
 import { transformSceneToSaveModelSchemaV2 } from '../../serialization/transformSceneToSaveModelSchemaV2';
+import { getShadowedPredefinedVariables, replaceShadowedPredefinedVariables } from '../../settings/variables/utils';
 import { isPredefinedOrigin } from '../../utils/predefinedVariables';
 import { edit } from '../utils/edit';
 
@@ -80,6 +82,9 @@ export function applyDashboardSpec({ scene, spec, description, scope, actor }: A
   const urlSync = scene.urlSync as DashboardUrlSync | undefined;
   // The first perform swaps in a fresh tree, which queries on its own; a later one is a redo.
   let performed = false;
+  // The refresh a perform starts rebuilds the hidden-variable stash for the spec's locals, so undo
+  // puts back the stash that matches the tree it restores.
+  let previousShadowed: SceneVariable[] = [];
 
   edit({
     meta: { actionId: 'dashboard.editSchema', scope, ...(actor ? { actor } : {}) },
@@ -102,6 +107,7 @@ export function applyDashboardSpec({ scene, spec, description, scope, actor }: A
         toSpec: () => nextSpecUrl,
       });
       const injected = injectedVariables(scene);
+      previousShadowed = shadowedVariables(scene);
       scene.setState({
         ...newState,
         mode: scene.state.mode,
@@ -144,6 +150,10 @@ export function applyDashboardSpec({ scene, spec, description, scope, actor }: A
       const outgoingKeys = Object.keys(sceneUtils.getUrlState(scene));
       // A previously pending editor has no state key to overwrite the editor from the rebuilt tree.
       scene.setState({ ...previousState, editPanel: previousState.editPanel, mode: scene.state.mode });
+      const restoredSet = sceneGraph.getVariables(scene);
+      if (restoredSet instanceof SceneVariableSet) {
+        replaceShadowedPredefinedVariables(restoredSet, previousShadowed);
+      }
       scene.applyDashboardMode();
       scene.state.sidebar.refreshAfterRebuild();
       // The restored tree is the one the apply replaced, so its spec state can be read from it now.
@@ -214,6 +224,11 @@ function injectedVariables(scene: DashboardScene): SceneVariable[] {
     .getVariables(scene)
     .state.variables.filter((variable) => isPredefinedOrigin(variable.state.origin))
     .map((variable) => variable.clone());
+}
+
+function shadowedVariables(scene: DashboardScene): SceneVariable[] {
+  const variableSet = sceneGraph.getVariables(scene);
+  return variableSet instanceof SceneVariableSet ? getShadowedPredefinedVariables(variableSet) : [];
 }
 
 /** Adds `injected` to the scene's variable set, except where a variable of the same name is already there. */

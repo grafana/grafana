@@ -131,6 +131,7 @@ it('keeps newly added annotation controls editable after undoing a display chang
   });
   const deactivate = activateFullSceneTree(dashboard);
   annotationEditActions.addAnnotation({ source: dashboard.state.$data as DashboardDataLayerSet, addedObject: layer });
+  dashboard.state.sidebar.openElementSettings(layer);
   try {
     const { user } = render(<Sidebar sidebar={dashboard.state.sidebar} />);
     await waitFor(() => expect(screen.getByDisplayValue('Annotation')).toHaveFocus());

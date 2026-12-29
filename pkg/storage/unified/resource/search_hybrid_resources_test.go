@@ -17,7 +17,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/utils/ptr"
 
 	authlib "github.com/grafana/authlib/types"
 
@@ -106,7 +105,7 @@ func TestHybridSearch_MixedLifecycleAppliesOnlyToDashboards(t *testing.T) {
 
 func TestHybridSearch_ReportsRequestedManifestKindsWithNoResults(t *testing.T) {
 	manifest := func(group, kind, plural string) *app.ManifestData {
-		version := hybridConfigVersion("v1", ptr.To(true))
+		version := hybridConfigVersion("v1", new(true))
 		version.Kinds[0].Kind = kind
 		version.Kinds[0].Plural = plural
 		version.Kinds[0].Resource = plural

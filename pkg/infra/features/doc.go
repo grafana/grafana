@@ -1,45 +1,14 @@
-// Package features provides shared setup code for connecting to remote
-// OpenFeature-compatible feature flag providers over OFREP
-// (OpenFeature Remote Evaluation Protocol), such as go-feature-flag.
+// Package features provides helpers for setting up OpenFeature with a remote
+// OFREP (OpenFeature Remote Evaluation Protocol) provider, and for carrying
+// per-tenant evaluation context from OTel baggage into flag evaluations.
 //
-// # Connecting to an OFREP provider
+// Initialization and use are separate steps:
 //
-//	// Create an HTTP client for the provider.
-//	httpClient, err := features.CreateHTTPClient(features.HTTPClientOptions{
-//		Timeout:   10 * time.Second,
-//		CacheTTL:  time.Minute,
-//		UserAgent: "my-service",
-//	})
-//	if err != nil {
-//		return err
-//	}
-//
-//	// Initialize OpenFeature with the OFREP provider.
-//	providerURL, err := url.Parse("http://go-feature-flag:1031")
-//	if err != nil {
-//		return fmt.Errorf("failed to parse provider URL: %w", err)
-//	}
-//
-//	config := features.OpenFeatureConfig{
-//		URL:          providerURL,
-//		HTTPClient:   httpClient,
-//		TargetingKey: "stacks-123",
-//		ContextAttrs: map[string]any{
-//			"cluster": "cluster-1",
-//			"region":  "us-east-1",
-//		},
-//	}
-//
-//	if err := features.InitOpenFeature(config); err != nil {
-//		return err
-//	}
-//
-//	// Use OpenFeature client.
-//	client := openfeature.NewDefaultClient()
-//	enabled, err := client.BooleanValue(
-//		context.Background(),
-//		"myFeatureFlag",
-//		false,
-//		openfeature.TransactionContext(ctx),
-//	)
+//   - At startup, call [InitOpenFeature] once. See the InitOpenFeature example.
+//   - Per request, evaluate flags with an OpenFeature client. Install
+//     [WithTransactionContextMiddleware] on HTTP handlers, or call
+//     [WithTransactionContextFromBaggage] at other entry points such as gRPC,
+//     so evaluations see the caller's baggage. See the
+//     WithTransactionContextMiddleware and WithTransactionContextFromBaggage
+//     examples.
 package features

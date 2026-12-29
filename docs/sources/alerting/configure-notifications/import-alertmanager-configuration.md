@@ -53,6 +53,8 @@ Mimir-compatible integrations don't offer what a native Grafana integration adds
 
 Grafana imports every field of the configuration: receivers, the routing tree, template files, time intervals, and inhibition rules. Fields keep their names and values, apart from the renames described in [name conflicts](#name-conflicts). Both `time_intervals` and the deprecated `mute_time_intervals` become time intervals.
 
+Grafana imports template files as Legacy template groups. Promoting the configuration doesn't change their kind. To use an imported template with a Grafana integration, refer to [Template kinds](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/#template-kinds).
+
 The `global` section is the one part with no place of its own. Grafana resolves its values into the settings of each integration that relies on them as the configuration is parsed, so the defaults you set globally still apply.
 
 ### Routing
@@ -350,6 +352,7 @@ Consider the following when you import an Alertmanager configuration:
 
 - **Mimir version**: Grafana supports notification configuration imports from Grafana Mimir up to 3.0.x. Later Mimir versions can use integrations and fields that the imported receivers don't support.
 - **Prometheus Alertmanager version**: Grafana supports notification configuration imports from Prometheus Alertmanager up to v0.27. Later versions add integrations and fields that the imported receivers don't support.
+- **Email TLS mode**: Grafana maps `force_implicit_tls: true` to **On** and `force_implicit_tls: false` to **Off**. If the effective value is unset, Grafana uses **Auto**.
 - **Unsupported receiver fields**: Integration fields that read their values from elsewhere, including every `*_file` and `*_ref` variant, have no equivalent in Grafana. Grafana rejects a configuration that contains one, so nothing is imported. Supply the value inline in the matching field instead, and drop the `_file` or `_ref` variant.
 - **Data source support**: Grafana reads a configuration from a Mimir Alertmanager data source. Upstream Prometheus Alertmanager doesn't expose a configuration API, so those data sources aren't supported. Import a configuration YAML file instead.
 - **Global settings**: After you promote an import, the `global` section no longer exists as a section of its own. Grafana has resolved its values into each integration setting that relies on them, so a promoted contact point carries the resolved value rather than a reference to `global`.

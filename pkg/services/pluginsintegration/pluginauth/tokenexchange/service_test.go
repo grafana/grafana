@@ -95,6 +95,27 @@ func TestPolicyFor(t *testing.T) {
 	require.Empty(t, delegatedOnly.Permissions, "a manifest with only delegated kinds grants its own identity nothing")
 	require.Equal(t, []string{"plugins.app:access", "dashboard.grafana.app/dashboards:get"}, delegatedOnly.DelegatedPermissions)
 
+	groupWide := policyFor("example-app", []string{"grafana"}, &app.ManifestData{
+		Group: "example.ext.grafana.app",
+		ExtraPermissions: &app.Permissions{
+			AccessKinds: []app.KindPermission{
+				{Group: "folder.grafana.app", Actions: []app.KindPermissionAction{"get"}},
+			},
+			DelegatedAccessKinds: []app.KindPermission{
+				{Group: "*.datasource.grafana.app", Actions: []app.KindPermissionAction{"get", "create"}},
+			},
+		},
+	})
+	require.Equal(t, []string{"example.ext.grafana.app:*", "folder.grafana.app:get"}, groupWide.Permissions,
+		"a kind without a resource is granted for every resource of its group")
+	require.Equal(t, []string{
+		"plugins.app:access",
+		"example.ext.grafana.app:*",
+		"folder.grafana.app:get",
+		"*.datasource.grafana.app:get",
+		"*.datasource.grafana.app:create",
+	}, groupWide.DelegatedPermissions, "a delegated kind without a resource is delegated for every resource of its group")
+
 	core := policyFor("example-app", []string{"grafana"}, &app.ManifestData{Group: "dashboard.grafana.app"})
 	require.NotContains(t, core.Permissions, "dashboard.grafana.app:*", "a manifest does not own a core group")
 	require.NotContains(t, core.Audiences, "apiextensions.k8s.io", "only plugin groups are served behind that audience")
@@ -143,6 +164,26 @@ func TestSignAccessToken(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "access-policy:example-app", claims.Subject)
 		require.Contains(t, claims.Rest.Permissions, "dashboard.grafana.app/dashboards:list")
+	})
+
+	t.Run("signs for all extension groups with one plugin token", func(t *testing.T) {
+		settings := &app.ManifestData{Group: "example-app", ExtraPermissions: testManifest.ExtraPermissions}
+		second := &app.ManifestData{Group: "second.ext.grafana.app", ExtraPermissions: &app.Permissions{
+			DelegatedAccessKinds: []app.KindPermission{{Group: "folder.grafana.app", Resource: "folders", Actions: []app.KindPermissionAction{"list"}}},
+		}}
+		multiCAP, err := v3.IssueLocalAccessPolicyToken("example-app", settings, testManifest, second)
+		require.NoError(t, err)
+		t.Cleanup(func() { v3.RevokeLocalAccessPolicyToken(multiCAP) })
+		token, err := exchange(multiCAP, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana", "apiextensions.k8s.io", testManifest.Group, second.Group}})
+		require.NoError(t, err)
+		claims, err := grafana.Verify(t.Context(), token)
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{
+			"example.ext.grafana.app:*", "second.ext.grafana.app:*",
+			"dashboard.grafana.app/dashboards:get", "dashboard.grafana.app/dashboards:list", "folder.grafana.app/folders:get",
+		}, claims.Rest.Permissions)
+		policy := policyFor("example-app", nil, settings, testManifest, second)
+		require.ElementsMatch(t, append([]string{"plugins.app:access", "folder.grafana.app/folders:list"}, claims.Rest.Permissions...), policy.DelegatedPermissions)
 	})
 
 	t.Run("rejects unknown access policy tokens", func(t *testing.T) {

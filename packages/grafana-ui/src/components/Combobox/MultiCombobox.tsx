@@ -420,7 +420,11 @@ export const MultiCombobox = <T extends string | number>(props: MultiComboboxPro
             <SuffixIcon
               isLoading={loading || false}
               isOpen={isOpen}
-              {...getToggleButtonProps({ disabled, role: 'button' })}
+              {...getToggleButtonProps({
+                disabled,
+                role: 'button',
+                'aria-label': t('multicombobox.toggle-menu.aria-label', 'Toggle menu'),
+              })}
             />
           </div>
         </span>

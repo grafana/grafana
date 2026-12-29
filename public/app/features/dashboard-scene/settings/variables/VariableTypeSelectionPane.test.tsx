@@ -323,7 +323,7 @@ function buildDashboardVariableScene() {
   });
 
   activateFullSceneTree(dashboard);
-  dashboard.state.sidebar.selectObject(variable, { force: true });
+  dashboard.state.sidebar.openElementSettings(variable);
 
   return { dashboard, variableSet };
 }
@@ -353,7 +353,7 @@ function buildSectionVariableScene() {
   });
 
   activateFullSceneTree(dashboard);
-  dashboard.state.sidebar.selectObject(sectionVariable, { force: true });
+  dashboard.state.sidebar.openElementSettings(sectionVariable);
 
   return { dashboard, dashboardVariable, sectionVariableSet };
 }

@@ -14,8 +14,8 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/ngalert/prom"
 )
 
 var errRulesAPIUnavailable = errors.New("the rules API is not available")
@@ -42,7 +42,7 @@ func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapp
 
 // SequenceUID is the name of the rule sequence of a converted group. It is stable across re-imports.
 func SequenceUID(orgID int64, folderUID, group string) string {
-	return prom.StableUUID(fmt.Sprintf("sequence|%d|%s|%s", orgID, folderUID, group)).String()
+	return enginerule.ImportedGroupSequenceUID(orgID, folderUID, group)
 }
 
 type clients struct {

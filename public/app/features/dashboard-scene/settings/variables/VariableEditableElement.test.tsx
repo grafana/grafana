@@ -173,7 +173,7 @@ describe('VariableEditableElement', () => {
       isEditing: true,
     });
     activateFullSceneTree(dashboard);
-    dashboard.state.sidebar.selectObject(variable, { force: true });
+    dashboard.state.sidebar.openElementSettings(variable);
     renderVariableSidebar(dashboard);
 
     expect(await screen.findByText(notice)).toBeInTheDocument();
@@ -203,7 +203,7 @@ describe('VariableEditableElement', () => {
       isEditing: true,
     });
     activateFullSceneTree(dashboard);
-    dashboard.state.sidebar.selectObject(variable, { force: true });
+    dashboard.state.sidebar.openElementSettings(variable);
     renderVariableSidebar(dashboard);
 
     await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
@@ -258,7 +258,9 @@ describe('VariableEditableElement scope', () => {
 
   it('offers a scope for a variable that was just added', async () => {
     const { dashboard, variableSet } = buildEditableDashboard();
-    addVariable({ source: variableSet, addedObject: new CustomVariable({ name: 'env', query: 'dev,prod' }) });
+    const added = new CustomVariable({ name: 'env', query: 'dev,prod' });
+    addVariable({ source: variableSet, addedObject: added });
+    dashboard.state.sidebar.openElementSettings(added);
     renderVariableSidebar(dashboard);
 
     expect(await screen.findByRole('radio', { name: 'Dashboard' })).toBeChecked();
@@ -267,7 +269,7 @@ describe('VariableEditableElement scope', () => {
 
   it('does not offer a scope for a variable that already existed', async () => {
     const { dashboard, existing } = buildEditableDashboard();
-    dashboard.state.sidebar.selectObject(existing, { force: true });
+    dashboard.state.sidebar.openElementSettings(existing);
     renderVariableSidebar(dashboard);
 
     expect(await screen.findByTestId(selectors.components.PanelEditor.ElementEditPane.variableNameInput)).toHaveValue(
@@ -419,7 +421,7 @@ function buildDashboardVariableScene(
   });
 
   activateFullSceneTree(dashboard);
-  dashboard.state.sidebar.selectObject(variable, { force: true });
+  dashboard.state.sidebar.openElementSettings(variable);
 
   return { dashboard, variableSet };
 }

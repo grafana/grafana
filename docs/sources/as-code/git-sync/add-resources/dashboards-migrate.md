@@ -146,7 +146,7 @@ When you delete a dashboard, keep in mind the following:
 
 - You cannot restore deleted resources from the UI.
 - Dashboard version history does not carry over.
-- You need to reapply custom folder permissions. Refer to [Git Sync permissions and access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana) for more details.
+- You need to reapply custom folder permissions. Refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/) for more details.
 
 ### Manage migrated folders
 
@@ -177,7 +177,7 @@ To avoid losing unsupported resources, complete these steps for each folder **be
 - Move alert rules and library panels out of the folder **before** you delete the folder, since Git Sync does not recreate alerts or library panels.
 
 1. Delete the original folder. Its dashboards should already be exported to the repository from [Step 1](#step-1-export-the-resources-to-your-repository).
-1. Reapply any custom permissions on the new provisioned folder, as folder permissions don't carry over. Refer to [Git Sync permissions and access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana).
+1. Reapply any custom permissions on the new provisioned folder, as folder permissions don't carry over. Refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/).
 
 ### Reuse the original folder's UID
 
