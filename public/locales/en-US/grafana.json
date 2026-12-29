@@ -2050,6 +2050,11 @@
         "description": "Type to search for an existing namespace",
         "label": "Namespace"
       },
+      "overwrite-check-failed": {
+        "body": "Grafana could not check whether the target folder already contains rules in the namespaces being imported. Existing rules may be overwritten or removed during the import.",
+        "retry": "Retry",
+        "title": "Could not check the target folder"
+      },
       "pageTitle": "Import alert rules",
       "pause": {
         "label": "Pause imported alerting rules"

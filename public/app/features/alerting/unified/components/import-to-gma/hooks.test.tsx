@@ -189,6 +189,25 @@ describe('rules that might be overwritten', () => {
     expect(Object.keys(result.current.rulesThatMightBeOverwritten)).toEqual(['ns-b']);
   });
 
+  it('drops the rules of the previous target folder as soon as another one is selected', async () => {
+    const searchB = deferred<ReturnType<typeof searchResult>>();
+    mockSearch.mockImplementation(({ location }) =>
+      location === targetA.uid ? Promise.resolve(searchResult(nestedFolder('ns-a'))) : searchB.promise
+    );
+    const rulesOfA = deferred<ReturnType<typeof rulesOf>>();
+    mockRulerNamespaceTrigger(jest.fn(() => rulesOfA.promise));
+    const { result, rerender } = renderHook(({ targetFolder }) => useRulesToImport({ ...baseArgs, targetFolder }), {
+      wrapper,
+      initialProps: { targetFolder: targetA },
+    });
+    await settle();
+
+    rerender({ targetFolder: targetB });
+    await act(async () => rulesOfA.resolve(rulesOf('ns-a')));
+
+    expect(result.current.rulesThatMightBeOverwritten).toEqual({});
+  });
+
   it('ignores an earlier search that fails after the latest one succeeded', async () => {
     const searchA = deferred<ReturnType<typeof searchResult>>();
     const searchB = deferred<ReturnType<typeof searchResult>>();
@@ -215,6 +234,81 @@ describe('rules that might be overwritten', () => {
       expect.objectContaining({ message: expect.stringContaining('search failed') })
     );
     expect(result.current.rulesThatMightBeOverwritten).toEqual({});
+    expect(result.current.overwriteCheckFailed).toBe(true);
+  });
+
+  it('does not report a failed check when the searches and lookups succeed', async () => {
+    mockSearch.mockResolvedValue(searchResult(nestedFolder('ns-a')));
+    mockRulerNamespaceTrigger(jest.fn(respondImmediately));
+    const { result } = renderHook(() => useRulesToImport({ ...baseArgs, targetFolder: targetA }), { wrapper });
+    await settle();
+
+    expect(Object.keys(result.current.rulesThatMightBeOverwritten)).toEqual(['ns-a']);
+    expect(result.current.overwriteCheckFailed).toBe(false);
+  });
+
+  it('reports a failed check when the rules of a nested folder cannot be fetched', async () => {
+    mockSearch.mockResolvedValue(searchResult(nestedFolder('ns-a'), nestedFolder('ns-b')));
+    mockRulerNamespaceTrigger(
+      jest.fn(({ namespace }: { namespace: string }) =>
+        Promise.resolve(namespace === 'nested-ns-b' ? { error: new Error('forbidden') } : rulesOf('ns-a'))
+      )
+    );
+    const { result } = renderHook(() => useRulesToImport({ ...baseArgs, targetFolder: targetA }), { wrapper });
+    await settle();
+
+    expect(Object.keys(result.current.rulesThatMightBeOverwritten)).toEqual(['ns-a']);
+    expect(result.current.overwriteCheckFailed).toBe(true);
+  });
+
+  it('checks again when asked to retry a failed check', async () => {
+    mockSearch.mockRejectedValueOnce(new Error('search failed'));
+    mockSearch.mockResolvedValue(searchResult(nestedFolder('ns-a')));
+    mockRulerNamespaceTrigger(jest.fn(respondImmediately));
+    const { result } = renderHook(() => useRulesToImport({ ...baseArgs, targetFolder: targetA }), { wrapper });
+    await settle();
+    expect(result.current.overwriteCheckFailed).toBe(true);
+
+    await act(async () => result.current.retryOverwriteCheck());
+    await settle();
+
+    expect(result.current.overwriteCheckFailed).toBe(false);
+    expect(Object.keys(result.current.rulesThatMightBeOverwritten)).toEqual(['ns-a']);
+  });
+
+  it('fetches the rules again when asked to retry, even if the folder search found the same folders', async () => {
+    mockSearch.mockResolvedValue(searchResult(nestedFolder('ns-a')));
+    const trigger = jest
+      .fn(respondImmediately)
+      .mockImplementationOnce(() => Promise.resolve({ error: new Error('unavailable') }) as never);
+    mockRulerNamespaceTrigger(trigger);
+    const { result } = renderHook(() => useRulesToImport({ ...baseArgs, targetFolder: targetA }), { wrapper });
+    await settle();
+    expect(result.current.overwriteCheckFailed).toBe(true);
+
+    await act(async () => result.current.retryOverwriteCheck());
+    await settle();
+
+    expect(result.current.overwriteCheckFailed).toBe(false);
+    expect(Object.keys(result.current.rulesThatMightBeOverwritten)).toEqual(['ns-a']);
+  });
+
+  it('does not carry a failed check over to the next target folder', async () => {
+    const searchB = deferred<ReturnType<typeof searchResult>>();
+    mockSearch.mockImplementation(({ location }) =>
+      location === targetA.uid ? Promise.reject(new Error('search failed')) : searchB.promise
+    );
+    mockRulerNamespaceTrigger(jest.fn(respondImmediately));
+    const { result, rerender } = renderHook(({ targetFolder }) => useRulesToImport({ ...baseArgs, targetFolder }), {
+      wrapper,
+      initialProps: { targetFolder: targetA },
+    });
+    await settle();
+    expect(result.current.overwriteCheckFailed).toBe(true);
+
+    rerender({ targetFolder: targetB });
+
+    expect(result.current.overwriteCheckFailed).toBe(false);
   });
 
   it('keeps the rules of the latest import when an earlier request finishes last', async () => {
