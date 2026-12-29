@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	authzv1 "github.com/grafana/authlib/authz/proto/v1"
-	"github.com/jonboulle/clockwork"
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
 	"github.com/openfga/openfga/pkg/storage"
 	"github.com/stretchr/testify/require"
@@ -53,31 +53,33 @@ func TestUserPermissionsBypassesPrincipalCache(t *testing.T) {
 
 func TestUserPermissionsCachesSharedTeamForLegacyTTL(t *testing.T) {
 	grant := common.NewResourceTuple("team:shared#member", common.RelationGet, dashboardGroup, dashboardResource, "", "dashboard")
+	// Start the server outside the bubble because its local cache runs a background janitor.
 	srv, ds, store := newPermissionTestServer(t, []*openfgav1.TupleKey{grant})
 	enablePrincipalCache(srv)
 	srv.cfg.CacheSettings.CheckQueryCacheTTL = 10 * time.Second
-	clock := clockwork.NewFakeClock()
-	srv.principalCache().clock = clock
-	key := [2]string{"dashboards:read", "dashboards:uid:dashboard"}
-	require.True(t, permissionPairs(t, srv, "user:alice", []string{"shared"}, false)[key])
-	require.NoError(t, ds.Write(t.Context(), store.ID, []*openfgav1.TupleKeyWithoutCondition{{User: grant.User, Relation: grant.Relation, Object: grant.Object}}, nil))
-	clock.Advance(59 * time.Second)
-	ds.reset()
-	require.True(t, permissionPairs(t, srv, "user:alice", []string{"shared"}, false)[key], "reuse the cached team until the legacy 60-second TTL")
-	_, total := ds.counts()
-	require.Zero(t, total)
-	require.True(t, permissionPairs(t, srv, "user:bob", []string{"shared"}, false)[key], "another user reuses the same team at 59 seconds")
-	counts, _ := ds.counts()
-	require.Equal(t, map[string]int{"read": 1}, counts)
-	clock.Advance(time.Second)
-	ds.reset()
-	require.False(t, permissionPairs(t, srv, "user:alice", []string{"shared"}, false)[key], "external changes are visible when the cached team grants expire")
-	counts, _ = ds.counts()
-	require.Equal(t, map[string]int{"read": 2}, counts)
-	ds.reset()
-	require.False(t, permissionPairs(t, srv, "user:bob", []string{"shared"}, false)[key], "Bob reuses the refreshed empty team, not a flattened user result")
-	_, total = ds.counts()
-	require.Zero(t, total)
+
+	synctest.Test(t, func(t *testing.T) {
+		key := [2]string{"dashboards:read", "dashboards:uid:dashboard"}
+		require.True(t, permissionPairs(t, srv, "user:alice", []string{"shared"}, false)[key])
+		require.NoError(t, ds.Write(t.Context(), store.ID, []*openfgav1.TupleKeyWithoutCondition{{User: grant.User, Relation: grant.Relation, Object: grant.Object}}, nil))
+		synctest.Sleep(59 * time.Second)
+		ds.reset()
+		require.True(t, permissionPairs(t, srv, "user:alice", []string{"shared"}, false)[key], "reuse the cached team until the legacy 60-second TTL")
+		_, total := ds.counts()
+		require.Zero(t, total)
+		require.True(t, permissionPairs(t, srv, "user:bob", []string{"shared"}, false)[key], "another user reuses the same team at 59 seconds")
+		counts, _ := ds.counts()
+		require.Equal(t, map[string]int{"read": 1}, counts)
+		synctest.Sleep(time.Second)
+		ds.reset()
+		require.False(t, permissionPairs(t, srv, "user:alice", []string{"shared"}, false)[key], "external changes are visible when the cached team grants expire")
+		counts, _ = ds.counts()
+		require.Equal(t, map[string]int{"read": 2}, counts)
+		ds.reset()
+		require.False(t, permissionPairs(t, srv, "user:bob", []string{"shared"}, false)[key], "Bob reuses the refreshed empty team, not a flattened user result")
+		_, total = ds.counts()
+		require.Zero(t, total)
+	})
 }
 
 func TestUserPermissionsWriteEvictsEmptyPrincipalGrants(t *testing.T) {
