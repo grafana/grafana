@@ -13,8 +13,8 @@ interface GrafanaRuleFormStepsProps {
   alertUid?: string;
   /** Quality rejection feedback to surface on folder and annotation fields. */
   qualityFeedback?: {
-    labels?: unknown;
-    annotations?: unknown;
+    labels?: ReadonlyMap<string, string>;
+    annotations?: ReadonlyMap<string, string>;
   };
   /** Whether to enable provisioned-groups selection (false on the save flow, true on export). */
   enableProvisionedGroups?: boolean;

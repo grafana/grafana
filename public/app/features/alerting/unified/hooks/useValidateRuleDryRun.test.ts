@@ -1,6 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import React from 'react';
 import { getWrapper } from 'test/test-utils';
 
 import { API_GROUP } from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';

@@ -6,7 +6,11 @@ import { Alert, Box, Button, Spinner, Stack, Text } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { type RuleManifestKind, useValidateRuleDryRun } from '../../hooks/useValidateRuleDryRun';
+import {
+  type RuleManifestKind,
+  type RuleManifestResource,
+  useValidateRuleDryRun,
+} from '../../hooks/useValidateRuleDryRun';
 import { type RuleFormValues } from '../../types/rule-form';
 import {
   buildAlertRuleResource,
@@ -77,21 +81,26 @@ function K8sRuleManifestFromFormPreview({
   format,
   onClose,
 }: K8sRuleManifestFromFormPreviewProps) {
-  const { resource, text } = useMemo(() => {
-    const built =
+  // `built` is the full AlertRule/RecordingRule shape (what Validate posts); `sanitized` is the
+  // narrower shape rendered in the editor. For a freshly-built resource the sanitizer finds nothing
+  // to strip, so the two are structurally identical — but the types differ, and the mutation
+  // endpoints expect the full shape.
+  const { built, sanitized, text } = useMemo(() => {
+    const builtResource: RuleManifestResource =
       kind === 'AlertRule'
         ? buildAlertRuleResource(values, existingK8sName)
         : buildRecordingRuleResource(values, existingK8sName);
-    const sanitized = sanitizeRuleForExport(built);
-    const rendered = format === 'yaml' ? dump(sanitized, { noRefs: true }) : JSON.stringify(sanitized, null, 2);
-    return { resource: sanitized, text: rendered };
+    const sanitizedResource = sanitizeRuleForExport(builtResource);
+    const rendered =
+      format === 'yaml' ? dump(sanitizedResource, { noRefs: true }) : JSON.stringify(sanitizedResource, null, 2);
+    return { built: builtResource, sanitized: sanitizedResource, text: rendered };
   }, [values, kind, existingK8sName, format]);
 
   const canCreate = contextSrv.hasPermission(AccessControlAction.AlertingRuleCreate);
   const validate = useValidateRuleDryRun(kind);
   const folderUid = values.folder?.uid;
 
-  const name = existingK8sName ?? resource.metadata.name ?? values.name ?? 'rule';
+  const name = existingK8sName ?? sanitized.metadata.name ?? values.name ?? 'rule';
 
   return (
     <Stack direction="column" gap={2}>
@@ -106,7 +115,7 @@ function K8sRuleManifestFromFormPreview({
         <Stack direction="row" justifyContent="flex-end">
           <Button
             variant="secondary"
-            onClick={() => void validate.validate(resource, folderUid)}
+            onClick={() => void validate.validate(built, folderUid)}
             disabled={validate.state.kind === 'loading'}
           >
             <Trans i18nKey="alerting.k8s-rule-manifest-from-form.validate">Validate</Trans>
