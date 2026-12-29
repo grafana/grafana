@@ -37,7 +37,7 @@ func (s *OAuthStrategy) IsMatch(_ context.Context, provider string) bool {
 }
 
 func (s *OAuthStrategy) GetProviderConfig(ctx context.Context, provider string) (map[string]any, error) {
-	settingsByProvider, err := s.loadAllSettings(ctx)
+	settingsByProvider, err := s.GetAllProviderConfigs(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +48,7 @@ func (s *OAuthStrategy) GetProviderConfig(ctx context.Context, provider string) 
 	return result, nil
 }
 
-func (s *OAuthStrategy) loadAllSettings(ctx context.Context) (map[string]map[string]any, error) {
+func (s *OAuthStrategy) GetAllProviderConfigs(ctx context.Context) (map[string]map[string]any, error) {
 	allProviders := slices.Concat(ssosettings.AllOAuthProviders, []string{social.GrafanaNetProviderName})
 
 	sections := make([]string, 1, len(allProviders)+1)

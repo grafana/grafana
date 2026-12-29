@@ -239,7 +239,7 @@ func TestIntegrationLegacyCheckGlobalParity(t *testing.T) {
 									got, err := s.LegacyCheck(legacyCheckContext(t), &authzextv1.LegacyCheckRequest{
 										Restriction: restriction,
 										Namespace:   "org-12", Subject: requester.GetUID(), Expression: expression,
-										RequesterOrgId: proto.Int64(requesterOrgID),
+										RequesterOrgId: new(requesterOrgID),
 									})
 
 									require.NoError(t, err)
@@ -349,7 +349,7 @@ func TestIntegrationLegacyCheckGlobalManagedPermissions(t *testing.T) {
 						require.NoError(t, err)
 						response, err := service.LegacyCheck(legacyCheckContext(t), &authzextv1.LegacyCheckRequest{
 							Namespace: "org-12", Subject: requester.GetUID(), Expression: expression,
-							RequesterOrgId: proto.Int64(orgID),
+							RequesterOrgId: new(orgID),
 							Restriction:    &authzextv1.LegacyActionRestriction{Actions: []string{"dashboards:read"}},
 						})
 						require.NoError(t, err)

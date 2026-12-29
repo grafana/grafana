@@ -120,20 +120,6 @@
         },
         "description": "BadRequestPublicError is returned when the request is invalid and it cannot be processed."
       },
-      "calculateDashboardDiffResponse": {
-        "content": {
-          "application/json": {
-            "schema": {
-              "items": {
-                "format": "uint8",
-                "type": "integer"
-              },
-              "type": "array"
-            }
-          }
-        },
-        "description": "(empty)"
-      },
       "cloudMigrationCreateTokenResponse": {
         "content": {
           "application/json": {
@@ -3506,22 +3492,6 @@
           "useDefaultTTL": {
             "description": "If UseDefaultTTL is enabled, then the TTLQueriesMS and TTLResourcesMS in this object is always sent as the default TTL located in grafana.ini",
             "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "CalculateDiffTarget": {
-        "properties": {
-          "dashboardId": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "unsavedDashboard": {
-            "$ref": "#/components/schemas/Json"
-          },
-          "version": {
-            "format": "int64",
-            "type": "integer"
           }
         },
         "type": "object"

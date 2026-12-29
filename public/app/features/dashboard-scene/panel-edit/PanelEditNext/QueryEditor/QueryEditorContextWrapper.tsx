@@ -444,6 +444,7 @@ export function QueryEditorContextWrapper({
         // Keep selection stable when a query is renamed so the editor stays open.
         trackQueryRename(originalRefId, updatedQuery.refId);
       },
+      replaceQuery: dataPane.replaceQuery,
       addQuery: dataPane.addQuery,
       deleteQuery: (refId: string) => {
         dataPane.deleteQuery(refId);
