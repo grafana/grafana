@@ -471,6 +471,8 @@ func TestParseAppURLAndSubURL(t *testing.T) {
 		{rootURL: "http://localhost:3000", expectedAppURL: "http://localhost:3000/"},
 		{rootURL: "http://localhost:3000/grafana", expectedAppURL: "http://localhost:3000/grafana/", expectedAppSubURL: "/grafana"},
 		{rootURL: "http://localhost:3000/grafana/", expectedAppURL: "http://localhost:3000/grafana/", expectedAppSubURL: "/grafana"},
+		{rootURL: "h2://localhost:3000/", expectedAppURL: "https://localhost:3000/"},
+		{rootURL: "h2://localhost:3000/grafana", expectedAppURL: "https://localhost:3000/grafana/", expectedAppSubURL: "/grafana"},
 	}
 
 	for _, tc := range testCases {
@@ -484,6 +486,18 @@ func TestParseAppURLAndSubURL(t *testing.T) {
 		require.Equal(t, tc.expectedAppURL, cfg.AppURL)
 		require.Equal(t, tc.expectedAppSubURL, cfg.AppSubURL)
 	}
+}
+
+func TestDefaultRootURLWithHTTP2Protocol(t *testing.T) {
+	cfg := NewCfg()
+	err := cfg.Load(CommandLineArgs{
+		HomePath: "../../",
+		Args:     []string{"cfg:server.protocol=h2", "cfg:server.domain=grafana.example.com"},
+	})
+	require.NoError(t, err)
+
+	require.Equal(t, HTTP2Scheme, cfg.Protocol)
+	require.Equal(t, "https://grafana.example.com:3000/", cfg.AppURL)
 }
 
 func TestAuthDurationSettings(t *testing.T) {
