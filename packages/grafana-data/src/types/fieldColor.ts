@@ -5,6 +5,7 @@ export enum FieldColorModeId {
   Thresholds = 'thresholds',
   PaletteClassic = 'palette-classic',
   PaletteClassicByName = 'palette-classic-by-name',
+  /** @deprecated No color mode is registered for this ID. */
   PaletteSaturated = 'palette-saturated',
   /**
    * @alpha - the color blind safe palette is experimental and may be removed or changed
