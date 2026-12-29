@@ -3,10 +3,8 @@ import { type DashboardPage, type DashboardPageArgs } from '@grafana/plugin-e2e'
 import { expect, test } from './fixtures';
 import { flows } from './helpers';
 import { type Canvas, type Panels, type Rows, type Sidebar, type Tabs } from './page-objects';
-import { PINNED_FLAGS } from './pinnedFlags';
 
 test.use({
-  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -40,12 +38,12 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
         await expect(pasteRow).toBeHidden();
         await expect(pastePanel).toBeHidden();
 
-        await panels.selectByTitle('CPU');
+        await panels.editActions('CPU').openSettings();
         await sidebar.copySelection();
         await expect(pastePanel).toBeVisible();
         await expect(pasteRow).toBeHidden();
 
-        await rows.select('Service metrics');
+        await rows.editActions('Service metrics').openSettings();
         await sidebar.copySelection();
         await expect(pasteRow).toBeVisible();
         await canvas.pasteRow();
@@ -53,7 +51,7 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
       });
 
       await test.step('Duplicate the original without reusing the pasted title', async () => {
-        await rows.select('Service metrics');
+        await rows.editActions('Service metrics').openSettings();
         await sidebar.duplicateSelection();
         await expect(rows.getTitle('Service metrics 2')).toBeVisible();
       });
@@ -194,12 +192,12 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
         await expect(pasteTab).toBeHidden();
         await expect(pastePanel).toBeHidden();
 
-        await panels.selectByTitle('CPU');
+        await panels.editActions('CPU').openSettings();
         await sidebar.copySelection();
         await expect(pastePanel).toBeVisible();
         await expect(pasteTab).toBeHidden();
 
-        await tabs.select('Service metrics');
+        await tabs.editActions('Service metrics').openSettings();
         await sidebar.copySelection();
         await expect(pasteTab).toBeVisible();
         await canvas.pasteTab();
@@ -208,7 +206,7 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
       });
 
       await test.step('Append a duplicate of the original with a distinct title', async () => {
-        await tabs.select('Service metrics');
+        await tabs.editActions('Service metrics').openSettings();
         await sidebar.duplicateSelection();
         await expect(tabs.getTitle('Service metrics 2')).toHaveAttribute('aria-selected', 'true');
       });
@@ -354,7 +352,7 @@ async function expectRowCopies(rows: Rows, panels: Panels, sidebar: Sidebar, row
       const content = rows.getContent(rowTitle);
       await content.scrollIntoViewIfNeeded();
       await expect(panels.getHeaders(undefined, content)).toHaveText(['CPU', 'Memory', 'Latency']);
-      await rows.select(rowTitle);
+      await rows.editActions(rowTitle).openSettings();
       await expect(sidebar.rowOptions.getTitleInput()).toHaveValue(rowTitle);
       await expect(sidebar.rowOptions.getFillScreenSwitch()).toBeChecked();
     }
@@ -367,6 +365,7 @@ async function expectTabCopies(tabs: Tabs, panels: Panels, sidebar: Sidebar, can
     const gridOptions = sidebar.dashboardOptions.gridLayoutOptions;
     for (const tabTitle of tabTitles) {
       await tabs.select(tabTitle);
+      await tabs.editActions(tabTitle).openSettings();
       await expect(sidebar.tabOptions.getTitleInput()).toHaveValue(tabTitle);
       await expect(panels.getHeaders(undefined, tabs.getContent(tabTitle))).toHaveText(['CPU', 'Memory', 'Latency']);
       await expect(gridOptions.getLayoutType('Auto')).toBeChecked();

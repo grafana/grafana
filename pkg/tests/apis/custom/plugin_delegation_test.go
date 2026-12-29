@@ -69,6 +69,7 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 	})
 	t.Cleanup(func() { helper.Shutdown() })
 	ctx := t.Context()
+	helper.WaitForRouterGroup(customv0alpha1.APIGroup, "custom-apis")
 
 	plugin := &fakeDelegatePlugin{}
 	registerDelegatePlugin(t, helper, plugin)
@@ -105,6 +106,8 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 		require.NoError(t, err)
 		routes := customRoutesObject("inventory", map[string][]string{"summary": {"GET", "POST"}})
 		summary := manifests.NamespacePathPrefix + "summary"
+		require.NoError(t, unstructured.SetNestedField(routes.Object, "getSummary", "spec", "paths", summary, "get", "operationId"))
+		require.NoError(t, unstructured.SetNestedField(routes.Object, "postSummary", "spec", "paths", summary, "post", "operationId"))
 		require.NoError(t, unstructured.SetNestedMap(routes.Object, map[string]any{"200": map[string]any{"$ref": "#/components/responses/SummaryResponse"}}, "spec", "paths", summary, "get", "responses"))
 		require.NoError(t, unstructured.SetNestedMap(routes.Object, map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/Summary"}}}}, "spec", "paths", summary, "post", "requestBody"))
 		require.NoError(t, unstructured.SetNestedMap(routes.Object, map[string]any{
@@ -220,11 +223,13 @@ func TestIntegrationCustomAPIPluginDelegation(t *testing.T) {
 		pathItem := document.Paths.Paths["/apis/"+group+"/"+manifests.Version+"/namespaces/{namespace}/summary"]
 		require.NotNil(t, pathItem)
 		require.NotNil(t, pathItem.Get)
+		require.Equal(t, "getSummary", pathItem.Get.OperationId)
 		require.NotNil(t, pathItem.Get.Responses)
 		response := pathItem.Get.Responses.StatusCodeResponses[http.StatusOK]
 		require.NotNil(t, response)
 		require.Equal(t, "#/components/responses/SummaryResponse", response.Ref.String())
 		require.NotNil(t, pathItem.Post)
+		require.Equal(t, "postSummary", pathItem.Post.OperationId)
 		require.NotNil(t, pathItem.Post.RequestBody)
 		body := pathItem.Post.RequestBody.Content["application/json"]
 		require.NotNil(t, body)

@@ -72,7 +72,7 @@ func (hs *HTTPServer) appSettingsAPI() *legacyplugins.Handler {
 			ctx := identity.WithOriginalIdentityUID(r.Context(), caller.GetUID())
 			ctx = identity.WithServiceIdentityContext(ctx, caller.GetOrgID(), func(service *identity.StaticRequester) {
 				service.Namespace = hs.namespacer(caller.GetOrgID())
-				pluginID := strings.Split(strings.TrimPrefix(r.URL.Path, "/apis/"), "/")[0]
+				pluginID, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/apis/"), "/")
 				service.AccessTokenClaims = &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{
 					Permissions: []string{pluginID + "/app:get", pluginID + "/app:create", pluginID + "/app:update", pluginID + "/app:delete"},
 				}}

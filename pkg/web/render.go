@@ -26,8 +26,7 @@ import (
 )
 
 // Renderer is a Middleware that injects a template renderer into the macaron context, enabling ctx.HTML calls in the handlers.
-// If MACARON_ENV is set to "development" then templates will be recompiled on every request. For more performance, set the
-// MACARON_ENV environment variable to "production".
+// Development muxes recompile templates on every request.
 func Renderer(dir, leftDelim, rightDelim string) Middleware {
 	var devEnvGr singleflight.Group
 	fs := os.DirFS(dir)
@@ -39,7 +38,7 @@ func Renderer(dir, leftDelim, rightDelim string) Middleware {
 		return http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 			ctx := FromContext(req.Context())
 			ctx.template = t
-			if Env == DEV {
+			if ctx.env == DEV {
 				tt, err, _ := devEnvGr.Do("dev", func() (any, error) {
 					return compileTemplates(fs, leftDelim, rightDelim)
 				})

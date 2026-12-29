@@ -18,7 +18,6 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
-	"k8s.io/utils/ptr"
 
 	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -579,7 +578,7 @@ func TestGRPCStore_APISendsTimeEnd(t *testing.T) {
 
 		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "range", Namespace: ns},
-			Spec:       annotationv1beta1.AnnotationSpec{Text: "range", Time: 1000, TimeEnd: ptr.To(int64(2000))},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "range", Time: 1000, TimeEnd: new(int64(2000))},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 

@@ -5,8 +5,7 @@ import (
 	"time"
 
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
-	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -42,7 +41,7 @@ func JitterStrategyFrom(cfg setting.UnifiedAlertingSettings, _ featuremgmt.Featu
 // its interval and a base interval. All rules of a sequence share one unit and one interval, so they share one
 // offset. The resulting number of ticks is non-negative. We assume the interval is a multiple of baseInterval
 // and greater than or equal to it.
-func jitterOffsetInTicks(unit rule.EvalUnitKey, interval, baseInterval time.Duration, strategy JitterStrategy) int64 {
+func jitterOffsetInTicks(unit enginerule.EvalUnitKey, interval, baseInterval time.Duration, strategy JitterStrategy) int64 {
 	if strategy == JitterNever {
 		return 0
 	}
@@ -65,12 +64,11 @@ func jitterOffsetInTicks(unit rule.EvalUnitKey, interval, baseInterval time.Dura
 // JitterOffsetInDuration gives the jitter offset for a rule evaluated on its own, in terms of a duration relative
 // to its interval and a base interval. A rule in a stored sequence takes the sequence's offset in the scheduler,
 // which this function cannot know.
-func JitterOffsetInDuration(r *ngmodels.AlertRule, baseInterval time.Duration, strategy JitterStrategy) time.Duration {
-	decoded := rule.Decode([]*ngmodels.AlertRule{r}, nil, nil, rule.DecodeOptions{})[0]
-	return time.Duration(jitterOffsetInTicks(decoded.EvalUnit(), decoded.Interval(), baseInterval, strategy)) * baseInterval
+func JitterOffsetInDuration(r *enginerule.Rule, baseInterval time.Duration, strategy JitterStrategy) time.Duration {
+	return time.Duration(jitterOffsetInTicks(r.EvalUnit(), r.Interval(), baseInterval, strategy)) * baseInterval
 }
 
-func jitterHash(unit rule.EvalUnitKey) uint64 {
+func jitterHash(unit enginerule.EvalUnitKey) uint64 {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(unit.String()))
 	return h.Sum64()
