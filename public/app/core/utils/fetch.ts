@@ -59,10 +59,10 @@ const putHeaderParser: HeaderParser = parseHeaderByMethodFactory('put');
 const patchHeaderParser: HeaderParser = parseHeaderByMethodFactory('patch');
 
 const headerParsers = [postHeaderParser, putHeaderParser, patchHeaderParser, defaultHeaderParser];
-const unsafeCharacters = /[^\u0000-\u00ff]/g;
+const unsafeCharacters = /[^\u0000-\u007f]/g;
 
 /**
- * Header values can only contain ISO-8859-1 characters. If a header key or value contains characters outside of this, we will encode the whole value.
+ * Header values should only contain ASCII characters, because WAFs and proxies can reject anything else. If a header key or value contains characters outside of this, we will encode the whole value.
  * Since `encodeURI` also encodes spaces, we won't encode if the value doesn't contain any unsafe characters.
  */
 function sanitizeHeader(v: string) {
