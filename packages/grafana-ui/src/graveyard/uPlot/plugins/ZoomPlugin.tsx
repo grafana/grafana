@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react';
 
 import { UPlotConfigBuilder } from '../../../components/uPlot/config/UPlotConfigBuilder';
+import { useRemovalUsage } from '../../removalUsage';
 
 interface ZoomPluginProps {
   onZoom: (range: { from: number; to: number }) => void;
@@ -17,6 +18,7 @@ const maybeZoomAction = (e?: MouseEvent | null) => e != null && !e.ctrlKey && !e
  * @alpha
  */
 export const ZoomPlugin = ({ onZoom, config, withZoomY = false }: ZoomPluginProps) => {
+  useRemovalUsage('ZoomPlugin');
   useLayoutEffect(() => {
     let yZoomed = false;
     let yDrag = false;

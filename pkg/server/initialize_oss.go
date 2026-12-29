@@ -10,6 +10,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -108,4 +109,8 @@ func InitializeRouterAdmission(*setting.Cfg) (router.Admission, error) {
 // signed access tokens.
 func InitializeRouterTokenAuthentication(*setting.Cfg) (router.TokenAuthentication, error) {
 	return nil, nil
+}
+
+func InitializeEnterpriseOperators() []runner.Operator {
+	return nil
 }

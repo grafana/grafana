@@ -237,6 +237,8 @@ const PLAN_ARRANGE_ACTIONS = new Set<DashboardActionMeta['actionId']>([
   'tab.move',
 ]);
 
+const COMPOSER_MANUAL_ACTIONS = new Set<DashboardActionMeta['actionId']>(['panel.duplicate', 'panel.remove']);
+
 type PanelStyles = {
   fieldConfig?: { defaults: Partial<FieldConfig> };
   options?: Record<string, unknown>;
@@ -344,7 +346,9 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       source,
       startedAt: performance.now(),
       manualChanges: false,
-      assistantChanges: false,
+      // Pending changes are the Assistant's, already in the dashboard's state when the period starts,
+      // so no write of its own records them.
+      assistantChanges: Boolean(getScenePendingChangePreview(this.state)?.previewing),
       manualEdits: new Map(),
       aiEdits: new Map(),
       // A save ends a period without leaving Composer, so the next one can start with Composer already open.
@@ -517,9 +521,17 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     if (isArrangingPlan(this.state)) {
       return meta !== undefined && PLAN_ARRANGE_ACTIONS.has(meta.actionId);
     }
-    // In Composer only Assistant writes; one over Viewing switches Composer to Editing first.
     if (isComposerMode(this.state)) {
-      return this._assistantWrites > 0 && (isComposerEditing(this.state) || this.startComposerEditingForAssistant());
+      if (this._assistantWrites === 0) {
+        return (
+          meta !== undefined &&
+          COMPOSER_MANUAL_ACTIONS.has(meta.actionId) &&
+          isComposerEditing(this.state) &&
+          !this.getComposerSession()?.assistantWorking
+        );
+      }
+      // An Assistant write over Viewing switches Composer to Editing first.
+      return isComposerEditing(this.state) || this.startComposerEditingForAssistant();
     }
     if (dashboardModesEnabled() && getDashboardMode(this.state) === 'agent' && this._assistantWrites === 0) {
       return this.setDashboardMode('edit', 'manual_change');
@@ -594,6 +606,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private _activationHandler() {
     this._modePickerShown = false;
     this._modePickerOpened = false;
+    this._urlSync.resumeEditPanel();
     let prevSceneContext = window.__grafanaSceneContext;
     const { pathname } = locationService.getLocation();
     const isNew = pathname === '/dashboard/new';

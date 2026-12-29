@@ -31,10 +31,13 @@ import {
   type NotebookCommentPanelOpenedProperties,
   type NotebookCommentPanelFilteredProperties,
   type NotebookCommentThreadSelectedProperties,
+  type NotebookCommentLinkCopiedProperties,
+  type NotebookCommentLinkOpenedProperties,
   type NotebookCommentActionFailedProperties,
   type NotebookCommentSurface,
   type NotebookCommentAction,
   type NotebookCommentPanelFilter,
+  type NotebookCommentLinkOutcome,
   type NotebookCreatedProperties,
   type NotebookDeletedProperties,
   type NotebookDeleteSource,
@@ -183,6 +186,12 @@ const createCommentPanelFilteredEvent =
 /** Fired when a thread is picked in the Comments pane. */
 const createCommentThreadSelectedEvent =
   createNotebookEvent<NotebookCommentThreadSelectedProperties>('comment_thread_selected');
+
+/** Fired once the link to a thread has been put on the clipboard. Not the notebook's own link, which is `link_copied`. */
+const createCommentLinkCopiedEvent = createNotebookEvent<NotebookCommentLinkCopiedProperties>('comment_link_copied');
+
+/** Fired when a link to a thread is opened, whether or not it still leads anywhere. */
+const createCommentLinkOpenedEvent = createNotebookEvent<NotebookCommentLinkOpenedProperties>('comment_link_opened');
 
 /** Fired when the server or the network refuses a comment action. Nothing was saved. */
 const createCommentActionFailedEvent =
@@ -425,6 +434,14 @@ export const NotebookAnalytics = {
 
   commentThreadSelected(notebookUid: string, isResolved: boolean, blockDeleted: boolean): void {
     createCommentThreadSelectedEvent({ notebookUid, isResolved, blockDeleted });
+  },
+
+  commentLinkCopied(notebookUid: string, surface: NotebookCommentSurface): void {
+    createCommentLinkCopiedEvent({ notebookUid, surface });
+  },
+
+  commentLinkOpened(notebookUid: string, outcome: NotebookCommentLinkOutcome): void {
+    createCommentLinkOpenedEvent({ notebookUid, outcome });
   },
 
   commentActionFailed(

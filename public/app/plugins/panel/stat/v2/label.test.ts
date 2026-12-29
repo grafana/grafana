@@ -1,4 +1,7 @@
-import { mapLegacyTextMode, resolveLabel } from './label';
+import { BigValueTextMode } from '@grafana/schema';
+
+import { isColorOnly, mapLegacyTextMode, resolveLabel } from './label';
+import { type StatV2Options } from './types';
 
 const replace = (v: string) => v.replace('$host', 'web-1');
 
@@ -33,5 +36,15 @@ describe('label', () => {
   it('follows a legacy text mode until showLabel is saved', () => {
     expect(resolveLabel({ textMode: 'value' as never }, 'cpu', replace)).toBeUndefined();
     expect(resolveLabel({ textMode: 'value' as never, showLabel: true }, 'cpu', replace)).toBe('cpu');
+  });
+
+  it.each<{ options: Partial<StatV2Options>; expected: boolean }>([
+    { options: { textMode: BigValueTextMode.None }, expected: true },
+    { options: { textMode: BigValueTextMode.None, showLabel: true }, expected: false },
+    { options: { textMode: BigValueTextMode.None, showValue: true }, expected: false },
+    { options: { textMode: BigValueTextMode.Value, showLabel: false }, expected: false },
+    { options: {}, expected: false },
+  ])('tells whether $options shows only the color: $expected', ({ options, expected }) => {
+    expect(isColorOnly(options)).toBe(expected);
   });
 });
