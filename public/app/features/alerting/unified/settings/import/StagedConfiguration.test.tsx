@@ -8,6 +8,12 @@ import { convertResponse } from '../../mocks/convertApi';
 import { ALERTING_API_SERVER_BASE_URL, getK8sResponse } from '../../mocks/server/utils';
 
 import { StagedConfiguration } from './StagedConfiguration';
+import { parseStagedAlertmanagerConfig } from './stagedConfig';
+
+jest.mock('./stagedConfig', () => {
+  const actual = jest.requireActual('./stagedConfig');
+  return { ...actual, parseStagedAlertmanagerConfig: jest.fn(actual.parseStagedAlertmanagerConfig) };
+});
 
 const alertmanagerConfig = `
 route:
@@ -65,6 +71,8 @@ const receiver = (title: string, name: string) => ({
   spec: { title, integrations: [] },
 });
 
+const getViewHrefs = () => screen.getAllByRole('link', { name: /view/i }).map((link) => link.getAttribute('href'));
+
 const ui = {
   heading: byRole('heading', { name: 'prometheus-prod' }),
   badge: byText(/staged · read-only/i),
@@ -79,6 +87,7 @@ const ui = {
   promoteButton: byRole('button', { name: /^promote$/i }),
   promoteModalTitle: byRole('heading', { name: /promote this configuration/i }),
   revertModalTitle: byRole('heading', { name: /revert this staged configuration/i }),
+  cancelButton: byRole('button', { name: /cancel/i }),
   noPermissionTooltip: byText(/don't have permission to modify/i),
 };
 
@@ -233,6 +242,42 @@ describe('StagedConfiguration', () => {
 
     // The imported root is the root of managed route "prometheus-prod", not the Grafana default policy.
     expect(screen.queryByText(/default policy/i)).not.toBeInTheDocument();
+  });
+
+  it('parses the staged config once across rerenders and modal toggles', async () => {
+    jest.mocked(parseStagedAlertmanagerConfig).mockClear();
+    const { user, rerender } = render(<StagedConfiguration stagedConfig={stagedConfig} canPromote canRevert />);
+    await user.click(ui.expandAll.get());
+    // The contact points request has resolved once their links use the persisted UID.
+    await waitFor(() => expect(getViewHrefs()).toContainEqual(expect.stringContaining('/receivers/uid-default/edit')));
+
+    rerender(<StagedConfiguration stagedConfig={stagedConfig} canPromote canRevert />);
+    await user.click(ui.revertButton.get());
+    await user.click(await ui.cancelButton.find());
+    await waitFor(() => expect(ui.revertModalTitle.query()).not.toBeInTheDocument());
+
+    expect(parseStagedAlertmanagerConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-resolves the link names when the live config changes', async () => {
+    const { user, rerender } = render(<StagedConfiguration stagedConfig={stagedConfig} canPromote canRevert />);
+    await user.click(ui.expandAll.get());
+    await waitFor(() => expect(getViewHrefs()).toContainEqual(expect.stringContaining('/receivers/uid-default/edit')));
+
+    // "default" now collides with a live receiver, so the staged copy is addressed by its merged name.
+    rerender(
+      <StagedConfiguration
+        stagedConfig={stagedConfig}
+        canPromote
+        canRevert
+        liveConfig={{ receivers: [{ name: 'default' }] }}
+      />
+    );
+
+    await waitFor(() =>
+      expect(getViewHrefs()).toContainEqual(expect.stringContaining('/receivers/uid-default-staged/edit'))
+    );
+    expect(getViewHrefs()).not.toContainEqual(expect.stringContaining('/receivers/uid-default/edit'));
   });
 
   it('shows an error when the configuration cannot be parsed', () => {

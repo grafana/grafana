@@ -31,6 +31,7 @@ export function usePauseRuleInGroup() {
       payload: newRuleGroupDefinition,
       notificationOptions: {
         successMessage: pause ? rulePausedMessage : ruleResumedMessage,
+        showErrorAlert: false,
       },
     }).unwrap();
   });

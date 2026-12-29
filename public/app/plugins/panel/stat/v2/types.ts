@@ -11,6 +11,7 @@ export type StatComparisonValue = 'percent' | 'absolute' | 'both';
 export interface StatV2Options extends Options {
   showLabel?: boolean;
   labelText?: string;
+  showValue?: boolean;
   size?: StatSize;
   layout?: StatLayoutFormat;
   colorStyle?: StatColorStyle;

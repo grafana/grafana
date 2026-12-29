@@ -360,7 +360,7 @@ func TestIntegrationDashboardAnnotations(t *testing.T) {
 	warmFromStore(ctx, t, st, dbstore, ruleStore, ng.InstanceStore)
 	bValue := float64(42)
 	cValue := float64(1)
-	_, _ = st.ProcessEvalResults(ctx, evaluationTime, rule, eval.Results{{
+	_, _ = st.ProcessEvalResults(ctx, evaluationTime, state.RuleFromForTest(rule), eval.Results{{
 		Instance:    data.Labels{"instance_label": "testValue2"},
 		State:       eval.Alerting,
 		EvaluatedAt: evaluationTime,
@@ -424,7 +424,7 @@ func TestIntegrationProcessEvalResultsTemplatedLabelKeysAreNotExpanded(t *testin
 	})
 
 	warmFromStore(ctx, t, st, dbstore, ruleStore, ng.InstanceStore)
-	_, _ = st.ProcessEvalResults(ctx, evaluationTime, rule, eval.Results{{
+	_, _ = st.ProcessEvalResults(ctx, evaluationTime, state.RuleFromForTest(rule), eval.Results{{
 		Instance:    data.Labels{"instance_label": "test-value"},
 		State:       eval.Alerting,
 		EvaluatedAt: evaluationTime,
@@ -1811,7 +1811,7 @@ func TestProcessEvalResults(t *testing.T) {
 						res[i].EvaluatedAt = evalTime
 					}
 					clk.Set(evalTime)
-					_, _ = st.ProcessEvalResults(t.Context(), evalTime, tc.alertRule, res, systemLabels, state.NoopSender)
+					_, _ = st.ProcessEvalResults(t.Context(), evalTime, state.RuleFromForTest(tc.alertRule), res, systemLabels, state.NoopSender)
 					results += len(res)
 				}
 
@@ -1913,7 +1913,7 @@ func TestProcessEvalResults(t *testing.T) {
 			}),
 		)}
 
-		_, _ = st.ProcessEvalResults(t.Context(), time, rule, res, systemLabels, state.NoopSender)
+		_, _ = st.ProcessEvalResults(t.Context(), time, state.RuleFromForTest(rule), res, systemLabels, state.NoopSender)
 
 		states := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 		require.Len(t, states, 1)
@@ -1943,7 +1943,7 @@ func TestProcessEvalResults(t *testing.T) {
 		now := clk.Now()
 		var results = eval.GenerateResults(rand.Intn(4)+1, eval.ResultGen(eval.WithEvaluatedAt(now)))
 
-		states, _ := st.ProcessEvalResults(t.Context(), now, rule, results, make(data.Labels), nil)
+		states, _ := st.ProcessEvalResults(t.Context(), now, state.RuleFromForTest(rule), results, make(data.Labels), nil)
 		require.NotEmpty(t, states)
 
 		savedStates := make(map[data.Fingerprint]models.AlertInstance)
@@ -2122,7 +2122,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 					evalTime = re.EvaluatedAt
 				}
 			}
-			_, _ = st.ProcessEvalResults(t.Context(), evalTime, rule, res, data.Labels{
+			_, _ = st.ProcessEvalResults(t.Context(), evalTime, state.RuleFromForTest(rule), res, data.Labels{
 				"alertname":                    rule.Title,
 				"__alert_rule_namespace_uid__": rule.NamespaceUID,
 				"__alert_rule_uid__":           rule.UID,
@@ -2208,7 +2208,7 @@ func TestStaleResults(t *testing.T) {
 
 	// Init
 	var statesToSend state.StateTransitions
-	processed, _ := st.ProcessEvalResults(ctx, clk.Now(), rule, initResults, nil, func(_ context.Context, states state.StateTransitions) {
+	processed, _ := st.ProcessEvalResults(ctx, clk.Now(), state.RuleFromForTest(rule), initResults, nil, func(_ context.Context, states state.StateTransitions) {
 		statesToSend = states
 	})
 	checkExpectedStateTransitions(t, processed, initStates)
@@ -2230,7 +2230,7 @@ func TestStaleResults(t *testing.T) {
 
 	var expectedStaleKeys []models.AlertInstanceKey
 	t.Run("should mark missing states as stale", func(t *testing.T) {
-		processed, _ = st.ProcessEvalResults(ctx, clk.Now(), rule, results, nil, nil)
+		processed, _ = st.ProcessEvalResults(ctx, clk.Now(), state.RuleFromForTest(rule), results, nil, nil)
 		checkExpectedStateTransitions(t, processed, initStates)
 		for _, s := range processed {
 			if s.CacheID == state1 {
@@ -2526,7 +2526,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 			assert.Equal(t, tc.startingStateCacheCount, len(existingStatesForRule))
 			assert.Equal(t, tc.startingInstanceDBCount, len(alerts))
 
-			transitions := st.ResetStateByRuleUID(ctx, rule, models.StateReasonPaused)
+			transitions := st.ResetStateByRuleUID(ctx, state.RuleFromForTest(rule), models.StateReasonPaused)
 
 			// Check that the deleted states are the same as the ones that were in cache
 			assert.Equal(t, tc.startingStateCacheCount, len(transitions))
@@ -2812,7 +2812,7 @@ func TestStateManager_HistorianIntegration(t *testing.T) {
 				_, _ = mgr.ProcessEvalResults(
 					t.Context(),
 					evalTime,
-					scenario.rule,
+					state.RuleFromForTest(scenario.rule),
 					results,
 					make(data.Labels),
 					nil,

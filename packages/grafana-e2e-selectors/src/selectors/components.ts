@@ -663,6 +663,11 @@ export const versionedComponents = {
           [MIN_GRAFANA_VERSION]: 'data-testid Bar gauge value',
         },
       },
+      BigValue: {
+        container: {
+          '13.4.0': 'data-testid big-value container',
+        },
+      },
       Histogram: {
         container: {
           ['13.1.0']: 'data-testid viz-layout',

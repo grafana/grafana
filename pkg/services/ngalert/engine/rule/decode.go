@@ -126,6 +126,8 @@ func decodeOne(src *models.AlertRule, folders map[models.FolderKey]string, featu
 	}
 	if src.NotificationSettings != nil {
 		r.routingLabels = maps.Clone(map[string]string(src.NotificationSettings.ToLabels(features)))
+		fp := uint64(src.NotificationSettings.Fingerprint(nil))
+		r.notificationFingerprint = &fp
 	}
 	if src.Record != nil {
 		r.kind = KindRecording
