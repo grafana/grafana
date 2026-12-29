@@ -764,7 +764,7 @@ describe('Canvas', () => {
                 {
                   api: 'CanvasPanel',
                   pluginId: 'canvas',
-                  pluginVersion: meta.info.version,
+                  pluginVersion: meta.info?.version,
                   build: 'test-build',
                   targetMajor: '14',
                 },

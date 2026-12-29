@@ -20,7 +20,7 @@ export function initRemovalTelemetry(faro: Pick<Faro['api'], 'pushEvent'>, build
       api,
       build,
       targetMajor: '14',
-      ...(meta && { pluginId: meta.id, pluginVersion: meta.info.version }),
+      ...(meta && { pluginId: meta.id, pluginVersion: meta.info?.version }),
     });
   });
   faro.pushEvent('grafana_removal_coverage', { build, targetMajor: '14' });
