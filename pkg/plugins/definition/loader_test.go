@@ -2,6 +2,7 @@ package definition
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"testing"
@@ -461,4 +462,30 @@ func TestLoadInfoSplitsPluginAPIGroups(t *testing.T) {
 	require.Equal(t, "test-app", info.Settings.Group)
 	require.Len(t, info.Manifests, 1)
 	require.Equal(t, "things.ext.grafana.app", info.Manifests[0].Group)
+}
+
+// Both plugins get a plugin manifest, so only ShipsPluginManifest tells which
+// was published with one.
+func TestLoadInfoShipsPluginManifest(t *testing.T) {
+	jsonData := plugins.JSONData{ID: "test-app", Type: plugins.TypeApp}
+	for name, tc := range map[string]struct {
+		files fstest.MapFS
+		want  bool
+	}{
+		"plugin.api.json": {files: fstest.MapFS{pluginAPIManifestFile: &fstest.MapFile{Data: []byte(pluginAPIJSON)}}, want: true},
+		"plugin.json":     {files: fstest.MapFS{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			info, err := loadInfo(tc.files, jsonData, Options{ProjectPluginManifest: true})
+			require.NoError(t, err)
+			require.NotNil(t, info.Plugin)
+			require.Equal(t, tc.want, info.ShipsPluginManifest)
+
+			raw, err := json.Marshal(info)
+			require.NoError(t, err)
+			var published PluginDefinition
+			require.NoError(t, json.Unmarshal(raw, &published))
+			require.Equal(t, tc.want, published.ShipsPluginManifest, "a remote router reads it from the published definition")
+		})
+	}
 }
