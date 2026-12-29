@@ -1372,6 +1372,18 @@ describe('drag selection', () => {
     expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
   });
 
+  it('keeps the drag selection outline of a partly visible panel inside the overlay', () => {
+    const { session } = setupInBody();
+    panelRect = { left: 700, top: 600, width: 400, height: 300 };
+    pickElements(session);
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+
+    fireEvent.pointerDown(overlay, { clientX: 650, clientY: 550, button: 0 });
+    fireEvent.pointerMove(overlay, { clientX: 800, clientY: 700 });
+
+    expect(screen.getByTestId('composer-drag-covered')).toHaveStyle({ width: '324px', height: '168px' });
+  });
+
   it('leaves the pick pending after a drag that covers no element, and draws no region', async () => {
     const { session } = setupInBody();
     const settled = track(pickElements(session));
@@ -3080,6 +3092,18 @@ describe('pick hint', () => {
     frame();
 
     expect(hint()!.style.transform).toBe('translate(488px, 312px)');
+  });
+
+  it('clamps the flipped hint to the overlay’s left and top edges when neither side has room', () => {
+    const { startPick } = setup();
+    contentRect = { left: 100, top: 200, width: 300, height: 60 };
+    startPick();
+
+    // The 200x24 hint plus its 12px offset cannot fit on either side of the centre.
+    move(250, 230);
+    frame();
+
+    expect(hint()!.style.transform).toBe('translate(0px, 0px)');
   });
 
   it('hides while dragging and when the pointer leaves the dashboard, then comes back', () => {
