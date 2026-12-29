@@ -63,6 +63,7 @@
     "params-editor": {
       "aria-label-add": "添加",
       "aria-label-delete": "删除",
+      "label-content-type": "",
       "placeholder-key": "密钥",
       "placeholder-name": "名称",
       "placeholder-value": "值"
@@ -3493,6 +3494,8 @@
         "success": "规则已成功添加"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "规则已成功删除"
       },
       "health": {
@@ -17584,6 +17587,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "显示百分比变化",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "文字对齐",
     "name-text-mode": "文字模式",
