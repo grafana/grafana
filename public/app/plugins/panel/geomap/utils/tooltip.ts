@@ -126,10 +126,9 @@ export const pointerMoveListener = (evt: MapBrowserEvent, panel: GeomapPanel) =>
         // differ due to floating-point imprecision from geocoding or lookup mode.
         if (layer instanceof WebGLPointsLayer) {
           const featureGeom = feature.getGeometry();
-const source = layer.getSource();
-if (featureGeom instanceof Point && source) {
+          const source = layer.getSource();
+          if (featureGeom instanceof Point && source) {
             const featureCoords = featureGeom.getCoordinates();
-            const source = layer.getSource()!;
             let addedFeatures = false;
             source.forEachFeature((otherFeature: FeatureLike) => {
               // Ignore duplicates
