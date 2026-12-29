@@ -751,3 +751,59 @@ describe('useAutoSyncConfiguration — save / disable', () => {
     expect(notifySuccess).not.toHaveBeenCalled();
   });
 });
+
+describe('useAutoSyncConfiguration — stable returns', () => {
+  const functionKeys = ['save', 'disableSync', 'predictSyncIdentifier', 'getSyncIdentifier', 'setSelectedUid'] as const;
+
+  type Hook = ReturnType<typeof useAutoSyncConfiguration>;
+
+  // Names the function that changed, which a bare `toBe` on a function cannot.
+  function expectSameFunctions(before: Hook, after: Hook) {
+    functionKeys.forEach((key) => expect([key, after[key] === before[key]]).toEqual([key, true]));
+  }
+
+  async function renderLoadedHook() {
+    setupStatefulAutoSyncConfig(server);
+    setupDatasourcesEndpoint(server, [MIMIR_DS]);
+    const view = renderAutoSyncHook();
+    await waitFor(() => expect(view.result.current.isReady).toBe(true));
+    await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+    return view;
+  }
+
+  it('keeps the same functions across rerenders while the Config is unchanged', async () => {
+    const { result, rerender } = await renderLoadedHook();
+    const before = result.current;
+
+    rerender();
+
+    expectSameFunctions(before, result.current);
+  });
+
+  it('keeps the same functions while a write is in flight', async () => {
+    const { result } = await renderLoadedHook();
+    const before = result.current;
+
+    let write!: Promise<boolean>;
+    act(() => {
+      write = result.current.save('mimir-uid');
+    });
+
+    expect(result.current.isPending).toBe(true);
+    expectSameFunctions(before, result.current);
+    await act(async () => write);
+  });
+
+  it('gives the Config-derived functions a new identity once the Config changes', async () => {
+    const { result } = await renderLoadedHook();
+    const { getSyncIdentifier, predictSyncIdentifier } = result.current;
+
+    await act(async () => {
+      await result.current.save('mimir-uid');
+    });
+
+    await waitFor(() => expect(result.current.state).toEqual({ kind: 'configured', uid: 'mimir-uid' }));
+    expect(result.current.getSyncIdentifier).not.toBe(getSyncIdentifier);
+    expect(result.current.predictSyncIdentifier).not.toBe(predictSyncIdentifier);
+  });
+});

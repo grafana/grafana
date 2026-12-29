@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type AlertManagerDataSourceJsonData } from '@grafana/alerting/internal';
 import { type DataSourceSettings } from '@grafana/data';
@@ -109,7 +109,7 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
     });
   }, [readErrorMessage, readErrorStatus]);
 
-  const notifyNotReady = () => {
+  const notifyNotReady = useCallback(() => {
     if (readErrorMessage) {
       notify.error(
         t('alerting.settings.auto-sync.read-error-title', 'Could not load the auto-sync configuration'),
@@ -121,38 +121,54 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
       t('alerting.settings.auto-sync.not-ready-title', 'Auto-sync is still initializing'),
       autoSyncInitializingMessage()
     );
-  };
+  }, [notify, readErrorMessage]);
 
-  const persist = async (uid: string, opts?: { silent?: boolean }): Promise<boolean> => {
-    if (!configResource) {
-      notifyNotReady();
-      return false;
-    }
-
-    try {
-      await (uid ? setSource({ uid }) : clearSource());
-      if (!opts?.silent) {
-        notify.success(
-          uid
-            ? t('alerting.settings.auto-sync.save-success', 'Mimir Alertmanager auto-sync enabled')
-            : t('alerting.settings.auto-sync.disable-success', 'Mimir Alertmanager auto-sync disabled')
-        );
-      }
-      setSelectedOverride(null);
-      return true;
-    } catch (err) {
-      // The singleton disappeared between load and save (or was never seeded).
-      if (isNotFoundError(err)) {
+  const persist = useCallback(
+    async (uid: string, opts?: { silent?: boolean }): Promise<boolean> => {
+      if (!configResource) {
         notifyNotReady();
         return false;
       }
-      notify.error(
-        t('alerting.settings.auto-sync.save-error', 'Failed to save Mimir Alertmanager auto-sync'),
-        stringifyErrorLike(err)
-      );
-      return false;
-    }
-  };
+
+      try {
+        await (uid ? setSource({ uid }) : clearSource());
+        if (!opts?.silent) {
+          notify.success(
+            uid
+              ? t('alerting.settings.auto-sync.save-success', 'Mimir Alertmanager auto-sync enabled')
+              : t('alerting.settings.auto-sync.disable-success', 'Mimir Alertmanager auto-sync disabled')
+          );
+        }
+        setSelectedOverride(null);
+        return true;
+      } catch (err) {
+        // The singleton disappeared between load and save (or was never seeded).
+        if (isNotFoundError(err)) {
+          notifyNotReady();
+          return false;
+        }
+        notify.error(
+          t('alerting.settings.auto-sync.save-error', 'Failed to save Mimir Alertmanager auto-sync'),
+          stringifyErrorLike(err)
+        );
+        return false;
+      }
+    },
+    [configResource, setSource, clearSource, notify, notifyNotReady]
+  );
+
+  const save = useCallback(
+    (uidOverride?: string, opts?: { silent?: boolean }) => persist(uidOverride ?? selectedUid, opts),
+    [persist, selectedUid]
+  );
+  // Clearing the UID, not deleting: delete is denied on the singleton, and admission permits clearing.
+  const disableSync = useCallback(() => persist(''), [persist]);
+  const getIdentifier = useCallback((uid: string) => getSyncIdentifier(configResource, uid), [configResource]);
+  const predictIdentifier = useCallback(
+    (uid: string, datasourceName: string, inUse: SyncIdentifiersInUse) =>
+      predictSyncIdentifier(configResource, uid, datasourceName, inUse),
+    [configResource]
+  );
 
   return {
     state,
@@ -160,13 +176,11 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
     autoSyncEligibleAlertmanagers,
     selectedUid,
     lastSyncedUid: configResource?.status?.externalAlertmanagerSync?.datasourceUid ?? '',
-    setSelectedUid: (uid: string) => setSelectedOverride(uid),
-    getSyncIdentifier: (uid: string) => getSyncIdentifier(configResource, uid),
-    predictSyncIdentifier: (uid: string, datasourceName: string, inUse: SyncIdentifiersInUse) =>
-      predictSyncIdentifier(configResource, uid, datasourceName, inUse),
-    save: (uidOverride?: string, opts?: { silent?: boolean }) => persist(uidOverride ?? selectedUid, opts),
-    // Clearing the UID, not deleting: delete is denied on the singleton, and admission permits clearing.
-    disableSync: () => persist(''),
+    setSelectedUid: setSelectedOverride,
+    getSyncIdentifier: getIdentifier,
+    predictSyncIdentifier: predictIdentifier,
+    save,
+    disableSync,
     isPending: isUpdating,
     isLoading: isLoadingConfig || isLoadingDatasources,
     isReady,
