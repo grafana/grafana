@@ -24,7 +24,13 @@ describe('withSubPath', () => {
     );
   });
 
-  it('leaves requests to other origins alone', () => {
+  it('adds the sub-path when the spec selects another scheme than the page uses', () => {
+    expect(withSubPath('http://grafana.example.com/api/datasources', page)).toBe(
+      'http://grafana.example.com/grafana/api/datasources'
+    );
+  });
+
+  it('leaves requests to other hosts alone', () => {
     const url = 'https://other.example.com/api/datasources';
     expect(withSubPath(url, page)).toBe(url);
   });

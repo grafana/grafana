@@ -7,7 +7,8 @@ export function withSubPath(requestUrl: string, pageUrl: string): string {
   const base = new URL('.', pageUrl);
   const url = new URL(requestUrl, pageUrl);
 
-  if (url.origin !== base.origin || url.pathname.startsWith(base.pathname)) {
+  // Compare hosts, not origins: the v2 spec lists http first, so its requests use http even on an https page.
+  if (url.host !== base.host || url.pathname.startsWith(base.pathname)) {
     return requestUrl;
   }
 
