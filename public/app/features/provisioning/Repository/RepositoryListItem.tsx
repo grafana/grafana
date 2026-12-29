@@ -23,7 +23,6 @@ import {
   isProvisioningResourceReadOnly,
 } from '../utils/managedResource';
 import { getRepositoryEditUrl, getRepositoryResourcesUrl } from '../utils/repository';
-import { getManagedReadOnlyTooltip } from '../utils/tooltip';
 
 import { SyncRepository } from './SyncRepository';
 
@@ -144,28 +143,20 @@ export function RepositoryListItem({ repository }: Props) {
           >
             <Trans i18nKey="provisioning.repository-card.export">Export</Trans>
           </Button>
-          {isConfigReadOnly ? (
-            // Not a disabled LinkButton: that keeps its href and Tooltip restores tabIndex, so the
-            // link stays reachable by keyboard, while pointerEvents:none hides the explanation.
-            <Button variant="secondary" icon="cog" size="md" disabled tooltip={getManagedReadOnlyTooltip()}>
-              <Trans i18nKey="provisioning.repository-card.settings">Settings</Trans>
-            </Button>
-          ) : (
-            <LinkButton
-              variant="secondary"
-              icon="cog"
-              href={getRepositoryEditUrl(name)}
-              size="md"
-              onClick={() => {
-                reportInteraction('grafana_provisioning_repository_settings_opened', {
-                  repositoryName: name,
-                  repositoryType: spec?.type ?? 'unknown',
-                });
-              }}
-            >
-              <Trans i18nKey="provisioning.repository-card.settings">Settings</Trans>
-            </LinkButton>
-          )}
+          <LinkButton
+            variant="secondary"
+            icon="cog"
+            href={getRepositoryEditUrl(name)}
+            size="md"
+            onClick={() => {
+              reportInteraction('grafana_provisioning_repository_settings_opened', {
+                repositoryName: name,
+                repositoryType: spec?.type ?? 'unknown',
+              });
+            }}
+          >
+            <Trans i18nKey="provisioning.repository-card.settings">Settings</Trans>
+          </LinkButton>
         </Stack>
       </Card.Actions>
     </Card>

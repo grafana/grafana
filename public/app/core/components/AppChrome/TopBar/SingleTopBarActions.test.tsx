@@ -33,7 +33,6 @@ const openSidebarContext: ExtensionSidebarContextType = {
   setFloatingExtensionSidebarHeight: jest.fn(),
   presentation: 'docked',
   dockSide: 'right',
-  floatingHidden: false,
 };
 
 /** The declarations of the class rules on `element`. */

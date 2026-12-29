@@ -26,7 +26,7 @@ import { isExpressionQuery } from 'app/features/expressions/guards';
 import { type AlertDataQuery, type AlertQuery } from 'app/types/unified-alerting-dto';
 
 import { useSlowQuery } from '../../hooks/useSlowQuery';
-import { getInstantFromDataQuery } from '../../utils/rule-form';
+import { getInstantFromDataQuery } from '../../utils/datasource';
 
 import {
   type AlertQueryOptions,

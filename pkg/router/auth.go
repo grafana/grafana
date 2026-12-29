@@ -56,6 +56,7 @@ func (r *GrafanaRouter) authenticate(w http.ResponseWriter, req *http.Request) (
 		return nil, nil
 	}
 
+	setCaller(req, info)
 	// Not ctx: its span has ended, and must not parent the rest of the request.
 	return req.WithContext(identity.WithRequester(req.Context(), info)), info
 }

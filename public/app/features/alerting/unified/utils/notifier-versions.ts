@@ -5,9 +5,12 @@
  * (via /api/alert-notifiers?version=2)
  */
 
+import { type TemplateGroupTemplateKind } from '@grafana/api-clients/rtkq/notifications.alerting/v1beta1';
 import { type GrafanaManagedContactPoint } from 'app/plugins/datasource/alertmanager/types';
 
 import { type NotificationChannelOption, type NotifierDTO } from '../types/alerting';
+
+const GRAFANA_INTEGRATION_VERSION = 'v1';
 
 /**
  * Checks if a notifier can be used to create new integrations.
@@ -44,6 +47,14 @@ export function isLegacyVersion(notifier: NotifierDTO, version?: string): boolea
 
   // A version is legacy if it's different from the current version
   return version !== notifier.currentVersion;
+}
+
+/**
+ * Gets the kind of notification templates an integration renders at delivery.
+ * Mirrors the backend: any version other than v1 uses mimir templates, and an empty version means v1.
+ */
+export function getTemplateKindForVersion(version?: string): TemplateGroupTemplateKind {
+  return !version || version === GRAFANA_INTEGRATION_VERSION ? 'grafana' : 'mimir';
 }
 
 /**

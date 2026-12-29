@@ -26,8 +26,6 @@ export const myOrgTestAppSettings: Settings = structuredClone({
 });
 
 export const clockPanelOnPremPluginMeta = structuredClone({
-  angular: { detected: false },
-  angularDetected: false,
   autoEnabled: false,
   baseUrl: 'public/plugins/grafana-clock-panel',
   dependencies: {
@@ -44,7 +42,6 @@ export const clockPanelOnPremPluginMeta = structuredClone({
     exposedComponents: [],
     extensionPoints: [],
   },
-  hasUpdate: false,
   id: 'grafana-clock-panel',
   includes: [],
   info: {
@@ -68,7 +65,6 @@ export const clockPanelOnPremPluginMeta = structuredClone({
     version: '3.2.0',
   },
   jsonData: {},
-  latestVersion: '',
   loadingStrategy: 'script',
   module: 'public/plugins/grafana-clock-panel/module.js',
   name: 'Clock',
@@ -82,8 +78,6 @@ export const clockPanelOnPremPluginMeta = structuredClone({
 
 export const testdataPluginMeta = structuredClone({
   aliasIDs: undefined,
-  angular: { detected: false },
-  angularDetected: false,
   autoEnabled: false,
   baseUrl: 'app/plugins/datasource/grafana-testdata-datasource/dist',
   dependencies: {
@@ -100,7 +94,6 @@ export const testdataPluginMeta = structuredClone({
     exposedComponents: [],
     extensionPoints: [],
   },
-  hasUpdate: false,
   id: 'grafana-testdata-datasource',
   includes: [
     {
@@ -134,7 +127,6 @@ export const testdataPluginMeta = structuredClone({
     version: '12.4.0-pre',
   },
   jsonData: {},
-  latestVersion: '',
   loadingStrategy: 'script',
   module: 'app/plugins/datasource/grafana-testdata-datasource/dist/module.js',
   moduleHash: undefined,

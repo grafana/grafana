@@ -12,9 +12,11 @@ import { useAddTransformation } from './useAddCardActions';
 interface AddCardButtonProps {
   variant: 'query' | 'transformation';
   afterId: string;
+  /** Display name of the card above, used in the button's accessible name. */
+  afterName: string;
 }
 
-export const AddCardButton = ({ variant, afterId }: AddCardButtonProps) => {
+export const AddCardButton = ({ variant, afterId, afterName }: AddCardButtonProps) => {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const handleTransformationClick = useAddTransformation(afterId);
@@ -32,8 +34,9 @@ export const AddCardButton = ({ variant, afterId }: AddCardButtonProps) => {
         data-add-button
         data-testid={selectors.components.Transforms.addTransformationBelowButton(afterId)}
         type="button"
-        aria-label={t('query-editor-next.sidebar.add-transformation-below', 'Add transformation below {{id}}', {
-          id: afterId,
+        aria-label={t('query-editor-next.sidebar.add-transformation-below-card', 'Add transformation below {{name}}', {
+          name: afterName,
+          interpolation: { escapeValue: false },
         })}
         onClick={handleTransformationClick}
       >
@@ -58,7 +61,10 @@ export const AddCardButton = ({ variant, afterId }: AddCardButtonProps) => {
         data-add-button
         data-menu-open={menuOpen || undefined}
         type="button"
-        aria-label={t('query-editor-next.sidebar.add-below', 'Add below {{id}}', { id: afterId })}
+        aria-label={t('query-editor-next.sidebar.add-below-card', 'Add below {{name}}', {
+          name: afterName,
+          interpolation: { escapeValue: false },
+        })}
       >
         <Icon name="plus" size="md" />
       </button>
@@ -95,7 +101,8 @@ function getStyles(theme: GrafanaTheme2) {
       // Hidden by default; revealed by SidebarCard hover.
       position: 'absolute',
       top: `calc(100% + ${theme.spacing(0.25)})`,
-      left: theme.spacing(-2.5),
+      // Centred 12px from the card so the 20px target meets the WCAG 2.5.8 spacing exception.
+      left: theme.spacing(-2.75),
       zIndex: 1,
       opacity: 0,
       pointerEvents: 'none',
@@ -112,7 +119,8 @@ function getStyles(theme: GrafanaTheme2) {
         // Intentionally not theme.colors.secondary.border — that token is a faint decorative
         // border for the solid fill and is nearly invisible as a focus ring against it.
         outline: `2px solid ${theme.colors.primary.border}`,
-        outlineOffset: '2px',
+        // The scroll container clips anything past the 24px gutter.
+        outlineOffset: 0,
         opacity: 1,
         pointerEvents: 'auto',
       },

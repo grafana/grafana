@@ -194,6 +194,16 @@ linters:
               desc: Use the standard library uuid package instead.
             - pkg: github.com/bmizerany/assert
               desc: Use github.com/stretchr/testify/assert instead, which we already depend on.
+            - pkg: github.com/grafana/grafana-app-sdk/plugin$
+              desc: Use github.com/grafana/grafana-plugin-sdk-go/v3 for the v3 plugin protocol. Of app-sdk's plugin packages, only plugin/appadapter, which serves an app-sdk App as v3 handlers, is allowed.
+            - pkg: github.com/grafana/grafana-app-sdk/plugin/client
+              desc: Use github.com/grafana/grafana-plugin-sdk-go/v3 for the v3 plugin protocol. Of app-sdk's plugin packages, only plugin/appadapter, which serves an app-sdk App as v3 handlers, is allowed.
+            - pkg: github.com/grafana/grafana-app-sdk/plugin/genproto
+              desc: Use github.com/grafana/grafana-plugin-sdk-go/v3 for the v3 plugin protocol. Of app-sdk's plugin packages, only plugin/appadapter, which serves an app-sdk App as v3 handlers, is allowed.
+            - pkg: github.com/grafana/grafana-app-sdk/plugin/grpcplugin
+              desc: Use github.com/grafana/grafana-plugin-sdk-go/v3 for the v3 plugin protocol. Of app-sdk's plugin packages, only plugin/appadapter, which serves an app-sdk App as v3 handlers, is allowed.
+            - pkg: github.com/grafana/grafana-app-sdk/plugin/httpadapter
+              desc: Use github.com/grafana/grafana-plugin-sdk-go/v3 for the v3 plugin protocol. Of app-sdk's plugin packages, only plugin/appadapter, which serves an app-sdk App as v3 handlers, is allowed.
         storage-unified-apistore:
           list-mode: lax
           files:

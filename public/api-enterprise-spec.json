@@ -6149,6 +6149,10 @@
     "PatchLibraryElementCommand": {
       "description": "PatchLibraryElementCommand is the command for patching a LibraryElement",
       "type": "object",
+      "required": [
+        "kind",
+        "version"
+      ],
       "properties": {
         "folderId": {
           "description": "ID of the folder where the library element is stored.\n\nDeprecated: use FolderUID instead",
@@ -6161,7 +6165,7 @@
           "type": "string"
         },
         "kind": {
-          "description": "Kind of element to create, Use 1 for library panels or 2 for c.\nDescription:\n- 1 - library panels",
+          "description": "Kind of library element to update. Use 1 for a library panel.",
           "type": "integer",
           "format": "int64",
           "enum": [
@@ -6179,7 +6183,7 @@
           "type": "string"
         },
         "version": {
-          "description": "Version of the library element you are updating.",
+          "description": "Current version of the library element. Use result.version from GET /api/library-elements/{uid}.",
           "type": "integer",
           "format": "int64"
         }

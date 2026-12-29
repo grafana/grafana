@@ -1,5 +1,5 @@
-import { HttpResponse } from 'msw';
-import { act, render, testWithFeatureToggles, waitFor } from 'test/test-utils';
+import { HttpResponse, http } from 'msw';
+import { act, render, screen, testWithFeatureToggles, waitFor } from 'test/test-utils';
 import { byRole, byTestId } from 'testing-library-selector';
 
 import { OrgRole } from '@grafana/data';
@@ -13,12 +13,13 @@ import {
   setReturnToPreviousHook,
 } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
+import { mockComboboxRect } from '@grafana/test-utils';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { setupMswServer } from '../mockApi';
 import { grantUserPermissions, grantUserRole, mockDataSource } from '../mocks';
-import { setGrafanaRuleGroupExportResolver } from '../mocks/server/configure';
+import { setGrafanaPromRules, setGrafanaRuleGroupExportResolver } from '../mocks/server/configure';
 import { alertingFactory } from '../mocks/server/db';
 import { addAlertRulesTab } from '../navigation/extensions';
 import { type RulesFilter } from '../search/rulesSearchParser';
@@ -79,15 +80,17 @@ setPluginComponentsHook(() => ({ components: [], isLoading: false }));
 grantUserPermissions([AccessControlAction.AlertingRuleExternalRead]);
 testWithFeatureToggles({ enable: ['alertingListViewV2'] });
 
-setupMswServer();
+const server = setupMswServer();
 
 const IMPORT_WIZARD_FLAGS = {
   [FlagKeys.AlertingMigrationWizardUI]: true,
   [FlagKeys.AlertingImportAlertmanagerAPI]: true,
 };
 
-alertingFactory.dataSource.build({ name: 'Mimir', uid: 'mimir' });
-alertingFactory.dataSource.build({ name: 'Prometheus', uid: 'prometheus' });
+const initialDataSources = [
+  alertingFactory.dataSource.build({ name: 'Mimir', uid: 'mimir' }),
+  alertingFactory.dataSource.build({ name: 'Prometheus', uid: 'prometheus' }),
+];
 
 describe('Alert quality banner', () => {
   const banner = byRole('status', { name: 'Alert rule quality is now available in preview' });
@@ -286,6 +289,104 @@ describe('RuleListPage v2', () => {
 
     expect(await ui.filterView.find()).toBeInTheDocument();
     expect(ui.groupedView.query()).not.toBeInTheDocument();
+  });
+});
+
+describe('RuleListPage v2 namespace suggestions', () => {
+  const externalRequests: string[] = [];
+
+  beforeEach(() => {
+    setupDataSources();
+    mockComboboxRect();
+    grantUserPermissions([AccessControlAction.AlertingRuleExternalRead]);
+    externalRequests.length = 0;
+    for (const [uid, name] of [
+      ['mimir-a', 'Mimir A'],
+      ['mimir-b', 'Mimir B'],
+    ]) {
+      alertingFactory.dataSource.build({ uid, name, jsonData: { manageAlerts: true } });
+    }
+    setGrafanaPromRules([alertingFactory.prometheus.grafana.group.build({ file: 'Grafana folder', rules: [] })]);
+    server.use(
+      http.get('/api/prometheus/:uid/api/v1/rules', ({ params }) => {
+        if (params.uid === 'grafana') {
+          return;
+        }
+        const uid = String(params.uid);
+        externalRequests.push(uid);
+        return HttpResponse.json({
+          status: 'success',
+          data: {
+            groups: ['shared-namespace', `${uid}-namespace`].map((file) =>
+              alertingFactory.prometheus.group.build({ file, rules: [] })
+            ),
+          },
+        });
+      })
+    );
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      setupDataSources(...initialDataSources);
+    });
+  });
+
+  it('only requests and suggests namespaces from the selected source, including after selection changes', async () => {
+    const search = 'datasource:"Mimir A"';
+    const { user } = render(<RuleListPage />, {
+      historyOptions: { initialEntries: [`/alerting/list?view=list&search=${encodeURIComponent(search)}`] },
+    });
+
+    await user.click(await screen.findByPlaceholderText('Select namespace'));
+
+    expect(await screen.findByRole('option', { name: 'mimir-a-namespace Mimir A' })).toBeVisible();
+    expect(externalRequests).toEqual(['mimir-a']);
+    expect(screen.queryByRole('option', { name: /mimir-b-namespace/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'shared-namespace Mimir A' })).toBeVisible();
+    expect(screen.getByRole('option', { name: 'Grafana folder Grafana folder' })).toBeVisible();
+
+    await user.clear(ui.searchInput.get());
+    await user.type(ui.searchInput.get(), 'datasource:"Mimir B"{Enter}');
+    await user.click(await screen.findByPlaceholderText('Select namespace'));
+
+    expect(await screen.findByRole('option', { name: 'mimir-b-namespace Mimir B' })).toBeVisible();
+    expect(externalRequests).toEqual(['mimir-a', 'mimir-b']);
+    expect(screen.queryByRole('option', { name: /mimir-a-namespace/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'shared-namespace Mimir B' })).toBeVisible();
+  });
+
+  it.each([
+    { selection: 'no data source selected', search: '' },
+    { selection: 'multiple data sources selected', search: 'datasource:"Mimir A" datasource:"Mimir B"' },
+  ])('searches both sources and deduplicates shared namespaces with $selection', async ({ search }) => {
+    const { user } = render(<RuleListPage />, {
+      historyOptions: { initialEntries: [`/alerting/list?view=list&search=${encodeURIComponent(search)}`] },
+    });
+    const namespaceInput = await screen.findByPlaceholderText('Select namespace');
+    await user.click(namespaceInput);
+
+    expect(await screen.findByRole('option', { name: 'shared-namespace Multiple data sources' })).toBeVisible();
+    expect(screen.getByRole('option', { name: 'mimir-a-namespace Mimir A' })).toBeVisible();
+    expect(screen.getByRole('option', { name: 'mimir-b-namespace Mimir B' })).toBeVisible();
+    expect(externalRequests).toEqual(['mimir-a', 'mimir-b']);
+
+    await user.type(namespaceInput, 'SHAred');
+
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    expect(screen.getByRole('option', { name: 'shared-namespace Multiple data sources' })).toBeVisible();
+  });
+
+  it('does not treat a data source UID as an explicitly selected name', async () => {
+    const { user } = render(<RuleListPage />, {
+      historyOptions: { initialEntries: ['/alerting/list?view=list&search=datasource:mimir-a'] },
+    });
+
+    await user.click(await screen.findByPlaceholderText('Select namespace'));
+
+    expect(await screen.findByRole('option', { name: 'Grafana folder Grafana folder' })).toBeVisible();
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    expect(externalRequests).toEqual([]);
   });
 });
 

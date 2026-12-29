@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { type GrafanaTheme2, type QueryEditorProps } from '@grafana/data';
 import { Box, InlineField, Input, TagsInput, useStyles2 } from '@grafana/ui';
@@ -8,10 +8,23 @@ import { type GraphiteDatasource } from '../datasource';
 import { type GraphiteQuery, type GraphiteOptions } from '../types';
 
 export const AnnotationEditor = (props: QueryEditorProps<GraphiteDatasource, GraphiteQuery, GraphiteOptions>) => {
-  const { query, onChange } = props;
+  const { query, onChange, onRunQuery } = props;
   const [target, setTarget] = useState<string>(query.target ?? '');
   const [tags, setTags] = useState<string[]>(query.tags ?? []);
+  const runQueryAfterUpdate = useRef(false);
+
+  // The preview runs once the committed edit comes back as the query prop, because onRunQuery can still read the
+  // previous query until the parent re-renders
+  useEffect(() => {
+    if (runQueryAfterUpdate.current) {
+      runQueryAfterUpdate.current = false;
+      onRunQuery();
+    }
+  }, [query, onRunQuery]);
+
   const updateValue = <K extends keyof GraphiteQuery, V extends GraphiteQuery[K]>(key: K, val: V) => {
+    // Blurring the target input without typing commits the same value, which needs no new query
+    const changed = key === 'target' ? (query.target ?? '') !== val : true;
     if (key === 'tags') {
       onChange({
         ...query,
@@ -26,6 +39,11 @@ export const AnnotationEditor = (props: QueryEditorProps<GraphiteDatasource, Gra
         fromAnnotations: true,
         textEditor: true,
       });
+    }
+    // Ask for a preview run once an edit is committed, instead of relying on the annotation editor
+    // re-running the query on every change
+    if (changed) {
+      runQueryAfterUpdate.current = true;
     }
   };
 

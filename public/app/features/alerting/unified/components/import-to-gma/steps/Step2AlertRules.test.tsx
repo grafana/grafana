@@ -54,8 +54,6 @@ function TestWrapper({
     defaultValues: {
       step1Completed: false,
       step1Skipped: false,
-      step2Completed: false,
-      step2Skipped: false,
       policyTreeName: '',
       notificationsSource: 'yaml',
       notificationsDatasourceUID: undefined,

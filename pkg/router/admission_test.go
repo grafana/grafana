@@ -134,8 +134,8 @@ func TestAdmissionRefusalNeverReachesTheBackend(t *testing.T) {
 		require.Equal(t, "1", rec.Header().Get("Retry-After"))
 	}
 	require.Zero(t, calls.Load())
-	require.Equal(t, uint64(10), requestCount(t, svc, "test-app", "list", routeNotAdmitted, "429"))
-	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "429")))
+	require.Equal(t, uint64(10), requestCount(t, svc, "test-app", "list", routeNotAdmitted, "429", "user"))
+	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeBackend, "429", "user")))
 	entry := (*svc.router.snapshot.Load())["test-app"]
 	require.Zero(t, entry.breaker.Counts().Requests, "a refusal says nothing about the backend")
 
@@ -157,7 +157,7 @@ func TestAdmissionRefusalWritesAStatusError(t *testing.T) {
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
 	require.Equal(t, "7", rec.Header().Get("Retry-After"))
 	require.Contains(t, rec.Body.String(), "shedding load")
-	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeNotAdmitted, "503"))
+	require.Equal(t, uint64(1), requestCount(t, svc, "test-app", "list", routeNotAdmitted, "503", "user"))
 }
 
 func TestAdmissionDoneGetsTheOutcome(t *testing.T) {

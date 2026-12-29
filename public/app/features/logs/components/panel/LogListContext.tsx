@@ -577,8 +577,9 @@ export const LogListContextProvider = ({
         ...state,
         timestampResolution,
       }));
+      onLogOptionsChange?.('timestampResolution', timestampResolution);
     },
-    [logOptionsStorageKey]
+    [logOptionsStorageKey, onLogOptionsChange]
   );
 
   const openAssistantByLog = useCallback(

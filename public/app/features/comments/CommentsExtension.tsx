@@ -62,7 +62,13 @@ type UseCommentsAnchor = (anchorId: string) => CommentsAnchor | undefined;
 
 interface CommentsImplementation {
   Provider: ComponentType<CommentsProviderProps>;
+  /** The boxes, bubbles and rail beside the anchors */
+  Layer?: ComponentType;
   useAnchor: UseCommentsAnchor;
+  /** The comments panel, for a pane of the page's sidebar, which is under the provider. */
+  PanelSlot?: ComponentType<{ onClose?: () => void }>;
+  /** Whether a provider with comments is mounted, so the page may offer the panel. */
+  usePanelAvailable?: () => boolean;
 }
 
 let internal: CommentsImplementation | undefined;
@@ -102,4 +108,35 @@ export function useCommentsAnchor(anchorId: string): CommentsAnchor | undefined 
 // comments, so it should not even ask for them.
 function isRenderRoute(): boolean {
   return locationService.getLocation().pathname.endsWith('/render');
+}
+
+const useNoPanel = () => false;
+
+/**
+ * Whether the page should offer to open the comments panel: only when comments are on for what is shown
+ * and the user can read them. False in OSS, on the PDF render route, and when comments are off for the kind.
+ */
+export function useCommentsPanelAvailable(): boolean {
+  const usePanelAvailable = internal?.usePanelAvailable ?? useNoPanel;
+  return usePanelAvailable() && !isRenderRoute();
+}
+
+/**
+ * The boxes of the comments, beside their anchors. Put it right after the document, under the provider: the
+ * room the boxes ask of the page is the room of the element it is in. Renders nothing in OSS, without a
+ * provider, and on the PDF render route.
+ */
+export function CommentsLayer() {
+  const Layer = internal?.Layer;
+  return Layer && !isRenderRoute() ? <Layer /> : null;
+}
+
+/**
+ * The comments panel, for the pane of a sidebar the page opens. It shows the comments of the nearest
+ * `CommentsProvider` above it, so the sidebar must be under the one the document is under. `onClose`, which must
+ * be stable, is how the page closes that pane: a cell's button that starts a comment calls it, for the room.
+ */
+export function CommentsPanelSlot({ onClose }: { onClose?: () => void }) {
+  const Slot = internal?.PanelSlot;
+  return Slot ? <Slot onClose={onClose} /> : null;
 }

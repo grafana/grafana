@@ -11,9 +11,17 @@ import { config } from '@grafana/runtime';
 export function getAlertingDataSourceSettings(
   item: DataSourceInstanceListItem
 ): DataSourceInstanceSettings | undefined {
-  // eslint-disable-next-line @grafana/no-config-datasources
-  const settings = config.datasources[item.name];
+  const settings = getAlertingDataSourceSettingsByName(item.name);
 
   // A data source renamed since the page loaded can leave another data source under the same name.
   return settings?.uid === item.uid ? settings : undefined;
+}
+
+/**
+ * The settings of the data source with this name, without the data source list. Only for a fallback when the
+ * list fails. Temporary, like {@link getAlertingDataSourceSettings}.
+ */
+export function getAlertingDataSourceSettingsByName(name: string): DataSourceInstanceSettings | undefined {
+  // eslint-disable-next-line @grafana/no-config-datasources
+  return config.datasources[name];
 }

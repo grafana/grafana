@@ -16,7 +16,7 @@ jest.mock('../../tracking', () => ({
 
 describe('StackedAddBar', () => {
   it('query bar opens the add menu below the box', async () => {
-    const { user } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" />);
+    const { user } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" afterName="A" />);
 
     const button = screen.getByRole('button', { name: 'Add below A' });
     expect(button).toHaveTextContent('Add');
@@ -28,7 +28,7 @@ describe('StackedAddBar', () => {
   });
 
   it('lists add query, expression, then transformation in the query bar menu', async () => {
-    const { user } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" />);
+    const { user } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" afterName="A" />);
 
     await user.click(screen.getByRole('button', { name: 'Add below A' }));
 
@@ -41,7 +41,7 @@ describe('StackedAddBar', () => {
 
   it('appends a transformation to the end of the list from a query bar', async () => {
     const setPendingTransformation = jest.fn();
-    const { user } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" />, {
+    const { user } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" afterName="A" />, {
       uiStateOverrides: { setPendingTransformation },
     });
 
@@ -53,7 +53,9 @@ describe('StackedAddBar', () => {
   });
 
   it('stays open while its menu is open', async () => {
-    const { user, container } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" />);
+    const { user, container } = renderWithQueryEditorProvider(
+      <StackedAddBar variant="query" afterId="A" afterName="A" />
+    );
     const bar = container.querySelector('[data-stacked-add-bar]');
 
     await user.click(screen.getByRole('button', { name: 'Add below A' }));
@@ -65,11 +67,12 @@ describe('StackedAddBar', () => {
 
   it('transformation bar opens the picker after this transformation', async () => {
     const setPendingTransformation = jest.fn();
-    const { user } = renderWithQueryEditorProvider(<StackedAddBar variant="transformation" afterId="organize-0" />, {
-      uiStateOverrides: { setPendingTransformation },
-    });
+    const { user } = renderWithQueryEditorProvider(
+      <StackedAddBar variant="transformation" afterId="organize-0" afterName="Organize fields by name" />,
+      { uiStateOverrides: { setPendingTransformation } }
+    );
 
-    const button = screen.getByRole('button', { name: 'Add transformation below organize-0' });
+    const button = screen.getByRole('button', { name: 'Add transformation below Organize fields by name' });
     expect(button).toHaveTextContent('Add transformation');
 
     await user.click(button);
@@ -79,15 +82,17 @@ describe('StackedAddBar', () => {
   });
 
   it('tracks adds from the gap', async () => {
-    const { user } = renderWithQueryEditorProvider(<StackedAddBar variant="transformation" afterId="organize-0" />);
+    const { user } = renderWithQueryEditorProvider(
+      <StackedAddBar variant="transformation" afterId="organize-0" afterName="Organize fields by name" />
+    );
 
-    await user.click(screen.getByRole('button', { name: 'Add transformation below organize-0' }));
+    await user.click(screen.getByRole('button', { name: 'Add transformation below Organize fields by name' }));
 
     expect(trackAddTransformationInitiated).toHaveBeenCalledWith('stacked_gap');
   });
 
   it('renders a plain spacer instead of an add bar in multi-select mode', () => {
-    const { container } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" />, {
+    const { container } = renderWithQueryEditorProvider(<StackedAddBar variant="query" afterId="A" afterName="A" />, {
       uiStateOverrides: { multiSelectMode: true },
     });
 

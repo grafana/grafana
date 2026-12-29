@@ -71,7 +71,6 @@ export function AppChrome({ children }: Props) {
     floatingExtensionSidebarWidth,
     presentation: extensionSidebarPresentation,
     dockSide: extensionSidebarDockSide,
-    floatingHidden: isExtensionSidebarFloatingHidden,
   } = useExtensionSidebarContext();
   const isExtensionSidebarFloating = isExtensionSidebarOpen && extensionSidebarPresentation === 'floating';
   const isExtensionSidebarDockedLeft =
@@ -288,8 +287,7 @@ export function AppChrome({ children }: Props) {
               <div
                 className={cx(
                   styles.sidebarContainerFloating,
-                  isExtensionSidebarFloating && [styles.sidebarContainerFloatingBar, contentSizeStyles.floatingWidth],
-                  isExtensionSidebarFloatingHidden && styles.sidebarContainerHidden
+                  isExtensionSidebarFloating && [styles.sidebarContainerFloatingBar, contentSizeStyles.floatingWidth]
                 )}
                 data-testid={EXTENSION_SIDEBAR_FLOATING_TESTID}
                 {...floatingSidebarAttributes}
@@ -312,7 +310,6 @@ export function AppChrome({ children }: Props) {
                     isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
                   [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
                   [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
-                  [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
                 })}
                 // Docked at the bottom it spans the page; on a side, the page's full height.
                 size={
@@ -643,10 +640,6 @@ const getStyles = (theme: GrafanaTheme2, headerLevels: number, headerHeight: num
       // Above drawers and their mask (modalBackdrop), so the Assistant stays usable beside, for example, panel
       // inspect; below modal dialogs, and below the portal that tooltips and menus (its own included) render in.
       zIndex: theme.zIndex.modalBackdrop + 1,
-    }),
-    // A page holds the floating sidebar hidden: it stays mounted, so it takes over the page's prompt at once.
-    sidebarContainerHidden: css({
-      display: 'none',
     }),
     sidebarContainerFloating: css({
       position: 'fixed',

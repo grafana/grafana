@@ -8,11 +8,15 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/apps/provisioning/pkg/safepath"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
@@ -23,7 +27,9 @@ const keepFileName = ".keep"
 
 // Worker implements the fix-folder-metadata job type.
 // It scans the repository tree and writes a _folder.json metadata file for
-// every directory that does not already have one, using a hash-derived UID.
+// every directory that does not already have one. It keeps the folder's current
+// path-derived UID so sync does not replace the folder (and drop its permissions),
+// unless another folder already owns that UID, in which case it uses a fresh one.
 // It also removes legacy .keep files from folders that have (or receive)
 // a _folder.json, since the metadata file supersedes the keep marker.
 type Worker struct {
@@ -81,7 +87,7 @@ func (w *Worker) Process(ctx context.Context, repo repository.Repository, job pr
 	if err != nil {
 		return fmt.Errorf("create clients: %w", err)
 	}
-	_, folderGVK, err := clients.Folder(ctx)
+	folderClient, folderGVK, err := clients.Folder(ctx)
 	if err != nil {
 		return fmt.Errorf("resolve folder client: %w", err)
 	}
@@ -136,7 +142,13 @@ func (w *Worker) Process(ctx context.Context, repo repository.Repository, job pr
 				WithName(folder.ID).
 				WithAction(repository.FileActionCreated)
 
-			manifest := resources.NewFolderManifest(util.GenerateShortUID(), safepath.Base(folder.Path), folderGVK)
+			uid, err := folderUID(ctx, folderClient, folder)
+			if err != nil {
+				rb.WithError(err)
+				progress.Record(ctx, rb.Build())
+				return err
+			}
+			manifest := resources.NewFolderManifest(uid, safepath.Base(folder.Path), folderGVK)
 			_, writeErr := resources.WriteFolderMetadata(ctx, rw, folder.Path, manifest, ref,
 				fmt.Sprintf("Add folder metadata for %s", folder.Path))
 
@@ -195,6 +207,30 @@ func (w *Worker) Process(ctx context.Context, repo repository.Repository, job pr
 	}
 
 	return nil
+}
+
+// folderUID returns the UID to pin in a folder's new _folder.json. A folder
+// without metadata lives in Grafana under its path-derived UID, so keeping it
+// means sync sees no identity change. If that UID belongs to a folder at another
+// path (a folder moved away with its metadata, and a new one created at the old
+// path), this path has no folder of its own to keep, so a fresh UID avoids the clash.
+func folderUID(ctx context.Context, client dynamic.ResourceInterface, folder resources.Folder) (string, error) {
+	obj, err := client.Get(ctx, folder.ID, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return folder.ID, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get folder %s for %s: %w", folder.ID, folder.Path, err)
+	}
+	meta, err := utils.MetaAccessor(obj)
+	if err != nil {
+		return "", fmt.Errorf("read folder %s: %w", folder.ID, err)
+	}
+	source, _ := meta.GetSourceProperties()
+	if safepath.EnsureTrailingSlash(source.Path) == safepath.EnsureTrailingSlash(folder.Path) {
+		return folder.ID, nil
+	}
+	return util.GenerateShortUID(), nil
 }
 
 func isKeepFile(path string) bool {

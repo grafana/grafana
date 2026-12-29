@@ -1,6 +1,8 @@
 import { type NavModelItem } from '@grafana/data';
+import { BROWSE_RESOURCES_APP_ID } from 'app/core/appPluginIds';
 import { type RouteDescriptor } from 'app/core/navigation/types';
 import { getRootSectionForNode } from 'app/core/selectors/navModel';
+import { BrowseResourcesNotice } from 'app/features/browse-resources/BrowseResourcesRedirect';
 import AppRootPage from 'app/features/plugins/components/AppRootPage';
 import { getState } from 'app/store/store';
 
@@ -16,7 +18,12 @@ function getPathForNavItem(navItem: PluginNavModelItem) {
   return {
     path: `${path}/*`,
     sensitive: isSensitive,
-    component: () => <AppRootPage pluginId={navItem.pluginId} pluginNavSection={pluginNavSection} />,
+    component: () => (
+      <>
+        {navItem.pluginId === BROWSE_RESOURCES_APP_ID && <BrowseResourcesNotice />}
+        <AppRootPage pluginId={navItem.pluginId} pluginNavSection={pluginNavSection} />
+      </>
+    ),
   };
 }
 

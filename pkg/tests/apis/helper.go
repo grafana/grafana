@@ -290,6 +290,14 @@ func (c *K8sTestHelper) loadAPIGroups() {
 // embedded API server, which would make a routed run test the legacy builder.
 func (c *K8sTestHelper) WaitForCoreApp(group string) {
 	c.t.Helper()
+	c.WaitForRouterGroup(group, "core")
+}
+
+// WaitForRouterGroup waits until the router serves group from source, such as
+// "core" or "custom-apis". Until then, requests for the group reach the
+// embedded API server, which may not serve it at all.
+func (c *K8sTestHelper) WaitForRouterGroup(group, source string) {
+	c.t.Helper()
 	require.EventuallyWithT(c.t, func(t *assert.CollectT) {
 		rsp := DoRequest(c, RequestParams{
 			User: c.Org1.Admin,
@@ -307,9 +315,9 @@ func (c *K8sTestHelper) WaitForCoreApp(group string) {
 		assert.True(t, rsp.Result.Ready, "router is not ready")
 		served := false
 		for _, g := range rsp.Result.Groups {
-			served = served || (g.Group == group && g.Source == "core")
+			served = served || (g.Group == group && g.Source == source)
 		}
-		assert.True(t, served, "router does not serve %s from a core app", group)
+		assert.True(t, served, "router does not serve %s from %s", group, source)
 	}, 30*time.Second, 100*time.Millisecond)
 }
 

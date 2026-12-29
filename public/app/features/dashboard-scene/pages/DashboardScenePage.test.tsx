@@ -596,9 +596,8 @@ describe('DashboardScenePage', () => {
 
     expect(screen.queryByText('Inspect: Panel B')).not.toBeInTheDocument();
 
-    // Wish I could use the menu here but unable t get it to open when I click the menu button
-    // Somethig with Dropdown that is not working inside react-testing
-    await userEvent.click(screen.getByLabelText('Menu for panel Panel B'));
+    await userEvent.hover(screen.getByTitle('Panel B'));
+    await userEvent.click(await screen.findByTestId(selectors.components.Panels.Panel.menu('Panel B')));
 
     const inspectMenuItem = await screen.findAllByText('Inspect');
 

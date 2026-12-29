@@ -662,6 +662,7 @@ export type MetaInclude = {
   name?: string;
   path?: string;
   role?: 'Admin' | 'Editor' | 'Viewer' | 'None';
+  slug?: string;
   type?: 'dashboard' | 'page' | 'panel' | 'datasource';
   uid?: string;
 };
@@ -837,6 +838,15 @@ export type MetaSpec = {
     [key: string]: string;
   };
 };
+export type MetaStatus = {
+  /** Present when the plugin's metadata could not be resolved. The spec is then empty, so identify
+    the plugin by metadata.name and check this before reading anything else. */
+  resolution?: {
+    message: string;
+    reason: 'NotFound' | 'Unavailable' | 'Invalid';
+    retryable: boolean;
+  };
+};
 export type Meta = {
   /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
   apiVersion: string;
@@ -844,6 +854,7 @@ export type Meta = {
   kind: string;
   metadata: ObjectMeta;
   spec: MetaSpec;
+  status?: MetaStatus;
 };
 export type ListMeta = {
   /** continue may be set if the user set a limit on the number of items returned, and indicates that the server has more data available. The value is opaque and may be used to issue another request to the endpoint that served this list to retrieve the next set of available objects. Continuing a consistent list may not be possible if the server configuration has changed or more than a few minutes have passed. The resourceVersion field returned when using this continue value will be identical to the value in the first response, unless you have received this token from an error message. */

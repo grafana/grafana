@@ -152,7 +152,8 @@ export function requiresGlobalDashboardVariablesReadOnly(_scene: DashboardScene)
 
 /**
  * Requires the global-dashboard-variables feature toggle, edit permissions, and
- * a dashboard that is not a locked managed resource.
+ * a dashboard that is not a locked managed resource. The selection is an annotation of the managed
+ * resource itself, so it stays locked here as it does in the sidebar, even though spec edits are allowed.
  */
 export function requiresGlobalDashboardVariables(scene: DashboardScene): PermissionCheckResult {
   if (!isGlobalDashboardVariablesEnabled()) {

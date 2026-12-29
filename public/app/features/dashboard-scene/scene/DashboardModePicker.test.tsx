@@ -1,39 +1,23 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TestProvider } from 'test/helpers/TestProvider';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { config, locationService } from '@grafana/runtime';
+import { locationService } from '@grafana/runtime';
 import { setTestFlags } from '@grafana/test-utils/unstable';
-import { appEvents } from 'app/core/app_events';
-import {
-  type ExtensionSidebarContextType,
-  useExtensionSidebarContext,
-} from 'app/core/components/AppChrome/ExtensionSidebar/ExtensionSidebarProvider';
-import {
-  getEffectiveExtensionSidebarPresentation,
-  resetExtensionSidebarPresentationForTests,
-} from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
-import { getComponentIdFromComponentMeta } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarUtils';
-import { OpenExtensionSidebarEvent } from 'app/types/events';
+import { resetExtensionSidebarPresentationForTests } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import { ComposerSession } from '../composer/ComposerSession';
-import { canEnterComposer } from '../composer/composerAccess';
-import {
-  addComposerEnterRequestListener,
-  getPendingComposerEnterTarget,
-  PENDING_REQUEST_TTL_MS,
-  resetComposerEnterRequestsForTests,
-  settleComposerEnterRequest,
-} from '../composer/composerEntryRequests';
+import { addComposerEnterRequestListener, resetComposerEnterRequestsForTests } from '../composer/composerEntryRequests';
+import { SaveDashboardDrawer } from '../saving/SaveDashboardDrawer';
 import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 
 import { DashboardModePicker } from './DashboardModePicker';
 import { type DashboardScene } from './DashboardScene';
-import { getDashboardMode } from './dashboardModes';
-
-// The Assistant's sidebar: the plugin that may float.
-const sidebarPresentation = () => getEffectiveExtensionSidebarPresentation('grafana-assistant-app');
+import { getDashboardMode, getPickerMode } from './dashboardModes';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -44,44 +28,7 @@ jest.mock('../saving/createDetectChangesWorker', () => ({
   createWorker: () => ({ postMessage: jest.fn(), terminate: jest.fn(), onmessage: null }),
 }));
 
-jest.mock('app/core/components/AppChrome/ExtensionSidebar/ExtensionSidebarProvider', () => ({
-  ...jest.requireActual('app/core/components/AppChrome/ExtensionSidebar/ExtensionSidebarProvider'),
-  useExtensionSidebarContext: jest.fn(),
-}));
-
-jest.mock('../composer/composerAccess', () => ({
-  ...jest.requireActual('../composer/composerAccess'),
-  canEnterComposer: jest.fn(),
-}));
-
-const ASSISTANT = 'grafana-assistant-app';
-const TITLE = 'Grafana Assistant';
 const FLAGS = { dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true, 'grafana.dashboardComposer': true };
-
-function sidebarContext(assistant: 'available' | 'missing', docked = false): ExtensionSidebarContextType {
-  const assistantId = getComponentIdFromComponentMeta(ASSISTANT, TITLE);
-  return {
-    isOpen: docked,
-    dockedComponentId: docked ? assistantId : undefined,
-    setDockedComponentId: jest.fn(),
-    availableComponents:
-      assistant === 'available'
-        ? new Map([[ASSISTANT, { addedComponents: [{ title: TITLE, targets: [], description: '' }], addedLinks: [] }]])
-        : new Map(),
-    extensionSidebarWidth: 300,
-    setExtensionSidebarWidth: jest.fn(),
-    extensionSidebarHeight: 320,
-    setExtensionSidebarHeight: jest.fn(),
-    floatingExtensionSidebarWidth: 480,
-    setFloatingExtensionSidebarWidth: jest.fn(),
-    floatingHeightOptions: null,
-    floatingExtensionSidebarHeight: undefined,
-    setFloatingExtensionSidebarHeight: jest.fn(),
-    presentation: 'docked',
-    dockSide: 'right',
-    floatingHidden: false,
-  };
-}
 
 let deactivate = () => {};
 /** Assistant listening for entry requests, on dashboards only (registered without options). */
@@ -93,8 +40,6 @@ beforeEach(() => {
   stopAssistant = addComposerEnterRequestListener(assistant);
   setTestFlags(FLAGS);
   locationService.replace('/d/picker-test');
-  jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('available'));
-  jest.mocked(canEnterComposer).mockImplementation(jest.requireActual('../composer/composerAccess').canEnterComposer);
 });
 
 afterEach(() => {
@@ -114,7 +59,7 @@ function renderPicker(configure?: (scene: DashboardScene) => void) {
       uid: 'picker-test',
       version: 1,
       schemaVersion: 39,
-      panels: [],
+      panels: [{ id: 1, type: 'text', title: 'Notes', gridPos: { x: 0, y: 0, w: 12, h: 8 } }],
       annotations: {
         list: [
           {
@@ -149,30 +94,43 @@ async function openPicker(configure?: (scene: DashboardScene) => void) {
 
 const composerItem = () => screen.queryByRole('button', { name: 'Composer', hidden: true });
 
-it('offers Composer as a toolbar button with the AI select icon when its flag is on and Assistant can be shown', () => {
-  renderPicker();
-  expect(composerItem()).toBeEnabled();
-  expect(composerItem()).toHaveTextContent('');
-  expect(within(composerItem()!).getByTestId('icon-ai-select')).toBeInTheDocument();
-  expect(composerItem()).toHaveAttribute('aria-pressed', 'false');
-});
-
-it('names Composer and describes it in a tooltip on hover', async () => {
-  const { user } = renderPicker();
-  await user.hover(composerItem()!);
-  expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Point at anything and ask the Assistant\.$/);
-});
-
 it('renders nothing when dashboard preview mode is off', () => {
   setTestFlags({ ...FLAGS, 'grafana.dashboardPreviewMode': false });
   renderPicker();
   expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
-  expect(composerItem()).not.toBeInTheDocument();
 });
 
-it('places Composer after the mode dropdown', () => {
-  renderPicker();
-  expect(screen.getByRole('button', { name: 'Dashboard mode: Viewing' }).nextElementSibling).toBe(composerItem());
+it('when a panel is expanded, a tool turns Composer on and off without leaving panel view', () => {
+  const { scene } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+  let session: ComposerSession | undefined;
+  act(() => {
+    session = ComposerSession.enter(scene, { optionalTool: true });
+  });
+  expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
+
+  act(() => session?.setTool('select'));
+  expect(getDashboardMode(scene.state)).toBe('composer');
+  expect(scene.state.viewPanel).toBe('panel-1');
+  expect(screen.getByRole('button', { name: 'Dashboard mode: Viewing' })).toBeInTheDocument();
+
+  act(() => session?.setTool(null));
+  expect(getDashboardMode(scene.state)).toBe('view');
+  expect(scene.state.viewPanel).toBe('panel-1');
+  expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
+});
+
+it('when a panel is expanded, switches Composer to Editing from the mode dropdown shown while a tool is selected', async () => {
+  const { scene, user } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+  act(() => {
+    ComposerSession.enter(scene, { optionalTool: true }).setTool('select');
+  });
+
+  await user.click(screen.getByRole('button', { name: 'Dashboard mode: Viewing' }));
+  await user.click(screen.getByRole('menuitemradio', { name: /Editing/ }));
+
+  expect(getDashboardMode(scene.state)).toBe('composer');
+  expect(getPickerMode(scene.state)).toBe('edit');
+  expect(scene.state.viewPanel).toBe('panel-1');
 });
 
 it('no longer lists Composer in the mode menu', async () => {
@@ -183,23 +141,29 @@ it('no longer lists Composer in the mode menu', async () => {
   ]);
 });
 
-it('offers Composer while Assistant listens for dashboards, and drops it once nothing does', () => {
-  stopAssistant();
-  const notebooksOnly = addComposerEnterRequestListener(jest.fn(), { resources: ['notebook'] });
-  renderPicker();
+// Assistant's tools bar turns Composer on and off.
+it('offers no Composer button, in Composer or out of it', () => {
+  const { scene } = renderPicker();
+  expect(screen.getByRole('button', { name: 'Dashboard mode: Viewing' })).toBeInTheDocument();
   expect(composerItem()).not.toBeInTheDocument();
 
-  let both = () => {};
   act(() => {
-    both = addComposerEnterRequestListener(jest.fn(), { resources: ['dashboard', 'notebook'] });
+    ComposerSession.enter(scene, { optionalTool: true }).setTool('select');
   });
-  expect(composerItem()).toBeEnabled();
 
-  act(() => {
-    both();
-    notebooksOnly();
-  });
+  expect(getDashboardMode(scene.state)).toBe('composer');
   expect(composerItem()).not.toBeInTheDocument();
+});
+
+it('switches Viewing to Editing with no tool as it does without Composer, keeping the session', async () => {
+  const { user, scene } = await openPicker((dashboard) => {
+    ComposerSession.enter(dashboard, { optionalTool: true });
+  });
+
+  await user.click(screen.getByRole('menuitemradio', { name: /Editing/ }));
+
+  expect(getDashboardMode(scene.state)).toBe('edit');
+  expect(scene.getComposerSession()?.signal.aborted).toBe(false);
 });
 
 describe('the mode menu', () => {
@@ -244,156 +208,10 @@ describe('the mode menu', () => {
   });
 });
 
-it('hides Composer when its flag is off', () => {
-  setTestFlags({ ...FLAGS, 'grafana.dashboardComposer': false });
-  renderPicker();
-  expect(composerItem()).not.toBeInTheDocument();
-});
-
-it('hides Composer when Assistant is not available', () => {
-  jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('missing'));
-  renderPicker();
-  expect(composerItem()).not.toBeInTheDocument();
-});
-
-it.each([
-  ['no_permission', 'You need permission to edit this dashboard.'],
-  ['unsupported', 'Composer is not available for this dashboard right now.'],
-] as const)('shows Composer disabled with the reason on hover when canEnter says %s', async (reason, text) => {
-  jest.mocked(canEnterComposer).mockReturnValue({ ok: false, reason });
-  const { user } = renderPicker();
-  expect(composerItem()).toBeDisabled();
-  await user.hover(composerItem()!);
-  expect(await screen.findByRole('tooltip')).toHaveTextContent(text);
-});
-
-it('opens a closed Assistant sidebar already floating and hands the request to Assistant', async () => {
-  const originalPublish = appEvents.publish.bind(appEvents);
-  const layoutWhenOpened: string[] = [];
-  const publish = jest.spyOn(appEvents, 'publish').mockImplementation((event) => {
-    if (event instanceof OpenExtensionSidebarEvent) {
-      layoutWhenOpened.push(sidebarPresentation());
-    }
-    originalPublish(event);
-  });
-  const { user } = renderPicker();
-
-  await user.click(composerItem()!);
-
-  const opened = publish.mock.calls
-    .map(([event]) => event)
-    .filter((event) => event instanceof OpenExtensionSidebarEvent);
-  expect(opened.map((event) => event.payload)).toEqual([{ pluginId: ASSISTANT, componentTitle: TITLE }]);
-  // The request floats the sidebar before it opens (the floating flag is off here), so it never paints docked.
-  expect(layoutWhenOpened).toEqual(['floating']);
-  expect(assistant).toHaveBeenCalledWith({ resource: 'dashboard', uid: 'picker-test' }, { assistantEdit: false });
-  expect(sidebarPresentation()).toBe('floating');
-});
-
-it('asks a listening Assistant straight away without reopening its docked sidebar', async () => {
-  jest.mocked(useExtensionSidebarContext).mockReturnValue(sidebarContext('available', true));
-  const publish = jest.spyOn(appEvents, 'publish');
-  const { user, scene } = renderPicker();
-
-  await user.click(composerItem()!);
-
-  expect(assistant).toHaveBeenCalledTimes(1);
-  expect(assistant).toHaveBeenCalledWith({ resource: 'dashboard', uid: 'picker-test' }, { assistantEdit: false });
-  expect(publish.mock.calls.some(([event]) => event instanceof OpenExtensionSidebarEvent)).toBe(false);
-  // The session, once Assistant enters it, floats the sidebar; the request itself does not.
-  expect(sidebarPresentation()).toBe('docked');
-  // Choosing Composer does not change the mode itself: Assistant enters through the API.
-  expect(scene.state.mode).not.toBe('composer');
-});
-
-it('shows Composer opening until Assistant settles the request, ignoring a second press', async () => {
-  const { user } = renderPicker();
-
-  await user.click(composerItem()!);
-
-  expect(within(composerItem()!).getByTestId('icon-spinner')).toBeInTheDocument();
-  expect(composerItem()).toHaveAttribute('aria-busy', 'true');
-  expect(composerItem()).toHaveFocus();
-  expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Opening Composer…$/);
-
-  await user.click(composerItem()!);
-  expect(assistant).toHaveBeenCalledTimes(1);
-
-  act(() => settleComposerEnterRequest('picker-test'));
-
-  expect(within(composerItem()!).getByTestId('icon-ai-select')).toBeInTheDocument();
-  expect(composerItem()).toHaveAttribute('aria-busy', 'false');
-});
-
-it('ends a request Assistant has not acted on when the dashboard goes away', async () => {
-  const { user } = renderPicker();
-  await user.click(composerItem()!);
-  expect(sidebarPresentation()).toBe('floating');
-
-  act(() => deactivate());
-  deactivate = () => {};
-
-  // The floated sidebar goes back to the user's layout.
-  expect(sidebarPresentation()).toBe('docked');
-  expect(getPendingComposerEnterTarget()).toBeUndefined();
-});
-
-// A fresh load with the Assistant sidebar closed: Assistant registers only once one of its roots mounts.
-describe('before Assistant first registers', () => {
-  const original = {
-    allow: config.bootData.settings.pluginRestrictedAPIsAllowList,
-  };
-
-  beforeEach(() => {
-    stopAssistant();
-    resetComposerEnterRequestsForTests();
-    config.bootData.settings.pluginRestrictedAPIsAllowList = { composer: [ASSISTANT] };
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
-    config.bootData.settings.pluginRestrictedAPIsAllowList = original.allow;
-  });
-
-  it('offers Composer, and hands the request to the first listener that registers', async () => {
-    const { user } = renderPicker();
-    expect(composerItem()).toBeEnabled();
-
-    await user.click(composerItem()!);
-    expect(sidebarPresentation()).toBe('floating');
-    expect(getPendingComposerEnterTarget()).toEqual({ resource: 'dashboard', uid: 'picker-test' });
-
-    const listener = jest.fn();
-    act(() => {
-      stopAssistant = addComposerEnterRequestListener(listener);
-    });
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith({ resource: 'dashboard', uid: 'picker-test' }, { assistantEdit: false });
-  });
-
-  it('releases the held request after 10 seconds, docking the sidebar again', () => {
-    renderPicker();
-    jest.useFakeTimers();
-    fireEvent.click(composerItem()!);
-    expect(sidebarPresentation()).toBe('floating');
-
-    act(() => jest.advanceTimersByTime(PENDING_REQUEST_TTL_MS));
-
-    expect(sidebarPresentation()).toBe('docked');
-    expect(getPendingComposerEnterTarget()).toBeUndefined();
-  });
-
-  it('does not offer Composer while the composer API is not allowed for Assistant', () => {
-    config.bootData.settings.pluginRestrictedAPIsAllowList = {};
-    renderPicker();
-    expect(composerItem()).not.toBeInTheDocument();
-  });
-});
-
 describe('while Composer is active', () => {
   let session: ComposerSession;
   const enterComposer =
-    (from: 'view' | 'edit', { dirty = false, paused = false, working = false } = {}) =>
+    (from: 'view' | 'edit', { dirty = false, paused = false } = {}) =>
     (scene: DashboardScene) => {
       if (from === 'edit') {
         scene.setDashboardMode('edit', 'picker');
@@ -405,58 +223,18 @@ describe('while Composer is active', () => {
       if (paused) {
         session.setPaused(true);
       }
-      if (working) {
-        session.setWorking(true);
-      }
     };
   const mainButton = (mode: string) => screen.getByRole('button', { name: `Dashboard mode: ${mode}`, hidden: true });
 
   it.each([
     ['view', 'Viewing', 'icon-eye'],
     ['edit', 'Editing', 'icon-pen'],
-  ] as const)('over %s, shows the mode it is over and the Composer button pressed', async (from, label, icon) => {
+  ] as const)('over %s, shows the mode it is over', async (from, label, icon) => {
     await openPicker(enterComposer(from));
     const button = mainButton(label);
     expect(within(button).getByTestId(icon)).toBeInTheDocument();
     expect(screen.getByRole('menuitemradio', { name: new RegExp(label) })).toBeChecked();
     expect(screen.queryByTestId('icon-ai-sparkle')).not.toBeInTheDocument();
-    expect(composerItem()).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('turns Composer off on a second click, returning to Viewing', async () => {
-    const { user, scene } = renderPicker(enterComposer('view'));
-
-    await user.click(composerItem()!);
-
-    expect(session.signal.aborted).toBe(true);
-    expect(getDashboardMode(scene.state)).toBe('view');
-    expect(composerItem()).toHaveAttribute('aria-pressed', 'false');
-    expect(assistant).not.toHaveBeenCalled();
-  });
-
-  it('turns Composer off back to Editing when it is over Editing', async () => {
-    const { user, scene } = renderPicker(enterComposer('edit', { dirty: true }));
-
-    await user.click(composerItem()!);
-
-    expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).not.toBeInTheDocument();
-    expect(session.signal.aborted).toBe(true);
-    expect(getDashboardMode(scene.state)).toBe('edit');
-    expect(scene.state.title).toBe('Unsaved title');
-  });
-
-  it.each([
-    ['paused', { paused: true }],
-    ['working', { working: true }],
-  ])('asks before turning Composer off while Assistant is running a turn (%s)', async (_, turn) => {
-    const { user, scene } = renderPicker(enterComposer('view', turn));
-
-    await user.click(composerItem()!);
-    expect(await screen.findByRole('dialog', { name: 'Leave Composer?' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Keep working' }));
-
-    expect(getDashboardMode(scene.state)).toBe('composer');
-    expect(session.signal.aborted).toBe(false);
   });
 
   it('switches to Editing and stays in Composer', async () => {
@@ -490,6 +268,78 @@ describe('while Composer is active', () => {
       expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
       return opened;
     }
+
+    describe('on a managed dashboard that cannot be edited', () => {
+      let originalPermissions: typeof contextSrv.user.permissions;
+
+      beforeEach(() => {
+        originalPermissions = contextSrv.user.permissions;
+        contextSrv.user.permissions = { [AccessControlAction.FoldersCreate]: true };
+      });
+
+      afterEach(() => {
+        contextSrv.user.permissions = originalPermissions;
+      });
+
+      async function chooseViewingOnManagedDashboard() {
+        const opened = await openPicker((dashboard) => {
+          dashboard.setState({
+            meta: { ...dashboard.state.meta, k8s: { annotations: { [AnnoKeyManagerKind]: ManagerKind.Plugin } } },
+          });
+          enterComposer('edit', { dirty: true })(dashboard);
+        });
+        await opened.user.click(screen.getByRole('menuitemradio', { name: /Viewing/ }));
+        expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+        return opened;
+      }
+
+      it('keeps the edits and stays over Editing when the prompt is cancelled', async () => {
+        const { user, scene } = await chooseViewingOnManagedDashboard();
+
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(mainButton('Editing')).toBeInTheDocument();
+        expect(scene.state.title).toBe('Unsaved title');
+      });
+
+      it('discards the edits and switches Composer to Viewing on Discard', async () => {
+        const { user, scene } = await chooseViewingOnManagedDashboard();
+
+        await user.click(screen.getByRole('button', { name: 'Discard' }));
+
+        expect(getDashboardMode(scene.state)).toBe('composer');
+        expect(session.canWrite).toBe(false);
+        expect(scene.state.title).toBe('Picker');
+        expect(scene.state.isDirty).toBe(false);
+        expect(scene.managedResourceCannotBeEdited()).toBe(true);
+      });
+
+      it('offers a copy instead of a save over the original, and switches to Viewing once it is saved', async () => {
+        const { user, scene } = await chooseViewingOnManagedDashboard();
+
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Save as copy' }));
+
+        await waitFor(() => expect(scene.state.overlay).toBeInstanceOf(SaveDashboardDrawer));
+        const drawer = scene.state.overlay as SaveDashboardDrawer;
+        expect(drawer.state.saveAsCopy).toBe(true);
+        expect(session.canWrite).toBe(true);
+
+        act(() => drawer.state.onSaveSuccess?.());
+
+        expect(session.canWrite).toBe(false);
+        expect(mainButton('Viewing')).toBeInTheDocument();
+      });
+
+      it('offers no save when the user cannot create dashboards', async () => {
+        contextSrv.user.permissions = {};
+        await chooseViewingOnManagedDashboard();
+
+        expect(screen.queryByRole('button', { name: 'Save as copy' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+      });
+    });
 
     it('stays in Composer over Editing with the changes when the prompt is cancelled', async () => {
       const { user, scene } = await chooseViewing();

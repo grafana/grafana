@@ -27,10 +27,6 @@ func TestReadDashboardInvalidJSON(t *testing.T) {
 		"invalid skipped value":     `{"unknown":{"value":invalid}}`,
 		"invalid skipped number":    `{"unknown":01}`,
 		"invalid typed value":       `{"panels":[{"datasource":{"uid":1}}]}`,
-		"invalid integer":           `{"id":1.5}`,
-		"exponent integer":          `{"id":1e3}`,
-		"integer overflow":          `{"id":9223372036854775808}`,
-		"integer underflow":         `{"id":-9223372036854775809}`,
 		"invalid spec":              `{"spec":[]}`,
 		"unclosed wrapper":          `{"spec":{"title":"dashboard"}`,
 		"invalid wrapper suffix":    `{"spec":{},"metadata":invalid}`,
@@ -310,20 +306,83 @@ func TestReadDashboardDiagnosticPointers(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			require.Equal(t, 1, fake.ErrorLogs.Calls)
-			context := make(map[string]any)
-			for i := 0; i < len(fake.ErrorLogs.Ctx); i += 2 {
-				context[fake.ErrorLogs.Ctx[i].(string)] = fake.ErrorLogs.Ctx[i+1]
-			}
+			require.Equal(t, 0, fake.ErrorLogs.Calls)
+			require.Equal(t, 1, fake.WarnLogs.Calls)
+			context := logContext(fake.WarnLogs)
 			assert.Equal(t, tc.pointer, context["jsonPointer"])
 			assert.Equal(t, "test", context["dashboardUID"])
 			assert.NotContains(t, context, "jsonPath")
 			if tc.field != "" {
 				assert.Equal(t, tc.field, context["field"])
-				assert.Equal(t, "Dashboard JSON nesting exceeds maximum depth", fake.ErrorLogs.Message)
+				assert.Equal(t, "Dashboard JSON nesting exceeds maximum depth", fake.WarnLogs.Message)
 			} else {
-				assert.Equal(t, "Unexpected element in Dashboard JSON", fake.ErrorLogs.Message)
+				assert.Equal(t, "Unexpected element in Dashboard JSON", fake.WarnLogs.Message)
 			}
 		})
 	}
+}
+
+func TestReadDashboardInvalidIntegers(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		input   string
+		pointer string
+		got     string
+	}{
+		{"panel fraction", `{"spec":{"panels":[{"id":0.40908599555333924,"title":"p"}]}}`, "/spec/panels/0/id", "number"},
+		{"panel integral float", `{"spec":{"panels":[{"id":2.0,"title":"p"}]}}`, "/spec/panels/0/id", "number"},
+		{"panel exponent", `{"spec":{"panels":[{"id":1e3,"title":"p"}]}}`, "/spec/panels/0/id", "number"},
+		{"panel overflow", `{"spec":{"panels":[{"id":18446744073709552000,"title":"p"}]}}`, "/spec/panels/0/id", "number"},
+		{"panel underflow", `{"spec":{"panels":[{"id":-9223372036854775809,"title":"p"}]}}`, "/spec/panels/0/id", "number"},
+		{"panel non-numeric string", `{"spec":{"panels":[{"id":"secret-text","title":"p"}]}}`, "/spec/panels/0/id", "string"},
+		{"panel fractional string", `{"spec":{"panels":[{"id":"1.5","title":"p"}]}}`, "/spec/panels/0/id", "string"},
+		{"nested panel", `{"spec":{"panels":[{"type":"row","title":"p","panels":[{"id":1.5}]}]}}`, "/spec/panels/0/panels/0/id", "number"},
+		{"dashboard id", `{"spec":{"id":1.5,"panels":[{"title":"p"}]}}`, "/spec/id", "number"},
+		{"schemaVersion number", `{"spec":{"schemaVersion":41.5,"panels":[{"title":"p"}]}}`, "/spec/schemaVersion", "number"},
+		{"schemaVersion string", `{"spec":{"schemaVersion":"secret-text","panels":[{"title":"p"}]}}`, "/spec/schemaVersion", "string"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := logger
+			fake := &logtest.Fake{}
+			logger = fake
+			t.Cleanup(func() { logger = original })
+
+			dash, err := ReadDashboardWithLogContext(strings.NewReader(tc.input), dsLookupForTests(), map[string]any{"dashboardUID": "test"})
+			require.NoError(t, err)
+			assert.Zero(t, dash.ID)
+			assert.Zero(t, dash.SchemaVersion)
+			require.Len(t, dash.Panels, 1)
+			assert.Equal(t, "p", dash.Panels[0].Title, "fields after the invalid value are still read")
+			for p := range dash.PanelIterator() {
+				assert.Zero(t, p.ID)
+			}
+
+			require.Equal(t, 0, fake.ErrorLogs.Calls)
+			require.Equal(t, 1, fake.WarnLogs.Calls)
+			assert.Equal(t, "Invalid integer in Dashboard JSON", fake.WarnLogs.Message)
+			context := logContext(fake.WarnLogs)
+			assert.Equal(t, tc.pointer, context["jsonPointer"])
+			assert.Equal(t, tc.got, context["got"])
+			assert.Equal(t, "integer", context["expected"])
+			assert.Equal(t, "test", context["dashboardUID"])
+			for _, v := range fake.WarnLogs.Ctx {
+				assert.NotContains(t, fmt.Sprint(v), "secret-text", "the value is user content and must not be logged")
+			}
+		})
+	}
+}
+
+func TestReadDashboardInvalidIntegerKeepsEarlierDuplicate(t *testing.T) {
+	dash, err := ReadDashboard(strings.NewReader(`{"panels":[{"id":7,"id":0.5}]}`), dsLookupForTests())
+	require.NoError(t, err)
+	require.Len(t, dash.Panels, 1)
+	assert.Equal(t, int64(7), dash.Panels[0].ID)
+}
+
+func logContext(logs logtest.Logs) map[string]any {
+	context := make(map[string]any, len(logs.Ctx)/2)
+	for i := 0; i < len(logs.Ctx); i += 2 {
+		context[logs.Ctx[i].(string)] = logs.Ctx[i+1]
+	}
+	return context
 }

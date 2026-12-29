@@ -73,7 +73,7 @@ export const Dropdown = React.memo(
       ...getPositioningMiddleware(floatingUIPlacement),
     ];
 
-    const { context, refs, floatingStyles } = useFloating({
+    const { context, refs, floatingStyles, isPositioned } = useFloating({
       open: show,
       placement: floatingUIPlacement,
       onOpenChange: handleOpenChange,
@@ -95,7 +95,9 @@ export const Dropdown = React.memo(
     const referenceRef = useMergeRefs([refs.setReference, children.props.ref]);
 
     const animationDuration = 150;
-    const animationStyles = useStyles2(getStyles, animationDuration);
+    const side = context.placement.split('-')[0];
+    const sideways = side === 'left' || side === 'right';
+    const animationStyles = useStyles2(getStyles, animationDuration, sideways);
 
     const onOverlayClicked = () => {
       handleOpenChange(false);
@@ -131,12 +133,16 @@ export const Dropdown = React.memo(
               >
                 <CSSTransition
                   nodeRef={transitionRef}
-                  appear={true}
-                  in={true}
-                  timeout={{ appear: animationDuration, exit: 0, enter: 0 }}
+                  in={isPositioned}
+                  timeout={{ enter: animationDuration, exit: 0 }}
                   classNames={animationStyles}
                 >
-                  <div ref={transitionRef}>{renderOrCallToRender(overlay, {})}</div>
+                  <div
+                    ref={transitionRef}
+                    style={{ transformOrigin: ATTACHED_EDGE[side], opacity: isPositioned ? undefined : 0 }}
+                  >
+                    {renderOrCallToRender(overlay, {})}
+                  </div>
                 </CSSTransition>
               </div>
             </FloatingFocusManager>
@@ -149,20 +155,23 @@ export const Dropdown = React.memo(
 
 Dropdown.displayName = 'Dropdown';
 
-const getStyles = (theme: GrafanaTheme2, duration: number) => {
+const ATTACHED_EDGE: Record<string, string> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+
+const getStyles = (theme: GrafanaTheme2, duration: number, sideways: boolean) => {
+  const scale = (value: number) => (sideways ? `scaleX(${value})` : `scaleY(${value})`);
+
   return {
-    appear: css({
+    enter: css({
       opacity: '0',
       position: 'relative',
-      transformOrigin: 'top',
       [theme.transitions.handleMotion('no-preference')]: {
-        transform: 'scaleY(0.5)',
+        transform: scale(0.5),
       },
     }),
-    appearActive: css({
+    enterActive: css({
       opacity: '1',
       [theme.transitions.handleMotion('no-preference')]: {
-        transform: 'scaleY(1)',
+        transform: scale(1),
         transition: `transform ${duration}ms cubic-bezier(0.2, 0, 0.2, 1), opacity ${duration}ms cubic-bezier(0.2, 0, 0.2, 1)`,
       },
     }),

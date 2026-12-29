@@ -115,7 +115,6 @@ describe('addPanelsOnLoadBehavior', () => {
 
   describe('when edit mode is blocked on mobile', () => {
     beforeEach(() => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
       setMobileViewport();
     });
 

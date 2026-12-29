@@ -20,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/metrics"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -45,7 +46,7 @@ type Rule interface {
 	// Status indicates the status of the evaluating rule.
 	Status() ngmodels.RuleStatus
 	// Identifier returns the identifier of the rule.
-	Identifier() ngmodels.AlertRuleKeyWithGroup
+	Identifier() ngmodels.RuleKey
 }
 
 type ruleFactoryFunc func(context.Context, ruleWithFolder) Rule
@@ -60,7 +61,7 @@ func newRuleFactory(
 	retryConfig RetryConfig,
 	sender AlertsSender,
 	stateManager *state.Manager,
-	evalFactory eval.EvaluatorFactory,
+	evalFactory eval.RuleEvaluatorFactory,
 	clock clock.Clock,
 	rrCfg setting.RecordingRuleSettings,
 	met *metrics.Scheduler,
@@ -68,15 +69,16 @@ func newRuleFactory(
 	tracer tracing.Tracer,
 	featureToggles featuremgmt.FeatureToggles,
 	recordingWriter RecordingWriter,
+	pluginOriginFilter *RecordingRulePluginOriginFilter,
 	seriesBudget SeriesBudget,
 	evalAppliedHook evalAppliedFunc,
 	stopAppliedHook stopAppliedFunc,
 ) ruleFactoryFunc {
 	return func(ctx context.Context, rf ruleWithFolder) Rule {
-		if rf.rule.Type() == ngmodels.RuleTypeRecording {
+		if rf.rule.Kind() == enginerule.KindRecording {
 			return newRecordingRule(
 				ctx,
-				rf.rule.GetKeyWithGroup(),
+				rf.rule.RuleKey(),
 				retryConfig,
 				clock,
 				evalFactory,
@@ -85,6 +87,7 @@ func newRuleFactory(
 				met,
 				tracer,
 				recordingWriter,
+				pluginOriginFilter,
 				seriesBudget,
 				evalAppliedHook,
 				stopAppliedHook,
@@ -114,7 +117,7 @@ type evalAppliedFunc = func(ngmodels.AlertRuleKey, time.Time)
 type stopAppliedFunc = func(ngmodels.AlertRuleKey)
 
 type alertRule struct {
-	key                ngmodels.AlertRuleKeyWithGroup
+	key                ngmodels.RuleKey
 	currentFingerprint fingerprint
 
 	evalCh   chan *Evaluation
@@ -129,7 +132,7 @@ type alertRule struct {
 	clock        clock.Clock
 	sender       AlertsSender
 	stateManager *state.Manager
-	evalFactory  eval.EvaluatorFactory
+	evalFactory  eval.RuleEvaluatorFactory
 
 	// Event hooks that are only used in tests.
 	evalAppliedHook evalAppliedFunc
@@ -149,7 +152,7 @@ func newAlertRule(
 	retryConfig RetryConfig,
 	sender AlertsSender,
 	stateManager *state.Manager,
-	evalFactory eval.EvaluatorFactory,
+	evalFactory eval.RuleEvaluatorFactory,
 	clock clock.Clock,
 	met *metrics.Scheduler,
 	logger log.Logger,
@@ -158,9 +161,9 @@ func newAlertRule(
 	evalAppliedHook func(ngmodels.AlertRuleKey, time.Time),
 	stopAppliedHook func(ngmodels.AlertRuleKey),
 ) *alertRule {
-	key := rf.rule.GetKeyWithGroup()
+	key := rf.rule.RuleKey()
 	initialFingerprint := rf.Fingerprint()
-	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey))
+	ctx, stop := util.WithCancelCause(ngmodels.WithRuleKey(parent, key.AlertRuleKey()))
 
 	a := &alertRule{
 		key:                  key,
@@ -187,7 +190,7 @@ func newAlertRule(
 	return a
 }
 
-func (a *alertRule) Identifier() ngmodels.AlertRuleKeyWithGroup {
+func (a *alertRule) Identifier() ngmodels.RuleKey {
 	return a.key
 }
 
@@ -207,9 +210,9 @@ func (a *alertRule) Status() ngmodels.RuleStatus {
 //
 // the second element contains a dropped message that was sent by a concurrent sender.
 func (a *alertRule) Eval(eval *Evaluation) (bool, *Evaluation) {
-	if a.key.AlertRuleKey != eval.rule.GetKey() {
+	if a.key.AlertRuleKey() != eval.rule.Key() {
 		// Make sure that rule has the same key. This should not happen
-		panic(fmt.Sprintf("Invalid rule sent for evaluating. Expected rule key %s, got %s", a.key.AlertRuleKey, eval.rule.GetKey()))
+		panic(fmt.Sprintf("Invalid rule sent for evaluating. Expected rule key %s, got %s", a.key.AlertRuleKey(), eval.rule.Key()))
 	}
 	// read the channel in unblocking manner to make sure that there is no concurrent send operation.
 	var droppedMsg *Evaluation
@@ -268,9 +271,9 @@ func (a *alertRule) Run() error {
 				continue
 			}
 
-			a.logger.Info("Clearing the state of the rule because it was updated", "isPaused", ctx.rule.IsPaused, "fingerprint", fp)
+			a.logger.Info("Clearing the state of the rule because it was updated", "isPaused", ctx.rule.Paused(), "fingerprint", fp)
 			// clear the state. So the next evaluation will start from the scratch.
-			a.resetState(grafanaCtx, ctx.rule, ctx.rule.IsPaused)
+			a.resetState(grafanaCtx, ctx.rule, ctx.rule.Paused())
 			a.currentFingerprint = fp
 		// evalCh - used by the scheduler to signal that evaluation is needed.
 		case ctx, ok := <-a.evalCh:
@@ -279,7 +282,7 @@ func (a *alertRule) Run() error {
 				return nil
 			}
 			f := ctx.Fingerprint()
-			logger := a.logger.New("version", ctx.rule.Version, "fingerprint", f, "now", ctx.scheduledAt)
+			logger := a.logger.New("version", ctx.rule.Version(), "fingerprint", f, "now", ctx.scheduledAt)
 			logger.Debug("Processing tick")
 
 			retryer := newExponentialBackoffRetryer(
@@ -303,7 +306,7 @@ func (a *alertRule) Run() error {
 
 				attempt := 1
 				for {
-					isPaused := ctx.rule.IsPaused
+					isPaused := ctx.rule.Paused()
 
 					var needReset bool
 					if a.currentFingerprint != f {
@@ -333,9 +336,9 @@ func (a *alertRule) Run() error {
 					fpStr := a.currentFingerprint.String()
 					utcTick := ctx.scheduledAt.UTC().Format(time.RFC3339Nano)
 					tracingCtx, span := a.tracer.Start(grafanaCtx, "alert rule execution", trace.WithAttributes(
-						attribute.String("rule_uid", ctx.rule.UID),
-						attribute.Int64("org_id", ctx.rule.OrgID),
-						attribute.Int64("rule_version", ctx.rule.Version),
+						attribute.String("rule_uid", ctx.rule.UID()),
+						attribute.Int64("org_id", ctx.rule.OrgID()),
+						attribute.Int64("rule_version", ctx.rule.Version()),
 						attribute.String("rule_fingerprint", fpStr),
 						attribute.String("tick", utcTick),
 					))
@@ -345,7 +348,7 @@ func (a *alertRule) Run() error {
 					if tracingCtx.Err() != nil {
 						span.SetStatus(codes.Error, "rule evaluation cancelled")
 						span.End()
-						logger.Error("Skip evaluation and updating the state because the context has been cancelled", "version", ctx.rule.Version, "fingerprint", f, "attempt", attempt, "now", ctx.scheduledAt)
+						logger.Error("Skip evaluation and updating the state because the context has been cancelled", "version", ctx.rule.Version(), "fingerprint", f, "attempt", attempt, "now", ctx.scheduledAt)
 						return
 					}
 					nextDelay := retryer.NextAttemptIn()
@@ -388,12 +391,12 @@ func (a *alertRule) Run() error {
 			if errors.Is(reason, errRuleDeleted) {
 				// Clean up the state and send resolved notifications for firing alerts only if the reason for stopping
 				// the evaluation loop is that the rule was deleted.
-				stateTransitions := a.stateManager.DeleteStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key.AlertRuleKey), a.key, ngmodels.StateReasonRuleDeleted)
+				stateTransitions := a.stateManager.DeleteStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key.AlertRuleKey()), a.key, ngmodels.StateReasonRuleDeleted)
 				a.expireAndSend(grafanaCtx, stateTransitions)
 				return nil
 			}
 			// Otherwise, just clean up the cache.
-			a.stateManager.ForgetStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key.AlertRuleKey), a.key)
+			a.stateManager.ForgetStateByRuleUID(ngmodels.WithRuleKey(ctx, a.key.AlertRuleKey()), a.key)
 			return nil
 		}
 	}
@@ -409,8 +412,8 @@ func (a *alertRule) evaluate(ctx context.Context, e *Evaluation, span trace.Span
 
 	start := a.clock.Now()
 
-	evalCtx := eval.NewContextWithPreviousResults(ctx, SchedulerUserFor(e.rule.OrgID), a.newLoadedMetricsReader(e.rule))
-	ruleEval, err := a.evalFactory.Create(evalCtx, e.rule.GetEvalCondition().WithSource("scheduler").WithFolder(e.folderTitle))
+	evalCtx := eval.NewContextWithPreviousResults(ctx, SchedulerUserFor(e.rule.OrgID()), a.newLoadedMetricsReader(e.rule.Key()))
+	ruleEval, err := a.evalFactory.CreateForRule(evalCtx, e.rule.GetEvalCondition().WithSource("scheduler").WithFolder(e.folderTitle))
 	var results eval.Results
 	var dur time.Duration
 	if err != nil {
@@ -481,7 +484,7 @@ func (a *alertRule) evaluate(ctx context.Context, e *Evaluation, span trace.Span
 		e.scheduledAt,
 		e.rule,
 		results,
-		state.GetRuleExtraLabels(logger, e.rule, e.folderTitle, !a.disableGrafanaFolder, a.featureToggles),
+		state.GetRuleExtraLabels(e.rule, e.folderTitle, !a.disableGrafanaFolder),
 		func(ctx context.Context, statesToSend state.StateTransitions) {
 			start := a.clock.Now()
 			alerts := a.send(ctx, logger, statesToSend)
@@ -493,7 +496,7 @@ func (a *alertRule) evaluate(ctx context.Context, e *Evaluation, span trace.Span
 	)
 	if errors.Is(procErr, state.ErrNotReady) {
 		logger.Warn("Skip processing evaluation results because the state cache is not ready")
-		a.metrics.EvaluationMissed.WithLabelValues(fmt.Sprint(a.key.OrgID), e.rule.Title, "state_not_warmed").Inc()
+		a.metrics.EvaluationMissed.WithLabelValues(fmt.Sprint(a.key.OrgID), e.rule.Title(), "state_not_warmed").Inc()
 		return nil
 	}
 	processDuration.Observe(a.clock.Now().Sub(start).Seconds())
@@ -510,7 +513,7 @@ func (a *alertRule) send(ctx context.Context, logger log.Logger, states state.St
 
 	if len(alerts.PostableAlerts) > 0 {
 		logger.Debug("Sending transitions to notifier", "transitions", len(alerts.PostableAlerts))
-		a.sender.Send(ctx, a.key.AlertRuleKey, alerts)
+		a.sender.Send(ctx, a.key.AlertRuleKey(), alerts)
 	}
 	return alerts
 }
@@ -519,16 +522,16 @@ func (a *alertRule) send(ctx context.Context, logger log.Logger, states state.St
 func (a *alertRule) expireAndSend(ctx context.Context, states []state.StateTransition) {
 	expiredAlerts := state.FromAlertsStateToStoppedAlert(states, a.appURL, a.clock)
 	if len(expiredAlerts.PostableAlerts) > 0 {
-		a.sender.Send(ctx, a.key.AlertRuleKey, expiredAlerts)
+		a.sender.Send(ctx, a.key.AlertRuleKey(), expiredAlerts)
 	}
 }
 
-func (a *alertRule) resetState(ctx context.Context, rule *ngmodels.AlertRule, isPaused bool) {
+func (a *alertRule) resetState(ctx context.Context, r *enginerule.Rule, isPaused bool) {
 	reason := ngmodels.StateReasonUpdated
 	if isPaused {
 		reason = ngmodels.StateReasonPaused
 	}
-	states := a.stateManager.ResetStateByRuleUID(ctx, rule, reason)
+	states := a.stateManager.ResetStateByRuleUID(ctx, r, reason)
 	a.expireAndSend(ctx, states)
 }
 
@@ -538,7 +541,7 @@ func (a *alertRule) evalApplied(now time.Time) {
 		return
 	}
 
-	a.evalAppliedHook(a.key.AlertRuleKey, now)
+	a.evalAppliedHook(a.key.AlertRuleKey(), now)
 }
 
 // stopApplied is only used on tests.
@@ -547,7 +550,7 @@ func (a *alertRule) stopApplied() {
 		return
 	}
 
-	a.stopAppliedHook(a.key.AlertRuleKey)
+	a.stopAppliedHook(a.key.AlertRuleKey())
 }
 
 func SchedulerUserFor(orgID int64) identity.Requester {
