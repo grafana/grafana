@@ -2,14 +2,14 @@ import { type Locator, type Page } from '@playwright/test';
 
 import { test, expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
+import { clickPanelAction } from '../utils/panel-actions';
 
 import { waitForTableLoad } from './table-utils';
 
 const DASHBOARDS_API = '/apis/dashboard.grafana.app/v2/namespaces/stacks-12345/dashboards';
 
 test.use({
-  openFeature: { flags: { ...PINNED_FLAGS, 'table.refresh': true } },
+  openFeature: { flags: { 'table.refresh': true } },
   viewport: { width: 1600, height: 1200 },
 });
 
@@ -107,9 +107,7 @@ async function chooseAdHocChangesAction(page: Page, panel: Locator, selectors: E
 }
 
 async function openPanelEditor(dashboardPage: DashboardPage, selectors: E2ESelectorGroups, title: string) {
-  await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title(title)).hover();
-  await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menu(title)).click();
-  await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('Edit')).click();
+  await clickPanelAction(dashboardPage, selectors, title, 'Edit visualization (e)');
   await expect(
     dashboardPage.getByGrafanaSelector(selectors.components.NavToolbar.editDashboard.backToDashboardButton)
   ).toBeVisible();

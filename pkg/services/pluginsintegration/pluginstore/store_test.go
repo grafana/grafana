@@ -214,7 +214,7 @@ func TestStore_CancelledContext(t *testing.T) {
 		require.NoError(t, err)
 
 		ctx := cancelledCtx()
-		for i := 0; i < iterations; i++ {
+		for i := range iterations {
 			_, exists := ps.Plugin(ctx, p.ID)
 			require.True(t, exists, "Plugin: iteration %d", i)
 

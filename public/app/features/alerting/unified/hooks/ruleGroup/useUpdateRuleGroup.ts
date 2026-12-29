@@ -33,7 +33,7 @@ export interface UpdateGroupDelta {
 /**
  * Update or move an existing rule group. Supports renaming a group and moving to a different namespace
  */
-export function useUpdateRuleGroup() {
+export function useUpdateRuleGroup({ showErrorAlert }: { showErrorAlert?: boolean } = {}) {
   const [produceNewRuleGroup] = useProduceNewRuleGroup();
   const [fetchRuleGroup] = alertRuleApi.endpoints.getRuleGroupForNamespace.useLazyQuery();
   const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
@@ -98,7 +98,7 @@ export function useUpdateRuleGroup() {
       rulerConfig,
       namespace: targetNamespace,
       payload: newRuleGroupDefinition,
-      notificationOptions: { showSuccessAlert: false },
+      notificationOptions: { showSuccessAlert: false, showErrorAlert },
     }).unwrap();
 
     const newGroupIdentifier: RuleGroupIdentifierV2 =

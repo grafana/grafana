@@ -2,6 +2,8 @@ import { type ReactNode, createContext, useEffect, useMemo, useState, useContext
 
 import { type TimeRange } from '@grafana/data';
 
+import { useRemovalUsage } from '../removalUsage';
+
 type TimeRangeContextValue = TimeRangeContextHookValue & {
   // These are to be used internally and aren't passed to the users of the hook.
 
@@ -42,6 +44,7 @@ const TimeRangeContext = createContext<TimeRangeContextValue | undefined>(undefi
  * is now dormant and will be removed in the next major version of `@grafana/ui`.
  */
 export function TimeRangeProvider({ children }: { children: ReactNode }) {
+  useRemovalUsage('TimeRangeProvider');
   // We simply keep the count of the pickers visible by letting them call the addPicker and removePicker functions.
   const [pickersCount, setPickersCount] = useState(0);
   const [syncedValue, setSyncedValue] = useState<TimeRange>();

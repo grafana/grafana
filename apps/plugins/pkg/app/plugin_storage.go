@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -762,12 +763,7 @@ func dropDependencyParent(plugin *pluginsv0alpha1.Plugin, parentID string) {
 }
 
 func hasDependencyParent(plugin *pluginsv0alpha1.Plugin, parentID string) bool {
-	for _, existing := range parseDependencyParents(plugin.Annotations) {
-		if existing == parentID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(parseDependencyParents(plugin.Annotations), parentID)
 }
 
 func setAnnotation(plugin *pluginsv0alpha1.Plugin, key, value string) {
@@ -869,11 +865,7 @@ func mergeStringMap(existing, overlay map[string]string) map[string]string {
 		return nil
 	}
 	out := make(map[string]string, len(existing)+len(overlay))
-	for k, v := range existing {
-		out[k] = v
-	}
-	for k, v := range overlay {
-		out[k] = v
-	}
+	maps.Copy(out, existing)
+	maps.Copy(out, overlay)
 	return out
 }

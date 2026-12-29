@@ -150,7 +150,7 @@ func deepCopyJSONValue(x any) any {
 		cpy.Elem().Set(val)
 
 		// Using the <obj>, <ok> for the type conversion ensures that it doesn't panic if it can't be converted
-		if obj, ok := cpy.Interface().(runtime.Object); ok {
+		if obj, ok := reflect.TypeAssert[runtime.Object](cpy); ok {
 			return obj
 		}
 		return x

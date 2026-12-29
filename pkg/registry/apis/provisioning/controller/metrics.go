@@ -119,8 +119,7 @@ func classifyHealthCheckErrorCause(err error) string {
 // only the delete path produces: unmanaged resources left in a repository
 // folder must be moved or removed by the user before deletion can finish.
 func classifyDeletionErrorCause(err error) string {
-	var folderErr *nonEmptyFolderError
-	if errors.As(err, &folderErr) {
+	if _, ok := errors.AsType[*nonEmptyFolderError](err); ok {
 		return reconcileCauseUser
 	}
 	return classifyTokenErrorCause(err)
