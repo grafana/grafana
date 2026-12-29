@@ -1,6 +1,6 @@
 import { PanelPlugin } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { BigValueGraphMode, PercentChangeColorMode } from '@grafana/schema';
+import { BigValueGraphMode, BigValueTextMode, PercentChangeColorMode } from '@grafana/schema';
 import { commonOptionsBuilder } from '@grafana/ui';
 
 import { statPanelChangedHandler } from '../StatMigrations';
@@ -10,7 +10,7 @@ import { statSuggestionsSupplier } from '../suggestions';
 
 import { StatPanel } from './StatPanel';
 import { DEFAULT_COLOR_STYLE, DEFAULT_FIXED_COLOR } from './color/colorStyle';
-import { DEFAULT_SHOW_LABEL } from './label';
+import { DEFAULT_SHOW_LABEL, isColorOnly } from './label';
 import { DEFAULT_LAYOUT, DEFAULT_SIZE } from './layout/typeSpec';
 import { shouldMigrateStatV2, statV2MigrationHandler } from './migrations';
 import { statV2PresetsSupplier } from './presets';
@@ -46,6 +46,12 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
         defaultValue: '',
         showIf: (config) => config.showLabel !== false,
       })
+      .addBooleanSwitch({
+        path: 'showValue',
+        name: t('stat.name-show-value', 'Show value'),
+        category: mainCategory,
+        showIf: (config) => config.textMode === BigValueTextMode.None && config.showLabel === false,
+      })
       .addRadio({
         path: 'size',
         name: t('stat.name-size', 'Size'),
@@ -58,6 +64,7 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
           ],
         },
         defaultValue: DEFAULT_SIZE,
+        showIf: (config) => !isColorOnly(config),
       })
       .addRadio({
         path: 'layout',
@@ -70,7 +77,7 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
           ],
         },
         defaultValue: DEFAULT_LAYOUT,
-        showIf: (config) => config.size === 'medium' || config.size === 'large',
+        showIf: (config) => !isColorOnly(config) && (config.size === 'medium' || config.size === 'large'),
       });
 
     builder
