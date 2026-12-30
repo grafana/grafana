@@ -118,7 +118,7 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
     const seenTokens = new Set([continueToken]);
 
     try {
-      let versions: RevisionModel[];
+      const fetched: RevisionModel[] = [];
       // Metadata-only writes can fill entire pages without adding a new generation.
       // Check if we need to continue fetching more versions based on the continue token and already shown versions.
       do {
@@ -131,17 +131,20 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
           result = await api.listDashboardHistory(uid!, options);
         }
 
-        versions = this.transformToRevisionModels(result.items, isDashboardTemplate).filter(
-          (v) => !shown.has(v.version)
-        );
+        fetched.push(...this.transformToRevisionModels(result.items, isDashboardTemplate));
         const nextToken = result.metadata.continue ?? '';
         continueToken = seenTokens.has(nextToken) ? '' : nextToken;
         seenTokens.add(continueToken);
-      } while (continueToken && versions.length === 0);
+      } while (continueToken && fetched.every((v) => shown.has(v.version)));
 
-      const merged = [...(append ? this.versions : []), ...this.decorateVersions(uniqBy(versions, 'version'))];
+      const merged = uniqBy([...(append ? this.versions : []), ...this.decorateVersions(fetched)], 'version');
+      // Metadata-only writes can drop the save note, so each version shows its newest one.
+      const versions = merged.map((v) => ({
+        ...v,
+        message: v.message || fetched.find((f) => f.version === v.version && f.message)?.message || '',
+      }));
       this._continueToken = continueToken;
-      this.setState({ isLoading: false, versions: orderBy(merged, 'version', 'desc') });
+      this.setState({ isLoading: false, versions: orderBy(versions, 'version', 'desc') });
     } catch (err) {
       console.log(err);
     } finally {
