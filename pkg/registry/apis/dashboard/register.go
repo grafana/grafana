@@ -261,6 +261,13 @@ func RegisterAPIService(
 	return builder
 }
 
+// InitializeDefaultMigrator enables package-level conversions for a full Grafana server.
+func (b *DashboardsAPIBuilder) InitializeDefaultMigrator() {
+	if b != nil {
+		b.migrator.SetDefault()
+	}
+}
+
 func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandlerProvider, datasourceProvider schemaversion.DataSourceIndexProvider, libraryElementProvider schemaversion.LibraryElementIndexProvider, resourcePermissions *rpclient.Client, search *SearchHandler, unified resource.ResourceClient, settingService settingservice.Service, lifecycleExtras DashboardLifecycleExtras, notebookDeleteExtras NotebookDeleteExtras) *DashboardsAPIBuilder {
 	// The handler is built by the caller, so the standalone path has to wire the lifecycle in as well.
 	if search != nil {
@@ -284,6 +291,7 @@ func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandl
 		conversionMetrics: conversion.NewMetrics(),
 		migrator:          migration.NewMigrator(datasourceProvider, libraryElementProvider, migration.DefaultCacheTTL),
 	}
+	b.InitializeDefaultMigrator()
 	return b
 }
 

@@ -16,8 +16,20 @@ const DefaultCacheTTL = time.Minute
 
 // Initialize provides the migrator singleton with required dependencies and builds the map of migrations.
 func Initialize(dsIndexProvider schemaversion.DataSourceIndexProvider, leIndexProvider schemaversion.LibraryElementIndexProvider, cacheTTL time.Duration) {
+	initializeDefault(func() *Migrator {
+		return NewMigrator(dsIndexProvider, leIndexProvider, cacheTTL)
+	})
+}
+
+// SetDefault initializes the package-level conversion functions with this migrator.
+// The first initialization wins.
+func (m *Migrator) SetDefault() {
+	initializeDefault(func() *Migrator { return m })
+}
+
+func initializeDefault(newMigrator func() *Migrator) {
 	initOnce.Do(func() {
-		*migratorInstance = *NewMigrator(dsIndexProvider, leIndexProvider, cacheTTL)
+		migratorInstance = newMigrator()
 		close(ready)
 	})
 }
@@ -38,7 +50,7 @@ func GetLibraryElementIndexProvider() schemaversion.LibraryElementIndexProvider 
 
 // ResetForTesting resets the migrator singleton for testing purposes.
 func ResetForTesting() {
-	migratorInstance = &Migrator{}
+	migratorInstance = nil
 	ready = make(chan struct{})
 	initOnce = sync.Once{}
 }
@@ -80,7 +92,7 @@ func Migrate(ctx context.Context, dash map[string]interface{}, targetVersion int
 }
 
 var (
-	migratorInstance = &Migrator{}
+	migratorInstance *Migrator
 	ready            = make(chan struct{})
 	initOnce         sync.Once
 )

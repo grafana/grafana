@@ -18,7 +18,7 @@ type Service struct{}
 // ProvideRegistryServiceSink is an entry point for each service that will force initialization
 // and give each builder the chance to register itself with the main server
 func ProvideRegistryServiceSink(
-	_ *dashboardinternal.DashboardsAPIBuilder,
+	dashboard *dashboardinternal.DashboardsAPIBuilder,
 	_ *datasource.DataSourceAPIBuilder,
 	_ *folders.FolderAPIBuilder,
 	_ *iam.IdentityAccessManagementAPIBuilder,
@@ -30,5 +30,6 @@ func ProvideRegistryServiceSink(
 	_ *secret.DependencyRegisterer,
 	_ *provisioning.DependencyRegisterer,
 ) *Service {
+	dashboard.InitializeDefaultMigrator()
 	return &Service{}
 }

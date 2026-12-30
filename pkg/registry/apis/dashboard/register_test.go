@@ -45,6 +45,7 @@ import (
 	dashv2alpha1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1"
 	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration"
+	"github.com/grafana/grafana/apps/dashboard/pkg/migration/conversion"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/schemaversion"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/testutil"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
@@ -916,6 +917,42 @@ func TestDashboardSchemaUsesItsOwnDatasourceProvider(t *testing.T) {
 		datasource := panels[0].(map[string]any)["datasource"].(map[string]any)
 		require.Equal(t, uid, datasource["uid"])
 	}
+}
+
+func TestStandaloneDashboardAPIInitializesDirectConversions(t *testing.T) {
+	migration.ResetForTesting()
+	t.Cleanup(migration.ResetForTesting)
+	NewAPIService(nil, nil, dashboardDatasourceIndex{uid: "prometheus-standalone"}, nil, nil, nil, nil, nil, NoopDashboardLifecycleExtras{}, NoopNotebookDeleteExtras{})
+
+	source := &dashv0.Dashboard{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "direct-conversion"},
+		Spec: common.Unstructured{Object: map[string]any{
+			"title": "Direct conversion", "schemaVersion": 32,
+			"panels": []any{map[string]any{
+				"id": 1, "type": "timeseries", "datasource": "Prometheus",
+				"targets": []any{map[string]any{"refId": "A"}},
+			}},
+		}},
+	}
+	var converted dashv1.Dashboard
+	done := make(chan error, 1)
+	go func() {
+		done <- conversion.ConvertDashboard_V0_to_V1(source, &converted, nil)
+	}()
+
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(3 * time.Second):
+		// Release a blocked conversion before resetting the global migrator.
+		migration.Initialize(dashboardDatasourceIndex{}, nil, 0)
+		require.NoError(t, <-done)
+		t.Fatal("direct dashboard conversion blocked after API startup")
+	}
+
+	panels := converted.Spec.Object["panels"].([]any)
+	datasource := panels[0].(map[string]any)["datasource"].(map[string]any)
+	require.Equal(t, "prometheus-standalone", datasource["uid"])
 }
 
 // TestCodecPathResourcesRegisterOneVersionPerType guards apimachinery's LegacyCodec version-order

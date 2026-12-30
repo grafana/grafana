@@ -541,6 +541,11 @@ type ConversionDataLossError struct {
 
 ### Registration
 
+Each dashboard server registers its conversions with its own migrator and
+datasource and library element providers. Full Grafana and standalone dashboard
+startup also initialize the default migrator used by direct package-level
+conversion calls.
+
 #### Metrics registration
 
 `conversion.RegisterConversions` takes a `*conversion.Metrics`; a nil value records nothing. `DashboardsAPIBuilder` owns the instance and implements `prometheus.Collector`, so registering the builder exports the metrics. `RegisterAPIService` does this for in-process Grafana; a standalone server registers the builder that `NewAPIService` returns:
