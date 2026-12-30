@@ -1,6 +1,9 @@
 import * as grafanaData from '@grafana/data';
 import * as grafanaRuntime from '@grafana/runtime';
-import { QueryField, makeValue } from '@grafana/ui';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
+import { QueryField, RangeSlider, makeValue } from '@grafana/ui';
+import { RangeSliderG14 } from '@grafana/ui/unstable';
 
 import { sandboxPluginDependencies } from '../sandbox/pluginDependencies';
 
@@ -20,9 +23,23 @@ describe('shared Grafana UI', () => {
   });
 
   afterEach(() => {
+    setTestFlags({});
     SystemJS.delete(pluginId);
     SystemJS.delete(dependencyId);
     sandboxPluginDependencies.delete('@grafana/ui');
+  });
+
+  it.each([true, false])('resolves the plugin RangeSlider with V14 preview %s in both loaders', async (enabled) => {
+    setTestFlags({ [FlagKeys.GrafanaDeprecationsV14]: enabled });
+    const sandboxDependency = sandboxPluginDependencies.get('@grafana/ui');
+    if (typeof sandboxDependency !== 'function') {
+      throw new Error('Shared UI dependency is not registered as an async factory');
+    }
+
+    const [standard, sandbox] = await Promise.all([SystemJS.import('@grafana/ui'), sandboxDependency()]);
+    const expected = enabled ? RangeSliderG14 : RangeSlider;
+    expect(standard.RangeSlider).toBe(expected);
+    expect(sandbox.RangeSlider).toBe(expected);
   });
 
   it('lets a plugin use Slate synchronously during execution and shares core component identities', async () => {

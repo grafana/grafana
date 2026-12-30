@@ -240,6 +240,12 @@ func newTestTemplateResult(res *notifier.TestTemplatesResults) apimodels.TestTem
 			Message: e.Error,
 		})
 	}
+	for _, w := range res.Warnings {
+		apiRes.Warnings = append(apiRes.Warnings, apimodels.TestTemplatesWarning{
+			Name:    w.Name,
+			Message: w.Message,
+		})
+	}
 	return apiRes
 }
 

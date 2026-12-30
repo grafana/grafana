@@ -1,7 +1,7 @@
 import { type AnnotationEvent, type DataFrame, toDataFrame } from '@grafana/data';
 import { getBackendSrv } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
-import { annotationK8sClient } from 'app/api/clients/annotation/v0alpha1';
+import { annotationK8sClient } from 'app/api/clients/annotation/v1beta1';
 import { type StateHistoryItem } from 'app/types/unified-alerting';
 
 import { isAnnotationApiAvailable } from './isAnnotationApiAvailable';

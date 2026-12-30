@@ -62,6 +62,56 @@ func checkShadowUser() *identity.StaticRequester {
 	}
 }
 
+func TestLegacyCheckShadowSnapshotsResolverCredentials(t *testing.T) {
+	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAuthzUseLegacyCheck, featuremgmt.FlagAuthzUseLegacyCheckShadow)
+	for _, callerUID := range []string{"checked-user", "delegating-caller"} {
+		t.Run(callerUID, func(t *testing.T) {
+			type callerOwnedKey struct{}
+			var release chan struct{}
+			var received identity.Requester
+			var callerOwnedValue any
+			server := &checkShadowServer{check: func(ctx context.Context, _ *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+				<-release
+				clientCtx := inprocgrpc.ClientContext(ctx)
+				var err error
+				received, err = identity.GetRequester(clientCtx)
+				callerOwnedValue = clientCtx.Value(callerOwnedKey{})
+				return &authzv1.LegacyCheckResponse{Allowed: true}, err
+			}}
+			ac := newCheckShadowAccessControl(t, server)
+			synctest.Test(t, func(t *testing.T) {
+				caller := checkShadowUser()
+				caller.UserUID = callerUID
+				caller.IDToken = "original-token"
+				ctx := identity.WithRequester(t.Context(), caller)
+				ctx = context.WithValue(ctx, callerOwnedKey{}, "must not survive")
+
+				release = make(chan struct{})
+				allowed, err := ac.Evaluate(ctx, checkShadowUser(), accesscontrol.EvalPermission("folders:read", "folders:uid:allowed"))
+				caller.IDToken = "replaced-token"
+				caller.UserUID = "replaced-user"
+				caller.UserID = 99
+				close(release)
+				synctest.Wait()
+
+				require.NoError(t, err)
+				require.True(t, allowed)
+				require.Equal(t, 1, server.calls)
+				require.NotNil(t, received)
+				require.Equal(t, "user:"+callerUID, received.GetUID())
+				require.Equal(t, "original-token", received.GetIDToken())
+				internalID, internalIDErr := received.GetInternalID()
+				require.NoError(t, internalIDErr)
+				require.Equal(t, int64(7), internalID)
+				require.Equal(t, int64(12), received.GetOrgID())
+				require.Equal(t, "org-12", received.GetNamespace())
+				require.Empty(t, received.GetPermissions())
+				require.Nil(t, callerOwnedValue)
+			})
+		})
+	}
+}
+
 func TestEvaluateLegacyCheckShadowRouting(t *testing.T) {
 	for _, tc := range []struct {
 		name             string

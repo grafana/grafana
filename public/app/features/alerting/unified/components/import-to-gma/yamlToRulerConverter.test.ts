@@ -1,6 +1,6 @@
 import { type RulerRulesConfigDTO } from 'app/types/unified-alerting-dto';
 
-import { parseYamlToRulerRulesConfigDTO } from './yamlToRulerConverter';
+import { parseYamlFileToRulerRulesConfigDTO, parseYamlToRulerRulesConfigDTO } from './yamlToRulerConverter';
 
 describe('parseYamlToRulerRulesConfigDTO', () => {
   it('should parse valid YAML with namespace', () => {
@@ -482,5 +482,58 @@ groups:
         ],
       });
     });
+  });
+});
+
+describe('parseYamlFileToRulerRulesConfigDTO', () => {
+  const rulesYaml = 'groups:\n  - name: group\n    rules:\n      - alert: Alert\n        expr: up == 0\n';
+  const fileOf = (content: string) => new File([content], 'rules.yaml');
+
+  it('reads and parses a file once, however many callers ask for it', async () => {
+    const file = fileOf(rulesYaml);
+    const readFile = jest.spyOn(file, 'text');
+
+    const [first, second] = await Promise.all([
+      parseYamlFileToRulerRulesConfigDTO(file, 'rules.yaml'),
+      parseYamlFileToRulerRulesConfigDTO(file, 'rules.yaml'),
+    ]);
+    const third = await parseYamlFileToRulerRulesConfigDTO(file, 'rules.yaml');
+
+    expect(readFile).toHaveBeenCalledTimes(1);
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+  });
+
+  it('reads a file that is selected again, even with the same content', async () => {
+    const [file, selectedAgain] = [fileOf(rulesYaml), fileOf(rulesYaml)];
+    const readFile = jest.spyOn(file, 'text');
+    const readSelectedAgain = jest.spyOn(selectedAgain, 'text');
+
+    await parseYamlFileToRulerRulesConfigDTO(file, 'rules.yaml');
+    await parseYamlFileToRulerRulesConfigDTO(selectedAgain, 'rules.yaml');
+
+    expect(readFile).toHaveBeenCalledTimes(1);
+    expect(readSelectedAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails the same way every time for a file that cannot be parsed', async () => {
+    const file = fileOf('groups: [not: valid');
+    const readFile = jest.spyOn(file, 'text');
+
+    const failure = await parseYamlFileToRulerRulesConfigDTO(file, 'rules.yaml').catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(Error);
+    await expect(parseYamlFileToRulerRulesConfigDTO(file, 'rules.yaml')).rejects.toBe(failure);
+    expect(readFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a result for each default namespace', async () => {
+    const file = fileOf(rulesYaml);
+
+    const first = await parseYamlFileToRulerRulesConfigDTO(file, 'first');
+    const second = await parseYamlFileToRulerRulesConfigDTO(file, 'second');
+
+    expect(Object.keys(first)).toEqual(['first']);
+    expect(Object.keys(second)).toEqual(['second']);
   });
 });

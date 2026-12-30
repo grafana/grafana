@@ -144,6 +144,14 @@ function createDashboard(panel: VizPanel, state: Partial<ConstructorParameters<t
   });
 }
 
+function composerSession(state: Pick<ComposerSession, 'assistantWorking'>): ComposerSession {
+  return {
+    ...state,
+    subscribe: () => () => {},
+    getOverlayState: () => ({ picking: false, paused: false, capturing: false }),
+  } as unknown as ComposerSession;
+}
+
 function buildDashboardWithRepeatedRow() {
   const panel = createPanel();
   const row = new RowItem({
@@ -353,6 +361,41 @@ describe('<PanelActionsWrapper />', () => {
       await hoverAndRest(screen.getByTestId('reference-child'));
 
       expect(within(getToolbar()).queryByRole('button', { name: 'Edit visualization (e)' })).not.toBeInTheDocument();
+    });
+
+    test('in composer mode over Editing, Duplicate and Remove are shown next to Explore', async () => {
+      const panel = createPanel();
+      const dashboard = createDashboard(panel, { mode: 'composer', isEditing: true, composerEditing: true });
+      jest.spyOn(dashboard, 'getComposerSession').mockReturnValue(composerSession({ assistantWorking: false }));
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+
+      expect(await within(getToolbar()).findByRole('link', { name: 'Explore (p x)' })).toBeInTheDocument();
+      expect(getToolbarLayout()).toEqual([
+        'Explore (p x)',
+        '|',
+        'Duplicate',
+        'Remove (p r)',
+        '|',
+        'Expand (v)',
+        'More actions',
+      ]);
+    });
+
+    test.each([
+      { when: 'over Viewing', composerEditing: false, assistantWorking: false },
+      { when: 'over Editing during an Assistant turn', composerEditing: true, assistantWorking: true },
+    ])('in composer mode $when, Duplicate and Remove are not shown', async ({ composerEditing, assistantWorking }) => {
+      const panel = createPanel();
+      const dashboard = createDashboard(panel, { mode: 'composer', isEditing: true, composerEditing });
+      jest.spyOn(dashboard, 'getComposerSession').mockReturnValue(composerSession({ assistantWorking }));
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+
+      expect(await within(getToolbar()).findByRole('link', { name: 'Explore (p x)' })).toBeInTheDocument();
+      expect(getToolbarLayout()).toEqual(['Explore (p x)', '|', 'Expand (v)', 'More actions']);
     });
 
     function createRepeatedPanel({ isEditing }: { isEditing: boolean }) {

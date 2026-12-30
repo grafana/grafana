@@ -92,7 +92,7 @@ func TestDispatcherNamespaceLimit(t *testing.T) {
 	_, ok = d.acquireNamespace("stacks-3")
 	require.False(t, ok, "a limit of zero admits nobody")
 
-	for i := 0; i < 50; i++ {
+	for range 50 {
 		_, ok = d.acquireNamespace("stacks-2")
 		require.True(t, ok, "a negative limit means no limit")
 	}

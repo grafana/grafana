@@ -9,6 +9,7 @@ import { QueryEditorType } from '../../constants';
 import { DatasourceErrorAlert } from '../DatasourceErrorAlert';
 import { usePanelContext, useQueryEditorUIContext, useQueryRunnerContext } from '../QueryEditorContext';
 import { QueryOptionsOverlay } from '../QueryOptionsOverlay';
+import { SystemTransformationCards } from '../Sidebar/Cards/SystemTransformationCards';
 
 import { StackedAddBar } from './StackedAddBar';
 import { StackedSection } from './StackedSection';
@@ -29,17 +30,21 @@ export function StackedEditorRenderer() {
   const headingIdPrefix = useId();
 
   const { queries } = useQueryRunnerContext();
-  const { transformations } = usePanelContext();
+  const { transformations, systemTransformations } = usePanelContext();
   const { selectedQuery, selectedTransformation, stackedMode } = useQueryEditorUIContext();
 
-  const items: StackedItem[] = [
-    ...queries.map((query): StackedItem => ({ type: getStackedQueryEditorType(query), id: query.refId, query })),
-    ...transformations.map((transformation): StackedItem => ({
-      type: QueryEditorType.Transformation,
-      id: transformation.transformId,
-      transformation,
-    })),
-  ];
+  const queryItems = queries.map((query): StackedItem => ({
+    type: getStackedQueryEditorType(query),
+    id: query.refId,
+    query,
+  }));
+  const transformationItems = transformations.map((transformation): StackedItem => ({
+    type: QueryEditorType.Transformation,
+    id: transformation.transformId,
+    transformation,
+  }));
+  // Without the system transformations: they cannot be selected, so scrolling must not land on them.
+  const items = [...queryItems, ...transformationItems];
 
   // The selected card, in the identity-only shape the scroll machinery speaks.
   const selectedItem = getSelectedStackedItem(selectedQuery, selectedTransformation);
@@ -54,6 +59,32 @@ export function StackedEditorRenderer() {
     selectedItem,
     onActiveItemChange: stackedMode.syncActiveItem,
   });
+
+  const renderItem = (item: StackedItem) => {
+    const key = getStackedItemKey(item);
+    return (
+      <Fragment key={key}>
+        <StackedSection
+          item={item}
+          isCurrent={isCurrentStackedItem({
+            item,
+            selectedQueryRefId: selectedQuery?.refId,
+            selectedTransformationId: selectedTransformation?.transformId,
+          })}
+          headingId={`${headingIdPrefix}-${key}`}
+        />
+        <StackedAddBar
+          variant={item.type === QueryEditorType.Transformation ? 'transformation' : 'query'}
+          afterId={item.id}
+          afterName={
+            item.type === QueryEditorType.Transformation
+              ? item.transformation.registryItem?.name || item.transformation.transformConfig.id
+              : item.query.refId
+          }
+        />
+      </Fragment>
+    );
+  };
 
   return (
     <div className={styles.container}>
@@ -71,31 +102,18 @@ export function StackedEditorRenderer() {
           {/* Wrapper exists so a ResizeObserver can watch the content height (not the fixed viewport)
               and re-pin the target as async editors finish loading. */}
           <div ref={contentRef}>
-            {items.map((item) => {
-              const key = getStackedItemKey(item);
-              return (
-                <Fragment key={key}>
-                  <StackedSection
-                    item={item}
-                    isCurrent={isCurrentStackedItem({
-                      item,
-                      selectedQueryRefId: selectedQuery?.refId,
-                      selectedTransformationId: selectedTransformation?.transformId,
-                    })}
-                    headingId={`${headingIdPrefix}-${key}`}
-                  />
-                  <StackedAddBar
-                    variant={item.type === QueryEditorType.Transformation ? 'transformation' : 'query'}
-                    afterId={item.id}
-                    afterName={
-                      item.type === QueryEditorType.Transformation
-                        ? item.transformation.registryItem?.name || item.transformation.transformConfig.id
-                        : item.query.refId
-                    }
-                  />
-                </Fragment>
-              );
-            })}
+            {queryItems.map(renderItem)}
+            <SystemTransformationCards
+              transformations={systemTransformations.prepend}
+              position="prepend"
+              variant="stacked"
+            />
+            {transformationItems.map(renderItem)}
+            <SystemTransformationCards
+              transformations={systemTransformations.append}
+              position="append"
+              variant="stacked"
+            />
           </div>
         </div>
       </QueryOptionsOverlay>

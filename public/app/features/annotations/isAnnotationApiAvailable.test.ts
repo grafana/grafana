@@ -9,18 +9,18 @@ import {
   setBackendSrv,
 } from '@grafana/runtime';
 import { setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
-import { ANNOTATION_API_GROUP } from 'app/api/clients/annotation/v0alpha1/types';
+import { ANNOTATION_API_GROUP } from 'app/api/clients/annotation/v1beta1/types';
 
 import { isAnnotationApiAvailable } from './isAnnotationApiAvailable';
 
-const annotationGroup = { group: ANNOTATION_API_GROUP, versions: ['v0alpha1'], preferredVersion: 'v0alpha1' };
+const annotationGroup = { group: ANNOTATION_API_GROUP, versions: ['v1beta1'], preferredVersion: 'v1beta1' };
 
 const servedGroupList = {
   groups: [
     {
       name: ANNOTATION_API_GROUP,
-      versions: [{ groupVersion: `${ANNOTATION_API_GROUP}/v0alpha1`, version: 'v0alpha1' }],
-      preferredVersion: { groupVersion: `${ANNOTATION_API_GROUP}/v0alpha1`, version: 'v0alpha1' },
+      versions: [{ groupVersion: `${ANNOTATION_API_GROUP}/v1beta1`, version: 'v1beta1' }],
+      preferredVersion: { groupVersion: `${ANNOTATION_API_GROUP}/v1beta1`, version: 'v1beta1' },
     },
   ],
 };

@@ -1708,7 +1708,7 @@ func TestIntegrationEnsureCollectionSeparatesSanitizedAliases(t *testing.T) {
 		})
 	}
 	for i, collection := range collections {
-		for j := 0; j < i; j++ {
+		for j := range i {
 			require.NotEqual(t, collections[j].PartitionKey, collection.PartitionKey)
 		}
 		again, err := backend.EnsureCollection(ctx, collection.Group, collection.Resource, true)

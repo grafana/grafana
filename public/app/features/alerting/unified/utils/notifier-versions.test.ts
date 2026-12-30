@@ -6,6 +6,7 @@ import {
   canCreateNotifier,
   getLegacyVersionLabel,
   getOptionsForVersion,
+  getTemplateKindForVersion,
   hasLegacyIntegrations,
   isDeprecated,
   isLegacyVersion,
@@ -481,6 +482,20 @@ describe('notifier-versions utilities', () => {
         grafana_managed_receiver_configs: [{ type: 'unknown', settings: {}, version: 'v0mimir1' }],
       });
       expect(hasLegacyIntegrations(contactPoint, notifiersWithVersions)).toBe(false);
+    });
+  });
+
+  describe('getTemplateKindForVersion', () => {
+    it.each([undefined, '', 'v1'])('returns grafana for %p', (version) => {
+      expect(getTemplateKindForVersion(version)).toBe('grafana');
+    });
+
+    it.each(['v0mimir1', 'v0mimir2'])('returns mimir for legacy version %s', (version) => {
+      expect(getTemplateKindForVersion(version)).toBe('mimir');
+    });
+
+    it('returns mimir for any other version, like the backend factory does', () => {
+      expect(getTemplateKindForVersion('v2')).toBe('mimir');
     });
   });
 

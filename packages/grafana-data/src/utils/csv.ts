@@ -115,8 +115,7 @@ export class CSVReader {
                   if (!fields[j].config) {
                     fields[j].config = {};
                   }
-                  const disp: any = fields[j].config; // any lets name lookup
-                  disp[k] = j === 0 ? v : line[j];
+                  Object.assign(fields[j].config, { [k]: j === 0 ? v : line[j] });
                 }
               }
 
@@ -177,13 +176,17 @@ export class CSVReader {
     this.current = new MutableDataFrame({ fields: [] });
     this.data = [this.current];
 
-    const papacfg = {
+    const papacfg: ParseConfig<string[]> & { chunk: (results: ParseResult<string[]>, parser: Parser) => void } = {
       ...this.config,
+      newline:
+        this.config.newline === '\n' || this.config.newline === '\r' || this.config.newline === '\r\n'
+          ? this.config.newline
+          : undefined,
       dynamicTyping: false,
       skipEmptyLines: true,
       comments: false, // Keep comment lines
       chunk: this.chunk,
-    } as ParseConfig;
+    };
 
     Papa.parse(text, papacfg);
 
@@ -238,7 +241,7 @@ function getHeaderLine(key: string, fields: Field[], config: CSVConfig): string 
         } else if (isName) {
           // already name
         } else {
-          v = (fields[i].config as any)[key];
+          v = Object.entries(fields[i].config).find(([name]) => name === key)?.[1];
         }
         if (v) {
           line = line + writeValue(v, config);

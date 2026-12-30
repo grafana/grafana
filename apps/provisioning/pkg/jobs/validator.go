@@ -216,6 +216,14 @@ func validateExportResourceRefs(base *field.Path, refs []provisioning.ResourceRe
 			continue
 		}
 
+		// An empty name is already rejected as a missing name.
+		isFolder := r.Kind == resources.FolderKind.Kind && (r.Group == "" || r.Group == resources.FolderKind.Group)
+		if isFolder && r.Name == resources.RootFolderUID {
+			list = append(list, field.Invalid(path.Child("name"), r.Name,
+				"the root folder cannot be selected; select all of its subfolders instead"))
+			continue
+		}
+
 		// A member declared on its own and disabled stays excluded, even though the collection
 		// covering it is active.
 		excluded := r.Group != "" && declaredDisabled(supportedResources, r.Group, r.Kind)
