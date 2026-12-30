@@ -44,6 +44,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/notifications"
 	"github.com/grafana/grafana/pkg/services/oauthtoken/oauthtokentest"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth"
 	"github.com/grafana/grafana/pkg/services/publicdashboards"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/team"
@@ -178,6 +179,7 @@ type APIServices struct {
 	LegacyAuthInfoStore          *authinfoimpl.Store
 	AuthInfoStore                login.Store
 	Router                       *router.GrafanaRouter
+	PluginAuth                   *pluginauth.Config
 	Registration                 authnimpl.Registration
 	Features                     featuremgmt.FeatureToggles
 	Tracer                       *tracing.TracingService

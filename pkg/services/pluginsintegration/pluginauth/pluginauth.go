@@ -62,8 +62,8 @@ func (c *Config) LocalAPIURL() string {
 // local_api_url is an error. A URL that cannot be inferred is logged, and
 // leaves plugins without API credentials while Grafana still authenticates its
 // own requests to them.
-func ProvideConfig(cfg *setting.Cfg) (*Config, error) {
-	c := &Config{Enabled: localPluginAuthEnabled(cfg)}
+func ProvideConfig(ctx context.Context, cfg *setting.Cfg) (*Config, error) {
+	c := &Config{Enabled: localPluginAuthEnabled(ctx, cfg)}
 	if !c.Enabled {
 		return c, nil
 	}
@@ -191,13 +191,13 @@ func validateLocalAPIURL(cfg *setting.Cfg, endpoint string, explicit bool) error
 // v3_token_exchange_url is set, and no real signing keys are configured (see
 // v3.RealSigningKeysConfigured). With only one of the exchange settings, the
 // exchange is misconfigured and no tokens are signed at all.
-func localPluginAuthEnabled(cfg *setting.Cfg) bool {
+func localPluginAuthEnabled(ctx context.Context, cfg *setting.Cfg) bool {
 	if cfg == nil {
 		return false
 	}
 	// The local access policy comes from the plugin's app manifest.
 	// NOTE: When this check is removed, we need to make a loud announcement in the release notes
-	if !appManifestsEnabled() {
+	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsLoadAppManifest, false, openfeature.TransactionContext(ctx)) {
 		return false
 	}
 	if cfg.Raw != nil {
@@ -214,9 +214,4 @@ func localPluginAuthEnabled(cfg *setting.Cfg) bool {
 		}
 	}
 	return !v3.RealSigningKeysConfigured(cfg.ExtJWTAuth.JWKSUrl)
-}
-
-func appManifestsEnabled() bool {
-	ctx := context.Background()
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsLoadAppManifest, false, openfeature.TransactionContext(ctx))
 }

@@ -39,6 +39,7 @@ by legacy and unified storage. The database uses the build edition's migrations.
 | Need | Harness API |
 | --- | --- |
 | Admin, editor, viewer, and no-role users | `env.CreateOrgUsers(t, apiserver.OrgUsersArgs{...})`. The default is the main org. Set `GrafanaAdmin` only where the original fixture had server-wide privileges. |
+| Core app routing | Preserve the suite’s routing and manifest flags. The harness runs the production token exchange on a loopback listener when `featuremgmt.FlagRouterRegisterCoreAPIs` is enabled. Use `env.WaitForRouterGroup(t, admin, group, router.SourceCore)` to verify that requests reach the core app. |
 | A second organization | `env.Organizations.CreateWithMember`, then `CreateOrgUsers` with its `OrgID`. `GetOrCreate` follows auto-assignment policy and can return the main org. |
 | A specific user or scoped grant | `env.CreateUser` and `env.SetPermissions`. |
 | Service-account authentication | Use the token from Grafana’s service-account API in `apiserver.User{BearerToken: token}`. Pass an explicit namespace to `GetResourceClient`. |

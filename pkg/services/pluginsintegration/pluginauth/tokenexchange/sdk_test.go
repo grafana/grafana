@@ -43,7 +43,7 @@ func TestSDKLocalTokenRoundTrip(t *testing.T) {
 		t.Setenv(name, "")
 	}
 	cfg := &setting.Cfg{Raw: ini.Empty(), ExtJWTAuth: setting.ExtJWTSettings{Audiences: []string{"grafana"}}}
-	localAuth, err := pluginauth.ProvideConfig(cfg)
+	localAuth, err := pluginauth.ProvideConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	grafana := clients.ProvideExtendedJWTWithPluginAuth(cfg, tracing.InitializeTracerForTest(), localAuth)
 	signer := newTestServer(t)

@@ -476,7 +476,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	registryRegistry := registry2.ProvideExtSvcRegistry(cfg, extSvcAccountsService, serverLockService, featureToggles)
 	service12 := service4.ProvideService(sqlStore, secretsService)
 	serviceregistrationService := serviceregistration.ProvideService(cfg, featureToggles, registryRegistry, service12)
-	pluginauthConfig, err := pluginauth.ProvideConfig(cfg)
+	pluginauthConfig, err := pluginauth.ProvideConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -924,7 +924,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	}
 	pluginLoaderDependencies := router.ProvidePluginLoaderDependencies(middlewareHandler, plugincontextProvider, pluginstoreService, pluginsourcesService, service12, acimplService, accessControl, v5, accessClient, decryptService, tracingService, featureToggles, cfg, dualwriteService, v4, registerer, builderMetrics, eventualRestConfigProvider, pluginauthConfig)
 	remoteRoutes := router.ProvideNoRemoteRoutes()
-	routesLoader, err := router.ProvideRoutesLoader(cfg, pluginLoaderDependencies, v11, remoteRoutes)
+	routesLoader, err := router.ProvideRoutesLoader(ctx, cfg, pluginLoaderDependencies, v11, remoteRoutes)
 	if err != nil {
 		return nil, err
 	}
@@ -1284,7 +1284,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	registryRegistry := registry2.ProvideExtSvcRegistry(cfg, extSvcAccountsService, serverLockService, featureToggles)
 	service12 := service4.ProvideService(sqlStore, secretsService)
 	serviceregistrationService := serviceregistration.ProvideService(cfg, featureToggles, registryRegistry, service12)
-	pluginauthConfig, err := pluginauth.ProvideConfig(cfg)
+	pluginauthConfig, err := pluginauth.ProvideConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -1742,7 +1742,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	}
 	pluginLoaderDependencies := router.ProvidePluginLoaderDependencies(middlewareHandler, plugincontextProvider, pluginstoreService, pluginsourcesService, service12, acimplService, accessControl, v5, accessClient, decryptService, tracingService, featureToggles, cfg, dualwriteService, v4, registerer, builderMetrics, eventualRestConfigProvider, pluginauthConfig)
 	remoteRoutes := router.ProvideNoRemoteRoutes()
-	routesLoader, err := router.ProvideRoutesLoader(cfg, pluginLoaderDependencies, v11, remoteRoutes)
+	routesLoader, err := router.ProvideRoutesLoader(ctx, cfg, pluginLoaderDependencies, v11, remoteRoutes)
 	if err != nil {
 		return nil, err
 	}
@@ -2238,7 +2238,7 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 	registryRegistry := registry2.ProvideExtSvcRegistry(cfg, extSvcAccountsService, serverLockService, featureToggles)
 	service12 := service4.ProvideService(sqlStore, secretsService)
 	serviceregistrationService := serviceregistration.ProvideService(cfg, featureToggles, registryRegistry, service12)
-	config, err := pluginauth.ProvideConfig(cfg)
+	config, err := pluginauth.ProvideConfig(contextContext, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -2502,7 +2502,7 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 	registryRegistry := registry2.ProvideExtSvcRegistry(cfg, extSvcAccountsService, serverLockService, featureToggles)
 	service12 := service4.ProvideService(store4, secretsService)
 	serviceregistrationService := serviceregistration.ProvideService(cfg, featureToggles, registryRegistry, service12)
-	config, err := pluginauth.ProvideConfig(cfg)
+	config, err := pluginauth.ProvideConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -2957,6 +2957,7 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 		LegacyAuthInfoStore:          authinfoimplStore,
 		AuthInfoStore:                loginStore,
 		Router:                       grafanaRouter,
+		PluginAuth:                   config,
 		Registration:                 registration,
 		Features:                     featureToggles,
 		Tracer:                       tracingService,

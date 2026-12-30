@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -58,6 +59,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth/tokenexchange"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
@@ -262,6 +264,13 @@ func New(t *testing.T, opts Options) *Environment {
 	if !zanzanaEnabled {
 		cfg.Raw.Section("database").Key("type").SetValue("")
 	}
+	var pluginAPI *httptest.Server
+	if slices.Contains(flags, featuremgmt.FlagRouterRegisterCoreAPIs) {
+		// Core apps call Grafana's API as the requester over the local token exchange.
+		pluginAPI = httptest.NewUnstartedServer(nil)
+		t.Cleanup(pluginAPI.Close)
+		cfg.Raw.Section("plugins").Key("local_api_url").SetValue("http://" + pluginAPI.Listener.Addr().String())
+	}
 	env.ctx = env.Context(t.Context())
 	env.APIServices, err = grafanaserver.InitializeAPIServices(env.ctx, cfg, env.DB, env.Registry)
 	require.NoError(t, err)
@@ -278,7 +287,24 @@ func New(t *testing.T, opts Options) *Environment {
 	})
 	configProvider := env.RestConfigProvider
 	eventualResource := env.EventualResource
-	routesLoader, err := router.ProvideRoutesLoader(cfg, router.PluginLoaderDependencies{}, nil, router.ProvideNoRemoteRoutes())
+	routerDeps := router.PluginLoaderDependencies{}
+	if pluginAPI != nil {
+		tokenexchange.ProvideService(cfg, env.PluginAuth, env.Routes)
+		routerDeps.PluginDependencies = router.PluginDependencies{
+			AccessControl:      env.AccessControl,
+			AccessClient:       env.AccessClient,
+			DualWrite:          env.DualWriter,
+			SecureValues:       env.InlineSecrets,
+			MetricsRegister:    env.Registry,
+			RESTConfigProvider: configProvider,
+			Unified:            env.ResourceClient,
+			PluginAuth:         env.PluginAuth,
+			Tracer:             env.Tracer,
+			Features:           env.Features,
+			Cfg:                cfg,
+		}
+	}
+	routesLoader, err := router.ProvideRoutesLoader(env.ctx, cfg, routerDeps, nil, router.ProvideNoRemoteRoutes())
 	require.NoError(t, err)
 	requestRouter, err := router.ProvideService(cfg, env.Features, routesLoader, env.Registry, env.Router)
 	require.NoError(t, err)
@@ -304,16 +330,29 @@ func New(t *testing.T, opts Options) *Environment {
 	env.stop = sync.OnceFunc(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
-		require.NoError(t, errors.Join(
+		err := errors.Join(
 			services.StopAndAwaitTerminated(ctx, requestRouter),
 			services.StopAndAwaitTerminated(ctx, server),
-		))
+		)
+		if pluginAPI != nil {
+			pluginAPI.Close()
+		}
+		require.NoError(t, err)
 	})
 	t.Cleanup(env.Stop)
 	ctx, cancel := context.WithTimeout(env.Context(t.Context()), 30*time.Second)
 	defer cancel()
 	require.NoError(t, server.StartAsync(env.Context(t.Context())))
 	require.NoError(t, server.AwaitRunning(ctx))
+	mux := web.NewWithEnv(cfg.Env)
+	mux.UseMiddleware(env.HTTPServer.LoggerMiddleware.Middleware())
+	mux.UseMiddleware(env.HTTPServer.ContextHandler.Middleware)
+	env.Routes.Register(mux)
+	env.handler = env.withFeatureFlags(mux)
+	if pluginAPI != nil {
+		pluginAPI.Config.Handler = env.handler
+		pluginAPI.Start()
+	}
 	require.NoError(t, requestRouter.StartAsync(env.Context(t.Context())))
 	require.NoError(t, requestRouter.AwaitRunning(ctx))
 	loopback, err := server.GetRestConfig(ctx)
@@ -332,11 +371,7 @@ func New(t *testing.T, opts Options) *Environment {
 		_, err = io.Copy(io.Discard, response.Body)
 		return response.StatusCode == http.StatusOK, errors.Join(err, response.Body.Close())
 	}))
-	mux := web.NewWithEnv(cfg.Env)
-	mux.UseMiddleware(env.HTTPServer.LoggerMiddleware.Middleware())
-	mux.UseMiddleware(env.HTTPServer.ContextHandler.Middleware)
-	env.Routes.Register(mux)
-	env.handler = env.withFeatureFlags(mux)
+
 	if zanzanaEnabled {
 		env.startZanzanaReconciler(t)
 	}
@@ -675,6 +710,25 @@ type Response[T any] struct {
 	Body     []byte
 	Result   *T
 	Status   *metav1.Status
+}
+
+// WaitForRouterGroup ensures requests reach the expected backend after reconciliation.
+func (e *Environment) WaitForRouterGroup(t *testing.T, caller User, group, source string) {
+	t.Helper()
+	type groupStatus struct {
+		Group  string `json:"group"`
+		Source string `json:"source"`
+	}
+	var body []byte
+	err := wait.PollUntilContextTimeout(t.Context(), 10*time.Millisecond, 10*time.Second, true, func(context.Context) (bool, error) {
+		rsp := DoRequest(t, e, RequestParams{User: caller, Path: "/apis/discovery/v1alpha2/status"}, &struct {
+			Ready  bool          `json:"ready"`
+			Groups []groupStatus `json:"groups"`
+		}{})
+		body = rsp.Body
+		return rsp.Response.StatusCode == http.StatusOK && rsp.Result != nil && rsp.Result.Ready && slices.Contains(rsp.Result.Groups, groupStatus{Group: group, Source: source}), nil
+	})
+	require.NoError(t, err, "router does not serve %s from %s: %s", group, source, body)
 }
 
 func (e *Environment) List(t *testing.T, caller User, namespace string, gvr schema.GroupVersionResource) Response[unstructured.UnstructuredList] {
