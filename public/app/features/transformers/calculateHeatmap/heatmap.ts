@@ -134,13 +134,18 @@ export interface RowsHeatmapOptions {
   yBucketScale?: ScaleDistributionConfig;
 }
 
+/** Returns the numeric fields (excluding the x-axis field at index 0) that map to heatmap Y rows. */
+export function getHeatmapRowFields(frame: DataFrame): Field[] {
+  return frame.fields.filter((f, idx) => f.type === FieldType.number && idx > 0);
+}
+
 /** Given existing buckets, create a values style frame */
 // Assumes frames have already been sorted ASC and de-accumulated.
 export function rowsToCellsHeatmap(opts: RowsHeatmapOptions): DataFrame {
   // TODO: handle null-filling w/ fields[0].config.interval?
   const xField = opts.frame.fields[0];
   const xValues = xField.values;
-  const yFields = opts.frame.fields.filter((f, idx) => f.type === FieldType.number && idx > 0);
+  const yFields = getHeatmapRowFields(opts.frame);
 
   if (yFields.length === 0) {
     throw new Error(t('heatmap.error.no-y-fields', 'No numeric fields found for heatmap'));
