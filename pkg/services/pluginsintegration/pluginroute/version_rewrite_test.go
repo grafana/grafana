@@ -17,7 +17,7 @@ func rewriteManifest() manifest.GroupDefinition {
 			{Name: "v1alpha1", Rewrite: "v1"},
 		},
 		Kinds: map[string]manifest.KindDefinition{
-			"Thing": {Resource: "things", Plural: "things", Versions: inVersions(manifest.VersionedKindDefinition{}, "v1")},
+			"Thing": {Resource: "things", Versions: inVersions(manifest.VersionedKindDefinition{}, "v1")},
 		},
 	}
 }

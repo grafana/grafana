@@ -64,10 +64,7 @@ func (b *manifestBuilder) GetAPIRoutes(gv schema.GroupVersion) *builder.APIRoute
 	}
 	apiRoutes.Namespace = append(apiRoutes.Namespace, searchHandlers...)
 
-	if keys := b.keysRoutes(gv); keys != nil {
-		apiRoutes.Root = append(apiRoutes.Root, keys.Root...)
-		apiRoutes.Namespace = append(apiRoutes.Namespace, keys.Namespace...)
-	}
+	apiRoutes.Root = b.keysRoutes(gv)
 
 	if !hasRoutes(apiRoutes) {
 		return nil
@@ -252,14 +249,14 @@ func (b *manifestBuilder) searchRoutes(gv schema.GroupVersion) ([]builder.APIRou
 }
 
 // keysRoutes builds the generic list-keys endpoints for the kinds this version
-// serves, at both scopes.
+// serves at cluster scope.
 //
 // Delegated to keysroutes for the same reason as searchRoutes: which kinds get
 // the endpoint is not a decision this builder should be making on its own, so the
 // config toggle and the namespaced-kind rule are applied in one place and a
 // plugin-served manifest agrees with the same manifest served as a custom
 // resource definition.
-func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) *builder.APIRoutes {
+func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) []builder.APIRouteHandler {
 	if b.store == nil {
 		return nil
 	}
@@ -275,7 +272,7 @@ func (b *manifestBuilder) keysRoutes(gv schema.GroupVersion) *builder.APIRoutes 
 	// One manifest and one served version in, so at most one entry matches.
 	for _, gvRoutes := range built {
 		if gvRoutes.GroupVersion == gv {
-			return gvRoutes.Routes
+			return gvRoutes.Routes.Root
 		}
 	}
 	return nil
@@ -436,6 +433,9 @@ func routeChecks(gv schema.GroupVersion, route routes.Route, parentResource stri
 	checks := make(map[string]routeCheck, len(route.Authz)+1)
 	for method, check := range route.Authz {
 		check.Group = gv.Group
+		if check.Subresource == "" {
+			check.Subresource = declaredAuthzSubresource(route.Operations, method)
+		}
 		checks[method] = routeCheck{check: check, namesParent: parentResource != "" && check.Resource == parentResource}
 	}
 	if _, ok := checks[http.MethodHead]; !ok {
@@ -444,6 +444,43 @@ func routeChecks(gv schema.GroupVersion, route routes.Route, parentResource stri
 		}
 	}
 	return checks
+}
+
+// authzSubresourceExtension declares, on an operation, the subresource of its
+// access check. The plugin SDK no longer reads it, but app manifests still
+// declare it, and checking only the parent resource would grant the route to
+// every role that can read the parent.
+const authzSubresourceExtension = "x-grafana-declared-authz-subresource"
+
+func declaredAuthzSubresource(ops spec3.PathProps, method string) string {
+	op := operationFor(ops, method)
+	if op == nil {
+		return ""
+	}
+	sub, _ := op.Extensions[authzSubresourceExtension].(string)
+	return sub
+}
+
+func operationFor(ops spec3.PathProps, method string) *spec3.Operation {
+	switch method {
+	case http.MethodGet:
+		return ops.Get
+	case http.MethodPut:
+		return ops.Put
+	case http.MethodPost:
+		return ops.Post
+	case http.MethodDelete:
+		return ops.Delete
+	case http.MethodOptions:
+		return ops.Options
+	case http.MethodHead:
+		return ops.Head
+	case http.MethodPatch:
+		return ops.Patch
+	case http.MethodTrace:
+		return ops.Trace
+	}
+	return nil
 }
 
 // checkDeclaredAccess runs a route's declared access check for a request,

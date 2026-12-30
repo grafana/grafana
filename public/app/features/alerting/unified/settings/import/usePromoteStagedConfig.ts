@@ -1,11 +1,10 @@
 import { t } from '@grafana/i18n';
 import { useAppNotification } from 'app/core/copy/appNotification';
-import { useDispatch } from 'app/types/store';
 
 import { logError } from '../../Analytics';
-import { ALERTMANAGER_PROVIDED_ENTITY_TAGS, alertmanagerApi } from '../../api/alertmanagerApi';
-import { CONFIG_SINGLETON_NAME, configApi, useAutoSyncConfigQuery } from '../../api/configApi';
+import { useAutoSyncConfigQuery } from '../../api/configApi';
 import { convertApi } from '../../api/convertToGMAApi';
+import { useUpdateAutoSyncSource } from '../../components/settings/useUpdateAutoSyncSource';
 import { deriveSyncSource } from '../../utils/autoSync';
 import { stringifyErrorLike } from '../../utils/misc';
 
@@ -30,9 +29,8 @@ export function usePromoteStagedConfig(
   onDismiss: () => void
 ): UsePromoteStagedConfigResult {
   const notifyApp = useAppNotification();
-  const dispatch = useDispatch();
   const [promote, { isLoading: isPromoting }] = convertApi.usePromoteAlertmanagerConfigMutation();
-  const [updateConfig, { isLoading: isClearingAutoSync }] = configApi.useUpdateConfigMutation();
+  const { clearSource, isLoading: isClearingAutoSync } = useUpdateAutoSyncSource();
   const { currentData: configResource } = useAutoSyncConfigQuery();
 
   const isSubmitting = isPromoting || isClearingAutoSync;
@@ -48,13 +46,7 @@ export function usePromoteStagedConfig(
    */
   const clearAutoSync = async (): Promise<boolean> => {
     try {
-      await updateConfig({
-        name: CONFIG_SINGLETON_NAME,
-        patch: [{ op: 'add', path: '/spec/externalAlertmanagerSync', value: {} }],
-      }).unwrap();
-      // updateConfig only invalidates 'Config', in a different RTKQ slice than alertmanagerApi;
-      // clearing sync rewrites the Alertmanager entities the worker had been importing.
-      dispatch(alertmanagerApi.util.invalidateTags([...ALERTMANAGER_PROVIDED_ENTITY_TAGS]));
+      await clearSource();
       return true;
     } catch (err) {
       logError(new Error(stringifyErrorLike(err)));

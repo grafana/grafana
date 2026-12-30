@@ -1,6 +1,8 @@
 package server
 
 import (
+	"net/http"
+
 	"github.com/stretchr/testify/mock"
 
 	githubconnection "github.com/grafana/grafana/apps/provisioning/pkg/connection/github"
@@ -11,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/httpclient"
 	infranats "github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/plugins/manager/registry"
+	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/auth"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/grpcserver"
@@ -87,4 +90,14 @@ type TestEnv struct {
 	QuotaGetter             quotas.QuotaGetter
 	// NATSConfig lets a test dial its own client to the embedded NATS server.
 	NATSConfig *infranats.Config
+}
+
+// APIServerHandler lets tests exercise the configured router with an in-process identity.
+func (env TestEnv) APIServerHandler() http.HandlerFunc {
+	for _, service := range env.Server.backgroundServiceRegistry.GetServices() {
+		if api, ok := service.(apiserver.DirectRestConfigProvider); ok {
+			return api.DirectlyServeHTTP
+		}
+	}
+	return nil
 }

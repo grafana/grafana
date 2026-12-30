@@ -96,6 +96,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 		"type":        "object",
 		"description": "The router's live status, for debugging. Its shape may change between releases.",
 	}
+	addDefinitionSchemas(schemas, ref)
 
 	textResponse := func(contentType, description string) map[string]any {
 		return map[string]any{"200": map[string]any{
@@ -108,6 +109,12 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 			"description": description,
 			"content":     map[string]any{"application/json": map[string]any{"schema": ref(schemaName)}},
 		}}
+	}
+	pathParameter := func(name, description string) map[string]any {
+		return map[string]any{
+			"name": name, "in": "path", "required": true,
+			"description": description, "schema": map[string]any{"type": "string"},
+		}
 	}
 	return map[string]any{
 		"openapi": "3.0.0",
@@ -146,10 +153,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 				},
 			},
 			manifestDiscoveryGroups + "{name}": map[string]any{
-				"parameters": []map[string]any{{
-					"name": "name", "in": "path", "required": true,
-					"description": "The API group.", "schema": map[string]any{"type": "string"},
-				}},
+				"parameters": []map[string]any{pathParameter("name", "The API group.")},
 				"get": map[string]any{
 					"operationId": "readDiscoveryV1alpha2Manifest",
 					"description": "Read the app manifest of one API group.",
@@ -157,8 +161,228 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 					"responses":   jsonResponse("OK", "AppManifest"),
 				},
 			},
+			definitionDiscoveryList: map[string]any{
+				"get": map[string]any{
+					"operationId": "listDiscoveryV1alpha2GroupSummary",
+					"description": "List a summary of every served API group: its versions, and its kinds when the router knows them.",
+					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"responses":   jsonResponse("OK", "GroupSummaryList"),
+				},
+			},
+			pluginDiscoveryList: map[string]any{
+				"get": map[string]any{
+					"operationId": "listDiscoveryV1alpha2PluginSummary",
+					"description": "List a summary of every plugin that serves API groups: its title, version and groups, whether it has a server, its background tasks, and the access and roles it declares.",
+					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"responses":   jsonResponse("OK", "PluginSummaryList"),
+				},
+			},
+			definitionDiscoveryGroups + "{group}": map[string]any{
+				"parameters": []map[string]any{pathParameter("group", "The API group.")},
+				"get": map[string]any{
+					"operationId": "readDiscoveryV1alpha2GroupDefinition",
+					"description": "Read the definition of one API group: its versions, kinds and custom routes. It has only versions when the router does not know the rest.",
+					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"responses":   jsonResponse("OK", "GroupDefinition"),
+				},
+			},
+			definitionDiscoveryGroups + "{group}/{kind}": map[string]any{
+				"parameters": []map[string]any{
+					pathParameter("group", "The API group."),
+					pathParameter("kind", "The kind's name, such as Dashboard. Case matters."),
+				},
+				"get": map[string]any{
+					"operationId": "readDiscoveryV1alpha2KindDefinition",
+					"description": "Read the definition of one kind of an API group.",
+					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"responses":   jsonResponse("OK", "KindDefinition"),
+				},
+			},
 		},
 		"components": map[string]any{"schemas": schemas},
+	}
+}
+
+// addDefinitionSchemas adds the components of the group and plugin lists, and of the group
+// and kind definitions. Only the top level of the definitions is described: the plugin SDK, which owns the format,
+// ships no OpenAPI schema for it.
+func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]any) {
+	object := func(description string) map[string]any {
+		return map[string]any{"type": "object", "description": description, "additionalProperties": true}
+	}
+	text := func(description string) map[string]any {
+		return map[string]any{"type": "string", "description": description}
+	}
+	texts := func(description string) map[string]any {
+		return map[string]any{"type": "array", "description": description, "items": map[string]any{"type": "string"}}
+	}
+	objects := func(description string) map[string]any {
+		return map[string]any{"type": "array", "description": description, "items": map[string]any{"type": "object", "additionalProperties": true}}
+	}
+	count := func(description string) map[string]any {
+		return map[string]any{"type": "integer", "description": description}
+	}
+	schemas["GroupSummaryList"] = map[string]any{
+		"type":        "object",
+		"description": "The served API groups.",
+		"required":    []string{"apiVersion", "kind", "items"},
+		"properties": map[string]any{
+			"apiVersion": text("Always " + discoveryGroupVersion.GroupVersion + "."),
+			"kind":       text("Always GroupSummaryList."),
+			"items":      map[string]any{"type": "array", "items": ref("GroupSummary")},
+		},
+	}
+	schemas["PluginSummaryList"] = map[string]any{
+		"type":        "object",
+		"description": "The plugins that serve API groups.",
+		"required":    []string{"apiVersion", "kind", "items"},
+		"properties": map[string]any{
+			"apiVersion": text("Always " + discoveryGroupVersion.GroupVersion + "."),
+			"kind":       text("Always PluginSummaryList."),
+			"items":      map[string]any{"type": "array", "items": ref("PluginSummary")},
+		},
+	}
+	schemas["PluginSummary"] = map[string]any{
+		"type":        "object",
+		"description": "One plugin that serves API groups.",
+		"required":    []string{"id", "groups"},
+		"properties": map[string]any{
+			"id":      text("The plugin's ID, as the group list has it."),
+			"title":   text("The plugin's display name."),
+			"version": text("The plugin's version. Absent when it has none, such as for an app that is part of Grafana."),
+			"server":  map[string]any{"type": "boolean", "description": "True when the plugin has a server to call. A group needs it only when its backend's handler is plugin."},
+			"runnables": map[string]any{
+				"type":        "array",
+				"description": "The plugin's background tasks. Absent when it has none.",
+				"items": map[string]any{
+					"type":     "object",
+					"required": []string{"target"},
+					"properties": map[string]any{
+						"target":      text("The task's name, as a run target."),
+						"description": text("What the task does."),
+					},
+				},
+			},
+			"groups": texts("The API groups it serves, by name."),
+			"access": map[string]any{
+				"type":        "object",
+				"description": "The access the plugin asks for, as in its manifest. What it is granted can differ. Empty when it asks for nothing, and absent when that is not known.",
+				"properties": map[string]any{
+					"kinds":       objects("The kinds it asks to use as itself, and on behalf of a caller: each one's group, resource and actions."),
+					"delegated":   objects("The kinds it asks to use only on behalf of a caller."),
+					"permissions": objects("The legacy permissions it asks for: each one's action and scope."),
+				},
+			},
+			"roles": map[string]any{
+				"type":        "object",
+				"description": "The roles the plugin declares for users, as in its manifest. Absent when it declares none, or that is not known.",
+				"properties": map[string]any{
+					"declare":  object("Each role's title, description and kinds, by name."),
+					"bindings": object("The names of the roles that viewers, editors and admins get by default."),
+				},
+			},
+		},
+	}
+	schemas["GroupSummary"] = map[string]any{
+		"type":        "object",
+		"description": "What one served API group has, without schemas or routes.",
+		"required":    []string{"group", "plugin", "backend", "preferredVersion", "versions"},
+		"properties": map[string]any{
+			"group":  text("The API group."),
+			"plugin": text("The ID of the plugin that serves the group. Empty when none does, or it is not known."),
+			"backend": map[string]any{
+				"type":        "object",
+				"description": "What serves the group.",
+				"required":    []string{"handler"},
+				"properties": map[string]any{
+					"handler": map[string]any{
+						"type": "string",
+						"enum": []string{processedByManaged, processedByPlugin, processedByProxy, processedByMixed, processedByEmbedded},
+						"description": "Where requests are processed: by the router alone (managed); by the router, with some hooks or custom routes that need the plugin running (plugin); " +
+							"by another server the router forwards to (proxy); by another server for some versions and Grafana's embedded API server for the rest (mixed); " +
+							"or by the embedded API server, in the same process, which is temporary and only in single-tenant Grafana (embedded).",
+					},
+				},
+			},
+			"preferredVersion": text("The preferred version."),
+			"versions":         texts("The served versions, as /apis lists them."),
+			"routes": map[string]any{
+				"type": "object",
+				"description": "How many custom routes the group has, counting each method of a path. Versions can differ, so each is the highest count in any served version. " +
+					"A count that is zero is left out. Absent when the group has none, or they are not known.",
+				"properties": map[string]any{
+					"cluster":    count("Routes outside a namespace."),
+					"namespaced": count("Routes in a namespace."),
+					"kind":       count("Routes below one object, such as its describe route, for all kinds together."),
+				},
+			},
+			"kinds": map[string]any{
+				"type":        "array",
+				"description": "The kinds in the served versions, by name. Absent when the router does not know them.",
+				"items": map[string]any{
+					"type":     "object",
+					"required": []string{"kind", "resource", "versions"},
+					"properties": map[string]any{
+						"kind":          text("The kind's name, such as Dashboard."),
+						"resource":      text("The resource name in API paths."),
+						"clusterScoped": map[string]any{"type": "boolean", "description": "True when the kind is cluster-scoped. Absent for a namespaced kind."},
+						"versions":      texts("The served versions that have the kind."),
+						"capabilities":  object("What the kind declares it supports, as in its definition. An absent field has its default."),
+						"hooks": map[string]any{
+							"type": "object",
+							"description": "The engines that run each of the kind's hooks: plugin calls the plugin, and the router runs any other itself, such as risor. " +
+								"Rules can have different engines. Absent when the kind has no hooks.",
+							"properties": map[string]any{
+								"mutation":   texts("Hooks that change an object before it is stored."),
+								"validation": texts("Hooks that check a request."),
+								"conversion": texts("Hooks that convert an object between versions."),
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	schemas["GroupDefinition"] = map[string]any{
+		"type":        "object",
+		"description": "One served API group, as in the apis of a plugin manifest.",
+		"required":    []string{"group", "versions"},
+		"properties": map[string]any{
+			"group":            text("The API group."),
+			"preferredVersion": text("The preferred version. When absent, the latest of versions."),
+			"versions": map[string]any{
+				"type":        "array",
+				"description": "The group's versions, in order.",
+				"items": map[string]any{
+					"type":                 "object",
+					"required":             []string{"name"},
+					"properties":           map[string]any{"name": text("The version, such as v1.")},
+					"additionalProperties": true,
+				},
+			},
+			"kinds": map[string]any{
+				"type":                 "object",
+				"description":          "The group's kinds, by name. Absent when the router does not know them.",
+				"additionalProperties": ref("KindDefinition"),
+			},
+		},
+	}
+	schemas["KindDefinition"] = map[string]any{
+		"type":                 "object",
+		"description":          "One kind of an API group, without its hooks. Its name is its key in the group's kinds.",
+		"required":             []string{"resource", "versions"},
+		"additionalProperties": true,
+		"properties": map[string]any{
+			"resource":      text("The resource name in API paths."),
+			"clusterScoped": object("Set when the kind is cluster-scoped. Absent for a namespaced kind."),
+			"folderScoped":  map[string]any{"type": "boolean", "description": "Whether the kind's objects are in folders."},
+			"versions": map[string]any{
+				"type":                 "object",
+				"description":          "The kind's schema and routes in each version that has it, by version.",
+				"additionalProperties": object("The kind in one version."),
+			},
+			"capabilities": object("What the kind supports."),
+		},
 	}
 }
 

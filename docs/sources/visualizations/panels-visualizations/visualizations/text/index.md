@@ -182,6 +182,59 @@ For example, the following HTML shows a card with the theme's background, border
 The variable works in Markdown and HTML modes, and in the output of Handlebars templates.
 For example, use `{{#if}}` to choose a success or error color for each row.
 
+## Style content with custom CSS
+
+In HTML mode, you can write a stylesheet for the visualization instead of repeating inline `style` attributes.
+Use CSS classes to keep the content short and to style repeated markup, such as the rows of a **Per row** render, in one place.
+
+To add CSS to a text visualization, complete the following steps:
+
+1. Set the mode to **HTML**.
+1. In the editor, switch from the template file to the **CSS** file.
+1. Enter your CSS.
+1. Add matching `class` attributes to the HTML content.
+
+The preview applies your CSS as you type, and the saved visualization applies it in the same way.
+
+For example, the following HTML uses two classes:
+
+```html
+<div class="status-card">
+  <strong>checkout</strong>
+  <span class="status-card__value">182 ms</span>
+</div>
+```
+
+The following CSS styles those classes with the colors of the current Grafana theme:
+
+```css
+.status-card {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  background: ${__theme.colors.background.secondary};
+  border: 1px solid ${__theme.colors.border.weak};
+  border-radius: ${__theme.shape.radius.default};
+}
+
+.status-card__value {
+  color: ${__theme.colors.text.secondary};
+}
+```
+
+Grafana saves the stylesheet in the `css` option of the panel.
+
+### CSS behavior
+
+Keep the following in mind when you write CSS for a text visualization:
+
+- **HTML mode only**: Grafana ignores the stylesheet in Markdown and Code modes.
+- **Isolated frame**: Grafana applies the stylesheet inside the [protected frame](#security-and-external-content) that renders the content. Your CSS styles the panel content and can't change the rest of the dashboard. Adding CSS also renders the content in the frame when the visualization has no query data.
+- **Theme variables**: Use `${__theme.<PATH>}` to read a value from the current Grafana theme, such as `${__theme.colors.text.primary}`. Grafana replaces the variable before it applies the CSS, and updates it when a user switches themes. The editor suggests available paths as you type. If a path doesn't resolve to a value, Grafana leaves it unchanged.
+- **Dashboard variables**: Dashboard variables stay literal in the stylesheet. To use a variable or a query value in a style, put it in an inline `style` attribute in the HTML content.
+- **External resources**: Stylesheets that load fonts, images, or other CSS from a URL follow the same [blocking and approval rules](#review-blocked-resources) as other content in the frame.
+- **Size limit**: Grafana applies only the first 100,000 characters of CSS. The limit includes the characters that theme variables add, and the editor shows a warning when you go over it.
+
 ## Content size limits
 
 To keep dashboards responsive, a text visualization renders at most 100,000 characters and 1,000 rows of query data.

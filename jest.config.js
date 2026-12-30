@@ -7,6 +7,9 @@ const esModules = [
   '@faker-js/faker',
   '@wojtekmaj/date-utils',
   'ol',
+  '@grafana/viz-renderer',
+  'echarts',
+  'zrender',
   'd3',
   'd3-color',
   'd3-interpolate',
@@ -164,6 +167,8 @@ module.exports = {
     __webpack_public_path__: '', // empty string
   },
   moduleNameMapper: {
+    '^@grafana/viz-renderer/runtime$': '<rootDir>/node_modules/@grafana/viz-renderer/echarts/initializeECharts.js',
+    '^@grafana/viz-renderer/echarts/defaults$': '<rootDir>/node_modules/@grafana/viz-renderer/echarts/shared.js',
     '\\.(svg|png|jpg)': '<rootDir>/public/test/mocks/images.ts',
     '\\.css': '<rootDir>/public/test/mocks/style.ts',
     '^react-inlinesvg$': '<rootDir>/public/test/mocks/react-inlinesvg.tsx',

@@ -171,7 +171,7 @@ func (r *GrafanaRouter) indexDocsFor(ctx context.Context, v view) (index, page *
 	entry := r.viewDocs.entry(visible)
 	entry.index.once.Do(func() {
 		docs := r.mergeCustomAPIManifests(ctx, published, extra)
-		markdown := []byte(renderManifestIndex(sortedManifestBackends(visible), docs.sources, docs.manifests))
+		markdown := []byte(renderManifestIndex(sortedManifestBackends(visible), docs.groups, docs.manifests))
 		entry.index.index = newCachedDoc("text/markdown; charset=utf-8", markdown)
 		entry.index.page = newCachedDoc("text/html; charset=utf-8", renderIndexHTML(markdown))
 	})
