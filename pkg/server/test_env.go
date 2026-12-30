@@ -22,9 +22,12 @@ import (
 	dashboardapi "github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	"github.com/grafana/grafana/pkg/registry/apis/folders"
 	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/externalgroupmapping"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	zanzanareconcile "github.com/grafana/grafana/pkg/services/accesscontrol/dualwrite"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/auth"
 	"github.com/grafana/grafana/pkg/services/authn/authnimpl"
@@ -41,10 +44,12 @@ import (
 	"github.com/grafana/grafana/pkg/services/oauthtoken/oauthtokentest"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/publicdashboards"
+	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
+	"github.com/grafana/grafana/pkg/storage/legacysql/legacywatch"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/web"
 )
@@ -153,6 +158,18 @@ type APIServices struct {
 	FolderContents               folders.FolderContentsDeleter
 	IAMFeatures                  iamapi.Features
 	Zanzana                      zanzana.Client
+	ZanzanaServer                zanzana.Server
+	ZanzanaReconciler            *zanzanareconcile.ZanzanaReconciler
+	UserPermissions              types.UserPermissionsClient
+	SSOSettings                  ssosettings.Service
+	RoleAPI                      iamapi.RoleApiInstaller
+	RoleBindingAPI               iamapi.RoleBindingApiInstaller
+	GlobalRoleAPI                iamapi.GlobalRoleApiInstaller
+	TeamLBACAPI                  iamapi.TeamLBACApiInstaller
+	TeamGroups                   externalgroupmapping.TeamGroupsHandlerProvider
+	ExternalGroupSearch          externalgroupmapping.SearchHandler
+	ExternalGroupReconciler      legacy.ExternalGroupReconciler
+	LegacyWatch                  *legacywatch.Publisher
 	AccessClient                 types.AccessClient
 	RemoteCache                  *remotecache.RemoteCache
 	LegacyAuthInfoStore          *authinfoimpl.Store

@@ -4,13 +4,15 @@ import (
 	"testing"
 
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/openfga/openfga/pkg/storage/migrate"
 	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 )
 
 func TestRunOpenFGAMigrations_ResetsGooseVersionTableOnErrNoNextVersion(t *testing.T) {
-	t.Parallel()
+	// These schema fixtures change Goose's process-wide dialect.
 
 	tmpDir := t.TempDir()
 	dbPath := tmpDir + "/openfga-test.db"
@@ -44,8 +46,6 @@ func TestRunOpenFGAMigrations_ResetsGooseVersionTableOnErrNoNextVersion(t *testi
 }
 
 func TestRunOpenFGAMigrations_ResetsSchemaWhenGooseVersionInconsistentButSchemaExists(t *testing.T) {
-	t.Parallel()
-
 	tmpDir := t.TempDir()
 	dbPath := tmpDir + "/openfga-test.db"
 
@@ -71,4 +71,23 @@ func TestRunOpenFGAMigrations_ResetsSchemaWhenGooseVersionInconsistentButSchemaE
 	t.Cleanup(func() { _ = db2.Close() })
 	_, err = goose.GetDBVersion(db2)
 	require.NoError(t, err)
+}
+
+func TestPostgresMigrationUsesEffectiveConnectionString(t *testing.T) {
+	t.Parallel()
+
+	cfg := &sqlstore.DatabaseConfig{
+		Host:             "default:5432",
+		User:             "default",
+		Name:             "default",
+		ConnectionString: "host=isolated port=5439 user=test_user dbname=test_database sslmode=disable",
+	}
+	dsn, err := constructPostgresConnStrForOpenFGA(cfg)
+	require.NoError(t, err)
+	parsed, err := pgconn.ParseConfig(dsn)
+	require.NoError(t, err)
+	require.Equal(t, "isolated", parsed.Host)
+	require.EqualValues(t, 5439, parsed.Port)
+	require.Equal(t, "test_user", parsed.User)
+	require.Equal(t, "test_database", parsed.Database)
 }

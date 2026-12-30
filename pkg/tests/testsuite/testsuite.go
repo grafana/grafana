@@ -3,6 +3,7 @@ package testsuite
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -15,6 +16,19 @@ func Run(m *testing.M) {
 	code := m.Run()
 	db.CleanupTestDB()
 	os.Exit(code)
+}
+
+// FindTestLicense locates the Enterprise license fixture in either checkout layout.
+func FindTestLicense(rootDir string) string {
+	for _, candidate := range []string{
+		filepath.Join(rootDir, "pkg", "extensions", "apiserver", "testdata", "valid", "license.jwt"),
+		filepath.Join(rootDir, "..", "grafana-enterprise", "pkg", "apiserver", "testdata", "valid", "license.jwt"),
+	} {
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	return ""
 }
 
 // suiteFeatureProvider is set once by TestMain before any tests start.

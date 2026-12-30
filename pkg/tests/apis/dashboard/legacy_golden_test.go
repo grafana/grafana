@@ -14,10 +14,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/util/yaml"
 
 	dashboardV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/user"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -36,14 +39,15 @@ const legacyGoldenDir = "testdata/legacy"
 func TestIntegrationLegacyDashboardAPIGolden(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	opts := testinfra.GrafanaOpts{DisableAnonymous: true}
-	opts.Dir, opts.DirPath = testinfra.CreateGrafDir(t, opts)
-	writeProvisionedDashboard(t, opts.Dir)
+	t.Parallel()
+	helper := newDashboardEnvironment(t, apiserver.Options{})
+	writeProvisionedDashboard(t, helper.Cfg.ProvisioningPath)
+	require.NoError(t, helper.HTTPServer.ProvisioningService.ProvisionDashboards(helper.Context(t.Context())))
 
-	helper := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{GrafanaOpts: opts})
-	t.Cleanup(helper.Shutdown)
-
-	admin := helper.Org1.Admin
+	admin := helper.CreateUser(t, &user.CreateUserCommand{
+		Login: "grafana-admin", Password: "test-password", OrgID: helper.Org1.OrgID,
+		DefaultOrgRole: string(org.RoleAdmin), IsAdmin: true,
+	})
 	createLegacyFolder(t, helper, admin, map[string]any{"uid": "golden-parent", "title": "Golden parent"})
 	createLegacyFolder(t, helper, admin, map[string]any{"uid": "golden-child", "title": "Golden child", "parentUid": "golden-parent"})
 	createLegacyDashboard(t, helper, admin, map[string]any{
@@ -75,7 +79,8 @@ func TestIntegrationLegacyDashboardAPIGolden(t *testing.T) {
 		},
 	})
 
-	v2 := helper.LoadYAMLOrJSON(`
+	v2 := &unstructured.Unstructured{}
+	require.NoError(t, yaml.Unmarshal([]byte(`
 apiVersion: dashboard.grafana.app/v2beta1
 kind: Dashboard
 metadata:
@@ -88,19 +93,28 @@ spec:
     kind: GridLayout
     spec:
       items: []
-`)
-	v2Client := helper.GetResourceClient(apis.ResourceClientArgs{
+`), &v2.Object))
+	v2Client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: admin,
 		GVR:  dashboardV2beta1.DashboardResourceInfo.GroupVersionResource(),
 	})
-	_, err := v2Client.Resource.Create(t.Context(), v2, metav1.CreateOptions{})
+	_, err := v2Client.Create(t.Context(), v2, metav1.CreateOptions{})
 	require.NoError(t, err)
 
 	fixtureUIDs := []string{"golden-parent", "golden-child", "golden-general", "golden-nested", "golden-v2", "golden-provisioned"}
+	client, baseURL := helper.HTTPClient(t, admin)
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, baseURL+"/api/search?query=Golden", nil)
+		if !assert.NoError(collect, err) {
+			return
+		}
+		rsp, err := client.Do(req)
+		if !assert.NoError(collect, err) {
+			return
+		}
+		defer func() { assert.NoError(collect, rsp.Body.Close()) }()
 		var hits []map[string]any
-		rsp := apis.DoRequest(helper, apis.RequestParams{User: admin, Path: "/api/search?query=Golden"}, &hits)
-		if !assert.Equal(collect, http.StatusOK, rsp.Response.StatusCode) {
+		if !assert.Equal(collect, http.StatusOK, rsp.StatusCode) || !assert.NoError(collect, json.NewDecoder(rsp.Body).Decode(&hits)) {
 			return
 		}
 		found := map[string]bool{}
@@ -116,7 +130,7 @@ spec:
 
 	cases := []struct {
 		name string
-		user apis.User
+		user apiserver.User
 		path string
 	}{
 		{"get-general-admin", admin, "/api/dashboards/uid/golden-general"},
@@ -140,16 +154,16 @@ spec:
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var body any
-			rsp := apis.DoRequest(helper, apis.RequestParams{User: tc.user, Path: tc.path}, &body)
+			rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: tc.user, Path: tc.path}, &body)
 			checkLegacyGolden(t, tc.name, rsp.Response.StatusCode, rsp.Body)
 		})
 	}
 }
 
-func writeProvisionedDashboard(t *testing.T, grafanaDir string) {
+func writeProvisionedDashboard(t *testing.T, provisioningPath string) {
 	t.Helper()
 
-	provDir := filepath.Join(grafanaDir, "conf", "provisioning", "dashboards")
+	provDir := filepath.Join(provisioningPath, "dashboards")
 	dashDir := filepath.Join(provDir, "legacy-golden")
 	require.NoError(t, os.MkdirAll(dashDir, 0o750))
 
@@ -168,23 +182,23 @@ providers:
 	require.NoError(t, os.WriteFile(filepath.Join(dashDir, "golden-provisioned.json"), dash, 0o600))
 }
 
-func createLegacyFolder(t *testing.T, helper *apis.K8sTestHelper, user apis.User, payload map[string]any) {
+func createLegacyFolder(t *testing.T, helper *dashboardEnvironment, user apiserver.User, payload map[string]any) {
 	t.Helper()
 	postLegacy(t, helper, user, "/api/folders", payload)
 }
 
-func createLegacyDashboard(t *testing.T, helper *apis.K8sTestHelper, user apis.User, payload map[string]any) {
+func createLegacyDashboard(t *testing.T, helper *dashboardEnvironment, user apiserver.User, payload map[string]any) {
 	t.Helper()
 	postLegacy(t, helper, user, "/api/dashboards/db", payload)
 }
 
-func postLegacy(t *testing.T, helper *apis.K8sTestHelper, user apis.User, path string, payload map[string]any) {
+func postLegacy(t *testing.T, helper *dashboardEnvironment, user apiserver.User, path string, payload map[string]any) {
 	t.Helper()
 
 	body, err := json.Marshal(payload)
 	require.NoError(t, err)
 	var result any
-	rsp := apis.DoRequest(helper, apis.RequestParams{User: user, Method: http.MethodPost, Path: path, Body: body}, &result)
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: user, Method: http.MethodPost, Path: path, Body: body}, &result)
 	require.Equal(t, http.StatusOK, rsp.Response.StatusCode, "POST %s: %s", path, rsp.Body)
 }
 

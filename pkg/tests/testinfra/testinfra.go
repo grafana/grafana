@@ -59,15 +59,7 @@ func FindTestLicense() string {
 		return ""
 	}
 	rootDir := filepath.Join(filepath.Dir(thisFile), "..", "..", "..")
-	for _, candidate := range []string{
-		filepath.Join(rootDir, "pkg", "extensions", "apiserver", "testdata", "valid", "license.jwt"),
-		filepath.Join(rootDir, "..", "grafana-enterprise", "pkg", "apiserver", "testdata", "valid", "license.jwt"),
-	} {
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-	}
-	return ""
+	return testsuite.FindTestLicense(rootDir)
 }
 
 // StartGrafana starts a Grafana server.

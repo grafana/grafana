@@ -2895,6 +2895,15 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 	dashboardLifecycleExtras := dashboard.ProvideNoopDashboardLifecycleExtras()
 	notebookDeleteExtras := dashboard.ProvideNoopNotebookDeleteExtras()
 	contentsCleaner := cleaner.ProvideFolderContentsDeleter(rulesService, libraryPanelService)
+	zanzanaReconciler := dualwrite2.ProvideZanzanaReconciler(cfg, featureToggles, zanzanaClient, store4, serverLockService, folderimplService, reg)
+	userPermissionsClient := authz.ProvideAuthZUserPermissionsClient(authZClients)
+	roleApiInstaller := iam.ProvideNoopRoleApiInstaller()
+	roleBindingApiInstaller := iam.ProvideNoopRoleBindingApiInstaller()
+	globalRoleApiInstaller := inmemory.ProvideInMemoryGlobalRoleApiInstaller(acimplService)
+	teamLBACApiInstaller := iam.ProvideNoopTeamLBACApiInstaller()
+	teamGroupsHandlerProvider := externalgroupmapping.ProvideNoopTeamGroupsHandlerProvider()
+	noopSearchREST := externalgroupmapping.ProvideNoopSearchREST()
+	externalGroupReconciler := _wireNoopExternalGroupReconcilerValue
 	authService, err := jwt.ProvideService(cfg, remoteCache)
 	if err != nil {
 		return nil, err
@@ -2929,6 +2938,18 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 		FolderContents:               contentsCleaner,
 		IAMFeatures:                  features,
 		Zanzana:                      zanzanaClient,
+		ZanzanaServer:                zanzanaServer,
+		ZanzanaReconciler:            zanzanaReconciler,
+		UserPermissions:              userPermissionsClient,
+		SSOSettings:                  ssosettingsimplService,
+		RoleAPI:                      roleApiInstaller,
+		RoleBindingAPI:               roleBindingApiInstaller,
+		GlobalRoleAPI:                globalRoleApiInstaller,
+		TeamLBACAPI:                  teamLBACApiInstaller,
+		TeamGroups:                   teamGroupsHandlerProvider,
+		ExternalGroupSearch:          noopSearchREST,
+		ExternalGroupReconciler:      externalGroupReconciler,
+		LegacyWatch:                  publisher,
 		AccessClient:                 accessClient,
 		RemoteCache:                  remoteCache,
 		LegacyAuthInfoStore:          authinfoimplStore,

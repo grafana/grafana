@@ -26,9 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apiserver"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -968,20 +966,19 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	ctx := t.Context()
 
-	// Step 1: Start Grafana normally so migrations complete
-	env := apis.NewSearchDownTestEnv(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
+	t.Parallel()
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.SearchInjectFailuresPercent = 100
+		},
 	})
-
-	// Step 2: Restart with search down
-	helper := env.RestartWithSearchDown(t)
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  dashboardV1.DashboardResourceInfo.GroupVersionResource(),
 	})
 
 	// Verify search is actually down
-	searchCfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+	searchCfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 	searchCfg.GroupVersion = &dashboardV0.GroupVersion
 	restClient, err := k8srest.RESTClientFor(searchCfg)
 	require.NoError(t, err)
@@ -999,13 +996,13 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 			},
 		}}
 		dash.SetGenerateName("gd-test-")
-		created, err := client.Resource.Create(ctx, dash, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dash, metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		err = client.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
+		err = client.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
 		require.NoError(t, err, "non-provisioned dashboard delete should succeed when search is down")
 
-		_, err = client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		_, err = client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.True(t, errors.IsNotFound(err), "dashboard should be gone after deletion")
 	})
 
@@ -1020,7 +1017,7 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 			},
 		}}
 		dash.SetGenerateName("gd-prov-")
-		created, err := client.Resource.Create(ctx, dash, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dash, metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		meta, err := utils.MetaAccessor(created)
@@ -1030,12 +1027,12 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 			Identity: "test-provisioner",
 		})
 
-		_, err = client.Resource.Update(ctx, created, metav1.UpdateOptions{})
+		_, err = client.Update(ctx, created, metav1.UpdateOptions{})
 		require.Error(t, err, "a user must not be able to assign the classic-file-provisioning manager")
 		require.True(t, errors.IsForbidden(err), "expected forbidden, got %v", err)
 
 		// The forged annotations must not have persisted.
-		fetched, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		fetched, err := client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		fetchedMeta, err := utils.MetaAccessor(fetched)
 		require.NoError(t, err)

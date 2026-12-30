@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	comments "github.com/grafana/grafana-enterprise/pkg/apps/comments/pkg/app"
+	teamlbaccontract "github.com/grafana/grafana-enterprise/pkg/teamlbac/contract"
 
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -25,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/server/wireext"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/server/reconciler"
+	datasourceservice "github.com/grafana/grafana/pkg/services/datasources/service"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	ngrules "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/notifications"
@@ -58,6 +60,7 @@ func InitializeAPITestMigrator(cfg *setting.Cfg, features featuremgmt.FeatureTog
 func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store *sqlstore.SQLStore, reg *promclient.Registry) (*APIServices, error) {
 	wire.Build(wireExtsAPITestsSet, wireext.APITestsSet,
 		comments.ProvideNotebookDeleteExtras,
+		wire.Bind(new(teamlbaccontract.DataSourceStore), new(*datasourceservice.Service)),
 		wire.Bind(new(dashboard.NotebookDeleteExtras), new(comments.NotebookDeleteExtras)),
 		wire.Bind(new(db.DB), new(*sqlstore.SQLStore)),
 		wire.Bind(new(promclient.Registerer), new(*promclient.Registry)),

@@ -33,11 +33,14 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apiserver/auditing"
 	"github.com/grafana/grafana/pkg/apiserver/endpoints/responsewriter"
+	"github.com/grafana/grafana/pkg/extensions"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/modules"
 	"github.com/grafana/grafana/pkg/registry"
 	dashboardapi "github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	folderapi "github.com/grafana/grafana/pkg/registry/apis/folders"
+	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/resourcepermission"
 	"github.com/grafana/grafana/pkg/router"
 	grafanaserver "github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -47,6 +50,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/apiserver/options"
+	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
@@ -197,6 +201,7 @@ func New(t *testing.T, opts Options) *Environment {
 	cfg.DataPath = dataPath
 	cfg.BuildVersion = "0.0.0"
 	cfg.DisablePruner = true
+	defaultLicensePath := cfg.EnterpriseLicensePath
 	if opts.Configure != nil {
 		opts.Configure(cfg)
 	}
@@ -214,12 +219,21 @@ func New(t *testing.T, opts Options) *Environment {
 		db.WithSQLiteImmediateTransactions(),
 	)
 	env.DB = storeDB
-	// An empty type selects the resource provider's existing-test-store fallback.
-	cfg.Raw.Section("database").Key("type").SetValue("")
+	zanzanaEnabled := slices.Contains(flags, featuremgmt.FlagZanzana)
+	if zanzanaEnabled && cfg.InProcessZanzanaReconcilerMode() == setting.ZanzanaReconcilerModeMT && extensions.IsEnterprise && cfg.EnterpriseLicensePath == defaultLicensePath {
+		if licensePath := testsuite.FindTestLicense(homePath); licensePath != "" {
+			cfg.EnterpriseLicensePath = licensePath
+		}
+	}
+	// The embedded OpenFGA store opens its own SQL connections from this section.
+	if !zanzanaEnabled {
+		cfg.Raw.Section("database").Key("type").SetValue("")
+	}
 	env.ctx = env.Context(t.Context())
 	env.APIServices, err = grafanaserver.InitializeAPIServices(env.ctx, cfg, storeDB, env.Registry)
 	require.NoError(t, err)
 	t.Cleanup(func() {
+		env.ZanzanaServer.Close()
 		if am := env.HTTPServer.AlertNG.MultiOrgAlertmanager; am != nil {
 			am.StopAndWait()
 		}
@@ -287,9 +301,13 @@ func New(t *testing.T, opts Options) *Environment {
 		return response.StatusCode == http.StatusOK, errors.Join(err, response.Body.Close())
 	}))
 	mux := web.NewWithEnv(cfg.Env)
+	mux.UseMiddleware(env.HTTPServer.LoggerMiddleware.Middleware())
 	mux.UseMiddleware(env.HTTPServer.ContextHandler.Middleware)
 	env.Routes.Register(mux)
 	env.handler = env.withFeatureFlags(mux)
+	if zanzanaEnabled {
+		env.startZanzanaReconciler(t)
+	}
 	return env
 }
 
@@ -320,6 +338,37 @@ func (e *Environment) RegisterDashboards() {
 		e.Tracer, e.ResourceClient, e.DualWriter, httpServer.QuotaService, e.RestConfigProvider,
 		e.Users, httpServer.LibraryElementService, e.PublicDashboards, e.DashboardSnapshots,
 		e.DashboardActivity, e.ConfigProvider, e.Folders, e.DashboardLifecycle, e.NotebookDelete)
+}
+
+// RegisterIAM installs the IAM API with the production providers for the current edition.
+func (e *Environment) RegisterIAM(t *testing.T) {
+	t.Helper()
+	_, err := iamapi.RegisterAPIService(e.Cfg, e.IAMFeatures, e.ConfigProvider, e.Registrar,
+		e.SSOSettings, e.DB, e.AccessControl, e.AccessClient, e.UserPermissions, e.Zanzana, e.Registry,
+		e.RoleAPI, e.GlobalRoleAPI, e.TeamLBACAPI, e.Tracer, e.RoleBindingAPI, e.TeamGroups,
+		e.ExternalGroupSearch, e.ExternalGroupReconciler, e.DualWriter, e.ResourceClient,
+		e.Organizations, e.Users, e.Teams, e.RestConfigProvider, resourcepermission.ProvideMappersRegistry(),
+		e.LegacyAuthInfoStore, e.AuthInfoStore, e.RemoteCache, e.LegacyWatch)
+	require.NoError(t, err)
+}
+
+func (e *Environment) startZanzanaReconciler(t *testing.T) {
+	t.Helper()
+	run := e.ZanzanaReconciler.Run
+	if e.Cfg.InProcessZanzanaReconcilerMode() == setting.ZanzanaReconcilerModeMT {
+		server, ok := e.ZanzanaServer.(zanzana.ServerInternal)
+		require.True(t, ok)
+		run = server.RunReconciler
+	}
+	ctx, cancel := context.WithCancel(e.ctx)
+	stopped := make(chan error, 1)
+	go func() { stopped <- run(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-stopped; !errors.Is(err, context.Canceled) {
+			require.NoError(t, err)
+		}
+	})
 }
 
 // RegisterFolders installs the production folders API before the environment starts.
@@ -457,11 +506,12 @@ func (e *Environment) GetResourceClient(t *testing.T, args ResourceClientArgs) d
 }
 
 type RequestParams struct {
-	User   User
-	Method string
-	Path   string
-	Body   []byte
-	Accept string
+	User        User
+	Method      string
+	Path        string
+	Body        []byte
+	Accept      string
+	ContentType string
 }
 
 type Response[T any] struct {
@@ -494,7 +544,11 @@ func DoRequest[T any](t *testing.T, env *Environment, params RequestParams, resu
 	request, err := http.NewRequestWithContext(env.Context(ctx), params.Method, cfg.Host+params.Path, bytes.NewReader(params.Body))
 	require.NoError(t, err)
 	if params.Body != nil {
-		request.Header.Set("Content-Type", "application/json")
+		contentType := params.ContentType
+		if contentType == "" {
+			contentType = "application/json"
+		}
+		request.Header.Set("Content-Type", contentType)
 	}
 	if params.Accept != "" {
 		request.Header.Set("Accept", params.Accept)
