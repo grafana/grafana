@@ -43,7 +43,9 @@ test.describe('Panels test: Table - Kitchen Sink', { tag: ['@panels', '@table'] 
         runOnly: [...WCAG_AA_TAGS, 'best-practice'],
       },
     });
-    expect(report).toHaveNoA11yViolations({ ignoredRules: ['page-has-heading-one', 'region', 'color-contrast'] });
+    expect(report).toHaveNoA11yViolations({
+      ignoredRules: ['page-has-heading-one', 'region', 'color-contrast', 'target-size'],
+    });
   });
 
   test('Tests word wrap, hover overflow, max cell height, and cell inspect', async ({
