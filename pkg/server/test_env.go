@@ -28,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	zanzanareconcile "github.com/grafana/grafana/pkg/services/accesscontrol/dualwrite"
+	"github.com/grafana/grafana/pkg/services/annotations"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/auth"
 	"github.com/grafana/grafana/pkg/services/authn/authnimpl"
@@ -151,6 +152,8 @@ type APIServices struct {
 	DashboardActivity            live.DashboardActivityChannel
 	DashboardLifecycle           dashboardapi.DashboardLifecycleExtras
 	NotebookDelete               dashboardapi.NotebookDeleteExtras
+	AnnotationRepository         annotations.Repository
+	AnnotationCleaner            annotations.Cleaner
 	DashboardSnapshots           dashboardsnapshots.Service
 	PublicDashboards             publicdashboards.Service
 	Folders                      folder.Service

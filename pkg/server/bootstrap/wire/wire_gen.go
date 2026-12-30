@@ -2931,6 +2931,8 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 		DashboardActivity:            dashboardActivityChannel,
 		DashboardLifecycle:           dashboardLifecycleExtras,
 		NotebookDelete:               notebookDeleteExtras,
+		AnnotationRepository:         repositoryImpl,
+		AnnotationCleaner:            cleanupServiceImpl,
 		DashboardSnapshots:           serviceImpl,
 		PublicDashboards:             v6,
 		Folders:                      folderimplService,
