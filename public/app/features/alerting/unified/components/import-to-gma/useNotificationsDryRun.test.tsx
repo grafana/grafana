@@ -193,13 +193,13 @@ describe('useNotificationsDryRun', () => {
       await waitFor(() => expect(result.current.dryRun.dryRunState).toBe('success'), { timeout: 3000 });
       expect(dryRuns.count).toBe(1);
 
+      jest.useFakeTimers();
       act(() => result.current.form.setValue('policyTreeName', 'imported'));
-      // Longer than the debounce, then let any rerun finish, so a late request can't slip past the count.
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 800));
-      });
-      await waitFor(() => expect(result.current.dryRun.dryRunState).toBe('success'));
+      // Past the debounce, a rerun would already be loading.
+      act(() => jest.advanceTimersByTime(600));
+      jest.useRealTimers();
 
+      expect(result.current.dryRun.dryRunState).toBe('success');
       expect(dryRuns.count).toBe(1);
     });
 
