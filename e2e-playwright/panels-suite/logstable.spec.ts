@@ -244,6 +244,45 @@ test.describe('Panels test: LogsTable', { tag: ['@panels', '@logstable'] }, () =
     });
   });
 
+  test.describe('Internal fields', () => {
+    test('Are not offered in the field selector, overrides or transformations', async ({
+      page,
+      gotoDashboardPage,
+      selectors,
+    }) => {
+      await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: new URLSearchParams({ editPanel: '2' }) });
+
+      await expect(page.getByRole('checkbox', { name: 'bytes' }), 'Field selector lists labels').toBeVisible();
+      await expect(
+        page.getByRole('checkbox', { name: '__stream_shard__' }),
+        'Field selector does not list internal labels'
+      ).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'Add field override' }).click();
+      await page.getByRole('option', { name: 'Fields with name Set properties' }).click();
+      await page.getByRole('combobox', { name: 'Fields with name' }).click();
+      const overrideOption = (name: string) => page.getByRole('option', { name, exact: true });
+      await expect(overrideOption('timestamp'), 'Override lists "timestamp"').toBeVisible();
+      await expect(overrideOption('body'), 'Override lists "body"').toBeVisible();
+      for (const name of ['id', 'labels', 'labelTypes']) {
+        await expect(overrideOption(name), `Override does not list "${name}"`).toHaveCount(0);
+      }
+      await page.keyboard.press('Escape');
+
+      await page.getByLabel('Add transformation').click();
+      await page.getByTestId(selectors.components.Transforms.searchInput).fill('Organize');
+      await page.getByTestId(selectors.components.TransformTab.newTransform('Organize fields by name')).click();
+      await expect(page.getByPlaceholder('Rename timestamp'), 'Organize lists "timestamp"').toBeVisible();
+      await expect(page.getByPlaceholder('Rename body'), 'Organize lists "body"').toBeVisible();
+      for (const name of ['id', 'labels', 'labelTypes']) {
+        await expect(
+          page.getByPlaceholder(`Rename ${name}`, { exact: true }),
+          `Organize does not list "${name}"`
+        ).toHaveCount(0);
+      }
+    });
+  });
+
   test.describe('No data', () => {
     test('Invalid logs frame', async ({ page, gotoDashboardPage, selectors }) => {
       const dashboardPage = await gotoDashboardPage({

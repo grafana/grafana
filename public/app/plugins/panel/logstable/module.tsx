@@ -1,5 +1,6 @@
 import { PanelPlugin } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { isInternalLogsField } from 'app/features/logs/internalLogsFields';
 import { addTableCustomPanelOptions } from 'app/features/panel/table/addTableCustomPanelOptions';
 
 import { type FieldConfig as TableFieldConfig, type Options as TableOptions } from '../table/panelcfg.gen';
@@ -63,4 +64,5 @@ export const plugin = new PanelPlugin<Options & TableOptions, TableFieldConfig>(
         showIf: (currentOptions) => Boolean(currentOptions.showControls),
       });
   })
-  .setSuggestionsSupplier(logstableSuggestionsSupplier);
+  .setSuggestionsSupplier(logstableSuggestionsSupplier)
+  .setInternalFields(isInternalLogsField);

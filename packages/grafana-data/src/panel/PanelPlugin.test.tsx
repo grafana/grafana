@@ -758,4 +758,13 @@ describe('PanelPlugin', () => {
       expect(new PanelPlugin(() => <div />).setRenderBeforeData().renderBeforeData).toBe(true);
     });
   });
+
+  describe('internal fields', () => {
+    it('are only known when the panel declares them', () => {
+      const isInternalField = () => true;
+
+      expect(new PanelPlugin(() => <div />).isInternalField).toBeUndefined();
+      expect(new PanelPlugin(() => <div />).setInternalFields(isInternalField).isInternalField).toBe(isInternalField);
+    });
+  });
 });

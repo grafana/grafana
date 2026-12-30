@@ -8,6 +8,7 @@ import {
   type DataQuery,
   type DataSourceApi,
   type DataTransformerConfig,
+  type FieldMatcher,
   FieldType,
   LoadingState,
   type PanelPlugin,
@@ -404,6 +405,50 @@ describe('PanelEditor', () => {
         expect(panel.isActive).toBe(false);
         expect(transformer.isActive).toBe(false);
         expect(queryRunner.isActive).toBe(false);
+      });
+    }
+  );
+
+  describe.each([{ useNext: false }, { useNext: true }])(
+    'internal fields with queryEditorNext=$useNext',
+    ({ useNext }) => {
+      beforeAll(() => {
+        setTestFlags({ queryEditorNext: useNext });
+      });
+
+      afterAll(() => {
+        setTestFlags({});
+      });
+
+      it('are left out of the transformation editors of a panel that declares them', async () => {
+        const { panelEditor, panel } = await setup({
+          pluginSkipDataQuery: false,
+          isInternalField: ({ name }) => name === 'labels',
+        });
+        const { dataPane } = panelEditor.state;
+        if (dataPane instanceof PanelDataPane) {
+          dataPane.onChangeTab(dataPane.state.tabs.find((tab) => tab instanceof PanelDataTransformationsTab)!);
+        }
+        (panel.state.$data as SceneDataTransformer).setState({ transformations: [{ id: 'organize', options: {} }] });
+        getQueryRunnerFor(panel)!.setState({
+          data: {
+            state: LoadingState.Done,
+            series: [
+              toDataFrame({
+                fields: [
+                  { name: 'labels', type: FieldType.other, values: [{ app: 'web' }] },
+                  { name: 'body', type: FieldType.string, values: ['line'] },
+                ],
+              }),
+            ],
+            timeRange: sceneGraph.getTimeRange(panel).state.value,
+          },
+        });
+
+        render(createElement(panelEditor.Component, { model: panelEditor }));
+
+        expect(await screen.findByPlaceholderText('Rename body')).toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('Rename labels')).not.toBeInTheDocument();
       });
     }
   );
@@ -1634,6 +1679,7 @@ describe('PanelEditor', () => {
 });
 
 interface SetupOptions {
+  isInternalField?: FieldMatcher;
   activateFullTree?: boolean;
   activateNoticesFirst?: boolean;
   isNewPanel?: boolean;
@@ -1655,6 +1701,9 @@ async function setup(options: SetupOptions = {}) {
     { id: panelPluginId, skipDataQuery: options.pluginSkipDataQuery, skipDefaultQuery: options.skipDefaultQuery },
     () => createElement('div', null, 'Preview visualization')
   );
+  if (options.isInternalField) {
+    pluginToLoad.setInternalFields(options.isInternalField);
+  }
   let pluginResolve = (plugin: PanelPlugin) => {};
 
   pluginPromise = new Promise<PanelPlugin>((resolve) => {

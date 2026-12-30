@@ -11,6 +11,7 @@ import {
   fieldMatchers,
   type FieldConfigSource,
   type DataFrame,
+  type FieldMatcher,
   type StandardEditorContext,
   FieldType,
 } from '@grafana/data';
@@ -38,6 +39,7 @@ import { DynamicConfigValueEditor } from './DynamicConfigValueEditor';
 import { OptionsPaneCategoryDescriptor } from './OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from './OptionsPaneItemDescriptor';
 import { OverrideCategoryTitle } from './OverrideCategoryTitle';
+import { omitInternalFields, usesInternalField } from './internalFields';
 
 const ALLOWED_SCOPES: MatcherScope[] = ['series', 'nested'];
 
@@ -74,7 +76,8 @@ export function getFieldOverrideCategories(
   // Panel options, so an override editor can render against them
   options?: Record<string, unknown>,
   varMappingsEnabled = false,
-  onOverrideChanged?: (change: OverrideChange) => void
+  onOverrideChanged?: (change: OverrideChange) => void,
+  isInternalField?: FieldMatcher
 ): OptionsPaneCategoryDescriptor[] {
   const categories: OptionsPaneCategoryDescriptor[] = [];
   const currentFieldConfig = fieldConfig;
@@ -82,6 +85,8 @@ export function getFieldOverrideCategories(
   if (!registry || registry.isEmpty()) {
     return [];
   }
+
+  const listedData = omitInternalFields(data, isInternalField);
 
   const onOverrideChange = (index: number, override: ConfigOverrideRule) => {
     let overrides = cloneDeep(currentFieldConfig.overrides);
@@ -283,6 +288,7 @@ export function getFieldOverrideCategories(
     const scopeOptions = buildScopeOptions(uniqueMatcherScopes, override.matcher.scope, ALLOWED_SCOPES);
     const shouldShowScopeSelector = scopeOptions.length > 1 || hasInvalidScope;
 
+    const matcherData = usesInternalField(data, override.matcher.options, isInternalField) ? data : listedData;
     const htmlId = `${overrideId}-matcher`;
     if (shouldShowScopeSelector) {
       const scopeId = `${overrideId}-scope`;
@@ -316,7 +322,7 @@ export function getFieldOverrideCategories(
             <matcherUi.component
               id={htmlId}
               matcher={matcherUi.matcher}
-              data={data ?? []}
+              data={matcherData ?? []}
               scope={override.matcher.scope}
               options={override.matcher.options}
               onChange={onMatcherConfigChange}

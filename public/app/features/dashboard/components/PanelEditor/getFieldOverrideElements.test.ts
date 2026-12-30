@@ -5,6 +5,7 @@ import {
   type FieldConfigPropertyItem,
   type FieldConfigSource,
   type DataFrame,
+  type FieldMatcher,
   FieldType,
   identityOverrideProcessor,
   numberOverrideProcessor,
@@ -98,6 +99,72 @@ describe('getFieldOverrideCategories', () => {
 
       expect(getContextData(0)).toEqual([nestedFrame]);
       expect(getContextData(1)).toEqual([topLevelFrame]);
+    });
+  });
+
+  describe('internal fields', () => {
+    const frame: DataFrame = {
+      fields: [
+        { name: 'labels', type: FieldType.other, config: {}, values: [] },
+        { name: 'timestamp', type: FieldType.time, config: {}, values: [] },
+        { name: 'body', type: FieldType.string, config: {}, values: [] },
+      ],
+      length: 0,
+    };
+
+    const getEditorFields = (matcherOptions: unknown, isInternalField?: FieldMatcher) => {
+      const [category] = getFieldOverrideCategories(
+        {
+          defaults: {},
+          overrides: [
+            { matcher: { id: 'byName', options: matcherOptions }, properties: [{ id: 'custom.lineWidth', value: 5 }] },
+          ],
+        },
+        makeRegistry([makeItem('custom.lineWidth')]),
+        [frame],
+        '',
+        jest.fn(),
+        undefined,
+        false,
+        undefined,
+        isInternalField
+      );
+      const getProps = (idPart: string) => {
+        const item = category.items.find(({ props }) => props.id?.includes(idPart))!;
+        const element = item.props.render(item) as React.ReactElement<{
+          data: DataFrame[];
+          context: { data: DataFrame[] };
+        }>;
+        return element.props;
+      };
+      const getNames = ([{ fields }]: DataFrame[]) => fields.map(({ name }) => name);
+
+      return {
+        matcher: getNames(getProps('-matcher').data),
+        property: getNames(getProps('-property-').context.data),
+      };
+    };
+
+    it('are left out of the matcher editor but not of the property editors', () => {
+      expect(getEditorFields('body', ({ name }) => name === 'labels')).toEqual({
+        matcher: ['timestamp', 'body'],
+        property: ['labels', 'timestamp', 'body'],
+      });
+    });
+
+    it.each([
+      { desc: 'an override on one of them', options: 'labels' },
+      { desc: 'an override that lists one of them', options: { mode: 'include', names: ['body', 'labels'] } },
+    ])('stay in the matcher editor of $desc', ({ options }) => {
+      expect(getEditorFields(options, ({ name }) => name === 'labels').matcher).toEqual([
+        'labels',
+        'timestamp',
+        'body',
+      ]);
+    });
+
+    it('stay in the matcher editor when the panel declares none', () => {
+      expect(getEditorFields('body').matcher).toEqual(['labels', 'timestamp', 'body']);
     });
   });
 

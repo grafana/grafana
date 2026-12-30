@@ -33,6 +33,7 @@ import {
   type VisualizationSuggestionsBuilder,
 } from '../types/suggestions';
 import {
+  type FieldMatcher,
   type ResolvedSystemTransformations,
   type SystemTransformations,
   type SystemTransformationsContext,
@@ -254,6 +255,7 @@ export class PanelPlugin<
    * Render the panel before the first query result arrives. Declared via {@link setRenderBeforeData}.
    */
   renderBeforeData?: boolean;
+  isInternalField?: FieldMatcher;
   /** @internal - set via {@link setScreenshotImage}, read by the panel screenshot service. */
   onScreenshot?: PanelScreenshotHandler;
   dataSupport: PanelPluginDataSupport = {
@@ -350,6 +352,11 @@ export class PanelPlugin<
    */
   setRenderBeforeData() {
     this.renderBeforeData = true;
+    return this;
+  }
+
+  setInternalFields(isInternalField: FieldMatcher) {
+    this.isInternalField = isInternalField;
     return this;
   }
 
