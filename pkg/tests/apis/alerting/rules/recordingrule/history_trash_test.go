@@ -13,9 +13,8 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -62,12 +61,13 @@ func makeRecordingRuleSpec(t *testing.T, folder, title string) *v0alpha1.Recordi
 // RecordingRule.
 func TestIntegrationListHistory(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "rec-history-folder")
+	helper.CreateTestFolder(t, "rec-history-folder")
 
 	resource := makeRecordingRuleSpec(t, "rec-history-folder", "rec-rule-v1")
 	created, err := client.Create(ctx, resource, v1.CreateOptions{})
@@ -100,7 +100,7 @@ func TestIntegrationListHistory(t *testing.T) {
 	})
 
 	t.Run("history listing does not include alerting rules", func(t *testing.T) {
-		alertingClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+		alertingClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 		alertingRule := ngmodels.RuleGen.With(
 			ngmodels.RuleMuts.WithUniqueUID(),
@@ -177,12 +177,13 @@ func TestIntegrationListHistory(t *testing.T) {
 // RecordingRule.
 func TestIntegrationListTrash(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
-	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "rec-trash-folder")
+	helper.CreateTestFolder(t, "rec-trash-folder")
 
 	live := makeRecordingRuleSpec(t, "rec-trash-folder", "live-rec-rule-trash-test")
 	liveCreated, err := client.Create(ctx, live, v1.CreateOptions{})
@@ -251,7 +252,7 @@ func TestIntegrationListTrash(t *testing.T) {
 
 	t.Run("recording trash excludes deleted alerting rules", func(t *testing.T) {
 		// Cross-type isolation: deleting an alerting rule must not affect RecordingRule trash.
-		alertingClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+		alertingClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 		alertingRule := ngmodels.RuleGen.With(
 			ngmodels.RuleMuts.WithUniqueUID(),
 			ngmodels.RuleMuts.WithUniqueTitle(),

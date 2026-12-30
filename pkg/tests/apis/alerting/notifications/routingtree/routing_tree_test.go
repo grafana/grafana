@@ -30,17 +30,14 @@ import (
 	v1model "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 var defaultTreeIdentifier = resource.Identifier{
-	Namespace: apis.DefaultNamespace,
+	Namespace: "default",
 	Name:      models.DefaultRoutingTreeName,
 }
 
@@ -50,15 +47,16 @@ var defaultPolicy = v1model.Route{
 }
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
-func getTestHelper(t *testing.T) *apis.K8sTestHelper {
-	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+func getTestHelper(t *testing.T) *common.Environment {
+	return common.NewTestEnvironment(t, apiserver.Options{})
 }
 
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
@@ -66,7 +64,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 	org1 := helper.Org1
 
 	type testCase struct {
-		user             apis.User
+		user             apiserver.User
 		canReadDefault   bool
 		canUpdateDefault bool
 		canRead          bool
@@ -75,14 +73,14 @@ func TestIntegrationAccessControl(t *testing.T) {
 		canCreateNew     bool
 	}
 
-	legacyReader := helper.CreateUser("LegacyRoutesReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	legacyReader := helper.CreateUser(t, "LegacyRoutesReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingRoutesRead,
 			},
 		},
 	})
-	legacyWriter := helper.CreateUser("LegacyRoutesWriter", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	legacyWriter := helper.CreateUser(t, "LegacyRoutesWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingRoutesRead,
@@ -90,15 +88,15 @@ func TestIntegrationAccessControl(t *testing.T) {
 			},
 		},
 	})
-	none := helper.CreateUser("RoutesNone", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{})
-	veryLegacyReader := helper.CreateUser("LegacyNotificaitonsReader", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	none := helper.CreateUser(t, "RoutesNone", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{})
+	veryLegacyReader := helper.CreateUser(t, "LegacyNotificaitonsReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsRead,
 			},
 		},
 	})
-	veryLegacyWriter := helper.CreateUser("LegacyNotificaitonsWriter", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	veryLegacyWriter := helper.CreateUser(t, "LegacyNotificaitonsWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsRead,
@@ -106,14 +104,14 @@ func TestIntegrationAccessControl(t *testing.T) {
 			},
 		},
 	})
-	routesReader := helper.CreateUser("RoutesReader", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	routesReader := helper.CreateUser(t, "RoutesReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(accesscontrol.ActionAlertingManagedRoutesRead),
 	})
-	routesWriter := helper.CreateUser("RoutesWriter", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	routesWriter := helper.CreateUser(t, "RoutesWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(accesscontrol.ActionAlertingManagedRoutesRead, accesscontrol.ActionAlertingManagedRoutesWrite, accesscontrol.ActionAlertingManagedRoutesDelete),
 	})
 
-	routesCreator := helper.CreateUser("RoutesCreator", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	routesCreator := helper.CreateUser(t, "RoutesCreator", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingManagedRoutesCreate,
@@ -187,7 +185,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 	}
 
 	admin := org1.Admin
-	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(admin))
 	require.NoError(t, err)
 
 	forbiddenOrNotfound := func(predicate bool) string {
@@ -209,12 +207,12 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(fmt.Sprintf("user '%s'", tc.user.Identity.GetLogin()), func(t *testing.T) {
-			client, err := v1beta1.NewRoutingTreeClientFromGenerator(tc.user.GetClientRegistry())
+			client, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(tc.user))
 			require.NoError(t, err)
 
 			if tc.canReadDefault {
 				t.Run("should be able to list routing trees", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Len(t, list.Items, 1)
 					require.Equal(t, models.DefaultRoutingTreeName, list.Items[0].Name)
@@ -225,13 +223,13 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.NoError(t, err)
 
 					t.Run(fmt.Sprintf("should get %s if resource does not exist", forbiddenOrNotfound(tc.canRead)), func(t *testing.T) {
-						_, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "Notfound"})
+						_, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: "Notfound"})
 						assertForbiddenOrNotFound(t, tc.canRead, err)
 					})
 				})
 			} else {
 				t.Run("should be forbidden to list routing trees", func(t *testing.T) {
-					_, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					_, err := client.List(ctx, "default", resource.ListOptions{})
 					require.Error(t, err)
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 				})
@@ -242,7 +240,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 
 					t.Run("should get forbidden even if name does not exist", func(t *testing.T) {
-						_, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "Notfound"})
+						_, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: "Notfound"})
 						require.Error(t, err)
 						require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 					})
@@ -305,7 +303,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.NoError(t, err)
 
 					t.Run(fmt.Sprintf("should get %s if name does not exist", forbiddenOrNotfound(tc.canDelete)), func(t *testing.T) {
-						err := client.Delete(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "notfound"}, resource.DeleteOptions{})
+						err := client.Delete(ctx, resource.Identifier{Namespace: "default", Name: "notfound"}, resource.DeleteOptions{})
 						require.Error(t, err)
 						assertForbiddenOrNotFound(t, tc.canDelete, err)
 					})
@@ -317,7 +315,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 
 					t.Run("should be forbidden even if resource does not exist", func(t *testing.T) {
-						err := client.Delete(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "notfound"}, resource.DeleteOptions{})
+						err := client.Delete(ctx, resource.Identifier{Namespace: "default", Name: "notfound"}, resource.DeleteOptions{})
 						require.Error(t, err)
 						require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 					})
@@ -328,7 +326,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 			newTree := &v1beta1.RoutingTree{
 				ObjectMeta: v1.ObjectMeta{
 					Name:      fmt.Sprintf("new-tree-%s", tc.user.Identity.GetLogin()),
-					Namespace: apis.DefaultNamespace,
+					Namespace: "default",
 				},
 				Spec: v1beta1.RoutingTreeSpec{
 					Defaults: v1beta1.RoutingTreeRouteDefaults{
@@ -382,12 +380,13 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 func TestIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
-	writer := helper.CreateUser("RoutingTreeWriter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "RoutingTreeWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingRoutesRead,
@@ -395,11 +394,11 @@ func TestIntegrationProvisioning(t *testing.T) {
 			},
 		},
 	})
-	writerClient, err := v1beta1.NewRoutingTreeClientFromGenerator(writer.GetClientRegistry())
+	writerClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(writer))
 	require.NoError(t, err)
 
 	// provisioner has the same write actions PLUS provenance set-status permission.
-	provisioner := helper.CreateUser("RoutingTreeProvisioner", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	provisioner := helper.CreateUser(t, "RoutingTreeProvisioner", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingRoutesRead,
@@ -408,7 +407,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 			},
 		},
 	})
-	provisionerClient, err := v1beta1.NewRoutingTreeClientFromGenerator(provisioner.GetClientRegistry())
+	provisionerClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(provisioner))
 	require.NoError(t, err)
 
 	t.Run("update", func(t *testing.T) {
@@ -477,11 +476,12 @@ func TestIntegrationProvisioning(t *testing.T) {
 
 func TestIntegrationOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	current, err := adminClient.Get(ctx, defaultTreeIdentifier)
@@ -524,14 +524,14 @@ func TestIntegrationOptimisticConcurrency(t *testing.T) {
 // so it is covered explicitly.
 func TestIntegrationRoutingTreeManagerPropertiesRoundTrip(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
 	terraformAnnotations := map[string]string{
 		utils.AnnoKeyManagerKind:     string(utils.ManagerKindTerraform),
@@ -545,7 +545,7 @@ func TestIntegrationRoutingTreeManagerPropertiesRoundTrip(t *testing.T) {
 	}
 	findInList := func(t *testing.T, name string) *v1beta1.RoutingTree {
 		t.Helper()
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 		for i := range list.Items {
 			if list.Items[i].Name == name {
@@ -595,7 +595,7 @@ func TestIntegrationRoutingTreeManagerPropertiesRoundTrip(t *testing.T) {
 		tree := &v1beta1.RoutingTree{
 			ObjectMeta: v1.ObjectMeta{
 				Name:        "mp-terraform",
-				Namespace:   apis.DefaultNamespace,
+				Namespace:   "default",
 				Annotations: terraformAnnotations,
 			},
 			Spec: def.Spec,
@@ -618,21 +618,21 @@ func TestIntegrationRoutingTreeManagerPropertiesRoundTrip(t *testing.T) {
 
 func TestIntegrationDataConsistency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
-	client, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	receiver := "empty"
 	timeInterval := "test-time-interval"
 	createRoute := func(t *testing.T, route v1model.Route) {
 		t.Helper()
-		routeClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+		routeClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 		require.NoError(t, err)
 		managedRoute := v1model.NewManagedRoute(models.DefaultRoutingTreeName, &route)
 		managedRoute.Version = "" // Avoid version conflict.
@@ -642,7 +642,7 @@ func TestIntegrationDataConsistency(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	_, err = common.NewTimeIntervalClient(t, helper.Org1.Admin).Create(ctx, &v1beta1.TimeInterval{
+	_, err = helper.TimeIntervalClient(t, helper.Org1.Admin).Create(ctx, &v1beta1.TimeInterval{
 		ObjectMeta: v1.ObjectMeta{
 			Namespace: "default",
 		},
@@ -906,16 +906,16 @@ func TestIntegrationDataConsistency(t *testing.T) {
 
 func TestIntegrationExtraConfigsConflicts(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		EnableFeatureToggles: []string{"alertingImportAlertmanagerAPI"},
+	helper := common.NewTestEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{"alertingImportAlertmanagerAPI"},
 	})
 
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
-	client, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	// Now upload a new extra config
@@ -953,38 +953,39 @@ receivers:
 	require.NoError(t, err)
 
 	// Clean up.
-	err = client.Delete(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: created.Name}, resource.DeleteOptions{})
+	err = client.Delete(ctx, resource.Identifier{Namespace: "default", Name: created.Name}, resource.DeleteOptions{})
 	require.NoError(t, err)
 }
 
 func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
 	admin := org1.Admin
-	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(admin))
 	require.NoError(t, err)
 
-	env := helper.GetEnv()
-	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
+	env := helper.Environment
+	db := provenance.ProvideProvenanceStore(env.Features, env.DB)
 
 	nameToIdentifier := func(name string) resource.Identifier {
 		return resource.Identifier{
-			Namespace: apis.DefaultNamespace,
+			Namespace: "default",
 			Name:      name,
 		}
 	}
 
 	// Prep config so that referenced receivers and time intervals exist.
 	cfg := policy_exports.Config()
-	createReceiverStubs(t, admin, cfg.GetReceivers())
-	createTimeIntervalStubs(t, admin, cfg.SortedTimeIntervals())
+	createReceiverStubs(t, helper, admin, cfg.GetReceivers())
+	createTimeIntervalStubs(t, helper, admin, cfg.SortedTimeIntervals())
 
 	// Sanity check there aren't any existing managed routes other than the default.
-	list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+	list, err := adminClient.List(ctx, "default", resource.ListOptions{})
 	require.NoError(t, err)
 	require.Len(t, list.Items, 1)
 	require.Equal(t, models.DefaultRoutingTreeName, list.Items[0].Name)
@@ -1088,7 +1089,7 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 	t.Run("List", func(t *testing.T) {
 		allCreatedRoutes := resetPolicies(t)
 		// List all routes and validate again.
-		list, err = adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		list, err = adminClient.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 		assert.Len(t, list.Items, len(cfg.ManagedRoutes)+1)
 		t.Run("Includes all managed routes ", func(t *testing.T) {
@@ -1110,14 +1111,14 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 			assert.Equal(t, models.DefaultRoutingTreeName, list.Items[len(cfg.ManagedRoutes)].Name)
 		})
 		t.Run("Filters by metadata.name", func(t *testing.T) {
-			filtered, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+			filtered, err := adminClient.List(ctx, "default", resource.ListOptions{
 				FieldSelectors: []string{"metadata.name=" + models.DefaultRoutingTreeName},
 			})
 			require.NoError(t, err)
 			require.Len(t, filtered.Items, 1)
 			assert.Equal(t, models.DefaultRoutingTreeName, filtered.Items[0].Name)
 
-			filtered, err = adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+			filtered, err = adminClient.List(ctx, "default", resource.ListOptions{
 				FieldSelectors: []string{"metadata.name!=" + models.DefaultRoutingTreeName},
 			})
 			require.NoError(t, err)
@@ -1127,7 +1128,7 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 			}
 		})
 		t.Run("Rejects unsupported field", func(t *testing.T) {
-			_, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+			_, err := adminClient.List(ctx, "default", resource.ListOptions{
 				FieldSelectors: []string{"spec.unknown=value"},
 			})
 			require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %v", err)
@@ -1282,14 +1283,16 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 // verifies that access is correctly set when creating resources and assigning permissions to users, teams, and roles.
 func TestIntegrationResourcePermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
+	staff := helper.CreateStaffTeam(t)
 	noneUser := org1.None
 
-	creator := helper.CreateUser("routeCreator", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	creator := helper.CreateUser(t, "routeCreator", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{accesscontrol.ActionAlertingManagedRoutesCreate},
 		},
@@ -1298,13 +1301,13 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 	admin := org1.Admin
 	viewer := org1.Viewer
 	editor := org1.Editor
-	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(admin))
 	require.NoError(t, err)
 
 	writeACMetadata := []string{"canWrite", "canDelete"}
 	allACMetadata := []string{"canWrite", "canDelete", "canAdmin"}
 
-	mustID := func(user apis.User) int64 {
+	mustID := func(user apiserver.User) int64 {
 		id, err := user.Identity.GetInternalID()
 		require.NoError(t, err)
 		return id
@@ -1312,8 +1315,8 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 
 	for _, tc := range []struct {
 		name          string
-		creatingUser  apis.User
-		testUser      apis.User
+		creatingUser  apiserver.User
+		testUser      apiserver.User
 		assignments   []accesscontrol.SetResourcePermissionCommand
 		expACMetadata []string
 		expRead       bool
@@ -1416,7 +1419,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 			name:          "Admin creates, assigns admin to staff, viewer has read access only",
 			creatingUser:  admin,
 			testUser:      viewer,
-			assignments:   []accesscontrol.SetResourcePermissionCommand{{TeamID: org1.Staff.ID, Permission: string(models.PermissionAdmin)}},
+			assignments:   []accesscontrol.SetResourcePermissionCommand{{TeamID: staff.ID, Permission: string(models.PermissionAdmin)}},
 			expACMetadata: nil,
 			expRead:       true,
 		},
@@ -1424,7 +1427,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 			name:          "Admin creates, assigns admin to staff, editor has all access",
 			creatingUser:  admin,
 			testUser:      editor,
-			assignments:   []accesscontrol.SetResourcePermissionCommand{{TeamID: org1.Staff.ID, Permission: string(models.PermissionAdmin)}},
+			assignments:   []accesscontrol.SetResourcePermissionCommand{{TeamID: staff.ID, Permission: string(models.PermissionAdmin)}},
 			expACMetadata: allACMetadata,
 			expRead:       true,
 			expUpdate:     true,
@@ -1432,9 +1435,9 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			createClient, err := v1beta1.NewRoutingTreeClientFromGenerator(tc.creatingUser.GetClientRegistry())
+			createClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(tc.creatingUser))
 			require.NoError(t, err)
-			client, err := v1beta1.NewRoutingTreeClientFromGenerator(tc.testUser.GetClientRegistry())
+			client, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(tc.testUser))
 			require.NoError(t, err)
 
 			routeName := fmt.Sprintf("perm-test-%s", util.GenerateShortUID())
@@ -1446,8 +1449,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 			}()
 
 			// Assign resource permissions.
-			cliCfg := helper.Org1.Admin.NewRestConfig()
-			alertingApi := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+			alertingApi := helper.LegacyClient(t, helper.Org1.Admin)
 			for _, permission := range tc.assignments {
 				status, body := alertingApi.AssignRoutePermission(t, routeName, permission)
 				require.Equalf(t, http.StatusOK, status, "Expected status 200 but got %d: %s", status, body)
@@ -1478,7 +1480,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 				})
 
 				t.Run("should see route in list with correct metadata", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					var found bool
 					for _, item := range list.Items {
@@ -1556,21 +1558,22 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 
 func TestIntegrationMultipleRoutesReferentialIntegrity(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
 	admin := org1.Admin
-	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(admin))
 	require.NoError(t, err)
 
 	// Prep config so that referenced receivers and time intervals exist.
 	cfg := policy_exports.Config()
 	sortedReceivers := cfg.GetReceivers()
-	receivers := createReceiverStubs(t, admin, sortedReceivers)
+	receivers := createReceiverStubs(t, helper, admin, sortedReceivers)
 	sortedIntervals := cfg.SortedTimeIntervals()
-	timeIntervals := createTimeIntervalStubs(t, admin, sortedIntervals)
+	timeIntervals := createTimeIntervalStubs(t, helper, admin, sortedIntervals)
 
 	recv0 := sortedReceivers[0].Name
 	recv1 := sortedReceivers[1].Name
@@ -1596,7 +1599,7 @@ func TestIntegrationMultipleRoutesReferentialIntegrity(t *testing.T) {
 
 	// Update the receivers, then ensure the references are updated.
 	t.Run("Update receivers references", func(t *testing.T) {
-		recvClient, err := v1beta1.NewReceiverClientFromGenerator(admin.GetClientRegistry())
+		recvClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(admin))
 		require.NoError(t, err)
 		updatedName := func(name string) string {
 			return fmt.Sprintf("%s-updatedbytest", name)
@@ -1615,7 +1618,7 @@ func TestIntegrationMultipleRoutesReferentialIntegrity(t *testing.T) {
 			assert.Equalf(t, updatedName(oldName), got.Spec.Title, "expected receiver name to be updated")
 		}
 
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 
 		assert.Len(t, list.Items, 2)
@@ -1628,7 +1631,7 @@ func TestIntegrationMultipleRoutesReferentialIntegrity(t *testing.T) {
 
 	// Update the time intervals, then ensure the references are updated.
 	t.Run("Update time interval references", func(t *testing.T) {
-		timeIntervalClient, err := v1beta1.NewTimeIntervalClientFromGenerator(admin.GetClientRegistry())
+		timeIntervalClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(admin))
 		require.NoError(t, err)
 
 		updatedName := func(name string) string {
@@ -1648,7 +1651,7 @@ func TestIntegrationMultipleRoutesReferentialIntegrity(t *testing.T) {
 			assert.Equalf(t, updatedName(oldName), got.Spec.Name, "expected time interval name to be updated")
 		}
 
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 
 		assert.Len(t, list.Items, 2)
@@ -1668,7 +1671,7 @@ func k8sRoute(t *testing.T, name string, r *v1model.Route) *v1beta1.RoutingTree 
 	allPermissions.Set(models.RoutePermissionWrite, true)
 	allPermissions.Set(models.RoutePermissionDelete, true)
 	allPermissions.Set(models.RoutePermissionAdmin, true)
-	v1Route, err := routingtree.ConvertToK8sResource(-1, managedRoute, name, func(int64) string { return apis.DefaultNamespace }, &allPermissions)
+	v1Route, err := routingtree.ConvertToK8sResource(-1, managedRoute, name, func(int64) string { return "default" }, &allPermissions)
 	require.NoError(t, err)
 	v1Route.TypeMeta = v1.TypeMeta{
 		Kind:       v1beta1.RoutingTreeKind().Kind(),
@@ -1677,14 +1680,14 @@ func k8sRoute(t *testing.T, name string, r *v1model.Route) *v1beta1.RoutingTree 
 	return v1Route
 }
 
-func createReceiverStubs(t *testing.T, user apis.User, receivers []*v1model.PostableApiReceiver) map[string]*v1beta1.Receiver {
-	receiverClient, err := v1beta1.NewReceiverClientFromGenerator(user.GetClientRegistry())
+func createReceiverStubs(t *testing.T, helper *common.Environment, user apiserver.User, receivers []*v1model.PostableApiReceiver) map[string]*v1beta1.Receiver {
+	receiverClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(user))
 	require.NoError(t, err)
 
 	res := make(map[string]*v1beta1.Receiver, len(receivers))
 	for _, receiver := range receivers {
 		created, err := receiverClient.Create(t.Context(), &v1beta1.Receiver{
-			ObjectMeta: v1.ObjectMeta{Namespace: apis.DefaultNamespace},
+			ObjectMeta: v1.ObjectMeta{Namespace: "default"},
 			Spec:       v1beta1.ReceiverSpec{Title: receiver.Name, Integrations: []v1beta1.ReceiverIntegration{}},
 		}, resource.CreateOptions{})
 		require.NoError(t, err)
@@ -1693,14 +1696,14 @@ func createReceiverStubs(t *testing.T, user apis.User, receivers []*v1model.Post
 	return res
 }
 
-func createTimeIntervalStubs(t *testing.T, user apis.User, timeIntervals []v1model.TimeInterval) map[string]*v1beta1.TimeInterval {
-	timeIntervalClient, err := v1beta1.NewTimeIntervalClientFromGenerator(user.GetClientRegistry())
+func createTimeIntervalStubs(t *testing.T, helper *common.Environment, user apiserver.User, timeIntervals []v1model.TimeInterval) map[string]*v1beta1.TimeInterval {
+	timeIntervalClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(user))
 	require.NoError(t, err)
 
 	res := make(map[string]*v1beta1.TimeInterval, len(timeIntervals))
 	for _, ti := range timeIntervals {
 		created, err := timeIntervalClient.Create(t.Context(), &v1beta1.TimeInterval{
-			ObjectMeta: v1.ObjectMeta{Namespace: apis.DefaultNamespace},
+			ObjectMeta: v1.ObjectMeta{Namespace: "default"},
 			Spec:       v1beta1.TimeIntervalSpec{Name: ti.Title},
 		}, resource.CreateOptions{})
 		require.NoError(t, err)

@@ -28,9 +28,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -39,19 +38,20 @@ import (
 // v0alpha1 defaults.
 func TestIntegrationV1beta1(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	// Legacy storage serves modes 0-3 and unified storage mode 4. The dual writer
 	// in between can hand either one the object in the version of the request.
 	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode2, grafanarest.Mode3, grafanarest.Mode4, grafanarest.Mode5} {
 		t.Run(fmt.Sprintf("dualWriterMode=%d", mode), func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+			t.Parallel()
+			helper := common.NewEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+				cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 					"alertrules.rules.alerting.grafana.app":     {DualWriterMode: mode},
 					"recordingrules.rules.alerting.grafana.app": {DualWriterMode: mode},
-				},
-				UnifiedAlertingDisableExecuteAlerts: true,
-			})
-			common.CreateTestFolder(t, helper, "test-folder")
+				}
+			}})
+			helper.CreateTestFolder(t, "test-folder")
 			runV1beta1Tests(t, helper, mode)
 		})
 	}
@@ -59,18 +59,19 @@ func TestIntegrationV1beta1(t *testing.T) {
 
 func TestIntegrationRuleUpdatePreconditions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode2, grafanarest.Mode4} {
 		t.Run(fmt.Sprintf("dualWriterMode=%d", mode), func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+			t.Parallel()
+			helper := common.NewEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+				cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 					"alertrules.rules.alerting.grafana.app":     {DualWriterMode: mode},
 					"recordingrules.rules.alerting.grafana.app": {DualWriterMode: mode},
-				},
-				UnifiedAlertingDisableExecuteAlerts: true,
-			})
-			common.CreateTestFolder(t, helper, "test-folder")
-			scopedWriter := helper.CreateUser("scoped-rule-writer", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				}
+			}})
+			helper.CreateTestFolder(t, "test-folder")
+			scopedWriter := helper.CreateUser(t, "scoped-rule-writer", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 				{
 					Actions:  []string{accesscontrol.ActionAlertingRuleRead, accesscontrol.ActionAlertingRuleUpdate, folder.ActionFoldersRead},
 					Resource: folder.ScopeFoldersRoot, ResourceAttribute: "uid", ResourceID: "test-folder",
@@ -95,8 +96,8 @@ func TestIntegrationRuleUpdatePreconditions(t *testing.T) {
 					for _, gv := range []schema.GroupVersion{v0alpha1.GroupVersion, v1beta1.GroupVersion} {
 						t.Run(gv.Version, func(t *testing.T) {
 							ctx := t.Context()
-							client := versionClient{rc: helper.Org1.Admin.RESTClient(t, &gv), gv: gv}
-							otherWriter := versionClient{rc: helper.Org1.Admin.RESTClient(t, &gv), gv: gv}
+							client := versionClient{rc: helper.RESTClient(t, helper.Org1.Admin, &gv), gv: gv}
+							otherWriter := versionClient{rc: helper.RESTClient(t, helper.Org1.Admin, &gv), gv: gv}
 							resource := tc.resource
 							body := tc.body(t)
 							body["spec"].(map[string]any)[tc.field] = tc.initial
@@ -125,7 +126,7 @@ func TestIntegrationRuleUpdatePreconditions(t *testing.T) {
 							readAuthoritative := func() (int64, map[string]any) {
 								if mode == grafanarest.Mode4 {
 									storageCtx, _ := identity.WithServiceIdentity(ctx, helper.Org1.OrgID)
-									rsp, err := helper.GetEnv().ResourceClient.Read(storageCtx, &resourcepb.ReadRequest{
+									rsp, err := helper.ResourceClient.Read(storageCtx, &resourcepb.ReadRequest{
 										Key: &resourcepb.ResourceKey{Namespace: "default", Group: gv.Group, Resource: resource, Name: name},
 									})
 									require.NoError(t, err)
@@ -134,7 +135,7 @@ func TestIntegrationRuleUpdatePreconditions(t *testing.T) {
 									t.Logf("authoritative unified: version=%d title=%q %s=%v", rsp.ResourceVersion, field(t, stored, "spec", "title"), tc.field, field(t, stored, "spec", tc.field))
 									return rsp.ResourceVersion, stored
 								}
-								store := rulestore.RuleStore{SQLStore: helper.GetEnv().SQLStore}
+								store := rulestore.RuleStore{SQLStore: helper.DB}
 								stored, err := store.GetAlertRuleByUID(ctx, &ngmodels.GetAlertRuleByUIDQuery{OrgID: helper.Org1.OrgID, UID: name})
 								require.NoError(t, err)
 								t.Logf("authoritative legacy: version=%d title=%q for=%s", stored.Version, stored.Title, stored.For)
@@ -185,7 +186,7 @@ func TestIntegrationRuleUpdatePreconditions(t *testing.T) {
 							})
 
 							t.Run("scoped writer stale no-op", func(t *testing.T) {
-								writer := versionClient{rc: scopedWriter.RESTClient(t, &gv), gv: gv}
+								writer := versionClient{rc: helper.RESTClient(t, scopedWriter, &gv), gv: gv}
 								body, err := writer.get(ctx, resource, name)
 								require.NoError(t, err)
 								body["metadata"].(map[string]any)["resourceVersion"] = v1
@@ -306,13 +307,13 @@ func decode(raw []byte, err error) (map[string]any, error) {
 // readUnified reads a rule straight from unified storage, bypassing the dual writer. Modes 1-3 copy a created
 // rule there in the background, so the copy can lag behind the create response. The wait matches the
 // dual writer's one minute background request timeout, after which the copy can no longer arrive.
-func readUnified(t *testing.T, helper *apis.K8sTestHelper, resource, name string) map[string]any {
+func readUnified(t *testing.T, helper *common.Environment, resource, name string) map[string]any {
 	t.Helper()
 	ctx, _ := identity.WithServiceIdentity(t.Context(), helper.Org1.OrgID)
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: v1beta1.GroupVersion.Group, Resource: resource, Name: name}
 	var out map[string]any
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		rsp, err := helper.GetEnv().ResourceClient.Read(ctx, &resourcepb.ReadRequest{Key: key})
+		rsp, err := helper.ResourceClient.Read(ctx, &resourcepb.ReadRequest{Key: key})
 		require.NoError(c, err)
 		require.NoError(c, json.Unmarshal(rsp.Value, &out))
 	}, time.Minute, 50*time.Millisecond)
@@ -321,7 +322,7 @@ func readUnified(t *testing.T, helper *apis.K8sTestHelper, resource, name string
 
 // seedUnified writes a copy of a rule straight into unified storage, bypassing the dual
 // writer, so a test can observe whether a later write touches it.
-func seedUnified(t *testing.T, helper *apis.K8sTestHelper, resource string, rule map[string]any, tolerateExisting bool) {
+func seedUnified(t *testing.T, helper *common.Environment, resource string, rule map[string]any, tolerateExisting bool) {
 	t.Helper()
 	ctx, _ := identity.WithServiceIdentity(t.Context(), helper.Org1.OrgID)
 	name := field(t, rule, "metadata", "name").(string)
@@ -336,7 +337,7 @@ func seedUnified(t *testing.T, helper *apis.K8sTestHelper, resource string, rule
 		"spec": rule["spec"],
 	})
 	require.NoError(t, err)
-	_, err = helper.GetEnv().ResourceClient.Create(ctx, &resourcepb.CreateRequest{
+	_, err = helper.ResourceClient.Create(ctx, &resourcepb.CreateRequest{
 		Key:   &resourcepb.ResourceKey{Namespace: "default", Group: v1beta1.GroupVersion.Group, Resource: resource, Name: name},
 		Value: value,
 	})
@@ -349,14 +350,14 @@ func seedUnified(t *testing.T, helper *apis.K8sTestHelper, resource string, rule
 // ensureUnified makes sure a created rule has a copy in unified storage. Modes 1-3 create it in the
 // background, and the dual writer drops a failed background create without retrying, so after a
 // short wait the copy is seeded instead of waiting for one that may never come.
-func ensureUnified(t *testing.T, helper *apis.K8sTestHelper, resource string, created map[string]any) {
+func ensureUnified(t *testing.T, helper *common.Environment, resource string, created map[string]any) {
 	t.Helper()
 	ctx, _ := identity.WithServiceIdentity(t.Context(), helper.Org1.OrgID)
 	name := field(t, created, "metadata", "name").(string)
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: v1beta1.GroupVersion.Group, Resource: resource, Name: name}
 	found := false
 	for deadline := time.Now().Add(5 * time.Second); !found && time.Now().Before(deadline); {
-		_, err := helper.GetEnv().ResourceClient.Read(ctx, &resourcepb.ReadRequest{Key: key})
+		_, err := helper.ResourceClient.Read(ctx, &resourcepb.ReadRequest{Key: key})
 		if found = err == nil; !found {
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -458,10 +459,10 @@ func recordingRuleBody(t *testing.T) map[string]any {
 	})
 }
 
-func runV1beta1Tests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest.DualWriterMode) {
+func runV1beta1Tests(t *testing.T, helper *common.Environment, mode grafanarest.DualWriterMode) {
 	ctx := t.Context()
-	alpha := versionClient{rc: helper.Org1.Admin.RESTClient(t, &v0alpha1.GroupVersion), gv: v0alpha1.GroupVersion}
-	beta := versionClient{rc: helper.Org1.Admin.RESTClient(t, &v1beta1.GroupVersion), gv: v1beta1.GroupVersion}
+	alpha := versionClient{rc: helper.RESTClient(t, helper.Org1.Admin, &v0alpha1.GroupVersion), gv: v0alpha1.GroupVersion}
+	beta := versionClient{rc: helper.RESTClient(t, helper.Org1.Admin, &v1beta1.GroupVersion), gv: v1beta1.GroupVersion}
 	const alertRules, recordingRules = "alertrules", "recordingrules"
 
 	t.Run("a rule written as v1beta1 is read as either version", func(t *testing.T) {

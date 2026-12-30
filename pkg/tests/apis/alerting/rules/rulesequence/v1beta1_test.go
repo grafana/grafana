@@ -15,8 +15,8 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -24,13 +24,14 @@ import (
 // version writes a sequence, the other reads it under its own field name.
 func TestIntegrationRuleSequenceV1beta1(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelperWithRuleSequences(t)
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	helper.CreateTestFolder(t, "test-folder")
 
-	alpha := common.NewRuleSequenceClient(t, helper.Org1.Admin)
-	beta := helper.Org1.Admin.RESTClient(t, &v1beta1.GroupVersion)
+	alpha := helper.RuleSequenceClient(t, helper.Org1.Admin)
+	beta := helper.RESTClient(t, helper.Org1.Admin, &v1beta1.GroupVersion)
 	betaPath := func(name ...string) []string {
 		return append([]string{"apis", v1beta1.GroupVersion.Group, v1beta1.GroupVersion.Version, "namespaces", "default", "rulesequences"}, name...)
 	}
@@ -116,7 +117,7 @@ func getJSON(t *testing.T, req *rest.Request) map[string]any {
 	return out
 }
 
-func createRecordingRule(t *testing.T, helper *apis.K8sTestHelper) string {
+func createRecordingRule(t *testing.T, helper *common.Environment) string {
 	t.Helper()
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -124,7 +125,7 @@ func createRecordingRule(t *testing.T, helper *apis.K8sTestHelper) string {
 		ngmodels.RuleMuts.WithAllRecordingRules(),
 		ngmodels.RuleMuts.WithIntervalMatching(10*time.Second),
 	).Generate()
-	created, err := common.NewRecordingRuleClient(t, helper.Org1.Admin).Create(t.Context(), &v0alpha1.RecordingRule{
+	created, err := helper.RecordingRuleClient(t, helper.Org1.Admin).Create(t.Context(), &v0alpha1.RecordingRule{
 		ObjectMeta: v1.ObjectMeta{Name: rule.UID, Namespace: "default", Annotations: map[string]string{v0alpha1.FolderAnnotationKey: "test-folder"}},
 		Spec: v0alpha1.RecordingRuleSpec{
 			Title:               rule.Title,
@@ -144,14 +145,14 @@ func createRecordingRule(t *testing.T, helper *apis.K8sTestHelper) string {
 	return created.Name
 }
 
-func createAlertRule(t *testing.T, helper *apis.K8sTestHelper) string {
+func createAlertRule(t *testing.T, helper *common.Environment) string {
 	t.Helper()
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
 		ngmodels.RuleMuts.WithUniqueTitle(),
 		ngmodels.RuleMuts.WithIntervalMatching(10*time.Second),
 	).Generate()
-	created, err := common.NewAlertRuleClient(t, helper.Org1.Admin).Create(t.Context(), &v0alpha1.AlertRule{
+	created, err := helper.AlertRuleClient(t, helper.Org1.Admin).Create(t.Context(), &v0alpha1.AlertRule{
 		ObjectMeta: v1.ObjectMeta{Name: rule.UID, Namespace: "default", Annotations: map[string]string{v0alpha1.FolderAnnotationKey: "test-folder"}},
 		Spec: v0alpha1.AlertRuleSpec{
 			Title: rule.Title,

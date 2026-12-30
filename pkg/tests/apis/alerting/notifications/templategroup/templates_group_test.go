@@ -27,28 +27,26 @@ import (
 	v1model "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
-func getTestHelper(t *testing.T) *apis.K8sTestHelper {
-	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+func getTestHelper(t *testing.T) *common.Environment {
+	return common.NewTestEnvironment(t, apiserver.Options{})
 }
 
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
-	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	newTemplate := &v1beta1.TemplateGroup{
@@ -151,7 +149,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 
 	var defaultTemplateGroup *v1beta1.TemplateGroup
 	t.Run("default template should be available by the identifier", func(t *testing.T) {
-		actual, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: templates.DefaultTemplateName})
+		actual, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: templates.DefaultTemplateName})
 		require.NoError(t, err)
 		require.NotEmptyf(t, actual.Name, "Resource name should not be empty")
 
@@ -212,6 +210,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
@@ -219,21 +218,21 @@ func TestIntegrationAccessControl(t *testing.T) {
 	org1 := helper.Org1
 
 	type testCase struct {
-		user      apis.User
+		user      apiserver.User
 		canRead   bool
 		canUpdate bool
 		canCreate bool
 		canDelete bool
 	}
 
-	reader := helper.CreateUser("TemplatesReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	reader := helper.CreateUser(t, "TemplatesReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTemplatesRead,
 			},
 		},
 	})
-	writer := helper.CreateUser("TemplatesWriter", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "TemplatesWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTemplatesRead,
@@ -242,7 +241,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 		},
 	})
 
-	deleter := helper.CreateUser("TemplatesDeleter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	deleter := helper.CreateUser(t, "TemplatesDeleter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTemplatesRead,
@@ -287,12 +286,12 @@ func TestIntegrationAccessControl(t *testing.T) {
 		},
 	}
 
-	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(org1.Admin))
 	require.NoError(t, err)
 
 	for _, tc := range testCases {
 		t.Run(fmt.Sprintf("user '%s'", tc.user.Identity.GetLogin()), func(t *testing.T) {
-			client, err := v1beta1.NewTemplateGroupClientFromGenerator(tc.user.GetClientRegistry())
+			client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(tc.user))
 			require.NoError(t, err)
 
 			var expected = &v1beta1.TemplateGroup{
@@ -336,7 +335,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 			if tc.canRead {
 				t.Run("should be able to list template groups", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Len(t, list.Items, 2) // Includes default template.
 				})
@@ -347,13 +346,13 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.Equal(t, expected.Spec, got.Spec)
 
 					t.Run("should get NotFound if resource does not exist", func(t *testing.T) {
-						_, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "Notfound"})
+						_, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: "Notfound"})
 						require.Truef(t, errors.IsNotFound(err), "Should get NotFound error but got: %s", err)
 					})
 				})
 			} else {
 				t.Run("should be forbidden to list template groups", func(t *testing.T) {
-					_, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					_, err := client.List(ctx, "default", resource.ListOptions{})
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 				})
 
@@ -362,7 +361,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 
 					t.Run("should get forbidden even if name does not exist", func(t *testing.T) {
-						_, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "Notfound"})
+						_, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: "Notfound"})
 						require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 					})
 				})
@@ -405,7 +404,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 			}
 
 			deleteOptions := v1.DeleteOptions{Preconditions: &v1.Preconditions{ResourceVersion: new(expected.ResourceVersion)}}
-			oldClient := common.NewTemplateGroupClient(t, tc.user) // TODO replace with normal client once delete is fixed
+			oldClient := helper.TemplateGroupClient(t, tc.user) // TODO replace with normal client once delete is fixed
 			if tc.canDelete {
 				t.Run("should be able to delete template group", func(t *testing.T) {
 					err := oldClient.Delete(ctx, expected.GetStaticMetadata().Identifier().Name, deleteOptions)
@@ -431,7 +430,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 			if tc.canRead {
 				t.Run("should get list with just default template if no template groups", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Len(t, list.Items, 1)
 					require.Equal(t, templates.DefaultTemplateName, list.Items[0].Name)
@@ -443,12 +442,13 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 func TestIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
-	writer := helper.CreateUser("TemplatesWriter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "TemplatesWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTemplatesRead,
@@ -457,11 +457,11 @@ func TestIntegrationProvisioning(t *testing.T) {
 			},
 		},
 	})
-	writerClient, err := v1beta1.NewTemplateGroupClientFromGenerator(writer.GetClientRegistry())
+	writerClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(writer))
 	require.NoError(t, err)
 
 	// provisioner has the same write actions PLUS provenance set-status permission.
-	provisioner := helper.CreateUser("TemplatesProvisioner", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	provisioner := helper.CreateUser(t, "TemplatesProvisioner", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTemplatesRead,
@@ -471,7 +471,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 			},
 		},
 	})
-	provisionerClient, err := v1beta1.NewTemplateGroupClientFromGenerator(provisioner.GetClientRegistry())
+	provisionerClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(provisioner))
 	require.NoError(t, err)
 
 	newTemplate := func(title string) *v1beta1.TemplateGroup {
@@ -612,13 +612,14 @@ func TestIntegrationProvisioning(t *testing.T) {
 
 func TestIntegrationOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
-	oldClient := common.NewTemplateGroupClient(t, helper.Org1.Admin)
+	oldClient := helper.TemplateGroupClient(t, helper.Org1.Admin)
 	template := v1beta1.TemplateGroup{
 		ObjectMeta: v1.ObjectMeta{
 			Namespace: "default",
@@ -697,11 +698,12 @@ func TestIntegrationOptimisticConcurrency(t *testing.T) {
 
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	template := v1beta1.TemplateGroup{
@@ -717,7 +719,7 @@ func TestIntegrationPatch(t *testing.T) {
 
 	current, err := adminClient.Create(ctx, &template, resource.CreateOptions{})
 	require.NoError(t, err)
-	oldClient := common.NewTemplateGroupClient(t, helper.Org1.Admin)
+	oldClient := helper.TemplateGroupClient(t, helper.Org1.Admin)
 
 	require.NotNil(t, current)
 	require.NotEmpty(t, current.ResourceVersion)
@@ -757,10 +759,11 @@ func TestIntegrationPatch(t *testing.T) {
 
 func TestIntegrationListSelector(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
-	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	template1 := &v1beta1.TemplateGroup{
@@ -788,8 +791,8 @@ func TestIntegrationListSelector(t *testing.T) {
 	}
 	template2, err = adminClient.Create(ctx, template2, resource.CreateOptions{})
 	require.NoError(t, err)
-	env := helper.GetEnv()
-	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
+	env := helper.Environment
+	db := provenance.ProvideProvenanceStore(env.Features, env.DB)
 	require.NoError(t, db.SetProvenance(ctx, &v1model.TemplateGroup{
 		Title: template2.Spec.Title,
 	}, helper.Org1.Admin.Identity.GetOrgID(), "API"))
@@ -797,12 +800,12 @@ func TestIntegrationListSelector(t *testing.T) {
 
 	require.NoError(t, err)
 
-	tmpls, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+	tmpls, err := adminClient.List(ctx, "default", resource.ListOptions{})
 	require.NoError(t, err)
 	require.Len(t, tmpls.Items, 3) // Includes default template.
 
 	t.Run("should filter by template name", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{"spec.title=" + template1.Spec.Title},
 		})
 		require.NoError(t, err)
@@ -811,7 +814,7 @@ func TestIntegrationListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by template metadata name", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{"metadata.name=" + template2.Name},
 		})
 		require.NoError(t, err)
@@ -820,7 +823,7 @@ func TestIntegrationListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by multiple filters", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{fmt.Sprintf("metadata.name=%s,spec.title=%s", template2.Name, template2.Spec.Title)},
 		})
 		require.NoError(t, err)
@@ -829,7 +832,7 @@ func TestIntegrationListSelector(t *testing.T) {
 	})
 
 	t.Run("should be empty when filter does not match", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{fmt.Sprintf("metadata.name=%s", "unknown")},
 		})
 		require.NoError(t, err)
@@ -837,14 +840,14 @@ func TestIntegrationListSelector(t *testing.T) {
 	})
 
 	t.Run("should reject unsupported field", func(t *testing.T) {
-		_, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		_, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{"spec.unknown=value"},
 		})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %v", err)
 	})
 
 	t.Run("should filter by default template name", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{"spec.title=" + v1beta1.DefaultTemplateTitle},
 		})
 		require.NoError(t, err)
@@ -852,7 +855,7 @@ func TestIntegrationListSelector(t *testing.T) {
 		require.Equal(t, templates.DefaultTemplateName, list.Items[0].Name)
 
 		// Now just non-default templates
-		list, err = adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err = adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{"spec.title!=" + v1beta1.DefaultTemplateTitle}},
 		)
 		require.NoError(t, err)
@@ -864,10 +867,11 @@ func TestIntegrationListSelector(t *testing.T) {
 
 func TestIntegrationKinds(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
-	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	newTemplate := &v1beta1.TemplateGroup{
@@ -902,14 +906,14 @@ func TestIntegrationKinds(t *testing.T) {
 // legacy API keep their provenance and are exposed via k8s with the classic-API manager shim.
 func TestIntegrationTemplateGroupManagerPropertiesRoundTrip(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
 	t.Run("k8s ManagerKindTerraform survives round-trip through legacy storage", func(t *testing.T) {
 		tmpl := &v1beta1.TemplateGroup{

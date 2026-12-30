@@ -17,9 +17,8 @@ import (
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -28,19 +27,19 @@ var testData embed.FS
 
 func TestIntegrationImportedInhibitionRules(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		EnableFeatureToggles: []string{
+	helper := common.NewTestEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagAlertingImportAlertmanagerAPI,
 		},
 	})
 
 	ctx := t.Context()
 
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	alertingApi := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	alertingApi := helper.LegacyClient(t, helper.Org1.Admin)
 
-	client, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	configYaml, err := testData.ReadFile(path.Join("test-data", "imported.yaml"))
@@ -59,7 +58,7 @@ func TestIntegrationImportedInhibitionRules(t *testing.T) {
 	response := alertingApi.ConvertPrometheusPostAlertmanagerConfig(t, amConfig, headers)
 	require.Equal(t, "success", response.Status)
 
-	inhibitionRules, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+	inhibitionRules, err := client.List(ctx, "default", resource.ListOptions{})
 	require.NoError(t, err)
 	require.Len(t, inhibitionRules.Items, 2, "expected exactly two imported inhibition rules")
 

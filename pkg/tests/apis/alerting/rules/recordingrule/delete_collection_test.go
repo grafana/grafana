@@ -14,20 +14,22 @@ import (
 	rulescommon "github.com/grafana/grafana/pkg/registry/apps/alerting/rules/common"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationDeleteCollection(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
-	viewerClient := common.NewRecordingRuleClient(t, helper.Org1.Viewer)
-	alertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.RecordingRuleClient(t, helper.Org1.Admin)
+	viewerClient := helper.RecordingRuleClient(t, helper.Org1.Viewer)
+	alertClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "rdc-folder-alpha")
-	common.CreateTestFolder(t, helper, "rdc-folder-beta")
+	helper.CreateTestFolder(t, "rdc-folder-alpha")
+	helper.CreateTestFolder(t, "rdc-folder-beta")
 
 	makeRule := func(folder string) *v0alpha1.RecordingRule {
 		rule := ngmodels.RuleGen.With(
@@ -136,7 +138,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 		pageSize := rulescommon.DeleteCollectionPageSize
 		rulescommon.DeleteCollectionPageSize = 1
 		t.Cleanup(func() { rulescommon.DeleteCollectionPageSize = pageSize })
-		common.CreateTestFolder(t, helper, "rdc-folder-gamma")
+		helper.CreateTestFolder(t, "rdc-folder-gamma")
 		for range 3 {
 			created, err := client.Create(ctx, makeRule("rdc-folder-gamma"), v1.CreateOptions{})
 			require.NoError(t, err)

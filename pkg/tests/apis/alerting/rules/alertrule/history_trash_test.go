@@ -14,9 +14,8 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -61,12 +60,13 @@ func makeAlertRuleSpec(t *testing.T, folder, title string) *v0alpha1.AlertRule {
 // TestIntegrationListHistory exercises the grafana.app/get-history label selector.
 func TestIntegrationListHistory(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "history-folder")
+	helper.CreateTestFolder(t, "history-folder")
 
 	resource := makeAlertRuleSpec(t, "history-folder", "history-rule-v1")
 	created, err := client.Create(ctx, resource, v1.CreateOptions{})
@@ -169,12 +169,13 @@ func TestIntegrationListHistory(t *testing.T) {
 // TestIntegrationListTrash exercises the grafana.app/get-trash label selector.
 func TestIntegrationListTrash(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "trash-folder")
+	helper.CreateTestFolder(t, "trash-folder")
 
 	live := makeAlertRuleSpec(t, "trash-folder", "live-rule-trash-test")
 	liveCreated, err := client.Create(ctx, live, v1.CreateOptions{})
@@ -304,7 +305,7 @@ func TestIntegrationListTrash(t *testing.T) {
 
 	t.Run("alerting trash excludes deleted recording rules", func(t *testing.T) {
 		// Cross-type isolation: deleting a recording rule must not affect AlertRule trash.
-		recClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+		recClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 		recRule := ngmodels.RuleGen.With(
 			ngmodels.RuleMuts.WithUniqueUID(),
 			ngmodels.RuleMuts.WithNamespaceUID("trash-folder"),

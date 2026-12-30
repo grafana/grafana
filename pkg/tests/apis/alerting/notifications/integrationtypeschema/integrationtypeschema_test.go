@@ -11,9 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	alertingschema "github.com/grafana/alerting/receivers/schema"
+
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -24,19 +26,18 @@ import (
 var testData embed.FS
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
-}
-
-func getTestHelper(t *testing.T) *apis.K8sTestHelper {
-	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+	apiserver.Run(m)
 }
 
 func TestIntegrationTypeSchemaList(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := getTestHelper(t)
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
-		User: helper.Org1.Admin,
+	t.Parallel()
+
+	env := common.NewEnvironment(t, apiserver.Options{})
+	users := env.CreateOrgUsers(t, apiserver.OrgUsersArgs{GrafanaAdmin: true})
+	client := env.GetResourceClient(t, apiserver.ResourceClientArgs{
+		User: users.Admin,
 		GVR: schema.GroupVersionResource{
 			Group:    "notifications.alerting.grafana.app",
 			Version:  "v0alpha1",
@@ -45,7 +46,7 @@ func TestIntegrationTypeSchemaList(t *testing.T) {
 	})
 
 	t.Run("list should return all integration type schemas with K8s wrapper", func(t *testing.T) {
-		listRes, err := client.Resource.List(t.Context(), metav1.ListOptions{})
+		listRes, err := client.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 
 		got, err := json.MarshalIndent(listRes, "", "  ")
@@ -67,11 +68,16 @@ func TestIntegrationTypeSchemaList(t *testing.T) {
 func TestIntegrationTypeSchemaList_AllowedIntegrationsFlipsCanCreate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedAlertingAllowedIntegrations: []string{"slack"},
+	t.Parallel()
+
+	env := common.NewEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedAlerting.AllowedIntegrations = map[alertingschema.IntegrationType]struct{}{"slack": {}}
+		},
 	})
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
-		User: helper.Org1.Admin,
+	users := env.CreateOrgUsers(t, apiserver.OrgUsersArgs{GrafanaAdmin: true})
+	client := env.GetResourceClient(t, apiserver.ResourceClientArgs{
+		User: users.Admin,
 		GVR: schema.GroupVersionResource{
 			Group:    "notifications.alerting.grafana.app",
 			Version:  "v0alpha1",
@@ -79,7 +85,7 @@ func TestIntegrationTypeSchemaList_AllowedIntegrationsFlipsCanCreate(t *testing.
 		},
 	})
 
-	listRes, err := client.Resource.List(t.Context(), metav1.ListOptions{})
+	listRes, err := client.List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
 
 	got, err := json.Marshal(listRes)

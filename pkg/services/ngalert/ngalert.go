@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sync"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -253,6 +254,8 @@ func (ng *AlertNG) alertmanagerStore() notifier.AlertingStore {
 	}
 }
 
+var initializeAlertingGlobals sync.Once
+
 func (ng *AlertNG) init() error {
 	// AlertNG should be initialized before the cancellation deadline of initCtx
 	initCtx, cancelFunc := context.WithTimeout(context.Background(), ng.Cfg.UnifiedAlerting.InitializationTimeout)
@@ -260,11 +263,18 @@ func (ng *AlertNG) init() error {
 
 	ng.store.Logger = ng.Log
 
-	// This initializes the compat package in fallback mode with logging. It parses first
-	// using the UTF-8 parser and then fallsback to the classic parser on error.
-	// UTF-8 is permitted in label names. This should be removed when the compat package
-	// is removed from Alertmanager.
-	compat.InitFromFlags(logging.NewSlogLogger(ng.Log), featurecontrol.NoopFlags{})
+	initializeAlertingGlobals.Do(func() {
+		// The Alertmanager matcher uses a process-wide parser. Fallback mode
+		// tries UTF-8 first, then the classic parser.
+		compat.InitFromFlags(logging.NewSlogLogger(ng.Log), featurecontrol.NoopFlags{})
+		log.RegisterContextualLogProvider(func(ctx context.Context) ([]any, bool) {
+			key, ok := models.RuleKeyFromContext(ctx)
+			if !ok {
+				return nil, false
+			}
+			return key.LogContext(), true
+		})
+	})
 
 	// Configure the remote Alertmanager.
 	var opts []notifier.Option
@@ -675,14 +685,6 @@ func (ng *AlertNG) init() error {
 		return err
 	}
 
-	log.RegisterContextualLogProvider(func(ctx context.Context) ([]interface{}, bool) {
-		key, ok := models.RuleKeyFromContext(ctx)
-		if !ok {
-			return nil, false
-		}
-		return key.LogContext(), true
-	})
-
 	//nolint:staticcheck // not yet migrated to OpenFeature
 	if ng.FeatureToggles.IsEnabledGlobally(featuremgmt.FlagAlertingFolderHasRulesLabel) {
 		ng.folderLabelSyncer = folderlabelsyncer.NewService(ng.Cfg, ng.bus, ng.ruleService, ng.store, ng.clientGenerator,
@@ -762,6 +764,11 @@ func (ng *AlertNG) BackfillFolderFullpaths(ctx context.Context) error {
 		ng.Log.Info("Completed backfill of folder fullpaths for alert rules")
 	}
 	return nil
+}
+
+// SyncExternalRulerForOrg reconciles the external ruler configuration for one org.
+func (ng *AlertNG) SyncExternalRulerForOrg(ctx context.Context, orgID int64) {
+	ng.externalRulerSyncer.SyncOrg(ctx, orgID)
 }
 
 // Run starts the scheduler and Alertmanager.

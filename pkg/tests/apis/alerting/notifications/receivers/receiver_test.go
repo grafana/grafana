@@ -37,11 +37,9 @@ import (
 	v1store "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/setting"
 	test_common "github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -50,19 +48,20 @@ import (
 var testData embed.FS
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
-func getTestHelper(t *testing.T) *apis.K8sTestHelper {
-	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+func getTestHelper(t *testing.T) *test_common.Environment {
+	return test_common.NewTestEnvironment(t, apiserver.Options{})
 }
 
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
-	client, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	newResource := &v1beta1.Receiver{
 		ObjectMeta: v1.ObjectMeta{
@@ -140,14 +139,16 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 // verifies that access is correctly set when creating resources and assigning permissions to users, teams, and roles.
 func TestIntegrationResourcePermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
+	staff := helper.CreateStaffTeam(t)
 	noneUser := org1.None
 
-	creator := helper.CreateUser("creator", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	creator := helper.CreateUser(t, "creator", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingReceiversCreate,
 		),
@@ -156,13 +157,13 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 	admin := org1.Admin
 	viewer := org1.Viewer
 	editor := org1.Editor
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(admin))
 	require.NoError(t, err)
 
 	writeACMetadata := []string{"canWrite", "canDelete", "canTest"}
 	allACMetadata := []string{"canWrite", "canDelete", "canReadSecrets", "canAdmin", "canModifyProtected", "canTest"}
 
-	mustID := func(user apis.User) int64 {
+	mustID := func(user apiserver.User) int64 {
 		id, err := user.Identity.GetInternalID()
 		require.NoError(t, err)
 		return id
@@ -170,8 +171,8 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 
 	for _, tc := range []struct {
 		name          string
-		creatingUser  apis.User
-		testUser      apis.User
+		creatingUser  apiserver.User
+		testUser      apiserver.User
 		assignments   []accesscontrol.SetResourcePermissionCommand
 		expACMetadata []string
 		expRead       bool
@@ -295,7 +296,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 			name:          "Admin creates, assigns admin to staff, viewer has no metadata and access",
 			creatingUser:  admin,
 			testUser:      viewer,
-			assignments:   []accesscontrol.SetResourcePermissionCommand{{TeamID: org1.Staff.ID, Permission: string(ngmodels.PermissionAdmin)}},
+			assignments:   []accesscontrol.SetResourcePermissionCommand{{TeamID: staff.ID, Permission: string(ngmodels.PermissionAdmin)}},
 			expACMetadata: nil,
 			expRead:       true,
 		},
@@ -303,15 +304,15 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 			name:          "Admin creates, assigns admin to staff, editor has all metadata and access",
 			creatingUser:  admin,
 			testUser:      editor,
-			assignments:   []accesscontrol.SetResourcePermissionCommand{{TeamID: org1.Staff.ID, Permission: string(ngmodels.PermissionAdmin)}},
+			assignments:   []accesscontrol.SetResourcePermissionCommand{{TeamID: staff.ID, Permission: string(ngmodels.PermissionAdmin)}},
 			expACMetadata: allACMetadata,
 			expRead:       true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			createClient, err := v1beta1.NewReceiverClientFromGenerator(tc.creatingUser.GetClientRegistry())
+			createClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(tc.creatingUser))
 			require.NoError(t, err)
-			client, err := v1beta1.NewReceiverClientFromGenerator(tc.testUser.GetClientRegistry())
+			client, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(tc.testUser))
 			require.NoError(t, err)
 
 			var created = &v1beta1.Receiver{
@@ -336,8 +337,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 			}()
 
 			// Assign resource permissions
-			cliCfg := helper.Org1.Admin.NewRestConfig()
-			alertingApi := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+			alertingApi := helper.LegacyClient(t, helper.Org1.Admin)
 			for _, permission := range tc.assignments {
 				status, body := alertingApi.AssignReceiverPermission(t, created.Name, permission)
 				require.Equalf(t, http.StatusOK, status, "Expected status 200 but got %d: %s", status, body)
@@ -371,7 +371,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 						expectedGetWithMetadata.SetAccessControl(ac)
 					}
 
-					expectedList, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					expectedList, err := adminClient.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					expectedListWithMetadata := extractReceiverFromList(expectedList, created.Name)
 					require.NotNil(t, expectedListWithMetadata)
@@ -387,7 +387,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 				}()
 
 				t.Run("should be able to list receivers", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					listedReceiver := extractReceiverFromList(list, created.Name)
 					assert.Equalf(t, expectedListWithMetadata, listedReceiver, "Expected %v but got %v", expectedListWithMetadata, listedReceiver)
@@ -400,7 +400,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 				})
 			} else {
 				t.Run("list receivers should be empty", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Emptyf(t, list.Items, "Expected no receivers but got %v", list.Items)
 				})
@@ -416,6 +416,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
@@ -423,7 +424,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 	org1 := helper.Org1
 
 	type testCase struct {
-		user               apis.User
+		user               apiserver.User
 		canRead            bool
 		canUpdate          bool
 		canUpdateProtected bool
@@ -434,47 +435,47 @@ func TestIntegrationAccessControl(t *testing.T) {
 		canTest            bool
 	}
 	// region users
-	unauthorized := helper.CreateUser("unauthorized", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{})
+	unauthorized := helper.CreateUser(t, "unauthorized", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{})
 
-	reader := helper.CreateUser("reader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	reader := helper.CreateUser(t, "reader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(accesscontrol.ActionAlertingReceiversRead),
 	})
-	secretsReader := helper.CreateUser("secretsReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	secretsReader := helper.CreateUser(t, "secretsReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(accesscontrol.ActionAlertingReceiversReadSecrets),
 	})
-	creator := helper.CreateUser("creator", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	creator := helper.CreateUser(t, "creator", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingReceiversRead,
 			accesscontrol.ActionAlertingReceiversCreate,
 		),
 	})
-	updater := helper.CreateUser("updater", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	updater := helper.CreateUser(t, "updater", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingReceiversRead,
 			accesscontrol.ActionAlertingReceiversUpdate,
 		),
 	})
-	updaterAndTester := helper.CreateUser("updaterAndTester", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	updaterAndTester := helper.CreateUser(t, "updaterAndTester", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingReceiversRead,
 			accesscontrol.ActionAlertingReceiversUpdate,
 			accesscontrol.ActionAlertingReceiversTest,
 		),
 	})
-	deleter := helper.CreateUser("deleter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	deleter := helper.CreateUser(t, "deleter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingReceiversRead,
 			accesscontrol.ActionAlertingReceiversDelete,
 		),
 	})
-	legacyReader := helper.CreateUser("legacyReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	legacyReader := helper.CreateUser(t, "legacyReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsRead,
 			},
 		},
 	})
-	legacyWriter := helper.CreateUser("legacyWriter", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	legacyWriter := helper.CreateUser(t, "legacyWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsRead,
@@ -482,7 +483,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 			},
 		},
 	})
-	adminLikeUser := helper.CreateUser("adminLikeUser", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	adminLikeUser := helper.CreateUser(t, "adminLikeUser", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(append(
 			[]string{accesscontrol.ActionAlertingReceiversCreate},
 			ossaccesscontrol.ReceiversAdminActions...,
@@ -490,7 +491,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 	})
 
 	// Test receivers with uids longer than 40 characters. User name is used in receiver name.
-	adminLikeUserLongName := helper.CreateUser("adminLikeUserCreatingAReallyLongReceiverName", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	adminLikeUserLongName := helper.CreateUser(t, "adminLikeUserCreatingAReallyLongReceiverName", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(append(
 			[]string{accesscontrol.ActionAlertingReceiversCreate},
 			ossaccesscontrol.ReceiversAdminActions...,
@@ -597,11 +598,11 @@ func TestIntegrationAccessControl(t *testing.T) {
 		},
 	}
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	for _, tc := range testCases {
 		t.Run(fmt.Sprintf("user '%s'", tc.user.Identity.GetLogin()), func(t *testing.T) {
-			client, err := v1beta1.NewReceiverClientFromGenerator(tc.user.GetClientRegistry())
+			client, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(tc.user))
 			require.NoError(t, err)
 
 			var expected = &v1beta1.Receiver{
@@ -670,7 +671,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 					expectedWithMetadata.SetAccessControl("canAdmin")
 				}
 				t.Run("should be able to list receivers", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Len(t, list.Items, 2) // default + created
 				})
@@ -681,13 +682,13 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.Equal(t, expectedWithMetadata, got)
 
 					t.Run("should get NotFound if resource does not exist", func(t *testing.T) {
-						_, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "Notfound"})
+						_, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: "Notfound"})
 						require.Truef(t, errors.IsNotFound(err), "Should get NotFound error but got: %s", err)
 					})
 				})
 			} else {
 				t.Run("list receivers should be empty", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Emptyf(t, list.Items, "Expected no receivers but got %v", list.Items)
 				})
@@ -697,7 +698,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 
 					t.Run("should get forbidden even if name does not exist", func(t *testing.T) {
-						_, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "Notfound"})
+						_, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: "Notfound"})
 						require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 					})
 				})
@@ -774,7 +775,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.NoError(t, err)
 
 					t.Run("should get NotFound if name does not exist", func(t *testing.T) {
-						err := client.Delete(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "notfound"}, resource.DeleteOptions{})
+						err := client.Delete(ctx, resource.Identifier{Namespace: "default", Name: "notfound"}, resource.DeleteOptions{})
 						require.Truef(t, errors.IsNotFound(err), "Should get NotFound error but got: %s", err)
 					})
 				})
@@ -784,7 +785,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 
 					t.Run("should be forbidden even if resource does not exist", func(t *testing.T) {
-						err := client.Delete(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "notfound"}, resource.DeleteOptions{})
+						err := client.Delete(ctx, resource.Identifier{Namespace: "default", Name: "notfound"}, resource.DeleteOptions{})
 						require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 					})
 				})
@@ -793,7 +794,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 			if tc.canRead {
 				t.Run("should get empty list if no receivers", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Len(t, list.Items, 1)
 				})
@@ -804,14 +805,16 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 func TestIntegrationInUseMetadata(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := getTestHelper(t)
+	helper := test_common.NewTestEnvironment(t, apiserver.Options{
+		Register: (*apiserver.Environment).RegisterFolders,
+	})
 
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	// Prepare environment and create notification policy and rule that use receiver
 	alertmanagerRaw, err := testData.ReadFile(path.Join("test-data", "notification-settings.json"))
@@ -827,7 +830,7 @@ func TestIntegrationInUseMetadata(t *testing.T) {
 	parentRoute.Routes = []*v1store.RouteDB{&route1, &route2}
 	amConfig.AlertmanagerConfig.Route.Routes = append(amConfig.AlertmanagerConfig.Route.Routes, &parentRoute)
 
-	persistInitialConfig(t, amConfig, helper.Org1.Admin)
+	persistInitialConfig(t, helper, amConfig, helper.Org1.Admin)
 
 	postGroupRaw, err := testData.ReadFile(path.Join("test-data", "rulegroup-1.json"))
 	require.NoError(t, err)
@@ -859,7 +862,7 @@ func TestIntegrationInUseMetadata(t *testing.T) {
 
 	requestReceivers := func(t *testing.T, title string) (v1beta1.Receiver, v1beta1.Receiver) {
 		t.Helper()
-		receivers, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		receivers, err := adminClient.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, receivers.Items, 2)
 		idx := slices.IndexFunc(receivers.Items, func(interval v1beta1.Receiver) bool {
@@ -890,7 +893,7 @@ func TestIntegrationInUseMetadata(t *testing.T) {
 
 	// Removing the new extra route should leave only 1.
 	amConfig.AlertmanagerConfig.Route.Routes = amConfig.AlertmanagerConfig.Route.Routes[:1]
-	test_common.UpdateDefaultRoute(t, helper.Org1.Admin, amConfig.AlertmanagerConfig.Route)
+	helper.UpdateDefaultRoute(t, helper.Org1.Admin, amConfig.AlertmanagerConfig.Route)
 
 	receiverListed, receiverGet = requestReceivers(t, "user-defined")
 	checkInUse(t, receiverListed, receiverGet, 1, 2)
@@ -908,7 +911,7 @@ func TestIntegrationInUseMetadata(t *testing.T) {
 
 	// Remove the remaining routes.
 	amConfig.AlertmanagerConfig.Route.Routes = nil
-	test_common.UpdateDefaultRoute(t, helper.Org1.Admin, amConfig.AlertmanagerConfig.Route)
+	helper.UpdateDefaultRoute(t, helper.Org1.Admin, amConfig.AlertmanagerConfig.Route)
 
 	// Remove the remaining rules.
 	ruleGroup.Rules = nil
@@ -924,12 +927,13 @@ func TestIntegrationInUseMetadata(t *testing.T) {
 
 func TestIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
-	writer := helper.CreateUser("ReceiversWriter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "ReceiversWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingReceiversCreate,
 			accesscontrol.ActionAlertingReceiversRead,
@@ -937,11 +941,11 @@ func TestIntegrationProvisioning(t *testing.T) {
 			accesscontrol.ActionAlertingReceiversDelete,
 		),
 	})
-	writerClient, err := v1beta1.NewReceiverClientFromGenerator(writer.GetClientRegistry())
+	writerClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(writer))
 	require.NoError(t, err)
 
 	// provisioner has the same write actions PLUS provenance set-status permission.
-	provisioner := helper.CreateUser("ReceiversProvisioner", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	provisioner := helper.CreateUser(t, "ReceiversProvisioner", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingReceiversCreate,
 			accesscontrol.ActionAlertingReceiversRead,
@@ -950,7 +954,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 			accesscontrol.ActionAlertingProvisioningSetStatus,
 		),
 	})
-	provisionerClient, err := v1beta1.NewReceiverClientFromGenerator(provisioner.GetClientRegistry())
+	provisionerClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(provisioner))
 	require.NoError(t, err)
 
 	newReceiver := func(title string) *v1beta1.Receiver {
@@ -1096,18 +1100,18 @@ func TestIntegrationProvisioning(t *testing.T) {
 // shim.
 func TestIntegrationReceiverManagerPropertiesRoundTrip(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
 	findInList := func(t *testing.T, title string) *v1beta1.Receiver {
 		t.Helper()
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 		idx := slices.IndexFunc(list.Items, func(r v1beta1.Receiver) bool { return r.Spec.Title == title })
 		require.GreaterOrEqualf(t, idx, 0, "receiver %q should be listed", title)
@@ -1117,7 +1121,7 @@ func TestIntegrationReceiverManagerPropertiesRoundTrip(t *testing.T) {
 	t.Run("k8s ManagerKindTerraform survives round-trip through legacy storage", func(t *testing.T) {
 		recv := &v1beta1.Receiver{
 			ObjectMeta: v1.ObjectMeta{
-				Namespace: apis.DefaultNamespace,
+				Namespace: "default",
 				Annotations: map[string]string{
 					utils.AnnoKeyManagerKind:     string(utils.ManagerKindTerraform),
 					utils.AnnoKeyManagerIdentity: "my-terraform-workspace",
@@ -1192,13 +1196,14 @@ func TestIntegrationReceiverManagerPropertiesRoundTrip(t *testing.T) {
 
 func TestIntegrationOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
-	oldClient := test_common.NewReceiverClient(t, helper.Org1.Admin) // TODO replace with regular client once Delete works
+	oldClient := helper.ReceiverClient(t, helper.Org1.Admin) // TODO replace with regular client once Delete works
 
 	receiver := v1beta1.Receiver{
 		ObjectMeta: v1.ObjectMeta{
@@ -1277,11 +1282,12 @@ func TestIntegrationOptimisticConcurrency(t *testing.T) {
 
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	receiver := v1beta1.Receiver{
 		ObjectMeta: v1.ObjectMeta{
@@ -1347,8 +1353,7 @@ func TestIntegrationPatch(t *testing.T) {
 		require.EqualValues(t, expected, result.Spec.Integrations[index])
 
 		// Use export endpoint because it's the only way to get decrypted secrets fast.
-		cliCfg := helper.Org1.Admin.NewRestConfig()
-		legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+		legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
 		export := legacyCli.ExportReceiverTyped(t, current.Spec.Title, true)
 		// we need special unmarshaler to parse settings
@@ -1369,17 +1374,19 @@ func TestIntegrationPatch(t *testing.T) {
 
 func TestIntegrationReferentialIntegrity(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := getTestHelper(t)
-	env := helper.GetEnv()
-	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
+	helper := test_common.NewTestEnvironment(t, apiserver.Options{
+		Register: (*apiserver.Environment).RegisterFolders,
+	})
+	env := helper.Environment
+	db := provenance.ProvideProvenanceStore(env.Features, env.DB)
 	orgID := helper.Org1.Admin.Identity.GetOrgID()
 
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	// Prepare environment and create notification policy and rule that use time receiver
 	alertmanagerRaw, err := testData.ReadFile(path.Join("test-data", "notification-settings.json"))
@@ -1387,7 +1394,7 @@ func TestIntegrationReferentialIntegrity(t *testing.T) {
 	var amConfig v1store.AMConfigDB
 	require.NoError(t, json.Unmarshal(alertmanagerRaw, &amConfig))
 
-	persistInitialConfig(t, amConfig, helper.Org1.Admin)
+	persistInitialConfig(t, helper, amConfig, helper.Org1.Admin)
 
 	postGroupRaw, err := testData.ReadFile(path.Join("test-data", "rulegroup-1.json"))
 	require.NoError(t, err)
@@ -1399,7 +1406,7 @@ func TestIntegrationReferentialIntegrity(t *testing.T) {
 	_, status, data := legacyCli.PostRulesGroupWithStatus(t, folderUID, &ruleGroup, false)
 	require.Equalf(t, http.StatusAccepted, status, "Failed to post Rule: %s", data)
 
-	receivers, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+	receivers, err := adminClient.List(ctx, "default", resource.ListOptions{})
 	require.NoError(t, err)
 	require.Len(t, receivers.Items, 2)
 	idx := slices.IndexFunc(receivers.Items, func(interval v1beta1.Receiver) bool {
@@ -1487,11 +1494,12 @@ func TestIntegrationReferentialIntegrity(t *testing.T) {
 
 func TestIntegrationCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	var creatableTypes []schema.IntegrationType
@@ -1505,7 +1513,7 @@ func TestIntegrationCRUD(t *testing.T) {
 
 	var defaultReceiver *v1beta1.Receiver
 	t.Run("should list the default receiver", func(t *testing.T) {
-		items, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		items, err := adminClient.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 		assert.Len(t, items.Items, 1)
 		defaultReceiver = &items.Items[0]
@@ -1614,8 +1622,7 @@ func TestIntegrationCRUD(t *testing.T) {
 		receiver.SetCanUse(true)
 
 		// Use export endpoint because it's the only way to get decrypted secrets fast.
-		cliCfg := helper.Org1.Admin.NewRestConfig()
-		legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+		legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
 		export := legacyCli.ExportReceiverTyped(t, receiver.Spec.Title, true)
 		for _, integration := range export.Receivers {
@@ -1685,11 +1692,12 @@ func TestIntegrationCRUD(t *testing.T) {
 
 func TestIntegrationReceiverListSelector(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	recv1 := &v1beta1.Receiver{
 		ObjectMeta: v1.ObjectMeta{
@@ -1719,8 +1727,8 @@ func TestIntegrationReceiverListSelector(t *testing.T) {
 	recv2, err = adminClient.Create(ctx, recv2, resource.CreateOptions{})
 	require.NoError(t, err)
 
-	env := helper.GetEnv()
-	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
+	env := helper.Environment
+	db := provenance.ProvideProvenanceStore(env.Features, env.DB)
 	require.NoError(t, db.SetProvenance(ctx, &definitions.EmbeddedContactPoint{
 		UID: *recv2.Spec.Integrations[0].Uid,
 	}, helper.Org1.Admin.Identity.GetOrgID(), "API"))
@@ -1728,12 +1736,12 @@ func TestIntegrationReceiverListSelector(t *testing.T) {
 
 	require.NoError(t, err)
 
-	receivers, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+	receivers, err := adminClient.List(ctx, "default", resource.ListOptions{})
 	require.NoError(t, err)
 	require.Len(t, receivers.Items, 3) // Includes default.
 
 	t.Run("should filter by receiver name", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{
 				"spec.title=" + recv1.Spec.Title,
 			},
@@ -1744,7 +1752,7 @@ func TestIntegrationReceiverListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by metadata name", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{
 				"metadata.name=" + recv2.Name,
 			},
@@ -1755,7 +1763,7 @@ func TestIntegrationReceiverListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by multiple filters", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{
 				fmt.Sprintf("metadata.name=%s,spec.title=%s", recv2.Name, recv2.Spec.Title),
 			},
@@ -1766,7 +1774,7 @@ func TestIntegrationReceiverListSelector(t *testing.T) {
 	})
 
 	t.Run("should be empty when filter does not match", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{
 				fmt.Sprintf("metadata.name=%s", "unknown"),
 			},
@@ -1778,10 +1786,10 @@ func TestIntegrationReceiverListSelector(t *testing.T) {
 
 // persistInitialConfig helps create an initial config with new receivers using legacy json. Config API blocks receiver
 // modifications, so we need to use k8s API to create new receivers before posting the config.
-func persistInitialConfig(t *testing.T, amConfig v1store.AMConfigDB, user apis.User) {
+func persistInitialConfig(t *testing.T, helper *test_common.Environment, amConfig v1store.AMConfigDB, user apiserver.User) {
 	ctx := t.Context()
 
-	receiverClient, err := v1beta1.NewReceiverClientFromGenerator(user.GetClientRegistry())
+	receiverClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(user))
 	require.NoError(t, err)
 	for _, receiver := range amConfig.AlertmanagerConfig.Receivers {
 		if receiver.Name == "empty" {
@@ -1816,17 +1824,20 @@ func persistInitialConfig(t *testing.T, amConfig v1store.AMConfigDB, user apis.U
 		}
 	}
 
-	test_common.UpdateDefaultRoute(t, user, amConfig.AlertmanagerConfig.Route)
+	helper.UpdateDefaultRoute(t, user, amConfig.AlertmanagerConfig.Route)
 }
 
 func TestIntegrationAllowedIntegrations(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedAlertingAllowedIntegrations: []string{"slack"},
+	helper := test_common.NewTestEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedAlerting.AllowedIntegrations = map[schema.IntegrationType]struct{}{"slack": {}}
+		},
 	})
-	client, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	newReceiver := func(title string, integrationType schema.IntegrationType) *v1beta1.Receiver {
@@ -1871,13 +1882,16 @@ func TestIntegrationAllowedIntegrations(t *testing.T) {
 
 func TestIntegrationEmailValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedAlertingEmailsToOrgOnly: true,
+	helper := test_common.NewTestEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedAlerting.LimitEmailToOrgMembers = true
+		},
 	})
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	const emailAddress = "orgmember@example.com"
@@ -1899,7 +1913,7 @@ func TestIntegrationEmailValidation(t *testing.T) {
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got: %v", err)
 	})
 
-	helper.CreateUser("orgmember", apis.Org1, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
+	helper.CreateUser(t, "orgmember", helper.Org1.OrgID, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
 
 	t.Run("create with email belonging to an org member succeeds", func(t *testing.T) {
 		created, err := adminClient.Create(ctx, newReceiver("email-in-org"), resource.CreateOptions{})
@@ -1921,8 +1935,9 @@ func TestIntegrationEmailValidation(t *testing.T) {
 		})
 	})
 
+	otherOrgID := helper.CreateOrg(t)
 	t.Run("create with email belonging to a user in a different org is rejected", func(t *testing.T) {
-		otherOrgUser := helper.CreateUser("otherorguser", apis.Org2, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
+		otherOrgUser := helper.CreateUser(t, "otherorguser", otherOrgID, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
 		otherOrgEmail := otherOrgUser.Identity.GetEmail()
 		require.NotEmpty(t, otherOrgEmail, "expected Org2 user to have a non-empty email")
 
@@ -1939,8 +1954,10 @@ func TestIntegrationEmailValidation(t *testing.T) {
 	})
 
 	t.Run("create with email belonging to a user who is a member of both orgs succeeds", func(t *testing.T) {
-		multiOrgUser := helper.CreateUser("multiorguser", apis.Org2, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
-		helper.AddUserToOrg(multiOrgUser, apis.Org1, org.RoleViewer)
+		multiOrgUser := helper.CreateUser(t, "multiorguser", otherOrgID, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
+		require.NoError(t, helper.Organizations.AddOrgUser(helper.Context(t.Context()), &org.AddOrgUserCommand{
+			OrgID: helper.Org1.OrgID, UserID: multiOrgUser.Identity.UserID, Role: org.RoleViewer,
+		}))
 		multiOrgEmail := multiOrgUser.Identity.GetEmail()
 		require.NotEmpty(t, multiOrgEmail, "expected multi-org user to have a non-empty email")
 

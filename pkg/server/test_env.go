@@ -19,12 +19,15 @@ import (
 	"github.com/grafana/grafana/pkg/infra/remotecache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins/manager/registry"
+	"github.com/grafana/grafana/pkg/registry/apis/folders"
+	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/auth"
 	"github.com/grafana/grafana/pkg/services/authn/authnimpl"
+	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/grpcserver"
 	"github.com/grafana/grafana/pkg/services/login"
@@ -132,6 +135,10 @@ type APIServices struct {
 	AccessControl       accesscontrol.AccessControl
 	Permissions         accesscontrol.Service
 	RoleRegistry        accesscontrol.RoleRegistry
+	FolderPermissions   accesscontrol.FolderPermissionsService
+	FolderContents      folders.FolderContentsDeleter
+	IAMFeatures         iamapi.Features
+	Zanzana             zanzana.Client
 	AccessClient        types.AccessClient
 	RemoteCache         *remotecache.RemoteCache
 	LegacyAuthInfoStore *authinfoimpl.Store

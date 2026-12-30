@@ -34,16 +34,19 @@ func TestIntegrationOrgDeletionCleansRulesAndConfigInTargetOrg(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	seedSingleton(t, ctx, helper)
+	mainClient, err := model.NewConfigClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	require.NoError(t, err)
+	seedSingleton(t, ctx, mainClient)
 	targetNamespace := helper.Namespacer(helper.OrgB.OrgID)
-	targetClient := newConfigClient(t, helper.OrgB.Admin)
+	targetClient, err := model.NewConfigClientFromGenerator(helper.OrgB.Admin.GetClientRegistry())
+	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		_, err := targetClient.Get(ctx, resource.Identifier{Namespace: targetNamespace, Name: model.ConfigSingletonName})
 		return err == nil
 	}, 30*time.Second, 200*time.Millisecond, "sync worker did not seed the target org Config")
 	serviceCtx := identity.WithServiceIdentityContext(ctx, helper.OrgB.OrgID)
 	key := &resourcepb.ResourceKey{Namespace: targetNamespace, Group: configGVR.Group, Resource: configGVR.Resource, Name: model.ConfigSingletonName}
-	_, err := helper.GetEnv().ResourceClient.Read(serviceCtx, &resourcepb.ReadRequest{Key: key})
+	_, err = helper.GetEnv().ResourceClient.Read(serviceCtx, &resourcepb.ReadRequest{Key: key})
 	require.NoError(t, err)
 
 	// Use identical rule names in both orgs to detect cross-tenant deletion.
@@ -91,7 +94,7 @@ func TestIntegrationOrgDeletionCleansRulesAndConfigInTargetOrg(t *testing.T) {
 
 	// The server admin remains in org 1, so this also exercises the service
 	// identity's tenant switch through the real org deletion and API handlers.
-	_, err = newConfigClient(t, helper.Org1.Admin).Get(ctx, singletonID)
+	_, err = mainClient.Get(ctx, singletonID)
 	require.NoError(t, err, "deleting another org must preserve org 1's Config")
 	_, err = helper.Org1.Admin.ResourceClient(t, model.AlertRuleKind().GroupVersionResource()).Namespace(helper.Namespacer(helper.Org1.OrgID)).Get(ctx, "org-rule", metav1.GetOptions{})
 	require.NoError(t, err, "deleting another org must preserve org 1's rules")

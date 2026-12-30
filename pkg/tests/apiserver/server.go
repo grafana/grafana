@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/grafana/dskit/services"
+	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
@@ -35,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/modules"
 	"github.com/grafana/grafana/pkg/registry"
+	folderapi "github.com/grafana/grafana/pkg/registry/apis/folders"
 	"github.com/grafana/grafana/pkg/router"
 	grafanaserver "github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -46,6 +48,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
@@ -69,7 +72,7 @@ type Options struct {
 type Environment struct {
 	*grafanaserver.APIServices
 	Cfg             *setting.Cfg
-	DB              db.DB
+	DB              *sqlstore.SQLStore
 	Registry        *prometheus.Registry
 	Registrar       builder.APIRegistrar
 	handler         http.Handler
@@ -215,6 +218,9 @@ func New(t *testing.T, opts Options) *Environment {
 	env.APIServices, err = grafanaserver.InitializeAPIServices(env.Context(t.Context()), cfg, storeDB, env.Registry)
 	require.NoError(t, err)
 	t.Cleanup(func() {
+		if am := env.HTTPServer.AlertNG.MultiOrgAlertmanager; am != nil {
+			am.StopAndWait()
+		}
 		env.GRPCServer.GetServer().Stop()
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
@@ -289,7 +295,9 @@ func New(t *testing.T, opts Options) *Environment {
 // production context middleware and API-server HTTP handler chain.
 func (e *Environment) ClientConfig(caller User) *clientrest.Config {
 	cfg := &clientrest.Config{
-		Host:      "http://grafana.test",
+		Host: "http://grafana.test",
+		// Requests stay within the test process and do not need client-side throttling.
+		QPS:       -1,
 		Transport: &options.RoundTripperFunc{Fn: responsewriter.WrapHandler(e.handler)}, //nolint:bodyclose // The HTTP caller owns the response body.
 	}
 	if caller.Identity != nil {
@@ -297,6 +305,38 @@ func (e *Environment) ClientConfig(caller User) *clientrest.Config {
 		cfg.Password = string(caller.Password)
 	}
 	return cfg
+}
+
+// RegisterFolders installs the production folders API before the environment starts.
+func (e *Environment) RegisterFolders() {
+	folderapi.RegisterAPIService(e.Cfg, e.Features, e.IAMFeatures, e.Registrar,
+		e.FolderPermissions, e.Permissions, e.DB, e.AccessClient, e.Registry,
+		e.ResourceClient, e.Zanzana, e.RestConfigProvider, e.FolderContents)
+}
+
+// HTTPClient sends legacy HTTP requests as the test caller through the in-process server.
+func (e *Environment) HTTPClient(t *testing.T, caller User) (*http.Client, string) {
+	t.Helper()
+	cfg := e.ClientConfig(caller)
+	client, err := clientrest.HTTPClientFor(cfg)
+	require.NoError(t, err)
+	return client, cfg.Host
+}
+
+// RESTClient sends requests for a specific API group using the test caller.
+func (e *Environment) RESTClient(t *testing.T, caller User, gv *schema.GroupVersion) *clientrest.RESTClient {
+	t.Helper()
+	cfg := dynamic.ConfigFor(e.ClientConfig(caller))
+	cfg.GroupVersion = gv
+	cfg.APIPath = "apis"
+	client, err := clientrest.RESTClientFor(cfg)
+	require.NoError(t, err)
+	return client
+}
+
+// ClientRegistry builds generated SDK clients for the test caller.
+func (e *Environment) ClientRegistry(caller User) *k8s.ClientRegistry {
+	return k8s.NewClientRegistry(*e.ClientConfig(caller), k8s.DefaultClientConfig())
 }
 
 type User struct {
@@ -362,8 +402,9 @@ func (e *Environment) CreateUser(t *testing.T, cmd *user.CreateUserCommand) User
 	ctx = identity.WithServiceIdentityContext(ctx, cmd.OrgID)
 	created, err := e.Users.Create(ctx, cmd)
 	require.NoError(t, err)
+	// Fetch fixture metadata without caching memberships before tests can assign teams.
 	signedIn, err := e.Users.GetSignedInUser(ctx, &user.GetSignedInUserQuery{
-		UserID: created.ID, OrgID: created.OrgID,
+		UserID: created.ID, OrgID: created.OrgID, SkipTeamLookup: true,
 	})
 	require.NoError(t, err)
 	signedIn.Namespace = apirequest.GetNamespaceMapper(e.Cfg)(signedIn.OrgID)

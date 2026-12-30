@@ -21,9 +21,8 @@ import (
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -31,6 +30,7 @@ import (
 // and sets an empty provenance, and only for users who may set the provisioning status.
 func TestIntegrationReleaseManagerOnUpdate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode1, grafanarest.Mode2, grafanarest.Mode3, grafanarest.Mode4, grafanarest.Mode5} {
 		t.Run(fmt.Sprintf("dualWriterMode=%d", mode), func(t *testing.T) {
@@ -43,14 +43,13 @@ func TestIntegrationReleaseManagerOnUpdate(t *testing.T) {
 					t.Skip("provenance is not enforced when rules are served only from unified storage")
 				}
 			}
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+			helper := common.NewEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+				cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
 					"alertrules.rules.alerting.grafana.app":     {DualWriterMode: mode},
 					"recordingrules.rules.alerting.grafana.app": {DualWriterMode: mode},
-				},
-				UnifiedAlertingDisableExecuteAlerts: true,
-			})
-			common.CreateTestFolder(t, helper, "test-folder")
+				}
+			}})
+			helper.CreateTestFolder(t, "test-folder")
 			ruleWriterPermissions := []resourcepermissions.SetResourcePermissionCommand{
 				{
 					Actions:  []string{accesscontrol.ActionAlertingRuleRead, accesscontrol.ActionAlertingRuleUpdate, folder.ActionFoldersRead},
@@ -66,16 +65,16 @@ func TestIntegrationReleaseManagerOnUpdate(t *testing.T) {
 				},
 			}
 			// Can update rules in the folder, but has no provisioning permissions.
-			ruleWriter := helper.CreateUser("rule-writer", apis.Org1, org.RoleNone, ruleWriterPermissions)
+			ruleWriter := helper.CreateUser(t, "rule-writer", org.RoleNone, ruleWriterPermissions)
 			// Same as ruleWriter, plus permission to set the provisioning status. Unlike an admin, this user goes
 			// through the per-rule authorization of an update that changes nothing but the manager.
-			statusSetter := helper.CreateUser("status-setter", apis.Org1, org.RoleNone, slices.Concat(ruleWriterPermissions,
+			statusSetter := helper.CreateUser(t, "status-setter", org.RoleNone, slices.Concat(ruleWriterPermissions,
 				[]resourcepermissions.SetResourcePermissionCommand{{Actions: []string{accesscontrol.ActionAlertingProvisioningSetStatus}}},
 			))
 			gv := v1beta1.GroupVersion
-			admin := versionClient{rc: helper.Org1.Admin.RESTClient(t, &gv), gv: gv}
-			writer := versionClient{rc: ruleWriter.RESTClient(t, &gv), gv: gv}
-			setter := versionClient{rc: statusSetter.RESTClient(t, &gv), gv: gv}
+			admin := versionClient{rc: helper.RESTClient(t, helper.Org1.Admin, &gv), gv: gv}
+			writer := versionClient{rc: helper.RESTClient(t, ruleWriter, &gv), gv: gv}
+			setter := versionClient{rc: helper.RESTClient(t, statusSetter, &gv), gv: gv}
 
 			for _, resource := range []struct {
 				name string

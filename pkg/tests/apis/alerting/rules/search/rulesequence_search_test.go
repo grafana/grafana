@@ -15,8 +15,9 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -37,16 +38,17 @@ const (
 // to iterate.
 func TestIntegrationRuleSequenceSearch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelperWithRuleSequences(t)
-	common.CreateTestFolder(t, helper, sequenceFolderA)
-	common.CreateTestFolder(t, helper, sequenceFolderB)
+	helper := common.NewEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) { cfg.EnableSearch = true }})
+	helper.CreateTestFolder(t, sequenceFolderA)
+	helper.CreateTestFolder(t, sequenceFolderB)
 
-	alertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
-	recClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
-	seqClient := common.NewRuleSequenceClient(t, helper.Org1.Admin)
-	adminRC := helper.Org1.Admin.RESTClient(t, &v0alpha1.GroupVersion)
+	alertClient := helper.AlertRuleClient(t, helper.Org1.Admin)
+	recClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
+	seqClient := helper.RuleSequenceClient(t, helper.Org1.Admin)
+	adminRC := helper.RESTClient(t, helper.Org1.Admin, &v0alpha1.GroupVersion)
 
 	newRecording := func(t *testing.T, folder string) string {
 		t.Helper()
@@ -144,7 +146,7 @@ func TestIntegrationRuleSequenceSearch(t *testing.T) {
 	// v1beta1 renamed spec.alertingRules to spec.alertRules; the index reads
 	// each document with its own version's path, so both versions search alike.
 	t.Run("a sequence written as v1beta1 is found from either version", func(t *testing.T) {
-		betaRC := helper.Org1.Admin.RESTClient(t, &v1beta1.GroupVersion)
+		betaRC := helper.RESTClient(t, helper.Org1.Admin, &v1beta1.GroupVersion)
 		rec, alert := newRecording(t, sequenceFolderA), newAlerting(t, sequenceFolderA)
 		name := createRuleSequenceV1beta1(t, ctx, betaRC, sequenceFolderA, "4m", []string{rec}, []string{alert})
 
@@ -288,7 +290,7 @@ func toRuleRefs(uids []string) []v0alpha1.RuleSequenceRuleRef {
 	return out
 }
 
-func createRuleSequence(t *testing.T, ctx context.Context, client *apis.TypedClient[v0alpha1.RuleSequence, v0alpha1.RuleSequenceList], folder, interval string, recordingUIDs, alertingUIDs []string) string {
+func createRuleSequence(t *testing.T, ctx context.Context, client *apiserver.TypedClient[v0alpha1.RuleSequence, v0alpha1.RuleSequenceList], folder, interval string, recordingUIDs, alertingUIDs []string) string {
 	t.Helper()
 	created, err := client.Create(ctx, &v0alpha1.RuleSequence{
 		ObjectMeta: v1.ObjectMeta{
@@ -339,7 +341,7 @@ func createRuleSequenceV1beta1(t *testing.T, ctx context.Context, rc *rest.RESTC
 	return created.Name
 }
 
-func updateRuleSequence(t *testing.T, ctx context.Context, client *apis.TypedClient[v0alpha1.RuleSequence, v0alpha1.RuleSequenceList], name, interval string, recordingUIDs, alertingUIDs []string) *v0alpha1.RuleSequence {
+func updateRuleSequence(t *testing.T, ctx context.Context, client *apiserver.TypedClient[v0alpha1.RuleSequence, v0alpha1.RuleSequenceList], name, interval string, recordingUIDs, alertingUIDs []string) *v0alpha1.RuleSequence {
 	t.Helper()
 	current, err := client.Get(ctx, name, v1.GetOptions{})
 	require.NoError(t, err)
@@ -351,7 +353,7 @@ func updateRuleSequence(t *testing.T, ctx context.Context, client *apis.TypedCli
 	return updated
 }
 
-func createSequenceRecordingRule(t *testing.T, ctx context.Context, client *apis.TypedClient[v0alpha1.RecordingRule, v0alpha1.RecordingRuleList], folder string) string {
+func createSequenceRecordingRule(t *testing.T, ctx context.Context, client *apiserver.TypedClient[v0alpha1.RecordingRule, v0alpha1.RecordingRuleList], folder string) string {
 	t.Helper()
 	base := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -388,7 +390,7 @@ func createSequenceRecordingRule(t *testing.T, ctx context.Context, client *apis
 	return created.Name
 }
 
-func createSequenceAlertRule(t *testing.T, ctx context.Context, client *apis.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList], folder string) string {
+func createSequenceAlertRule(t *testing.T, ctx context.Context, client *apiserver.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList], folder string) string {
 	t.Helper()
 	base := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),

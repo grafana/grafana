@@ -19,15 +19,14 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 // singletonID is the only valid identifier for the per-org Config singleton.
 var singletonID = resource.Identifier{
-	Namespace: apis.DefaultNamespace,
+	Namespace: "default",
 	Name:      alertingrulesv0alpha1.ConfigSingletonName,
 }
 
@@ -39,28 +38,14 @@ var configGVR = schema.GroupVersionResource{
 }
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
-}
-
-// getTestHelper boots an in-process Grafana for the rules Config resource.
-// No feature toggle is needed: neither the sync worker's Config-resource path
-// nor its datasource admission validator (newExternalRulerSyncDatasourceValidator
-// in pkg/registry/apps/alerting/rules/register.go) is flag-gated — setting
-// spec.externalRulerSync.datasourceUid is itself the enable signal. No
-// poll-interval override is needed either: the syncer's own
-// baselineCheckInterval (10s, fixed, not operator-configurable) already keeps
-// seedSingleton's wait short. NGAlertAdminConfigPollInterval is a different,
-// unrelated knob (AlertsRouter's own cadence) and has no effect on this
-// syncer at all.
-func getTestHelper(t *testing.T) *apis.K8sTestHelper {
-	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+	apiserver.Run(m)
 }
 
 func ptr[T any](v T) *T { return &v }
 
-func newConfigClient(t *testing.T, user apis.User) *alertingrulesv0alpha1.ConfigClient {
+func newConfigClient(t *testing.T, helper *common.Environment, user apiserver.User) *alertingrulesv0alpha1.ConfigClient {
 	t.Helper()
-	client, err := alertingrulesv0alpha1.NewConfigClientFromGenerator(user.GetClientRegistry())
+	client, err := alertingrulesv0alpha1.NewConfigClientFromGenerator(helper.ClientRegistry(user))
 	require.NoError(t, err)
 	return client
 }
@@ -70,17 +55,17 @@ func newConfigClient(t *testing.T, user apis.User) *alertingrulesv0alpha1.Config
 // issues a direct PUT without first GETting the object, so it can exercise
 // the server-side create-on-update (upsert) path for a not-yet-existing
 // singleton.
-func rawConfigClient(t *testing.T, user apis.User) dynamic.ResourceInterface {
+func rawConfigClient(t *testing.T, helper *common.Environment, user apiserver.User) dynamic.ResourceInterface {
 	t.Helper()
-	return user.ResourceClient(t, configGVR).Namespace(apis.DefaultNamespace)
+	return helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: user, GVR: configGVR})
 }
 
 // rawUpdate PUTs cfg via the dynamic client (create-on-update capable).
-func rawUpdate(t *testing.T, ctx context.Context, user apis.User, cfg *alertingrulesv0alpha1.Config) (*alertingrulesv0alpha1.Config, error) {
+func rawUpdate(t *testing.T, ctx context.Context, helper *common.Environment, user apiserver.User, cfg *alertingrulesv0alpha1.Config) (*alertingrulesv0alpha1.Config, error) {
 	t.Helper()
 	obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(cfg)
 	require.NoError(t, err)
-	res, err := rawConfigClient(t, user).Update(ctx, &unstructured.Unstructured{Object: obj}, v1.UpdateOptions{})
+	res, err := rawConfigClient(t, helper, user).Update(ctx, &unstructured.Unstructured{Object: obj}, v1.UpdateOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -98,23 +83,16 @@ func newConfig(name string) *alertingrulesv0alpha1.Config {
 			APIVersion: alertingrulesv0alpha1.GroupVersion.Identifier(),
 		},
 		ObjectMeta: v1.ObjectMeta{
-			Namespace: apis.DefaultNamespace,
+			Namespace: "default",
 			Name:      name,
 		},
 		Spec: alertingrulesv0alpha1.ConfigSpec{},
 	}
 }
 
-// seedSingleton brings the "default" singleton into existence the way
-// production does — by waiting for the sync worker's own reachable-but-
-// unconfigured tick to seed it (create is service-identity only; humans only
-// ever read/update the already-seeded object). The syncer's fixed 10s
-// baselineCheckInterval already keeps this fast; require.Eventually absorbs
-// the remaining race with the first tick and unified-storage read-after-write
-// lag.
-func seedSingleton(t *testing.T, ctx context.Context, helper *apis.K8sTestHelper) {
+// seedSingleton waits for the singleton seeded by the syncer to become readable.
+func seedSingleton(t *testing.T, ctx context.Context, adminClient *alertingrulesv0alpha1.ConfigClient) {
 	t.Helper()
-	adminClient := newConfigClient(t, helper.Org1.Admin)
 	require.Eventually(t, func() bool {
 		_, err := adminClient.Get(ctx, singletonID)
 		return err == nil
@@ -153,22 +131,23 @@ func configWildcardPermission(actions ...string) resourcepermissions.SetResource
 //     and are forbidden for every human, including Admin.
 func TestIntegrationConfigAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := getTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 	org1 := helper.Org1
 
 	// Custom reader: only the Config read action.
-	reader := helper.CreateUser("ConfigReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	reader := helper.CreateUser(t, "ConfigReader", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		configWildcardPermission(accesscontrol.ActionAlertingRulesConfigRead),
 	})
 	// Custom writer: read + update, no status action.
-	writer := helper.CreateUser("ConfigWriter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "ConfigWriter", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		configWildcardPermission(accesscontrol.ActionAlertingRulesConfigRead, accesscontrol.ActionAlertingRulesConfigUpdate),
 	})
 
 	type testCase struct {
-		user      apis.User
+		user      apiserver.User
 		canRead   bool
 		canUpdate bool
 	}
@@ -182,11 +161,12 @@ func TestIntegrationConfigAccessControl(t *testing.T) {
 	}
 
 	// Singleton must exist so reads/updates target a real object.
-	seedSingleton(t, ctx, helper)
+	helper.HTTPServer.AlertNG.SyncExternalRulerForOrg(helper.Context(ctx), helper.Org1.OrgID)
+	seedSingleton(t, ctx, newConfigClient(t, helper, helper.Org1.Admin))
 
 	for _, tc := range testCases {
 		t.Run("user '"+tc.user.Identity.GetLogin()+"'", func(t *testing.T) {
-			client := newConfigClient(t, tc.user)
+			client := newConfigClient(t, helper, tc.user)
 
 			if tc.canRead {
 				t.Run("can get the singleton", func(t *testing.T) {
@@ -195,7 +175,7 @@ func TestIntegrationConfigAccessControl(t *testing.T) {
 					require.Equal(t, alertingrulesv0alpha1.ConfigSingletonName, got.Name)
 				})
 				t.Run("can list configs", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Len(t, list.Items, 1)
 				})
@@ -205,7 +185,7 @@ func TestIntegrationConfigAccessControl(t *testing.T) {
 					requireForbidden(t, err, "")
 				})
 				t.Run("is forbidden to list configs", func(t *testing.T) {
-					_, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					_, err := client.List(ctx, "default", resource.ListOptions{})
 					requireForbidden(t, err, "")
 				})
 			}
@@ -253,17 +233,18 @@ func TestIntegrationConfigAccessControl(t *testing.T) {
 // does not yet exist.
 func TestIntegrationConfigCreate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	ctx := t.Context()
 
 	t.Run("POST create is forbidden for humans", func(t *testing.T) {
-		helper := getTestHelper(t)
-		_, err := newConfigClient(t, helper.Org1.Admin).Create(ctx, newConfig(alertingrulesv0alpha1.ConfigSingletonName), resource.CreateOptions{})
+		helper := common.NewEnvironment(t, apiserver.Options{})
+		_, err := newConfigClient(t, helper, helper.Org1.Admin).Create(ctx, newConfig(alertingrulesv0alpha1.ConfigSingletonName), resource.CreateOptions{})
 		requireForbidden(t, err, "seeded automatically")
 	})
 
 	t.Run("PUT upsert (create-on-update) is forbidden for humans", func(t *testing.T) {
-		helper := getTestHelper(t)
-		_, err := rawUpdate(t, ctx, helper.Org1.Admin, newConfig(alertingrulesv0alpha1.ConfigSingletonName))
+		helper := common.NewEnvironment(t, apiserver.Options{})
+		_, err := rawUpdate(t, ctx, helper, helper.Org1.Admin, newConfig(alertingrulesv0alpha1.ConfigSingletonName))
 		requireForbidden(t, err, "")
 	})
 }
@@ -279,13 +260,15 @@ func TestIntegrationConfigCreate(t *testing.T) {
 // register package.
 func TestIntegrationConfigValidator(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := getTestHelper(t)
-	adminClient := newConfigClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	adminClient := newConfigClient(t, helper, helper.Org1.Admin)
 
 	// Seed the singleton with no sync configured.
-	seedSingleton(t, ctx, helper)
+	helper.HTTPServer.AlertNG.SyncExternalRulerForOrg(helper.Context(ctx), helper.Org1.OrgID)
+	seedSingleton(t, ctx, adminClient)
 
 	t.Run("setting a non-existent datasource UID is rejected", func(t *testing.T) {
 		cfg := newConfig(alertingrulesv0alpha1.ConfigSingletonName)

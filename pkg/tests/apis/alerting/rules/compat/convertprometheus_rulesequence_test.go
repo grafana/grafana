@@ -20,10 +20,10 @@ import (
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/prom/groupwriter"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -35,20 +35,20 @@ const disableProvenanceHeader = "X-Disable-Provenance"
 // place yet, and say why.
 func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		EnableRecordingRules: true,
-		EnableFeatureToggles: []string{featuremgmt.FlagAlertingPrometheusConversionRuleSequences},
+	helper := common.NewEnvironment(t, apiserver.Options{
+		Configure:    func(cfg *setting.Cfg) { cfg.UnifiedAlerting.RecordingRules.Enabled = true },
+		FeatureFlags: []string{featuremgmt.FlagAlertingPrometheusConversionRuleSequences},
 	})
-	seqClient := common.NewRuleSequenceClient(t, helper.Org1.Admin)
-	recClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
-	alertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	seqClient := helper.RuleSequenceClient(t, helper.Org1.Admin)
+	recClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
+	alertClient := helper.AlertRuleClient(t, helper.Org1.Admin)
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	folderUID := "test-folder-sequence"
-	common.CreateTestFolder(t, helper, folderUID)
-	ds := legacyClient.CreateDatasource(t, "prometheus")
-	dsUID := ds.Body.Datasource.UID
+	helper.CreateTestFolder(t, folderUID)
+	dsUID := helper.CreatePrometheusDatasource(t)
 
 	// A group name doesn't have to be a valid label value.
 	group := apimodels.PrometheusRuleGroup{
@@ -159,7 +159,7 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 	})
 
 	// A user who can write the folder's rules but not delete them.
-	helper.CreateUser("folder-writer", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	folderWriterUser := helper.CreateUser(t, "folder-writer", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingRuleRead,
@@ -174,7 +174,7 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 		},
 		{Actions: []string{"datasources:query", "datasources:read"}, Resource: "datasources", ResourceAttribute: "uid", ResourceID: "*"},
 	})
-	folderWriter := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "folder-writer", "folder-writer")
+	folderWriter := helper.LegacyClient(t, folderWriterUser)
 
 	recordAndAlert := func(name string) apimodels.PrometheusRuleGroup {
 		return apimodels.PrometheusRuleGroup{
@@ -361,7 +361,7 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 	})
 }
 
-func groupRules(t *testing.T, client *apis.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList], group string) []v0alpha1.AlertRule {
+func groupRules(t *testing.T, client *apiserver.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList], group string) []v0alpha1.AlertRule {
 	t.Helper()
 	list, err := client.List(t.Context(), v1.ListOptions{})
 	require.NoError(t, err)

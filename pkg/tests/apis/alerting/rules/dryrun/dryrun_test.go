@@ -26,15 +26,13 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	unified "github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
 const folderUID = "dryrun-folder"
@@ -60,6 +58,7 @@ var kinds = []ruleKind{
 // real write, but neither legacy SQL nor unified storage changes.
 func TestIntegrationDryRun(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	modes := []struct {
 		name string
@@ -71,14 +70,16 @@ func TestIntegrationDryRun(t *testing.T) {
 	}
 	for _, m := range modes {
 		t.Run(m.name, func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					"alertrules.rules.alerting.grafana.app":     {DualWriterMode: m.mode},
-					"recordingrules.rules.alerting.grafana.app": {DualWriterMode: m.mode},
+			t.Parallel()
+			helper := common.NewEnvironment(t, apiserver.Options{
+				Configure: func(cfg *setting.Cfg) {
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						"alertrules.rules.alerting.grafana.app":     {DualWriterMode: m.mode},
+						"recordingrules.rules.alerting.grafana.app": {DualWriterMode: m.mode},
+					}
 				},
-				UnifiedAlertingDisableExecuteAlerts: true,
 			})
-			common.CreateTestFolder(t, helper, folderUID)
+			helper.CreateTestFolder(t, folderUID)
 			for _, k := range kinds {
 				t.Run(k.name, func(t *testing.T) {
 					runDryRunTests(t, helper, k, m.mode)
@@ -88,9 +89,9 @@ func TestIntegrationDryRun(t *testing.T) {
 	}
 }
 
-func runDryRunTests(t *testing.T, helper *apis.K8sTestHelper, k ruleKind, mode grafanarest.DualWriterMode) {
+func runDryRunTests(t *testing.T, helper *common.Environment, k ruleKind, mode grafanarest.DualWriterMode) {
 	ctx := t.Context()
-	client := helper.Org1.Admin.ResourceClient(t, k.gvr).Namespace(helper.Namespacer(helper.Org1.OrgID))
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: k.gvr})
 	prefix := fmt.Sprintf("dryrun-%s", k.gvr.Resource)
 
 	t.Run("create", func(t *testing.T) {
@@ -175,7 +176,7 @@ func runDryRunTests(t *testing.T, helper *apis.K8sTestHelper, k ruleKind, mode g
 	})
 
 	t.Run("update in the storage version keeps the UID", func(t *testing.T) {
-		hubClient := helper.Org1.Admin.ResourceClient(t, k.hubGVR).Namespace(helper.Namespacer(helper.Org1.OrgID))
+		hubClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: k.hubGVR})
 		current, err := hubClient.Get(ctx, name, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.NotEqual(t, name, string(current.GetUID()), "the UID must differ from the name for this check to mean anything")
@@ -262,11 +263,11 @@ type persisted struct {
 	unifiedNotFound bool
 }
 
-func snapshot(t *testing.T, helper *apis.K8sTestHelper, k ruleKind, name string) persisted {
+func snapshot(t *testing.T, helper *common.Environment, k ruleKind, name string) persisted {
 	t.Helper()
 	var p persisted
 	orgID := helper.Org1.OrgID
-	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+	err := helper.DB.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var rows []struct {
 			Title     string
 			Version   int64
@@ -301,10 +302,10 @@ func snapshot(t *testing.T, helper *apis.K8sTestHelper, k ruleKind, name string)
 }
 
 // readUnified reads the rule straight from unified storage, bypassing the dual writer.
-func readUnified(helper *apis.K8sTestHelper, k ruleKind, name string) (rv int64, found bool, err error) {
+func readUnified(helper *common.Environment, k ruleKind, name string) (rv int64, found bool, err error) {
 	ctx, _ := identity.WithServiceIdentity(context.Background(), helper.Org1.OrgID)
-	rsp, err := helper.GetEnv().ResourceClient.Read(ctx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
-		Namespace: helper.Namespacer(helper.Org1.OrgID),
+	rsp, err := helper.ResourceClient.Read(ctx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
+		Namespace: helper.Org1.Admin.Identity.Namespace,
 		Group:     k.gvr.Group,
 		Resource:  k.gvr.Resource,
 		Name:      name,

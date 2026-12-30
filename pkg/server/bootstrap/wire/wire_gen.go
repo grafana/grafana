@@ -2891,6 +2891,7 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 	if err != nil {
 		return nil, err
 	}
+	contentsCleaner := cleaner.ProvideFolderContentsDeleter(rulesService, libraryPanelService)
 	authService, err := jwt.ProvideService(cfg, remoteCache)
 	if err != nil {
 		return nil, err
@@ -2913,6 +2914,10 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 		AccessControl:       accessControl,
 		Permissions:         acimplService,
 		RoleRegistry:        acimplService,
+		FolderPermissions:   folderPermissionsService,
+		FolderContents:      contentsCleaner,
+		IAMFeatures:         features,
+		Zanzana:             zanzanaClient,
 		AccessClient:        accessClient,
 		RemoteCache:         remoteCache,
 		LegacyAuthInfoStore: authinfoimplStore,

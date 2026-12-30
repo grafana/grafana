@@ -18,10 +18,9 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -51,6 +50,7 @@ func same(status int) statuses { return statuses{status, status} }
 // the rules API.
 func TestIntegrationConvertPrometheusPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	const folderUID = "permissions-folder"
 	ruleActions := func(actions ...string) []string {
@@ -137,16 +137,16 @@ func TestIntegrationConvertPrometheusPermissions(t *testing.T) {
 	}
 	results := map[bool]map[string]result{}
 	for _, rulesAPI := range []bool{false, true} {
-		opts := testinfra.GrafanaOpts{EnableRecordingRules: true}
+		opts := apiserver.Options{Configure: func(cfg *setting.Cfg) { cfg.UnifiedAlerting.RecordingRules.Enabled = true }}
 		if rulesAPI {
-			opts.EnableFeatureToggles = []string{featuremgmt.FlagAlertingPrometheusConversionRuleSequences}
+			opts.FeatureFlags = []string{featuremgmt.FlagAlertingPrometheusConversionRuleSequences}
 		}
-		helper := apis.NewK8sTestHelper(t, opts)
-		admin := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
-		common.CreateTestFolder(t, helper, folderUID)
-		dsUID := admin.CreateDatasource(t, "prometheus").Body.Datasource.UID
-		alertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
-		recClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+		helper := common.NewEnvironment(t, opts)
+		admin := helper.LegacyClient(t, helper.Org1.Admin)
+		helper.CreateTestFolder(t, folderUID)
+		dsUID := helper.CreatePrometheusDatasource(t)
+		alertClient := helper.AlertRuleClient(t, helper.Org1.Admin)
+		recClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
 		results[rulesAPI] = map[string]result{}
 		for i, tc := range cases {
@@ -171,8 +171,8 @@ func TestIntegrationConvertPrometheusPermissions(t *testing.T) {
 				role = org.RoleNone
 			}
 			login := fmt.Sprintf("user-%d", i)
-			helper.CreateUser(login, apis.Org1, role, grants)
-			user := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), login, login)
+			caller := helper.CreateUser(t, login, role, grants)
+			user := helper.LegacyClient(t, caller)
 
 			for j, op := range permissionOps {
 				group := fmt.Sprintf("group-%d-%d", i, j)
@@ -232,7 +232,7 @@ func permissionsGroup(name string) apimodels.PrometheusRuleGroup {
 
 // describeRules describes the group's rules by what an import sets, so that groups written by
 // different servers can be compared.
-func describeRules(t *testing.T, alertClient *apis.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList], recClient *apis.TypedClient[v0alpha1.RecordingRule, v0alpha1.RecordingRuleList], group string) string {
+func describeRules(t *testing.T, alertClient *apiserver.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList], recClient *apiserver.TypedClient[v0alpha1.RecordingRule, v0alpha1.RecordingRuleList], group string) string {
 	t.Helper()
 	var rules []string
 	alerts, err := alertClient.List(t.Context(), v1.ListOptions{})

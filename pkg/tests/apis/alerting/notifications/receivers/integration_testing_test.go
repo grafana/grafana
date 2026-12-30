@@ -1,13 +1,14 @@
 package receivers
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,10 +22,10 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/notifications"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -35,17 +36,19 @@ var NoReceiverIdentifier = resource.Identifier{
 
 func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	helper.GetEnv().NotificationService.WebhookHandler = func(ctx context.Context, sync *notifications.SendWebhookSync) error {
-		return nil
-	}
+	webhook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(webhook.Close)
 
 	org1 := helper.Org1
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	existingReceiver, err := adminClient.Create(ctx, &v1beta1.Receiver{
@@ -55,7 +58,10 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 		Spec: v1beta1.ReceiverSpec{
 			Title: "test-receiver-1",
 			Integrations: []v1beta1.ReceiverIntegration{
-				createIntegration(t, "webhook"),
+				{
+					Type: "webhook", Version: "v1",
+					Settings: map[string]any{"url": webhook.URL},
+				},
 			},
 		},
 	}, resource.CreateOptions{})
@@ -70,7 +76,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 	t.Run("should allow to test when provided permissions", func(t *testing.T) {
 		testCases := []struct {
 			name            string
-			user            apis.User
+			user            apiserver.User
 			canTestNew      bool
 			canTestExisting bool
 		}{
@@ -89,8 +95,8 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 			{
 				name: "legacy test",
-				user: func() apis.User {
-					return helper.CreateUser("legacyTester", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "legacyTester", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						{
 							Actions: []string{
 								accesscontrol.ActionAlertingReceiversTest,
@@ -103,8 +109,8 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 			{
 				name: "legacy test + reader",
-				user: func() apis.User {
-					return helper.CreateUser("legacyTesterReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "legacyTesterReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						{
 							Actions: []string{
 								accesscontrol.ActionAlertingReceiversTest,
@@ -123,8 +129,8 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 			{
 				name: "legacy notification writer",
-				user: func() apis.User {
-					return helper.CreateUser("legacyWriter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "legacyWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						{
 							Actions: []string{
 								accesscontrol.ActionAlertingNotificationsRead,
@@ -138,8 +144,8 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 			{
 				name: "receiver creator + create-test",
-				user: func() apis.User {
-					return helper.CreateUser("creatorAndTester", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "creatorAndTester", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						{
 							Actions: []string{accesscontrol.ActionAlertingReceiversCreate},
 						},
@@ -156,8 +162,8 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 			{
 				name: "receiver editor + tester",
-				user: func() apis.User {
-					return helper.CreateUser("editorAndTester", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "editorAndTester", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						{
 							Actions:           []string{accesscontrol.ActionAlertingReceiversRead, accesscontrol.ActionAlertingReceiversUpdate, accesscontrol.ActionAlertingReceiversTestCreate},
 							Resource:          models.ScopeReceiversRoot,
@@ -173,8 +179,8 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			// region negative tests
 			{
 				name: "unauthorized",
-				user: func() apis.User {
-					return helper.CreateUser("unauthorized", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{})
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "unauthorized", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{})
 				}(),
 			},
 			{
@@ -183,8 +189,8 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 			{
 				name: "legacy reader",
-				user: func() apis.User {
-					return helper.CreateUser("legacyReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "legacyReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						{
 							Actions: []string{
 								accesscontrol.ActionAlertingNotificationsRead,
@@ -195,16 +201,16 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 			{
 				name: "reader",
-				user: func() apis.User {
-					return helper.CreateUser("reader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "reader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						createWildcardPermission(accesscontrol.ActionAlertingReceiversRead),
 					})
 				}(),
 			},
 			{
 				name: "receiver updater no test",
-				user: func() apis.User {
-					return helper.CreateUser("updater-no-test", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "updater-no-test", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						createWildcardPermission(
 							accesscontrol.ActionAlertingReceiversRead,
 							accesscontrol.ActionAlertingReceiversUpdate,
@@ -214,8 +220,8 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 			{
 				name: "provisioning updater + test",
-				user: func() apis.User {
-					return helper.CreateUser("provisioning-writer", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+				user: func() apiserver.User {
+					return helper.CreateUser(t, "provisioning-writer", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 						createWildcardPermission(
 							accesscontrol.ActionAlertingNotificationsProvisioningRead,
 							accesscontrol.ActionAlertingNotificationsProvisioningWrite,
@@ -229,7 +235,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
-				client, err := v1beta1.NewReceiverClientFromGenerator(tc.user.GetClientRegistry())
+				client, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(tc.user))
 				require.NoError(t, err)
 
 				prefix := "cannot"
@@ -242,7 +248,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 							Integration: v1beta1.CreateReceiverIntegrationTestRequestIntegration{
 								Type: "webhook",
 								Settings: map[string]interface{}{
-									"url": "http://localhost:8080",
+									"url": webhook.URL,
 								},
 							},
 							Alert: alert,
@@ -282,7 +288,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 									Uid:  nil,
 									Type: "webhook",
 									Settings: map[string]interface{}{
-										"url": "http://localhost:8080",
+										"url": webhook.URL,
 									},
 								},
 								Alert: alert,
@@ -305,7 +311,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 		require.NoError(t, err)
 
 		modifiedIntegration := v1beta1.CreateReceiverIntegrationTestRequestIntegration(modified.Spec.Integrations[0])
-		modifiedIntegration.Settings["url"] = "http://localhost:8080/protected"
+		modifiedIntegration.Settings["url"] = webhook.URL + "/protected"
 
 		request := v1beta1.CreateReceiverIntegrationTestRequest{
 			Body: v1beta1.CreateReceiverIntegrationTestRequestBody{
@@ -314,7 +320,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 			},
 		}
 
-		noProtected := helper.CreateUser("updater+no-protected", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+		noProtected := helper.CreateUser(t, "updater+no-protected", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 			{
 				Actions:           []string{accesscontrol.ActionAlertingReceiversRead, accesscontrol.ActionAlertingReceiversUpdate, accesscontrol.ActionAlertingReceiversTestCreate},
 				Resource:          models.ScopeReceiversRoot,
@@ -322,7 +328,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 				ResourceID:        existingReceiver.Name,
 			},
 		})
-		client, err := v1beta1.NewReceiverClientFromGenerator(noProtected.GetClientRegistry())
+		client, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(noProtected))
 		require.NoError(t, err)
 
 		resp, err := client.CreateReceiverIntegrationTest(ctx, existingReceiver.GetStaticMetadata().Identifier(), request)
@@ -333,7 +339,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 		}
 		assert.Truef(t, errors.IsForbidden(err), "Response %s", string(d))
 
-		protected := helper.CreateUser("updater+protected", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+		protected := helper.CreateUser(t, "updater+protected", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 			{
 				Actions:           []string{accesscontrol.ActionAlertingReceiversRead, accesscontrol.ActionAlertingReceiversUpdate, accesscontrol.ActionAlertingReceiversTestCreate, accesscontrol.ActionAlertingReceiversUpdateProtected},
 				Resource:          models.ScopeReceiversRoot,
@@ -341,7 +347,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 				ResourceID:        existingReceiver.Name,
 			},
 		})
-		client, err = v1beta1.NewReceiverClientFromGenerator(protected.GetClientRegistry())
+		client, err = v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(protected))
 		require.NoError(t, err)
 
 		_, err = client.CreateReceiverIntegrationTest(ctx, existingReceiver.GetStaticMetadata().Identifier(), request)
@@ -351,6 +357,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 
 func TestIntegrationTesting(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
@@ -361,7 +368,20 @@ func TestIntegrationTesting(t *testing.T) {
 		headers map[string][]string
 	}
 
-	var requests []request
+	var (
+		requestsMu sync.Mutex
+		requests   []request
+	)
+	resetRequests := func() {
+		requestsMu.Lock()
+		defer requestsMu.Unlock()
+		requests = nil
+	}
+	recordedRequests := func() []request {
+		requestsMu.Lock()
+		defer requestsMu.Unlock()
+		return slices.Clone(requests)
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		rq := request{
@@ -369,7 +389,9 @@ func TestIntegrationTesting(t *testing.T) {
 			body:    body,
 			headers: maps.Clone(r.Header),
 		}
+		requestsMu.Lock()
 		requests = append(requests, rq)
+		requestsMu.Unlock()
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(server.Close)
@@ -380,7 +402,7 @@ func TestIntegrationTesting(t *testing.T) {
 		assert.Equal(t, []string{"Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))}, r.headers["Authorization"])
 	}
 
-	user := helper.CreateUser("user", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	user := helper.CreateUser(t, "user", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{accesscontrol.ActionAlertingReceiversCreate},
 		},
@@ -392,7 +414,7 @@ func TestIntegrationTesting(t *testing.T) {
 		},
 	})
 
-	client, err := v1beta1.NewReceiverClientFromGenerator(user.GetClientRegistry())
+	client, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(user))
 	require.NoError(t, err)
 
 	integration := v1beta1.ReceiverIntegration{
@@ -412,7 +434,7 @@ func TestIntegrationTesting(t *testing.T) {
 	}
 
 	t.Run("should be able to test a new receiver", func(t *testing.T) {
-		requests = nil
+		resetRequests()
 		result, err := client.CreateReceiverIntegrationTest(ctx, NoReceiverIdentifier,
 			v1beta1.CreateReceiverIntegrationTestRequest{
 				Body: v1beta1.CreateReceiverIntegrationTestRequestBody{
@@ -426,6 +448,7 @@ func TestIntegrationTesting(t *testing.T) {
 			})
 		require.NoError(t, err)
 		assert.Equal(t, v1beta1.CreateReceiverIntegrationTestBodyStatusSuccess, result.Status)
+		requests := recordedRequests()
 		require.Len(t, requests, 1)
 		assertRequest(t, requests[0], "/", "user", "secret-password")
 	})
@@ -451,7 +474,7 @@ func TestIntegrationTesting(t *testing.T) {
 		integration.Settings["password"] = "new-super-secure"
 		integration.SecureFields["password"] = false
 
-		requests = nil
+		resetRequests()
 		result, err := client.CreateReceiverIntegrationTest(ctx, receiver.GetStaticMetadata().Identifier(), v1beta1.CreateReceiverIntegrationTestRequest{
 			Body: v1beta1.CreateReceiverIntegrationTestRequestBody{
 				Alert:       alert,
@@ -460,12 +483,13 @@ func TestIntegrationTesting(t *testing.T) {
 		})
 		require.NoError(t, err)
 		assert.Equal(t, v1beta1.CreateReceiverIntegrationTestBodyStatusSuccess, result.Status)
+		requests := recordedRequests()
 		require.Len(t, requests, 1)
 		assertRequest(t, requests[0], "/changed", "user", "new-super-secure")
 	})
 
 	t.Run("should be able to test a new integration for the existing receiver", func(t *testing.T) {
-		requests = nil
+		resetRequests()
 		result, err := client.CreateReceiverIntegrationTest(ctx, receiver.GetStaticMetadata().Identifier(), v1beta1.CreateReceiverIntegrationTestRequest{
 			Body: v1beta1.CreateReceiverIntegrationTestRequestBody{
 				Alert: alert,
@@ -481,12 +505,13 @@ func TestIntegrationTesting(t *testing.T) {
 		})
 		require.NoError(t, err)
 		assert.Equal(t, v1beta1.CreateReceiverIntegrationTestBodyStatusSuccess, result.Status)
+		requests := recordedRequests()
 		require.Len(t, requests, 1)
 		assertRequest(t, requests[0], "/some-other", "user1", "test")
 	})
 
 	t.Run("should not be able to test", func(t *testing.T) {
-		adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+		adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 		require.NoError(t, err)
 
 		assertError := func(t *testing.T, predicate func(error) bool, resp *v1beta1.CreateReceiverIntegrationTestResponse, err error) {
@@ -502,7 +527,7 @@ func TestIntegrationTesting(t *testing.T) {
 			receiver, err := client.Get(ctx, receiver.GetStaticMetadata().Identifier())
 			integration := v1beta1.CreateReceiverIntegrationTestRequestIntegration(receiver.Spec.Integrations[0])
 			require.NoError(t, err)
-			requests = nil
+			resetRequests()
 			result, err := adminClient.CreateReceiverIntegrationTest(ctx, NoReceiverIdentifier, v1beta1.CreateReceiverIntegrationTestRequest{
 				Body: v1beta1.CreateReceiverIntegrationTestRequestBody{
 					Alert:       alert,
@@ -510,10 +535,10 @@ func TestIntegrationTesting(t *testing.T) {
 				},
 			})
 			assertError(t, errors.IsBadRequest, result, err)
-			assert.Empty(t, requests)
+			assert.Empty(t, recordedRequests())
 		})
 		t.Run("an integration with not existing UID", func(t *testing.T) {
-			requests = nil
+			resetRequests()
 			result, err := adminClient.CreateReceiverIntegrationTest(ctx, receiver.GetStaticMetadata().Identifier(), v1beta1.CreateReceiverIntegrationTestRequest{
 				Body: v1beta1.CreateReceiverIntegrationTestRequestBody{
 					Alert: alert,
@@ -529,10 +554,10 @@ func TestIntegrationTesting(t *testing.T) {
 				},
 			})
 			assertError(t, errors.IsNotFound, result, err)
-			assert.Empty(t, requests)
+			assert.Empty(t, recordedRequests())
 		})
 		t.Run("a receiver that does not exist", func(t *testing.T) {
-			requests = nil
+			resetRequests()
 			result, err := adminClient.CreateReceiverIntegrationTest(ctx,
 				resource.Identifier{
 					Namespace: "default",
@@ -581,13 +606,16 @@ func TestIntegrationTesting(t *testing.T) {
 
 func TestIntegrationTestingEmailValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedAlertingEmailsToOrgOnly: true,
+	helper := common.NewTestEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedAlerting.LimitEmailToOrgMembers = true
+		},
 	})
 
-	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	const emailAddress = "orgmember@example.com"
@@ -612,7 +640,7 @@ func TestIntegrationTestingEmailValidation(t *testing.T) {
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got: %v", err)
 	})
 
-	helper.CreateUser("orgmember", apis.Org1, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
+	helper.CreateUser(t, "orgmember", helper.Org1.OrgID, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
 
 	t.Run("test succeeds when email address belongs to an org member", func(t *testing.T) {
 		_, err := adminClient.CreateReceiverIntegrationTest(ctx, NoReceiverIdentifier, req)
@@ -620,7 +648,8 @@ func TestIntegrationTestingEmailValidation(t *testing.T) {
 	})
 
 	t.Run("test fails when email address belongs to a user in a different org", func(t *testing.T) {
-		otherOrgUser := helper.CreateUser("otherorguser", apis.Org2, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
+		otherOrgID := helper.CreateOrg(t)
+		otherOrgUser := helper.CreateUser(t, "otherorguser", otherOrgID, org.RoleViewer, []resourcepermissions.SetResourcePermissionCommand{})
 		otherOrgEmail := otherOrgUser.Identity.GetEmail()
 		require.NotEmpty(t, otherOrgEmail, "expected Org2 user to have a non-empty email")
 

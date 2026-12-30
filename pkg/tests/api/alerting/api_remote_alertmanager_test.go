@@ -236,7 +236,7 @@ func getAlertmanagerConfigHistory(t *testing.T, client apiClient) []apimodels.Ge
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	history, _, _ := sendRequestJSON[[]apimodels.GettableHistoricUserConfig](t, req, http.StatusOK)
+	history, _, _ := sendRequestJSON[[]apimodels.GettableHistoricUserConfig](t, req, http.StatusOK, http.DefaultClient)
 	return history
 }
 
@@ -248,7 +248,7 @@ func activateHistoricalConfiguration(t *testing.T, client apiClient, configID in
 	req, err := http.NewRequest(http.MethodPost, u.String(), nil)
 	require.NoError(t, err)
 
-	response, statusCode, body := sendRequestJSON[map[string]string](t, req, http.StatusAccepted)
+	response, statusCode, body := sendRequestJSON[map[string]string](t, req, http.StatusAccepted, http.DefaultClient)
 	if statusCode != http.StatusAccepted {
 		t.Fatalf("Expected status code %d but got %d. Response body: %s", http.StatusAccepted, statusCode, body)
 	}

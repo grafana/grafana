@@ -13,8 +13,8 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -24,15 +24,16 @@ import (
 // folder annotation, group labels, and provenance converted_prometheus).
 func TestIntegrationConvertPrometheusAlertRuleRetrieval(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
 	// K8s client for new rules API
-	k8sAlertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	k8sAlertClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 	// Legacy + conversion API client
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	// Ensure legacy API is enabled (sanity)
 	allRules, status, _ := legacyClient.GetAllRulesWithStatus(t)
@@ -41,7 +42,7 @@ func TestIntegrationConvertPrometheusAlertRuleRetrieval(t *testing.T) {
 
 	// Create folder that will act as namespace title
 	folderUID := "test-folder-convert"
-	common.CreateTestFolder(t, helper, folderUID)
+	helper.CreateTestFolder(t, folderUID)
 
 	// Build a Prometheus-compatible rule group payload (minimal) for conversion API
 	// We simulate a simple alert rule with expr and for duration; conversion API will set provenance.
@@ -68,10 +69,8 @@ func TestIntegrationConvertPrometheusAlertRuleRetrieval(t *testing.T) {
 	}
 
 	// Create a real Prometheus datasource; conversion API requires a Prometheus-compatible datasource (cannot use __expr__).
-	ds := legacyClient.CreateDatasource(t, "prometheus")
-	dsUID := ds.Body.Datasource.UID
+	dsUID := helper.CreatePrometheusDatasource(t)
 	require.NotEmpty(t, dsUID, "prometheus datasource UID must not be empty")
-	defer legacyClient.DeleteDatasource(t, dsUID)
 	headers := map[string]string{}
 
 	// Post conversion (client signature: namespaceTitle, datasourceUID, promGroup, headers)
@@ -130,19 +129,20 @@ func TestIntegrationConvertPrometheusAlertRuleRetrieval(t *testing.T) {
 // TestIntegrationConvertPrometheusRecordingRuleRetrieval verifies recording rule conversion retrieval via K8s API.
 func TestIntegrationConvertPrometheusRecordingRuleRetrieval(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	k8sRecordingClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	k8sRecordingClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	allRules, status, _ := legacyClient.GetAllRulesWithStatus(t)
 	require.Equal(t, 200, status)
 	require.NotNil(t, allRules)
 
 	folderUID := "test-folder-convert-record"
-	common.CreateTestFolder(t, helper, folderUID)
+	helper.CreateTestFolder(t, folderUID)
 
 	forDuration := prom_model.Duration(5 * time.Second)
 	interval20, err := prom_model.ParseDuration("20s")
@@ -161,10 +161,8 @@ func TestIntegrationConvertPrometheusRecordingRuleRetrieval(t *testing.T) {
 		},
 	}
 	// Create a real Prometheus datasource for recording rule conversion.
-	ds := legacyClient.CreateDatasource(t, "prometheus")
-	dsUID := ds.Body.Datasource.UID
+	dsUID := helper.CreatePrometheusDatasource(t)
 	require.NotEmpty(t, dsUID, "prometheus datasource UID must not be empty")
-	defer legacyClient.DeleteDatasource(t, dsUID)
 	headers := map[string]string{
 		"X-Grafana-Alerting-Target-Datasource-UID": dsUID,
 	}
