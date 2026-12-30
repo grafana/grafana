@@ -1,16 +1,26 @@
-import { memo, type KeyboardEvent, type HTMLProps } from 'react';
+import { css, cx } from '@emotion/css';
+import { memo, useEffect, useRef, type ChangeEvent, type HTMLProps, type KeyboardEvent } from 'react';
 
+import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { Input, useStyles2 } from '@grafana/ui';
 
 import { NavigationKey } from '../types';
 
-export interface Props extends Omit<HTMLProps<HTMLInputElement>, 'onChange' | 'value'> {
+export interface Props extends Omit<HTMLProps<HTMLInputElement>, 'onChange' | 'value' | 'prefix' | 'size' | 'width'> {
   onChange: (value: string) => void;
   onNavigate: (key: NavigationKey, clearOthers: boolean) => void;
   value: string | null;
 }
 
-export const VariableInput = memo(({ value, id, onNavigate, onChange, ...restProps }: Props) => {
+export const VariableInput = memo(({ value, id, className, onNavigate, onChange, ...restProps }: Props) => {
+  const styles = useStyles2(getStyles);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (NavigationKey[event.keyCode] && event.keyCode !== NavigationKey.select) {
       const clearOthers = event.ctrlKey || event.metaKey || event.shiftKey;
@@ -19,22 +29,17 @@ export const VariableInput = memo(({ value, id, onNavigate, onChange, ...restPro
     }
   };
 
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     onChange(event.target.value);
   };
 
   return (
-    <input
+    <Input
       {...restProps}
-      ref={(instance) => {
-        if (instance) {
-          instance.focus();
-          instance.setAttribute('style', `width:${Math.max(instance.width, 150)}px`);
-        }
-      }}
+      ref={inputRef}
       id={id}
       type="text"
-      className="gf-form-input"
+      className={cx(styles.input, className)}
       value={value ?? ''}
       onChange={handleChange}
       onKeyDown={onKeyDown}
@@ -43,3 +48,10 @@ export const VariableInput = memo(({ value, id, onNavigate, onChange, ...restPro
   );
 });
 VariableInput.displayName = 'VariableInput';
+
+const getStyles = (theme: GrafanaTheme2) => ({
+  input: css({
+    width: '150px',
+    marginRight: theme.spacing(0.5),
+  }),
+});
