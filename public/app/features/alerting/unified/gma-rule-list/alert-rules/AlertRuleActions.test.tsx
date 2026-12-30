@@ -204,7 +204,7 @@ describe('AlertRuleActions', () => {
     server.use(getAlertRuleHandlerV1Beta1([rule]));
     renderActions(rule);
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^Export$/i }));
 
     expect(await screen.findByRole('dialog', { name: /Export/i })).toBeInTheDocument();
     const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
@@ -221,7 +221,7 @@ describe('AlertRuleActions', () => {
     server.use(getAlertRuleHandlerV1Beta1([rule]));
     renderActions(rule);
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^Export$/i }));
     await screen.findByTestId('code-editor');
 
     // The k8s manifest is not a File-Provisioning payload; the inherited banner would mislead users.
@@ -270,5 +270,12 @@ describe('AlertRuleActions', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(await screen.findByRole('menuitem', { name: /Copy link/i })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Edit this SLO' })).not.toBeInTheDocument();
+  });
+
+  it('renders a "Modify export" row action that links to /alerting/:id/modify-export', async () => {
+    renderActions(ruleWithPerms());
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    const link = await screen.findByRole('menuitem', { name: /Modify export/i });
+    expect(link).toHaveAttribute('href', expect.stringContaining('/alerting/rule-1/modify-export'));
   });
 });

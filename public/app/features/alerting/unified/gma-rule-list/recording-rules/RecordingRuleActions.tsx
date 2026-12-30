@@ -20,6 +20,7 @@ import { isK8sEntityProvisioned } from 'app/features/alerting/unified/utils/k8s/
 import { type GrafanaRuleIdentifier } from 'app/types/unified-alerting';
 
 import { grafanaRulesNav } from '../../utils/navigation';
+import { createRelativeUrl } from '../../utils/url';
 import { RulePluginLinkMenuItems } from '../rule-row/RulePluginLinkMenuItems';
 
 import { useRecordingRuleAbilities } from './useRecordingRuleAbilities';
@@ -108,6 +109,11 @@ export function RecordingRuleActions({ rule }: RecordingRuleActionsProps) {
         label={t('alerting.gma-rule-list.recording-rule-actions.export', 'Export')}
         icon="download-alt"
         onClick={() => setShowExportDrawer(true)}
+      />
+      <Menu.Item
+        label={t('alerting.gma-rule-list.recording-rule-actions.modify-export', 'Modify export')}
+        icon="file-download"
+        url={createRelativeUrl(`/alerting/${encodeURIComponent(uid)}/modify-export`)}
       />
       {isGranted(abilities.pause) && (
         <>
