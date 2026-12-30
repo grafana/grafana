@@ -13,34 +13,29 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationUserCallerSpecifiedUID(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:      false,
-		DisableAnonymous:       true,
-		RBACSingleOrganization: true,
-		APIServerStorageType:   "unified",
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"users.iam.grafana.app": {
-				DualWriterMode: rest.Mode0,
-			},
+	helper := newTestEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"users.iam.grafana.app": {DualWriterMode: rest.Mode0},
+			}
 		},
-		EnableFeatureToggles: []string{
+		FeatureFlags: []string{
 			featuremgmt.FlagGrafanaAPIServerWithExperimentalAPIs,
 			featuremgmt.FlagKubernetesUsersApi,
 		},
 	})
-	t.Cleanup(helper.Shutdown)
 
 	ctx := t.Context()
-	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
-	userClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	namespace := helper.Org1.Admin.Identity.Namespace
+	userClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User:      helper.Org1.Admin,
 		Namespace: namespace,
 		GVR:       gvrUsers,
@@ -49,14 +44,14 @@ func TestIntegrationUserCallerSpecifiedUID(t *testing.T) {
 	t.Run("stores a caller-specified uid", func(t *testing.T) {
 		const name = "chosenuid1"
 
-		created, err := userClient.Resource.Create(ctx, userObject(namespace, name), metav1.CreateOptions{})
+		created, err := userClient.Create(ctx, userObject(namespace, name), metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, name, created.GetName())
 		t.Cleanup(func() {
-			_ = userClient.Resource.Delete(context.WithoutCancel(t.Context()), name, metav1.DeleteOptions{})
+			_ = userClient.Delete(context.WithoutCancel(t.Context()), name, metav1.DeleteOptions{})
 		})
 
-		fetched, err := userClient.Resource.Get(ctx, name, metav1.GetOptions{})
+		fetched, err := userClient.Get(ctx, name, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, name, fetched.GetName())
 
@@ -68,7 +63,7 @@ func TestIntegrationUserCallerSpecifiedUID(t *testing.T) {
 	t.Run("rejects a numeric name", func(t *testing.T) {
 		for _, name := range []string{"1", "01"} {
 			t.Run(name, func(t *testing.T) {
-				_, err := userClient.Resource.Create(ctx, userObject(namespace, name), metav1.CreateOptions{})
+				_, err := userClient.Create(ctx, userObject(namespace, name), metav1.CreateOptions{})
 				require.Error(t, err)
 				var statusErr *errors.StatusError
 				require.ErrorAs(t, err, &statusErr)
@@ -103,11 +98,11 @@ type storedUserUID struct {
 	UID string `xorm:"uid"`
 }
 
-func userUIDRow(t *testing.T, helper *apis.K8sTestHelper, uid string) storedUserUID {
+func userUIDRow(t *testing.T, helper *testEnvironment, uid string) storedUserUID {
 	t.Helper()
 	var row storedUserUID
 	var found bool
-	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+	err := helper.DB.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var err error
 		found, err = sess.Table("user").Where("uid = ?", uid).Get(&row)
 		return err
@@ -117,10 +112,10 @@ func userUIDRow(t *testing.T, helper *apis.K8sTestHelper, uid string) storedUser
 	return row
 }
 
-func userUIDExists(t *testing.T, helper *apis.K8sTestHelper, uid string) bool {
+func userUIDExists(t *testing.T, helper *testEnvironment, uid string) bool {
 	t.Helper()
 	var found bool
-	err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+	err := helper.DB.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var err error
 		found, err = sess.Table("user").Where("uid = ?", uid).Exist()
 		return err
