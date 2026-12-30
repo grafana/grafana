@@ -738,6 +738,60 @@ describe('instanceSettings', () => {
 
         setTemplateSrv(templateSrv);
       });
+
+      it.each([
+        { current: '$__all', options: ['uid-loki', 'uid-alpha'], type: 'loki' },
+        { current: ['$__all'], options: ['$__all', 'uid-loki', 'uid-alpha'], type: 'loki' },
+        { current: '$__all', options: ['default', 'uid-loki'], type: 'test-db' },
+      ])('uses the first option when the value is $current and the options are $options', async (testCase) => {
+        setTemplateSrv({
+          ...templateSrv,
+          getVariables: () => [
+            {
+              type: 'datasource',
+              name: 'dsVar',
+              current: { value: testCase.current },
+              options: testCase.options.map((value) => ({ value, text: value, selected: false })),
+            },
+          ],
+        } as unknown as TemplateSrv);
+        const loki = ds({ id: 40, uid: 'uid-loki', name: 'Loki', type: 'loki' });
+        initDataSourceInstanceSettings({ ...fixtures, Loki: loki }, 'Bravo');
+
+        try {
+          const items = await getDataSourceInstanceList({ variables: true });
+          expect(items.find((x) => x.uid === '${dsVar}')?.type).toBe(testCase.type);
+        } finally {
+          setTemplateSrv(templateSrv);
+        }
+      });
+
+      it.each([
+        { allValue: 'uid-loki', type: 'loki' },
+        { allValue: '.*', type: undefined },
+      ])('resolves All to the custom All value $allValue', async ({ allValue, type }) => {
+        setTemplateSrv({
+          ...templateSrv,
+          getVariables: () => [
+            {
+              type: 'datasource',
+              name: 'dsVar',
+              allValue,
+              current: { value: '$__all' },
+              options: [{ value: 'uid-alpha', text: 'Alpha', selected: false }],
+            },
+          ],
+        } as unknown as TemplateSrv);
+        const loki = ds({ id: 40, uid: 'uid-loki', name: 'Loki', type: 'loki' });
+        initDataSourceInstanceSettings({ ...fixtures, Loki: loki }, 'Bravo');
+
+        try {
+          const items = await getDataSourceInstanceList({ variables: true });
+          expect(items.find((x) => x.uid === '${dsVar}')?.type).toBe(type);
+        } finally {
+          setTemplateSrv(templateSrv);
+        }
+      });
     });
   });
 

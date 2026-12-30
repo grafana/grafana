@@ -121,6 +121,10 @@ export function sceneVariablesSetToVariables(
       };
       variables.push(customVariable);
     } else if (sceneUtils.isDataSourceVariable(variable)) {
+      let options: VariableOption[] = [];
+      if (keepQueryOptions) {
+        options = variableValueOptionsToVariableOptions(variable.state);
+      }
       variables.push({
         ...commonProperties,
         current: {
@@ -129,7 +133,7 @@ export function sceneVariablesSetToVariables(
           // @ts-expect-error
           text: variable.state.text,
         },
-        options: [],
+        options,
         regex: variable.state.regex,
         refresh: OldVariableRefresh.onDashboardLoad,
         query: variable.state.pluginId,

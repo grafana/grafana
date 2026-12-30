@@ -281,6 +281,28 @@ describe('sceneVariablesSetToVariables', () => {
     expect(result[0].options?.length).toEqual(3);
   });
 
+  it('should return the options of a DatasourceVariable only when keepQueryOptions is set', () => {
+    const variable = new DataSourceVariable({
+      name: 'test',
+      value: '$__all',
+      text: 'All',
+      pluginId: 'fake-std',
+      includeAll: true,
+      isMulti: true,
+      options: [
+        { label: 'ds-1', value: 'uid-1' },
+        { label: 'ds-2', value: 'uid-2' },
+      ],
+    });
+    const set = new SceneVariableSet({ variables: [variable] });
+
+    expect(sceneVariablesSetToVariables(set, true)[0].options).toEqual([
+      { text: 'ds-1', value: 'uid-1', selected: false },
+      { text: 'ds-2', value: 'uid-2', selected: false },
+    ]);
+    expect(sceneVariablesSetToVariables(set)[0].options).toEqual([]);
+  });
+
   it('should handle DatasourceVariable', () => {
     const variable = new DataSourceVariable({
       name: 'test',
