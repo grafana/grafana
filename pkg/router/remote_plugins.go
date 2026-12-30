@@ -81,6 +81,7 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, name string, 
 	}
 	backend.metricsID = connectionID
 	backend.appAccess = p.appAccess
+	backend.declared = declarationOf(entry.Definition)
 	backend.info = entry.Definition.JSONData.Info
 	// Without a host, the deployment has no backend to call.
 	backend.hasBackend = entry.Host != ""
@@ -119,6 +120,8 @@ func (p *RemotePlugins) SettingsBackend(ctx context.Context, entry definition.Pl
 		return nil, err
 	}
 	b.source = p.source
+	// The deployment decides, not the plugin.json.
+	b.hasBackend = false
 	if host := entry.Host; host != "" && !baasbridge.IsHTTPHost(host) { //nolint:staticcheck
 		b.hasBackend = true
 		b.acquire = func() (func(), error) { return p.acquireConnection(host, plugin.JSONData.ID) }

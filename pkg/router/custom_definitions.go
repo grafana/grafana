@@ -170,6 +170,8 @@ func newDefinitionsBackend(deps PluginDependencies) (*definitionsBackend, error)
 		return nil, err
 	}
 	b.source = sourceCustomAPIs
+	b.inProcess = true
+	b.declared = appDeclaration(manifest)
 	return &definitionsBackend{PluginBackend: b}, nil
 }
 
