@@ -858,6 +858,44 @@ describe('ResponseTransformers', () => {
       expect(row4grid.kind).toBe('GridLayout');
       expect(row4grid.spec.items).toHaveLength(0);
     });
+
+    it.each([
+      { name: 'relative to the row', statY: 0, timeseriesY: 4 },
+      { name: 'absolute', statY: 28, timeseriesY: 32 },
+    ])('starts collapsed-row panels stored with $name y at 0', ({ statY, timeseriesY }) => {
+      const dto: DashboardDTO = {
+        dashboard: {
+          uid: 'collapsed-row',
+          title: 'Collapsed row',
+          schemaVersion: 42,
+          panels: [
+            { id: 1, type: 'timeseries', gridPos: { x: 0, y: 0, w: 24, h: 27 } },
+            {
+              id: 100,
+              type: 'row',
+              title: 'Storage',
+              collapsed: true,
+              gridPos: { x: 0, y: 27, w: 24, h: 1 },
+              panels: [
+                { id: 2, type: 'stat', gridPos: { x: 0, y: statY, w: 12, h: 4 } },
+                { id: 3, type: 'stat', gridPos: { x: 12, y: statY, w: 12, h: 4 } },
+                { id: 4, type: 'timeseries', gridPos: { x: 0, y: timeseriesY, w: 24, h: 6 } },
+              ],
+            },
+          ],
+        },
+        meta: {},
+      };
+
+      const layout = ResponseTransformers.ensureV2Response(dto).spec.layout as RowsLayoutKind;
+      const storageGrid = layout.spec.rows[1].spec.layout as GridLayoutKind;
+
+      expect(storageGrid.spec.items.map((item) => [item.spec.element.name, item.spec.y])).toEqual([
+        ['panel-2', 0],
+        ['panel-3', 0],
+        ['panel-4', 4],
+      ]);
+    });
   });
 
   describe('getPanelQueries', () => {
