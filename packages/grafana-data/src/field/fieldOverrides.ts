@@ -643,23 +643,38 @@ const defaultInternalLinkPostProcessor: DataLinkPostProcessor = (options) => {
   }
 };
 
+const adHocOperators = new Set(['=', '!=', '=~', '!~', '>', '<', '>=', '<=', '=__gfp__', '!=__gfp__']);
+
 function interpolateDataLink(href: string, interpolate: (text: string) => string): string {
-  if (!href.includes('var-') || !href.includes('|')) {
+  if (!href.includes('var-') || !/\||%7c/i.test(href)) {
     return interpolate(href);
   }
 
   // Scenes separates values with pipes and display labels with commas. Only escape
   // commas introduced by interpolation, while we can still distinguish them from labels.
-  const path = interpolate(href.split(/[?#]/, 1)[0]);
-  if (!path.includes('/d/')) {
-    return interpolate(href);
-  }
-
-  const filter = /[?&]var-[^=&#]+=[^|&#]+\|[^|&#]+\|([^&#]*)/g;
+  const filter = /[?&]var-[^=&#]+=([^&#]*)/g;
   let result = '';
   let offset = 0;
-  for (const match of href.matchAll(filter)) {
-    const values = match[1];
+  for (const match of href.split('#', 1)[0].matchAll(filter)) {
+    // The target variable type is unknown, so require a recognized operator.
+    const param = match[1];
+    const [key, firstPipe, operator, secondPipe] = param.split(/(\||%7c)/i, 4);
+    if (!key || !secondPipe) {
+      continue;
+    }
+    try {
+      if (!adHocOperators.has(decodeURIComponent(operator))) {
+        continue;
+      }
+    } catch {
+      // Keep malformed URL escapes unchanged.
+      continue;
+    }
+
+    if (offset === 0 && !interpolate(href.split(/[?#]/, 1)[0]).includes('/d/')) {
+      return interpolate(href);
+    }
+    const values = param.slice(key.length + firstPipe.length + operator.length + secondPipe.length);
     const end = match.index + match[0].length;
     result += interpolate(href.slice(offset, end - values.length));
     // Match whole templates so format arguments and literal URL escapes survive.

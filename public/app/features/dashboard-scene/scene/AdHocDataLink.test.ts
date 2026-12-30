@@ -18,6 +18,28 @@ describe('ad hoc filter data links', () => {
     expect(variable.state.filters).toMatchObject([{ key: 'country', value }]);
   });
 
+  it('keeps commas in a pipe-separated textbox pattern', () => {
+    const query = getQuery('/d/test/details?var-pattern=api|web|${__value.raw}', 'a,b');
+    expect(query['var-pattern']).toBe('api|web|a,b');
+  });
+
+  it.each(['%7C%3D%7C', '%7c%3d%7C'])('preserves commas with encoded filter syntax %s', (syntax) => {
+    const query = getQuery('/d/test/details?var-Filters=country' + syntax + '${__value.raw}', 'a,b');
+    const variable = new AdHocFiltersVariable({ name: 'Filters' });
+    variable.urlSync!.updateFromUrl(query);
+    expect(variable.state.filters).toMatchObject([{ key: 'country', operator: '=', value: 'a,b' }]);
+  });
+
+  it('leaves malformed operators alone when another variable is an encoded list filter', () => {
+    const query = getQuery(
+      '/d/test/details?var-pattern=api|%ZZ|${__value.raw}&var-Filters=region%7C%3D__gfp__%7C${__value.raw}%7Ces',
+      'a,b'
+    );
+    const variable = new AdHocFiltersVariable({ name: 'Filters' });
+    variable.urlSync!.updateFromUrl(query);
+    expect(variable.state.filters).toMatchObject([{ key: 'region', operator: '=|', values: ['a,b', 'es'] }]);
+  });
+
   it('preserves an encoded label delimiter next to a variable', () => {
     const query = getQuery('/d/test/details?var-Filters=city|=|${__value.raw}%2CNY', 'New,York');
     expect(query['var-Filters']).toBe('city|=|New__gfc__York,NY');
