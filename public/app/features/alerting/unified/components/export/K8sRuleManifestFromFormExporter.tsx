@@ -102,15 +102,21 @@ function K8sRuleManifestFromFormPreview({
 
   const name = existingK8sName ?? sanitized.metadata.name ?? values.name ?? 'rule';
 
+  // FileExportPreview's inner CodeEditor measures its container via AutoSizer; wrapping it in a
+  // layout that collapses vertically gives it height=0 and renders blank. The outer column has to
+  // be a full-height flex box, and the FileExportPreview slot has to flex-grow so the editor gets
+  // real space.
   return (
-    <Stack direction="column" gap={2}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 8 }}>
       <ValidateAlert state={validate.state} />
-      <FileExportPreview
-        provider={kubernetesExportProviders[format]}
-        textDefinition={text}
-        downloadFileName={name}
-        onClose={onClose}
-      />
+      <div style={{ flex: '1 1 0', minHeight: 0 }}>
+        <FileExportPreview
+          provider={kubernetesExportProviders[format]}
+          textDefinition={text}
+          downloadFileName={name}
+          onClose={onClose}
+        />
+      </div>
       {canCreate && folderUid && (
         <Stack direction="row" justifyContent="flex-end">
           <Button
@@ -122,7 +128,7 @@ function K8sRuleManifestFromFormPreview({
           </Button>
         </Stack>
       )}
-    </Stack>
+    </div>
   );
 }
 
