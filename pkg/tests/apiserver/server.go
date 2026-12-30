@@ -32,6 +32,7 @@ import (
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/client-go/dynamic"
 	clientrest "k8s.io/client-go/rest"
+	"k8s.io/kube-openapi/pkg/spec3"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apiserver/auditing"
@@ -449,6 +450,68 @@ func (e *Environment) startZanzanaReconciler(t *testing.T) {
 	})
 }
 
+// AwaitZanzanaReconcile waits for the reconciler to observe writes made before this call.
+func (e *Environment) AwaitZanzanaReconcile(t *testing.T, admin User) {
+	t.Helper()
+	if !e.Features.GetEnabled(e.Context(t.Context()))[featuremgmt.FlagZanzana] {
+		return
+	}
+	mt := e.Cfg.InProcessZanzanaReconcilerMode() == setting.ZanzanaReconcilerModeMT
+	if mt {
+		ns := admin.Identity.GetNamespace()
+		rsp := DoRequest(t, e, RequestParams{
+			User: admin, Path: fmt.Sprintf("/apis/iam.grafana.app/v0alpha1/namespaces/%s/users", ns),
+		}, &struct{}{})
+		require.Less(t, rsp.Response.StatusCode, http.StatusInternalServerError, string(rsp.Body))
+	}
+	// Require two completions because the current cycle might have started before the write.
+	baseline, err := e.readZanzanaReconcileProgress(mt)
+	require.NoError(t, err)
+	seen := 0
+	require.Eventually(t, func() bool {
+		now, err := e.readZanzanaReconcileProgress(mt)
+		if err != nil {
+			return false
+		}
+		if mt {
+			return now >= baseline+2
+		}
+		if now > baseline {
+			seen++
+			baseline = now
+		}
+		return seen >= 2
+	}, 30*time.Second, 25*time.Millisecond, "waiting for Zanzana reconciliation")
+}
+
+func (e *Environment) readZanzanaReconcileProgress(mt bool) (float64, error) {
+	families, err := e.Registry.Gather()
+	if err != nil {
+		return 0, err
+	}
+	for _, family := range families {
+		switch family.GetName() {
+		case "grafana_zanzana_reconcile_last_success_timestamp_seconds":
+			if !mt && len(family.Metric) > 0 {
+				return family.Metric[0].GetGauge().GetValue(), nil
+			}
+		case "iam_authz_zanzana_reconciler_namespace_reconcile_duration_seconds":
+			if mt {
+				var total uint64
+				for _, metric := range family.Metric {
+					for _, label := range metric.Label {
+						if label.GetName() == "status" && label.GetValue() == "success" {
+							total += metric.GetHistogram().GetSampleCount()
+						}
+					}
+				}
+				return float64(total), nil
+			}
+		}
+	}
+	return 0, nil
+}
+
 // RegisterFolders installs the production folders API before the environment starts.
 func (e *Environment) RegisterFolders() {
 	e.folderAPI = folderapi.RegisterAPIService(e.ctx, e.Cfg, e.Features, e.IAMFeatures, e.Registrar,
@@ -669,6 +732,19 @@ func LoadYAMLOrJSONFile(t *testing.T, path string) *unstructured.Unstructured {
 	var object unstructured.Unstructured
 	require.NoError(t, json.Unmarshal(data, &object))
 	return &object
+}
+
+// VerifyOpenAPISnapshot compares a served schema with its checked-in snapshot.
+func (e *Environment) VerifyOpenAPISnapshot(t *testing.T, caller User, dir string, gv schema.GroupVersion) {
+	t.Helper()
+	path := fmt.Sprintf("/openapi/v3/apis/%s/%s", gv.Group, gv.Version)
+	t.Run(path[1:], func(t *testing.T) {
+		rsp := DoRequest(t, e, RequestParams{User: caller, Path: path}, &spec3.OpenAPI{})
+		require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
+		expected, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("%s-%s.json", gv.Group, gv.Version))) //nolint:gosec // Test fixture path.
+		require.NoError(t, err)
+		require.JSONEq(t, string(expected), testsuite.NormalizeOpenAPISnapshot(t, rsp.Result, rsp.Body))
+	})
 }
 
 // SanitizeJSON replaces generated metadata while preserving resource contents.

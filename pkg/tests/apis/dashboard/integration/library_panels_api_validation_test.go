@@ -1267,7 +1267,7 @@ func createSubFolder(t *testing.T, helper *dashboardTestEnv, user apiserver.User
 		return nil, err
 	}
 
-	awaitZanzanaReconcile(t, helper)
+	helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 
 	meta, _ := utils.MetaAccessor(createdFolder)
 

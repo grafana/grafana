@@ -92,46 +92,13 @@ func (e *dashboardTestEnv) createUser(t *testing.T, name string, role org.RoleTy
 	return caller
 }
 
-func configureZanzana(cfg *setting.Cfg, mode setting.ZanzanaReconcilerMode, disableCache bool) {
-	cfg.ZanzanaReconciler.Mode = mode
-	cfg.ZanzanaReconciler.Interval = 100 * time.Millisecond
-	if disableCache {
-		cfg.Raw.Section("authorization").Key("cache_ttl").SetValue("0")
-		cfg.Raw.Section("rbac").Key("disable_zanzana_cache").SetValue("true")
-		cfg.ZanzanaServer.CacheSettings.CheckCacheLimit = 0
-		cfg.ZanzanaServer.CacheSettings.CacheControllerEnabled = false
-		cfg.ZanzanaServer.CacheSettings.CheckQueryCacheEnabled = false
-		cfg.ZanzanaServer.CacheSettings.CheckIteratorCacheEnabled = false
-	}
-	iam := cfg.Raw.Section("iam")
-	iam.Key("zanzana_sync_enabled").SetValue("true")
-	if mode == setting.ZanzanaReconcilerModeMT {
-		cfg.ZanzanaReconciler.Interval = time.Second
-		cfg.RBAC.SingleOrganization = true
-		cfg.ZanzanaServer.AllowInsecure = true
-		iam.Key("api").SetValue("users,teams,serviceaccounts,globalroles,roles,rolebindings,resourcepermissions")
-	} else {
-		iam.Key("api").SetValue("none")
-	}
-}
-
-var zanzanaFlags = []string{featuremgmt.FlagZanzana, featuremgmt.FlagZanzanaNoLegacyClient, featuremgmt.FlagKubernetesAuthzZanzanaSync}
-
 func newZanzanaDashboardEnv(t *testing.T, mode setting.ZanzanaReconcilerMode, disableCache bool) *dashboardTestEnv {
 	t.Helper()
-	flags := slices.Clone(zanzanaFlags)
+	interval := 100 * time.Millisecond
 	if mode == setting.ZanzanaReconcilerModeMT {
-		flags = append(flags, featuremgmt.FlagKubernetesUsersRedirect, featuremgmt.FlagKubernetesTeamsRedirect,
-			featuremgmt.FlagKubernetesUsersApi, featuremgmt.FlagKubernetesTeamsApi, featuremgmt.FlagKubernetesServiceAccountsApi,
-			featuremgmt.FlagKubernetesAuthzGlobalRolesApi, featuremgmt.FlagKubernetesAuthzRolesApi,
-			featuremgmt.FlagKubernetesAuthzRoleBindingsApi, featuremgmt.FlagKubernetesAuthzResourcePermissionApis)
+		interval = time.Second
 	}
-	return newDashboardTestEnv(t, apiserver.Options{
-		FeatureFlags: flags,
-		Configure: func(cfg *setting.Cfg) {
-			configureZanzana(cfg, mode, disableCache)
-		},
-	})
+	return newDashboardTestEnv(t, apiserver.WithZanzana(apiserver.Options{}, mode, interval, disableCache))
 }
 
 func newDashboardServiceAccount(t *testing.T, env *apiserver.Environment, admin apiserver.User, role org.RoleType) (serviceaccounts.ServiceAccountDTO, string) {
@@ -148,67 +115,6 @@ func newDashboardServiceAccount(t *testing.T, env *apiserver.Environment, admin 
 	require.Equal(t, http.StatusOK, token.Response.StatusCode, string(token.Body))
 	require.NotEmpty(t, token.Result.Key)
 	return *account.Result, token.Result.Key
-}
-
-func awaitZanzanaReconcile(t *testing.T, env *dashboardTestEnv) {
-	t.Helper()
-	if !env.Features.GetEnabled(env.Context(t.Context()))[featuremgmt.FlagZanzana] {
-		return
-	}
-	mt := env.Cfg.ZanzanaReconciler.Mode == setting.ZanzanaReconcilerModeMT
-	if mt {
-		ns := env.Org1.Admin.Identity.GetNamespace()
-		rsp := apiserver.DoRequest(t, env.Environment, apiserver.RequestParams{
-			User: env.Org1.Admin, Path: fmt.Sprintf("/apis/iam.grafana.app/v0alpha1/namespaces/%s/users", ns),
-		}, &struct{}{})
-		require.Less(t, rsp.Response.StatusCode, http.StatusInternalServerError, string(rsp.Body))
-	}
-	// Require two completions because the current cycle might have started before the write.
-	baseline, err := readReconcileProgress(env, mt)
-	require.NoError(t, err)
-	seen := 0
-	require.Eventually(t, func() bool {
-		now, err := readReconcileProgress(env, mt)
-		if err != nil {
-			return false
-		}
-		if mt {
-			return now >= baseline+2
-		}
-		if now > baseline {
-			seen++
-			baseline = now
-		}
-		return seen >= 2
-	}, 30*time.Second, 25*time.Millisecond, "waiting for Zanzana reconciliation")
-}
-
-func readReconcileProgress(env *dashboardTestEnv, mt bool) (float64, error) {
-	families, err := env.Registry.Gather()
-	if err != nil {
-		return 0, err
-	}
-	for _, family := range families {
-		switch family.GetName() {
-		case "grafana_zanzana_reconcile_last_success_timestamp_seconds":
-			if !mt && len(family.Metric) > 0 {
-				return family.Metric[0].GetGauge().GetValue(), nil
-			}
-		case "iam_authz_zanzana_reconciler_namespace_reconcile_duration_seconds":
-			if mt {
-				var total uint64
-				for _, metric := range family.Metric {
-					for _, label := range metric.Label {
-						if label.GetName() == "status" && label.GetValue() == "success" {
-							total += metric.GetHistogram().GetSampleCount()
-						}
-					}
-				}
-				return float64(total), nil
-			}
-		}
-	}
-	return 0, nil
 }
 
 // TestContext holds common test resources
@@ -1079,7 +985,7 @@ func createTestContext(t *testing.T, helper *dashboardTestEnv, orgUsers apiserve
 	_, adminToken := newDashboardServiceAccount(t, helper.Environment, orgUsers.Admin, org.RoleAdmin)
 	editorSA, editorToken := newDashboardServiceAccount(t, helper.Environment, orgUsers.Admin, org.RoleEditor)
 	viewerSA, viewerToken := newDashboardServiceAccount(t, helper.Environment, orgUsers.Admin, org.RoleViewer)
-	awaitZanzanaReconcile(t, helper)
+	helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 
 	folderTitle := "Test Folder Org " + strconv.FormatInt(orgUsers.OrgID, 10)
 	testFolder, err := createFolder(t, helper, orgUsers.Admin, folderTitle)
@@ -1200,7 +1106,7 @@ func createFolder(t *testing.T, helper *dashboardTestEnv, user apiserver.User, t
 		return nil, err
 	}
 
-	awaitZanzanaReconcile(t, helper)
+	helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 
 	meta, _ := utils.MetaAccessor(createdFolder)
 
@@ -1300,7 +1206,7 @@ func createDashboard(t *testing.T, client dynamic.ResourceInterface, title strin
 		return nil, err
 	}
 
-	awaitZanzanaReconcile(t, helper)
+	helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 
 	// Fetch the generated object to ensure we're not running into any caching or UID mismatch issues
 	databaseDash, err := client.Get(t.Context(), createdDash.GetName(), v1.GetOptions{})
@@ -1444,7 +1350,7 @@ func runAuthorizationTests(t *testing.T, ctx TestContext) {
 					{name: "in folder", folderUID: ctx.TestFolder.UID},
 				}
 
-				awaitZanzanaReconcile(t, ctx.Helper)
+				ctx.Helper.AwaitZanzanaReconcile(t, ctx.Helper.Org1.Admin)
 
 				for _, loc := range locations {
 					t.Run(loc.name, func(t *testing.T) {
@@ -2140,7 +2046,7 @@ func setResourceUserPermission(t *testing.T, ctx TestContext, actingUser apiserv
 	// Check response status code
 	require.Equal(t, http.StatusOK, resp.Response.StatusCode, "Failed to set permissions for %s", resourceUID)
 
-	awaitZanzanaReconcile(t, ctx.Helper)
+	ctx.Helper.AwaitZanzanaReconcile(t, ctx.Helper.Org1.Admin)
 }
 
 // Test creating a dashboard via HTTP and deleting it
@@ -2217,7 +2123,7 @@ func runDashboardHttpTest(t *testing.T, ctx TestContext, foreignOrgCtx TestConte
 		for _, userTC := range userTestCases {
 			testName := fmt.Sprintf("%s by %s", locTC.name, userTC.name)
 			t.Run(testName, func(t *testing.T) {
-				awaitZanzanaReconcile(t, ctx.Helper)
+				ctx.Helper.AwaitZanzanaReconcile(t, ctx.Helper.Org1.Admin)
 				// Create a unique dashboard UID - ensure it's 40 chars max
 				dashboardUID := fmt.Sprintf("test-%s-%s-%s",
 					"POST",
@@ -2259,7 +2165,7 @@ func runDashboardHttpTest(t *testing.T, ctx TestContext, foreignOrgCtx TestConte
 					Body:   []byte(dashboardJSON),
 				}, &struct{}{})
 
-				awaitZanzanaReconcile(t, ctx.Helper)
+				ctx.Helper.AwaitZanzanaReconcile(t, ctx.Helper.Org1.Admin)
 
 				// Check if the creation was successful or failed as expected
 				adminClient := getResourceClient(t, ctx.Helper, ctx.AdminUser, getDashboardGVR())
@@ -2814,7 +2720,7 @@ func runDashboardTrashTests(t *testing.T, ctx TestContext) {
 		require.NoError(t, unstructured.SetNestedStringSlice(dashboardSpec.Object, []string{tag}, "spec", "tags"))
 		dashboard, err := adminClient.Create(t.Context(), dashboardSpec, v1.CreateOptions{})
 		require.NoError(t, err)
-		awaitZanzanaReconcile(t, ctx.Helper)
+		ctx.Helper.AwaitZanzanaReconcile(t, ctx.Helper.Org1.Admin)
 		require.Equal(t, admin.Identity.GetUID(), dashboard.GetAnnotations()[utils.AnnoKeyUpdatedBy])
 		deleter := editor.Identity.GetUID()
 		require.NotEqual(t, admin.Identity.GetUID(), deleter)
