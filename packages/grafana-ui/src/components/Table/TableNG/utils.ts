@@ -159,17 +159,6 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 }
 
 /**
- * @internal true if cells render as pills (not the AutoCell fallback) for the given cell type.
- */
-export function rendersAsPill(field: Field, cellType = getCellOptions(field).type): boolean {
-  return (
-    cellType === TableCellDisplayMode.Pill &&
-    (field.type === FieldType.string ||
-      (field.type === FieldType.other && field.values.some((val) => Array.isArray(val))))
-  );
-}
-
-/**
  * @internal creates a typography context based on a font size and family. used to measure text
  * and estimate size of text in cells. Production code should use {@link getTypographyContext} so
  * equivalent contexts are shared across panels.
@@ -461,7 +450,7 @@ export function getPillCellHeightMeasurer(
   // tables can repeat a rowIdx, so rowIdx does not identify the value.
   const pillWidthsByField = new WeakMap<Field, Map<unknown, number[]>>();
 
-  return (value, width, field, _rowIdx) => {
+  return (value, width, field) => {
     if (value == null) {
       return 0;
     }
