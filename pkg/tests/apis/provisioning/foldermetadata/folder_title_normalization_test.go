@@ -60,7 +60,8 @@ import (
 // repository path; the write failed but was recorded as an ignored no-op, so the
 // migrate reported "no changes to sync" as a success while exporting nothing.
 func TestIntegrationProvisioning_MigrateFolderTitleNormalization(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	// Fixed UIDs keep every assertion deterministic — including the UID-fallback
 	// case, where the path segment is the UID itself.
@@ -208,7 +209,8 @@ func TestIntegrationProvisioning_MigrateFolderTitleNormalization(t *testing.T) {
 //	└─ Sub Group/_folder.json           └─ folder "pull-beta" · "Sub Group"
 //	   └─ pulled-dashboard.json            └─ dashboard "pull-dash"
 func TestIntegrationProvisioning_PullFoldersWithSpaces(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const (
 		repo        = "pull-space-folders-repo"
@@ -280,7 +282,8 @@ func TestIntegrationProvisioning_PullFoldersWithSpaces(t *testing.T) {
 // instead of silently letting one folder's metadata represent the other. This is
 // the integration counterpart to the export-layer collision guard.
 func TestIntegrationProvisioning_MigrateFolderTitleCollisionFails(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	helper.CreateUnmanagedFolderWithName(t, "collision-a", "» Reports", "")
 	helper.CreateUnmanagedFolderWithName(t, "collision-b", "Reports", "")

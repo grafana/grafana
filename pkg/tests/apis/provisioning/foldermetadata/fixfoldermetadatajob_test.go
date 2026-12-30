@@ -14,7 +14,8 @@ import (
 )
 
 func TestIntegrationProvisioning_FixFolderMetadataJob(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "fix-folder-metadata-test-repo"
 	testRepo := common.TestRepo{
@@ -77,7 +78,8 @@ func TestIntegrationProvisioning_FixFolderMetadataJob(t *testing.T) {
 // that running the fix-folder-metadata job removes legacy .keep files from
 // folders once they have a _folder.json (whether pre-existing or newly created).
 func TestIntegrationProvisioning_FixFolderMetadataJob_RemovesKeepFiles(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "fix-folder-metadata-keep-files"
 	testRepo := common.TestRepo{

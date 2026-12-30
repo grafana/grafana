@@ -1,8 +1,6 @@
 package foldermetadata
 
 import (
-	"bytes"
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -22,7 +20,8 @@ import (
 // because the branch didn't exist yet, resolveRefToHash failed with ErrRefNotFound.
 // The fix falls back to reading from the configured branch.
 func TestIntegrationGitFiles_UpdateFolderMetadataOnNewBranch(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 
 	const repoName = "update-folder-metadata-branch"
 	helper.CreateGitRepo(t, repoName, nil, "write", "branch")
@@ -128,7 +127,8 @@ func TestIntegrationGitFiles_UpdateFolderMetadataOnNewBranch(t *testing.T) {
 // the target branch (which didn't exist yet), fell back to a hash-based folder UID,
 // and the RBAC ancestor walk failed because the hash-based UID wasn't in the folder tree.
 func TestIntegrationGitFiles_EditorCreatesDashboardOnNewBranchWithGranularPermissions(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 
 	const repoName = "editor-new-branch-granular-perms"
 	helper.CreateGitRepo(t, repoName, nil, "write", "branch")
@@ -143,7 +143,7 @@ func TestIntegrationGitFiles_EditorCreatesDashboardOnNewBranchWithGranularPermis
 	require.NotEmpty(t, folderUID, "team-a should have a stable UID from _folder.json")
 
 	// Grant editor granular permissions scoped to the repo root folder only.
-	helper.SetPermissions(helper.Org1.Editor, []resourcepermissions.SetResourcePermissionCommand{
+	helper.Environment.SetPermissions(t, helper.Users.Editor, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions:           []string{"dashboards:read", "dashboards:write", "dashboards:create", "dashboards:delete"},
 			Resource:          "folders",
@@ -189,32 +189,14 @@ func TestIntegrationGitFiles_EditorCreatesDashboardOnNewBranchWithGranularPermis
 func putFolderViaFilesAPI(t *testing.T, helper *common.GitTestHelper, repoName, folderPath, ref, message string, body []byte) *http.Response {
 	t.Helper()
 
-	addr := helper.GetEnv().Server.HTTPServer.Listener.Addr().String()
-	rawURL := fmt.Sprintf(
-		"http://admin:admin@%s/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories/%s/files/%s",
-		addr, repoName, folderPath,
-	)
-
-	parsedURL, err := url.Parse(rawURL)
-	require.NoError(t, err)
-
-	params := parsedURL.Query()
+	params := url.Values{}
 	if message != "" {
 		params.Set("message", message)
 	}
 	if ref != "" {
 		params.Set("ref", ref)
 	}
-	parsedURL.RawQuery = params.Encode()
-
-	req, err := http.NewRequest(http.MethodPut, parsedURL.String(), bytes.NewReader(body))
-	require.NoError(t, err)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-
-	return resp
+	return helper.NewFilesClient(repoName).Request(t, http.MethodPut, folderPath, params, body)
 }
 
 // readFolderFieldOnRef reads a field from a _folder.json on a specific branch

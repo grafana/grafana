@@ -13,7 +13,8 @@ import (
 )
 
 func TestIntegrationProvisioning_UpdateFolderMetadata(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "update-folder-metadata-repo"
 	helper.CreateLocalRepo(t, common.TestRepo{Name: repo, SyncTarget: "instance", Workflows: []string{"write"}})

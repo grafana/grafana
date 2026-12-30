@@ -41,9 +41,8 @@ func githubHealthCheckMockClient() *http.Client {
 // through a healthy GitHub-typed gittest repo return GitHub URL wrappers for both
 // new branch creation and a later update to the same branch.
 func TestIntegrationGitHubFiles_DashboardBranchURLs(t *testing.T) {
-	helper := sharedGitHelper(t)
-
-	helper.GetEnv().GithubRepoFactory.Client = githubHealthCheckMockClient()
+	t.Parallel()
+	helper := newGitHelper(t, githubHealthCheckMockClient())
 
 	const repoName = "github-dashboard-urls"
 	remote, _ := helper.CreateGithubRepo(t, repoName, nil, "", "write", "branch")
@@ -82,9 +81,8 @@ func TestIntegrationGitHubFiles_DashboardBranchURLs(t *testing.T) {
 // metadata branch update path returns URLs for the concrete _folder.json file,
 // which is the regression surface for folder rename/update operations.
 func TestIntegrationGitHubFiles_FolderMetadataBranchURLs(t *testing.T) {
-	helper := sharedGitHelper(t)
-
-	helper.GetEnv().GithubRepoFactory.Client = githubHealthCheckMockClient()
+	t.Parallel()
+	helper := newGitHelper(t, githubHealthCheckMockClient())
 
 	const repoName = "github-folder-urls"
 	remote, _ := helper.CreateGithubRepo(t, repoName, nil, "", "write", "branch")

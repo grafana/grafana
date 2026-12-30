@@ -12,7 +12,8 @@ import (
 )
 
 func TestIntegrationProvisioning_FixFolderMetadataJobAuthorization(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "fixfoldermetadata-auth-test"
 	testRepo := common.TestRepo{

@@ -76,6 +76,7 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store *sqlstor
 		wire.Bind(new(prometheus.Gatherer), new(*prometheus.Registry)),
 		wire.Bind(new(notifications.Service), new(*notifications.NotificationService)),
 		wire.Bind(new(ngrules.MaintenanceStore), new(*ngrules.RuleStore)),
+		wire.Struct(new(server.ProvisioningAPIDependencies), "*"),
 		wire.Struct(new(server.APIServices), "*"),
 	)
 	return nil, nil

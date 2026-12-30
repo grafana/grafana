@@ -32,8 +32,9 @@ func sha1Hex(data []byte) string {
 // TestIntegrationProvisioning_FullSync_MissingFolderMetadata verifies that a full sync on a repository that has folders
 // without _folder.json produces a warning job state and a MissingFolderMetadata condition reason.
 func TestIntegrationProvisioning_FullSync_MissingFolderMetadata(t *testing.T) {
+	t.Parallel()
 	t.Run("single folder", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "missing-folder-meta-single"
 		helper.CreateLocalRepo(t, common.TestRepo{
 			Name:       repo,
@@ -72,7 +73,7 @@ func TestIntegrationProvisioning_FullSync_MissingFolderMetadata(t *testing.T) {
 	})
 
 	t.Run("multiple folders", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "missing-folder-meta-multi"
 		helper.CreateLocalRepo(t, common.TestRepo{
 			Name:       repo,
@@ -117,7 +118,7 @@ func TestIntegrationProvisioning_FullSync_MissingFolderMetadata(t *testing.T) {
 	})
 
 	t.Run("completed with warnings", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "folder-meta-with-warnings"
 		helper.CreateLocalRepo(t, common.TestRepo{
 			Name:       repo,
@@ -195,8 +196,9 @@ func requireRepoFolderTitle(t *testing.T, helper *common.ProvisioningTestHelper,
 // TestIntegrationProvisioning_FullSync_FolderMetadataTitle verifies that
 // full sync uses spec.title from _folder.json when creating/updating folders.
 func TestIntegrationProvisioning_FullSync_FolderMetadataTitle(t *testing.T) {
+	t.Parallel()
 	t.Run("folder uses spec.title from _folder.json", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-title"
 
 		// Write _folder.json with a custom title different from the directory name.
@@ -217,7 +219,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataTitle(t *testing.T) {
 	})
 
 	t.Run("folder falls back to directory name when spec.title is empty", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-title-empty"
 
 		// Write _folder.json with an empty title — should fall back to directory name.
@@ -238,7 +240,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataTitle(t *testing.T) {
 	})
 
 	t.Run("folder uses directory name when no _folder.json exists", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-title-absent"
 
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -256,7 +258,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataTitle(t *testing.T) {
 	})
 
 	t.Run("nested folders use respective spec.title from _folder.json", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-title-nested"
 
 		writeToProvisioningPath(t, helper, "parent/_folder.json", folderMetadataJSON("parent-uid", "Parent Display"))
@@ -278,7 +280,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataTitle(t *testing.T) {
 	})
 
 	t.Run("directory rename preserves metadata title", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-title-rename"
 
 		writeToProvisioningPath(t, helper, "old-dir/_folder.json", folderMetadataJSON("stable-uid-rename", "My Team"))
@@ -307,7 +309,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataTitle(t *testing.T) {
 	})
 
 	t.Run("directory rename without metadata updates title to new directory name", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-no-meta-rename"
 
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -365,8 +367,9 @@ func requireRepoFolderChecksum(t *testing.T, helper *common.ProvisioningTestHelp
 // TestIntegrationProvisioning_FullSync_FolderMetadataChecksum verifies that
 // full sync persists the _folder.json hash as sourceChecksum on the Grafana folder.
 func TestIntegrationProvisioning_FullSync_FolderMetadataChecksum(t *testing.T) {
+	t.Parallel()
 	t.Run("folder has sourceChecksum after sync with _folder.json", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-checksum"
 
 		metadataContent := folderMetadataJSON("checksum-uid-1", "Checksum Folder")
@@ -388,7 +391,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataChecksum(t *testing.T) {
 	})
 
 	t.Run("folder without _folder.json has no sourceChecksum", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-no-meta-checksum"
 
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -427,7 +430,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataChecksum(t *testing.T) {
 	})
 
 	t.Run("nested folders both have sourceChecksum", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-checksum-nested"
 
 		parentContent := folderMetadataJSON("parent-ck-uid", "Parent")
@@ -454,8 +457,9 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataChecksum(t *testing.T) {
 // TestIntegrationProvisioning_FullSync_FolderMetadataReconciliation verifies that
 // full sync detects _folder.json changes via hash comparison and reconciles folder metadata.
 func TestIntegrationProvisioning_FullSync_FolderMetadataReconciliation(t *testing.T) {
+	t.Parallel()
 	t.Run("title update via _folder.json only", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-title-update"
 
 		// First sync: folder with original title.
@@ -486,7 +490,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataReconciliation(t *testin
 	})
 
 	t.Run("no update when _folder.json unchanged between syncs", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-no-change"
 
 		metadataContent := folderMetadataJSON("no-change-uid", "Stable Title")
@@ -515,8 +519,9 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataReconciliation(t *testin
 // TestIntegrationProvisioning_FullSync_FolderMetadataUIDChange verifies that
 // full sync handles UID changes in _folder.json by replacing the folder and re-parenting children.
 func TestIntegrationProvisioning_FullSync_FolderMetadataUIDChange(t *testing.T) {
+	t.Parallel()
 	t.Run("UID change replaces folder and re-parents dashboard", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-uid-change"
 
 		// First sync: folder with original UID.
@@ -582,7 +587,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataUIDChange(t *testing.T) 
 	})
 
 	t.Run("UID change deletes old folder and re-parents child folder", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "uid-change-child-folder"
 
 		// First sync: parent with original UID, child folder + dashboard inside.
@@ -626,7 +631,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataUIDChange(t *testing.T) 
 	})
 
 	t.Run("nested UID changes — both parent and child UIDs change", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "uid-change-nested"
 
 		// First sync: parent + child each with original UIDs.
@@ -667,7 +672,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataUIDChange(t *testing.T) 
 	})
 
 	t.Run("UID change on root-level folder re-parents dashboard", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "uid-change-root-level"
 
 		// First sync: root-level folder with original UID.
@@ -711,8 +716,9 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataUIDChange(t *testing.T) 
 // deleting a _folder.json between syncs causes the folder to revert to hash-based UID
 // and directory-name title, and that child resources are re-parented accordingly.
 func TestIntegrationProvisioning_FullSync_FolderMetadataDeletedReverts(t *testing.T) {
+	t.Parallel()
 	t.Run("folder reverts to hash-based UID and directory-name title", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-deleted-revert"
 
 		// First sync: folder with _folder.json (stable UID + custom title).
@@ -767,7 +773,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataDeletedReverts(t *testin
 	})
 
 	t.Run("nested: parent _folder.json deleted, child retains metadata", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-deleted-nested"
 
 		writeToProvisioningPath(t, helper, "parent/_folder.json", folderMetadataJSON("parent-uid", "Parent"))
@@ -827,7 +833,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataDeletedReverts(t *testin
 	})
 
 	t.Run("nested: parent _folder.json deleted while child UID changes", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "full-sync-meta-deleted-child-uid-change"
 
 		writeToProvisioningPath(t, helper, "parent/_folder.json", folderMetadataJSON("parent-uid", "Parent"))
@@ -888,8 +894,9 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataDeletedReverts(t *testin
 // the folder in place: the title reverts to the directory name, the checksum is cleared
 // and children are left untouched.
 func TestIntegrationProvisioning_FullSync_FolderMetadataDeletedFallbackUID(t *testing.T) {
+	t.Parallel()
 	t.Run("empty folder kept by .keep keeps its UID when metadata UID equals fallback", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "fs-meta-del-fb-empty"
 
 		uid := resources.ParseFolder("team/", repo).ID
@@ -931,7 +938,7 @@ func TestIntegrationProvisioning_FullSync_FolderMetadataDeletedFallbackUID(t *te
 	})
 
 	t.Run("folder with dashboard and child folder keeps UID and parents when metadata UID equals fallback", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		const repo = "fs-meta-del-fb-children"
 
 		uid := resources.ParseFolder("team/", repo).ID

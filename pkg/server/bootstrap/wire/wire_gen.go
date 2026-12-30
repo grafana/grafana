@@ -2904,6 +2904,43 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 	teamGroupsHandlerProvider := externalgroupmapping.ProvideNoopTeamGroupsHandlerProvider()
 	noopSearchREST := externalgroupmapping.ProvideNoopSearchREST()
 	externalGroupReconciler := _wireNoopExternalGroupReconcilerValue
+	v9 := _wireValue
+	decryptAuthorizer := decrypt.ProvideDecryptAuthorizer(tracer, v9)
+	decryptStorage, err := metadata.ProvideDecryptStorage(tracer, ossKeeperService, keeperMetadataStorage, secureValueMetadataStorage, decryptAuthorizer, reg)
+	if err != nil {
+		return nil, err
+	}
+	decryptService, err := decrypt.ProvideDecryptService(cfg, tracer, decryptStorage)
+	if err != nil {
+		return nil, err
+	}
+	factory := github.ProvideFactory()
+	webhookExtraBuilder := webhooks.ProvideWebhooksWithImages(cfg, renderingService, v5, reg)
+	v10 := extras.ProvideProvisioningOSSRepositoryExtras(cfg, decryptService, factory, webhookExtraBuilder, reg)
+	repositoryFactory, err := extras.ProvideFactoryFromConfig(cfg, tracingService, v10)
+	if err != nil {
+		return nil, err
+	}
+	githubFactory := github2.ProvideFactory()
+	v11 := extras.ProvideProvisioningOSSConnectionExtras(cfg, decryptService, githubFactory, factory, reg)
+	connectionFactory, err := extras.ProvideConnectionFactoryFromConfig(cfg, tracingService, v11)
+	if err != nil {
+		return nil, err
+	}
+	v12 := extras.ProvideProvisioningExtraAPIs(webhookExtraBuilder)
+	quotaGetter := extras.ProvideQuotaGetter(cfg)
+	supportedResourceProvider, err := provisioning3.ProvideSupportedResourceProvider(cfg)
+	if err != nil {
+		return nil, err
+	}
+	provisioningAPIDependencies := server.ProvisioningAPIDependencies{
+		RepositoryFactory:  repositoryFactory,
+		ConnectionFactory:  connectionFactory,
+		ExtraBuilders:      v12,
+		QuotaGetter:        quotaGetter,
+		SupportedResources: supportedResourceProvider,
+		GithubRepoFactory:  factory,
+	}
 	authService, err := jwt.ProvideService(cfg, remoteCache)
 	if err != nil {
 		return nil, err
@@ -2958,6 +2995,7 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 		AuthInfoStore:                loginStore,
 		Router:                       grafanaRouter,
 		PluginAuth:                   config,
+		Provisioning:                 provisioningAPIDependencies,
 		Registration:                 registration,
 		Features:                     featureToggles,
 		Tracer:                       tracingService,

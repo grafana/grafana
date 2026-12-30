@@ -26,7 +26,8 @@ import (
 // pkg/registry/apis/folders.ErrAPIInvalidUIDChars, which carries the
 // "folder.invalid-uid-chars" message ID.
 func TestIntegrationProvisioning_FullSync_FolderInvalidUIDChars(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "folder-invalid-uid-chars-repo"
 	// Contains a space — illegal per the folder API's DNS-name validation.

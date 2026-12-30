@@ -374,6 +374,11 @@ type K8sResourceClient struct {
 	Resource dynamic.ResourceInterface
 }
 
+// NewResourceClient adds the legacy snapshot helpers to an existing resource client.
+func NewResourceClient(t *testing.T, client dynamic.ResourceInterface) *K8sResourceClient {
+	return &K8sResourceClient{t: t, Resource: client}
+}
+
 // newOptimizedRestConfig creates a base rest.Config optimized for integration tests.
 // It disables client-side rate limiting and uses an optimized HTTP transport.
 func newOptimizedRestConfig(host string) *rest.Config {

@@ -32,7 +32,8 @@ import (
 //     a future change surfaces it on the condition)
 //   - reruns produce the same warning state without state corruption
 func TestIntegrationProvisioning_FullSync_FolderUIDTooLong(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "folder-uid-too-long-repo"
 	// 41 characters — one over the 40-char ceiling enforced by the folder API.

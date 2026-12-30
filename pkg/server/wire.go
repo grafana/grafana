@@ -67,6 +67,7 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store *sqlstor
 		wire.Bind(new(promclient.Gatherer), new(*promclient.Registry)),
 		wire.Bind(new(notifications.Service), new(*notifications.NotificationService)),
 		wire.Bind(new(ngrules.MaintenanceStore), new(*ngrules.RuleStore)),
+		wire.Struct(new(ProvisioningAPIDependencies), "*"),
 		wire.Struct(new(APIServices), "*"),
 	)
 	return nil, nil

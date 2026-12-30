@@ -13,7 +13,8 @@ import (
 )
 
 func TestIntegrationProvisioning_FilesRoleFallbackDoesNotBypassFolderPermissions(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 	const repoName = "role-fallback-authz"
 
 	helper.CreateFolderlessTargetGitRepo(t, repoName, map[string][]byte{
@@ -25,8 +26,8 @@ func TestIntegrationProvisioning_FilesRoleFallbackDoesNotBypassFolderPermissions
 	}, "write")
 	helper.SyncAndWait(t, repoName)
 
-	_, code, err := common.PostHelper(t, *helper.K8sTestHelper, "/api/folders/fallback-private/permissions",
-		map[string]any{"items": []map[string]any{}}, helper.Org1.Admin)
+	_, code, err := postPermissions(t, helper.ProvisioningTestHelper, "/api/folders/fallback-private/permissions",
+		map[string]any{"items": []map[string]any{}})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, code)
 
@@ -98,7 +99,8 @@ func TestIntegrationProvisioning_FilesRoleFallbackDoesNotBypassFolderPermissions
 }
 
 func TestIntegrationProvisioning_FilesRoleFallbackSyncedAncestor(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 	const repoName = "role-fallback-ancestor"
 
 	helper.CreateGitRepo(t, repoName, map[string][]byte{
@@ -106,8 +108,8 @@ func TestIntegrationProvisioning_FilesRoleFallbackSyncedAncestor(t *testing.T) {
 	}, "write")
 	helper.SyncAndWait(t, repoName)
 
-	_, code, err := common.PostHelper(t, *helper.K8sTestHelper, "/api/folders/ancestor-private/permissions",
-		map[string]any{"items": []map[string]any{}}, helper.Org1.Admin)
+	_, code, err := postPermissions(t, helper.ProvisioningTestHelper, "/api/folders/ancestor-private/permissions",
+		map[string]any{"items": []map[string]any{}})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, code)
 
@@ -118,7 +120,8 @@ func TestIntegrationProvisioning_FilesRoleFallbackSyncedAncestor(t *testing.T) {
 }
 
 func TestIntegrationProvisioning_FilesRoleFallbackRootPreview(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 	const repoName = "role-fallback-root-preview"
 
 	_, local := helper.CreateGitRepo(t, repoName, map[string][]byte{

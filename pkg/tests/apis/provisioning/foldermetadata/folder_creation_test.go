@@ -17,7 +17,8 @@ import (
 // associations, and permissions, including after resync. Creating the existing parent
 // again must return a conflict without adding metadata.
 func TestIntegrationProvisioning_CreateFolder_LegacyParent(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 	const (
 		repo         = "legacy-parent-creation"
 		dashboardUID = "legacy-parent-dashboard"
@@ -74,7 +75,8 @@ func TestIntegrationProvisioning_CreateFolder_LegacyParent(t *testing.T) {
 }
 
 func TestIntegrationProvisioning_CreateFolder_FolderMetadata(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "folder-metadata-test-repo"
 	helper.CreateLocalRepo(t, common.TestRepo{

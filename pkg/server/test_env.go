@@ -6,8 +6,10 @@ import (
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/mock"
 
+	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	githubconnection "github.com/grafana/grafana/apps/provisioning/pkg/connection/github"
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
+	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository/github"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
 	"github.com/grafana/grafana/pkg/api"
@@ -24,6 +26,8 @@ import (
 	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/externalgroupmapping"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -134,6 +138,16 @@ func (env TestEnv) APIServerHandler() http.HandlerFunc {
 	return nil
 }
 
+// ProvisioningAPIDependencies contains the edition-specific provisioning providers for API tests.
+type ProvisioningAPIDependencies struct {
+	RepositoryFactory  repository.Factory
+	ConnectionFactory  connection.Factory
+	ExtraBuilders      []provisioning.ExtraBuilder
+	QuotaGetter        quotas.QuotaGetter
+	SupportedResources resources.SupportedResourceProvider
+	GithubRepoFactory  *github.Factory
+}
+
 // APIServices exposes the production dependencies used by isolated API tests.
 // The normal server sets own their construction and authentication registration.
 type APIServices struct {
@@ -180,6 +194,7 @@ type APIServices struct {
 	AuthInfoStore                login.Store
 	Router                       *router.GrafanaRouter
 	PluginAuth                   *pluginauth.Config
+	Provisioning                 ProvisioningAPIDependencies
 	Registration                 authnimpl.Registration
 	Features                     featuremgmt.FeatureToggles
 	Tracer                       *tracing.TracingService

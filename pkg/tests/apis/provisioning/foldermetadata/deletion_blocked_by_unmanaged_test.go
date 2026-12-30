@@ -20,7 +20,8 @@ import (
 // folder API refuses to delete the non-empty folder, so status.deletion names
 // that folder. Removing the unmanaged dashboard lets the retry complete.
 func TestIntegrationProvisioning_RepositoryDeletionBlockedByUnmanagedResources(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const (
 		repo        = "mixed-owner-repo"

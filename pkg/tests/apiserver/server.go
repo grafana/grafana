@@ -77,6 +77,8 @@ type Options struct {
 	Configure    func(*setting.Cfg)
 	FeatureFlags []string
 	Register     func(*Environment)
+	// Start starts background services after the server starts, before checking readiness.
+	Start func(*Environment)
 	// Database lets a restarted server reuse a database owned by the same test.
 	Database *sqlstore.SQLStore
 }
@@ -355,6 +357,9 @@ func New(t *testing.T, opts Options) *Environment {
 	}
 	require.NoError(t, requestRouter.StartAsync(env.Context(t.Context())))
 	require.NoError(t, requestRouter.AwaitRunning(ctx))
+	if opts.Start != nil {
+		opts.Start(env)
+	}
 	loopback, err := server.GetRestConfig(ctx)
 	require.NoError(t, err)
 	client, err := clientrest.HTTPClientFor(loopback)
@@ -781,7 +786,13 @@ func LoadYAMLOrJSONFile(t *testing.T, path string) *unstructured.Unstructured {
 	t.Helper()
 	data, err := os.ReadFile(path) //nolint:gosec // The test supplies the fixture path.
 	require.NoError(t, err)
-	data, err = yaml.ToJSON(data)
+	return LoadYAMLOrJSON(t, data)
+}
+
+// LoadYAMLOrJSON parses a Kubernetes fixture after template rendering.
+func LoadYAMLOrJSON(t *testing.T, data []byte) *unstructured.Unstructured {
+	t.Helper()
+	data, err := yaml.ToJSON(data)
 	require.NoError(t, err)
 	var object unstructured.Unstructured
 	require.NoError(t, json.Unmarshal(data, &object))

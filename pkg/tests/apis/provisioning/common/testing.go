@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/google/go-github/v82/github"
+	"github.com/grafana/dskit/services"
 	ghmock "github.com/migueleliasweb/go-github-mock/src/mock"
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/stretchr/testify/assert"
@@ -42,9 +43,13 @@ import (
 	githubConnection "github.com/grafana/grafana/apps/provisioning/pkg/connection/github"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/db"
+	provisioningoperators "github.com/grafana/grafana/pkg/operators/provisioning"
+	provisioningapi "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/fixture"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/grafana/nanogit/gittest"
@@ -84,16 +89,19 @@ exECgYBFAGKYTIeGAvhIvD5TphLpbCyeVLBIq5hRyrdRY+6Iwqdr5PGvLPKwin5+
 u5/wOyuHp1cIBnjeN41/pluOWFBHI9xLW3ExLtmYMiecJ8VdRA==
 -----END RSA PRIVATE KEY-----` // trufflehog:ignore
 
-type ProvisioningTestHelper struct{ *fixture.Helper }
+type ProvisioningTestHelper struct {
+	*fixture.Helper
+	Users apiserver.OrgUsers
+}
 
 func (h *ProvisioningTestHelper) WithNamespace(t *testing.T, namespace string, user apis.User) *ProvisioningTestHelper {
 	t.Helper()
-	return &ProvisioningTestHelper{h.Helper.WithNamespace(t, namespace, user)}
+	return &ProvisioningTestHelper{Helper: h.Helper.WithNamespace(t, namespace, user)}
 }
 
 func NewProvisioningTestHelper(t *testing.T, k8sHelper *apis.K8sTestHelper, provisioningPath string) *ProvisioningTestHelper {
 	t.Helper()
-	return &ProvisioningTestHelper{fixture.New(t, k8sHelper, provisioningPath)}
+	return &ProvisioningTestHelper{Helper: fixture.New(t, k8sHelper, provisioningPath)}
 }
 
 // Cleanup deletes all provisioning resources in the helper's namespace.
@@ -475,7 +483,7 @@ func (h *ProvisioningTestHelper) RenderObject(t *testing.T, filePath string, val
 	err = tmpl.Execute(&buf, values)
 	require.NoError(t, err, "failed to execute template")
 
-	return h.LoadYAMLOrJSON(buf.String())
+	return apiserver.LoadYAMLOrJSON(t, []byte(buf.String()))
 }
 
 // CopyToProvisioningPath copies a file to the provisioning path.
@@ -1368,7 +1376,7 @@ func (h *ProvisioningTestHelper) ExportedResourceFiles(t *testing.T, groupPrefix
 		default:
 			return nil
 		}
-		apiVersion, _, _ := unstructured.NestedString(h.LoadYAMLOrJSONFile(p).Object, "apiVersion")
+		apiVersion, _, _ := unstructured.NestedString(apiserver.LoadYAMLOrJSONFile(t, p).Object, "apiVersion")
 		if strings.HasPrefix(apiVersion, groupPrefix) {
 			matches = append(matches, p)
 		}
@@ -1760,15 +1768,8 @@ type FilesPostOptions struct {
 }
 
 func (h *ProvisioningTestHelper) PostFilesRequest(t *testing.T, repo string, opts FilesPostOptions) *http.Response {
-	addr := h.GetEnv().Server.HTTPServer.Listener.Addr().String()
-	baseUrl := fmt.Sprintf("http://admin:admin@%s/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories/%s/files/%s",
-		addr, repo, opts.TargetPath)
-
-	// Build the URL with proper query parameter encoding
-	parsedUrl, err := url.Parse(baseUrl)
-	require.NoError(t, err)
-	params := parsedUrl.Query()
-
+	t.Helper()
+	params := url.Values{}
 	if opts.OriginalPath != "" {
 		params.Set("originalPath", opts.OriginalPath)
 	}
@@ -1778,16 +1779,7 @@ func (h *ProvisioningTestHelper) PostFilesRequest(t *testing.T, repo string, opt
 	if opts.Ref != "" {
 		params.Set("ref", opts.Ref)
 	}
-	parsedUrl.RawQuery = params.Encode()
-
-	req, err := http.NewRequest(http.MethodPost, parsedUrl.String(), strings.NewReader(opts.Body))
-	require.NoError(t, err)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-
-	return resp
+	return h.NewFilesClient(repo).Request(t, http.MethodPost, opts.TargetPath, params, []byte(opts.Body))
 }
 
 // ListRepositoryFiles returns the file listing from the repository's files endpoint
@@ -1827,11 +1819,57 @@ func (c *FilesClient) WithUser(user string) *FilesClient {
 	return &FilesClient{helper: c.helper, repo: c.repo, user: user}
 }
 
-// URL returns the full HTTP URL for the given file or directory path.
+// URL returns the full HTTP URL for the legacy fixture's file or directory path.
 func (c *FilesClient) URL(filePath string) string {
 	addr := c.helper.GetEnv().Server.HTTPServer.Listener.Addr().String()
-	return fmt.Sprintf("http://%s@%s/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories/%s/files/%s",
-		c.user, addr, c.repo, filePath)
+	return "http://" + c.user + "@" + addr + c.path(filePath)
+}
+
+func (c *FilesClient) path(filePath string) string {
+	return fmt.Sprintf("/apis/provisioning.grafana.app/v0alpha1/namespaces/%s/repositories/%s/files/%s",
+		c.helper.Namespace, c.repo, filePath)
+}
+
+// Request preserves trailing slashes on folder paths and returns the raw response.
+func (c *FilesClient) Request(t *testing.T, method, filePath string, params url.Values, body []byte) *http.Response {
+	t.Helper()
+	client, target := c.helper.HTTPClient(t, c.user)
+	parsedURL, err := url.Parse(target + c.path(filePath))
+	require.NoError(t, err)
+	if len(params) != 0 {
+		parsedURL.RawQuery = params.Encode()
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, parsedURL.String(), bytes.NewReader(body))
+	require.NoError(t, err)
+	if login, password, ok := strings.Cut(c.user, ":"); ok && c.helper.Environment == nil {
+		req.SetBasicAuth(login, password)
+	}
+	if body != nil || method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	return resp
+}
+
+// HTTPClient sends a request with the same fixture role on either harness.
+func (h *ProvisioningTestHelper) HTTPClient(t *testing.T, credentials string) (*http.Client, string) {
+	t.Helper()
+	if h.Environment == nil {
+		addr := h.GetEnv().Server.HTTPServer.Listener.Addr().String()
+		return http.DefaultClient, "http://" + addr
+	}
+	switch credentials {
+	case "admin:admin":
+		return h.Environment.HTTPClient(t, h.Users.Admin)
+	case "editor:editor":
+		return h.Environment.HTTPClient(t, h.Users.Editor)
+	case "viewer:viewer":
+		return h.Environment.HTTPClient(t, h.Users.Viewer)
+	default:
+		t.Fatalf("no in-process fixture for the requested caller")
+		return nil, ""
+	}
 }
 
 // FilesResponse holds the status code and body from a files endpoint request.
@@ -1847,17 +1885,7 @@ func (r *FilesResponse) BodyString() string { return string(r.Body) }
 // The response body is read and closed before returning.
 func (c *FilesClient) Do(t *testing.T, method, filePath string, body []byte) *FilesResponse {
 	t.Helper()
-	var bodyReader io.Reader
-	if body != nil {
-		bodyReader = bytes.NewReader(body)
-	}
-	req, err := http.NewRequest(method, c.URL(filePath), bodyReader)
-	require.NoError(t, err)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
+	resp := c.Request(t, method, filePath, nil, body)
 	defer func() {
 		require.NoError(t, resp.Body.Close())
 	}()
@@ -2899,6 +2927,106 @@ func NewSharedGitEnv(options ...GrafanaOption) *SharedGitEnv {
 	return &SharedGitEnv{options: options}
 }
 
+// NewInProcess starts provisioning's production API and operators on the API test harness.
+func NewInProcess(t *testing.T, repositoryTypes []string, githubClient *http.Client) *ProvisioningTestHelper {
+	t.Helper()
+	testutil.SkipIntegrationTestInShortMode(t)
+	provisioningPath := t.TempDir()
+	defaults := fixture.DefaultGrafanaOpts(provisioningPath)
+	var operators []services.Service
+	env := apiserver.New(t, apiserver.Options{
+		FeatureFlags: defaults.EnableFeatureToggles,
+		Configure: func(cfg *setting.Cfg) {
+			cfg.Env = setting.Dev
+			cfg.EnableSearch = true
+			cfg.UnifiedStorage = defaults.UnifiedStorageConfig
+			cfg.ResourceVersionBatchTransactionTimeout = defaults.UnifiedStorageResourceVersionBatchTransactionTimeout
+			cfg.PermittedProvisioningPaths = []string{".", provisioningPath}
+			cfg.ProvisioningAllowedTargets = defaults.ProvisioningAllowedTargets
+			cfg.ProvisioningAllowInsecure = defaults.ProvisioningAllowInsecure
+			cfg.ProvisioningRepositoryTypes = repositoryTypes
+			cfg.ProvisioningMaxRepositories = 0
+			cfg.Raw.Section("provisioning").Key("allowed_git_urls").SetValue("localhost, 127.0.0.1, github.enterprise.example.com, ghes.example.com")
+		},
+		Register: func(env *apiserver.Environment) {
+			env.RegisterDashboards()
+			deps := env.Provisioning
+			if githubClient == nil {
+				githubClient = ghmock.NewMockedHTTPClient()
+			}
+			deps.GithubRepoFactory.Client = githubClient
+			_, err := provisioningapi.RegisterDependencies(env.Cfg, env.Permissions, env.Features)
+			require.NoError(t, err)
+			api, err := provisioningapi.RegisterAPIServer(env.Context(t.Context()), env.Cfg, env.Features, env.Registrar,
+				env.Registry, env.ResourceClient, env.RestConfigProvider, env.AccessClient, deps.ExtraBuilders,
+				deps.RepositoryFactory, deps.ConnectionFactory, deps.QuotaGetter, env.Router, deps.SupportedResources)
+			require.NoError(t, err)
+			bootstrap, err := provisioningapi.ProvideBootstrapService(env.Cfg, api)
+			require.NoError(t, err)
+			host := provisioningoperators.ProvideServerHost(env.Cfg, api, env.Registry, env.ResourceClient, provisioningapi.ProvideInformerMetrics(env.Registry))
+			operators = []services.Service{
+				bootstrap,
+				provisioningoperators.ProvideConnectionControllerService(host, nil, env.Tracer),
+				provisioningoperators.ProvideRepositoryControllerService(host, bootstrap, nil, env.Tracer),
+				provisioningoperators.ProvideJobQueueService(host, nil, env.Tracer, env.HTTPServer.RenderService, env.ResourceClient),
+				provisioningoperators.ProvideJobsService(host, env.Tracer),
+			}
+		},
+		Start: func(env *apiserver.Environment) {
+			manager, err := services.NewManager(operators...)
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
+				defer cancel()
+				require.NoError(t, services.StopManagerAndAwaitStopped(ctx, manager))
+				for _, svc := range operators {
+					require.NoError(t, svc.FailureCase())
+				}
+			})
+			require.NoError(t, services.StartManagerAndAwaitHealthy(env.Context(t.Context()), manager))
+		},
+	})
+	users := env.CreateOrgUsers(t, apiserver.OrgUsersArgs{GrafanaAdmin: true})
+	return &ProvisioningTestHelper{Helper: fixture.NewInProcess(t, env, users, provisioningPath), Users: users}
+}
+
+// InProcessGitEnv shares only the Git fixture. Each test owns its API server.
+type InProcessGitEnv struct {
+	once       sync.Once
+	server     *gittest.Server
+	githubUser *gittest.User
+	err        error
+}
+
+func (e *InProcessGitEnv) New(t *testing.T, repositoryTypes []string, githubClient *http.Client) *GitTestHelper {
+	t.Helper()
+	testutil.SkipIntegrationTestInShortMode(t)
+	e.once.Do(func() {
+		ctx := context.WithoutCancel(t.Context())
+		e.server, e.err = gittest.NewServer(ctx, gittest.WithLogger(gittest.NewWriterLogger(os.Stderr)))
+		if e.err == nil {
+			e.githubUser, e.err = e.server.CreateUser(ctx, gittest.WithUsername("git"))
+		}
+	})
+	require.NoError(t, e.err)
+	h := &GitTestHelper{
+		ProvisioningTestHelper: NewInProcess(t, repositoryTypes, githubClient),
+		gitServer:              e.server,
+		exportRepoInfos:        make(map[string]*exportRepoInfo),
+	}
+	h.githubUserOnce.Do(func() { h.githubUser = e.githubUser })
+	return h
+}
+
+func (e *InProcessGitEnv) RunTestMain(m *testing.M) {
+	apiserver.Run(m)
+	if e.server != nil {
+		if err := e.server.Cleanup(); err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "failed to clean up Git server: %v\n", err)
+		}
+	}
+}
+
 // RunGrafanaWithGitServer starts both a Grafana test instance and a git server.
 func RunGrafanaWithGitServer(t *testing.T, options ...GrafanaOption) *GitTestHelper {
 	t.Helper()
@@ -3164,7 +3292,11 @@ func (h *GitTestHelper) createRepo(
 		require.NoError(t, err, "failed to create user")
 	}
 
-	remote, local := h.CreateRemoteGitRepo(t, repoName, user, opts.initialFiles)
+	remoteName := repoName
+	if h.Environment != nil && repoType == "github" {
+		remoteName = gittest.RandomRepoName()
+	}
+	remote, local := h.CreateRemoteGitRepo(t, remoteName, user, opts.initialFiles)
 
 	if opts.exportRepo {
 		h.exportRepoInfos[repoName] = &exportRepoInfo{user: user, remote: remote}

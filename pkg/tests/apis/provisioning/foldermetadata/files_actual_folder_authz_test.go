@@ -36,7 +36,8 @@ func createWriteRepoWithTarget(t *testing.T, helper *common.ProvisioningTestHelp
 }
 
 func TestIntegrationProvisioning_FilesAuthorizeAgainstActualFolder(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "actual-folder-authz"
 
@@ -59,11 +60,11 @@ func TestIntegrationProvisioning_FilesAuthorizeAgainstActualFolder(t *testing.T)
 	helper.SyncAndWait(t, repoName, nil)
 
 	setEditorPermission := func(folderUID string, permission int) {
-		_, code, err := common.PostHelper(t, *helper.K8sTestHelper, "/api/folders/"+folderUID+"/permissions",
+		_, code, err := postPermissions(t, helper, "/api/folders/"+folderUID+"/permissions",
 			map[string]any{"items": []map[string]any{
 				{"role": "Viewer", "permission": 1},
 				{"role": "Editor", "permission": permission},
-			}}, helper.Org1.Admin)
+			}})
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, code)
 	}
@@ -72,11 +73,11 @@ func TestIntegrationProvisioning_FilesAuthorizeAgainstActualFolder(t *testing.T)
 	setEditorPermission("public-uid", 2)
 
 	for _, uid := range []string{"authz-editable", "authz-editable-cross"} {
-		_, code, err := common.PostHelper(t, *helper.K8sTestHelper, "/api/dashboards/uid/"+uid+"/permissions",
+		_, code, err := postPermissions(t, helper, "/api/dashboards/uid/"+uid+"/permissions",
 			map[string]any{"items": []map[string]any{
 				{"role": "Viewer", "permission": 1},
 				{"role": "Editor", "permission": 2},
-			}}, helper.Org1.Admin)
+			}})
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, code)
 	}
@@ -145,7 +146,8 @@ func TestIntegrationProvisioning_FilesAuthorizeAgainstActualFolder(t *testing.T)
 }
 
 func TestIntegrationProvisioning_FilesAuthorizeRootLevelResources(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "root-level-authz"
 
@@ -166,29 +168,29 @@ func TestIntegrationProvisioning_FilesAuthorizeRootLevelResources(t *testing.T) 
 	createWriteRepoWithTarget(t, helper, repoName, "instance")
 	helper.SyncAndWait(t, repoName, nil)
 
-	_, code, err := common.PostHelper(t, *helper.K8sTestHelper, "/api/dashboards/uid/authz-root-dash/permissions",
+	_, code, err := postPermissions(t, helper, "/api/dashboards/uid/authz-root-dash/permissions",
 		map[string]any{"items": []map[string]any{
 			{"role": "Viewer", "permission": 1},
 			{"role": "Editor", "permission": 1},
-		}}, helper.Org1.Admin)
+		}})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, code)
 
 	for _, uid := range []string{"authz-root-editable", "authz-root-editable-cross"} {
-		_, code, err = common.PostHelper(t, *helper.K8sTestHelper, "/api/dashboards/uid/"+uid+"/permissions",
+		_, code, err = postPermissions(t, helper, "/api/dashboards/uid/"+uid+"/permissions",
 			map[string]any{"items": []map[string]any{
 				{"role": "Viewer", "permission": 1},
 				{"role": "Editor", "permission": 2},
-			}}, helper.Org1.Admin)
+			}})
 		require.NoError(t, err)
 		require.Equal(t, http.StatusOK, code)
 	}
 
-	_, code, err = common.PostHelper(t, *helper.K8sTestHelper, "/api/folders/root-sub-uid/permissions",
+	_, code, err = postPermissions(t, helper, "/api/folders/root-sub-uid/permissions",
 		map[string]any{"items": []map[string]any{
 			{"role": "Viewer", "permission": 1},
 			{"role": "Editor", "permission": 2},
-		}}, helper.Org1.Admin)
+		}})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, code)
 
@@ -231,7 +233,8 @@ func TestIntegrationProvisioning_FilesAuthorizeRootLevelResources(t *testing.T) 
 }
 
 func TestIntegrationProvisioning_FilesUpdateWithDefaultFolderPermissions(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 	const repoName = "default-folder-authz"
 
 	writeToProvisioningPath(t, helper, "folder/_folder.json", folderMetadataJSON("default-folder-uid", "Default"))
