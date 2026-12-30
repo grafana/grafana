@@ -5,7 +5,9 @@ syntax = "proto3";
 // logproto.pb.go file as well.
 //
 // Install gogoslick from https://github.com/gogo/protobuf
-// protoc --proto_path=$GOPATH/src/ --proto_path=. --gogoslick_out=plugins=grpc:. logproto.proto
+// protoc --proto_path=$GOPATH/src/ --proto_path=. \
+//   --gogoslick_out=plugins=grpc,Mgoogle/protobuf/timestamp.proto=google.golang.org/protobuf/types/known/timestamppb:. \
+//   logproto.proto
 
 package logproto;
 
