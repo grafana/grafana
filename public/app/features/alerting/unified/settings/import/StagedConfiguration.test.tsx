@@ -280,6 +280,56 @@ describe('StagedConfiguration', () => {
     expect(getViewHrefs()).not.toContainEqual(expect.stringContaining('/receivers/uid-default/edit'));
   });
 
+  it('counts each resource kind and leaves out the kinds the config does not have', () => {
+    const { rerender } = render(<StagedConfiguration stagedConfig={stagedConfig} canPromote canRevert />);
+
+    expect(within(ui.contactPointsSection.get()).getByText('2')).toBeInTheDocument();
+    expect(within(byRole('button', { name: /templates/i }).get()).getByText('1')).toBeInTheDocument();
+    expect(within(byRole('button', { name: /time intervals/i }).get()).getByText('1')).toBeInTheDocument();
+    expect(within(byRole('button', { name: /inhibition rules/i }).get()).getByText('1')).toBeInTheDocument();
+
+    rerender(
+      <StagedConfiguration
+        stagedConfig={{ ...stagedConfig, alertmanager_config: 'templates: [a.tmpl]' }}
+        canPromote
+        canRevert
+      />
+    );
+
+    expect(byRole('button', { name: /templates/i }).get()).toBeInTheDocument();
+    expect(ui.contactPointsSection.query()).not.toBeInTheDocument();
+    expect(byRole('button', { name: /inhibition rules/i }).query()).not.toBeInTheDocument();
+  });
+
+  it('reports each section as expanded only once it is open', async () => {
+    const { user } = render(<StagedConfiguration stagedConfig={stagedConfig} canPromote canRevert />);
+    expect(ui.contactPointsSection.get()).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(ui.contactPointsSection.get());
+
+    expect(ui.contactPointsSection.get()).toHaveAttribute('aria-expanded', 'true');
+    expect(ui.notificationPoliciesSection.get()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('does not ask for the contact points when the config has no receivers', async () => {
+    const requests: string[] = [];
+    const record = ({ request }: { request: Request }) => requests.push(request.url);
+    server.events.on('request:start', record);
+
+    render(
+      <StagedConfiguration
+        stagedConfig={{ ...stagedConfig, alertmanager_config: 'templates: [a.tmpl]' }}
+        canPromote
+        canRevert
+      />
+    );
+    await waitFor(() => expect(byRole('button', { name: /templates/i }).get()).toBeInTheDocument());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    server.events.removeListener('request:start', record);
+
+    expect(requests.filter((url) => url.includes('/receivers'))).toEqual([]);
+  });
+
   it('shows an error when the configuration cannot be parsed', () => {
     render(
       <StagedConfiguration
