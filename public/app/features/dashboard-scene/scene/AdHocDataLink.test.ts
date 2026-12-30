@@ -18,6 +18,18 @@ describe('ad hoc filter data links', () => {
     expect(variable.state.filters).toMatchObject([{ key: 'country', value }]);
   });
 
+  it.each(['/d-solo/uid', '/dashboard/db/name', '/dashboard-solo/db/name'])('preserves filter values on %s', (path) => {
+    const query = getQuery(path + '?var-Filters=country|=|${__value.raw}', 'a,b');
+    const variable = new AdHocFiltersVariable({ name: 'Filters' });
+    variable.urlSync!.updateFromUrl(query);
+    expect(variable.state.filters).toMatchObject([{ key: 'country', operator: '=', value: 'a,b' }]);
+  });
+
+  it.each(['/explore', '/dashboards/list'])('leaves non-dashboard links to %s unchanged', (path) => {
+    const query = getQuery(path + '?var-Filters=country|=|${__value.raw}', 'a,b');
+    expect(query['var-Filters']).toBe('country|=|a,b');
+  });
+
   it('keeps commas in a pipe-separated textbox pattern', () => {
     const query = getQuery('/d/test/details?var-pattern=api|web|${__value.raw}', 'a,b');
     expect(query['var-pattern']).toBe('api|web|a,b');

@@ -671,7 +671,7 @@ function interpolateDataLink(href: string, interpolate: (text: string) => string
       continue;
     }
 
-    if (offset === 0 && !interpolate(href.split(/[?#]/, 1)[0]).includes('/d/')) {
+    if (offset === 0 && !/\/(?:d|dashboard)(?:-solo)?\//.test(interpolate(href.split(/[?#]/, 1)[0]))) {
       return interpolate(href);
     }
     const values = param.slice(key.length + firstPipe.length + operator.length + secondPipe.length);
