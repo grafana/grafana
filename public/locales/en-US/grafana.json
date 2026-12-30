@@ -2356,8 +2356,7 @@
       "validate": "Validate",
       "validate-409": "A rule with this name already exists in the folder",
       "validate-rejected": "The manifest was not accepted",
-      "validate-success": "Manifest validated against the alerting API",
-      "validating": "Validating…"
+      "validate-success": "Manifest validated against the alerting API"
     },
     "k8s-rule-manifest-preview": {
       "load-failed-body": "The rule could not be fetched from the alerting API.",

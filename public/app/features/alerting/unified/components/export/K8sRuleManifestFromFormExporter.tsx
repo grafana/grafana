@@ -1,8 +1,9 @@
 import { dump } from 'js-yaml';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Trans, t } from '@grafana/i18n';
-import { Alert, Box, Button, Spinner, Stack, Text } from '@grafana/ui';
+import { Button } from '@grafana/ui';
+import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -99,76 +100,44 @@ function K8sRuleManifestFromFormPreview({
   const canCreate = contextSrv.hasPermission(AccessControlAction.AlertingRuleCreate);
   const validate = useValidateRuleDryRun(kind);
   const folderUid = values.folder?.uid;
+  const notifyApp = useAppNotification();
+
+  // Surface Validate's result as a toast so the drawer's layout (FileExportPreview assumes a
+  // single, full-height child) stays intact. Inline alerts here collapsed the code editor.
+  useEffect(() => {
+    if (validate.state.kind === 'success') {
+      notifyApp.success(
+        t('alerting.k8s-rule-manifest-from-form.validate-success', 'Manifest validated against the alerting API')
+      );
+    } else if (validate.state.kind === 'error') {
+      const title =
+        validate.state.httpStatus === 409
+          ? t('alerting.k8s-rule-manifest-from-form.validate-409', 'A rule with this name already exists in the folder')
+          : t('alerting.k8s-rule-manifest-from-form.validate-rejected', 'The manifest was not accepted');
+      notifyApp.error(title, validate.state.message);
+    }
+  }, [validate.state, notifyApp]);
 
   const name = existingK8sName ?? sanitized.metadata.name ?? values.name ?? 'rule';
 
-  // FileExportPreview's inner CodeEditor measures its container via AutoSizer; wrapping it in a
-  // layout that collapses vertically gives it height=0 and renders blank. The outer column has to
-  // be a full-height flex box, and the FileExportPreview slot has to flex-grow so the editor gets
-  // real space.
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 8 }}>
-      <ValidateAlert state={validate.state} />
-      <div style={{ flex: '1 1 0', minHeight: 0 }}>
-        <FileExportPreview
-          provider={kubernetesExportProviders[format]}
-          textDefinition={text}
-          downloadFileName={name}
-          onClose={onClose}
-        />
-      </div>
-      {canCreate && folderUid && (
-        <Stack direction="row" justifyContent="flex-end">
+    <FileExportPreview
+      provider={kubernetesExportProviders[format]}
+      textDefinition={text}
+      downloadFileName={name}
+      onClose={onClose}
+      extraActions={
+        canCreate && folderUid ? (
           <Button
             variant="secondary"
             onClick={() => void validate.validate(built, folderUid)}
             disabled={validate.state.kind === 'loading'}
+            icon={validate.state.kind === 'loading' ? 'spinner' : undefined}
           >
             <Trans i18nKey="alerting.k8s-rule-manifest-from-form.validate">Validate</Trans>
           </Button>
-        </Stack>
-      )}
-    </div>
-  );
-}
-
-function ValidateAlert({ state }: { state: ReturnType<typeof useValidateRuleDryRun>['state'] }) {
-  if (state.kind === 'idle') {
-    return null;
-  }
-  if (state.kind === 'loading') {
-    return (
-      <Box padding={2} backgroundColor="secondary" borderRadius="default" borderColor="weak" borderStyle="solid">
-        <Stack direction="row" gap={1} alignItems="center">
-          <Spinner size="sm" />
-          <Text color="secondary">
-            <Trans i18nKey="alerting.k8s-rule-manifest-from-form.validating">Validating…</Trans>
-          </Text>
-        </Stack>
-      </Box>
-    );
-  }
-  if (state.kind === 'success') {
-    return (
-      <Alert
-        role="status"
-        severity="success"
-        title={t(
-          'alerting.k8s-rule-manifest-from-form.validate-success',
-          'Manifest validated against the alerting API'
-        )}
-        topSpacing={0}
-        bottomSpacing={0}
-      />
-    );
-  }
-  const title =
-    state.httpStatus === 409
-      ? t('alerting.k8s-rule-manifest-from-form.validate-409', 'A rule with this name already exists in the folder')
-      : t('alerting.k8s-rule-manifest-from-form.validate-rejected', 'The manifest was not accepted');
-  return (
-    <Alert severity="error" title={title} topSpacing={0} bottomSpacing={0}>
-      {state.message}
-    </Alert>
+        ) : undefined
+      }
+    />
   );
 }

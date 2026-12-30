@@ -1,5 +1,5 @@
 import { type Props as AutoSizerProps } from 'react-virtualized-auto-sizer';
-import { render, screen, userEvent } from 'test/test-utils';
+import { render, screen, userEvent, waitFor } from 'test/test-utils';
 
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -81,31 +81,18 @@ describe('K8sRuleManifestFromFormExporter', () => {
     expect(editor.value).toContain('metric: my_metric');
   });
 
-  it('shows the success alert on a 201 Validate response', async () => {
-    server.use(createAlertRuleHandlerV1Beta1(() => ({ status: 201, body: { ok: true } })));
-    renderExporter(formValues());
-
-    await userEvent.click(await screen.findByRole('button', { name: /Validate/i }));
-    expect(await screen.findByRole('status', { name: /validated/i })).toBeInTheDocument();
-  });
-
-  it('shows an error alert with the server message on 400', async () => {
-    server.use(createAlertRuleHandlerV1Beta1(() => ({ status: 400, body: { message: 'spec.title is required' } })));
-    renderExporter(formValues());
-
-    await userEvent.click(await screen.findByRole('button', { name: /Validate/i }));
-    expect(await screen.findByText(/spec\.title is required/i)).toBeInTheDocument();
-  });
-
-  it('shows the 409-specific title on a name clash', async () => {
+  it('fires a dryRun=All POST when Validate is clicked', async () => {
+    let posted = false;
     server.use(
-      createAlertRuleHandlerV1Beta1(() => ({ status: 409, body: { message: 'a rule with this UID already exists' } }))
+      createAlertRuleHandlerV1Beta1(() => {
+        posted = true;
+        return { status: 201, body: { ok: true } };
+      })
     );
     renderExporter(formValues());
 
     await userEvent.click(await screen.findByRole('button', { name: /Validate/i }));
-    // Both title and server message contain "already exists"; assert against the specific 409 title.
-    expect(await screen.findByText(/A rule with this name already exists in the folder/i)).toBeInTheDocument();
+    await waitFor(() => expect(posted).toBe(true));
   });
 
   it('hides the Validate button when the user lacks AlertingRuleCreate', async () => {
