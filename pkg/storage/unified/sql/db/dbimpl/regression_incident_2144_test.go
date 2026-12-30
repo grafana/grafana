@@ -28,7 +28,7 @@ func TestReproIncident2144IndependentOfGrafanaDB(t *testing.T) {
 
 		db, err := sql.Open(driverWithoutIsolationLevelName, "")
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = db.Close() })
+		t.Cleanup(func() { require.NoError(t, db.Close()) })
 		require.NotNil(t, db)
 
 		_, err = db.BeginTx(ctx, txOpts)
@@ -41,7 +41,7 @@ func TestReproIncident2144IndependentOfGrafanaDB(t *testing.T) {
 
 		db, err := sql.Open(driverWithIsolationLevelName, "")
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = db.Close() })
+		t.Cleanup(func() { require.NoError(t, db.Close()) })
 		require.NotNil(t, db)
 
 		_, err = db.BeginTx(ctx, txOpts)

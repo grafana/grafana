@@ -1,6 +1,7 @@
 package sql
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -428,6 +429,7 @@ func newTestBackend(t *testing.T, gcConfig GarbageCollectionConfig) (resource.St
 	svc, ok := backend.(services.Service)
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	sqlDB, err := eDB.Init(testutil.NewTestContext(t, time.Now().Add(1*time.Minute)))
 	require.NoError(t, err)

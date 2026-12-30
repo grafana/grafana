@@ -46,6 +46,7 @@ func TestBulkProcessNegotiatedBlobUploadWithSQLite(t *testing.T) {
 	svc := storageBackend.(services.Service)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
 	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	blobBackend := storageBackend.(resource.BlobSupport)
 	server, err := resource.NewResourceServer(resource.ResourceServerOptions{

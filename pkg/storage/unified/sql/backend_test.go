@@ -98,10 +98,12 @@ func setupBackendTest(t *testing.T) (testBackend, context.Context) {
 	dbp := test.NewDBProviderMatchWords(t)
 	b, err := NewBackend(BackendOptions{DBProvider: dbp})
 	require.NoError(t, err)
+	stopBackendOnCleanup(t, b)
 	require.NotNil(t, b)
 	svc, ok := b.(services.Service)
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	bb, ok := b.(*backend)
 	require.True(t, ok)
@@ -180,6 +182,7 @@ func TestNewBackend(t *testing.T) {
 		dbp := test.NewDBProviderNopSQL(t)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 	})
 
@@ -189,6 +192,7 @@ func TestNewBackend(t *testing.T) {
 		dbp := test.NewDBProviderNopSQL(t)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp, DisableStorageServices: true})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 	})
 
@@ -199,6 +203,7 @@ func TestNewBackend(t *testing.T) {
 		dbp := test.NewDBProviderNopSQL(t)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp, TmpDir: tmpDir})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 
 		// The directory should NOT have been created at construction time.
@@ -212,6 +217,7 @@ func TestNewBackend(t *testing.T) {
 		dbp := test.NewDBProviderNopSQL(t)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp, TmpDir: ""})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 	})
 
@@ -248,11 +254,13 @@ func TestBackend_Init(t *testing.T) {
 		dbp.SQLMock.ExpectPing().WillReturnError(nil)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 
 		svc, ok := b.(services.Service)
 		require.True(t, ok)
 		require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
+		t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 		// cannot start service twice
 		require.ErrorContains(t, services.StartAndAwaitRunning(ctx, svc), "invalid service state")
@@ -268,11 +276,13 @@ func TestBackend_Init(t *testing.T) {
 		dbp.SQLMock.ExpectPing().WillReturnError(nil)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp, DisableStorageServices: true})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 
 		svc, ok := b.(services.Service)
 		require.True(t, ok)
 		require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+		t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 		svc.StopAsync()
 		require.NoError(t, svc.AwaitTerminated(ctx))
 	})
@@ -293,6 +303,7 @@ func TestBackend_Init(t *testing.T) {
 
 		mockDB, _, err := sqlmock.New()
 		require.NoError(t, err)
+		t.Cleanup(func() { _ = mockDB.Close() })
 		dbp := test.TestDBProvider{
 			DB: dbimpl.NewDB(mockDB, "juancarlo"),
 		}
@@ -321,11 +332,13 @@ func TestBackend_IsHealthy(t *testing.T) {
 	dbp.SQLMock.ExpectPing().WillReturnError(nil) // for Init
 	b, err := NewBackend(BackendOptions{DBProvider: dbp})
 	require.NoError(t, err)
+	stopBackendOnCleanup(t, b)
 	require.NotNil(t, dbp.DB)
 	svc, ok := b.(services.Service)
 	require.True(t, ok)
 
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	dbp.SQLMock.ExpectPing().WillReturnError(nil)
 	res, err := b.IsHealthy(ctx, nil) //nolint:staticcheck
@@ -1097,10 +1110,12 @@ func setupBackendTestStorageDisabled(t *testing.T) (testBackend, context.Context
 	dbp := test.NewDBProviderMatchWords(t)
 	b, err := NewBackend(BackendOptions{DBProvider: dbp, DisableStorageServices: true})
 	require.NoError(t, err)
+	stopBackendOnCleanup(t, b)
 	require.NotNil(t, b)
 	svc, ok := b.(services.Service)
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	bb, ok := b.(*backend)
 	require.True(t, ok)
@@ -1513,4 +1528,12 @@ func TestBackend_rowIterationErrors(t *testing.T) {
 		require.ErrorContains(t, err, "Scan")
 		require.NoError(t, b.SQLMock.ExpectationsWereMet())
 	})
+}
+
+// stopBackendOnCleanup stops the history pruner, resource version manager and other goroutines that NewBackend starts.
+func stopBackendOnCleanup(t *testing.T, b Backend) {
+	t.Helper()
+	if bb, ok := b.(*backend); ok {
+		t.Cleanup(func() { require.NoError(t, bb.Stop(context.WithoutCancel(t.Context()))) })
+	}
 }
