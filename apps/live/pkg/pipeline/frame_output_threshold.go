@@ -13,7 +13,7 @@ type ThresholdOutputConfig struct {
 	Channel   string `json:"channel"`
 }
 
-//go:generate mockgen -destination=frame_output_threshold_mock.go -package=pipeline github.com/grafana/grafana/apps/live/pkg/pipeline FrameGetSetter
+//go:generate go run go.uber.org/mock/mockgen -destination=frame_output_threshold_mock.go -package=pipeline github.com/grafana/grafana/apps/live/pkg/pipeline FrameGetSetter
 
 type FrameGetSetter interface {
 	Get(ns string, channel string) (*data.Frame, bool, error)

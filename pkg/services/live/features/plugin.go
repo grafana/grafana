@@ -16,7 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
-//go:generate mockery --name=PluginContextGetter --structname=MockPluginContextGetter --inpackage --filename=plugin_mock.go --with-expecter
+//go:generate go run go.uber.org/mock/mockgen -destination=plugin_mock.go -package=features github.com/grafana/grafana/pkg/services/live/features PluginContextGetter
 
 type PluginContextGetter interface {
 	GetPluginContext(ctx context.Context, user identity.Requester, pluginID string, datasourceUID string, skipCache bool) (backend.PluginContext, error)
