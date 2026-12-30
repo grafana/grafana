@@ -331,6 +331,11 @@ func (e *Environment) ClientConfig(caller User) *clientrest.Config {
 // RegisterDashboards installs the dashboard and folder APIs with their production dependencies.
 func (e *Environment) RegisterDashboards() {
 	e.RegisterFolders()
+	e.RegisterDashboardAPI()
+}
+
+// RegisterDashboardAPI installs the dashboard API when folders are already registered.
+func (e *Environment) RegisterDashboardAPI() {
 	httpServer := e.HTTPServer
 	dashboardapi.RegisterAPIService(e.Features, e.IAMFeatures, e.Registrar,
 		httpServer.DashboardService, httpServer.DataSourcesService, e.DashboardPermissionsRegistry, e.DashboardPermissions,
