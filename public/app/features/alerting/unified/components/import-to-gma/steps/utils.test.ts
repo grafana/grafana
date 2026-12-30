@@ -1,9 +1,11 @@
 import { skipToken } from '@reduxjs/toolkit/query/react';
 
 import { mockImportFormValues } from '../testUtils';
-import { type Step1Values } from '../types';
 
 import {
+  STEP1_CONFIG_FIELDS,
+  STEP1_FIELDS,
+  type Step1Values,
   buildDryRunArgs,
   buildRulesImportSpec,
   getRoutingTreeOptions,
@@ -263,6 +265,18 @@ describe('pickStep1Values', () => {
       notificationsTemplateFiles: [],
       autoSyncNotificationsEnabled: true,
     });
+  });
+});
+
+describe('STEP1_FIELDS', () => {
+  it('is exactly the keys pickStep1Values returns', () => {
+    const picked = Object.keys(pickStep1Values(mockImportFormValues())).sort();
+
+    expect([...STEP1_FIELDS].sort()).toEqual(picked);
+  });
+
+  it('is the config fields plus the policy tree name', () => {
+    expect([...STEP1_CONFIG_FIELDS].sort()).toEqual(STEP1_FIELDS.filter((f) => f !== 'policyTreeName').sort());
   });
 });
 
