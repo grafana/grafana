@@ -27,18 +27,26 @@ Grafana initializes the shared runtime. Concurrent subpath imports evaluate a si
 lazy module. The standalone dataviz renderer calls the same initializer on its own
 runtime. It can run in an MCP App without Grafana's plugin loader.
 
-Grafana registers the canvas renderer, tooltip, legend, axis pointer, LabelLayout
-and edge-label hooks. Consumers register their chart families with `core.use`
-before drawing. The shared renderer does this automatically.
+Plugins must register every chart, component, feature, and renderer they use
+with `core.use` before drawing. For example, a canvas pie needs
+`core.use([charts.PieChart, renderers.CanvasRenderer])`. Host defaults can change.
 
 Grafana imports the initializer from `@grafana/viz-renderer/runtime` and the
-registration defaults from `@grafana/viz-renderer/echarts/defaults`.
+registration defaults from `@grafana/viz-renderer/echarts/defaults`. Each call
+passes its native modules to ECharts, so later consumers can add chart types.
+The initializer tracks extensions by ID and revision on the shared registration
+function. It skips installed extensions and rejects incompatible protocol or
+extension revisions.
 
-The initializer records its revision on the ECharts registration function. A
-second caller with the same revision reuses the completed registration.
-An incompatible revision or a partially initialized runtime fails before another
-registration. The Relations fade-in callback runs before LabelLayout and the
-repair callback runs afterward.
+## Differences from stock ECharts
+
+Grafana registers the canvas renderer, tooltip, legend, axis pointer, LabelLayout,
+and edge-label hooks. These hooks apply to every plugin sharing the runtime.
+For graph, sankey, and chord series, they can disable edge-label animation and
+hide overlapping edge labels. The first hook runs before LabelLayout and the
+second runs afterward. The host does not install the chord fill extension by
+default. If a consumer registers it, ribbon fills can change for chord series
+in other plugins too.
 
 ## Execution environments and remaining evidence
 

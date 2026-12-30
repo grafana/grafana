@@ -194,17 +194,19 @@ describe('shared ECharts', () => {
     }
   });
 
-  it('allows a separately loaded renderer to reuse the host edge-label hooks', async () => {
+  it('installs new modules from a separately loaded renderer without reinstalling host hooks', async () => {
     SystemJS.addImportMap({
       imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
     });
     const core = await SystemJS.import<typeof EChartsCore>('echarts/core');
+    const install = jest.fn();
     const registerUpdateLifecycle = jest.fn();
     await jest.isolateModulesAsync(async () => {
       const { initializeECharts } = await import('@grafana/viz-renderer/runtime');
       const { defaultExtensions } = await import('@grafana/viz-renderer/echarts/defaults');
-      initializeECharts({ ...core, registerUpdateLifecycle }, [], defaultExtensions);
+      initializeECharts({ ...core, registerUpdateLifecycle }, [install], defaultExtensions);
     });
+    expect(install).toHaveBeenCalledTimes(1);
     expect(registerUpdateLifecycle).not.toHaveBeenCalled();
   });
 
