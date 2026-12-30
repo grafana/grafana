@@ -186,7 +186,7 @@ func TestService_Run(t *testing.T) {
 			}
 			installed := 0
 			installedFromURL := 0
-			store, err := pluginstore.NewPluginStoreForTest(preg, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
+			store, err := pluginstore.NewPluginStoreForTest(t, preg, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
 			require.NoError(t, err)
 			s, err := ProvideService(
 				&setting.Cfg{
@@ -454,7 +454,7 @@ func TestService_VersionCheck(t *testing.T) {
 			for id, version := range installed {
 				require.NoError(t, preg.Add(t.Context(), &plugins.Plugin{JSONData: plugins.JSONData{ID: id, Info: plugins.Info{Version: version}}}))
 			}
-			store, err := pluginstore.NewPluginStoreForTest(preg, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
+			store, err := pluginstore.NewPluginStoreForTest(t, preg, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
 			require.NoError(t, err)
 
 			var checked [][]string
@@ -528,7 +528,7 @@ func TestService_VersionCheckWithGrafanaCom(t *testing.T) {
 
 			preg := registry.NewInMemory()
 			require.NoError(t, preg.Add(t.Context(), &plugins.Plugin{JSONData: plugins.JSONData{ID: "installed", Info: plugins.Info{Version: "1.0.0"}}}))
-			store, err := pluginstore.NewPluginStoreForTest(preg, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
+			store, err := pluginstore.NewPluginStoreForTest(t, preg, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
 			require.NoError(t, err)
 
 			var added []string
