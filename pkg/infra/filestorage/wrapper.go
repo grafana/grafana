@@ -327,7 +327,8 @@ func (b wrapper) List(ctx context.Context, folderPath string, paging *Paging, op
 
 	options = b.listOptionsWithDefaults(options)
 
-	var fileChan = make(chan *File)
+	// buffered so the goroutine can exit when List returns without receiving
+	var fileChan = make(chan *File, 1)
 	fileRetrievalCtx, cancelFileGet := context.WithCancel(ctx)
 	defer cancelFileGet()
 
