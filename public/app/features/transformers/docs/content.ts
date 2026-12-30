@@ -387,7 +387,7 @@ The available conditions for number fields are:
 - **Lower** - Match if the value is lower than the specified value.
 - **Greater or equal** - Match if the value is greater or equal.
 - **Lower or equal** - Match if the value is lower or equal.
-- **In between** - Match a range between a specified minimum and maximum, min and max included.
+- **Is between** - By default, match values greater than the minimum and less than the maximum.
 
 The available conditions for time fields are:
 
