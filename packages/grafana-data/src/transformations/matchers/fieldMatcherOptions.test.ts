@@ -31,6 +31,8 @@ describe('hasValidFieldMatcherOptions', () => {
     [FieldMatcherID.byName, 'A'],
     [FieldMatcherID.byNames, { names: ['A'], mode: 'exclude', prefix: 'All except:', readOnly: true }],
     [FieldMatcherID.byNames, { names: null, mode: 'exclude' }],
+    [FieldMatcherID.byFrameRefID, undefined],
+    [FieldMatcherID.byFrameRefID, null],
     [FieldMatcherID.byRegexpOrNames, undefined],
     [FieldMatcherID.byRegexpOrNames, { pattern: null, names: ['A'] }],
     [FieldMatcherID.byRegexpOrNames, { pattern: 'A', names: null }],

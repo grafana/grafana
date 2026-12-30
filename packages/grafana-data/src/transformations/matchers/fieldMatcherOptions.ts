@@ -31,7 +31,8 @@ const optionsChecks: Record<FieldMatcherID, OptionsCheck> = {
     (isRecord(options) &&
       (options.pattern == null || typeof options.pattern === 'string') &&
       isOptionalStringArray(options.names)),
-  [FieldMatcherID.byFrameRefID]: isString,
+  // Clearing the refId picker saves no options; the matcher then compares against a missing refId.
+  [FieldMatcherID.byFrameRefID]: (options) => options == null || isString(options),
   [FieldMatcherID.byValue]: (options) => isRecord(options) && typeof options.reducer === 'string',
 };
 
