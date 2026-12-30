@@ -50,6 +50,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 
 	start := time.Now()
 	var rerankDuration time.Duration
+	var rerankDegraded bool
 	coreOutcome := "failed"
 	// Labels captured before validation so the missing-key early returns
 	// still observe a labeled sample, mirroring VectorSearch.
@@ -145,7 +146,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	}
 	if !req.SkipRerank {
 		rerankStart := time.Now()
-		results, err = s.rerankHybridResults(phaseCtx, semanticQuery, results, req.MinRelevance)
+		results, rerankDegraded, err = s.rerankHybridResults(phaseCtx, semanticQuery, results, req.MinRelevance)
 		rerankDuration = time.Since(rerankStart)
 		if err != nil {
 			return nil, err
@@ -165,7 +166,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		}
 	}
 	coreOutcome = "degraded"
-	if semanticEnabled {
+	if semanticEnabled && !rerankDegraded {
 		coreOutcome = "full"
 	}
 	return &resourcepb.HybridSearchResponse{Results: results, Kinds: kinds}, nil
@@ -793,9 +794,9 @@ func searchCallError(err error) error {
 }
 
 // rerankHybridResults cross-encoder re-scores, re-sorts, and threshold-drops the fused candidates; fail-open on provider errors (only caller cancellation propagates).
-func (s *searchServer) rerankHybridResults(ctx context.Context, query string, results []*resourcepb.HybridSearchResult, minRelevance string) ([]*resourcepb.HybridSearchResult, error) {
+func (s *searchServer) rerankHybridResults(ctx context.Context, query string, results []*resourcepb.HybridSearchResult, minRelevance string) ([]*resourcepb.HybridSearchResult, bool, error) {
 	if s.reranker == nil || len(results) == 0 {
-		return results, nil
+		return results, false, nil
 	}
 	if len(results) > maxRerankCandidates {
 		results = results[:maxRerankCandidates]
@@ -829,13 +830,13 @@ func (s *searchServer) rerankHybridResults(ctx context.Context, query string, re
 	observeHybridPhase(ctx, "reranking", scoreStart, err)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, status.FromContextError(ctx.Err()).Err()
+			return nil, false, status.FromContextError(ctx.Err()).Err()
 		}
-		return s.rerankFallback(results, "hybrid rerank failed", err), nil
+		return s.rerankFallback(results, "hybrid rerank failed", err), true, nil
 	}
 	if len(scores) != len(results) {
 		return s.rerankFallback(results, "hybrid rerank returned wrong score count",
-			fmt.Errorf("%d scores for %d results", len(scores), len(results))), nil
+			fmt.Errorf("%d scores for %d results", len(scores), len(results))), true, nil
 	}
 
 	s.vectorMetrics.RerankCandidatesTotal.
@@ -863,7 +864,7 @@ func (s *searchServer) rerankHybridResults(ctx context.Context, query string, re
 		}
 		results = kept
 	}
-	return results, nil
+	return results, false, nil
 }
 
 // rerankFallback logs and preserves the candidate order. Failed provider

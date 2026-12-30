@@ -59,7 +59,7 @@ func ProvideVectorMetrics(reg prometheus.Registerer) *VectorMetrics {
 		}, []string{"group", "resource", "status_code", "source"}),
 		HybridSearchCoreDuration: promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
 			Name:                            "grafana_vector_storage_hybrid_search_core_duration_seconds",
-			Help:                            "Time (in seconds) spent serving HybridSearch excluding the complete reranking step, labeled by group, resource, gRPC status code, caller source, and retrieval outcome.",
+			Help:                            "Time (in seconds) spent serving HybridSearch excluding the complete reranking step, labeled by group, resource, gRPC status code, caller source, and search outcome. Successful rerank fallbacks are degraded.",
 			Buckets:                         instrument.DefBuckets,
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,

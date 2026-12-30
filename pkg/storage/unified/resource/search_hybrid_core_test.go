@@ -181,9 +181,10 @@ func (i *timedCoreIndex) Search(ctx context.Context, access authlib.AccessClient
 }
 
 type timedCoreScorer struct {
-	delay  time.Duration
-	err    error
-	cancel context.CancelFunc
+	delay      time.Duration
+	err        error
+	cancel     context.CancelFunc
+	wrongCount bool
 }
 
 func (s timedCoreScorer) Score(ctx context.Context, _ string, texts []string) ([]float64, error) {
@@ -195,30 +196,40 @@ func (s timedCoreScorer) Score(ctx context.Context, _ string, texts []string) ([
 	if s.err != nil {
 		return nil, s.err
 	}
+	if s.wrongCount {
+		return nil, nil
+	}
 	return make([]float64, len(texts)), nil
 }
 
 func TestHybridSearchCoreExcludesRerankingAndIncludesEnrichment(t *testing.T) {
 	for _, tc := range []struct {
-		name                               string
-		query, enrichment                  time.Duration
-		skip, noReranker, fallback, cancel bool
-		want                               float64
-		bucketCount                        uint64
-		code, outcome                      string
+		name                                         string
+		query, enrichment                            time.Duration
+		skip, noReranker, noHits, wrongCount, cancel bool
+		fallbackErr                                  error
+		want                                         float64
+		bucketCount                                  uint64
+		code, outcome                                string
 	}{
 		{name: "rerank succeeds", query: 2 * time.Second, want: 2, bucketCount: 1, code: "OK", outcome: "full"},
 		{name: "enrichment follows rerank", query: 2 * time.Second, enrichment: time.Second, want: 3, code: "OK", outcome: "full"},
 		{name: "exact boundary", query: 2500 * time.Millisecond, want: 2.5, bucketCount: 1, code: "OK", outcome: "full"},
 		{name: "skip rerank", query: 2 * time.Second, skip: true, want: 2, bucketCount: 1, code: "OK", outcome: "full"},
 		{name: "unconfigured reranker", query: 2 * time.Second, noReranker: true, want: 2, bucketCount: 1, code: "OK", outcome: "full"},
-		{name: "provider fallback", query: 2 * time.Second, fallback: true, want: 2, bucketCount: 1, code: "OK", outcome: "full"},
+		{name: "provider fallback", query: 2 * time.Second, fallbackErr: errors.New("reranker unavailable"), want: 2, bucketCount: 1, code: "OK", outcome: "degraded"},
+		{name: "provider timeout", query: 2 * time.Second, fallbackErr: rerank.ErrCallTimeout, want: 2, bucketCount: 1, code: "OK", outcome: "degraded"},
+		{name: "wrong score count", query: 2 * time.Second, wrongCount: true, want: 2, bucketCount: 1, code: "OK", outcome: "degraded"},
+		{name: "zero candidates", query: 2 * time.Second, noHits: true, want: 2, bucketCount: 1, code: "OK", outcome: "full"},
 		{name: "caller cancellation", query: 2 * time.Second, cancel: true, want: 2, bucketCount: 1, code: "Canceled", outcome: "failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				registry := prometheus.NewPedanticRegistry()
 				lex := lexFieldValueResponse([3]string{"a", "A", "f"})
+				if tc.noHits {
+					lex = lexFieldValueResponse()
+				}
 				s, idx, _ := newHybridTestServer(lex, &fakeVectorBackend{})
 				s.search = &fakeSearchBackend{idx: &timedCoreIndex{ResourceIndex: idx, queryDelay: tc.query, enrichmentDelay: tc.enrichment}}
 				s.vectorMetrics = ProvideVectorMetrics(registry)
@@ -229,19 +240,26 @@ func TestHybridSearchCoreExcludesRerankingAndIncludesEnrichment(t *testing.T) {
 					defer cancel()
 				}
 				if !tc.noReranker {
-					scorer := timedCoreScorer{delay: 5 * time.Second, cancel: cancel}
-					if tc.fallback {
-						scorer.err = errors.New("reranker unavailable")
-					}
+					scorer := timedCoreScorer{delay: 5 * time.Second, cancel: cancel, err: tc.fallbackErr, wrongCount: tc.wrongCount}
 					s.reranker = rerankTestReranker(scorer, rerank.RelevanceThresholds{})
 				}
-				_, err := s.HybridSearch(ctx, &resourcepb.HybridSearchRequest{Key: validKey(), Query: "q", SkipRerank: tc.skip})
+				resp, err := s.HybridSearch(ctx, &resourcepb.HybridSearchRequest{Key: validKey(), Query: "q", SkipRerank: tc.skip})
 				require.Equal(t, tc.code, status.Code(err).String())
+				if err != nil {
+					require.Nil(t, resp)
+				} else {
+					require.NotNil(t, resp)
+					if tc.noHits {
+						require.Empty(t, resp.Results)
+					} else {
+						require.Len(t, resp.Results, 1)
+					}
+				}
 				metric := requireCoreObservation(t, registry, "g", "r", tc.code, "unknown", tc.outcome)
 				require.Equal(t, tc.want, metric.GetHistogram().GetSampleSum())
 				legacy := singleHistogramMetric(t, registry, "grafana_vector_storage_hybrid_search_duration_seconds")
 				wantTotal := tc.want
-				if !tc.skip && !tc.noReranker {
+				if !tc.skip && !tc.noReranker && !tc.noHits {
 					wantTotal += 5
 				}
 				require.Equal(t, wantTotal, legacy.GetHistogram().GetSampleSum())
