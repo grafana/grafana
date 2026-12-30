@@ -2,7 +2,7 @@ module github.com/grafana/grafana/pkg/semconv
 
 go 1.27.5
 
-require go.opentelemetry.io/otel v1.47.0
+require go.opentelemetry.io/otel v1.48.0
 
 require github.com/cespare/xxhash/v2 v2.3.0 // indirect
 
