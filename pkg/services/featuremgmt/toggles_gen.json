@@ -4185,12 +4185,15 @@
     {
       "metadata": {
         "name": "grafana.panelPluginTransformations",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-08-18T18:56:48Z"
+        "resourceVersion": "1798591971609",
+        "creationTimestamp": "2026-08-18T18:56:48Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-30 00:52:51.60992 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Let panel plugins register system transformations",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,
         "expression": "false"
