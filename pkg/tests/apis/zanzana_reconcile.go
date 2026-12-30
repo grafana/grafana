@@ -21,6 +21,7 @@ const (
 	zanzanaReconcileLastSuccessMetric = "grafana_zanzana_reconcile_last_success_timestamp_seconds"
 	zanzanaMTReconcileDurationMetric  = "iam_authz_zanzana_reconciler_namespace_reconcile_duration_seconds"
 	zanzanaMTReconcileSuccessLabel    = "success"
+	zanzanaReconcilePollInterval      = 100 * time.Millisecond
 )
 
 // ZanzanaMTReconcilerFeatureToggles bundles the IAM API feature flags required
@@ -46,8 +47,8 @@ var ZanzanaMTReconcilerFeatureToggles = []string{
 	featuremgmt.FlagKubernetesAuthzResourcePermissionApis,
 }
 
-// AwaitZanzanaReconcileNext waits for one Zanzana reconciliation cycle to
-// complete after this call. The zanzana-sync hooks cover the CRUD fast path
+// AwaitZanzanaReconcileNext waits for two successful Zanzana reconciliation
+// cycles after taking a baseline. The zanzana-sync hooks cover the CRUD fast path
 // asynchronously, so assertions that depend on reconciled tuples need this
 // barrier to avoid flakes.
 //
@@ -85,7 +86,7 @@ func AwaitZanzanaReconcileNext(t *testing.T, helper *K8sTestHelper) {
 			seen++
 		}
 		assert.GreaterOrEqual(c, seen, cyclesToAwait, "expected %d reconcile cycles of %s after baseline (%v), saw %d", cyclesToAwait, zanzanaReconcileLastSuccessMetric, baselineTimestamp, seen)
-	}, 30*time.Second, 250*time.Millisecond)
+	}, 30*time.Second, zanzanaReconcilePollInterval)
 }
 
 func awaitZanzanaMTReconcileNext(t *testing.T, helper *K8sTestHelper) {
@@ -102,7 +103,7 @@ func awaitZanzanaMTReconcileNext(t *testing.T, helper *K8sTestHelper) {
 		assert.GreaterOrEqual(c, count, baseline+cyclesToAwait,
 			"expected %s{status=%s} (%v) >= baseline (%v) + %d",
 			zanzanaMTReconcileDurationMetric, zanzanaMTReconcileSuccessLabel, count, baseline, cyclesToAwait)
-	}, 30*time.Second, 250*time.Millisecond)
+	}, 30*time.Second, zanzanaReconcilePollInterval)
 }
 
 // ensureZanzanaStoreForOrg1 issues an authenticated request so the Zanzana
