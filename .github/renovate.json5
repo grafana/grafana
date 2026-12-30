@@ -208,6 +208,16 @@
       schedule: ["before 6am on monday"],
     },
     {
+      matchManagers: ["gomod"],
+      matchPackageNames: ["go.opentelemetry.io/**", "github.com/open-telemetry/**"],
+      groupName: "OpenTelemetry Go",
+      // Vulnerability alerts override groupName. The slug keeps their branch shared across go.mod files.
+      groupSlug: "{{#if isVulnerabilityAlert}}security-{{/if}}opentelemetry-go",
+      group: {
+        commitMessageTopic: "OpenTelemetry Go modules",
+      },
+    },
+    {
       matchManagers: ["gomod", "github-actions"],
       matchUpdateTypes: ["major", "minor", "patch", "pin", "digest", "pinDigest", "lockFileMaintenance", "rollback", "replacement"],
       enabled: false,
@@ -223,6 +233,7 @@
   separateMajorMinor: false,
   vulnerabilityAlerts: {
     enabled: true,
+    groupName: "security {{{packageFileDir}}} {{{depName}}}",
     addLabels: ["area/security"],
   },
 }
