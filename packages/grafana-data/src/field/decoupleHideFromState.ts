@@ -1,4 +1,5 @@
-import { getFieldMatcher } from '../transformations/matchers';
+import { fieldMatchers } from '../transformations/matchers';
+import { hasValidFieldMatcherOptions } from '../transformations/matchers/fieldMatcherOptions';
 import { type DataFrame } from '../types/dataFrame';
 import { type FieldConfigSource } from '../types/fieldOverrides';
 
@@ -27,9 +28,13 @@ export function decoupleHideFromState(frames: DataFrame[], fieldConfig: FieldCon
           return;
         }
 
-        const m = getFieldMatcher(o.matcher);
+        // Skip rules that applyFieldOverrides also skips, so a bad saved rule cannot throw here
+        const info = fieldMatchers.getIfExists(o.matcher.id);
+        if (!info || !hasValidFieldMatcherOptions(o.matcher.id, o.matcher.options)) {
+          return;
+        }
 
-        if (m(field, frame, frames)) {
+        if (info.get(o.matcher.options)(field, frame, frames)) {
           for (const p of o.properties) {
             if (p.id === 'custom.hideFrom') {
               Object.assign(hideFrom, p.value);

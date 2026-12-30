@@ -43,4 +43,21 @@ describe('decoupleHideFromState', () => {
     expect(frame.fields[2].state?.hideFrom?.viz).toBeFalsy();
     expect(frame.fields[1].config.custom.hideFrom.viz).toBe(false);
   });
+
+  it.each([
+    ['unknown matcher id', { id: 'byNamePattern', options: 'A' }],
+    ['invalid matcher options', { id: FieldMatcherID.byNames, options: undefined }],
+  ])('skips an override with an %s', (_, matcher) => {
+    const frame = toDataFrame({
+      fields: [{ name: 'A', type: FieldType.number, values: [1] }],
+    });
+    const fieldConfig: FieldConfigSource = {
+      defaults: {},
+      overrides: [{ matcher, properties: [{ id: 'custom.hideFrom', value: { viz: true } }] }],
+    };
+
+    decoupleHideFromState([frame], fieldConfig);
+
+    expect(frame.fields[0].config.custom.hideFrom.viz).toBe(false);
+  });
 });
