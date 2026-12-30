@@ -41,7 +41,7 @@ import { downloadDataFrameAsCsv, downloadLogsModelAsTxt } from '../inspector/uti
 import { LOG_LINE_BODY_FIELD_NAME } from './components/fieldSelector/logFields';
 import { getDataframeFields } from './components/logParser';
 import { type GetRowContextQueryFn } from './components/panel/LogLineMenu';
-import { DATAPLANE_LABELS_NAME, DATAPLANE_LABEL_TYPES_NAME, parseLogsFrame } from './logsFrame';
+import { LOGS_DATAPLANE_LABELS_NAME, LOGS_DATAPLANE_LABEL_TYPES_NAME, parseLogsFrame } from './logsFrame';
 
 /**
  * Returns the log level of a log line.
@@ -585,8 +585,8 @@ export const downloadLogs = async (
               id: 'organize',
               options: {
                 excludeByName: {
-                  [DATAPLANE_LABELS_NAME]: true,
-                  [DATAPLANE_LABEL_TYPES_NAME]: true,
+                  [LOGS_DATAPLANE_LABELS_NAME]: true,
+                  [LOGS_DATAPLANE_LABEL_TYPES_NAME]: true,
                 },
               },
             },
