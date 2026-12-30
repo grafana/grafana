@@ -56,6 +56,52 @@ test.describe('Panels test: Stat v2', { tag: ['@panels', '@stat'] }, () => {
     }
   );
 
+  test('text mode: name keeps the size, layout, chart and comparison picked in the editor', async ({
+    gotoDashboardPage,
+    selectors,
+  }) => {
+    const dashboardPage = await gotoDashboardPage({
+      uid: DASHBOARD_UID,
+      queryParams: new URLSearchParams({ editPanel: '15' }),
+    });
+    const { OptionsPane } = selectors.components.PanelEditor;
+
+    for (const [option, choice] of [
+      ['Size', 'Large'],
+      ['Layout', 'Tall'],
+      ['Graph mode', 'Area'],
+      ['Comparison', 'Full'],
+    ]) {
+      await dashboardPage
+        .getByGrafanaSelector(OptionsPane.fieldLabel(`Stat styles ${option}`))
+        .getByLabel(choice, { exact: true })
+        .click();
+    }
+
+    const cell = dashboardPage
+      .getByGrafanaSelector(selectors.components.Panels.Panel.content)
+      .locator('[data-layout]')
+      .first();
+    const name = cell.getByText(SERVER_NAMES[0]);
+    const comparison = cell.getByText(/^over /);
+    const chart = cell.getByTestId('stat-chart');
+
+    await expect(comparison, 'the comparison period is shown').toBeVisible();
+    await expect(chart, 'the chart has a time axis').toContainText(/\d\d:\d\d/);
+    await expect(name).toBeInViewport({ ratio: 0.95 });
+    await expect(cell, 'no value in the cell').not.toContainText('m²');
+
+    await expect(async () => {
+      const [nameBox, comparisonBox, chartBox] = await Promise.all([
+        name.boundingBox(),
+        comparison.boundingBox(),
+        chart.boundingBox(),
+      ]);
+      expect(comparisonBox!.y, 'the comparison is below the name').toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height);
+      expect(chartBox!.x, 'the chart is beside the name').toBeGreaterThanOrEqual(nameBox!.x + nameBox!.width);
+    }).toPass();
+  });
+
   test.describe('on the dashboard', () => {
     test.use({ viewport: { width: 1440, height: 4000 } });
 

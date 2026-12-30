@@ -18,11 +18,8 @@ describe('stat v2 options', () => {
     },
     { options: { textMode: None, showLabel: true, size: 'medium' }, offered: ['size', 'layout'] },
     { options: { textMode: Value, showLabel: false, size: 'medium' }, offered: ['size', 'layout'] },
-    { options: { textMode: Name, showLabel: true, size: 'medium' }, offered: ['showValue'] },
-    {
-      options: { textMode: Name, showLabel: true, size: 'medium', showValue: true },
-      offered: ['showValue', 'size', 'layout'],
-    },
+    { options: { textMode: Name, showLabel: true, size: 'small' }, offered: ['showValue', 'size'] },
+    { options: { textMode: Name, showLabel: true, size: 'medium' }, offered: ['showValue', 'size', 'layout'] },
     { options: { textMode: Name, showLabel: false, size: 'medium' }, offered: ['size', 'layout'] },
   ])('offers $offered for $options', ({ options, offered }) => {
     const builder = new PanelOptionsEditorBuilder<StatV2Options>();

@@ -28,9 +28,9 @@ import { getComparisonInput } from './comparison/getComparisonInput';
 import { isColorOnly, isNameOnly, resolveLabel } from './label';
 import { StatColorCell } from './layout/StatColorCell';
 import { type ChartBox, StatLayout } from './layout/StatLayout';
-import { getNameAlignmentFactors, getNameFontSize } from './layout/nameFontSize';
+import { getNameAlignmentFactors, getNameRowHeight, isBadgeInHeader } from './layout/nameLayout';
 import { COLOR_CELL_GAP, getColorCellOrientation, getSeriesLayout } from './layout/seriesLayout';
-import { LEGACY_SIZE, resolveLayout, resolveSize } from './layout/typeSpec';
+import { resolveLayout, resolveSize } from './layout/typeSpec';
 import { type StatV2Options } from './types';
 
 export const StatPanel = memo(
@@ -57,7 +57,9 @@ export const StatPanel = memo(
         const { value, width, height, index, count, columns, alignmentFactors } = valueProps;
         const { openMenu, targetClassName } = menuProps;
         const isColorCell = colorOnly && value.display.title !== undefined;
-        const size = isColorCell ? 'small' : nameOnly ? LEGACY_SIZE : resolveSize(options.size);
+        const size = isColorCell ? 'small' : resolveSize(options.size);
+        const widestName =
+          nameOnly && value.display.title ? resolveLabel(options, alignmentFactors.title, replaceVariables) : undefined;
         const comparison = resolveComparison(options, size);
         const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
         const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
@@ -84,7 +86,7 @@ export const StatPanel = memo(
             appearance={colors.filled ? colors.badge : undefined}
             size={size}
             showBasis={comparison.form === 'full'}
-            inline={size !== 'large'}
+            inline={isBadgeInHeader(size, Boolean(widestName))}
           />
         );
         const renderChart =
@@ -123,13 +125,11 @@ export const StatPanel = memo(
         }
 
         const series = getSeriesLayout(size, resolveLayout(size, options.layout), count);
-        const widestName =
-          nameOnly && value.display.title && resolveLabel(options, alignmentFactors.title, replaceVariables);
 
         return (
           <StatLayout
             value={{ ...value.display, title: resolveLabel(options, value.display.title, replaceVariables) }}
-            nameOnlyFontSize={widestName ? getNameFontSize(widestName, height, Boolean(sparkline)) : undefined}
+            widestName={widestName}
             size={size}
             format={series.format}
             chartPlacement={series.chartPlacement}
@@ -172,16 +172,24 @@ export const StatPanel = memo(
         if (colorOnly) {
           return { orientation: getColorCellOrientation(options.orientation, count, width, height) };
         }
-        const size = nameOnly ? LEGACY_SIZE : resolveSize(options.size);
+        const size = resolveSize(options.size);
         const { orientation, minWidth, minHeight, wrap } = getSeriesLayout(
           size,
           resolveLayout(size, options.layout),
-          count,
-          nameOnly
+          count
         );
-        return { orientation, minVizWidth: minWidth, minVizHeight: minHeight, wrap };
+        const hasHistory = !options.reduceOptions.values && data.series.some(({ length }) => length > 1);
+        const hasChart = hasHistory && options.graphMode !== BigValueGraphMode.None;
+        const hasComparison = hasHistory && resolveComparison(options, size).form !== 'off';
+        const compact = nameOnly && (size === 'small' || !hasChart);
+        return {
+          orientation,
+          minVizWidth: minWidth,
+          minVizHeight: compact ? getNameRowHeight(size, hasComparison) : minHeight,
+          wrap,
+        };
       },
-      [colorOnly, nameOnly, options.orientation, options.size, options.layout, width, height]
+      [colorOnly, nameOnly, options, data.series, width, height]
     );
 
     const getValues = useCallback((): FieldDisplay[] => {

@@ -1,11 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 
 import {
   type DataFrame,
   type FieldConfigSource,
   FieldType,
   LoadingState,
-  getDefaultTimeRange,
+  makeTimeRange,
   toDataFrame,
   VizOrientation,
 } from '@grafana/data';
@@ -15,21 +15,29 @@ import { getPanelProps } from '../../test-utils';
 import { defaultOptions } from '../panelcfg.gen';
 
 import { StatPanel } from './StatPanel';
-import { getNameFontSize } from './layout/nameFontSize';
+import { getNameFit } from './layout/nameLayout';
 import { type StatV2Options } from './types';
 
-jest.mock('./layout/nameFontSize', () => {
-  const actual = jest.requireActual('./layout/nameFontSize');
-  return { ...actual, getNameFontSize: jest.fn(actual.getNameFontSize) };
+jest.mock('./layout/nameLayout', () => {
+  const actual = jest.requireActual('./layout/nameLayout');
+  return { ...actual, getNameFit: jest.fn(actual.getNameFit) };
 });
+
+const { Area, None } = BigValueGraphMode;
+const timeRange = makeTimeRange('2026-01-01T00:00:00Z', '2026-01-01T06:00:00Z');
+const from = timeRange.from.valueOf();
 
 function makeFrame(name: string, values: number[]): DataFrame {
   return toDataFrame({
     fields: [
-      { name: 'time', type: FieldType.time, values: values.map((_, i) => i) },
+      { name: 'time', type: FieldType.time, values: values.map((_, i) => from + i * 60_000) },
       { name, type: FieldType.number, values, config: { unit: 'areaM2' } },
     ],
   });
+}
+
+function makeServers(count: number, values: number[]): DataFrame[] {
+  return Array.from({ length: count }, (_, i) => makeFrame(`Backend-ops-0${i + 1}`, values));
 }
 
 const servers = [makeFrame('Backend-ops-01', [10, 43.3]), makeFrame('Backend-ops-02', [10, 22.7])];
@@ -41,13 +49,14 @@ function renderPanel(options: Partial<StatV2Options>, series: DataFrame[] = serv
       reduceOptions: { calcs: ['lastNotNull'], values: false },
       orientation: VizOrientation.Horizontal,
       textMode: BigValueTextMode.Name,
-      size: 'small',
       ...options,
     } as StatV2Options,
     {
       width: 352,
       height,
-      data: { state: LoadingState.Done, series, timeRange: getDefaultTimeRange() },
+      timeRange,
+      timeZone: 'utc',
+      data: { state: LoadingState.Done, series, timeRange },
       fieldConfig: { defaults: {}, overrides: [] } as FieldConfigSource,
       replaceVariables: (v: string) => v,
     }
@@ -81,7 +90,7 @@ describe('StatPanel v2 saved with the v1 name text mode', () => {
     expect(screen.getByTitle('Open server')).toContainElement(screen.getByTitle('Backend-ops-01 43.3 m²'));
   });
 
-  it('keeps the percent change beside the name and out of its tooltip', () => {
+  it('keeps the percent change out of the tooltip of the name', () => {
     renderPanel({ showPercentChange: true }, [makeFrame('Backend-ops-01', [10, 15])]);
 
     expect(screen.getByTitle('Backend-ops-01 15 m²')).toBeInTheDocument();
@@ -109,25 +118,79 @@ describe('StatPanel v2 saved with the v1 name text mode', () => {
     expect(screen.getByText('No data')).toBeInTheDocument();
   });
 
-  it('fits seven names in the panel without scrolling', () => {
-    const seven = [1, 2, 3, 4, 5, 6, 7].map((i) => makeFrame(`Backend-ops-0${i}`, [i]));
-    const { container } = renderPanel({}, seven, 164);
+  it('fits seven names and their change in the panel when no size was saved', () => {
+    const { container } = renderPanel({ showPercentChange: true }, makeServers(7, [10, 15]), 164);
 
     expect(getCells(container).map((cell) => cell.style.height)).toEqual(Array(7).fill('41px'));
+    expect(screen.getAllByTestId('stat-comparison-badge')).toHaveLength(7);
+    expect(screen.queryByText('over 6h')).not.toBeInTheDocument();
   });
 
-  it.each([
-    ['leaves room for the chart of a series', [10, 43.3], true],
-    ['uses the whole cell when there is only one point and so no chart', [43.3], false],
-  ])('%s', (_, values, hasChart) => {
-    renderPanel({ graphMode: BigValueGraphMode.Area }, [makeFrame('Backend-ops-01', values)]);
+  it('keeps the tall layout, chart axes and comparison period of a large panel', () => {
+    const { container } = renderPanel({ size: 'large', layout: 'tall', graphMode: Area, comparison: 'full' }, [
+      makeFrame('Backend-ops-01', [10, 15]),
+    ]);
+    const [cell] = getCells(container);
+    const chart = within(cell).getByTestId('stat-chart');
 
-    expect(getNameFontSize).toHaveBeenLastCalledWith('Backend-ops-01', 292, hasChart);
+    expect(cell).toHaveAttribute('data-layout', 'tall');
+    expect(within(cell).getByTitle('Backend-ops-01 15 m²')).toHaveTextContent('Backend-ops-01');
+    expect(within(cell).getByText('over 6h')).toBeInTheDocument();
+    expect(within(chart).getByText('Jan 1, 00:00')).toBeInTheDocument();
+    expect(within(chart).getByText('Jan 1, 06:00')).toBeInTheDocument();
   });
 
-  it('ignores a saved size and layout, which only arrange a value', () => {
-    const { container } = renderPanel({ size: 'large', layout: 'tall' });
+  it('stacks the series of a large, tall panel', () => {
+    const { container } = renderPanel({ size: 'large', layout: 'tall', graphMode: Area, comparison: 'full' });
 
-    expect(getCells(container).map((cell) => cell.style.width)).toEqual(['176px', '176px']);
+    expect(getCells(container).map((cell) => cell.style.width)).toEqual(['352px', '352px']);
+    expect(screen.getAllByTestId('stat-chart')).toHaveLength(2);
+    expect(screen.getAllByText('over 6h')).toHaveLength(2);
+  });
+
+  it.each<{ options: Partial<StatV2Options>; points: number[]; height: string }>([
+    { options: { graphMode: Area, comparison: 'full' }, points: [10, 15], height: '24px' },
+    { options: { size: 'medium', graphMode: None }, points: [10, 15], height: '32px' },
+    { options: { size: 'medium', graphMode: None, comparison: 'full' }, points: [10, 15], height: '54px' },
+    { options: { size: 'medium', graphMode: Area, comparison: 'full' }, points: [10, 15], height: '128px' },
+    { options: { size: 'medium', graphMode: Area, comparison: 'full' }, points: [15], height: '32px' },
+    { options: { size: 'large', graphMode: None, comparison: 'full' }, points: [10, 15], height: '56px' },
+    { options: { size: 'large', layout: 'tall', graphMode: Area }, points: [10, 15], height: '140px' },
+  ])('scrolls once the rows reach $height for $options with $points', ({ options, points, height }) => {
+    const { container } = renderPanel(options, makeServers(9, points), 90);
+
+    expect(getCells(container).map((cell) => cell.style.height)).toEqual(Array(9).fill(height));
+  });
+
+  it('keeps the rows of a table compact, which have no chart or comparison', () => {
+    const { container } = renderPanel(
+      { size: 'medium', graphMode: Area, comparison: 'full', reduceOptions: { calcs: [], values: true } },
+      [makeFrame('Backend-ops-01', [1, 2, 3, 4, 5, 6])],
+      60
+    );
+
+    expect(getCells(container).map((cell) => cell.style.height)).toEqual(Array(6).fill('32px'));
+  });
+
+  it.each<{ options: Partial<StatV2Options>; points: number[]; cell: Parameters<typeof getNameFit>[1] }>([
+    {
+      options: { graphMode: Area },
+      points: [10, 15],
+      cell: { size: 'small', height: 292, hasChart: true, hasComparison: false },
+    },
+    {
+      options: { graphMode: Area, comparison: 'full' },
+      points: [15],
+      cell: { size: 'small', height: 292, hasChart: false, hasComparison: false },
+    },
+    {
+      options: { size: 'large', graphMode: None, comparison: 'full' },
+      points: [10, 15],
+      cell: { size: 'large', height: 292, hasChart: false, hasComparison: true },
+    },
+  ])('fits the name to what $options with $points leaves', ({ options, points, cell }) => {
+    renderPanel(options, [makeFrame('Backend-ops-01', points)]);
+
+    expect(getNameFit).toHaveBeenLastCalledWith('Backend-ops-01', cell);
   });
 });

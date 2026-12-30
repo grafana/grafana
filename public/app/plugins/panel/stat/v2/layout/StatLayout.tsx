@@ -8,6 +8,7 @@ import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 import { type StatColors } from '../color/statColors';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
+import { getNameFit, isBadgeInHeader, NAME_LINE_HEIGHT } from './nameLayout';
 import { getTypeSpec, type StatTypeSpec } from './typeSpec';
 
 export interface StatLayoutProps {
@@ -19,7 +20,7 @@ export interface StatLayoutProps {
   className?: string;
   divider?: { left?: boolean; top?: boolean };
   chartPlacement?: ChartPlacement;
-  nameOnlyFontSize?: string;
+  widestName?: string;
   /** Background, stat and label colors. Without it the panel keeps the theme's colors. */
   colors?: Pick<StatColors, 'background' | 'text' | 'label'>;
   /** Makes the panel a button, used as the data links menu target. */
@@ -107,7 +108,7 @@ export const StatLayout = memo(
     className,
     divider,
     chartPlacement,
-    nameOnlyFontSize,
+    widestName,
     colors,
     onClick,
     comparison,
@@ -115,7 +116,15 @@ export const StatLayout = memo(
   }: StatLayoutProps) => {
     const theme = useTheme2();
     const spec = getTypeSpec(size);
-    const badgeInHeader = size !== 'large';
+    const badgeInHeader = isBadgeInHeader(size, Boolean(widestName));
+    const nameFit = widestName
+      ? getNameFit(widestName, {
+          size,
+          height,
+          hasChart: Boolean(renderChart),
+          hasComparison: Boolean(comparison),
+        })
+      : undefined;
     const placement = chartPlacement ?? getChartPlacement(size, format);
     const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
     const gap = theme.spacing.gridSize;
@@ -129,10 +138,11 @@ export const StatLayout = memo(
         ? renderChart({ ...box, width: Math.floor(box.width), height: Math.floor(box.height) })
         : null;
 
-    const centered = nameOnlyFontSize ? !chart : placement !== 'backdrop' && format !== 'tall';
-    const label = nameOnlyFontSize ? (
+    const fillsPanel = placement === 'backdrop' || Boolean(nameFit && !renderChart);
+    const centered = placement === 'beside' || Boolean(nameFit && !chart);
+    const label = nameFit ? (
       <div className={cx(styles.label, styles.name)} title={[value.title, formattedValueToString(value)].join('\n')}>
-        <span style={{ fontSize: nameOnlyFontSize }}>{value.title}</span>
+        <span style={{ fontSize: nameFit.fontSize }}>{value.title}</span>
       </div>
     ) : (
       value.title && <div className={styles.label}>{value.title}</div>
@@ -146,8 +156,9 @@ export const StatLayout = memo(
           alignItems="flex-start"
           justifyContent={centered ? 'center' : 'flex-start'}
           gap={0}
-          minWidth={0}
-          flex={placement === 'backdrop' ? '1 1 auto' : undefined}
+          minWidth={nameFit ? nameFit.minWidth : 0}
+          minHeight={nameFit ? 0 : undefined}
+          flex={fillsPanel ? '1 1 auto' : undefined}
           maxWidth={placement === 'backdrop' ? '100%' : undefined}
         >
           <div className={styles.head} ref={headRef}>
@@ -159,7 +170,7 @@ export const StatLayout = memo(
                   </div>
                 )
               : label}
-            {!nameOnlyFontSize && (
+            {!nameFit && (
               <div
                 className={cx(styles.stat, !value.title && !(badgeInHeader && comparison) && styles.statWithoutLabel)}
               >
@@ -170,8 +181,8 @@ export const StatLayout = memo(
                 {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
               </div>
             )}
+            {!badgeInHeader && comparison}
           </div>
-          {!badgeInHeader && comparison}
         </Stack>
         {chart && <div className={styles.chart}>{chart}</div>}
       </>
@@ -274,7 +285,8 @@ const getStyles = (
   name: css({
     containerType: 'inline-size',
     flex: 1,
-    lineHeight: spec.labelLineHeight / spec.labelFontSize,
+    width: '100%',
+    lineHeight: NAME_LINE_HEIGHT,
     color: 'inherit',
   }),
   stat: css({
