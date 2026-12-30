@@ -133,7 +133,12 @@ export const grafanaRulesNav = {
   shareLink: (uid: string) => createAbsoluteUrl(`/alerting/grafana/${encodeURIComponent(uid)}/view`),
   newAlertRuleLink: () => createRelativeUrl('/alerting/new/alerting', { returnTo: createReturnTo() }),
   newRecordingRuleLink: () => createRelativeUrl('/alerting/new/grafana-recording', { returnTo: createReturnTo() }),
-  designForProvisioningLink: () => createRelativeUrl('/alerting/export-new-rule', { returnTo: createReturnTo() }),
+  exportNewRuleLink: (kind: 'alert' | 'recording') =>
+    createRelativeUrl(`/alerting/rules/${kind}/export-new`, { returnTo: createReturnTo() }),
+  modifyExportLink: (kind: 'alert' | 'recording', uid: string) =>
+    createRelativeUrl(`/alerting/rules/${kind}/${encodeURIComponent(uid)}/modify-export`, {
+      returnTo: createReturnTo(),
+    }),
   /** The GMA-only Alert or Recording rules page with these URL parameters, such as `search` and `view`. */
   ruleListLink: (kind: 'alert' | 'recording', params: Record<string, string> | URLSearchParams) =>
     createRelativeUrl(`/alerting/rules/${kind}`, params),

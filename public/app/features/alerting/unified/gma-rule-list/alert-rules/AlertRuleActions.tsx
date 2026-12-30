@@ -13,7 +13,6 @@ import { ConfirmModal, Dropdown, LinkButton, Menu, Stack } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import MoreButton from 'app/features/alerting/unified/components/MoreButton';
 import { AnalyzeRuleButton } from 'app/features/alerting/unified/components/assistant/AnalizeRuleButton';
-import { K8sRuleManifestExporter } from 'app/features/alerting/unified/components/export/K8sRuleManifestExporter';
 import { EnrichmentDrawerExtension } from 'app/features/alerting/unified/components/rule-list/extensions/EnrichmentDrawerExtension';
 import { RedirectToCloneRule } from 'app/features/alerting/unified/components/rules/CloneRule';
 import SilenceGrafanaRuleDrawer from 'app/features/alerting/unified/components/silences/SilenceGrafanaRuleDrawer';
@@ -25,9 +24,9 @@ import { isK8sEntityProvisioned } from 'app/features/alerting/unified/utils/k8s/
 import { type GrafanaRuleIdentifier } from 'app/types/unified-alerting';
 
 import { grafanaRulesNav } from '../../utils/navigation';
-import { createRelativeUrl } from '../../utils/url';
 import { RulePluginLinkMenuItems } from '../rule-row/RulePluginLinkMenuItems';
 
+import { AlertRuleExporter } from './AlertRuleExporter';
 import { useAlertRuleAbilities } from './useAlertRuleAbilities';
 
 interface AlertRuleActionsProps {
@@ -116,11 +115,13 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
         icon="download-alt"
         onClick={() => setShowExportDrawer(true)}
       />
-      <Menu.Item
-        label={t('alerting.gma-rule-list.actions.modify-export', 'Modify export')}
-        icon="file-download"
-        url={createRelativeUrl(`/alerting/${encodeURIComponent(uid)}/modify-export`)}
-      />
+      {isGranted(abilities.modifyExport) && (
+        <Menu.Item
+          label={t('alerting.gma-rule-list.actions.modify-export', 'Modify export')}
+          icon="file-edit-alt"
+          url={grafanaRulesNav.modifyExportLink('alert', uid)}
+        />
+      )}
       {isGranted(abilities.pause) && (
         <>
           <Menu.Divider />
@@ -179,7 +180,7 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
         <MoreButton />
       </Dropdown>
 
-      {showExportDrawer && <K8sRuleManifestExporter rule={rule} onClose={() => setShowExportDrawer(false)} />}
+      {showExportDrawer && <AlertRuleExporter uid={uid} onClose={() => setShowExportDrawer(false)} />}
       {showSilenceDrawer && <SilenceGrafanaRuleDrawer ruleUid={uid} onClose={() => setShowSilenceDrawer(false)} />}
       {showEnrichmentDrawer && (
         <EnrichmentDrawerExtension ruleUid={uid} onClose={() => setShowEnrichmentDrawer(false)} />

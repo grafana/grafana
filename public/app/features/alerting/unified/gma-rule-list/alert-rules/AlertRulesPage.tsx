@@ -3,16 +3,15 @@ import { css } from '@emotion/css';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { useChromeHeaderHeight } from '@grafana/runtime';
-import { Dropdown, EmptyState, LinkButton, Menu, Stack, useStyles2 } from '@grafana/ui';
+import { EmptyState, LinkButton, Stack, useStyles2 } from '@grafana/ui';
 
 import { AlertingPageWrapper } from '../../components/AlertingPageWrapper';
-import MoreButton from '../../components/MoreButton';
 import { useGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities';
 import { RuleAction } from '../../hooks/abilities/types';
 import { useAlertRulesNav } from '../../navigation/useAlertRulesNav';
 import { grafanaRulesNav } from '../../utils/navigation';
-import { createRelativeUrl } from '../../utils/url';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
+import { ExportNewRuleMenu } from '../rule-manifest/ExportNewRuleMenu';
 import { FilterSidebarLayout } from '../rule-search/FilterSidebar';
 import { RuleListModeToggle } from '../rule-search/RuleListModeToggle';
 import { RuleSearchInput } from '../rule-search/RuleSearchInput';
@@ -81,33 +80,17 @@ export default withPageErrorBoundary(withSavedSearchesSetup('alert', AlertRulesP
 
 function AlertRulesPageHeader() {
   const { granted: createAllowed } = useGlobalRuleAbility(RuleAction.Create);
-  const canCreate = createAllowed;
 
-  const moreMenu = (
-    <Menu>
-      <Menu.Item
-        label={t('alerting.gma-rule-list.header.export-rule-definition', 'Export rule definition')}
-        icon="file-export"
-        url={createRelativeUrl('/alerting/export-new-rule', { kind: 'alert' })}
-      />
-      <Menu.Item
-        label={t('alerting.gma-rule-list.header.design-for-provisioning', 'Design rule for provisioning')}
-        icon="download-alt"
-        url={grafanaRulesNav.designForProvisioningLink()}
-      />
-    </Menu>
-  );
+  if (!createAllowed) {
+    return null;
+  }
 
   return (
     <Stack direction="row" gap={1} alignItems="center">
-      {canCreate && (
-        <LinkButton href={grafanaRulesNav.newAlertRuleLink()} icon="plus" variant="primary">
-          <Trans i18nKey="alerting.gma-rule-list.header.new-alert-rule">New alert rule</Trans>
-        </LinkButton>
-      )}
-      <Dropdown overlay={moreMenu}>
-        <MoreButton />
-      </Dropdown>
+      <LinkButton href={grafanaRulesNav.newAlertRuleLink()} icon="plus" variant="primary">
+        <Trans i18nKey="alerting.gma-rule-list.header.new-alert-rule">New alert rule</Trans>
+      </LinkButton>
+      <ExportNewRuleMenu kind="alert" />
     </Stack>
   );
 }

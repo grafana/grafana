@@ -55,7 +55,7 @@ export function alertRuleToFormDefaults(rule: AlertRule): Partial<RuleFormValues
     condition,
     evaluateEvery: rule.spec.trigger.interval,
     evaluateFor: rule.spec.for ?? '0s',
-    keepFiringFor: rule.spec.keepFiringFor,
+    keepFiringFor: rule.spec.keepFiringFor ?? '0s',
     noDataState: fromApiDecision(rule.spec.noDataState),
     execErrState: fromApiDecision(rule.spec.execErrState),
     missingSeriesEvalsToResolve: rule.spec.missingSeriesEvalsToResolve,

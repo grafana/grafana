@@ -26,6 +26,7 @@ export interface RuleAbilities {
   pause: AsyncAbility;
   delete: AsyncAbility;
   duplicate: Ability;
+  modifyExport: AsyncAbility;
 }
 
 export type RuleFolderAccess = ReturnType<typeof useGetFolderAccessQuery>;
@@ -45,6 +46,10 @@ export function getRuleAbilities(rule: RuleMetadata, folderAccess: RuleFolderAcc
     delete: locked ?? fromFolderPermission(folderAccess, AccessControlAction.AlertingRuleDelete),
     // Provisioned rules can still be duplicated; only plugin-owned ones can't.
     duplicate: isPluginManaged(rule) ? IsPluginManaged : getGlobalRuleAbility(RuleAction.Create),
+    // Only dry-runs the update, which provisioned rules accept too.
+    modifyExport: isPluginManaged(rule)
+      ? IsPluginManaged
+      : fromFolderPermission(folderAccess, AccessControlAction.AlertingRuleUpdate),
   };
 }
 

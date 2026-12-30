@@ -80,6 +80,12 @@ describe('alertRuleToFormDefaults', () => {
     expect(result.keepFiringFor).toBe('1m');
   });
 
+  it('defaults keepFiringFor to 0s, since the API omits it when it is zero', () => {
+    const rule = alertRuleFactory.build();
+    delete rule.spec.keepFiringFor;
+    expect(alertRuleToFormDefaults(rule).keepFiringFor).toBe('0s');
+  });
+
   it('maps missingSeriesEvalsToResolve when present', () => {
     const rule = alertRuleFactory.params({ spec: { missingSeriesEvalsToResolve: 3 } }).build();
     expect(alertRuleToFormDefaults(rule).missingSeriesEvalsToResolve).toBe(3);

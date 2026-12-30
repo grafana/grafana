@@ -492,6 +492,26 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
           )
       ),
     });
+    routes.push({
+      path: '/alerting/rules/alert/export-new',
+      roles: evaluateAccess([AccessControlAction.AlertingRuleCreate]),
+      component: importAlertingComponent(
+        () =>
+          import(
+            /* webpackChunkName: "AlertingRuleForm" */ 'app/features/alerting/unified/gma-rule-list/alert-rules/AlertRuleExportNewPage'
+          )
+      ),
+    });
+    routes.push({
+      path: '/alerting/rules/alert/:uid/modify-export',
+      roles: evaluateAccess([AccessControlAction.AlertingRuleUpdate]),
+      component: importAlertingComponent(
+        () =>
+          import(
+            /* webpackChunkName: "AlertingRuleForm" */ 'app/features/alerting/unified/gma-rule-list/alert-rules/AlertRuleModifyExportPage'
+          )
+      ),
+    });
     if (shouldShowLegacyGroupsMigration()) {
       routes.push({
         path: '/alerting/rules/alert/legacy-groups',
@@ -521,6 +541,26 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
         () =>
           import(
             /* webpackChunkName: "GmaRecordingRulesDeletedPage" */ 'app/features/alerting/unified/gma-rule-list/recording-rules/RecordingRulesDeletedPage'
+          )
+      ),
+    });
+    routes.push({
+      path: '/alerting/rules/recording/export-new',
+      roles: evaluateAccess([AccessControlAction.AlertingRuleCreate]),
+      component: importAlertingComponent(
+        () =>
+          import(
+            /* webpackChunkName: "AlertingRuleForm" */ 'app/features/alerting/unified/gma-rule-list/recording-rules/RecordingRuleExportNewPage'
+          )
+      ),
+    });
+    routes.push({
+      path: '/alerting/rules/recording/:uid/modify-export',
+      roles: evaluateAccess([AccessControlAction.AlertingRuleUpdate]),
+      component: importAlertingComponent(
+        () =>
+          import(
+            /* webpackChunkName: "AlertingRuleForm" */ 'app/features/alerting/unified/gma-rule-list/recording-rules/RecordingRuleModifyExportPage'
           )
       ),
     });

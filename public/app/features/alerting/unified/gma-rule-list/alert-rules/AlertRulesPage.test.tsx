@@ -3,8 +3,10 @@ import { render, screen, userEvent, waitFor } from 'test/test-utils';
 
 import { reportInteraction } from '@grafana/runtime';
 import server from '@grafana/test-utils/server';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import { setupMswServer } from '../../mockApi';
+import { grantPermissionsHelper } from '../../test/test-utils';
 import { ruleItem } from '../mocks/factories';
 import { failFirstCall, mockFolderParents, mockRuleSearch, ruleSearchUrl } from '../mocks/handlers';
 import { setupRuleListBackend } from '../mocks/ruleListBackend';
@@ -35,13 +37,16 @@ describe('AlertRulesPage', () => {
     mockFolderParents({ 'folder-1': 'Team Alerts', 'folder-2': 'Infra' });
   });
 
-  it('exposes "Export rule definition" in the More header menu with kind=alert', async () => {
+  it('has a single header menu entry for exporting a new rule', async () => {
+    grantPermissionsHelper([AccessControlAction.AlertingRuleCreate]);
     mockRuleSearch('alert', () => ({ items: [], metadata: {} }));
     renderInListMode();
-    await userEvent.click(await screen.findByRole('button', { name: /More/i }));
-    const link = await screen.findByRole('menuitem', { name: /Export rule definition/i });
-    expect(link).toHaveAttribute('href', expect.stringContaining('/alerting/export-new-rule'));
-    expect(link).toHaveAttribute('href', expect.stringContaining('kind=alert'));
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+
+    expect(await screen.findByRole('menuitem')).toHaveAttribute(
+      'href',
+      expect.stringContaining('/alerting/rules/alert/export-new')
+    );
   });
 
   it('lists the Alert rules in the order the search returns them, each with its folder path', async () => {

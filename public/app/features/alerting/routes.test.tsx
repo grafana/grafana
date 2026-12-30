@@ -204,8 +204,12 @@ describe('GMA-only Alert rules route', () => {
       ...routesOff.map((route) => route.path),
       '/alerting/rules/alert',
       '/alerting/rules/alert/deleted',
+      '/alerting/rules/alert/export-new',
+      '/alerting/rules/alert/:uid/modify-export',
       '/alerting/rules/recording',
       '/alerting/rules/recording/deleted',
+      '/alerting/rules/recording/export-new',
+      '/alerting/rules/recording/:uid/modify-export',
     ]);
   });
 

@@ -1490,6 +1490,16 @@
         "silence": "Silence notifications",
         "view": "View"
       },
+      "alert-rule-export-new": {
+        "subtitle": "Design an alert rule and export it as a Kubernetes manifest. The rule is not saved.",
+        "title": "Export new alert rule"
+      },
+      "alert-rule-modify-export": {
+        "load-error": "Failed to load rule",
+        "loading": "Loading rule…",
+        "subtitle": "Change this alert rule and export it as a Kubernetes manifest. The rule only changes when you update it with the manifest, for example with kubectl replace.",
+        "title": "Modify export"
+      },
       "alert-rules": {
         "folders-error": "Failed to load folders",
         "load-more-rules-in-folder": "Load more rules in {{title}}",
@@ -1510,7 +1520,6 @@
         "expand": "Expand {{title}}"
       },
       "header": {
-        "design-for-provisioning": "Design rule for provisioning",
         "export-rule-definition": "Export rule definition",
         "new-alert-rule": "New alert rule"
       },
@@ -1611,11 +1620,20 @@
         "resume-action": "resume",
         "view": "View"
       },
+      "recording-rule-export-new": {
+        "subtitle": "Design a recording rule and export it as a Kubernetes manifest. The rule is not saved.",
+        "title": "Export new recording rule"
+      },
+      "recording-rule-modify-export": {
+        "load-error": "Failed to load rule",
+        "loading": "Loading rule…",
+        "subtitle": "Change this recording rule and export it as a Kubernetes manifest. The rule only changes when you update it with the manifest, for example with kubectl replace.",
+        "title": "Modify export"
+      },
       "recording-rules": {
         "folder-rules-error": "Failed to load rules",
         "folders-error": "Failed to load folders",
         "header": {
-          "export-rule-definition": "Export rule definition",
           "new-rule": "New recording rule"
         },
         "load-more-rules-in-folder": "Load more rules in {{title}}",
@@ -1641,6 +1659,12 @@
         "alert-rules_other": "{{formatted}} alert rules",
         "recording-rules_one": "{{formatted}} recording rule",
         "recording-rules_other": "{{formatted}} recording rules"
+      },
+      "rule-manifest": {
+        "error-title": "Failed to generate the manifest",
+        "form-errors": "There are errors in the form. Please correct them and try again!",
+        "generate": "Generate manifest",
+        "loading": "Generating manifest…"
       },
       "saved-searches": {
         "applied-default": "{{name}} (default)"
@@ -1854,6 +1878,12 @@
     "grafana-receivers-exporter": {
       "warning-v0-integrations-description": "Contact points that contain only legacy integrations are omitted. Contact points that contain both legacy and v1 integrations are exported without their legacy integrations.",
       "warning-v0-integrations-title": "Legacy integrations are not included"
+    },
+    "grafana-rule-design-export-preview": {
+      "text-loading": "Loading...."
+    },
+    "grafana-rule-design-exporter": {
+      "title-export-group": "Export Group"
     },
     "grafana-rule-export-preview": {
       "text-loading": "Loading...."
@@ -2355,17 +2385,6 @@
       "recommended": "Recommended",
       "validation-failed": "Failed to validate IRM integration name. Is the OnCall API available?"
     },
-    "k8s-rule-manifest-from-form": {
-      "validate": "Validate",
-      "validate-409": "A rule with this name already exists in the folder",
-      "validate-rejected": "The manifest was not accepted",
-      "validate-success": "Manifest validated against the alerting API"
-    },
-    "k8s-rule-manifest-preview": {
-      "load-failed-body": "The rule could not be fetched from the alerting API.",
-      "load-failed-title": "Failed to load rule",
-      "loading": "Loading rule…"
-    },
     "key-value-map-input": {
       "name": "Name",
       "value": "Value"
@@ -2527,6 +2546,11 @@
     "min-interval-option": {
       "label-interval": "Interval",
       "tooltip-interval": "Recommended to be set to write frequency, for example <1>1m</1> if your data is written every minute."
+    },
+    "modify-export-rule-form": {
+      "action-buttons": {
+        "export": "Export"
+      }
     },
     "more-button": {
       "aria-label": "More",
@@ -3475,16 +3499,12 @@
     "rule-list-v2": {
       "import-to-gma": "Import alert rules"
     },
-    "rule-manifest-form": {
-      "action-buttons": {
-        "generate": "Generate manifest"
-      },
-      "form-errors": "There are errors in the form. Please correct them and try again!"
-    },
     "rule-modify-export": {
-      "text-loading": "Loading the rule...",
-      "title-cannot-load": "Cannot load the rule",
-      "title-not-found": "Rule not found"
+      "text-loading-the-rule": "Loading the rule...",
+      "title-cannot-exist": "Cannot load the rule. The rule does not exist",
+      "title-cannot-load-modify-export": "Cannot load modify export",
+      "title-grafanamanaged-alert": "This rule is not a Grafana-managed alert rule",
+      "title-unknown-error": "Unknown error"
     },
     "rule-quality-rejection": {
       "field-required": "Required by an alert rule quality policy",

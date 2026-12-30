@@ -8,10 +8,9 @@ interface RuleResource {
   status?: unknown;
 }
 
+// managedBy and managerId stay: the API rejects a replace of a provisioned rule without them.
 const SERVER_OWNED_ANNOTATION_BASES = [
   'provenance',
-  'managedBy',
-  'managerId',
   'managerAllowsEdits',
   'managerSuspended',
   'createdBy',
