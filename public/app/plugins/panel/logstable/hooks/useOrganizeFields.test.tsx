@@ -102,6 +102,34 @@ describe('useOrganizeFields', () => {
         expect(organizedFields.current.organizedFrame?.fields[2].name).toBe(LOGS_DATAPLANE_BODY_NAME);
       });
     });
+    test('keeps a renamed field in its selected position', async () => {
+      const frame = {
+        ...extractedFrame,
+        fields: extractedFrame.fields.map((field) =>
+          field.name === 'level'
+            ? { ...field, config: { ...field.config, displayName: 'Severity' }, state: undefined }
+            : field
+        ),
+      };
+      const props = {
+        extractedFrame: frame,
+        bodyFieldName: LOGS_DATAPLANE_BODY_NAME,
+        levelFieldName: 'level',
+        logsFrame: testLogsFrame,
+        onPermalinkClick: () => null,
+        options: { displayedFields: ['level', 'service'] },
+        supportsPermalink: false,
+        timeFieldName: LOGS_DATAPLANE_TIMESTAMP_NAME,
+        fieldConfig: { defaults: {}, overrides: [] },
+      };
+      const { result } = renderHook(() => useOrganizeFields(props));
+
+      await waitFor(() => expect(result.current.organizedFrame).not.toBeNull());
+      const fields = result.current.organizedFrame?.fields;
+      expect(fields?.map((field) => field.name)).toEqual(['level', 'service']);
+      expect(fields?.[0].config.displayName).toBe('Severity');
+    });
+
     test('returns specified fields', async () => {
       const { result: organizedFields } = renderHook(() =>
         useOrganizeFields({
