@@ -215,9 +215,8 @@
     {
       matchManagers: ["gomod"],
       matchPackageNames: ["go.opentelemetry.io/**", "github.com/open-telemetry/**"],
-      groupName: "OpenTelemetry Go",
-      // Vulnerability alerts override groupName. The slug keeps their branch shared across go.mod files.
-      groupSlug: "{{#if isVulnerabilityAlert}}security-{{/if}}opentelemetry-go",
+      matchJsonata: ["isVulnerabilityAlert = true"],
+      groupSlug: "security-opentelemetry-go",
       group: {
         commitMessageTopic: "OpenTelemetry Go modules",
       },
@@ -238,7 +237,6 @@
   separateMajorMinor: false,
   vulnerabilityAlerts: {
     enabled: true,
-    groupName: "security {{{packageFileDir}}} {{{depName}}}",
     addLabels: ["area/security"],
   },
 }
