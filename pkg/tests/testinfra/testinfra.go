@@ -1019,17 +1019,18 @@ func createGrafDir(t *testing.T, tmpDir string, opts GrafanaOpts) (string, strin
 		require.NoError(t, err)
 	}
 
-	if opts.ZanzanaReconciliationInterval != 0 || opts.ZanzanaReconcilerMode != "" {
-		reconcilerSect, err := getOrCreateSection("zanzana.reconciler")
+	// Keep waits for successive reconciliation cycles short in integration tests.
+	reconcileInterval := 100 * time.Millisecond
+	if opts.ZanzanaReconciliationInterval != 0 {
+		reconcileInterval = min(reconcileInterval, opts.ZanzanaReconciliationInterval)
+	}
+	reconcilerSect, err := getOrCreateSection("zanzana.reconciler")
+	require.NoError(t, err)
+	_, err = reconcilerSect.NewKey("interval", reconcileInterval.String())
+	require.NoError(t, err)
+	if opts.ZanzanaReconcilerMode != "" {
+		_, err = reconcilerSect.NewKey("mode", string(opts.ZanzanaReconcilerMode))
 		require.NoError(t, err)
-		if opts.ZanzanaReconciliationInterval != 0 {
-			_, err = reconcilerSect.NewKey("interval", opts.ZanzanaReconciliationInterval.String())
-			require.NoError(t, err)
-		}
-		if opts.ZanzanaReconcilerMode != "" {
-			_, err = reconcilerSect.NewKey("mode", string(opts.ZanzanaReconcilerMode))
-			require.NoError(t, err)
-		}
 	}
 
 	// The MT reconciler's background loop calls server.Read without an auth
