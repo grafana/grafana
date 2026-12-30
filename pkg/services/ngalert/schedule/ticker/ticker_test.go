@@ -53,6 +53,7 @@ func TestTicker(t *testing.T) {
 		clk := clock.NewMock()
 		clk.Add(interval) // align clock with the start tick
 		ticker := New(clk, interval, NewMetrics(prometheus.NewRegistry(), "test"), &logtest.Fake{})
+		t.Cleanup(ticker.Stop)
 
 		ticks := rand.Intn(9) + 1
 		jitter := rand.Int63n(int64(interval) - 1)
@@ -62,11 +63,19 @@ func TestTicker(t *testing.T) {
 		w := sync.WaitGroup{}
 		w.Add(1)
 		regTicks := make([]time.Time, 0, ticks)
+		// Stop does not close ticker.C, so the reader needs its own way out
+		readerDone := make(chan struct{})
+		t.Cleanup(func() { close(readerDone) })
 		go func() {
-			for timestamp := range ticker.C {
-				regTicks = append(regTicks, timestamp)
-				if len(regTicks) == ticks {
-					w.Done()
+			for {
+				select {
+				case timestamp := <-ticker.C:
+					regTicks = append(regTicks, timestamp)
+					if len(regTicks) == ticks {
+						w.Done()
+					}
+				case <-readerDone:
+					return
 				}
 			}
 		}()
@@ -87,6 +96,7 @@ func TestTicker(t *testing.T) {
 		clk := clock.NewMock()
 		interval := time.Duration(rand.Int63n(9)+1) * time.Second
 		ticker := New(clk, interval, NewMetrics(prometheus.NewRegistry(), "test"), &logtest.Fake{})
+		t.Cleanup(ticker.Stop)
 		expectedTick := clk.Now().Add(interval)
 		for {
 			require.Empty(t, ticker.C)
