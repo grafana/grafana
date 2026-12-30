@@ -858,6 +858,8 @@ i18next.config.ts @grafana/grafana-frontend-platform
 /project.json @grafana/grafana-frontend-platform
 /.nxignore @grafana/grafana-frontend-platform
 /tsconfig.json @grafana/grafana-frontend-platform
+/tsconfig.e2e.json @grafana/grafana-frontend-platform
+/scripts/typecheck-e2e.test.mjs @grafana/grafana-frontend-platform
 /scripts/tsconfig.base.json @grafana/grafana-frontend-platform
 /.editorconfig @grafana/grafana-frontend-platform
 /eslint.config.js @grafana/grafana-frontend-platform
