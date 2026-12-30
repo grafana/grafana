@@ -134,10 +134,12 @@ func (f *fileWatcher) Watch(ctx context.Context, events chan<- string) {
 	}
 }
 
-// stop all pending timers and close the event channel
+// stop all pending timers, release the fsnotify watcher and close the event channel
 func (f *fileWatcher) cleanup(events chan<- string) {
 	f.timersMu.Lock()
 	defer f.timersMu.Unlock()
+
+	_ = f.watcher.Close()
 
 	for _, timer := range f.timers {
 		timer.Stop()
