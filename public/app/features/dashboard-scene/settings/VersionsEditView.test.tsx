@@ -196,6 +196,25 @@ describe('VersionsEditView', () => {
       expect(screen.getByRole('cell', { name: 'Latest note' })).toBeInTheDocument();
     });
 
+    it('keeps the save note of a version when a metadata-only write drops it', async () => {
+      const withNote = (version: number, note: string) => {
+        const resource = createTestResource(version, '2024-01-01T00:00:00Z');
+        resource.metadata.annotations['grafana.app/message'] = note;
+        return resource;
+      };
+      const user = await renderHistory([
+        [withNote(4, ''), withNote(4, 'Note 4'), withNote(3, '')],
+        [withNote(3, 'Note 3')],
+        [withNote(2, 'Note 2')],
+      ]);
+
+      expect(await screen.findByRole('cell', { name: 'Note 4' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', showMore));
+
+      expect(await screen.findByRole('cell', { name: 'Note 3' })).toBeInTheDocument();
+      expect(screen.getByRole('cell', { name: 'Note 2' })).toBeInTheDocument();
+    });
+
     it('skips duplicate-only pages in one click and stops at the first page with a new version', async () => {
       const latest = createTestResource(4, '2024-01-04T00:00:00Z');
       const user = await renderHistory([
