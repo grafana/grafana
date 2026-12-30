@@ -17,6 +17,7 @@ import { findEditPanel, getLibraryPanelBehavior } from '../utils/utils';
 import { type DashboardScene } from './DashboardScene';
 import { type LibraryPanelBehavior } from './LibraryPanelBehavior';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from './UnconfiguredPanel';
+import { RowItem } from './layout-rows/RowItem';
 import { refuseWhilePlanning } from './refuseWhilePlanning';
 import { isFullDashboardEditing, type DashboardSceneState } from './types/dashboard';
 
@@ -76,6 +77,19 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
     return sceneGraph
       .findAllObjects(this._scene.state.body, (obj) => obj instanceof SceneGridLayout)
       .filter((obj): obj is SceneGridLayout => obj instanceof SceneGridLayout);
+  }
+
+  private canAutoFitGrid(grid: SceneGridLayout): boolean {
+    let current = grid.parent;
+    while (current) {
+      // RowContainer only grows when fillScreen is enabled; a fitted SceneGridLayout
+      // measures its wrapper height and renders no panels at 0px.
+      if (current instanceof RowItem && !current.state.fillScreen) {
+        return false;
+      }
+      current = current.parent;
+    }
+    return true;
   }
 
   private getAutoFitPanels(): string | undefined {
@@ -193,9 +207,10 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
 
     const grids = this.getGridLayouts();
     if (grids.length > 0) {
-      const UNSAFE_fitPanels = typeof values.autofitpanels === 'string';
+      const wantsFitPanels = typeof values.autofitpanels === 'string';
 
       for (const grid of grids) {
+        const UNSAFE_fitPanels = wantsFitPanels && this.canAutoFitGrid(grid);
         if (Boolean(grid.state.UNSAFE_fitPanels) !== UNSAFE_fitPanels) {
           grid.setState({ UNSAFE_fitPanels });
         }

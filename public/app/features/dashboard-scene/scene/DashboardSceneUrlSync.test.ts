@@ -142,16 +142,16 @@ describe('DashboardSceneUrlSync', () => {
       expect(scene.urlSync?.getUrlState().autofitpanels).toBe('true');
     });
 
-    it('Should sync autofitpanels for nested grids inside RowsLayoutManager', () => {
-      const firstGrid = DefaultGridLayoutManager.createEmpty();
-      const secondGrid = DefaultGridLayoutManager.createEmpty();
+    it('Should sync autofitpanels only for fillScreen rows inside RowsLayoutManager', () => {
+      const fittedGrid = DefaultGridLayoutManager.createEmpty();
+      const regularGrid = DefaultGridLayoutManager.createEmpty();
       const scene = new DashboardScene({
         title: 'rows-autofit',
         uid: 'rows-autofit-1',
         body: new RowsLayoutManager({
           rows: [
-            new RowItem({ title: 'Row 1', layout: firstGrid }),
-            new RowItem({ title: 'Row 2', layout: secondGrid }),
+            new RowItem({ title: 'Filled row', fillScreen: true, layout: fittedGrid }),
+            new RowItem({ title: 'Regular row', fillScreen: false, layout: regularGrid }),
           ],
         }),
       });
@@ -160,14 +160,48 @@ describe('DashboardSceneUrlSync', () => {
 
       scene.urlSync?.updateFromUrl({ autofitpanels: '' });
 
-      expect(firstGrid.state.grid.state.UNSAFE_fitPanels).toBe(true);
-      expect(secondGrid.state.grid.state.UNSAFE_fitPanels).toBe(true);
+      expect(fittedGrid.state.grid.state.UNSAFE_fitPanels).toBe(true);
+      expect(regularGrid.state.grid.state.UNSAFE_fitPanels).toBeFalsy();
       expect(scene.urlSync?.getUrlState().autofitpanels).toBe('true');
 
       scene.urlSync?.updateFromUrl({ autofitpanels: undefined });
 
-      expect(firstGrid.state.grid.state.UNSAFE_fitPanels).toBe(false);
-      expect(secondGrid.state.grid.state.UNSAFE_fitPanels).toBe(false);
+      expect(fittedGrid.state.grid.state.UNSAFE_fitPanels).toBe(false);
+      expect(regularGrid.state.grid.state.UNSAFE_fitPanels).toBeFalsy();
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBeUndefined();
+    });
+
+    it('Should sync autofitpanels for grids inside TabsLayoutManager and skip non-fillScreen nested rows', () => {
+      const tabGrid = DefaultGridLayoutManager.createEmpty();
+      const tabRegularRowGrid = DefaultGridLayoutManager.createEmpty();
+      const scene = new DashboardScene({
+        title: 'tabs-autofit',
+        uid: 'tabs-autofit-1',
+        body: new TabsLayoutManager({
+          tabs: [
+            new TabItem({ title: 'Tab 1', layout: tabGrid }),
+            new TabItem({
+              title: 'Tab 2',
+              layout: new RowsLayoutManager({
+                rows: [new RowItem({ title: 'Regular nested row', fillScreen: false, layout: tabRegularRowGrid })],
+              }),
+            }),
+          ],
+        }),
+      });
+
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBeUndefined();
+
+      scene.urlSync?.updateFromUrl({ autofitpanels: '' });
+
+      expect(tabGrid.state.grid.state.UNSAFE_fitPanels).toBe(true);
+      expect(tabRegularRowGrid.state.grid.state.UNSAFE_fitPanels).toBeFalsy();
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBe('true');
+
+      scene.urlSync?.updateFromUrl({ autofitpanels: undefined });
+
+      expect(tabGrid.state.grid.state.UNSAFE_fitPanels).toBe(false);
+      expect(tabRegularRowGrid.state.grid.state.UNSAFE_fitPanels).toBeFalsy();
       expect(scene.urlSync?.getUrlState().autofitpanels).toBeUndefined();
     });
   });
