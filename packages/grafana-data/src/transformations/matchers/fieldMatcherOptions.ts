@@ -9,8 +9,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// The matchers read a null names list or pattern as absent.
 function isOptionalStringArray(value: unknown): boolean {
-  return value === undefined || (Array.isArray(value) && value.every((item) => typeof item === 'string'));
+  return value == null || (Array.isArray(value) && value.every((item) => typeof item === 'string'));
 }
 
 // Keyed by every FieldMatcherID, so a new matcher cannot be added without deciding its options shape.
@@ -28,7 +29,7 @@ const optionsChecks: Record<FieldMatcherID, OptionsCheck> = {
   [FieldMatcherID.byRegexpOrNames]: (options) =>
     options == null ||
     (isRecord(options) &&
-      (options.pattern === undefined || typeof options.pattern === 'string') &&
+      (options.pattern == null || typeof options.pattern === 'string') &&
       isOptionalStringArray(options.names)),
   [FieldMatcherID.byFrameRefID]: isString,
   [FieldMatcherID.byValue]: (options) => isRecord(options) && typeof options.reducer === 'string',

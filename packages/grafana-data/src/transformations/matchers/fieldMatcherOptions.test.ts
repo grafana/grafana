@@ -30,7 +30,10 @@ describe('hasValidFieldMatcherOptions', () => {
   it.each([
     [FieldMatcherID.byName, 'A'],
     [FieldMatcherID.byNames, { names: ['A'], mode: 'exclude', prefix: 'All except:', readOnly: true }],
+    [FieldMatcherID.byNames, { names: null, mode: 'exclude' }],
     [FieldMatcherID.byRegexpOrNames, undefined],
+    [FieldMatcherID.byRegexpOrNames, { pattern: null, names: ['A'] }],
+    [FieldMatcherID.byRegexpOrNames, { pattern: 'A', names: null }],
     [FieldMatcherID.byValue, { reducer: 'max', op: 'gte', value: 1 }],
     [FieldMatcherID.numeric, {}],
   ])('accepts "%s" options %j', (id, options) => {
