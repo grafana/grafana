@@ -3,11 +3,9 @@ package apiserver
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/http"
 	"path"
 	"strings"
-	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -702,38 +700,13 @@ func (s *service) startCoreServer(
 	transport.Fn = grafanaresponsewriter.WrapHandler(server.Handler)
 	close(transport.Ready)
 
-	if server.SecureServingInfo == nil {
-		// The upstream lifecycle requires listener shutdown signals even when
-		// Grafana owns the HTTP transport. No socket or connections are needed.
-		server.SecureServingInfo = &genericapiserver.SecureServingInfo{
-			Listener: &inProcessListener{closed: make(chan struct{})},
-		}
-	}
+	grafanaapiserveroptions.EnsureInProcessListener(server)
 	prepared := server.PrepareRun()
 	go func() {
 		s.stoppedCh <- prepared.RunWithContext(ctx)
 	}()
 
 	return server, nil
-}
-
-type inProcessListener struct {
-	closed chan struct{}
-	once   sync.Once
-}
-
-func (l *inProcessListener) Accept() (net.Conn, error) {
-	<-l.closed
-	return nil, net.ErrClosed
-}
-
-func (l *inProcessListener) Close() error {
-	l.once.Do(func() { close(l.closed) })
-	return nil
-}
-
-func (l *inProcessListener) Addr() net.Addr {
-	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}
 }
 
 func (s *service) GetDirectRestConfig(c *contextmodel.ReqContext) *clientrest.Config {

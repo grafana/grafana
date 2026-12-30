@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { type AlertManagerDataSourceJsonData } from '@grafana/alerting/internal';
 import { type DataSourceSettings } from '@grafana/data';
@@ -7,8 +7,6 @@ import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { logError } from '../../Analytics';
-import { useAutoSyncConfigQuery } from '../../api/configApi';
 import { dataSourcesApi } from '../../api/dataSourcesApi';
 import { isNotFoundError } from '../../api/util';
 import {
@@ -16,18 +14,12 @@ import {
   type AutoSyncState,
   type PredictedSyncIdentifier,
   type SyncIdentifiersInUse,
-  autoSyncInitializingMessage,
   deriveAutoSyncState,
-  deriveReadiness,
-  deriveSyncHealth,
-  deriveSyncSource,
   filterMimirCortexDatasources,
-  getSyncIdentifier,
-  predictSyncIdentifier,
 } from '../../utils/autoSync';
-import { AUTO_SYNC_CONFIG_POLL_INTERVAL_MS } from '../../utils/constants';
 import { stringifyErrorLike } from '../../utils/misc';
 
+import { useAutoSyncStatus } from './useAutoSyncStatus';
 import { useUpdateAutoSyncSource } from './useUpdateAutoSyncSource';
 
 export interface UseAutoSyncConfigurationResult {
@@ -57,19 +49,17 @@ export interface UseAutoSyncConfigurationResult {
 
 export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = {}): UseAutoSyncConfigurationResult {
   const {
-    currentData: configResource,
+    configResource,
+    source,
+    syncHealth,
+    lastSyncedUid,
+    isReady,
+    notReadyMessage,
+    notifyNotReady,
     isLoading: isLoadingConfig,
-    error: configError,
-  } = useAutoSyncConfigQuery({
-    skip,
-    // The sync worker owns seeding the singleton, and nothing here invalidates the Config — without
-    // polling, a pre-seed 404 stays cached as a rejection and "try again in a moment" never comes true.
-    pollingInterval: AUTO_SYNC_CONFIG_POLL_INTERVAL_MS,
-    skipPollingIfUnfocused: true,
-    // Polling pauses while the tab is in the background, so catch up as soon as the user comes back.
-    refetchOnFocus: true,
-    refetchOnMountOrArgChange: true,
-  });
+    getSyncIdentifier,
+    predictSyncIdentifier,
+  } = useAutoSyncStatus({ skip });
   // Mirrors useAutoSyncConfigQuery's own RBAC gate: an unconditional caller (e.g. the Import
   // wizard) must not fire a guaranteed-403 datasources fetch for a user who can't read the Config.
   const canReadConfig = contextSrv.hasPermission(AccessControlAction.ActionAlertingNotificationsConfigRead);
@@ -81,7 +71,6 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
   const { setSource, clearSource, isLoading: isUpdating } = useUpdateAutoSyncSource();
 
   const autoSyncEligibleAlertmanagers = useMemo(() => filterMimirCortexDatasources(allDatasources), [allDatasources]);
-  const source = useMemo(() => deriveSyncSource(configResource), [configResource]);
 
   // Kept apart from the saved value so a background refetch cannot overwrite an in-flight choice.
   const [selectedOverride, setSelectedOverride] = useState<string | null>(null);
@@ -91,37 +80,8 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
     () => deriveAutoSyncState(source, autoSyncEligibleAlertmanagers),
     [source, autoSyncEligibleAlertmanagers]
   );
-  const { isReady, notReadyMessage, readErrorMessage, readErrorStatus } = deriveReadiness(configResource, configError);
-
-  const syncHealth = useMemo(() => deriveSyncHealth(configResource, source.uid), [configResource, source.uid]);
 
   const notify = useAppNotification();
-
-  // Nothing else reports a failed read, and the tooltip is only seen by an admin who hovers it. Keyed
-  // on the message, not the error object, which the poll hands back new on every failing tick.
-  useEffect(() => {
-    if (!readErrorMessage) {
-      return;
-    }
-    logError(new Error(readErrorMessage), {
-      operation: 'getAutoSyncConfig',
-      ...(readErrorStatus && { status: readErrorStatus }),
-    });
-  }, [readErrorMessage, readErrorStatus]);
-
-  const notifyNotReady = useCallback(() => {
-    if (readErrorMessage) {
-      notify.error(
-        t('alerting.settings.auto-sync.read-error-title', 'Could not load the auto-sync configuration'),
-        readErrorMessage
-      );
-      return;
-    }
-    notify.error(
-      t('alerting.settings.auto-sync.not-ready-title', 'Auto-sync is still initializing'),
-      autoSyncInitializingMessage()
-    );
-  }, [notify, readErrorMessage]);
 
   const persist = useCallback(
     async (uid: string, opts?: { silent?: boolean }): Promise<boolean> => {
@@ -163,22 +123,16 @@ export function useAutoSyncConfiguration({ skip = false }: { skip?: boolean } = 
   );
   // Clearing the UID, not deleting: delete is denied on the singleton, and admission permits clearing.
   const disableSync = useCallback(() => persist(''), [persist]);
-  const getIdentifier = useCallback((uid: string) => getSyncIdentifier(configResource, uid), [configResource]);
-  const predictIdentifier = useCallback(
-    (uid: string, datasourceName: string, inUse: SyncIdentifiersInUse) =>
-      predictSyncIdentifier(configResource, uid, datasourceName, inUse),
-    [configResource]
-  );
 
   return {
     state,
     syncHealth,
     autoSyncEligibleAlertmanagers,
     selectedUid,
-    lastSyncedUid: configResource?.status?.externalAlertmanagerSync?.datasourceUid ?? '',
+    lastSyncedUid,
     setSelectedUid: setSelectedOverride,
-    getSyncIdentifier: getIdentifier,
-    predictSyncIdentifier: predictIdentifier,
+    getSyncIdentifier,
+    predictSyncIdentifier,
     save,
     disableSync,
     isPending: isUpdating,
