@@ -14,6 +14,20 @@ import (
 	"github.com/grafana/authlib/authz"
 	authlibtypes "github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
+	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-app-sdk/resource"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
+	"github.com/grafana/grafana/apps/custom/pkg/manifests"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/plugins/definition"
+	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/authz/rbac"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/util/errhttp"
 	lru "github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/sync/singleflight"
 	"google.golang.org/grpc/codes"
@@ -23,21 +37,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/endpoints/request"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana-app-sdk/resource"
-	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
-
-	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
-	"github.com/grafana/grafana/apps/custom/pkg/manifests"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/plugins"
-	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
-	"github.com/grafana/grafana/pkg/services/authz/rbac"
-	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
 const (
@@ -251,7 +250,11 @@ func (c *storedCustomAPIs) backend(api manifests.API) (*customAPIBackend, error)
 			clients = unreachablePluginClient
 		}
 	}
-	b, err := buildPluginBackend(pluginID, api.Manifest, clients, deps, key, true)
+	group, err := definition.GroupFromAppManifest(api.Manifest)
+	if err != nil {
+		return nil, err
+	}
+	b, err := buildPluginBackend(pluginID, group, clients, deps, key, true)
 	if err != nil {
 		return nil, err
 	}

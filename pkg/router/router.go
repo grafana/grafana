@@ -18,7 +18,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
-	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanaauthz "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
 	"github.com/grafana/grafana/pkg/services/authn"
@@ -159,11 +159,11 @@ type GrafanaRouter struct {
 	manifestDocs        atomic.Pointer[manifestDocs]
 	manifestFingerprint string
 	manifestCache       map[string]*cachedDoc
-	// builtinManifests are the app manifests compiled into this binary, by
-	// group: a fallback, published only for a served group whose backend
-	// advertises no manifest of its own (see publishedManifests). Set before
-	// the router serves, and never changed.
-	builtinManifests map[string]*app.ManifestData
+	// builtinGroups are the groups of the app manifests compiled into this
+	// binary, by name: a fallback, published only for a served group whose
+	// backend advertises none of its own (see publishedGroups). Set before the
+	// router serves, and never changed.
+	builtinGroups map[string]manifest.GroupDefinition
 
 	// openapiDocs caches per-group-version OpenAPI v3 documents, keyed by
 	// "group/version". Serving goroutines write it on cache misses, so it is a

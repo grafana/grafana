@@ -131,6 +131,17 @@ func TestSignLocalAccessToken(t *testing.T) {
 		require.Equal(t, []string{"dashboard.grafana.app/dashboards:get"}, claims.Rest.DelegatedPermissions)
 	})
 
+	t.Run("a restriction narrows a delegated permission", func(t *testing.T) {
+		// The plugin's own group is delegated with every verb: a token can be
+		// for one resource and verb of it.
+		claims, err := sign(authnlib.TokenExchangeRequest{
+			Namespace: "default", Audiences: []string{"grafana"}, SubjectToken: inbound("example-app", "default"),
+			RestrictedDelegatedPermissions: []string{"example.ext.grafana.app/widgets:get", "folder.grafana.app/folders:get"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, []string{"example.ext.grafana.app/widgets:get"}, claims.Rest.DelegatedPermissions)
+	})
+
 	t.Run("empty restrictions preserve existing subject token behavior", func(t *testing.T) {
 		claims, err := sign(authnlib.TokenExchangeRequest{
 			Namespace: "default", Audiences: []string{"grafana"}, SubjectToken: inbound("example-app", "default"),
@@ -204,4 +215,55 @@ func TestSignLocalAccessToken(t *testing.T) {
 		_, err := grafana.Verify(t.Context(), inbound("example-app", "default"))
 		require.Error(t, err)
 	})
+}
+
+func TestNarrowDelegated(t *testing.T) {
+	delegated := []string{
+		"dashboard.grafana.app/dashboards:get",
+		"folder.grafana.app:get",
+		"acme.ext.grafana.app:*",
+		"*.datasource.grafana.app:*",
+		"*.*.x.grafana.app:get",
+		"*.*.x.grafana.app/widgets:create",
+	}
+	for _, tc := range []struct {
+		name        string
+		restriction []string
+		want        []string
+	}{
+		{"a delegated permission", []string{"dashboard.grafana.app/dashboards:get"}, []string{"dashboard.grafana.app/dashboards:get"}},
+		{"a resource of a group", []string{"folder.grafana.app/folders:get"}, []string{"folder.grafana.app/folders:get"}},
+		{"a verb of every verb", []string{"acme.ext.grafana.app/widgets:delete"}, []string{"acme.ext.grafana.app/widgets:delete"}},
+		{"list of get", []string{"dashboard.grafana.app/dashboards:list"}, []string{"dashboard.grafana.app/dashboards:list"}},
+		{"a subresource of a group", []string{"acme.ext.grafana.app/widgets/status:update"}, []string{"acme.ext.grafana.app/widgets/status:update"}},
+		{"a group of a wildcard group", []string{"loki.datasource.grafana.app:get"}, []string{"loki.datasource.grafana.app:get"}},
+		{"a group of a two-segment wildcard group", []string{"inventory.stacks-1.x.grafana.app:get"}, []string{"inventory.stacks-1.x.grafana.app:get"}},
+		{"a resource of a wildcard group", []string{"inventory.stacks-1.x.grafana.app/widgets:get"}, []string{"inventory.stacks-1.x.grafana.app/widgets:get"}},
+		{"the resource a wildcard group grants", []string{"inventory.stacks-1.x.grafana.app/widgets:create"}, []string{"inventory.stacks-1.x.grafana.app/widgets:create"}},
+		{"several, without duplicates", []string{"folder.grafana.app/folders:get", "dashboard.grafana.app/dashboards:get", "folder.grafana.app/folders:get"},
+			[]string{"folder.grafana.app/folders:get", "dashboard.grafana.app/dashboards:get"}},
+		{"not another verb", []string{"folder.grafana.app/folders:create"}, nil},
+		{"not every verb of one", []string{"folder.grafana.app/folders:*"}, nil},
+		{"not another resource", []string{"dashboard.grafana.app/snapshots:get"}, nil},
+		{"not a subresource of a resource", []string{"dashboard.grafana.app/dashboards/dto:get"}, nil},
+		{"not every resource of one", []string{"dashboard.grafana.app:get"}, nil},
+		{"not every resource of a wildcard group granting one", []string{"inventory.stacks-1.x.grafana.app:create"}, nil},
+		{"not another group", []string{"other.ext.grafana.app:get"}, nil},
+		{"not a group with more segments", []string{"inventory.extra.stacks-1.x.grafana.app:get"}, nil},
+		{"not a group with fewer segments", []string{"stacks-1.x.grafana.app:get"}, nil},
+		{"not a wildcard group that isn't allowlisted", []string{"*.stacks-1.x.grafana.app:get"}, nil},
+		{"not a permission that doesn't parse", []string{"folder.grafana.app/:get"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := narrowDelegated(delegated, tc.restriction)
+			if tc.want == nil {
+				require.Empty(t, got)
+				return
+			}
+			require.Equal(t, tc.want, got)
+		})
+	}
+
+	require.Empty(t, narrowDelegated([]string{"folder.grafana.app/folders:list"}, []string{"folder.grafana.app/folders:get"}),
+		"list doesn't cover get, which allows more")
 }

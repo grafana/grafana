@@ -1,6 +1,7 @@
 import { BigValueTextMode } from '@grafana/schema';
 
-import { isNameOnly, mapLegacyTextMode, resolveLabel } from './label';
+import { isColorOnly, isNameOnly, mapLegacyTextMode, resolveLabel } from './label';
+import { type StatV2Options } from './types';
 
 const replace = (v: string) => v.replace('$host', 'web-1');
 
@@ -37,14 +38,24 @@ describe('label', () => {
     expect(resolveLabel({ textMode: 'value' as never, showLabel: true }, 'cpu', replace)).toBe('cpu');
   });
 
-  it.each([
-    [{ textMode: BigValueTextMode.Name }, true],
-    [{ textMode: BigValueTextMode.Name, showLabel: true, showValue: false }, true],
-    [{ textMode: BigValueTextMode.Name, showValue: true }, false],
-    [{ textMode: BigValueTextMode.Name, showLabel: false }, false],
-    [{ textMode: BigValueTextMode.ValueAndName, showValue: false }, false],
-    [{}, false],
-  ])('reads %j as name only: %s', (options, expected) => {
+  it.each<{ options: Partial<StatV2Options>; expected: boolean }>([
+    { options: { textMode: BigValueTextMode.None }, expected: true },
+    { options: { textMode: BigValueTextMode.None, showLabel: true }, expected: false },
+    { options: { textMode: BigValueTextMode.None, showValue: true }, expected: false },
+    { options: { textMode: BigValueTextMode.Value, showLabel: false }, expected: false },
+    { options: {}, expected: false },
+  ])('tells whether $options shows only the color: $expected', ({ options, expected }) => {
+    expect(isColorOnly(options)).toBe(expected);
+  });
+
+  it.each<{ options: Partial<StatV2Options>; expected: boolean }>([
+    { options: { textMode: BigValueTextMode.Name }, expected: true },
+    { options: { textMode: BigValueTextMode.Name, showLabel: true, showValue: false }, expected: true },
+    { options: { textMode: BigValueTextMode.Name, showValue: true }, expected: false },
+    { options: { textMode: BigValueTextMode.Name, showLabel: false }, expected: false },
+    { options: { textMode: BigValueTextMode.ValueAndName, showValue: false }, expected: false },
+    { options: {}, expected: false },
+  ])('tells whether $options shows only the name: $expected', ({ options, expected }) => {
     expect(isNameOnly(options)).toBe(expected);
   });
 });

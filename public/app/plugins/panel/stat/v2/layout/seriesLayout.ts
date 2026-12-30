@@ -18,6 +18,9 @@ const MIN_COLUMN_WIDTH = 176;
 const COLUMN_HEIGHT: Record<StatSize, number> = { small: 144, medium: 128, large: 208 };
 const NAME_ONLY_HEIGHT = 24;
 
+export const COLOR_CELL_GAP = 3;
+const MIN_COLOR_CELL_SIZE = 4;
+
 const BADGE_MARGIN = 4;
 const LAYOUT_PADDING = 16;
 
@@ -57,4 +60,15 @@ export function getSeriesLayout(
     minHeight: nameOnly ? NAME_ONLY_HEIGHT : COLUMN_HEIGHT[size],
     wrap: true,
   };
+}
+
+export function getColorCellOrientation(
+  saved: VizOrientation | undefined,
+  count: number,
+  width: number,
+  height: number
+): VizOrientation {
+  const length = saved === VizOrientation.Horizontal ? height : width;
+  const fits = (length + COLOR_CELL_GAP) / count >= MIN_COLOR_CELL_SIZE + COLOR_CELL_GAP;
+  return saved && fits ? saved : VizOrientation.Auto;
 }

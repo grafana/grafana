@@ -12,8 +12,6 @@ export function mockImportFormValues(overrides: Partial<ImportFormValues> = {}):
     notificationsYamlFile: null,
     notificationsTemplateFiles: [],
     autoSyncNotificationsEnabled: false,
-    step2Completed: false,
-    step2Skipped: false,
     selectedRoutingTree: '',
     rulesSource: 'datasource',
     rulesDatasourceUID: undefined,

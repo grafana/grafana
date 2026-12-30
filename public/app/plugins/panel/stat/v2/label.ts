@@ -14,6 +14,10 @@ function resolveShowLabel(options: Partial<Pick<StatV2Options, 'showLabel' | 'te
   return options.showLabel ?? mapLegacyTextMode(options.textMode);
 }
 
+export function isColorOnly(options: Partial<Pick<StatV2Options, 'showLabel' | 'showValue' | 'textMode'>>): boolean {
+  return options.textMode === BigValueTextMode.None && !options.showValue && !resolveShowLabel(options);
+}
+
 export function isNameOnly(options: Partial<Pick<StatV2Options, 'showLabel' | 'showValue' | 'textMode'>>): boolean {
   return options.textMode === BigValueTextMode.Name && !options.showValue && resolveShowLabel(options);
 }

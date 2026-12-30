@@ -5,11 +5,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/plugins"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana/pkg/plugins"
 )
 
 // OpenAPIOptions are the parts of a running server's configuration that are
@@ -22,27 +21,24 @@ type OpenAPIOptions struct {
 	BuildVersion string
 }
 
-// ServedVersions returns the versions a manifest serves, preferred version first.
-func ServedVersions(manifest *app.ManifestData) []string {
-	if manifest == nil {
-		return nil
-	}
-	group := APIGroup(manifest)
-	out := make([]string, len(group.Versions))
-	for i, v := range group.Versions {
+// ServedVersions returns the versions a group serves, preferred version first.
+func ServedVersions(group manifest.GroupDefinition) []string {
+	discovery := APIGroup(group)
+	out := make([]string, len(discovery.Versions))
+	for i, v := range discovery.Versions {
 		out[i] = v.Version
 	}
 	return out
 }
 
 // BuildOpenAPI renders the OpenAPI v3 spec the router serves for one version of
-// a plugin manifest, without storage or a running plugin backend. An empty
+// a plugin's API group, without storage or a running plugin backend. An empty
 // version renders the preferred one.
-func BuildOpenAPI(pluginID string, manifest *app.ManifestData, version string, opts OpenAPIOptions) (*spec3.OpenAPI, error) {
-	if err := ValidateManifest(pluginID, manifest); err != nil {
+func BuildOpenAPI(pluginID string, group manifest.GroupDefinition, version string, opts OpenAPIOptions) (*spec3.OpenAPI, error) {
+	if err := ValidateManifest(pluginID, group); err != nil {
 		return nil, err
 	}
-	versions := ServedVersions(manifest)
+	versions := ServedVersions(group)
 	if len(versions) == 0 {
 		return nil, fmt.Errorf("plugin %s has no served versions", pluginID)
 	}
@@ -54,10 +50,12 @@ func BuildOpenAPI(pluginID string, manifest *app.ManifestData, version string, o
 			pluginID, version, strings.Join(versions, ", "))
 	}
 
+	if err := checkServable(pluginID, group); err != nil {
+		return nil, err
+	}
 	b := &manifestBuilder{
-		group:    manifest.Group,
 		pluginID: pluginID,
-		manifest: manifest,
+		group:    group,
 		opts:     Options{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion},
 	}
 	// Keep the server's reserved kind and resource checks without starting it.

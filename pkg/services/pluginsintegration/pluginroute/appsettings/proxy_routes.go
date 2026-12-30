@@ -4,21 +4,20 @@ import (
 	"errors"
 	"net/http"
 
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	manifestroutes "github.com/grafana/grafana-app-sdk/routes"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/routemux"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 var logger = log.New("plugins.appsettings")
 
-// settingsRoutes are the routes the settings manifest declares below the
+// settingsRoutes are the routes the settings group declares below the
 // settings object (definition.PluginDefinition.LoadSettings).
 type settingsRoutes struct {
 	// proxy are the proxy subresource's routes, or nil when it has none.
@@ -30,11 +29,11 @@ type settingsRoutes struct {
 	resources map[string]spec3.PathProps
 
 	// components are the schemas, responses and examples the routes refer to.
-	components app.ManifestVersionOpenAPIComponents
+	components manifest.OpenAPIComponents
 }
 
-// proxyRoutes are the proxy routes of the settings manifest, served through
-// routemux, as a manifest version's routes are.
+// proxyRoutes are the proxy routes of the settings group, served through
+// routemux, as a group version's routes are.
 type proxyRoutes struct {
 	version routemux.Version
 
@@ -46,8 +45,8 @@ type proxyRoutes struct {
 	paths map[string]spec3.PathProps
 }
 
-// compileSettingsRoutes resolves the routes of a settings manifest.
-func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) {
+// compileSettingsRoutes resolves the routes of a settings group.
+func compileSettingsRoutes(settings *manifest.GroupDefinition) (*settingsRoutes, error) {
 	compiled := &settingsRoutes{resources: map[string]spec3.PathProps{}}
 	if settings == nil {
 		return compiled, nil
@@ -58,13 +57,13 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 			idx = i
 		}
 	}
-	if idx < 0 || len(settings.Versions[idx].OpenAPI.Paths) == 0 {
+	if idx < 0 {
 		return compiled, nil
 	}
 	version := settings.Versions[idx]
 	compiled.components = version.OpenAPI.Components
 
-	parsed, problems := manifestroutes.Parse(version, definition.SettingsRouteOptions)
+	parsed, problems := routes.Parse(*settings, version.Name, definition.SettingsRouteOptions)
 	if len(problems) > 0 {
 		errs := make([]error, len(problems))
 		for i, p := range problems {
@@ -77,15 +76,15 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 		routes: map[string]map[string]*plugins.Route{},
 		paths:  map[string]spec3.PathProps{},
 	}
-	var proxied []manifestroutes.Route
+	var proxied []routes.Route
 	for _, r := range parsed {
 		switch {
 		case definition.IsBelow(r.Declared, definition.SettingsResourcesRoot):
 			compiled.resources[r.Declared] = r.Operations
 		case definition.IsBelow(r.Declared, definition.SettingsProxyRoot):
 			byMethod := map[string]*plugins.Route{}
-			for method, op := range manifestroutes.Operations(&r.Operations) {
-				route, err := definition.ProxyRouteFor(r, method, op)
+			for method, op := range routes.Operations(&r.Operations) {
+				route, err := definition.ProxyRouteFor(r.Declared, method, op)
 				if err != nil {
 					return nil, err
 				}
@@ -106,7 +105,7 @@ func compileSettingsRoutes(settings *app.ManifestData) (*settingsRoutes, error) 
 // routeFor returns the plugin route a request is forwarded with. ServeMux
 // answers HEAD with a GET route, and the plugin proxy only uses a route for the
 // method it names, so the route is given the request's method.
-func (p *proxyRoutes) routeFor(route manifestroutes.Route, method string) *plugins.Route {
+func (p *proxyRoutes) routeFor(route routes.Route, method string) *plugins.Route {
 	byMethod := p.routes[route.Declared]
 	matched := byMethod[method]
 	if matched == nil && method == http.MethodHead {
@@ -122,13 +121,13 @@ func (p *proxyRoutes) routeFor(route manifestroutes.Route, method string) *plugi
 
 // handler serves each route through serve, with the one route it matched.
 func (p *proxyRoutes) handler(serve func(http.ResponseWriter, *http.Request, []*plugins.Route)) routemux.HandlerFunc {
-	return func(_ schema.GroupVersion, route manifestroutes.Route) http.Handler {
+	return func(_ schema.GroupVersion, route routes.Route) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			var routes []*plugins.Route
+			var forward []*plugins.Route
 			if matched := p.routeFor(route, r.Method); matched != nil {
-				routes = []*plugins.Route{matched}
+				forward = []*plugins.Route{matched}
 			}
-			serve(w, r, routes)
+			serve(w, r, forward)
 		})
 	}
 }

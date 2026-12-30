@@ -9,6 +9,7 @@ import {
   frameMatcherFor,
   isInterpolatable,
   precedingTransformations,
+  type TransformationConfigs,
   useFrameReplay,
   useInterpolatedConfigs,
 } from './useTransformedFrames';
@@ -16,6 +17,7 @@ import {
 interface UseTransformationGeneratedRefIdOptions {
   transformation: Transformation | null;
   transformations: Transformation[];
+  systemTransformations: TransformationConfigs;
   rawData: DataFrame[];
 }
 
@@ -32,11 +34,13 @@ interface UseTransformationGeneratedRefIdOptions {
 export function useTransformationGeneratedRefId({
   transformation,
   transformations,
+  systemTransformations,
   rawData,
 }: UseTransformationGeneratedRefIdOptions): string | undefined {
   const precedingConfigs = useMemo(
-    () => (transformation ? precedingTransformations(transformation, transformations) : NO_CONFIGS),
-    [transformation, transformations]
+    () =>
+      transformation ? precedingTransformations(transformation, transformations, systemTransformations) : NO_CONFIGS,
+    [transformation, transformations, systemTransformations]
   );
 
   const preceding = useFrameReplay(precedingConfigs, rawData);

@@ -34,6 +34,7 @@ var (
 	root            *logManager
 	now             = time.Now
 	logTimeFormat   = time.RFC3339Nano
+	providersMu     sync.RWMutex
 	ctxLogProviders = []ContextualLogProviderFunc{}
 )
 
@@ -218,8 +219,13 @@ func (cl *ConcreteLogger) log(msg string, logLevel level.Value, args ...any) err
 }
 
 func FromContext(ctx context.Context) []any {
+	// Providers are append-only, so callbacks can run outside the lock.
+	providersMu.RLock()
+	providers := ctxLogProviders
+	providersMu.RUnlock()
+
 	args := []any{}
-	for _, p := range ctxLogProviders {
+	for _, p := range providers {
 		if pArgs, exists := p(ctx); exists {
 			args = append(args, pArgs...)
 		}
@@ -294,6 +300,8 @@ type ContextualLogProviderFunc func(ctx context.Context) ([]any, bool)
 // RegisterContextualLogProvider registers a ContextualLogProviderFunc
 // that will be used to provide context when Logger.FromContext is called.
 func RegisterContextualLogProvider(mw ContextualLogProviderFunc) {
+	providersMu.Lock()
+	defer providersMu.Unlock()
 	ctxLogProviders = append(ctxLogProviders, mw)
 }
 
