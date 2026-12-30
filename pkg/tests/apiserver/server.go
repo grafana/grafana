@@ -36,6 +36,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/modules"
 	"github.com/grafana/grafana/pkg/registry"
+	dashboardapi "github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	folderapi "github.com/grafana/grafana/pkg/registry/apis/folders"
 	"github.com/grafana/grafana/pkg/router"
 	grafanaserver "github.com/grafana/grafana/pkg/server"
@@ -307,6 +308,18 @@ func (e *Environment) ClientConfig(caller User) *clientrest.Config {
 	return cfg
 }
 
+// RegisterDashboards installs the dashboard and folder APIs with their production dependencies.
+func (e *Environment) RegisterDashboards() {
+	e.RegisterFolders()
+	httpServer := e.HTTPServer
+	dashboardapi.RegisterAPIService(e.Features, e.IAMFeatures, e.Registrar,
+		httpServer.DashboardService, httpServer.DataSourcesService, e.DashboardPermissionsRegistry, e.DashboardPermissions,
+		e.AccessControl, e.AccessClient, httpServer.ProvisioningService, e.Registry, e.DB,
+		e.Tracer, e.ResourceClient, e.DualWriter, httpServer.QuotaService, e.RestConfigProvider,
+		e.Users, httpServer.LibraryElementService, e.PublicDashboards, e.DashboardSnapshots,
+		e.DashboardActivity, e.ConfigProvider, e.Folders, e.DashboardLifecycle, e.NotebookDelete)
+}
+
 // RegisterFolders installs the production folders API before the environment starts.
 func (e *Environment) RegisterFolders() {
 	folderapi.RegisterAPIService(e.Cfg, e.Features, e.IAMFeatures, e.Registrar,
@@ -491,7 +504,7 @@ func DoRequest[T any](t *testing.T, env *Environment, params RequestParams, resu
 	var status metav1.Status
 	if json.Unmarshal(body, &status) == nil && status.Kind == "Status" {
 		out.Status, out.Result = &status, nil
-	} else if result != nil && len(body) > 0 {
+	} else if result != nil && (rsp.StatusCode < http.StatusBadRequest || json.Valid(body)) && len(body) > 0 {
 		require.NoError(t, json.Unmarshal(body, result))
 	}
 	return out

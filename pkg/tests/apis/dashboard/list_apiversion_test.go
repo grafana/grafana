@@ -10,8 +10,7 @@ import (
 
 	dashboardV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	dashboardV1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -20,22 +19,18 @@ import (
 // v1beta1 used to keep its stored apiVersion when listed through v1.
 func TestIntegrationListItemAPIVersion(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous:     true,
-		AppModeProduction:    true,
-		APIServerStorageType: "unified",
-	})
-	t.Cleanup(helper.Shutdown)
+	helper := newDashboardEnvironment(t, apiserver.Options{})
 
 	ctx := t.Context()
 	v1GVR := schema.GroupVersionResource{Group: dashboardV1.GROUP, Version: dashboardV1.VERSION, Resource: "dashboards"}
 	betaGVR := schema.GroupVersionResource{Group: dashboardV1beta1.GROUP, Version: dashboardV1beta1.VERSION, Resource: "dashboards"}
 
-	betaClient := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: betaGVR})
-	v1Client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: v1GVR})
+	betaClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: betaGVR})
+	v1Client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: v1GVR})
 
-	created, err := betaClient.Resource.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
+	created, err := betaClient.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": betaGVR.GroupVersion().String(),
 		"kind":       "Dashboard",
 		"metadata":   map[string]any{"name": "api-version-test"},
@@ -44,7 +39,7 @@ func TestIntegrationListItemAPIVersion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "dashboard.grafana.app/v1beta1", created.GetAPIVersion())
 
-	list, err := v1Client.Resource.List(ctx, metav1.ListOptions{})
+	list, err := v1Client.List(ctx, metav1.ListOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "dashboard.grafana.app/v1", list.GetAPIVersion())
 

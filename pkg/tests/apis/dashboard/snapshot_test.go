@@ -17,11 +17,13 @@ import (
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
+	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationSnapshotDualWrite(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
@@ -50,26 +52,26 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				AppModeProduction:    true,
-				DisableAnonymous:     true,
-				EnableFeatureToggles: tc.features,
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					dashv0.SnapshotResourceInfo.GroupResource().String(): {
-						DualWriterMode: tc.dualWrite,
-					},
+			helper := newDashboardEnvironment(t, apiserver.Options{
+				FeatureFlags: tc.features,
+				Configure: func(cfg *setting.Cfg) {
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						dashv0.SnapshotResourceInfo.GroupResource().String(): {
+							DualWriterMode: tc.dualWrite,
+						},
+					}
 				},
 			})
 
 			// Use the default org namespace
-			adminClient := helper.GetResourceClient(apis.ResourceClientArgs{
+			adminClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  dashv0.SnapshotResourceInfo.GroupVersionResource(),
 			})
-			ns := adminClient.Args.Namespace
+			ns := helper.Org1.Admin.Identity.Namespace
 
 			// Client for a user with no permissions (None role)
-			noneClient := helper.GetResourceClient(apis.ResourceClientArgs{
+			noneClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 				User: helper.Org1.None,
 				GVR:  dashv0.SnapshotResourceInfo.GroupVersionResource(),
 			})
@@ -86,13 +88,13 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				require.NotEmpty(t, createResp.Key)
 
 				// A user with no permissions can still GET a snapshot (snapshots are shared via URL)
-				got, err := noneClient.Resource.Get(t.Context(), createResp.Key, metav1.GetOptions{})
+				got, err := noneClient.Get(t.Context(), createResp.Key, metav1.GetOptions{})
 				require.NoError(t, err, "GET on snapshots should always be allowed")
 				assert.Equal(t, createResp.Key, got.GetName())
 			})
 
 			t.Run("RBAC denies LIST without snapshots:read", func(t *testing.T) {
-				_, err := noneClient.Resource.List(t.Context(), metav1.ListOptions{})
+				_, err := noneClient.List(t.Context(), metav1.ListOptions{})
 				require.Error(t, err, "user without snapshots:read should be denied")
 				assert.Contains(t, err.Error(), "forbidden", "error should indicate forbidden access")
 			})
@@ -103,7 +105,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				require.NotEmpty(t, createResp.Key)
 
 				// Try to delete the snapshot as a user with no permissions
-				err := noneClient.Resource.Delete(t.Context(), createResp.Key, metav1.DeleteOptions{})
+				err := noneClient.Delete(t.Context(), createResp.Key, metav1.DeleteOptions{})
 				require.Error(t, err, "user without snapshots:delete should be denied")
 				assert.Contains(t, err.Error(), "forbidden", "error should indicate forbidden access")
 			})
@@ -129,7 +131,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 					ns,
 				)
 
-				rsp := apis.DoRequest(helper, apis.RequestParams{
+				rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 					User:   helper.Org1.None,
 					Method: http.MethodPost,
 					Path:   path,
@@ -151,7 +153,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 					createResp.DeleteKey,
 				)
 
-				rsp := apis.DoRequest(helper, apis.RequestParams{
+				rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 					User:   helper.Org1.None,
 					Method: http.MethodDelete,
 					Path:   path,
@@ -167,7 +169,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 					ns,
 				)
 
-				rsp := apis.DoRequest(helper, apis.RequestParams{
+				rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 					User:   helper.Org1.None,
 					Method: http.MethodGet,
 					Path:   path,
@@ -182,7 +184,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				require.NotEmpty(t, createResp.Key)
 
 				// Try to get the snapshot
-				got, err := adminClient.Resource.Get(t.Context(), createResp.Key, metav1.GetOptions{})
+				got, err := adminClient.Get(t.Context(), createResp.Key, metav1.GetOptions{})
 				require.NoError(t, err, "Failed to get snapshot in mode %d", tc.dualWrite)
 				require.NotNil(t, got)
 				assert.Equal(t, createResp.Key, got.GetName())
@@ -207,7 +209,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 					createResp.Key,
 				)
 
-				rsp := apis.DoRequest(helper, apis.RequestParams{
+				rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 					User:   helper.Org1.Admin,
 					Method: http.MethodGet,
 					Path:   path,
@@ -228,7 +230,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				}
 
 				// List snapshots
-				list, err := adminClient.Resource.List(t.Context(), metav1.ListOptions{})
+				list, err := adminClient.List(t.Context(), metav1.ListOptions{})
 
 				require.NoError(t, err)
 				require.NotNil(t, list)
@@ -255,13 +257,13 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 				require.NotEmpty(t, resp.Key)
 
 				// Delete the snapshot
-				err := adminClient.Resource.Delete(t.Context(), resp.Key, metav1.DeleteOptions{})
+				err := adminClient.Delete(t.Context(), resp.Key, metav1.DeleteOptions{})
 
 				// Both modes should support deletion
 				require.NoError(t, err)
 
 				// Verify it's deleted
-				_, err = adminClient.Resource.Get(t.Context(), resp.Key, metav1.GetOptions{})
+				_, err = adminClient.Get(t.Context(), resp.Key, metav1.GetOptions{})
 
 				require.Error(t, err, "snapshot should be deleted")
 			})
@@ -271,7 +273,7 @@ func TestIntegrationSnapshotDualWrite(t *testing.T) {
 
 // createSnapshotViaSubresource creates a snapshot using the custom /snapshots/create
 // subresource endpoint and returns the create response (containing key and deleteKey).
-func createSnapshotViaSubresource(t *testing.T, helper *apis.K8sTestHelper, ns string) *dashv0.DashboardCreateResponse {
+func createSnapshotViaSubresource(t *testing.T, helper *dashboardEnvironment, ns string) *dashv0.DashboardCreateResponse {
 	t.Helper()
 
 	cmd := dashv0.DashboardCreateCommand{
@@ -300,7 +302,7 @@ func createSnapshotViaSubresource(t *testing.T, helper *apis.K8sTestHelper, ns s
 		ns,
 	)
 
-	rsp := apis.DoRequest(helper, apis.RequestParams{
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   path,
@@ -316,10 +318,10 @@ func createSnapshotViaSubresource(t *testing.T, helper *apis.K8sTestHelper, ns s
 
 // createTestDashboard creates a dashboard with the UID "a-valid-uid" so that
 // snapshot creation (which validates the dashboard exists) can succeed.
-func createTestDashboard(t *testing.T, helper *apis.K8sTestHelper, ns string) {
+func createTestDashboard(t *testing.T, helper *dashboardEnvironment, ns string) {
 	t.Helper()
 
-	dashClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	dashClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User:      helper.Org1.Admin,
 		Namespace: ns,
 		GVR:       dashv1.DashboardResourceInfo.GroupVersionResource(),
@@ -340,6 +342,6 @@ func createTestDashboard(t *testing.T, helper *apis.K8sTestHelper, ns string) {
 		},
 	}
 
-	_, err := dashClient.Resource.Create(t.Context(), obj, metav1.CreateOptions{})
+	_, err := dashClient.Create(t.Context(), obj, metav1.CreateOptions{})
 	require.NoError(t, err, "failed to create test dashboard")
 }

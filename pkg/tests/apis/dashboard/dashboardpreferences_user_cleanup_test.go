@@ -172,7 +172,7 @@ func TestIntegrationDashboardPreferencesUserCleanupKubernetesUsers(t *testing.T)
 			t.Run("a missing tier is an object-level NotFound", func(t *testing.T) {
 				name := dashv2beta1.DashboardPreferencesUserName(helper.Org1.Editor.Identity.GetIdentifier())
 
-				err := dashboardPreferencesClient(helper, helper.Org1.Editor).Resource.Delete(ctx, name, metav1.DeleteOptions{})
+				err := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Editor, GVR: dashv2beta1.DashboardPreferencesResourceInfo.GroupVersionResource()}).Resource.Delete(ctx, name, metav1.DeleteOptions{})
 				require.True(t, dashboardpreferences.IsNotFound(err, name), "expected the cleaner to read this as a missing object, got %v", err)
 			})
 		})

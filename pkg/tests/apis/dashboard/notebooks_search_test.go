@@ -12,13 +12,13 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 
 	dashboardV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	searchV0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -30,24 +30,19 @@ import (
 // Helpers (search, names, postRaw) are shared with searchapi_test.go.
 func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		// The notebooks authorizer denies every resource request when the flag is
-		// off, so without this the endpoint 403s before it reaches search.
-		EnableFeatureToggles: []string{featuremgmt.FlagDashboardNotebooks},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagDashboardNotebooks},
 	})
-	defer helper.Shutdown()
 
 	gvr := schema.GroupVersionResource{
 		Group:    dashboardV2beta1.GROUP,
 		Version:  dashboardV2beta1.VERSION,
 		Resource: "notebooks",
 	}
-	admin := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+	admin := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 
 	// Three titles share a word so a text query selects them as a set; the fourth
 	// does not, so "narrows" means something.
@@ -65,7 +60,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 	created[unrelatedName] = createNotebook(t, ctx, admin, gvr, unrelatedName, "Quarterly capacity review")
 
 	t.Run("finds notebooks by title and leaves non-matches out", func(t *testing.T) {
-		results, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Text: &searchV0.TextPredicate{Value: "saturation"},
 			},
@@ -79,7 +74,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 	})
 
 	t.Run("returns the search envelope", func(t *testing.T) {
-		results, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Text: &searchV0.TextPredicate{Value: "saturation"},
 			},
@@ -102,7 +97,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 	// The projection is the reason a list page would use search rather than LIST:
 	// LIST has no way to ask for less than the whole spec.
 	t.Run("returns only the requested fields", func(t *testing.T) {
-		results, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Text: &searchV0.TextPredicate{Value: "saturation"},
 			},
@@ -125,7 +120,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 		createdBy := created["nbsearch-cpu"].GetAnnotations()[utils.AnnoKeyCreatedBy]
 		require.NotEmpty(t, createdBy, "notebooks should record who created them")
 
-		results, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Filter: &searchV0.FilterPredicate{
 					Field:    "createdBy",
@@ -146,7 +141,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 		}
 
 		// A filter nobody matches returns an empty set rather than everything.
-		empty, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		empty, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Filter: &searchV0.FilterPredicate{
 					Field:    "createdBy",
@@ -170,7 +165,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 
 		seen := map[string]bool{}
 		for page := 0; page < len(matching)+1; page++ {
-			results, code := search(t, ctx, helper.Org1.Admin, gvr, query)
+			results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, query)
 			require.Equal(t, http.StatusOK, code)
 			for _, n := range names(results) {
 				require.False(t, seen[n], "%s returned on more than one page", n)
@@ -190,7 +185,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 	// title is the one standard field carrying the sort capability, so it is what a
 	// caller paging through notebooks has to order by today.
 	t.Run("sorts by title", func(t *testing.T) {
-		results, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Text: &searchV0.TextPredicate{Value: "saturation"},
 			},
@@ -211,7 +206,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 	t.Run("sorts on created and updated", func(t *testing.T) {
 		for _, f := range []string{"updated", "created"} {
 			for _, direction := range []string{"asc", "desc"} {
-				results, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+				results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 					Sort:   []searchV0.SortField{{Field: f, Direction: direction}},
 					Fields: []string{f},
 					Limit:  100,
@@ -234,7 +229,7 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 	})
 
 	t.Run("rejects a field the kind does not declare", func(t *testing.T) {
-		_, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		_, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Sort:  []searchV0.SortField{{Field: "not-a-field"}},
 			Limit: 10,
 		})
@@ -251,15 +246,11 @@ func TestIntegrationNotebooksSearchAPI(t *testing.T) {
 // must not become a way around the feature flag.
 func TestIntegrationNotebooksSearchRequiresFeatureFlag(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	ctx := t.Context()
 
 	// Same setup as the test above, minus FlagDashboardNotebooks.
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
-	defer helper.Shutdown()
+	helper := newDashboardEnvironment(t, apiserver.Options{})
 
 	gvr := schema.GroupVersionResource{
 		Group:    dashboardV2beta1.GROUP,
@@ -268,7 +259,7 @@ func TestIntegrationNotebooksSearchRequiresFeatureFlag(t *testing.T) {
 	}
 
 	t.Run("search is denied while the feature is off", func(t *testing.T) {
-		_, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		_, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Text: &searchV0.TextPredicate{Value: "saturation"},
 			},
@@ -281,8 +272,8 @@ func TestIntegrationNotebooksSearchRequiresFeatureFlag(t *testing.T) {
 	// The comparison that makes the assertion above meaningful: with the flag off
 	// every notebooks verb is denied, so search is not a special case being missed.
 	t.Run("list is denied the same way", func(t *testing.T) {
-		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
-		_, err := client.Resource.List(ctx, metav1.ListOptions{})
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+		_, err := client.List(ctx, metav1.ListOptions{})
 		require.Error(t, err)
 		assert.True(t, apierrors.IsForbidden(err), "expected Forbidden, got %v", err)
 	})
@@ -294,7 +285,7 @@ func TestIntegrationNotebooksSearchRequiresFeatureFlag(t *testing.T) {
 func createNotebook(
 	t *testing.T,
 	ctx context.Context,
-	client *apis.K8sResourceClient,
+	client dynamic.ResourceInterface,
 	gvr schema.GroupVersionResource,
 	name, title string,
 ) *unstructured.Unstructured {
@@ -314,7 +305,7 @@ func createNotebook(
 	obj.SetAPIVersion(gvr.GroupVersion().String())
 	obj.SetKind("Notebook")
 
-	out, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+	out, err := client.Create(ctx, obj, metav1.CreateOptions{})
 	require.NoError(t, err)
 	return out
 }

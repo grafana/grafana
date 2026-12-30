@@ -9,12 +9,12 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 
 	dashboardV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	searchV0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -24,23 +24,20 @@ import (
 // a Viewer must be able to read but not mutate.
 func TestIntegrationNotebooksAuthorization(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{featuremgmt.FlagDashboardNotebooks},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagDashboardNotebooks},
 	})
-	defer helper.Shutdown()
 
 	gvr := schema.GroupVersionResource{
 		Group:    dashboardV2beta1.GROUP,
 		Version:  dashboardV2beta1.VERSION,
 		Resource: "notebooks",
 	}
-	client := func(user apis.User) *apis.K8sResourceClient {
-		return helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvr})
+	client := func(user apiserver.User) dynamic.ResourceInterface {
+		return helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: user, GVR: gvr})
 	}
 
 	const seeded = "nbauthz-seeded"
@@ -51,16 +48,16 @@ func TestIntegrationNotebooksAuthorization(t *testing.T) {
 	t.Run("role none is denied every operation", func(t *testing.T) {
 		c := client(helper.Org1.None)
 
-		_, err := c.Resource.List(ctx, metav1.ListOptions{})
+		_, err := c.List(ctx, metav1.ListOptions{})
 		require.True(t, apierrors.IsForbidden(err), "list: expected Forbidden, got %v", err)
 
-		_, err = c.Resource.Get(ctx, seeded, metav1.GetOptions{})
+		_, err = c.Get(ctx, seeded, metav1.GetOptions{})
 		require.True(t, apierrors.IsForbidden(err), "get: expected Forbidden, got %v", err)
 
-		_, err = c.Resource.Patch(ctx, seeded, types.MergePatchType, patch, metav1.PatchOptions{})
+		_, err = c.Patch(ctx, seeded, types.MergePatchType, patch, metav1.PatchOptions{})
 		require.True(t, apierrors.IsForbidden(err), "patch: expected Forbidden, got %v", err)
 
-		err = c.Resource.Delete(ctx, seeded, metav1.DeleteOptions{})
+		err = c.Delete(ctx, seeded, metav1.DeleteOptions{})
 		require.True(t, apierrors.IsForbidden(err), "delete: expected Forbidden, got %v", err)
 	})
 
@@ -69,39 +66,39 @@ func TestIntegrationNotebooksAuthorization(t *testing.T) {
 	t.Run("search follows the read permission", func(t *testing.T) {
 		query := searchV0.SearchQuery{Limit: 10}
 
-		_, code := search(t, ctx, helper.Org1.None, gvr, query)
+		_, code := search(t, ctx, helper, helper.Org1.None, gvr, query)
 		require.Equal(t, http.StatusForbidden, code, "role none must not search")
 
-		results, code := search(t, ctx, helper.Org1.Viewer, gvr, query)
+		results, code := search(t, ctx, helper, helper.Org1.Viewer, gvr, query)
 		require.Equal(t, http.StatusOK, code, "viewer must be able to search")
 		require.Contains(t, names(results), seeded)
 
-		_, code = search(t, ctx, helper.Org1.Editor, gvr, query)
+		_, code = search(t, ctx, helper, helper.Org1.Editor, gvr, query)
 		require.Equal(t, http.StatusOK, code, "editor must be able to search")
 	})
 
 	t.Run("viewer can read but not mutate", func(t *testing.T) {
 		c := client(helper.Org1.Viewer)
 
-		list, err := c.Resource.List(ctx, metav1.ListOptions{})
+		list, err := c.List(ctx, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, list.Items, 1)
 
-		got, err := c.Resource.Get(ctx, seeded, metav1.GetOptions{})
+		got, err := c.Get(ctx, seeded, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, seeded, got.GetName())
 
-		_, err = c.Resource.Patch(ctx, seeded, types.MergePatchType, patch, metav1.PatchOptions{})
+		_, err = c.Patch(ctx, seeded, types.MergePatchType, patch, metav1.PatchOptions{})
 		require.True(t, apierrors.IsForbidden(err), "patch: expected Forbidden, got %v", err)
 
 		got.Object["spec"].(map[string]any)["title"] = "Edited"
-		_, err = c.Resource.Update(ctx, got, metav1.UpdateOptions{})
+		_, err = c.Update(ctx, got, metav1.UpdateOptions{})
 		require.True(t, apierrors.IsForbidden(err), "update: expected Forbidden, got %v", err)
 
-		err = c.Resource.Delete(ctx, seeded, metav1.DeleteOptions{})
+		err = c.Delete(ctx, seeded, metav1.DeleteOptions{})
 		require.True(t, apierrors.IsForbidden(err), "delete: expected Forbidden, got %v", err)
 
-		after, err := client(helper.Org1.Admin).Resource.Get(ctx, seeded, metav1.GetOptions{})
+		after, err := client(helper.Org1.Admin).Get(ctx, seeded, metav1.GetOptions{})
 		require.NoError(t, err, "a denied delete must leave the notebook in place")
 		require.Equal(t, "Seeded by admin", after.Object["spec"].(map[string]any)["title"], "a denied write must not change the notebook")
 	})
@@ -109,15 +106,15 @@ func TestIntegrationNotebooksAuthorization(t *testing.T) {
 	t.Run("editor can read and mutate", func(t *testing.T) {
 		c := client(helper.Org1.Editor)
 
-		_, err := c.Resource.Get(ctx, seeded, metav1.GetOptions{})
+		_, err := c.Get(ctx, seeded, metav1.GetOptions{})
 		require.NoError(t, err)
 
 		created := createNotebook(t, ctx, c, gvr, "nbauthz-editor", "Created by editor")
 
-		patched, err := c.Resource.Patch(ctx, created.GetName(), types.MergePatchType, patch, metav1.PatchOptions{})
+		patched, err := c.Patch(ctx, created.GetName(), types.MergePatchType, patch, metav1.PatchOptions{})
 		require.NoError(t, err)
 		require.Equal(t, "Edited", patched.Object["spec"].(map[string]any)["title"])
 
-		require.NoError(t, c.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
+		require.NoError(t, c.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
 	})
 }

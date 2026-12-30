@@ -13,11 +13,14 @@ import (
 	promclient "github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 
+	comments "github.com/grafana/grafana-enterprise/pkg/apps/comments/pkg/app"
+
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry"
+	"github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/server/wireext"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
@@ -54,6 +57,8 @@ func InitializeAPITestMigrator(cfg *setting.Cfg, features featuremgmt.FeatureTog
 // InitializeAPIServices constructs the isolated API test graph using Enterprise providers.
 func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store *sqlstore.SQLStore, reg *promclient.Registry) (*APIServices, error) {
 	wire.Build(wireExtsAPITestsSet, wireext.APITestsSet,
+		comments.ProvideNotebookDeleteExtras,
+		wire.Bind(new(dashboard.NotebookDeleteExtras), new(comments.NotebookDeleteExtras)),
 		wire.Bind(new(db.DB), new(*sqlstore.SQLStore)),
 		wire.Bind(new(promclient.Registerer), new(*promclient.Registry)),
 		wire.Bind(new(promclient.Gatherer), new(*promclient.Registry)),

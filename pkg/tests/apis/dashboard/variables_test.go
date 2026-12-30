@@ -7,14 +7,16 @@ import (
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 
 	dashv2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	foldersV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -28,12 +30,11 @@ var variableResourceInfos = []utils.ResourceInfo{
 
 func TestIntegrationVariables(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous:     true,
-		EnableFeatureToggles: []string{"grafana.dashboardGlobalVariables"},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{"grafana.dashboardGlobalVariables"},
 	})
-	t.Cleanup(helper.Shutdown)
 
 	for _, info := range variableResourceInfos {
 		t.Run(info.GroupVersion().Version, func(t *testing.T) {
@@ -46,93 +47,93 @@ func TestIntegrationVariables(t *testing.T) {
 	})
 }
 
-func testVariablesAtVersion(t *testing.T, helper *apis.K8sTestHelper, info utils.ResourceInfo) {
+func testVariablesAtVersion(t *testing.T, helper *dashboardEnvironment, info utils.ResourceInfo) {
 	ctx := t.Context()
 	admin := helper.Org1.Admin
 	editor := helper.Org1.Editor
 	viewer := helper.Org1.Viewer
 
-	variableClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	variableClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: admin,
 		GVR:  info.GroupVersionResource(),
 	})
-	editorVariableClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	editorVariableClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: editor,
 		GVR:  info.GroupVersionResource(),
 	})
-	viewerVariableClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	viewerVariableClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: viewer,
 		GVR:  info.GroupVersionResource(),
 	})
-	folderClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	folderClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: admin,
 		GVR:  foldersV1.FolderResourceInfo.GroupVersionResource(),
 	})
 
-	listRsp, err := variableClient.Resource.List(ctx, metav1.ListOptions{})
+	listRsp, err := variableClient.List(ctx, metav1.ListOptions{})
 	require.NoError(t, err)
 	require.Empty(t, listRsp.Items)
 
 	t.Run("editor cannot mutate root variables", func(t *testing.T) {
 		editorVariable := buildVariableObject(info, "", "editorRegion", "")
-		_, err := editorVariableClient.Resource.Create(ctx, editorVariable, metav1.CreateOptions{})
+		_, err := editorVariableClient.Create(ctx, editorVariable, metav1.CreateOptions{})
 		require.Error(t, err)
 		require.True(t, k8serrors.IsForbidden(err), "expected forbidden error, got: %v", err)
 	})
 
 	t.Run("viewer cannot mutate variables", func(t *testing.T) {
 		viewerVariable := buildVariableObject(info, "viewer-region", "viewerRegion", "")
-		_, err := viewerVariableClient.Resource.Create(ctx, viewerVariable, metav1.CreateOptions{})
+		_, err := viewerVariableClient.Create(ctx, viewerVariable, metav1.CreateOptions{})
 		require.Error(t, err)
 	})
 
 	rootVariable := buildVariableObject(info, "", "region", "")
-	createdRootVariable, err := variableClient.Resource.Create(ctx, rootVariable, metav1.CreateOptions{})
+	createdRootVariable, err := variableClient.Create(ctx, rootVariable, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "region", createdRootVariable.GetName())
 	require.Equal(t, info.GroupVersion().String(), createdRootVariable.GetAPIVersion())
 
 	createdRootVariable.Object["spec"].(map[string]any)["spec"].(map[string]any)["query"] = "us-east-1,us-west-2,eu-west-1"
-	updatedRootVariable, err := variableClient.Resource.Update(ctx, createdRootVariable, metav1.UpdateOptions{})
+	updatedRootVariable, err := variableClient.Update(ctx, createdRootVariable, metav1.UpdateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "us-east-1,us-west-2,eu-west-1", updatedRootVariable.Object["spec"].(map[string]any)["spec"].(map[string]any)["query"])
 
 	// fixed:variables:reader grants Viewer; BuiltInRolesWithParents also seeds Editor/Admin,
 	// so Editors can GET/list stack-wide vars without variablesWriterRole.
 	t.Run("editor and viewer can read root variables", func(t *testing.T) {
-		got, err := editorVariableClient.Resource.Get(ctx, createdRootVariable.GetName(), metav1.GetOptions{})
+		got, err := editorVariableClient.Get(ctx, createdRootVariable.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, "region", got.GetName())
 
-		list, err := editorVariableClient.Resource.List(ctx, metav1.ListOptions{})
+		list, err := editorVariableClient.List(ctx, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.True(t, containsVariableName(list.Items, "region"))
 
-		got, err = viewerVariableClient.Resource.Get(ctx, createdRootVariable.GetName(), metav1.GetOptions{})
+		got, err = viewerVariableClient.Get(ctx, createdRootVariable.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, "region", got.GetName())
 
-		list, err = viewerVariableClient.Resource.List(ctx, metav1.ListOptions{})
+		list, err = viewerVariableClient.List(ctx, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.True(t, containsVariableName(list.Items, "region"))
 	})
 
-	folder1 := buildFolderObject(helper.Namespacer(admin.Identity.GetOrgID()), "Folder 1")
-	createdFolder1, err := folderClient.Resource.Create(ctx, folder1, metav1.CreateOptions{})
+	folder1 := buildFolderObject(apirequest.GetNamespaceMapper(helper.Cfg)(admin.Identity.GetOrgID()), "Folder 1")
+	createdFolder1, err := folderClient.Create(ctx, folder1, metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	folder2 := buildFolderObject(helper.Namespacer(admin.Identity.GetOrgID()), "Folder 2")
-	createdFolder2, err := folderClient.Resource.Create(ctx, folder2, metav1.CreateOptions{})
+	folder2 := buildFolderObject(apirequest.GetNamespaceMapper(helper.Cfg)(admin.Identity.GetOrgID()), "Folder 2")
+	createdFolder2, err := folderClient.Create(ctx, folder2, metav1.CreateOptions{})
 	require.NoError(t, err)
 
 	// Default folder ACLs grant Editors Edit, which includes variables:* via FolderEditActions.
 	t.Run("editor can mutate variables in folder with edit access", func(t *testing.T) {
 		editorFolderVariable := buildVariableObject(info, "", "editorFolderVar", createdFolder1.GetName())
-		created, err := editorVariableClient.Resource.Create(ctx, editorFolderVariable, metav1.CreateOptions{})
+		created, err := editorVariableClient.Create(ctx, editorFolderVariable, metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, "editorFolderVar--"+createdFolder1.GetName(), created.GetName())
 
-		err = editorVariableClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
+		err = editorVariableClient.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
 		require.NoError(t, err)
 	})
 
@@ -148,55 +149,55 @@ func testVariablesAtVersion(t *testing.T, helper *apis.K8sTestHelper, info utils
 		})
 
 		restrictedFolderVariable := buildVariableObject(info, "", "editorDenied", createdFolder2.GetName())
-		_, err = editorVariableClient.Resource.Create(ctx, restrictedFolderVariable, metav1.CreateOptions{})
+		_, err = editorVariableClient.Create(ctx, restrictedFolderVariable, metav1.CreateOptions{})
 		require.Error(t, err)
 		require.True(t, k8serrors.IsForbidden(err), "expected forbidden error, got: %v", err)
 	})
 
 	folderVariable := buildVariableObject(info, "", "region", createdFolder1.GetName())
-	createdFolderVariable, err := variableClient.Resource.Create(ctx, folderVariable, metav1.CreateOptions{})
+	createdFolderVariable, err := variableClient.Create(ctx, folderVariable, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "region--"+createdFolder1.GetName(), createdFolderVariable.GetName())
 	require.Equal(t, createdFolder1.GetName(), createdFolderVariable.GetAnnotations()[utils.AnnoKeyFolder])
 
 	duplicateVariable := buildVariableObject(info, "", "region", "")
-	_, err = variableClient.Resource.Create(ctx, duplicateVariable, metav1.CreateOptions{})
+	_, err = variableClient.Create(ctx, duplicateVariable, metav1.CreateOptions{})
 	require.Error(t, err)
 	require.True(t, k8serrors.IsAlreadyExists(err), "expected already exists error, got: %v", err)
 
 	duplicateFolderVariable := buildVariableObject(info, "", "region", createdFolder1.GetName())
-	_, err = variableClient.Resource.Create(ctx, duplicateFolderVariable, metav1.CreateOptions{})
+	_, err = variableClient.Create(ctx, duplicateFolderVariable, metav1.CreateOptions{})
 	require.Error(t, err)
 	require.True(t, k8serrors.IsAlreadyExists(err), "expected already exists error, got: %v", err)
 
 	folderVariableInDifferentFolder := buildVariableObject(info, "", "region", createdFolder2.GetName())
-	createdFolderVariableInDifferentFolder, err := variableClient.Resource.Create(ctx, folderVariableInDifferentFolder, metav1.CreateOptions{})
+	createdFolderVariableInDifferentFolder, err := variableClient.Create(ctx, folderVariableInDifferentFolder, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "region--"+createdFolder2.GetName(), createdFolderVariableInDifferentFolder.GetName())
 
 	serviceVariable := buildVariableObject(info, "", "service", "")
-	createdServiceVariable, err := variableClient.Resource.Create(ctx, serviceVariable, metav1.CreateOptions{})
+	createdServiceVariable, err := variableClient.Create(ctx, serviceVariable, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "service", createdServiceVariable.GetName())
 
 	t.Run("should allow explicit metadata.name when it matches derived contract", func(t *testing.T) {
 		explicit := buildVariableObject(info, "latency--"+createdFolder1.GetName(), "latency", createdFolder1.GetName())
-		created, err := variableClient.Resource.Create(ctx, explicit, metav1.CreateOptions{})
+		created, err := variableClient.Create(ctx, explicit, metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, "latency--"+createdFolder1.GetName(), created.GetName())
-		require.NoError(t, variableClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
+		require.NoError(t, variableClient.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
 	})
 
 	t.Run("should reject explicit metadata.name when it does not match derived contract", func(t *testing.T) {
 		mismatch := buildVariableObject(info, "status5", "status", createdFolder1.GetName())
-		_, err := variableClient.Resource.Create(ctx, mismatch, metav1.CreateOptions{})
+		_, err := variableClient.Create(ctx, mismatch, metav1.CreateOptions{})
 		require.Error(t, err)
 		require.True(t, k8serrors.IsBadRequest(err), "expected bad request, got: %v", err)
 		require.Contains(t, err.Error(), `expected "status--`+createdFolder1.GetName()+`"`)
 	})
 
 	t.Run("should filter by variable spec name", func(t *testing.T) {
-		list, err := variableClient.Resource.List(ctx, metav1.ListOptions{
+		list, err := variableClient.List(ctx, metav1.ListOptions{
 			FieldSelector: "spec.spec.name=service",
 		})
 		require.NoError(t, err)
@@ -205,7 +206,7 @@ func testVariablesAtVersion(t *testing.T, helper *apis.K8sTestHelper, info utils
 	})
 
 	t.Run("should filter by multiple field selectors", func(t *testing.T) {
-		list, err := variableClient.Resource.List(ctx, metav1.ListOptions{
+		list, err := variableClient.List(ctx, metav1.ListOptions{
 			FieldSelector: "metadata.name=service,spec.spec.name=service",
 		})
 		require.NoError(t, err)
@@ -214,7 +215,7 @@ func testVariablesAtVersion(t *testing.T, helper *apis.K8sTestHelper, info utils
 	})
 
 	t.Run("should return empty when spec name filter does not match", func(t *testing.T) {
-		list, err := variableClient.Resource.List(ctx, metav1.ListOptions{
+		list, err := variableClient.List(ctx, metav1.ListOptions{
 			FieldSelector: "spec.spec.name=does-not-exist",
 		})
 		require.NoError(t, err)
@@ -222,7 +223,7 @@ func testVariablesAtVersion(t *testing.T, helper *apis.K8sTestHelper, info utils
 	})
 
 	t.Run("should filter by folder label and spec name in a single call", func(t *testing.T) {
-		list, err := variableClient.Resource.List(ctx, metav1.ListOptions{
+		list, err := variableClient.List(ctx, metav1.ListOptions{
 			FieldSelector: "spec.spec.name=region",
 			LabelSelector: folderLabelSelectorKey + "=" + createdFolder1.GetName(),
 		})
@@ -234,66 +235,66 @@ func testVariablesAtVersion(t *testing.T, helper *apis.K8sTestHelper, info utils
 	annotations := createdFolderVariable.GetAnnotations()
 	annotations[utils.AnnoKeyFolder] = createdFolder2.GetName()
 	createdFolderVariable.SetAnnotations(annotations)
-	_, err = variableClient.Resource.Update(ctx, createdFolderVariable, metav1.UpdateOptions{})
+	_, err = variableClient.Update(ctx, createdFolderVariable, metav1.UpdateOptions{})
 	require.Error(t, err)
 	require.True(t, k8serrors.IsBadRequest(err), "expected bad request, got: %v", err)
 
 	annotations = createdFolderVariable.GetAnnotations()
 	annotations[utils.AnnoKeyFolder] = "non-existent-folder"
 	createdFolderVariable.SetAnnotations(annotations)
-	_, err = variableClient.Resource.Update(ctx, createdFolderVariable, metav1.UpdateOptions{})
+	_, err = variableClient.Update(ctx, createdFolderVariable, metav1.UpdateOptions{})
 	require.Error(t, err)
 	require.True(t, k8serrors.IsBadRequest(err), "expected bad request, got: %v", err)
 
 	updatedRootVariable.Object["spec"].(map[string]any)["spec"].(map[string]any)["name"] = "region_renamed"
-	_, err = variableClient.Resource.Update(ctx, updatedRootVariable, metav1.UpdateOptions{})
+	_, err = variableClient.Update(ctx, updatedRootVariable, metav1.UpdateOptions{})
 	require.Error(t, err)
 	require.True(t, k8serrors.IsBadRequest(err), "expected bad request, got: %v", err)
 
 	invalidFolderVariable := buildVariableObject(info, "", "service", "missing-folder")
-	_, err = variableClient.Resource.Create(ctx, invalidFolderVariable, metav1.CreateOptions{})
+	_, err = variableClient.Create(ctx, invalidFolderVariable, metav1.CreateOptions{})
 	require.Error(t, err)
 
-	_, err = viewerVariableClient.Resource.Update(ctx, createdFolderVariable, metav1.UpdateOptions{})
+	_, err = viewerVariableClient.Update(ctx, createdFolderVariable, metav1.UpdateOptions{})
 	require.Error(t, err)
-	err = viewerVariableClient.Resource.Delete(ctx, createdFolderVariable.GetName(), metav1.DeleteOptions{})
+	err = viewerVariableClient.Delete(ctx, createdFolderVariable.GetName(), metav1.DeleteOptions{})
 	require.Error(t, err)
 
-	err = variableClient.Resource.Delete(ctx, createdRootVariable.GetName(), metav1.DeleteOptions{})
+	err = variableClient.Delete(ctx, createdRootVariable.GetName(), metav1.DeleteOptions{})
 	require.NoError(t, err)
-	err = variableClient.Resource.Delete(ctx, createdFolderVariable.GetName(), metav1.DeleteOptions{})
+	err = variableClient.Delete(ctx, createdFolderVariable.GetName(), metav1.DeleteOptions{})
 	require.NoError(t, err)
-	err = variableClient.Resource.Delete(ctx, createdFolderVariableInDifferentFolder.GetName(), metav1.DeleteOptions{})
+	err = variableClient.Delete(ctx, createdFolderVariableInDifferentFolder.GetName(), metav1.DeleteOptions{})
 	require.NoError(t, err)
-	err = variableClient.Resource.Delete(ctx, createdServiceVariable.GetName(), metav1.DeleteOptions{})
+	err = variableClient.Delete(ctx, createdServiceVariable.GetName(), metav1.DeleteOptions{})
 	require.NoError(t, err)
 }
 
 // testVariablesAcrossVersions checks that a variable written through one version
 // is read, listed, filtered, updated and deleted through the other with the same spec.
-func testVariablesAcrossVersions(t *testing.T, helper *apis.K8sTestHelper) {
+func testVariablesAcrossVersions(t *testing.T, helper *dashboardEnvironment) {
 	ctx := t.Context()
 	admin := helper.Org1.Admin
-	betaClient := helper.GetResourceClient(apis.ResourceClientArgs{User: admin, GVR: dashv2beta1.VariableResourceInfo.GroupVersionResource()})
-	stableClient := helper.GetResourceClient(apis.ResourceClientArgs{User: admin, GVR: dashv2.VariableResourceInfo.GroupVersionResource()})
-	folderClient := helper.GetResourceClient(apis.ResourceClientArgs{User: admin, GVR: foldersV1.FolderResourceInfo.GroupVersionResource()})
+	betaClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: admin, GVR: dashv2beta1.VariableResourceInfo.GroupVersionResource()})
+	stableClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: admin, GVR: dashv2.VariableResourceInfo.GroupVersionResource()})
+	folderClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: admin, GVR: foldersV1.FolderResourceInfo.GroupVersionResource()})
 
-	folder, err := folderClient.Resource.Create(ctx, buildFolderObject(helper.Namespacer(admin.Identity.GetOrgID()), "Cross-version folder"), metav1.CreateOptions{})
+	folder, err := folderClient.Create(ctx, buildFolderObject(apirequest.GetNamespaceMapper(helper.Cfg)(admin.Identity.GetOrgID()), "Cross-version folder"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	writtenAsBeta, err := betaClient.Resource.Create(ctx, buildVariableObject(dashv2beta1.VariableResourceInfo, "", "betaWritten", ""), metav1.CreateOptions{})
+	writtenAsBeta, err := betaClient.Create(ctx, buildVariableObject(dashv2beta1.VariableResourceInfo, "", "betaWritten", ""), metav1.CreateOptions{})
 	require.NoError(t, err)
-	writtenAsStable, err := stableClient.Resource.Create(ctx, buildVariableObject(dashv2.VariableResourceInfo, "", "stableWritten", folder.GetName()), metav1.CreateOptions{})
+	writtenAsStable, err := stableClient.Create(ctx, buildVariableObject(dashv2.VariableResourceInfo, "", "stableWritten", folder.GetName()), metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, "stableWritten--"+folder.GetName(), writtenAsStable.GetName())
 
 	t.Run("get converts to the requested version", func(t *testing.T) {
-		got, err := stableClient.Resource.Get(ctx, writtenAsBeta.GetName(), metav1.GetOptions{})
+		got, err := stableClient.Get(ctx, writtenAsBeta.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, dashv2.APIVERSION, got.GetAPIVersion())
 		require.Equal(t, writtenAsBeta.Object["spec"], got.Object["spec"])
 
-		got, err = betaClient.Resource.Get(ctx, writtenAsStable.GetName(), metav1.GetOptions{})
+		got, err = betaClient.Get(ctx, writtenAsStable.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, dashv2beta1.APIVERSION, got.GetAPIVersion())
 		require.Equal(t, writtenAsStable.Object["spec"], got.Object["spec"])
@@ -302,10 +303,10 @@ func testVariablesAcrossVersions(t *testing.T, helper *apis.K8sTestHelper) {
 
 	t.Run("list returns every item in the requested version", func(t *testing.T) {
 		for _, c := range []struct {
-			client  *apis.K8sResourceClient
+			client  dynamic.ResourceInterface
 			version string
 		}{{betaClient, dashv2beta1.APIVERSION}, {stableClient, dashv2.APIVERSION}} {
-			list, err := c.client.Resource.List(ctx, metav1.ListOptions{})
+			list, err := c.client.List(ctx, metav1.ListOptions{})
 			require.NoError(t, err)
 			require.True(t, containsVariableName(list.Items, writtenAsBeta.GetName()))
 			require.True(t, containsVariableName(list.Items, writtenAsStable.GetName()))
@@ -316,12 +317,12 @@ func testVariablesAcrossVersions(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("selectors match items written in the other version", func(t *testing.T) {
-		list, err := stableClient.Resource.List(ctx, metav1.ListOptions{FieldSelector: "spec.spec.name=betaWritten"})
+		list, err := stableClient.List(ctx, metav1.ListOptions{FieldSelector: "spec.spec.name=betaWritten"})
 		require.NoError(t, err)
 		require.Len(t, list.Items, 1)
 		require.Equal(t, writtenAsBeta.GetName(), list.Items[0].GetName())
 
-		list, err = betaClient.Resource.List(ctx, metav1.ListOptions{
+		list, err = betaClient.List(ctx, metav1.ListOptions{
 			FieldSelector: "spec.spec.name=stableWritten",
 			LabelSelector: folderLabelSelectorKey + "=" + folder.GetName(),
 		})
@@ -331,30 +332,30 @@ func testVariablesAcrossVersions(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("update through the other version", func(t *testing.T) {
-		got, err := stableClient.Resource.Get(ctx, writtenAsBeta.GetName(), metav1.GetOptions{})
+		got, err := stableClient.Get(ctx, writtenAsBeta.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		got.Object["spec"].(map[string]any)["spec"].(map[string]any)["query"] = "dev,qa"
-		_, err = stableClient.Resource.Update(ctx, got, metav1.UpdateOptions{})
+		_, err = stableClient.Update(ctx, got, metav1.UpdateOptions{})
 		require.NoError(t, err)
 
-		reread, err := betaClient.Resource.Get(ctx, writtenAsBeta.GetName(), metav1.GetOptions{})
+		reread, err := betaClient.Get(ctx, writtenAsBeta.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, "dev,qa", reread.Object["spec"].(map[string]any)["spec"].(map[string]any)["query"])
 
 		renamed := reread.DeepCopy()
 		renamed.Object["spec"].(map[string]any)["spec"].(map[string]any)["name"] = "betaRenamed"
 		renamed.SetAPIVersion(dashv2.APIVERSION)
-		_, err = stableClient.Resource.Update(ctx, renamed, metav1.UpdateOptions{})
+		_, err = stableClient.Update(ctx, renamed, metav1.UpdateOptions{})
 		require.True(t, k8serrors.IsBadRequest(err), "expected bad request, got: %v", err)
 	})
 
 	t.Run("delete through the other version", func(t *testing.T) {
-		require.NoError(t, stableClient.Resource.Delete(ctx, writtenAsBeta.GetName(), metav1.DeleteOptions{}))
-		require.NoError(t, betaClient.Resource.Delete(ctx, writtenAsStable.GetName(), metav1.DeleteOptions{}))
+		require.NoError(t, stableClient.Delete(ctx, writtenAsBeta.GetName(), metav1.DeleteOptions{}))
+		require.NoError(t, betaClient.Delete(ctx, writtenAsStable.GetName(), metav1.DeleteOptions{}))
 
-		_, err := betaClient.Resource.Get(ctx, writtenAsBeta.GetName(), metav1.GetOptions{})
+		_, err := betaClient.Get(ctx, writtenAsBeta.GetName(), metav1.GetOptions{})
 		require.True(t, k8serrors.IsNotFound(err), "expected not found, got: %v", err)
-		_, err = stableClient.Resource.Get(ctx, writtenAsStable.GetName(), metav1.GetOptions{})
+		_, err = stableClient.Get(ctx, writtenAsStable.GetName(), metav1.GetOptions{})
 		require.True(t, k8serrors.IsNotFound(err), "expected not found, got: %v", err)
 	})
 }
@@ -373,29 +374,30 @@ func containsVariableName(items []unstructured.Unstructured, name string) bool {
 // authorizer, so disabled means 403 (not 404).
 func TestIntegrationVariablesFlagDisabled(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous:      true,
-		DisableFeatureToggles: []string{"grafana.dashboardGlobalVariables"},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.Raw.Section("feature_toggles").Key("grafana.dashboardGlobalVariables").SetValue("false")
+		},
 	})
-	t.Cleanup(helper.Shutdown)
 
 	ctx := t.Context()
 	const denyReason = "global dashboard variables feature is not enabled"
 
 	for _, info := range variableResourceInfos {
 		t.Run(info.GroupVersion().Version, func(t *testing.T) {
-			variableClient := helper.GetResourceClient(apis.ResourceClientArgs{
+			variableClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  info.GroupVersionResource(),
 			})
 
-			_, err := variableClient.Resource.List(ctx, metav1.ListOptions{})
+			_, err := variableClient.List(ctx, metav1.ListOptions{})
 			require.Error(t, err)
 			require.True(t, k8serrors.IsForbidden(err), "expected forbidden error, got: %v", err)
 			require.Contains(t, err.Error(), denyReason)
 
-			_, err = variableClient.Resource.Create(ctx, buildVariableObject(info, "", "region", ""), metav1.CreateOptions{})
+			_, err = variableClient.Create(ctx, buildVariableObject(info, "", "region", ""), metav1.CreateOptions{})
 			require.Error(t, err)
 			require.True(t, k8serrors.IsForbidden(err), "expected forbidden error, got: %v", err)
 			require.Contains(t, err.Error(), denyReason)

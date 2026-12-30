@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/libraryelements"
@@ -30,9 +32,22 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
+
+func runLibraryPanelFeatureModes(t *testing.T, run func(*testing.T, func(*setting.Cfg))) {
+	t.Helper()
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("%s=%t", featuremgmt.FlagAuthzUseLegacyCheck, enabled), func(t *testing.T) {
+			t.Parallel()
+			run(t, func(cfg *setting.Cfg) {
+				cfg.Raw.Section("feature_toggles").Key(featuremgmt.FlagAuthzUseLegacyCheck).SetValue(strconv.FormatBool(enabled))
+			})
+		})
+	}
+}
 
 func TestIntegrationLibraryPanelScopePermissions(t *testing.T) {
 	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelScopePermissions)
@@ -51,7 +66,9 @@ func TestIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 }
 
 func TestIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage)
 }
 
 func TestIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T) {
@@ -59,11 +76,15 @@ func TestIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 }
 
 func TestIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage)
 }
 
 func TestIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes)
 }
 
 func TestIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
@@ -608,17 +629,18 @@ func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 	require.Equal(t, "library element could not be found", notFoundBody["message"])
 }
 
-func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testing.T) {
+func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5},
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
-	ctx := createTestContext(t, helper, helper.Org1)
-	client := getResourceClient(t, ctx.Helper, ctx.AdminUser, getLibraryElementGVR())
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: getLibraryElementGVR()})
 
 	panel := &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": dashboardV0.APIGroup + "/" + dashboardV0.VERSION,
@@ -640,10 +662,10 @@ func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testin
 		},
 	}}
 
-	created, err := client.Resource.Create(t.Context(), panel, v1.CreateOptions{})
+	created, err := client.Create(t.Context(), panel, v1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = client.Resource.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
 	})
 	missing, found, err := unstructured.NestedMap(created.Object, "status", "missing")
 	require.NoError(t, err)
@@ -651,7 +673,7 @@ func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testin
 	require.Contains(t, missing, "transformations")
 
 	require.NoError(t, unstructured.SetNestedField(created.Object, int64(100), "status", "missing", "maxDataPoints"))
-	updated, err := client.Resource.Update(t.Context(), created, v1.UpdateOptions{})
+	updated, err := client.Update(t.Context(), created, v1.UpdateOptions{})
 	require.NoError(t, err)
 	missing, found, err = unstructured.NestedMap(updated.Object, "status", "missing")
 	require.NoError(t, err)
@@ -659,37 +681,43 @@ func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testin
 	require.Equal(t, int64(100), missing["maxDataPoints"])
 }
 
-func testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage(t *testing.T) {
+func testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		EnableFeatureToggles: []string{
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
 		},
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode1},
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode1},
+			}
 		},
 	})
-	ctx := createTestContext(t, helper, helper.Org1)
-	created, err := postHelper(t, &ctx, "/api/library-elements", map[string]interface{}{
+	body, err := json.Marshal(map[string]interface{}{
 		"kind": 1,
 		"name": "Mode 1 dual-write panel",
 		"model": map[string]interface{}{
 			"type":  "text",
 			"title": "Mode 1 dual-write panel",
 		},
-	}, ctx.AdminUser)
+	})
 	require.NoError(t, err)
-	result := created["result"].(map[string]interface{})
+	created := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/library-elements", Body: body,
+	}, &map[string]any{})
+	require.Equal(t, http.StatusOK, created.Response.StatusCode, string(created.Body))
+	require.NoError(t, err)
+	result := (*created.Result)["result"].(map[string]interface{})
 	uid := result["uid"].(string)
 	sqlID := int64(result["id"].(float64))
 	require.Positive(t, sqlID)
 
-	svcCtx, _ := identity.WithServiceIdentity(t.Context(), ctx.OrgID)
+	svcCtx, _ := identity.WithServiceIdentity(t.Context(), helper.Org1.OrgID)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		rsp, readErr := helper.GetEnv().ResourceClient.Read(svcCtx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
-			Namespace: helper.Namespacer(ctx.OrgID),
+		rsp, readErr := helper.ResourceClient.Read(svcCtx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
+			Namespace: apirequest.GetNamespaceMapper(helper.Cfg)(helper.Org1.OrgID),
 			Group:     dashboardV0.APIGroup,
 			Resource:  dashboardV0.LibraryPanelResourceInfo.GroupResource().Resource,
 			Name:      uid,
@@ -827,17 +855,18 @@ func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 	}
 }
 
-func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) {
+func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5},
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
-	ctx := createTestContext(t, helper, helper.Org1)
-	client := getResourceClient(t, ctx.Helper, ctx.AdminUser, getLibraryElementGVR())
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: getLibraryElementGVR()})
 
 	panel := &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": dashboardV0.APIGroup + "/" + dashboardV0.VERSION,
@@ -854,13 +883,13 @@ func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) 
 		},
 	}}
 
-	_, err := client.Resource.Create(t.Context(), panel, v1.CreateOptions{})
+	_, err := client.Create(t.Context(), panel, v1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = client.Resource.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
 	})
 
-	patched, err := client.Resource.Patch(
+	patched, err := client.Patch(
 		t.Context(),
 		panel.GetName(),
 		types.MergePatchType,
@@ -873,7 +902,7 @@ func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) 
 	require.True(t, found)
 	require.Equal(t, "Patched through the Kubernetes API", description)
 
-	patched, err = client.Resource.Patch(
+	patched, err = client.Patch(
 		t.Context(),
 		panel.GetName(),
 		types.JSONPatchType,

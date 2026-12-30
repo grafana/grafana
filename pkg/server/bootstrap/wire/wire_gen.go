@@ -2891,6 +2891,9 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 	if err != nil {
 		return nil, err
 	}
+	dashboardActivityChannel := live.ProvideDashboardActivityChannel(grafanaLive)
+	dashboardLifecycleExtras := dashboard.ProvideNoopDashboardLifecycleExtras()
+	notebookDeleteExtras := dashboard.ProvideNoopNotebookDeleteExtras()
 	contentsCleaner := cleaner.ProvideFolderContentsDeleter(rulesService, libraryPanelService)
 	authService, err := jwt.ProvideService(cfg, remoteCache)
 	if err != nil {
@@ -2903,33 +2906,41 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 		return nil, err
 	}
 	apiServices := &server.APIServices{
-		HTTPServer:          httpServer,
-		DualWriter:          dualwriteService,
-		ResourceClient:      v5,
-		InlineSecrets:       v4,
-		ConfigProvider:      configProvider,
-		Users:               userimplService,
-		Organizations:       orgService,
-		Teams:               teamimplService,
-		AccessControl:       accessControl,
-		Permissions:         acimplService,
-		RoleRegistry:        acimplService,
-		FolderPermissions:   folderPermissionsService,
-		FolderContents:      contentsCleaner,
-		IAMFeatures:         features,
-		Zanzana:             zanzanaClient,
-		AccessClient:        accessClient,
-		RemoteCache:         remoteCache,
-		LegacyAuthInfoStore: authinfoimplStore,
-		AuthInfoStore:       loginStore,
-		Router:              grafanaRouter,
-		Registration:        registration,
-		Features:            featureToggles,
-		Tracer:              tracingService,
-		Routes:              routeRegisterImpl,
-		RestConfigProvider:  eventualRestConfigProvider,
-		EventualResource:    eventualClient,
-		GRPCServer:          grpcserverProvider,
+		HTTPServer:                   httpServer,
+		DualWriter:                   dualwriteService,
+		ResourceClient:               v5,
+		InlineSecrets:                v4,
+		ConfigProvider:               configProvider,
+		Users:                        userimplService,
+		Organizations:                orgService,
+		Teams:                        teamimplService,
+		AccessControl:                accessControl,
+		Permissions:                  acimplService,
+		RoleRegistry:                 acimplService,
+		DashboardPermissions:         dashboardPermissionsService,
+		DashboardPermissionsRegistry: dashboardServiceImpl,
+		DashboardActivity:            dashboardActivityChannel,
+		DashboardLifecycle:           dashboardLifecycleExtras,
+		NotebookDelete:               notebookDeleteExtras,
+		DashboardSnapshots:           serviceImpl,
+		PublicDashboards:             v6,
+		Folders:                      folderimplService,
+		FolderPermissions:            folderPermissionsService,
+		FolderContents:               contentsCleaner,
+		IAMFeatures:                  features,
+		Zanzana:                      zanzanaClient,
+		AccessClient:                 accessClient,
+		RemoteCache:                  remoteCache,
+		LegacyAuthInfoStore:          authinfoimplStore,
+		AuthInfoStore:                loginStore,
+		Router:                       grafanaRouter,
+		Registration:                 registration,
+		Features:                     featureToggles,
+		Tracer:                       tracingService,
+		Routes:                       routeRegisterImpl,
+		RestConfigProvider:           eventualRestConfigProvider,
+		EventualResource:             eventualClient,
+		GRPCServer:                   grpcserverProvider,
 	}
 	return apiServices, nil
 }
