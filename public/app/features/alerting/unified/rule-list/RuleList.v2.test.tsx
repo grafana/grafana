@@ -396,6 +396,7 @@ describe('RuleListActions', () => {
     moreButton: byRole('button', { name: /more/i }),
     moreMenu: byRole('menu'),
     menuOptions: {
+      newAlertRuleForExport: byRole('menuitem', { name: /new alert rule for export/i }),
       newGrafanaRecordingRule: byRole('menuitem', { name: /new grafana recording rule/i }),
       newDataSourceRecordingRule: byRole('menuitem', { name: /new data source recording rule/i }),
       importAlertRules: byRole('menuitem', { name: /import alert rules/i }),
@@ -432,6 +433,20 @@ describe('RuleListActions', () => {
     expect(ui.newRuleButton.query()).not.toBeInTheDocument();
   });
 
+  it('should only show New alert rule for export when the user has view Grafana rules permission', async () => {
+    grantUserPermissions([AccessControlAction.AlertingRuleRead]);
+
+    const { user } = render(<RuleListActions />);
+
+    await user.click(ui.moreButton.get());
+    const menu = await ui.moreMenu.find();
+
+    expect(ui.newRuleButton.query()).not.toBeInTheDocument();
+    expect(ui.menuOptions.newAlertRuleForExport.query(menu)).toBeInTheDocument();
+    expect(ui.menuOptions.newGrafanaRecordingRule.query(menu)).not.toBeInTheDocument();
+    expect(ui.menuOptions.newDataSourceRecordingRule.query(menu)).not.toBeInTheDocument();
+  });
+
   it('should show "New Grafana recording rule" option when user has Grafana rule permissions', async () => {
     grantUserPermissions([AccessControlAction.AlertingRuleCreate]);
 
@@ -440,6 +455,7 @@ describe('RuleListActions', () => {
     await user.click(ui.moreButton.get());
     const menu = await ui.moreMenu.find();
 
+    expect(ui.menuOptions.newAlertRuleForExport.query(menu)).toBeInTheDocument();
     expect(ui.menuOptions.newGrafanaRecordingRule.query(menu)).toBeInTheDocument();
     expect(ui.menuOptions.newDataSourceRecordingRule.query(menu)).not.toBeInTheDocument();
   });
@@ -452,6 +468,7 @@ describe('RuleListActions', () => {
     await user.click(ui.moreButton.get());
     const menu = await ui.moreMenu.find();
 
+    expect(ui.menuOptions.newAlertRuleForExport.query(menu)).toBeInTheDocument();
     expect(ui.menuOptions.newGrafanaRecordingRule.query(menu)).not.toBeInTheDocument();
     expect(ui.menuOptions.newDataSourceRecordingRule.query(menu)).toBeInTheDocument();
   });
@@ -464,6 +481,7 @@ describe('RuleListActions', () => {
     await user.click(ui.moreButton.get());
     const menu = await ui.moreMenu.find();
 
+    expect(ui.menuOptions.newAlertRuleForExport.query(menu)).toBeInTheDocument();
     expect(ui.menuOptions.newGrafanaRecordingRule.query(menu)).toBeInTheDocument();
     expect(ui.menuOptions.newDataSourceRecordingRule.query(menu)).toBeInTheDocument();
   });

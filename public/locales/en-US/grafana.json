@@ -502,8 +502,10 @@
       "analyze-rule": "Analyze rule",
       "copy-link": "Copy link",
       "duplicate": "Duplicate",
+      "export": "Export",
       "manage-enrichments": "Manage enrichments",
-      "silence-notifications": "Silence notifications"
+      "silence-notifications": "Silence notifications",
+      "with-modifications": "With modifications"
     },
     "alert-missing-evaluations-to-stale": {
       "help-info": {
@@ -1251,6 +1253,9 @@
       "text": {
         "export-new-grafana-rule": "Export new Grafana rule"
       }
+    },
+    "export-new-rule-button": {
+      "tooltip-export-new-grafana-rule": "Export new grafana rule"
     },
     "expression": {
       "not-supported": "Expression not supported: {{expression}}",
@@ -2429,6 +2434,7 @@
           "title": "Data source-managed"
         },
         "grafanaManaged": {
+          "export-new-rule": "Export rule definition",
           "export-rules": "Export rules",
           "loading": "Loading...",
           "new-recording-rule": "New recording rule",
@@ -3425,6 +3431,7 @@
       "new-alert-rule": "New alert rule",
       "new-datasource-recording-rule": "New Data source recording rule",
       "new-grafana-recording-rule": "New Grafana recording rule",
+      "new-rule-for-export": "New alert rule for export",
       "pagination": {
         "next-page": "Show more…"
       },

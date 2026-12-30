@@ -84,6 +84,11 @@ export function RuleListActions() {
     () => (
       <Menu>
         <Menu.Group>
+          <Menu.Item
+            label={t('alerting.rule-list.new-rule-for-export', 'New alert rule for export')}
+            icon="file-export"
+            url="/alerting/export-new-rule"
+          />
           {canExportRules && (
             <Menu.Item
               label={t('alerting.rule-list.export-all-grafana-rules', 'Export all Grafana rules')}

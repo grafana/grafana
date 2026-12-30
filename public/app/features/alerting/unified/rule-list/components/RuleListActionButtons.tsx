@@ -1,6 +1,6 @@
 import { memo } from 'react';
 
-import { Trans } from '@grafana/i18n';
+import { Trans, t } from '@grafana/i18n';
 import { logInfo } from '@grafana/runtime';
 import { LinkButton, Stack } from '@grafana/ui';
 
@@ -22,6 +22,7 @@ export const RuleListActionButtons = memo<RuleListActionButtonsProps>(({ hasAler
   return (
     <Stack gap={1}>
       <CreateAlertButtons />
+      <ExportNewRuleButton />
     </Stack>
   );
 });
@@ -48,4 +49,22 @@ function CreateAlertButtons() {
     );
   }
   return null;
+}
+
+function ExportNewRuleButton() {
+  const returnTo = createReturnTo();
+  const url = createRelativeUrl(`/alerting/export-new-rule`, {
+    returnTo,
+  });
+  return (
+    <LinkButton
+      href={url}
+      icon="download-alt"
+      variant="secondary"
+      tooltip={t('alerting.export-new-rule-button.tooltip-export-new-grafana-rule', 'Export new grafana rule')}
+      onClick={() => logInfo(LogMessages.exportNewGrafanaRule)}
+    >
+      <Trans i18nKey="alerting.list-view.section.grafanaManaged.export-new-rule">Export rule definition</Trans>
+    </LinkButton>
+  );
 }
