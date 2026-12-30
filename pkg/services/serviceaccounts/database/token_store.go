@@ -44,7 +44,7 @@ func (s *ServiceAccountsStoreImpl) ListTokens(
 func (s *ServiceAccountsStoreImpl) AddServiceAccountToken(ctx context.Context, serviceAccountId int64, cmd *serviceaccounts.AddServiceAccountTokenCommand) (*apikey.APIKey, error) {
 	var apiKey *apikey.APIKey
 
-	return apiKey, s.sqlStore.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+	err := s.sqlStore.InTransaction(ctx, func(ctx context.Context) error {
 		if _, err := s.RetrieveServiceAccount(ctx, &serviceaccounts.GetServiceAccountQuery{OrgID: cmd.OrgId, ID: serviceAccountId}); err != nil {
 			return err
 		}
@@ -73,6 +73,7 @@ func (s *ServiceAccountsStoreImpl) AddServiceAccountToken(ctx context.Context, s
 		apiKey = key
 		return nil
 	})
+	return apiKey, err
 }
 
 func (s *ServiceAccountsStoreImpl) DeleteServiceAccountToken(ctx context.Context, orgId, serviceAccountId, tokenId int64) error {

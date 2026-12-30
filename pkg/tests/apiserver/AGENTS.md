@@ -41,6 +41,7 @@ by legacy and unified storage. The database uses the build edition's migrations.
 | Admin, editor, viewer, and no-role users | `env.CreateOrgUsers(t, apiserver.OrgUsersArgs{...})`. The default is the main org. Set `GrafanaAdmin` only where the original fixture had server-wide privileges. |
 | A second organization | `env.Organizations.CreateWithMember`, then `CreateOrgUsers` with its `OrgID`. `GetOrCreate` follows auto-assignment policy and can return the main org. |
 | A specific user or scoped grant | `env.CreateUser` and `env.SetPermissions`. |
+| Service-account authentication | Use the token from Grafana’s service-account API in `apiserver.User{BearerToken: token}`. Pass an explicit namespace to `GetResourceClient`. |
 | Generated SDK clients | `env.ClientRegistry(caller)`. |
 | Kubernetes REST client | `env.RESTClient(t, caller, &groupVersion)`. |
 | Legacy HTTP clients | `env.HTTPClient(t, caller)` provides the client and base URL. |

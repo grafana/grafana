@@ -72,6 +72,7 @@ type Options struct {
 // production constructors and Registrar, just as the application does.
 type Environment struct {
 	*grafanaserver.APIServices
+	ctx             context.Context
 	Cfg             *setting.Cfg
 	DB              *sqlstore.SQLStore
 	Registry        *prometheus.Registry
@@ -91,10 +92,9 @@ func Run(m *testing.M) {
 		panic(err)
 	}
 	db.SetupTestDB()
-	code := m.Run()
+	m.Run()
 	db.CleanupTestDB()
 	openfeature.Shutdown()
-	os.Exit(code)
 }
 
 const environmentFeatureProviderName = "grafana-api-integration"
@@ -216,7 +216,8 @@ func New(t *testing.T, opts Options) *Environment {
 	env.DB = storeDB
 	// An empty type selects the resource provider's existing-test-store fallback.
 	cfg.Raw.Section("database").Key("type").SetValue("")
-	env.APIServices, err = grafanaserver.InitializeAPIServices(env.Context(t.Context()), cfg, storeDB, env.Registry)
+	env.ctx = env.Context(t.Context())
+	env.APIServices, err = grafanaserver.InitializeAPIServices(env.ctx, cfg, storeDB, env.Registry)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		if am := env.HTTPServer.AlertNG.MultiOrgAlertmanager; am != nil {
@@ -298,8 +299,9 @@ func (e *Environment) ClientConfig(caller User) *clientrest.Config {
 	cfg := &clientrest.Config{
 		Host: "http://grafana.test",
 		// Requests stay within the test process and do not need client-side throttling.
-		QPS:       -1,
-		Transport: &options.RoundTripperFunc{Fn: responsewriter.WrapHandler(e.handler)}, //nolint:bodyclose // The HTTP caller owns the response body.
+		QPS:         -1,
+		Transport:   &options.RoundTripperFunc{Fn: responsewriter.WrapHandler(e.handler)}, //nolint:bodyclose // The HTTP caller owns the response body.
+		BearerToken: caller.BearerToken,
 	}
 	if caller.Identity != nil {
 		cfg.Username = caller.Identity.Login
@@ -322,7 +324,7 @@ func (e *Environment) RegisterDashboards() {
 
 // RegisterFolders installs the production folders API before the environment starts.
 func (e *Environment) RegisterFolders() {
-	folderapi.RegisterAPIService(e.Cfg, e.Features, e.IAMFeatures, e.Registrar,
+	folderapi.RegisterAPIService(e.ctx, e.Cfg, e.Features, e.IAMFeatures, e.Registrar,
 		e.FolderPermissions, e.Permissions, e.DB, e.AccessClient, e.Registry,
 		e.ResourceClient, e.Zanzana, e.RestConfigProvider, e.FolderContents)
 }
@@ -353,8 +355,9 @@ func (e *Environment) ClientRegistry(caller User) *k8s.ClientRegistry {
 }
 
 type User struct {
-	Identity *user.SignedInUser
-	Password user.Password
+	Identity    *user.SignedInUser
+	Password    user.Password
+	BearerToken string
 }
 
 type OrgUsers struct {

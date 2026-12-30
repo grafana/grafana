@@ -47,21 +47,24 @@ import (
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationPendingFolderDeleteResourceDisabled(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction: true, DisableAnonymous: true, APIServerStorageType: "unified",
-		EnableFeatureToggles:           []string{featuremgmt.FlagKubernetesFolderCascadeDelete, featuremgmt.FlagFolderPendingDeletionWrites},
-		PendingDeletionResourceEnabled: false,
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagKubernetesFolderCascadeDelete, featuremgmt.FlagFolderPendingDeletionWrites},
+		Configure: func(cfg *setting.Cfg) {
+			cfg.PendingDeletionResourceEnabled = false
+		},
 	})
-	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	dyn, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Admin))
 	require.NoError(t, err)
 	ctx := t.Context()
-	ns := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	ns := helper.Org1.Admin.Identity.Namespace
 	for _, version := range []string{"v1", "v1beta1"} {
 		t.Run(version, func(t *testing.T) {
 			gvr := folders.FolderResourceInfo.GroupVersionResource()
@@ -95,21 +98,21 @@ func TestIntegrationPendingFolderDeleteResourceDisabled(t *testing.T) {
 
 func TestIntegrationPendingFolderDeleteRecording(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction: true, DisableAnonymous: true, APIServerStorageType: "unified",
-		EnableFeatureToggles:           []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagFolderPendingDeletionWrites},
-		PendingDeletionResourceEnabled: true,
-		// The in-process controller would finish the delete before the test observes the finalizer.
-		DisableControllers: true,
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagFolderPendingDeletionWrites},
+		Configure: func(cfg *setting.Cfg) {
+			cfg.PendingDeletionResourceEnabled = true
+		},
 	})
-	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	dyn, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Admin))
 	require.NoError(t, err)
-	ns := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	ns := helper.Org1.Admin.Identity.Namespace
 	ctx := t.Context()
-	viewer, err := dynamic.NewForConfig(helper.Org1.Viewer.NewRestConfig())
+	viewer, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Viewer))
 	require.NoError(t, err)
-	serviceCtx := identity.WithServiceIdentityContext(ctx, helper.Org1.Admin.Identity.GetOrgID())
-	storage := helper.GetEnv().ResourceClient
+	serviceCtx := identity.WithServiceIdentityContext(helper.Context(ctx), helper.Org1.Admin.Identity.GetOrgID())
+	storage := helper.ResourceClient
 	for _, version := range []string{"v1", "v1beta1"} {
 		t.Run(version, func(t *testing.T) {
 			gvr := folders.FolderResourceInfo.GroupVersionResource()
@@ -493,8 +496,14 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		a, b, keep := create(plain), create(blocked), create(control)
 		rf.insert(t, blocked, "e2e-rule-with-referenced-panel")
 		require.Len(t, rf.in(t, blocked), 1)
-		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: folderGVR})
-		ref := createDashboardWithLibraryPanel(t, helper, client, "External reference", b, blocked, control)
+		saveDashboard := func(body []byte) string {
+			rsp := apis.DoRequest(helper, apis.RequestParams{
+				User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/dashboards/db", Body: body,
+			}, &map[string]any{})
+			require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
+			return (*rsp.Result)["uid"].(string)
+		}
+		ref := createDashboardWithLibraryPanel(t, saveDashboard, "External reference", b, blocked, control)
 		e.waitIndexed(plain, 1)
 		e.waitIndexed(blocked, 1)
 		e.waitIndexed(control, 2)

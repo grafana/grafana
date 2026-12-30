@@ -9,30 +9,27 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationFolderCreateWithHiddenAncestors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{}).withSecondOrg(t)
 	ctx := t.Context()
-	maxDepth := helper.GetEnv().Cfg.MaxNestedFolderDepth
+	maxDepth := helper.Cfg.MaxNestedFolderDepth
 	require.Greater(t, maxDepth, 1)
 
 	makeFolder := func(name, parent string) *unstructured.Unstructured {
@@ -44,13 +41,13 @@ func TestIntegrationFolderCreateWithHiddenAncestors(t *testing.T) {
 		return obj
 	}
 
-	adminClient := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.OrgB.Admin, GVR: gvr})
+	adminClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.OrgB.Admin, GVR: gvr})
 
 	parents := make([]string, 0, maxDepth+1)
 	parent := ""
 	for depth := 0; depth <= maxDepth; depth++ {
 		name := fmt.Sprintf("depth-%d", depth)
-		created, err := adminClient.Resource.Create(ctx, makeFolder(name, parent), metav1.CreateOptions{})
+		created, err := adminClient.Create(ctx, makeFolder(name, parent), metav1.CreateOptions{})
 		require.NoError(t, err)
 		parent = created.GetName()
 		parents = append(parents, parent)
@@ -66,7 +63,7 @@ func TestIntegrationFolderCreateWithHiddenAncestors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			parent := parents[tc.parentIndex]
-			restricted := helper.CreateUser(tc.name, apis.Org2, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+			restricted := helper.createUser(t, tc.name, helper.OrgB.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 				{
 					Actions:           []string{"folders:read", "folders:create"},
 					Resource:          "folders",
@@ -74,17 +71,17 @@ func TestIntegrationFolderCreateWithHiddenAncestors(t *testing.T) {
 					ResourceID:        parent,
 				},
 			})
-			restrictedClient := helper.GetResourceClient(apis.ResourceClientArgs{User: restricted, GVR: gvr})
-			_, err := restrictedClient.Resource.Get(ctx, parent, metav1.GetOptions{})
+			restrictedClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: restricted, GVR: gvr})
+			_, err := restrictedClient.Get(ctx, parent, metav1.GetOptions{})
 			require.NoError(t, err, "the immediate parent must be readable")
 			for _, ancestor := range parents[:tc.parentIndex] {
-				_, err := restrictedClient.Resource.Get(ctx, ancestor, metav1.GetOptions{})
+				_, err := restrictedClient.Get(ctx, ancestor, metav1.GetOptions{})
 				require.Truef(t, apierrors.IsForbidden(err), "ancestor %s must be unreadable: %v", ancestor, err)
 			}
 
 			for _, account := range []struct {
 				name   string
-				client *apis.K8sResourceClient
+				client dynamic.ResourceInterface
 			}{
 				{name: "admin", client: adminClient},
 				{name: "restricted", client: restrictedClient},
@@ -96,7 +93,7 @@ func TestIntegrationFolderCreateWithHiddenAncestors(t *testing.T) {
 						if dryRun {
 							options.DryRun = []string{metav1.DryRunAll}
 						}
-						_, err := account.client.Resource.Create(ctx, makeFolder(name, parent), options)
+						_, err := account.client.Create(ctx, makeFolder(name, parent), options)
 						if tc.wantDepthErr {
 							var statusErr *apierrors.StatusError
 							require.ErrorAs(t, err, &statusErr)
@@ -107,7 +104,7 @@ func TestIntegrationFolderCreateWithHiddenAncestors(t *testing.T) {
 							require.NoError(t, err)
 						}
 
-						stored, err := adminClient.Resource.Get(ctx, name, metav1.GetOptions{})
+						stored, err := adminClient.Get(ctx, name, metav1.GetOptions{})
 						if dryRun || tc.wantDepthErr {
 							require.Truef(t, apierrors.IsNotFound(err), "rejected or dry-run create must not persist: %v", err)
 						} else {
@@ -121,27 +118,24 @@ func TestIntegrationFolderCreateWithHiddenAncestors(t *testing.T) {
 	}
 
 	for _, ancestor := range parents {
-		_, err := adminClient.Resource.Get(ctx, ancestor, metav1.GetOptions{})
+		_, err := adminClient.Get(ctx, ancestor, metav1.GetOptions{})
 		require.NoError(t, err, "all ancestors must remain present")
 	}
 }
 
 func TestIntegrationFolderCreateWithHiddenK6Ancestor(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{}).withSecondOrg(t)
 	ctx := t.Context()
-	serviceAccountClient := helper.GetResourceClient(apis.ResourceClientArgs{
-		ServiceAccountToken: helper.OrgB.AdminServiceAccountToken,
-		Namespace:           helper.Namespacer(helper.OrgB.OrgID),
-		GVR:                 gvr,
+	serviceAccountClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
+		User:      helper.createAdminServiceAccount(t, helper.OrgB.Admin),
+		Namespace: helper.OrgB.Admin.Identity.Namespace,
+		GVR:       gvr,
 	})
 	makeFolder := func(name, parent string) *unstructured.Unstructured {
 		obj := &unstructured.Unstructured{Object: map[string]any{
@@ -154,12 +148,12 @@ func TestIntegrationFolderCreateWithHiddenK6Ancestor(t *testing.T) {
 
 	parent := ""
 	for _, name := range []string{accesscontrol.K6FolderUID, "k6-a", "k6-b"} {
-		_, err := serviceAccountClient.Resource.Create(ctx, makeFolder(name, parent), metav1.CreateOptions{})
+		_, err := serviceAccountClient.Create(ctx, makeFolder(name, parent), metav1.CreateOptions{})
 		require.NoError(t, err)
 		parent = name
 	}
 
-	restricted := helper.CreateUser("hidden-k6", apis.Org2, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	restricted := helper.createUser(t, "hidden-k6", helper.OrgB.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions:           []string{"folders:read", "folders:create"},
 			Resource:          "folders",
@@ -167,11 +161,11 @@ func TestIntegrationFolderCreateWithHiddenK6Ancestor(t *testing.T) {
 			ResourceID:        parent,
 		},
 	})
-	restrictedClient := helper.GetResourceClient(apis.ResourceClientArgs{User: restricted, GVR: gvr})
-	_, err := restrictedClient.Resource.Get(ctx, parent, metav1.GetOptions{})
+	restrictedClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: restricted, GVR: gvr})
+	_, err := restrictedClient.Get(ctx, parent, metav1.GetOptions{})
 	require.NoError(t, err, "the immediate parent must be readable")
 	for _, ancestor := range []string{accesscontrol.K6FolderUID, "k6-a"} {
-		_, err := restrictedClient.Resource.Get(ctx, ancestor, metav1.GetOptions{})
+		_, err := restrictedClient.Get(ctx, ancestor, metav1.GetOptions{})
 		require.Truef(t, apierrors.IsForbidden(err), "ancestor %s must be unreadable: %v", ancestor, err)
 	}
 
@@ -181,18 +175,18 @@ func TestIntegrationFolderCreateWithHiddenK6Ancestor(t *testing.T) {
 			if dryRun {
 				options.DryRun = []string{metav1.DryRunAll}
 			}
-			_, err := restrictedClient.Resource.Create(ctx, makeFolder("k6-child", parent), options)
+			_, err := restrictedClient.Create(ctx, makeFolder("k6-child", parent), options)
 			var statusErr *apierrors.StatusError
 			require.ErrorAs(t, err, &statusErr)
 			require.Equal(t, int32(http.StatusBadRequest), statusErr.ErrStatus.Code)
 			require.NotNil(t, statusErr.ErrStatus.Details)
 			require.Equal(t, "folder.cannot-be-created-in-k6", string(statusErr.ErrStatus.Details.UID))
 
-			_, err = serviceAccountClient.Resource.Get(ctx, "k6-child", metav1.GetOptions{})
+			_, err = serviceAccountClient.Get(ctx, "k6-child", metav1.GetOptions{})
 			require.Truef(t, apierrors.IsNotFound(err), "rejected create must not persist: %v", err)
 		})
 	}
 
-	_, err = serviceAccountClient.Resource.Create(ctx, makeFolder("k6-child", parent), metav1.CreateOptions{})
+	_, err = serviceAccountClient.Create(ctx, makeFolder("k6-child", parent), metav1.CreateOptions{})
 	require.NoError(t, err, "the service account must retain its exemption for the same create")
 }
