@@ -1,4 +1,6 @@
-import { test, expect, DEFAULT_A11Y_TAGS } from '@grafana/plugin-e2e';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
 
 // accessibility.spec.ts scans the same panel edit pages with the default editor; openFeature can only be set per file.
 test.use({
@@ -29,7 +31,7 @@ test.describe(
             },
             runOnly: {
               type: 'tag',
-              values: DEFAULT_A11Y_TAGS,
+              values: WCAG_AA_TAGS,
             },
           },
         });

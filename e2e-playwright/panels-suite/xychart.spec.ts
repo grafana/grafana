@@ -1,5 +1,7 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 const DASHBOARD_UID = 'fdn48fmz8f94wc';
 
 test.use({
@@ -31,6 +33,7 @@ test.describe('Panels test: XYChart', { tag: ['@panels', '@xychart'] }, () => {
     await expect(page.getByRole('button', { name: 'USA', exact: true }), 'USA legend item is visible').toBeVisible();
 
     const report = await scanForA11yViolations({
+      options: { runOnly: WCAG_AA_TAGS },
       include: `[data-testid="${selectors.components.Panels.Panel.title('MPG vs Acceleration (by Country)')}"]`,
     });
     expect(report).toHaveNoA11yViolations();

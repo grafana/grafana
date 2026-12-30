@@ -1,4 +1,6 @@
-import { test, expect, DEFAULT_A11Y_TAGS } from '@grafana/plugin-e2e';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
 
 type TestFn = Parameters<typeof test>[2];
 type TestOptions = Parameters<TestFn>[0];
@@ -36,7 +38,7 @@ test.describe(
       const results = await scanForA11yViolations({
         options: {
           rules: { 'heading-order': { enabled: true } },
-          runOnly: { type: 'tag', values: DEFAULT_A11Y_TAGS },
+          runOnly: { type: 'tag', values: WCAG_AA_TAGS },
         },
       });
       expect(results).toHaveNoA11yViolations();
@@ -143,7 +145,7 @@ test.describe(
             },
             runOnly: {
               type: 'tag',
-              values: DEFAULT_A11Y_TAGS,
+              values: WCAG_AA_TAGS,
             },
           },
         });

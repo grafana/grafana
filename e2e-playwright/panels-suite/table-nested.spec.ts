@@ -1,5 +1,7 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 import { getCell, waitForTableLoad, getColumnIdx, getCellHeight } from './table-utils';
 
 const DASHBOARD_UID = 'dcb9f5e9-8066-4397-889e-864b99555dbb';
@@ -31,7 +33,7 @@ test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () 
 
     const report = await scanForA11yViolations({
       options: {
-        runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
+        runOnly: [...WCAG_AA_TAGS, 'best-practice'],
       },
       // Floating UI adds focusable aria-hidden guard spans around the popover so Tab
       // can move in and out of the portalled content. Axe reports them as aria-hidden-focus

@@ -2,6 +2,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { test, expect } from '@grafana/plugin-e2e';
 
 import { version } from '../../package.json';
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
 
 test.use({ grafanaVersion: version });
 
@@ -34,7 +35,7 @@ test.describe('Table field previews', { tag: ['@table', '@a11y'] }, () => {
       await expect(preview).toBeVisible();
       const report = await scanForA11yViolations({
         include: ['[role="dialog"]'],
-        options: { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'] },
+        options: { runOnly: [...WCAG_AA_TAGS, 'best-practice'] },
       });
       expect(report).toHaveNoA11yViolations();
       await page.keyboard.press('Escape');

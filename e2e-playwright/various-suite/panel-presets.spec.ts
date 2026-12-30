@@ -2,6 +2,8 @@ import { type Page } from '@playwright/test';
 
 import { expect, test } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 const DASHBOARD_UID = 'n1jR8vnnz';
 
 const PANELS_WITH_PRESETS = [
@@ -327,6 +329,7 @@ test.describe(
       await expect(getPanelStylesSection(page), 'panel styles section is visible').toBeVisible({ timeout: 10000 });
 
       const results = await scanForA11yViolations({
+        options: { runOnly: WCAG_AA_TAGS },
         include: `[data-testid="${selectors.components.OptionsGroup.group('panel-styles')}"]`,
       });
       expect(results, 'presets section should have no a11y violations').toHaveNoA11yViolations();

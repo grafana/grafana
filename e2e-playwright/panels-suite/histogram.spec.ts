@@ -1,5 +1,7 @@
 import { expect, test } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 const DASHBOARD_UID = 'UTv--wqMk';
 
 // Tall viewport so all 12 panels render (dashboard uses 6 rows of 2 panels)
@@ -66,7 +68,7 @@ test.describe('Panels test: Histogram', { tag: ['@panels', '@histogram'] }, () =
       await expect(page.locator('.uplot')).toBeVisible();
       const report = await scanForA11yViolations({
         options: {
-          runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
+          runOnly: [...WCAG_AA_TAGS, 'best-practice'],
         },
       });
 

@@ -1,5 +1,7 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 import { waitForTableLoad } from './table-utils';
 
 test.use({
@@ -65,7 +67,7 @@ test.describe('Panels test: Table - ad-hoc range filters', { tag: ['@panels', '@
       await expect(page.getByTestId(table.Filters.Range.minimumInput)).not.toHaveValue('');
       const report = await scanForA11yViolations({
         include: `[data-testid="${table.Filters.Container}"]`,
-        options: { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'] },
+        options: { runOnly: [...WCAG_AA_TAGS, 'best-practice'] },
       });
       expect(report.violations).toEqual([]);
       await page.keyboard.press('Escape');
