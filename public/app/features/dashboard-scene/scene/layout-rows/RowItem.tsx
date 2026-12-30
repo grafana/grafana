@@ -309,6 +309,13 @@ export class RowItem
 
   public onChangeFillScreen(fillScreen: boolean) {
     this.setState({ fillScreen });
+    if (this.parent) {
+      try {
+        getDashboardSceneFor(this).urlSync?.syncAutoFitPanels();
+      } catch {
+        // RowItem may be tested standalone outside a DashboardScene.
+      }
+    }
   }
 
   public onChangeRepeat(repeat: string | undefined) {

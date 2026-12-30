@@ -171,6 +171,25 @@ describe('DashboardSceneUrlSync', () => {
       expect(scene.urlSync?.getUrlState().autofitpanels).toBeUndefined();
     });
 
+    it('Should re-sync autofitpanels when a row toggles fillScreen', () => {
+      const grid = DefaultGridLayoutManager.createEmpty();
+      const row = new RowItem({ title: 'Row', fillScreen: false, layout: grid });
+      const scene = new DashboardScene({
+        title: 'rows-toggle-fillscreen',
+        uid: 'rows-toggle-fillscreen-1',
+        body: new RowsLayoutManager({ rows: [row] }),
+      });
+
+      scene.urlSync?.updateFromUrl({ autofitpanels: '' });
+      expect(grid.state.grid.state.UNSAFE_fitPanels).toBeFalsy();
+
+      row.onChangeFillScreen(true);
+      expect(grid.state.grid.state.UNSAFE_fitPanels).toBe(true);
+
+      row.onChangeFillScreen(false);
+      expect(grid.state.grid.state.UNSAFE_fitPanels).toBe(false);
+    });
+
     it('Should sync autofitpanels for grids inside TabsLayoutManager and skip non-fillScreen nested rows', () => {
       const tabGrid = DefaultGridLayoutManager.createEmpty();
       const tabRegularRowGrid = DefaultGridLayoutManager.createEmpty();

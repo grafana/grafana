@@ -32,6 +32,7 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
   private _heldEditPanelId?: string;
   private _editPanelRequest?: Promise<void>;
   private _libPanelSub?: Unsubscribable;
+  private _wantsAutoFitPanels = false;
 
   constructor(private _scene: DashboardScene) {}
 
@@ -90,6 +91,16 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
       current = current.parent;
     }
     return true;
+  }
+
+  public syncAutoFitPanels(): void {
+    const grids = this.getGridLayouts();
+    for (const grid of grids) {
+      const UNSAFE_fitPanels = this._wantsAutoFitPanels && this.canAutoFitGrid(grid);
+      if (Boolean(grid.state.UNSAFE_fitPanels) !== UNSAFE_fitPanels) {
+        grid.setState({ UNSAFE_fitPanels });
+      }
+    }
   }
 
   private getAutoFitPanels(): string | undefined {
@@ -205,17 +216,8 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
       update.shareView = undefined;
     }
 
-    const grids = this.getGridLayouts();
-    if (grids.length > 0) {
-      const wantsFitPanels = typeof values.autofitpanels === 'string';
-
-      for (const grid of grids) {
-        const UNSAFE_fitPanels = wantsFitPanels && this.canAutoFitGrid(grid);
-        if (Boolean(grid.state.UNSAFE_fitPanels) !== UNSAFE_fitPanels) {
-          grid.setState({ UNSAFE_fitPanels });
-        }
-      }
-    }
+    this._wantsAutoFitPanels = typeof values.autofitpanels === 'string';
+    this.syncAutoFitPanels();
 
     if (Object.keys(update).length > 0) {
       this._scene.setState(update);
