@@ -205,7 +205,7 @@ function writeValue(value: unknown, config: CSVConfig): string {
     // Escape the double quote characters
     return config.quoteChar + str.replace(/"/gi, '""') + config.quoteChar;
   }
-  if (str.includes('\n') || (config.delimiter && str.includes(config.delimiter))) {
+  if (str.includes('\r') || str.includes('\n') || (config.delimiter && str.includes(config.delimiter))) {
     return config.quoteChar + str + config.quoteChar;
   }
   return str;
