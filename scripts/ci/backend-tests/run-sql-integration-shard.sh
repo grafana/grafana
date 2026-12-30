@@ -13,10 +13,7 @@ discover="$script_dir/pkgs-with-tests-named.sh"
 
 test_flags=(-timeout=12m)
 if (( ! sqlite )); then
-    lock_file=$(cd "${RUNNER_TEMP:-${TMPDIR:-/tmp}}" && mktemp "$PWD/grafana-sql-tests.XXXXXX")
-    trap 'rm -f "$lock_file"' EXIT
-    # Fall back to serial builds on systems without util-linux flock.
-    test_flags+=(-p=1)
+    test_flags=(-p=1 "${test_flags[@]}")
 elif [[ -n "$enterprise_dir" ]]; then
     test_flags=(-timeout=16m)
 fi
@@ -51,16 +48,12 @@ run_tests() {
     fi
 
     echo "Testing packages in $PWD"
-    echo "Running tests now"
-    if (( ! sqlite )) && flock -F "$lock_file" true 2>/dev/null; then
-        # Build in parallel, but let only one test binary use the database at a time.
-        # The outer watchdog covers lock waits. The binary gets its own 12-minute timeout.
-        CGO_ENABLED=0 go test -vet=off "${build_tags[@]}" -p=4 \
-            -exec "flock -F \"$lock_file\"" -timeout="$((12 * $# + 1))m" \
-            -run '^TestIntegration' "$@" -args -test.timeout=12m
-    else
-        CGO_ENABLED=0 go test -vet=off "${build_tags[@]}" "${test_flags[@]}" -run '^TestIntegration' "$@"
+    if (( ! sqlite )); then
+        echo "Precompiling, no tests will be run"
+        CGO_ENABLED=0 go test -vet=off "${build_tags[@]}" -run='^$' "$@"
     fi
+    echo "Running tests now"
+    CGO_ENABLED=0 go test -vet=off "${build_tags[@]}" "${test_flags[@]}" -run '^TestIntegration' "$@"
 }
 
 run_tests "${grafana_shard[@]}"
