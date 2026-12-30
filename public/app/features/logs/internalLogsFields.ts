@@ -1,9 +1,9 @@
 import { type Field, FieldType } from '@grafana/data';
 
-import { DATAPLANE_ID_NAME, DATAPLANE_LABEL_TYPES_NAME, DATAPLANE_LABELS_NAME } from './logsFrame';
+import { DATAPLANE_LABEL_TYPES_NAME, DATAPLANE_LABELS_NAME, LOGS_DATAPLANE_ID_NAME } from './logsFrame';
 
 const INTERNAL_FIELD_TYPES: Record<string, FieldType> = {
-  [DATAPLANE_ID_NAME]: FieldType.string,
+  [LOGS_DATAPLANE_ID_NAME]: FieldType.string,
   [DATAPLANE_LABELS_NAME]: FieldType.other,
   [DATAPLANE_LABEL_TYPES_NAME]: FieldType.other,
 };
