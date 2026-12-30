@@ -965,8 +965,9 @@ func PrepareRuleGroupStatusesV2(log log.Logger, store rulestore.RuleGroupReader,
 
 	groups, rulesTotals, continueToken, err := paginateRuleGroups(log, store, pagCtx, span, maxGroups, maxRules, nextToken)
 	if err != nil {
+		log.Error("Failure getting rules", "orgID", opts.OrgID, "error", err)
 		ruleResponse.Status = "error"
-		ruleResponse.Error = fmt.Sprintf("failure getting rules: %s", err.Error())
+		ruleResponse.Error = "failure getting rules"
 		ruleResponse.ErrorType = apiv1.ErrServer
 		return ruleResponse
 	}
