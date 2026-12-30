@@ -10,6 +10,7 @@ import (
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/services/dashboards"
@@ -108,6 +109,18 @@ func isFolderAlreadyExists(err error, statusErr *k8sErrors.StatusError) bool {
 		k8sErrors.IsAlreadyExists(err) || (statusErr != nil && k8sErrors.IsAlreadyExists(statusErr))
 }
 
+func hasStatusCause(status metav1.Status, cause metav1.CauseType) bool {
+	if status.Details == nil {
+		return false
+	}
+	for _, c := range status.Details.Causes {
+		if c.Type == cause {
+			return true
+		}
+	}
+	return false
+}
+
 func ToFolderStatusError(err error) k8sErrors.StatusError {
 	status := metav1.Status{
 		TypeMeta: metav1.TypeMeta{Kind: "Status", APIVersion: "v1"},
@@ -132,7 +145,10 @@ func ToFolderStatusError(err error) k8sErrors.StatusError {
 		} else if status.Code == http.StatusConflict || k8sErrors.IsConflict(statusErr) {
 			status.Code = http.StatusConflict
 			status.Reason = metav1.StatusReasonConflict
-			status.Message = "the folder operation conflicted with another request; please retry"
+			// A folder tree being deleted refuses a retry too, so its own message stays.
+			if !hasStatusCause(status, foldersv1.CauseTypeFolderTerminating) {
+				status.Message = "the folder operation conflicted with another request; please retry"
+			}
 		} else {
 			if status.Code == 0 {
 				status.Code = http.StatusInternalServerError
@@ -209,8 +225,7 @@ func isKnownFolderError(err error) bool {
 	if _, ok := errors.AsType[errutil.Error](err); ok {
 		return true
 	}
-	var dashboardErr dashboardaccess.DashboardErr
-	if errors.As(err, &dashboardErr) {
+	if _, ok := errors.AsType[dashboardaccess.DashboardErr](err); ok {
 		return true
 	}
 	for _, known := range []error{

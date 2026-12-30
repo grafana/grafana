@@ -478,6 +478,16 @@ describe('NotebookAnalytics comment events', () => {
         () => NotebookAnalytics.commentThreadSelected('nb-1', false, true),
         { isResolved: false, blockDeleted: true },
       ],
+      [
+        'grafana_notebook_comment_link_copied',
+        () => NotebookAnalytics.commentLinkCopied('nb-1', 'box'),
+        { surface: 'box' },
+      ],
+      [
+        'grafana_notebook_comment_link_opened',
+        () => NotebookAnalytics.commentLinkOpened('nb-1', 'not_found'),
+        { outcome: 'not_found' },
+      ],
     ];
 
     for (const [eventName, fire, expected] of cases) {
