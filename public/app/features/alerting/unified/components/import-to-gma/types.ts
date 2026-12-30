@@ -90,14 +90,3 @@ export type RulesImportSpec = {
   // The data source is the one the rules run against.
   | { type: 'yaml'; file: File; datasource: RulesDataSource }
 );
-
-export type Step1Values = Pick<
-  ImportFormValues,
-  | 'policyTreeName'
-  | 'notificationsSource'
-  | 'notificationsDatasourceUID'
-  | 'notificationsDatasourceName'
-  | 'notificationsYamlFile'
-  | 'notificationsTemplateFiles'
-  | 'autoSyncNotificationsEnabled'
->;
