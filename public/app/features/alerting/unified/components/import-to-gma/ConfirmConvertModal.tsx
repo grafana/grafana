@@ -22,6 +22,7 @@ import { createListFilterLink } from '../../utils/navigation';
 import { getRuleName, isPluginProvidedRule, rulerRuleType } from '../../utils/rules';
 
 import { type ImportFormValues } from './ImportToGMARules';
+import { OverwriteCheckFailedAlert } from './OverwriteCheckFailedAlert';
 import { useGetRulesThatMightBeOverwritten, useGetRulesToBeImported } from './hooks';
 import { parseYamlFileToRulerRulesConfigDTO } from './yamlToRulerConverter';
 
@@ -130,7 +131,11 @@ export const ConfirmConversionModal = ({ importPayload, isOpen, onDismiss }: Mod
     };
   }, [namespace, ruleGroup, importSource, rulesToBeImportedFromYaml, rulesToBeImportedFromDatasource]);
 
-  const { rulesThatMightBeOverwritten } = useGetRulesThatMightBeOverwritten(!isOpen, targetFolder, rulerRulesToPayload);
+  const { rulesThatMightBeOverwritten, overwriteCheckFailed, retryOverwriteCheck } = useGetRulesThatMightBeOverwritten(
+    !isOpen,
+    targetFolder,
+    rulerRulesToPayload
+  );
 
   const [convert] = convertApi.usePostRuleGroupsMutation();
   const notifyApp = useAppNotification();
@@ -242,6 +247,7 @@ export const ConfirmConversionModal = ({ importPayload, isOpen, onDismiss }: Mod
       modalClass={styles.modal}
       body={
         <Stack direction="column" gap={2}>
+          {overwriteCheckFailed && <OverwriteCheckFailedAlert onRetry={retryOverwriteCheck} />}
           {!isEmpty(rulesThatMightBeOverwritten) && (
             <TargetFolderNotEmptyWarning targetFolderRules={rulesThatMightBeOverwritten} />
           )}

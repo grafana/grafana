@@ -39,7 +39,7 @@ func TestCheck(t *testing.T) {
 			cloud.google.com/go/storage v1.28.1 // @delivery
 			cuelang.org/go v0.5.0 // @as-code @grafana/grafana-backend-group
 			github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @delivery
-			github.com/Masterminds/semver v1.5.0 // @delivery @grafana/grafana-backend-group
+			github.com/Masterminds/semver/v3 v3.5.0 // @delivery @grafana/grafana-backend-group
 		)
 		`, []string{"go.mod"}, true, ""},
 		{"Test invalid modfile", "go.mod", `
@@ -47,7 +47,7 @@ func TestCheck(t *testing.T) {
 			cloud.google.com/go/storage v1.28.1
 			cuelang.org/go v0.5.0 // @as-code @grafana/grafana-backend-group
 			github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @delivery
-			github.com/Masterminds/semver v1.5.0 // @delivery @grafana/grafana-backend-group
+			github.com/Masterminds/semver/v3 v3.5.0 // @delivery @grafana/grafana-backend-group
 		)
 		`, []string{"go.mod"}, false, "cloud.google.com/go/storage@v1.28.1\n"},
 	} {
@@ -74,7 +74,7 @@ func TestModules(t *testing.T) {
 		cloud.google.com/go/storage v1.28.1
 		cuelang.org/go v0.5.0 // @as-code @grafana/grafana-backend-group
 		github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @delivery
-		github.com/Masterminds/semver v1.5.0 // @delivery @grafana/grafana-backend-group
+		github.com/Masterminds/semver/v3 v3.5.0 // @delivery @grafana/grafana-backend-group
 	)
 	`)}}
 
@@ -89,7 +89,7 @@ func TestModules(t *testing.T) {
 	expectedModules := []string{
 		"cloud.google.com/go/storage@v1.28.1",
 		"cuelang.org/go@v0.5.0",
-		"github.com/Masterminds/semver@v1.5.0",
+		"github.com/Masterminds/semver/v3@v3.5.0",
 		"",
 	}
 
@@ -131,7 +131,7 @@ require (
 	cloud.google.com/go/storage v1.28.1 // @grafana/grafana-backend-group
 	cuelang.org/go v0.5.0 // @grafana/grafana-as-code
 	github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @grafana/data-sources-plugins
-	github.com/Masterminds/semver v1.5.0 // @grafana/grafana-backend-services-squad
+	github.com/Masterminds/semver/v3 v3.5.0 // @grafana/grafana-backend-services-squad
 )
 `
 	for _, test := range []struct {
@@ -150,7 +150,7 @@ require (
 	cloud.google.com/go/storage v1.30.1 // @grafana/grafana-backend-group
 	cuelang.org/go v0.5.0 // @grafana/grafana-as-code
 	github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @grafana/data-sources-plugins
-	github.com/Masterminds/semver v1.5.0 // @grafana/grafana-backend-services-squad
+	github.com/Masterminds/semver/v3 v3.5.0 // @grafana/grafana-backend-services-squad
 )
 `,
 			want: "grafana-backend-group\n",
@@ -165,7 +165,7 @@ require (
 	cloud.google.com/go/storage v1.28.1 // @grafana/grafana-backend-group
 	cuelang.org/go v0.5.0 // @grafana/grafana-as-code
 	github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @grafana/data-sources-plugins
-	github.com/Masterminds/semver v1.5.0 // @grafana/grafana-backend-services-squad
+	github.com/Masterminds/semver/v3 v3.5.0 // @grafana/grafana-backend-services-squad
 	github.com/open-feature/go-sdk v1.17.2 // @grafana/grafana-backend-services-squad
 )
 `,
@@ -180,7 +180,7 @@ module example.com/grafana
 require (
 	cloud.google.com/go/storage v1.28.1 // @grafana/grafana-backend-group
 	github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @grafana/data-sources-plugins
-	github.com/Masterminds/semver v1.5.0 // @grafana/grafana-backend-services-squad
+	github.com/Masterminds/semver/v3 v3.5.0 // @grafana/grafana-backend-services-squad
 )
 `,
 			want: "grafana-as-code\n",
@@ -195,7 +195,7 @@ require (
 	cloud.google.com/go/storage v1.28.1 // @grafana/grafana-backend-services-squad
 	cuelang.org/go v0.5.0 // @grafana/grafana-as-code
 	github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @grafana/data-sources-plugins
-	github.com/Masterminds/semver v1.5.0 // @grafana/grafana-backend-services-squad
+	github.com/Masterminds/semver/v3 v3.5.0 // @grafana/grafana-backend-services-squad
 )
 `,
 			want: "grafana-backend-group\ngrafana-backend-services-squad\n",
@@ -216,7 +216,7 @@ require (
 	cloud.google.com/go/storage v1.28.1 // @grafana/grafana-backend-group
 	cuelang.org/go v0.5.0 // @grafana/grafana-as-code
 	github.com/Azure/azure-sdk-for-go v66.0.0+incompatible // indirect, @grafana/data-sources-plugins
-	github.com/Masterminds/semver v1.5.0 // @grafana/grafana-backend-services-squad
+	github.com/Masterminds/semver/v3 v3.5.0 // @grafana/grafana-backend-services-squad
 )
 `,
 			want: "",
@@ -251,7 +251,7 @@ require (
 	cloud.google.com/go/storage v1.30.1 // @grafana/grafana-backend-group
 	cuelang.org/go v0.6.0 // @grafana/grafana-as-code
 	github.com/Azure/azure-sdk-for-go v65.0.0+incompatible // indirect, @grafana/data-sources-plugins
-	github.com/Masterminds/semver v1.5.0 // @grafana/grafana-backend-services-squad
+	github.com/Masterminds/semver/v3 v3.5.0 // @grafana/grafana-backend-services-squad
 )
 `,
 			want: "grafana-as-code\ngrafana-backend-group\n",

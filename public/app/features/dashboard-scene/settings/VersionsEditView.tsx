@@ -1,3 +1,4 @@
+import { orderBy, uniqBy } from 'lodash';
 import * as React from 'react';
 import { lazy, Suspense } from 'react';
 
@@ -50,7 +51,6 @@ export interface VersionsEditViewState extends DashboardEditViewState {
 
 export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> implements DashboardEditView {
   public static Component = LazyVersionsEditViewRenderer;
-  private _limit: number = VERSIONS_FETCH_LIMIT;
   private _continueToken = '';
 
   constructor(state: VersionsEditViewState) {
@@ -86,10 +86,6 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
     return this.state.versions ?? [];
   }
 
-  public get limit(): number {
-    return this._limit;
-  }
-
   public get continueToken(): string {
     return this._continueToken;
   }
@@ -106,7 +102,7 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
     return sceneGraph.getTimeRange(this._dashboard);
   }
 
-  public fetchVersions = (append = false): void => {
+  public fetchVersions = async (append = false): Promise<void> => {
     const { uid, meta } = this._dashboard.state;
     const isDashboardTemplate = Boolean(meta.isDashboardTemplate);
     const dashboardTemplateUid = meta.dashboardTemplateUid;
@@ -117,27 +113,43 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
 
     this.setState({ isAppending: append });
 
-    const options = append ? { limit: this._limit, continueToken: this._continueToken } : { limit: this._limit };
+    const shown = new Set(append ? this.versions.map((v) => v.version) : []);
+    let continueToken = append ? this._continueToken : undefined;
+    const seenTokens = new Set([continueToken]);
 
-    let loader: Promise<ResourceList<unknown>>;
-    if (isDashboardTemplate && dashboardTemplateUid) {
-      loader = getDashboardTemplateExtension().listHistory(dashboardTemplateUid, options);
-    } else {
-      loader = getDashboardAPI().then((api) => api.listDashboardHistory(uid!, options));
+    try {
+      const fetched: RevisionModel[] = [];
+      // Metadata-only writes can fill entire pages without adding a new generation.
+      // Check if we need to continue fetching more versions based on the continue token and already shown versions.
+      do {
+        const options = { limit: VERSIONS_FETCH_LIMIT, continueToken };
+        let result: ResourceList<unknown>;
+        if (isDashboardTemplate && dashboardTemplateUid) {
+          result = await getDashboardTemplateExtension().listHistory(dashboardTemplateUid, options);
+        } else {
+          const api = await getDashboardAPI();
+          result = await api.listDashboardHistory(uid!, options);
+        }
+
+        fetched.push(...this.transformToRevisionModels(result.items, isDashboardTemplate));
+        const nextToken = result.metadata.continue ?? '';
+        continueToken = seenTokens.has(nextToken) ? '' : nextToken;
+        seenTokens.add(continueToken);
+      } while (continueToken && fetched.every((v) => shown.has(v.version)));
+
+      const merged = uniqBy([...(append ? this.versions : []), ...this.decorateVersions(fetched)], 'version');
+      // Metadata-only writes can drop the save note, so each version shows its newest one.
+      const versions = merged.map((v) => ({
+        ...v,
+        message: v.message || fetched.find((f) => f.version === v.version && f.message)?.message || '',
+      }));
+      this._continueToken = continueToken;
+      this.setState({ isLoading: false, versions: orderBy(versions, 'version', 'desc') });
+    } catch (err) {
+      console.log(err);
+    } finally {
+      this.setState({ isAppending: false });
     }
-
-    loader
-      .then((result) => {
-        const versions = this.transformToRevisionModels(result.items, isDashboardTemplate);
-        this.setState({
-          isLoading: false,
-          versions: [...(append ? (this.state.versions ?? []) : []), ...this.decorateVersions(versions)],
-        });
-        // Update the continueToken for the next request, if available
-        this._continueToken = result.metadata.continue ?? '';
-      })
-      .catch((err) => console.log(err))
-      .finally(() => this.setState({ isAppending: false }));
   };
 
   private transformToRevisionModels(items: Array<Resource<unknown>>, isDashboardTemplate = false): RevisionModel[] {
@@ -183,7 +195,6 @@ export class VersionsEditView extends SceneObjectBase<VersionsEditViewState> imp
   };
 
   public reset = () => {
-    this._continueToken = '';
     this.setState({
       baseInfo: undefined,
       diffData: { lhs: {}, rhs: {} },

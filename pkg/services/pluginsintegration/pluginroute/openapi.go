@@ -8,6 +8,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	sdkopenapi "github.com/grafana/grafana-plugin-sdk-go/v3/openapi"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/routes"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -89,7 +90,7 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 		custom["/apis/"+b.group.Group+"/"+version+"/"+route.SpecPath] = true
 	}
 	info := b.opts.PluginInfo
-	doc, err := sdkopenapi.Build(&data, version, sdkopenapi.BuildOptions{
+	doc, err := BuildGroupOpenAPI(&data, version, sdkopenapi.BuildOptions{
 		PluginID:        b.pluginID,
 		PluginVersion:   info.Version,
 		PluginBuildTime: info.Build.Time,
@@ -107,6 +108,23 @@ func (b *manifestBuilder) buildOpenAPI(version string, installed map[string]*spe
 		maps.DeleteFunc(doc.Paths.Paths, func(path string, _ *spec3.Path) bool {
 			return installed[path] == nil && !custom[path]
 		})
+	}
+	return doc, nil
+}
+
+// BuildGroupOpenAPI adapts the SDK contract for both the router and the CLI.
+// The SDK still generates a namespaced list-keys path that Grafana never mounts.
+func BuildGroupOpenAPI(group *manifest.GroupDefinition, version string, opts sdkopenapi.BuildOptions) (*spec3.OpenAPI, error) {
+	doc, err := sdkopenapi.Build(group, version, opts)
+	if err != nil {
+		return nil, err
+	}
+	prefix := "/apis/" + group.Group + "/" + version + "/" + routes.NamespacedPrefix + "/"
+	for _, name := range group.KindNamesForVersion(version) {
+		kind := group.Kinds[name]
+		if kind.ClusterScoped == nil && kind.Capabilities.HasListKeysEndpoint() {
+			delete(doc.Paths.Paths, prefix+kind.Resource+"/"+utils.ListKeysPathSegment)
+		}
 	}
 	return doc, nil
 }

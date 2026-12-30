@@ -66,7 +66,7 @@ func TestBuildForServedGroups_MountingRules(t *testing.T) {
 				return
 			}
 			assert.Equal(t, tc.want, paths(routes)[gv.String()])
-			assert.Equal(t, tc.want, namespacedPaths(routes)[gv.String()])
+			assert.Empty(t, namespacedPaths(routes))
 		})
 	}
 }

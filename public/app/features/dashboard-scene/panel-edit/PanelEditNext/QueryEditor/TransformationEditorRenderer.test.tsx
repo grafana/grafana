@@ -10,6 +10,7 @@ import { DataTopic } from '@grafana/schema';
 
 import { TransformationEditorPanel, TransformationEditorRenderer } from './TransformationEditorRenderer';
 import { useTransformationInputData } from './hooks/useTransformationInputData';
+import { NO_CONFIGS } from './hooks/useTransformedFrames';
 import { renderWithQueryEditorProvider } from './testUtils';
 import { type Transformation } from './types';
 
@@ -87,6 +88,7 @@ function panel(transformation: Transformation) {
     <TransformationEditorPanel
       transformation={transformation}
       transformations={[transformation]}
+      systemTransformations={NO_CONFIGS}
       updateTransformation={jest.fn()}
       showSupplementalDisplays
     />
@@ -111,6 +113,7 @@ describe('TransformationEditorRenderer', () => {
       <TransformationEditorPanel
         transformation={{ ...transformation, transformConfig: { ...transformation.transformConfig, topic } }}
         transformations={[transformation]}
+        systemTransformations={NO_CONFIGS}
         data={{ state: LoadingState.Done, series, annotations, timeRange: getDefaultTimeRange() }}
         updateTransformation={jest.fn()}
       />

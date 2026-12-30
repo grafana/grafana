@@ -1,6 +1,7 @@
 package router
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,7 +10,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +20,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
@@ -63,17 +64,23 @@ type manifestDocs struct {
 	listLen   int
 
 	// The index is rendered on its first request, since most route changes
-	// are never followed by one. sources holds each group's published
-	// manifest, by group. internal holds the groups only access policies
-	// see, so each view has an index of its own.
+	// are never followed by one. groups holds each published group, by name.
+	// internal holds the groups only access policies see, so each view has an
+	// index of its own.
 	backends      []Backend
-	sources       map[string]*app.ManifestData
+	groups        map[string]manifest.GroupDefinition
 	internal      map[string]struct{}
 	publicIndex   indexDocSet
 	internalIndex indexDocSet
 
 	// definitions renders each group's definition documents, once.
 	definitions map[string]func() *definitionDocs
+	// The summaries of groups, for each view, rendered on first request.
+	publicSummaries   onceDoc
+	internalSummaries onceDoc
+	// The same for the summaries of plugins.
+	publicPlugins   onceDoc
+	internalPlugins onceDoc
 }
 
 // indexDocSet is one view's index, rendered on its first request.
@@ -163,10 +170,14 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 	// the route label tells them apart. The first route set is the one kept.
 	group, isManifest := strings.CutPrefix(path, manifestDiscoveryGroups)
 	isManifest = isManifest && group != "" && !strings.Contains(group, "/")
-	definition, isDefinition := parseDefinitionPath(path)
+	defPath, isDefinition := parseDefinitionPath(path)
 	resource := manifestsResource
 	if isDefinition {
-		group, resource = definition.group, groupsResource
+		group, resource = defPath.group, groupsResource
+	} else if path == definitionDiscoveryList {
+		resource = groupsResource
+	} else if path == pluginDiscoveryList {
+		resource = pluginsResource
 	}
 	hidden := (isManifest || isDefinition) && !r.visible(req.Context(), v, group)
 	if hidden {
@@ -197,6 +208,10 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		serveCachedDoc(w, req, &discoveryResourcesDoc)
 	case manifestDiscoveryList:
 		r.serveManifestList(w, req, docs(), v)
+	case definitionDiscoveryList:
+		serveCachedDoc(w, req, r.groupSummariesFor(req.Context(), v))
+	case pluginDiscoveryList:
+		serveCachedDoc(w, req, r.pluginSummariesFor(req.Context(), v))
 	case manifestDiscoveryStatus:
 		r.serveRouterStatus(w, req)
 	case discoveryAgentsMD:
@@ -210,7 +225,7 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		serveCachedDoc(w, req, page)
 	default:
 		if isDefinition {
-			r.serveDefinition(w, req, v, definition, hidden)
+			r.serveDefinition(w, req, v, defPath, hidden)
 			return
 		}
 		if !isManifest {
@@ -339,36 +354,36 @@ func (r *GrafanaRouter) publishManifestDocs(ctx context.Context, backends []Back
 	if r.manifestDocs.Load() != nil && fingerprint.String() == r.manifestFingerprint {
 		return
 	}
-	docs, cache := buildManifestDocsFrom(ctx, sorted, r.builtinManifests, r.manifestCache)
+	docs, cache := buildManifestDocsFrom(ctx, sorted, r.builtinGroups, r.manifestCache)
 	docs.internal = r.internalGroups
-	docs.definitions = lazyDefinitionDocs(context.WithoutCancel(ctx), docs.backends, docs.sources)
+	docs.definitions = lazyDefinitionDocs(context.WithoutCancel(ctx), docs.backends, docs.groups)
 	r.manifestDocs.Store(docs)
 	r.manifestCache = cache
 	r.manifestFingerprint = fingerprint.String()
 }
 
-// buildManifestDocsFrom converts each served manifest to an AppManifest,
+// buildManifestDocsFrom converts each published group to an AppManifest,
 // reusing the documents in cache, which is keyed by backend key. It returns
 // the cache for the next build, holding only these backends. A manifest that
 // fails to convert is left out of the manifests, but its group stays in the
 // index; the cache remembers the failure, so it is logged once. builtin holds
-// the compiled-in manifests by group, the fallback for backends without one;
-// see publishedManifests.
-func buildManifestDocsFrom(ctx context.Context, sorted []Backend, builtin map[string]*app.ManifestData, cache map[string]*cachedDoc) (*manifestDocs, map[string]*cachedDoc) {
-	sources := publishedManifests(sorted, builtin)
-	docs := &manifestDocs{manifests: map[string]*cachedDoc{}, backends: sorted, sources: sources}
+// the compiled-in groups, the fallback for backends without one; see
+// publishedGroups.
+func buildManifestDocsFrom(ctx context.Context, sorted []Backend, builtin map[string]manifest.GroupDefinition, cache map[string]*cachedDoc) (*manifestDocs, map[string]*cachedDoc) {
+	groups := publishedGroups(sorted, builtin)
+	docs := &manifestDocs{manifests: map[string]*cachedDoc{}, backends: sorted, groups: groups}
 	next := make(map[string]*cachedDoc, len(sorted))
 	listHash := sha256.New()
 	_, _ = io.WriteString(listHash, manifestListPrefix)
 	docs.listLen = len(manifestListPrefix) + len(manifestListSuffix)
 	for _, b := range sorted {
-		manifest, ok := sources[b.Group().Name]
+		group, ok := groups[b.Group().Name]
 		if !ok {
 			continue
 		}
 		doc, seen := cache[b.Key()]
 		if !seen {
-			if body, err := appManifestJSON(manifest); err != nil {
+			if body, err := groupManifestJSON(b, group); err != nil {
 				logging.FromContext(ctx).Warn("router: not publishing app manifest", "group", b.Group().Name, "err", err)
 			} else {
 				converted := newCachedDoc("application/json", body)
@@ -424,83 +439,94 @@ func (r *GrafanaRouter) GetManifest(ctx context.Context, group string) (*appmani
 	return manifest, nil
 }
 
-// publishedManifests returns the manifest published for each backend's group.
-// The backend's own group (GroupDefinitionProvider) is the source of truth. Only
-// when a backend advertises none, so the router does not know what it serves,
-// does it fall back to the manifest compiled into this binary for the group
-// (resource.AppManifests). That manifest is a best guess: the backend may run
-// another release, so it is limited to the versions the backend serves.
+// publishedGroups returns the v3 group published for each backend, by name.
+// The backend's own (GroupDefinitionProvider) is the source of truth. Only when
+// a backend advertises none, so the router does not know what it serves, does
+// it fall back to the group compiled into this binary (builtinGroups). That
+// group is a best guess: the backend may run another release, so it is limited
+// to the versions the backend serves.
 //
 // Neither input changes while a backend's key does not: reconcile keeps the
 // served Backend until its key changes, and Group must change only with Key.
 // So the fingerprint and documents cached by key stay valid.
-func publishedManifests(backends []Backend, builtin map[string]*app.ManifestData) map[string]*app.ManifestData {
-	out := make(map[string]*app.ManifestData, len(backends))
+func publishedGroups(backends []Backend, builtin map[string]manifest.GroupDefinition) map[string]manifest.GroupDefinition {
+	out := make(map[string]manifest.GroupDefinition, len(backends))
 	for _, b := range backends {
-		group := b.Group()
-		if manifest, ok := backendManifest(b); ok {
-			out[group.Name] = manifest
-		} else if manifest, ok := servedManifestVersions(builtin[group.Name], group); ok {
-			out[group.Name] = manifest
+		served := b.Group()
+		if group, ok := backendGroupDefinition(b); ok {
+			out[served.Name] = group
+		} else if group, ok := servedGroupVersions(builtin[served.Name], served); ok {
+			out[served.Name] = group
 		}
 	}
 	return out
 }
 
-// servedManifestVersions returns m with only the versions group serves, each
-// marked served, or false when it has none of them. The backend may run
-// another release, and serve a version this binary no longer does, so whether
-// a version is served is the backend's answer, not m's. It copies m only when
-// that changes it.
-func servedManifestVersions(m *app.ManifestData, group metav1.APIGroup) (*app.ManifestData, bool) {
-	if m == nil {
-		return nil, false
-	}
-	served := make(map[string]bool, len(group.Versions))
+// servedGroupVersions returns group with only the versions served has, each
+// marked served, and the kinds in them, or false when it has none of them. The
+// backend may run another release, and serve a version this binary no longer
+// does, so whether a version is served is the backend's answer, not group's.
+// It does not change group, which the result shares data with.
+func servedGroupVersions(group manifest.GroupDefinition, served metav1.APIGroup) (manifest.GroupDefinition, bool) {
+	isServed := servedVersions(served)
+	out := group
+	out.Versions, out.Kinds = nil, make(map[string]manifest.KindDefinition, len(group.Kinds))
+	kept := map[string]bool{}
 	for _, v := range group.Versions {
-		served[v.Version] = true
-	}
-	versions := make([]app.ManifestVersion, 0, len(m.Versions))
-	changed := false
-	for _, v := range m.Versions {
-		if !served[v.Name] {
-			changed = true
-			continue
-		}
-		if !v.Served {
+		if isServed[v.Name] {
 			v.Served = true
-			changed = true
+			out.Versions = append(out.Versions, v)
+			kept[v.Name] = true
 		}
-		versions = append(versions, v)
 	}
-	if len(versions) == 0 {
-		return nil, false
+	if len(out.Versions) == 0 {
+		return manifest.GroupDefinition{}, false
 	}
-	if !changed {
-		return m, true
+	for name, kind := range group.Kinds {
+		versions := make(map[string]manifest.VersionedKindDefinition, len(kind.Versions))
+		for version, def := range kind.Versions {
+			if kept[version] {
+				versions[version] = def
+			}
+		}
+		if len(versions) > 0 {
+			kind.Versions = versions
+			out.Kinds[name] = kind
+		}
 	}
-	kept := func(name string) bool {
-		return slices.ContainsFunc(versions, func(v app.ManifestVersion) bool { return v.Name == name })
-	}
-	out := *m
-	out.Versions = versions
-	if !kept(out.PreferredVersion) {
+	if !kept[out.PreferredVersion] {
 		// An empty preferred version means the latest of versions.
 		out.PreferredVersion = ""
-		if kept(group.PreferredVersion.Version) {
-			out.PreferredVersion = group.PreferredVersion.Version
+		if kept[served.PreferredVersion.Version] {
+			out.PreferredVersion = served.PreferredVersion.Version
 		}
 	}
-	return &out, true
+	return out, true
 }
 
-// manifestsByGroup indexes manifests by group, for publishedManifests.
-func manifestsByGroup(manifests []*app.ManifestData) map[string]*app.ManifestData {
-	out := make(map[string]*app.ManifestData, len(manifests))
+func servedVersions(group metav1.APIGroup) map[string]bool {
+	out := make(map[string]bool, len(group.Versions))
+	for _, v := range group.Versions {
+		out[v.Version] = true
+	}
+	return out
+}
+
+// builtinGroups converts the compiled-in app manifests to v3 groups, by name,
+// for publishedGroups. One that does not convert is left out, so its group has
+// no fallback.
+func builtinGroups(ctx context.Context, manifests []*app.ManifestData) map[string]manifest.GroupDefinition {
+	out := make(map[string]manifest.GroupDefinition, len(manifests))
 	for _, m := range manifests {
-		if m != nil && m.Group != "" {
-			out[m.Group] = m
+		if m == nil || m.Group == "" {
+			continue
 		}
+		group, err := definition.GroupFromAppManifest(m)
+		if err != nil {
+			logging.FromContext(ctx).Warn("router: ignoring a compiled-in app manifest", "group", m.Group, "err", err)
+			continue
+		}
+		out[m.Group] = group
 	}
 	return out
 }
@@ -513,26 +539,32 @@ func backendGroupDefinition(b Backend) (manifest.GroupDefinition, bool) {
 	return provider.GroupDefinition()
 }
 
-// backendManifest is the backend's group as an app manifest, which discovery
-// still publishes. The app is named by the plugin's ID, by which clients find
-// its pages and translations, or by the group when no plugin serves it. It is
-// false when the backend has no group, or it does not convert.
-func backendManifest(b Backend) (*app.ManifestData, bool) {
-	group, ok := backendGroupDefinition(b)
-	if !ok {
-		return nil, false
-	}
+// appManifest is group, which b serves, as the app manifest discovery still
+// publishes.
+func appManifest(b Backend, group manifest.GroupDefinition) (*app.ManifestData, error) {
 	m, err := manifestcompat.AppManifest(publishedGroup(group))
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
-	m.AppName, m.AppDisplayName = group.Group, group.Group
+	m.AppName, m.AppDisplayName = backendAppName(b), group.Group
+	return m, nil
+}
+
+// backendAppName names the app that serves b's group: the plugin's ID, by which
+// clients find its pages and translations, or the group when no plugin does.
+func backendAppName(b Backend) string {
+	return cmp.Or(backendPluginID(b), b.Group().Name)
+}
+
+// backendPluginID is the ID of the plugin that serves b's group, or empty when
+// none does or b doesn't know it.
+func backendPluginID(b Backend) string {
 	if p, ok := b.(PluginStatusProvider); ok {
-		if plugin, ok := p.PluginStatus(); ok && plugin.ID != "" {
-			m.AppName = plugin.ID
+		if plugin, ok := p.PluginStatus(); ok {
+			return plugin.ID
 		}
 	}
-	return m, true
+	return ""
 }
 
 // publishedGroup is group with every hook run by the plugin, which is how an
@@ -563,18 +595,22 @@ func publishedGroup(group manifest.GroupDefinition) manifest.GroupDefinition {
 	return out
 }
 
+func groupManifestJSON(b Backend, group manifest.GroupDefinition) ([]byte, error) {
+	m, err := appManifest(b, group)
+	if err != nil {
+		return nil, err
+	}
+	return appManifestJSON(m)
+}
+
 // appManifestJSON renders a manifest as an apps.grafana.app/v1alpha2
 // AppManifest named by its group, which is unique among the served manifests
-// while app names need not be. Operator is left out: its webhook URLs are
-// addresses inside the app's deployment, not part of the API clients call.
-// Access (extra permissions, roles and role bindings) is left out of every
-// document, compiled-in ones too, so none has it: nothing grants access from
-// discovery, and a backend's group holds none.
+// while app names need not be. Every manifest comes from a v3 group, which
+// holds no operator and no access (extra permissions, roles and role bindings),
+// so no document has them: an operator's webhook URLs are addresses inside the
+// app's deployment, and nothing grants access from discovery.
 func appManifestJSON(manifest *app.ManifestData) ([]byte, error) {
-	data := *manifest
-	data.Operator = nil
-	data.ExtraPermissions, data.Roles, data.RoleBindings = nil, nil, nil
-	spec, err := appmanifestv1alpha2.SpecFromManifestData(data)
+	spec, err := appmanifestv1alpha2.SpecFromManifestData(*manifest)
 	if err != nil {
 		return nil, err
 	}

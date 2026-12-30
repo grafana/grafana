@@ -1,10 +1,15 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { seedDataSources } from 'test/helpers/seedDataSources';
 
+import { type ResolvedSystemTransformations, standardTransformersRegistry } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { reportInteraction } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
+import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
+import { type QueryEditorUIState } from '../QueryEditorContext';
 import { dashboardDsSettingsMock, ds1SettingsMock, renderWithQueryEditorProvider } from '../testUtils';
 import { type Transformation } from '../types';
 
@@ -39,6 +44,93 @@ describe('QueryEditorSidebar', () => {
     jest.clearAllMocks();
     mockQueryLibrary.queryLibraryEnabled = false;
     seedDataSources([ds1SettingsMock], { legacySrv: 'none' });
+  });
+
+  describe('plugin-registered transformations', () => {
+    beforeAll(() => {
+      standardTransformersRegistry.setInit(getStandardTransformers);
+    });
+
+    function renderWithSystemTransformations(
+      transformations = [organizeTransformation],
+      systemTransformations: ResolvedSystemTransformations = {
+        prepend: [{ id: 'limit', options: {} }],
+        append: [{ id: 'reduce', options: {} }],
+      },
+      uiStateOverrides: Partial<QueryEditorUIState> = {}
+    ) {
+      renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
+        transformations,
+        panelState: { systemTransformations },
+        uiStateOverrides,
+      });
+
+      return screen.getAllByTestId(selectors.components.Transforms.systemTransformationRow);
+    }
+
+    it('lists them around the user transformations, in pipeline order', async () => {
+      const [prepended, appended] = renderWithSystemTransformations();
+
+      // The user cards remount once the drag and drop library has loaded.
+      await waitFor(() => {
+        expect(document.querySelector('[data-rfd-droppable-id="query-sidebar-transformations"]')).toBeInTheDocument();
+      });
+
+      // Named from the registry, so the row reads the way the transformation does everywhere else.
+      expect(prepended).toHaveTextContent('Limit');
+      expect(appended).toHaveTextContent('Reduce');
+
+      // Position is the only thing conveying when each group runs, so it has to be the DOM order and
+      // not just the two rows being present.
+      const userCard = screen.getByRole('button', { name: 'organize' });
+      expect(prepended.compareDocumentPosition(userCard)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(appended.compareDocumentPosition(userCard)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+
+      // The order is not announced, so the group labels have to say it in words.
+      expect(
+        screen.getByRole('list', { name: 'Panel transformations, applied before your transformations' })
+      ).toContainElement(prepended);
+      expect(
+        screen.getByRole('list', { name: 'Panel transformations, applied after your transformations' })
+      ).toContainElement(appended);
+    });
+
+    it('shows the placeholder for a new transformation where it will be added', () => {
+      const [prepended, appended] = renderWithSystemTransformations([], undefined, { pendingTransformation: {} });
+
+      // New ones go to the end of the user's list, which is still ahead of the appended group.
+      const placeholder = screen.getByText('New Transformation');
+      expect(prepended.compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(appended.compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    });
+
+    it('still names a transformation the registry cannot', () => {
+      const [unknown, custom] = renderWithSystemTransformations([], {
+        prepend: [{ id: 'not-registered', options: {} }, jest.fn()],
+        append: [],
+      });
+
+      expect(unknown).toHaveTextContent('not-registered');
+      expect(custom).toHaveTextContent('Custom transformation (code defined)');
+    });
+
+    it('renders them read-only, with none of the card affordances', async () => {
+      const [prepended] = renderWithSystemTransformations([]);
+
+      await userEvent.hover(prepended);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Added automatically by the panel. Read-only.');
+
+      // A `SidebarCard` is a role=button with delete/hide actions. There is nothing to select here —
+      // a system transformation has no editor — and nothing to reorder or remove.
+      expect(prepended).not.toHaveAttribute('role', 'button');
+      expect(prepended.querySelector('button')).toBeNull();
+    });
+
+    it('replaces the empty state when the user has no transformations of their own', () => {
+      // The section is showing rows, so "No transformations" would contradict what is on screen.
+      expect(renderWithSystemTransformations([])).toHaveLength(2);
+      expect(screen.queryByText('No transformations')).not.toBeInTheDocument();
+    });
   });
 
   it('should always render transformations section even when no transformations exist', async () => {

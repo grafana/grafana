@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Lägg till",
-      "aria-label-delete": "Ta bort",
-      "placeholder-key": "Nyckel",
-      "placeholder-name": "Namn",
-      "placeholder-value": "Värde"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Typ"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1299,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "API-provisioneringsformat",
           "fileprovisioning-format": "Filprovisioneringsformat",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraform-provisioneringsformat"
         }
       },
       "file-provisioning": "{{name}} formatet är endast giltigt för filprovisionering. <3>Läs mer i dokumenten.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}} formatet är endast giltigt för Terraform-provisionering. <3>Läs mer i dokumenten.</3>"
     },
     "file-export-preview": {
@@ -1476,6 +1479,7 @@
         "delete-confirm-title": "Radera larmregel",
         "delete-error": "Kunde inte ta bort regel",
         "duplicate": "Dubblett",
+        "export": "",
         "manage-enrichments": "Hantera berikningar",
         "pause": "Pausa",
         "pause-action": "pausa",
@@ -1594,6 +1598,7 @@
         "delete-confirm-title": "Radera inspelningsregel",
         "delete-error": "Kunde inte ta bort regel",
         "duplicate": "Dubblett",
+        "export": "",
         "pause": "Pausa",
         "pause-action": "pausa",
         "pause-error": "Det gick inte att {{action}} regeln",
@@ -2045,6 +2050,11 @@
         "description": "Skriv för att söka efter ett befintligt namnområde",
         "label": "Namnområde"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Importera varningsregler",
       "pause": {
         "label": "Pausa importerade larmregler"
@@ -2346,6 +2356,11 @@
       "new-integration-description": "En ny IRM-integration utan eskaleringskedjor skapas automatiskt",
       "recommended": "Rekommenderas",
       "validation-failed": "Misslyckades med att validera IRM-integrationens namn. Är OnCall API tillgängligt?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Namn",
@@ -3530,6 +3545,8 @@
         "success": "Regeln lades till korrekt"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Regeln har raderats"
       },
       "health": {
@@ -16869,6 +16886,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Staplade redigerarobjekt"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "Kopiera inmatningsdata till urklippet",
       "copy-output-data": "Kopiera utmatningsdata till urklippet",
@@ -17748,6 +17771,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Visa procentuell förändring",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Text justering",
     "name-text-mode": "Textläge",
