@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -171,6 +170,7 @@ func ProvideService(
 		log:                               log.New(modules.GrafanaAPIServer),
 		cfg:                               cfg,
 		features:                          features,
+		stoppedCh:                         make(chan error, 1),
 		rr:                                rr,
 		builders:                          []builder.APIGroupBuilder{},
 		authorizer:                        authorizer.NewGrafanaBuiltInSTAuthorizer(),
@@ -367,6 +367,10 @@ func (s *service) start(ctx context.Context) error {
 	if err := o.ApplyTo(serverConfig); err != nil {
 		return err
 	}
+	if serverConfig.SecureServing == nil && serverConfig.ShutdownWatchTerminationGracePeriod == 0 {
+		// In-process watches have no HTTP connection for net/http to cancel.
+		serverConfig.ShutdownWatchTerminationGracePeriod = serverConfig.RequestTimeout
+	}
 	serverConfig.EffectiveVersion = builder.GetEffectiveVersion(
 		s.cfg.BuildStamp,
 		s.cfg.BuildVersion,
@@ -509,7 +513,8 @@ func (s *service) start(ctx context.Context) error {
 
 	notFoundHandler := notfoundhandler.New(s.codecs, genericapifilters.NoMuxAndDiscoveryIncompleteKey)
 
-	if err := appinstaller.RegisterPostStartHooks(s.appInstallers, serverConfig); err != nil {
+	initializeApps, err := appinstaller.RegisterPostStartHooks(s.appInstallers, serverConfig)
+	if err != nil {
 		return fmt.Errorf("failed to register post start hooks for app installers: %w", err)
 	}
 
@@ -680,14 +685,7 @@ func (s *service) start(ctx context.Context) error {
 		Fn: grafanaresponsewriter.WrapHandler(http.HandlerFunc(s.serveRouted)),
 	}
 
-	for _, installer := range s.appInstallers {
-		err := installer.InitializeApp(*s.restConfig)
-		if err != nil && !errors.Is(err, appsdkapiserver.ErrAppAlreadyInitialized) {
-			return err
-		}
-	}
-
-	return nil
+	return initializeApps()
 }
 
 func (s *service) startCoreServer(
@@ -702,6 +700,7 @@ func (s *service) startCoreServer(
 	transport.Fn = grafanaresponsewriter.WrapHandler(server.Handler)
 	close(transport.Ready)
 
+	grafanaapiserveroptions.EnsureInProcessListener(server)
 	prepared := server.PrepareRun()
 	go func() {
 		s.stoppedCh <- prepared.RunWithContext(ctx)
@@ -766,6 +765,7 @@ func (s *service) running(ctx context.Context) error {
 			return err
 		}
 	case <-ctx.Done():
+		return <-s.stoppedCh
 	}
 	return nil
 }

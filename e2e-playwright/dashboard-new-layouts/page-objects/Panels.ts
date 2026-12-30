@@ -1,5 +1,6 @@
 import { test, type Locator } from '@playwright/test';
 
+import { PanelEditActions } from './EditActions';
 import { PageObject } from './PageObject';
 
 /**
@@ -106,31 +107,31 @@ export class Panels extends PageObject {
     }
   }
 
-  /** Returns the panel actions popover, portalled outside the panel (`grafana.panelActionsPopover`) */
+  /**
+   * Returns the open panel actions popover by its toolbar role, portalled outside the panel (`grafana.panelActionsPopover`).
+   * For asserting on its content or visibility; to click one of its buttons use `editActions`.
+   */
   getActionsPopover(): Locator {
     return this.page.getByRole('toolbar', { name: 'Panel actions' });
   }
 
   /** Rests the pointer on the panel body, which opens its panel actions popover */
   async openActionsPopover(panelTitle: string) {
-    await test.step(`Open the panel actions popover of panel "${panelTitle}"`, async () => {
+    return test.step(`Open the panel actions popover of panel "${panelTitle}"`, async () => {
       await this.getBody(panelTitle).hover();
     });
   }
 
   /**
-   * Opens the panel menu and clicks through to the given menu item
-   * @param menuPath each segment is the item's label, e.g. ['More...', 'Duplicate']
+   * Returns the actions popover of a panel, opened through its header
+   * @param panelTitle title of the panel; the first match when several share it
    */
-  async selectMenuItem(panelTitle: string, menuPath: string[]) {
-    await test.step(`Select menu item "${menuPath.join(' > ')}" on panel "${panelTitle}"`, async () => {
-      await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menu(panelTitle)).click({ force: true });
+  editActions(panelTitle: string | RegExp): PanelEditActions {
+    return new PanelEditActions(this.page, this.getHeader(panelTitle), `panel "${panelTitle}"`);
+  }
 
-      for (const item of menuPath.slice(0, -1)) {
-        await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menuItems(item)).hover();
-      }
-
-      await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menuItems(menuPath.at(-1)!)).click();
-    });
+  /** Returns the actions popover of the panel at this index, opened through its header */
+  editActionsByIndex(panelIndex: number): PanelEditActions {
+    return new PanelEditActions(this.page, this.getHeaders().nth(panelIndex), `panel at index ${panelIndex}`);
   }
 }

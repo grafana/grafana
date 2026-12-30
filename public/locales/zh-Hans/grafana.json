@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "保存"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "权限"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "服务帐户",
       "team": "团队",
       "user": "用户"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -54,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "添加",
-      "aria-label-delete": "删除",
-      "placeholder-key": "密钥",
-      "placeholder-name": "名称",
-      "placeholder-value": "值"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "类型"
+      "label-type": ""
     }
   },
   "admin": {
@@ -276,19 +285,14 @@
       "cancel-button": "取消"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +300,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +314,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +330,6 @@
       "confirmText-disable-user": "禁用用户",
       "delete-button": "删除用户",
       "disable-button": "禁用用户",
-      "edit-button": "编辑",
       "enable-button": "启用用户",
       "label-numerical-identifier": "数字标识符",
       "label-password": "密码",
@@ -1295,10 +1293,12 @@
         "title": {
           "apiprovisioning-format": "API 预配格式",
           "fileprovisioning-format": "文件预配格式",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraform 预配格式"
         }
       },
       "file-provisioning": "{{name}} 格式仅对文件预配有效。<3>在文档中阅读更多信息</3>。",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}} 格式仅对 Terraform 预配有效。<3>在文档中阅读更多信息</3>。"
     },
     "file-export-preview": {
@@ -1472,6 +1472,7 @@
         "delete-confirm-title": "删除警报规则",
         "delete-error": "删除规则失败",
         "duplicate": "复制",
+        "export": "",
         "manage-enrichments": "管理扩充",
         "pause": "暂停",
         "pause-action": "暂停",
@@ -1584,6 +1585,7 @@
         "delete-confirm-title": "删除录制规则",
         "delete-error": "删除规则失败",
         "duplicate": "复制",
+        "export": "",
         "pause": "暂停",
         "pause-action": "暂停",
         "pause-error": "{{action}} 规则失败",
@@ -2032,6 +2034,11 @@
         "description": "键入以搜索现有命名空间",
         "label": "命名空间"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "导入警报规则",
       "pause": {
         "label": "暂停导入的警报规则"
@@ -2328,6 +2335,11 @@
       "new-integration-description": "将自动创建没有升级链的新 IRM 集成",
       "recommended": "推荐",
       "validation-failed": "无法验证 IRM 集成名称。OnCall API 是否可用？"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "名称",
@@ -3435,6 +3447,15 @@
       "title-grafanamanaged-alert": "此规则不是 Grafana 管理的警报规则",
       "title-unknown-error": "未知错误"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "创建",
       "deleting": "删除",
@@ -3487,6 +3508,8 @@
         "success": "规则已成功添加"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "规则已成功删除"
       },
       "health": {
@@ -4938,6 +4961,16 @@
       "success-multiple": "数据面板已删除",
       "success-single": "数据面板已删除",
       "view-recently-deleted": "查看已删除的数据面板"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_other": "",
+      "dashboards_other": "",
+      "library-panels_other": "",
+      "recording-rules_other": "",
+      "subfolders_other": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "要删除此文件夹，请从存储库中移除相应文件夹。"
@@ -8748,6 +8781,8 @@
       "editable-description": "设置为只读以禁用所有编辑。重新加载仪表板以使更改生效",
       "editable-label": "可编辑",
       "folder-label": "文件夹",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "控制不同面板上的工具提示和悬停高亮行为。重新加载仪表板以使更改生效",
       "panel-options-graph-tooltip-label": "图表工具提示",
       "panel-options-label": "面板选项",
@@ -9100,6 +9135,14 @@
       "current-value": "当前值：{{currentValue}}",
       "label-state-name": "状态名称"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13397,6 +13440,9 @@
     },
     "clear": {
       "title": "全部清除"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14261,6 +14307,9 @@
       "unknown-author": "匿名",
       "count_other": "{{count}} 个笔记本"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "笔记本 {{date}}"
     },
@@ -14392,6 +14441,52 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "创建",
       "description": "每个组织都有自己的数据面板、数据源和配置，它们不能在组织之间共享。虽然用户可能属于多个组织，但多组织在多租户部署中最常用。",
@@ -14410,6 +14505,10 @@
     },
     "select-org-page": {
       "description": "您已被邀请加入另一个组织！请选择您现在想要使用的组织。您以后可以随时更改。"
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "上一步",
@@ -16627,6 +16726,12 @@
       "heading-with-detail": "{{type}} {{name}}，{{detail}}",
       "scroll-area-aria-label": "堆叠的编辑器项目"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "将输入数据复制到剪贴板",
       "copy-output-data": "将输出数据复制到剪贴板",
@@ -16783,6 +16888,13 @@
       "interval-selected": "设置自动刷新间隔",
       "turned-off": "自动刷新关闭"
     }
+  },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
   },
   "return-to-previous": {
     "button": {
@@ -17495,6 +17607,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "显示百分比变化",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "文字对齐",
     "name-text-mode": "文字模式",
@@ -17857,7 +17970,7 @@
           "manage-members-and-settings": "管理成员和设置"
         },
         "text": {
-          "settings": "设置"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -17871,7 +17984,9 @@
         }
       },
       "text": {
-        "members": "成员"
+        "members": "成员",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -17903,12 +18018,25 @@
       "pro-tip": "为了简化管理，请向团队分配文件夹和数据面板权限，而不是向用户分配。<2>了解更多</2>",
       "title": "您尚未创建任何团队"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "添加组",
       "add-group-button": "添加组",
       "aria-label-remove": "移除组 {{groupName}}",
+      "description": "",
       "external-group-id": "外部组 ID",
-      "external-group-sync": "外部组同步",
       "label-add-external-group": "添加外部组",
       "title-there-external-groups": "没有可供同步的外部组",
       "tooltip-add-external-group": "LDAP 组示例：{{example}}"
@@ -17928,6 +18056,7 @@
         "delete-modal-text": "此操作将删除团队“<1>{{ teamName }}</1>”。",
         "title-edit-team": "编辑团队",
         "tooltip-delete-button": "删除{{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "编辑团队"
       },
       "failed-to-check-folders": "无法检查团队是否拥有文件夹。请再试一次。",
@@ -17946,16 +18075,15 @@
           "name": "名称",
           "path": "完整路径"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "这是可选项，主要用于设置团队资料头像（通过 Gravatar 服务）",
-      "label-email": "电子邮箱",
-      "label-name": "名称",
-      "label-numerical-identifier": "数字标识符",
-      "label-role": "角色",
-      "label-team-details": "团队详情",
-      "save": "保存团队详情"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

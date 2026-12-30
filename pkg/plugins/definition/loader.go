@@ -1,6 +1,7 @@
 package definition
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,8 @@ import (
 	appmanifestV1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest/manifestio"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/manager/sources"
 )
@@ -20,6 +23,11 @@ import (
 // appSDKManifestFile is the statically-named file, read from the root of an app plugin's
 // bundle, that holds the plugin's app-sdk manifest (an AppManifest custom resource).
 const appSDKManifestFile = "app-sdk-manifest.json"
+
+// pluginAPIManifestFile is the PluginManifest, read from the root of a plugin's
+// bundle, that declares every API group the plugin owns. It takes precedence
+// over appSDKManifestFile, which holds a single AppManifest.
+const pluginAPIManifestFile = "plugin.api.json"
 
 type Options struct {
 	// Limit which plugins we are looking for
@@ -29,8 +37,12 @@ type Options struct {
 	// NOTE: these will eventually be represented in something like AppManifest
 	Schemas bool
 
-	// Load an app manifest file
+	// AppManifest keeps the legacy inputs for older deployment readers.
 	AppManifest bool
+
+	// ProjectPluginManifest fills Manifests and Settings from the authoritative
+	// plugin APIs for the router, retaining legacy inputs only as a fallback.
+	ProjectPluginManifest bool
 }
 
 func LoadPluginDefinition(ctx context.Context, pluginSources sources.Registry, opts Options) ([]PluginDefinition, error) {
@@ -90,65 +102,147 @@ func loadInfo(rootfs fs.FS, jsondata plugins.JSONData, opts Options) (PluginDefi
 		JSONData: jsondata,
 	}
 
-	if opts.AppManifest {
-		m, err := LoadManifest(rootfs)
+	if opts.Schemas {
+		fss, err := fs.Sub(rootfs, "schema")
 		if err != nil {
-			// A malformed manifest must not take down every other plugin's API:
-			// this runs during server startup via DI, so serve the plugin
-			// without its manifest kinds instead of failing the whole load.
-			backend.Logger.Error("Skipping invalid app-sdk manifest", "pluginId", jsondata.ID, "error", err)
-		} else if m != nil && m.Group == jsondata.ID {
-			// It describes the settings API, not an API of its own.
-			info.Settings = m
-		} else if m != nil {
-			info.Manifests = append(info.Manifests, m)
+			return info, fmt.Errorf("error accessing plugin fs %s: %w", jsondata.ID, err)
+		}
+
+		p := pluginschema.NewSchemaProvider(fss)
+		schema, err := p.Get("v0alpha1")
+		if err != nil {
+			return info, fmt.Errorf("error loading schema %s: %w", jsondata.ID, err)
+		}
+		if !schema.IsZero() {
+			info.Schemas = map[string]*pluginschema.PluginSchema{
+				"v0alpha1": schema,
+			}
 		}
 	}
 
-	if !opts.Schemas {
-		return info, nil
-	}
-
-	fss, err := fs.Sub(rootfs, "schema")
-	if err != nil {
-		return info, fmt.Errorf("error accessing plugin fs %s: %w", jsondata.ID, err)
-	}
-
-	p := pluginschema.NewSchemaProvider(fss)
-	schema, err := p.Get("v0alpha1")
-	if err != nil {
-		return info, fmt.Errorf("error loading schema %s: %w", jsondata.ID, err)
-	}
-	if !schema.IsZero() {
-		info.Schemas = map[string]*pluginschema.PluginSchema{
-			"v0alpha1": schema,
-		}
+	loadAPIs(rootfs, &info, opts)
+	if !opts.AppManifest && !opts.ProjectPluginManifest {
+		info.Manifests, info.Settings = nil, nil
 	}
 	return info, nil
 }
 
-// LoadManifest returns the app-sdk manifest a plugin ships at the root of its
-// files as app-sdk-manifest.json, or nil if it has none.
-func LoadManifest(rootfs fs.FS) (*app.ManifestData, error) {
-	f, err := rootfs.Open(appSDKManifestFile)
+// loadAPIs reads the APIs a plugin declares into info. A malformed manifest
+// must not take down every other plugin's API: this runs during server startup
+// via DI, so the plugin is served without its manifest kinds instead of
+// failing the whole load.
+func loadAPIs(rootfs fs.FS, info *PluginDefinition, opts Options) {
+	id := info.JSONData.ID
+	plugin, err := LoadPluginManifest(rootfs, id)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
+		backend.Logger.Error("Skipping invalid plugin manifest", "pluginId", id, "error", err)
+		return
+	}
+	info.Plugin = plugin
+	if plugin == nil {
+		loadLegacyAPIs(rootfs, info)
+	}
+	if opts.ProjectPluginManifest || (opts.AppManifest && plugin != nil) {
+		if err := info.ApplyPluginManifest(); err != nil {
+			warnOnce("Skipping unsupported plugin APIs", id, err)
 		}
-		return nil, fmt.Errorf("opening %s: %w", appSDKManifestFile, err)
 	}
-	defer f.Close() //nolint:errcheck
+}
 
-	raw, err := io.ReadAll(f)
+func loadLegacyAPIs(rootfs fs.FS, info *PluginDefinition) {
+	id := info.JSONData.ID
+	manifest, err := LoadManifest(rootfs)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", appSDKManifestFile, err)
+		backend.Logger.Error("Skipping invalid app manifest", "pluginId", id, "error", err)
+	}
+	if manifest != nil && manifest.Group == id {
+		// It describes the settings API, not an API of its own.
+		info.Settings = manifest
+	} else if manifest != nil {
+		info.Manifests = append(info.Manifests, manifest)
+	}
+	if err := info.FillPluginManifest(); err != nil {
+		warnOnce("Parts of the plugin manifest are not served", id, err)
+	}
+}
+
+// LoadManifests returns the API groups a plugin ships at the root of its files.
+// plugin.api.json wins when present, with one manifest per API group. Otherwise
+// it falls back to the single AppManifest in app-sdk-manifest.json. It returns
+// nil if the plugin has neither. A plugin.api.json that cannot be read is an
+// error, even when app-sdk-manifest.json is valid: the two must not silently
+// disagree about which APIs the plugin serves.
+func LoadManifests(rootfs fs.FS, pluginID string) ([]*app.ManifestData, error) {
+	pm, err := LoadPluginManifest(rootfs, pluginID)
+	if err != nil {
+		return nil, err
+	}
+	if pm != nil {
+		manifests, err := appManifests(*pm)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
+		}
+		return manifests, nil
 	}
 
+	manifest, err := LoadManifest(rootfs)
+	if err != nil || manifest == nil {
+		return nil, err
+	}
+	return []*app.ManifestData{manifest}, nil
+}
+
+// LoadManifest returns the app-sdk manifest a plugin ships at the root of its
+// files as app-sdk-manifest.json, or nil if it has none. It does not read
+// plugin.api.json: use LoadManifests for that.
+func LoadManifest(rootfs fs.FS) (*app.ManifestData, error) {
+	raw, err := readRootFile(rootfs, appSDKManifestFile)
+	if err != nil || raw == nil {
+		return nil, err
+	}
 	manifest, err := ParseManifest(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", appSDKManifestFile, err)
 	}
 	return manifest, nil
+}
+
+// readRootFile returns the content of name, or nil if the file does not exist.
+func readRootFile(rootfs fs.FS, name string) ([]byte, error) {
+	f, err := rootfs.Open(name)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("opening %s: %w", name, err)
+	}
+	defer f.Close() //nolint:errcheck
+
+	raw, err := io.ReadAll(f)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", name, err)
+	}
+	if raw == nil {
+		raw = []byte{}
+	}
+	return raw, nil
+}
+
+// LoadPluginManifest returns the PluginManifest a plugin ships at the root of
+// its files as plugin.api.json, or nil if it has none.
+func LoadPluginManifest(rootfs fs.FS, pluginID string) (*manifest.PluginManifest, error) {
+	raw, err := readRootFile(rootfs, pluginAPIManifestFile)
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	pm, err := manifestio.Read(bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", pluginAPIManifestFile, err)
+	}
+	if pm.ID != pluginID {
+		return nil, fmt.Errorf("%s: manifest plugin ID %q does not match installed plugin %q", pluginAPIManifestFile, pm.ID, pluginID)
+	}
+	return &pm, nil
 }
 
 // ParseManifest decodes the app-sdk AppManifest a plugin ships as

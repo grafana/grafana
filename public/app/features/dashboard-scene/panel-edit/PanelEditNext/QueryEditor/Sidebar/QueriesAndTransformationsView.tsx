@@ -15,6 +15,7 @@ import { getEditorType } from '../utils';
 
 import { GhostSidebarCard } from './Cards/GhostSidebarCard';
 import { QueryCard } from './Cards/QueryCard';
+import { SystemTransformationCards } from './Cards/SystemTransformationCards';
 import { TransformationCard } from './Cards/TransformationCard';
 import { CollapsableSection } from './CollapsableSection';
 import { DraggableList } from './DraggableList/DraggableList';
@@ -24,7 +25,7 @@ import { QueriesHeaderAddButton, TransformationsHeaderAddButton } from './Sectio
 
 export function QueriesAndTransformationsView() {
   const { queries } = useQueryRunnerContext();
-  const { transformations } = usePanelContext();
+  const { transformations, systemTransformations } = usePanelContext();
   const { pendingExpression, pendingSavedQuery, pendingTransformation, multiSelectMode } = useQueryEditorUIContext();
   const { onQueryDragEnd, onTransformationDragEnd } = useSidebarDragAndDrop();
   const typeConfig = useQueryEditorTypeConfig();
@@ -57,7 +58,9 @@ export function QueriesAndTransformationsView() {
   // case) would be noise.
   const isPanelEmpty = queries.length === 0 && transformations.length === 0;
   const showQueriesEmptyState = isPanelEmpty && !showExpressionGhost && !showSavedQueryGhost;
-  const showTransformationsEmptyState = isPanelEmpty && !showTransformationGhost;
+
+  const hasSystemTransformations = systemTransformations.prepend.length > 0 || systemTransformations.append.length > 0;
+  const showTransformationsEmptyState = isPanelEmpty && !showTransformationGhost && !hasSystemTransformations;
 
   return (
     <>
@@ -90,6 +93,7 @@ export function QueriesAndTransformationsView() {
         onToggle={setTransformationsOpen}
         headerAction={<TransformationsHeaderAddButton onAdd={expandTransformations} />}
       >
+        <SystemTransformationCards transformations={systemTransformations.prepend} position="prepend" />
         {transformations.length > 0 && (
           <DraggableList
             isDragDisabled={multiSelectMode}
@@ -104,6 +108,7 @@ export function QueriesAndTransformationsView() {
         {showTransformationGhost && (
           <GhostSidebarCard id={PENDING_CARD_ID.transformation} type={QueryEditorType.Transformation} />
         )}
+        <SystemTransformationCards transformations={systemTransformations.append} position="append" />
         {showTransformationsEmptyState && (
           <SectionEmptyState message={t('query-editor-next.sidebar.transformations-empty', 'No transformations')} />
         )}

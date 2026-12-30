@@ -124,7 +124,8 @@ function appendQueryToUrl(url: string, stringToAppend: string) {
 }
 
 /**
- * Return search part (as object) of current url
+ * Return search part (as object) of current url.
+ * A key or value that is not valid percent-encoding is kept as written.
  */
 function getUrlSearchParams(): UrlQueryMap {
   const search = window.location.search.substring(1);
@@ -132,16 +133,15 @@ function getUrlSearchParams(): UrlQueryMap {
   const params: UrlQueryMap = {};
   for (const p of searchParamsSegments) {
     const keyValuePair = p.split('=');
+    const key = tryDecodeURIComponent(keyValuePair[0]) ?? keyValuePair[0];
     if (keyValuePair.length > 1) {
       // key-value param
-      const key = decodeURIComponent(keyValuePair[0]);
-      const value = decodeURIComponent(keyValuePair[1]);
+      const value = tryDecodeURIComponent(keyValuePair[1]) ?? keyValuePair[1];
       // a value wins over a bare key (`?a`), so `?a&a=b` and `?a=b&a` both give `['b']`
       const existing = params[key];
       params[key] = Array.isArray(existing) ? [...(existing as string[]), value] : [value];
     } else if (keyValuePair.length === 1) {
       // boolean param
-      const key = decodeURIComponent(keyValuePair[0]);
       if (!Array.isArray(params[key])) {
         params[key] = true;
       }

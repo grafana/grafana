@@ -13,12 +13,13 @@ import { TransformationEditor } from './TransformationEditor';
 import { TransformationFilterEditor } from './TransformationFilterDisplay';
 import { TransformationHelpDisplay } from './TransformationHelpDisplay';
 import { useTransformationInputData } from './hooks/useTransformationInputData';
-import { framesForTopic } from './hooks/useTransformedFrames';
+import { framesForTopic, type TransformationConfigs } from './hooks/useTransformedFrames';
 import { type Transformation } from './types';
 
 interface TransformationEditorPanelProps {
   transformation: Transformation | null;
   transformations: Transformation[];
+  systemTransformations: TransformationConfigs;
   data?: PanelData;
   updateTransformation: (oldConfig: DataTransformerConfig, newConfig: DataTransformerConfig) => void;
   showSupplementalDisplays?: boolean;
@@ -27,6 +28,7 @@ interface TransformationEditorPanelProps {
 export function TransformationEditorPanel({
   transformation,
   transformations,
+  systemTransformations,
   data,
   updateTransformation,
   showSupplementalDisplays = false,
@@ -36,6 +38,7 @@ export function TransformationEditorPanel({
   const inputData = useTransformationInputData({
     selectedTransformation: transformation,
     allTransformations: transformations,
+    systemTransformations,
     rawData,
   });
 
@@ -79,6 +82,7 @@ export function TransformationEditorPanel({
         <TransformationFilterEditor
           transformation={transformation}
           transformations={transformations}
+          systemTransformations={systemTransformations}
           queryData={data}
           onUpdate={updateTransformation}
         />
@@ -112,13 +116,14 @@ export function TransformationEditorPanel({
 export function TransformationEditorRenderer() {
   const { data } = useQueryRunnerContext();
   const { selectedTransformation } = useQueryEditorUIContext();
-  const { transformations } = usePanelContext();
+  const { transformations, systemTransformations } = usePanelContext();
   const { updateTransformation } = useActionsContext();
 
   return (
     <TransformationEditorPanel
       transformation={selectedTransformation}
       transformations={transformations}
+      systemTransformations={systemTransformations.prepend}
       data={data}
       updateTransformation={updateTransformation}
       showSupplementalDisplays

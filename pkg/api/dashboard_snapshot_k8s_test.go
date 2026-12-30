@@ -133,10 +133,7 @@ func TestGetDashboardSnapshotFromAPI(t *testing.T) {
 				calls++
 				requester, err := identity.GetRequester(r.Context())
 				require.NoError(t, err)
-				expectedOrgID := c.GetOrgID()
-				if expectedOrgID < 1 {
-					expectedOrgID = 1
-				}
+				expectedOrgID := max(c.GetOrgID(), 1)
 				require.Equal(t, expectedOrgID, requester.GetOrgID())
 				require.Equal(t, c.GetIdentityType(), requester.GetIdentityType())
 				switch r.URL.Path {

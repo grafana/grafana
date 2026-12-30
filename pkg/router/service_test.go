@@ -393,5 +393,5 @@ func TestProvideGrafanaRouterHasTheBuiltinManifests(t *testing.T) {
 		want = append(want, m.Group)
 	}
 	require.NotEmpty(t, want)
-	require.ElementsMatch(t, want, slices.Collect(maps.Keys(r.builtinManifests)))
+	require.ElementsMatch(t, want, slices.Collect(maps.Keys(r.builtinGroups)))
 }

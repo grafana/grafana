@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Opslaan"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Toestemming"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Serviceaccount",
       "team": "Team",
       "user": "Gebruiker"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -54,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Toevoegen",
-      "aria-label-delete": "Verwijderen",
-      "placeholder-key": "Sleutel",
-      "placeholder-name": "Naam",
-      "placeholder-value": "Waarde"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Type"
+      "label-type": ""
     }
   },
   "admin": {
@@ -276,19 +285,14 @@
       "cancel-button": "Annuleren"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +300,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +314,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +330,6 @@
       "confirmText-disable-user": "Gebruiker deactiveren",
       "delete-button": "Gebruiker verwijderen",
       "disable-button": "Gebruiker uitschakelen",
-      "edit-button": "Bewerken",
       "enable-button": "Gebruiker inschakelen",
       "label-numerical-identifier": "Numerieke id",
       "label-password": "Wachtwoord",
@@ -1302,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "Indeling API-provisioning",
           "fileprovisioning-format": "Indeling bestandsprovisioning",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Indeling Terraform-provisioning"
         }
       },
       "file-provisioning": "De indeling voor {{name}} is alleen geldig voor bestandsprovisioning. <3>Lees meer in de documenten.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "De indeling voor {{name}} is alleen geldig voor Terraform Provisioning. <3>Lees meer in de documenten.</3>"
     },
     "file-export-preview": {
@@ -1479,6 +1479,7 @@
         "delete-confirm-title": "Waarschuwingsregel verwijderen",
         "delete-error": "Kan regel niet verwijderen",
         "duplicate": "Dupliceren",
+        "export": "",
         "manage-enrichments": "Verrijkingen beheren",
         "pause": "Pauzeren",
         "pause-action": "pauzeren",
@@ -1597,6 +1598,7 @@
         "delete-confirm-title": "Opnameregel verwijderen",
         "delete-error": "Kan regel niet verwijderen",
         "duplicate": "Dupliceren",
+        "export": "",
         "pause": "Pauzeren",
         "pause-action": "pauzeren",
         "pause-error": "Kan regel niet {{action}}",
@@ -2048,6 +2050,11 @@
         "description": "Typ om naar een bestaande namespace te zoeken",
         "label": "Namespace"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Waarschuwingsregels importeren",
       "pause": {
         "label": "Geïmporteerde waarschuwingsregels pauzeren"
@@ -2349,6 +2356,11 @@
       "new-integration-description": "Er wordt automatisch een nieuwe IRM-integratie zonder escalatieketens aangemaakt",
       "recommended": "Aanbevolen",
       "validation-failed": "Kan IRM-integratienaam niet valideren. Is de OnCall API beschikbaar?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Naam",
@@ -3471,6 +3483,15 @@
       "title-grafanamanaged-alert": "Deze regel is geen door Grafana beheerde waarschuwingsregel",
       "title-unknown-error": "Onbekende fout"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Aan het maken",
       "deleting": "Verwijderen",
@@ -3524,6 +3545,8 @@
         "success": "Regel is toegevoegd"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Regel is verwijderd"
       },
       "health": {
@@ -4990,6 +5013,22 @@
       "success-multiple": "Dashboards verwijderd",
       "success-single": "Dashboard verwijderd",
       "view-recently-deleted": "Verwijderde dashboards bekijken"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Verwijder de map uit je repository om deze map te verwijderen."
@@ -8823,6 +8862,8 @@
       "editable-description": "Instellen op alleen-lezen om alle bewerkingen uit te schakelen. Laad het dashboard opnieuw om wijzigingen door te voeren",
       "editable-label": "Bewerkbaar",
       "folder-label": "Map",
+      "hide-controls-in-kiosk-description": "",
+      "hide-controls-in-kiosk-label": "",
       "panel-options-graph-tooltip-description": "Regelt tooltip en hover-markeergedrag over verschillende panelen. Laad het dashboard opnieuw om wijzigingen door te voeren",
       "panel-options-graph-tooltip-label": "Grafiek-tooltip",
       "panel-options-label": "Paneelopties",
@@ -9176,6 +9217,14 @@
       "current-value": "Huidige waarde: {{currentValue}} ",
       "label-state-name": "Statusnaam"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -13514,6 +13563,9 @@
     },
     "clear": {
       "title": "Alles wissen"
+    },
+    "toggle-menu": {
+      "aria-label": ""
     }
   },
   "nav": {
@@ -14384,6 +14436,9 @@
       "count_one": "{{count}} notitieboek",
       "count_other": "{{count}} notitieboeken"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Notitieboek {{date}}"
     },
@@ -14515,6 +14570,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Aanmaken",
       "description": "Elke organisatie bevat zijn eigen dashboards, gegevensbronnen en configuratie, die niet kunnen worden gedeeld tussen organisaties. Hoewel gebruikers tot meer dan één organisatie kunnen behoren, worden meerdere organisaties het vaakst gebruikt bij multi-tenant-implementaties.",
@@ -14533,6 +14635,10 @@
     },
     "select-org-page": {
       "description": "Je bent uitgenodigd voor een andere organisatie. Selecteer welke organisatie je nu wilt gebruiken. Je kunt dit later op elk gewenst moment wijzigen."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Terug",
@@ -16780,6 +16886,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Gestapelde editor-items"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "Invoergegevens naar klembord kopiëren",
       "copy-output-data": "Uitvoergegevens naar klembord kopiëren",
@@ -16939,6 +17051,13 @@
       "interval-selected": "Automatisch vernieuwingsinterval instellen",
       "turned-off": "Automatisch vernieuwen uitgeschakeld"
     }
+  },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
   },
   "return-to-previous": {
     "button": {
@@ -17652,6 +17771,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Procentuele verandering",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Tekstuitlijning",
     "name-text-mode": "Tekstmodus",
@@ -18015,7 +18135,7 @@
           "manage-members-and-settings": "Leden en instellingen beheren"
         },
         "text": {
-          "settings": "Instellingen"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18029,7 +18149,9 @@
         }
       },
       "text": {
-        "members": "Leden"
+        "members": "Leden",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18061,12 +18183,25 @@
       "pro-tip": "Wijs map- en dashboardtoestemmingen toe aan teams in plaats van gebruikers om het beheer te vereenvoudigen. <2>Meer informatie</2>",
       "title": "Je hebt nog geen teams gemaakt"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Groep toevoegen",
       "add-group-button": "Groep toevoegen",
       "aria-label-remove": "Groep {{groupName}} verwijderen",
+      "description": "",
       "external-group-id": "Externe groeps-id",
-      "external-group-sync": "Externe groepssynchronisatie",
       "label-add-external-group": "Externe groep toevoegen",
       "title-there-external-groups": "Er zijn geen externe groepen om mee te synchroniseren",
       "tooltip-add-external-group": "Voorbeeld LDAP-groep: {{example}}"
@@ -18086,6 +18221,7 @@
         "delete-modal-text": "Met deze actie wordt het team \"<1>{{ teamName }}</1>\" verwijderd.",
         "title-edit-team": "Team bewerken",
         "tooltip-delete-button": "{{teamName}} verwijderen",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Team bewerken"
       },
       "failed-to-check-folders": "Kan niet controleren of het team eigenaar is van mappen. Probeer het opnieuw.",
@@ -18104,16 +18240,15 @@
           "name": "Naam",
           "path": "Volledig pad"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Dit is optioneel en wordt voornamelijk gebruikt voor het instellen van de teamprofielavatar (via de Gravatar-service)",
-      "label-email": "E-mailadres",
-      "label-name": "Naam",
-      "label-numerical-identifier": "Numerieke id",
-      "label-role": "Rol",
-      "label-team-details": "Teamgegevens",
-      "save": "Teamgegevens opslaan"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

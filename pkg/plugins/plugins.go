@@ -228,7 +228,7 @@ type Route struct {
 	AuthType     string                 `json:"authType"`
 	TokenAuth    *routes.ProxyTokenAuth `json:"tokenAuth"`
 	JwtTokenAuth *routes.ProxyTokenAuth `json:"jwtTokenAuth"`
-	Body         json.RawMessage        `json:"body"`
+	Body         json.RawMessage        `json:"body,omitempty"`
 }
 
 func (p *Plugin) PluginID() string {
