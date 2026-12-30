@@ -17,9 +17,11 @@ export interface AnnotationServer {
 }
 
 // Annotations omit empty fields, so take field names from every item, not just the first.
+// A missing panelId means a dashboard-wide annotation, which the panel filter expects as 0.
 function annotationsToDataFrame(annotations: AnnotationEvent[]): DataFrame {
-  const names = new Set(annotations.flatMap((annotation) => Object.keys(annotation)));
-  return arrayToDataFrame(annotations, [...names]);
+  const events = annotations.map((annotation) => ({ ...annotation, panelId: annotation.panelId ?? 0 }));
+  const names = new Set(events.flatMap((event) => Object.keys(event)));
+  return arrayToDataFrame(events, [...names]);
 }
 
 class LegacyAnnotationServer implements AnnotationServer {

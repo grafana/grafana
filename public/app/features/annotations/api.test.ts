@@ -103,6 +103,17 @@ describe('annotationServer with FE flag OFF', () => {
     expect(frame.fields.find((f) => f.name === 'tags')?.values).toEqual([undefined, ['deploy']]);
   });
 
+  it('query treats a missing panelId as a dashboard-wide annotation', async () => {
+    getFn.mockResolvedValue([
+      { id: 2, time: 200, text: 'dashboard-wide' },
+      { id: 1, time: 100, text: 'panel', panelId: 1 },
+    ]);
+
+    const frame = await annotationServer().query({ from: 1, to: 2 }, 'req-1');
+
+    expect(frame.fields.find((f) => f.name === 'panelId')?.values).toEqual([0, 1]);
+  });
+
   it('does not consult discovery when FE flag is off', async () => {
     await annotationServer().save({ time: 1, text: 'x', dashboardUID: 'd', panelId: 1 });
     expect(mockIsAnnotationApiAvailable).not.toHaveBeenCalled();
