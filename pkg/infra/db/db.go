@@ -68,6 +68,7 @@ var (
 	WithFeatureFlag                 = sqlstore.WithFeatureFlag
 	WithOSSMigrations               = sqlstore.WithOSSMigrations
 	WithMigrator                    = sqlstore.WithMigrator
+	WithMigratorFactory             = sqlstore.WithMigratorFactory
 	WithoutMigrator                 = sqlstore.WithoutMigrator
 	WithTracer                      = sqlstore.WithTracer
 	WithoutDefaultOrgAndUser        = sqlstore.WithoutDefaultOrgAndUser

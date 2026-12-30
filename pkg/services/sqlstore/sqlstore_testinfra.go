@@ -102,6 +102,15 @@ func WithMigrator(migrator registry.DatabaseMigrator) TestOption {
 	}
 }
 
+// WithMigratorFactory selects the migrator for test database setup. The factory
+// must return a fresh migrator for each call. Template setup calls it separately
+// for fingerprinting, building the template, and migrating the test store.
+func WithMigratorFactory(factory func(featuremgmt.FeatureToggles) registry.DatabaseMigrator) TestOption {
+	return func(o *testOptions) {
+		o.MigratorFactory = factory
+	}
+}
+
 // WithoutMigrator explicitly opts out of migrations.
 func WithoutMigrator() TestOption {
 	return WithMigrator(nil)

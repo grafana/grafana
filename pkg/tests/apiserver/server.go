@@ -34,6 +34,7 @@ import (
 	"github.com/grafana/grafana/pkg/apiserver/endpoints/responsewriter"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/modules"
+	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/router"
 	grafanaserver "github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -200,13 +201,14 @@ func New(t *testing.T, opts Options) *Environment {
 		Registry: prometheus.NewRegistry(),
 	}
 	flags := env.configureFeatureFlags(t, opts.FeatureFlags)
-	flagSpec := make([]any, len(flags))
-	for i, flag := range flags {
-		flagSpec[i] = flag
-	}
-	migrator := grafanaserver.InitializeAPITestMigrator(cfg, featuremgmt.WithFeatures(flagSpec...))
-	storeDB := db.NewTestStore(t, db.WithCfg(cfg), db.WithFeatureFlags(flags...), db.WithMigrator(migrator),
-		db.WithSQLiteImmediateTransactions())
+	storeDB := db.NewTestStore(t,
+		db.WithCfg(cfg),
+		db.WithFeatureFlags(flags...),
+		db.WithMigratorFactory(func(features featuremgmt.FeatureToggles) registry.DatabaseMigrator {
+			return grafanaserver.InitializeAPITestMigrator(cfg, features)
+		}),
+		db.WithSQLiteImmediateTransactions(),
+	)
 	env.DB = storeDB
 	// An empty type selects the resource provider's existing-test-store fallback.
 	cfg.Raw.Section("database").Key("type").SetValue("")
