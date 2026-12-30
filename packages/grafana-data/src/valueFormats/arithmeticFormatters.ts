@@ -3,7 +3,7 @@ import { t } from '@grafana/i18n';
 import { type DecimalCount } from '../types/displayValue';
 import { type FormattedValue } from '../types/valueFormats';
 
-import { toFixed } from './baseFormatters';
+import { boundDecimals, toFixed } from './baseFormatters';
 
 export function toPercent(size: number | null, decimals: DecimalCount): FormattedValue {
   if (size === null) {
@@ -117,5 +117,5 @@ export function sci(value: number | null, decimals: DecimalCount): FormattedValu
   if (value == null) {
     return { text: '' };
   }
-  return { text: value.toExponential(decimals ?? undefined) };
+  return { text: value.toExponential(boundDecimals(decimals)) };
 }
