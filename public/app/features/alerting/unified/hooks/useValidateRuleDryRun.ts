@@ -12,7 +12,7 @@ import { stringifyErrorLike } from '../utils/misc';
 export type RuleManifestKind = 'AlertRule' | 'RecordingRule';
 export type RuleManifestResource = AlertRule | RecordingRule;
 
-export type ValidateRuleDryRunState =
+type ValidateRuleDryRunState =
   | { kind: 'idle' }
   | { kind: 'loading' }
   | { kind: 'success' }

@@ -43,7 +43,7 @@ export const getRecordingRuleHandler = (rules: RecordingRule[] = []) => recordin
 export const getRecordingRuleHandlerV1Beta1 = (rules: RecordingRule[] = []) =>
   recordingRuleGetHandler(API_VERSION_V1BETA1, rules);
 
-export const createRecordingRuleHandlerV1Beta1 = (
+const createRecordingRuleHandlerV1Beta1 = (
   responder: (body: RecordingRule) => DryRunResponse = (body) => ({ status: 201, body })
 ) =>
   http.post(`/apis/${API_GROUP}/${API_VERSION_V1BETA1}/namespaces/:namespace/recordingrules`, async ({ request }) => {

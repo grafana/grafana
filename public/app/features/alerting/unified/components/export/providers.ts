@@ -26,7 +26,7 @@ const YamlExportProvider: ExportProvider<'yaml'> = {
   type: 'file',
 };
 
-export const HclExportProvider: ExportProvider<'hcl'> = {
+const HclExportProvider: ExportProvider<'hcl'> = {
   name: 'Terraform (HCL)',
   exportFormat: 'hcl',
   type: 'terraform',
