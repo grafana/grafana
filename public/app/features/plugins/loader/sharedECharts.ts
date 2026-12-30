@@ -4,8 +4,8 @@ import * as core from 'echarts/core';
 import * as features from 'echarts/features';
 import * as renderers from 'echarts/renderers';
 
-import { initializeECharts } from './echartsRuntime/initializeECharts';
-import { defaultExtensions, defaultModules } from './echartsRuntime/shared';
+import { defaultExtensions, defaultModules } from '@grafana/viz-renderer/echarts/defaults';
+import { initializeECharts } from '@grafana/viz-renderer/runtime';
 
 initializeECharts(core, defaultModules, defaultExtensions);
 

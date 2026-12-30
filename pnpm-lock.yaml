@@ -339,6 +339,9 @@ importers:
       '@grafana/ui':
         specifier: workspace:*
         version: link:packages/grafana-ui
+      '@grafana/viz-renderer':
+        specifier: 0.31.0
+        version: 0.31.0(@emotion/css@11.13.5(supports-color@7.2.0))(@grafana/data@packages+grafana-data)(@grafana/ui@packages+grafana-ui)(echarts@6.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@hello-pangea/dnd':
         specifier: 18.0.1
         version: 18.0.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3969,6 +3972,29 @@ packages:
 
   '@grafana/tsconfig@2.0.0':
     resolution: {integrity: sha512-cxC3Htv/GidI5FeVGAzj/lYZTMMz/Cfsc8VOQFO3Ichjx3hUjyjeoBUIpVSVMnIjKUdA5ycdxtMYPHIuIrk8+A==}
+
+  '@grafana/viz-renderer@0.31.0':
+    resolution: {integrity: sha512-smKsb80QxW/mYmByX4uKUPFjhnv08nS5q5Q6YhaahM6boUvcCtVwYgS1wXRmz+87xOOPM6uzxLp9okXLbnh0nA==}
+    peerDependencies:
+      '@emotion/css': ^11.10.6
+      '@grafana/data': '>=13.4.1 <13.5.0'
+      '@grafana/ui': '>=13.4.1 <13.5.0'
+      echarts: ~6.1.0
+      react: ^19.3.1
+      react-dom: ^19.3.1
+    peerDependenciesMeta:
+      '@emotion/css':
+        optional: true
+      '@grafana/data':
+        optional: true
+      '@grafana/ui':
+        optional: true
+      echarts:
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@hapi/address@5.1.1':
     resolution: {integrity: sha512-A+po2d/dVoY7cYajycYI43ZbYMXukuopIsqCjh5QzsBCipDtdofHntljDlpccMjIfTy6UOkg+5KPriwYch2bXA==}
@@ -16957,6 +16983,15 @@ snapshots:
       - supports-color
 
   '@grafana/tsconfig@2.0.0': {}
+
+  '@grafana/viz-renderer@0.31.0(@emotion/css@11.13.5(supports-color@7.2.0))(@grafana/data@packages+grafana-data)(@grafana/ui@packages+grafana-ui)(echarts@6.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    optionalDependencies:
+      '@emotion/css': 11.13.5(supports-color@7.2.0)
+      '@grafana/data': link:packages/grafana-data
+      '@grafana/ui': link:packages/grafana-ui
+      echarts: 6.1.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@hapi/address@5.1.1':
     dependencies:

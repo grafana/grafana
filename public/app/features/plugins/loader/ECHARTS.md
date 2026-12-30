@@ -31,12 +31,8 @@ Grafana registers the canvas renderer, tooltip, legend, axis pointer, LabelLayou
 and edge-label hooks. Consumers register their chart families with `core.use`
 before drawing. The shared renderer does this automatically.
 
-Until npm ships the runtime exports, `echartsRuntime/` contains the Apache-2.0
-sources from grafana/dataviz at 0e67a7eaf82b76511b6b8187f888d3464a5fda29,
-under `plugins/packages/@plugins/grafana-echarts/src/lib/echarts/extensions`.
-Replace them with `@grafana/viz-renderer/runtime` and
-`@grafana/viz-renderer/echarts/defaults` when published. Update the chunk
-matcher and audit at the same time.
+Grafana imports the initializer from `@grafana/viz-renderer/runtime` and the
+registration defaults from `@grafana/viz-renderer/echarts/defaults`.
 
 The initializer records its revision on the ECharts registration function. A
 second caller with the same revision reuses the completed registration.

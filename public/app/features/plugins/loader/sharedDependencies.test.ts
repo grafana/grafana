@@ -1,3 +1,5 @@
+import type * as EChartsCore from 'echarts/core';
+
 import * as grafanaData from '@grafana/data';
 import * as grafanaRuntime from '@grafana/runtime';
 import { QueryField, makeValue } from '@grafana/ui';
@@ -196,11 +198,11 @@ describe('shared ECharts', () => {
     SystemJS.addImportMap({
       imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
     });
-    const core = await SystemJS.import('echarts/core');
+    const core = await SystemJS.import<typeof EChartsCore>('echarts/core');
     const registerUpdateLifecycle = jest.fn();
     await jest.isolateModulesAsync(async () => {
-      const { initializeECharts } = await import('./echartsRuntime/initializeECharts');
-      const { defaultExtensions } = await import('./echartsRuntime/shared');
+      const { initializeECharts } = await import('@grafana/viz-renderer/runtime');
+      const { defaultExtensions } = await import('@grafana/viz-renderer/echarts/defaults');
       initializeECharts({ ...core, registerUpdateLifecycle }, [], defaultExtensions);
     });
     expect(registerUpdateLifecycle).not.toHaveBeenCalled();
