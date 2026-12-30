@@ -1,7 +1,6 @@
 package clients
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -41,7 +40,7 @@ func TestForm_Authenticate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			c := ProvideForm(&authntest.FakePasswordClient{})
-			_, err := c.Authenticate(context.Background(), tt.req)
+			_, err := c.Authenticate(t.Context(), tt.req)
 			assert.ErrorIs(t, err, tt.expectedErr)
 		})
 	}

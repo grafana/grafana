@@ -1,7 +1,6 @@
 package reconciler
 
 import (
-	"context"
 	"testing"
 
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
@@ -793,7 +792,7 @@ func loadTypesystem(t *testing.T) *typesystem.TypeSystem {
 	model, err := schema.TransformModulesToModel(schema.SchemaModules)
 	require.NoError(t, err)
 
-	ts, err := typesystem.NewAndValidate(context.Background(), model)
+	ts, err := typesystem.NewAndValidate(t.Context(), model)
 	require.NoError(t, err)
 
 	return ts

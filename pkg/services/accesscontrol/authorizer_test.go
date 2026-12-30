@@ -1,7 +1,6 @@
 package accesscontrol_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,7 +18,7 @@ func TestLegacyAccessClient_Check(t *testing.T) {
 	t.Run("should reject when when no configuration for resource exist", func(t *testing.T) {
 		a := accesscontrol.NewLegacyAccessClient(ac)
 
-		res, err := a.Check(context.Background(), &identity.StaticRequester{}, authlib.CheckRequest{
+		res, err := a.Check(t.Context(), &identity.StaticRequester{}, authlib.CheckRequest{
 			Verb:      "get",
 			Resource:  "dashboards",
 			Namespace: "default",
@@ -42,7 +41,7 @@ func TestLegacyAccessClient_Check(t *testing.T) {
 			accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:2"},
 		)
 
-		res, err := a.Check(context.Background(), ident, authlib.CheckRequest{
+		res, err := a.Check(t.Context(), ident, authlib.CheckRequest{
 			Verb:      "get",
 			Namespace: "default",
 			Resource:  "dashboards",
@@ -66,7 +65,7 @@ func TestLegacyAccessClient_Check(t *testing.T) {
 			accesscontrol.Permission{Action: "dashboards:read"},
 		)
 
-		res, err := a.Check(context.Background(), ident, authlib.CheckRequest{
+		res, err := a.Check(t.Context(), ident, authlib.CheckRequest{
 			Verb:      "list",
 			Namespace: "default",
 			Resource:  "dashboards",
@@ -89,7 +88,7 @@ func TestLegacyAccessClient_Check(t *testing.T) {
 			accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:1"},
 		)
 
-		res, err := a.Check(context.Background(), ident, authlib.CheckRequest{
+		res, err := a.Check(t.Context(), ident, authlib.CheckRequest{
 			Verb:      "get",
 			Namespace: "default",
 			Resource:  "dashboards",
@@ -114,7 +113,7 @@ func TestLegacyAccessClient_Check(t *testing.T) {
 
 		ident := newIdent(accesscontrol.Permission{})
 
-		res, err := a.Check(context.Background(), ident, authlib.CheckRequest{
+		res, err := a.Check(t.Context(), ident, authlib.CheckRequest{
 			Verb:      "get",
 			Namespace: "default",
 			Resource:  "dashboards",
@@ -124,7 +123,7 @@ func TestLegacyAccessClient_Check(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, true, res.Allowed)
 
-		res, err = a.Check(context.Background(), ident, authlib.CheckRequest{
+		res, err = a.Check(t.Context(), ident, authlib.CheckRequest{
 			Verb:      "create",
 			Namespace: "default",
 			Resource:  "dashboards",

@@ -116,7 +116,7 @@ func TestHybridSearchRejectsRequest(t *testing.T) {
 		query     string
 		code      int
 	}{
-		{name: "unauthenticated", ctx: context.Background(), namespace: "stacks-123", code: http.StatusUnauthorized},
+		{name: "unauthenticated", ctx: t.Context(), namespace: "stacks-123", code: http.StatusUnauthorized},
 		{name: "missing namespace", ctx: hybridContext(), code: http.StatusBadRequest},
 		{name: "all namespaces", ctx: hybridContext(), namespace: "*", code: http.StatusBadRequest},
 		{name: "other tenant", ctx: hybridContext(), namespace: "stacks-456", code: http.StatusForbidden},

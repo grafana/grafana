@@ -1,7 +1,6 @@
 package testcases
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -46,7 +45,7 @@ func verifyResourceCount(t *testing.T, client *apis.K8sResourceClient, expectedC
 		var total int
 		continueToken := ""
 		for {
-			l, err := client.Resource.List(context.Background(), metav1.ListOptions{
+			l, err := client.Resource.List(t.Context(), metav1.ListOptions{
 				Continue: continueToken,
 			})
 			if !assert.NoError(c, err) {
@@ -74,12 +73,12 @@ func verifyResource(t *testing.T, client *apis.K8sResourceClient, uid string, sh
 
 	if shouldExist {
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			_, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+			_, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 			assert.NoError(c, err, "expecting to find: "+uid)
 		}, 30*time.Second, 100*time.Millisecond)
 		return
 	}
 
-	v, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	v, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	require.Error(t, err, "should not find: %+v", v)
 }

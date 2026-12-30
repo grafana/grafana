@@ -103,14 +103,14 @@ func newHostListClient(t *testing.T, smtpHost string, securityKeys map[string]st
 
 func liveSmtpSettings(t *testing.T, client *SmtpClient) setting.SmtpSettings {
 	t.Helper()
-	smtp, err := readLiveSmtpSettings(context.Background(), client.cfgProvider, client.instanceName)
+	smtp, err := readLiveSmtpSettings(t.Context(), client.cfgProvider, client.instanceName)
 	require.NoError(t, err)
 	return smtp
 }
 
 func newDialersFor(t *testing.T, client *SmtpClient) ([]*gomail.Dialer, error) {
 	t.Helper()
-	return client.createDialers(context.Background(), liveSmtpSettings(t, client))
+	return client.createDialers(t.Context(), liveSmtpSettings(t, client))
 }
 
 func dialerHosts(dialers []*gomail.Dialer) []string {
@@ -147,7 +147,7 @@ func TestBuildMail(t *testing.T) {
 		ReplyTo: []string{"from@address.com"},
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("Uses only the content types listed on the message", func(t *testing.T) {
 		plainOnly := *message
@@ -197,7 +197,7 @@ func TestBuildMail(t *testing.T) {
 }
 
 func TestSmtpDialer(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("When SMTP hostname is invalid", func(t *testing.T) {
 		cfg := smtpRawCfg(t, map[string]string{"enabled": "true", "host": "invalid%hostname:123:456"})
@@ -262,7 +262,7 @@ func TestSmtpDialer(t *testing.T) {
 }
 
 func TestSmtpHostLists(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	newMessage := func() *Message {
 		return &Message{From: "from@example.com", To: []string{"rcpt@example.com"},
 			Subject: "subject", ContentTypes: []string{"text/plain"}, Body: map[string]string{"text/plain": "hello world"}}
@@ -661,7 +661,7 @@ func TestSmtpSend(t *testing.T) {
 
 	client := newTestSmtpClient(t, cfg)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("single message sends", func(t *testing.T) {
 		tracer := tracing.InitializeTracerForTest()
@@ -855,7 +855,7 @@ func TestSmtpSendPartialFailure(t *testing.T) {
 
 	client := newTestSmtpClient(t, cfg)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("rejected recipient does not block the remaining messages", func(t *testing.T) {
 		msgs := []*Message{
@@ -895,7 +895,7 @@ func TestSmtpSendLiveSettings(t *testing.T) {
 	require.NoError(t, srv.Start())
 	defer func() { _ = srv.Stop() }()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	newMessage := func() *Message {
 		return &Message{From: "from@example.com", To: []string{"rcpt@example.com"},
 			Subject: "subject", ContentTypes: []string{"text/plain"}, Body: map[string]string{"text/plain": "hello world"}}

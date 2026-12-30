@@ -9,8 +9,7 @@ import {
   NodeGraphDataFrameFieldNames,
 } from '@grafana/data';
 
-import { nodeR } from './Node';
-import { MAX_MISSING_ENDPOINT_EXAMPLES } from './consts';
+import { MAX_MISSING_ENDPOINT_EXAMPLES, nodeR } from './consts';
 import { type Options as NodeGraphOptions } from './panelcfg.gen';
 import { type EdgeDatum, type GraphFrame, type NodeDatum, type NodeDatumFromEdge } from './types';
 

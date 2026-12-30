@@ -38,7 +38,7 @@ func TestPipelineNoConverter(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	ok, err := p.ProcessInput(context.Background(), "default", "test", []byte(`{}`))
+	ok, err := p.ProcessInput(t.Context(), "default", "test", []byte(`{}`))
 	require.NoError(t, err)
 	require.False(t, ok)
 }
@@ -95,7 +95,7 @@ func TestPipeline(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	ok, err := p.ProcessInput(context.Background(), "default", "stream/test/xxx", []byte(`{}`))
+	ok, err := p.ProcessInput(t.Context(), "default", "stream/test/xxx", []byte(`{}`))
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NotNil(t, outputter.frame)
@@ -114,7 +114,7 @@ func TestPipeline_OutputError(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	_, err = p.ProcessInput(context.Background(), "default", "stream/test/xxx", []byte(`{}`))
+	_, err = p.ProcessInput(t.Context(), "default", "stream/test/xxx", []byte(`{}`))
 	require.ErrorIs(t, err, boomErr)
 }
 
@@ -140,6 +140,6 @@ func TestPipeline_Recursion(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	_, err = p.ProcessInput(context.Background(), "default", "stream/test/xxx", []byte(`{}`))
+	_, err = p.ProcessInput(t.Context(), "default", "stream/test/xxx", []byte(`{}`))
 	require.ErrorIs(t, err, errChannelRecursion)
 }

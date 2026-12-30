@@ -99,6 +99,12 @@ func TestTranslateGlobalHybridSearchFilters(t *testing.T) {
 		{"dashboards language", []searchv0.HybridSearchResource{dashboards}, searchv0.HybridSearchFilter{Field: "language", Values: []string{"promql"}}, true},
 		{"folders datasource", []searchv0.HybridSearchResource{folders}, searchv0.HybridSearchFilter{Field: "datasource_uid", Values: []string{"ds"}}, false},
 		{"other group dashboards language", []searchv0.HybridSearchResource{{Group: "other.grafana.app", Resource: "dashboards"}}, searchv0.HybridSearchFilter{Field: "language", Values: []string{"promql"}}, false},
+		{"dashboards draft", []searchv0.HybridSearchResource{dashboards}, searchv0.HybridSearchFilter{Field: "lifecycle", Values: []string{"draft"}}, true},
+		{"mixed dashboards draft", []searchv0.HybridSearchResource{folders, dashboards}, searchv0.HybridSearchFilter{Field: "lifecycle", Values: []string{"draft"}}, true},
+		{"mixed dashboards all", []searchv0.HybridSearchResource{dashboards, folders}, searchv0.HybridSearchFilter{Field: "lifecycle", Values: []string{"all"}}, true},
+		{"folders lifecycle", []searchv0.HybridSearchResource{folders}, searchv0.HybridSearchFilter{Field: "lifecycle", Values: []string{"draft"}}, false},
+		{"mixed without dashboards lifecycle", []searchv0.HybridSearchResource{folders, {Group: "other.grafana.app", Resource: "dashboards"}}, searchv0.HybridSearchFilter{Field: "lifecycle", Values: []string{"draft"}}, false},
+		{"other group dashboards lifecycle", []searchv0.HybridSearchResource{{Group: "other.grafana.app", Resource: "dashboards"}}, searchv0.HybridSearchFilter{Field: "lifecycle", Values: []string{"draft"}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			q := hybridQuery()

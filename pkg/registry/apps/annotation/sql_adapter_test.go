@@ -174,7 +174,7 @@ func TestSQLAdapter_ListPagination(t *testing.T) {
 
 	adapter := NewSQLAdapter(repo, nil, annotations.CleanupSettings{})
 
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
 	})
 	namespace := "default"
@@ -293,7 +293,7 @@ func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
 	)
 	adapter := NewSQLAdapter(repo, nil, annotations.CleanupSettings{})
 
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 		OrgID: 1,
 		Permissions: map[int64]map[string][]string{
 			1: {accesscontrol.ActionAnnotationsRead: []string{accesscontrol.ScopeAnnotationsAll}},
@@ -303,7 +303,7 @@ func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
 	// Insert a user with a known UID into the DB
 	const targetUID = "test-user-uid-abc"
 	var targetUserID int64
-	err := sqlDB.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sqlDB.WithDbSession(t.Context(), func(sess *db.Session) error {
 		now := time.Now()
 		u := &user.User{
 			UID:     targetUID,
@@ -321,11 +321,11 @@ func TestSQLAdapter_ListWithCreatedByFilter(t *testing.T) {
 
 	// Annotation created by the target user
 	ann1 := &annotations.Item{OrgID: 1, UserID: targetUserID, Text: "by target user", Epoch: 100}
-	require.NoError(t, repo.Save(context.Background(), ann1))
+	require.NoError(t, repo.Save(t.Context(), ann1))
 
 	// Annotation created by a different user
 	ann2 := &annotations.Item{OrgID: 1, UserID: 99999, Text: "by other user", Epoch: 200}
-	require.NoError(t, repo.Save(context.Background(), ann2))
+	require.NoError(t, repo.Save(t.Context(), ann2))
 
 	t.Run("returns only annotations by the given user UID", func(t *testing.T) {
 		result, err := adapter.List(ctx, "default", ListOptions{

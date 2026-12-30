@@ -465,7 +465,7 @@ func TestProcessBulkParquetBufferWriteErrorKeepsCollection(t *testing.T) {
 	require.Equal(t, "sqlite", b.dialect.DialectName())
 	svc := storageBackend.(services.Service)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: "shorturl.grafana.app", Resource: "shorturls"}
 	settings := resource.BulkSettings{Collection: []*resourcepb.ResourceKey{key}}
@@ -489,7 +489,7 @@ func TestProcessBulkParquetBufferWriteErrorKeepsCollection(t *testing.T) {
 
 	server, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: storageBackend})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, server.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, server.Stop(context.WithoutCancel(t.Context()))) })
 	list, err := server.List(authlib.WithAuthInfo(ctx, testBulkBlobRequester()), &resourcepb.ListRequest{
 		Source:  resourcepb.ListRequest_STORE,
 		Options: &resourcepb.ListOptions{Key: key},
@@ -536,7 +536,7 @@ func TestProcessBulkRollsBackSQLFailures(t *testing.T) {
 			b := storageBackend.(*backend)
 			svc := storageBackend.(services.Service)
 			require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
-			t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
+			t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 			request := func(name string) *resourcepb.BulkRequest {
 				return newSQLBulkRequest(name, resourcepb.BulkRequest_ADDED, []byte(`{"apiVersion":"shorturl.grafana.app/v1beta1","kind":"ShortURL","metadata":{"name":"`+name+`","namespace":"default"},"spec":{"path":"d/test"}}`))
@@ -843,4 +843,17 @@ func TestIntegrationBulkProcessAnalyzesResourceHistory(t *testing.T) {
 		require.NoError(t, row.Scan(&reltuples))
 		require.Greater(t, reltuples, float64(0))
 	}
+}
+
+func TestBulkWorkerCollectStatsReturnsIterationError(t *testing.T) {
+	b, ctx := setupBackendTest(t)
+	b.SQLMock.ExpectQuery("select from resource").
+		WillReturnRows(sqlmock.NewRows([]string{"namespace", "group", "resource", "count", "resource_version"}).
+			AddRow("ns", "gr", "rs", 3, 10).
+			RowError(0, errTest))
+
+	w := b.bulkWorker(ctx, b.db)
+	err := w.collectStats(&resourcepb.ResourceKey{Namespace: "ns", Group: "gr", Resource: "rs"}, &resourcepb.BulkResponse_Summary{})
+	require.ErrorIs(t, err, errTest)
+	require.NoError(t, b.SQLMock.ExpectationsWereMet())
 }

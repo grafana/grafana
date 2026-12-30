@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -50,7 +49,7 @@ func TestIntegrationDashboardSnapshotsService(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("create dashboard snapshot should encrypt the dashboard", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		cmd := dashboardsnapshots.CreateDashboardSnapshotCommand{
 			Key:       dashboardKey,
@@ -69,7 +68,7 @@ func TestIntegrationDashboardSnapshotsService(t *testing.T) {
 		require.Equal(t, rawDashboard, decrypted)
 	})
 	t.Run("get dashboard snapshot should return the dashboard decrypted", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		query := dashboardsnapshots.GetDashboardSnapshotQuery{
 			Key:       dashboardKey,

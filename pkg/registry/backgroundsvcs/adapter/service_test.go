@@ -55,9 +55,9 @@ func TestServiceAdapter_ErrorHandling(t *testing.T) {
 
 		adapter := asNamedService(mockSvc)
 
-		err := adapter.StartAsync(context.Background())
+		err := adapter.StartAsync(t.Context())
 		require.NoError(t, err)
-		err = adapter.AwaitTerminated(context.Background())
+		err = adapter.AwaitTerminated(t.Context())
 		require.ErrorIs(t, err, expectedErr)
 		require.True(t, mockSvc.runCalled)
 	})
@@ -70,13 +70,13 @@ func TestServiceAdapter_ErrorHandling(t *testing.T) {
 
 		t.Cleanup(func() {
 			adapter.StopAsync()
-			err := adapter.AwaitTerminated(context.Background())
+			err := adapter.AwaitTerminated(context.WithoutCancel(t.Context()))
 			require.NoError(t, err)
 		})
 
-		err := adapter.StartAsync(context.Background())
+		err := adapter.StartAsync(t.Context())
 		require.NoError(t, err)
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		err = adapter.AwaitRunning(ctx)
 		require.ErrorIs(t, err, context.Canceled)
@@ -89,9 +89,9 @@ func TestServiceAdapter_ErrorHandling(t *testing.T) {
 
 		adapter := asNamedService(mockSvc)
 
-		err := adapter.StartAsync(context.Background())
+		err := adapter.StartAsync(t.Context())
 		require.NoError(t, err)
-		err = adapter.AwaitTerminated(context.Background())
+		err = adapter.AwaitTerminated(t.Context())
 		require.ErrorIs(t, err, expectedErr)
 		require.True(t, mockSvc.runCalled)
 	})

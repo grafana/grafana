@@ -283,6 +283,10 @@ type KVBackend interface {
 	// opening a second connection.
 	KV() KV
 
+	// WatchWrittenKeysForResource watches one namespaced resource type on NATS.
+	// onLost must not block. Cancel ctx to stop the subscription.
+	WatchWrittenKeysForResource(ctx context.Context, key NamespacedResource, onLost func()) (<-chan *WrittenEvent, error)
+
 	// LeaseManager returns the lease manager used by this backend. It is never nil.
 	// Exposed so other subsystems can share the same manager and avoid running a
 	// second heartbeat loop.
@@ -1078,8 +1082,8 @@ func (k *kvStorageBackend) acquireStorageLeases(ctx context.Context, kind string
 		// Cancellation must not prevent cleanup, especially for auto-renewed leases.
 		releaseCtx, releaseCancel := context.WithTimeout(context.WithoutCancel(ctx), persistDeadline)
 		defer releaseCancel()
-		for i := len(leases) - 1; i >= 0; i-- {
-			if err := k.leaseManager.Release(releaseCtx, leases[i]); err != nil {
+		for i, lease := range slices.Backward(leases) {
+			if err := k.leaseManager.Release(releaseCtx, lease); err != nil {
 				k.log.Warn("failed to release storage lease", "name", names[i], "error", err)
 			}
 		}
@@ -1097,15 +1101,13 @@ func (k *kvStorageBackend) acquireStorageLeases(ctx context.Context, kind string
 			return nil, nil, k.leaseAcquisitionError(ctx, requestErr, kind, name, err)
 		}
 		leases = append(leases, l)
-		watchers.Add(1)
-		go func() {
-			defer watchers.Done()
+		watchers.Go(func() {
 			select {
 			case <-l.Lost():
 				cancel()
 			case <-leaseCtx.Done():
 			}
-		}()
+		})
 	}
 
 	return leaseCtx, release, nil
@@ -1197,8 +1199,7 @@ func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
 		k.metrics.ResourceVersionClockRegression.Set(0)
 		return rv, nil
 	}
-	var failure *resourceVersionGenerationError
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*resourceVersionGenerationError](err); ok {
 		k.metrics.ResourceVersionGenerationFailures.WithLabelValues(failure.reason).Inc()
 		if failure.reason == resourceVersionClockRegression {
 			skewSeconds := float64(failure.lastMillis-failure.currentMillis) / 1000
@@ -1208,6 +1209,10 @@ func (k *kvStorageBackend) generateResourceVersion() (int64, error) {
 		}
 	}
 	return 0, err
+}
+
+func (k *kvStorageBackend) FetchLatestRV(ctx context.Context, _, _ string) (int64, error) {
+	return k.latestResourceVersion(ctx)
 }
 
 func (k *kvStorageBackend) latestResourceVersion(ctx context.Context) (int64, error) {
@@ -1312,8 +1317,7 @@ func (k *kvStorageBackend) WriteEvent(ctx context.Context, event WriteEvent) (rv
 
 	rv, err = k.generateResourceVersionWithRetry(ctx, minimumRV)
 	if err != nil {
-		var ordering *resourceVersionOrderingError
-		if errors.As(err, &ordering) {
+		if ordering, ok := errors.AsType[*resourceVersionOrderingError](err); ok {
 			k.metrics.recordResourceVersionOrderingRejection(event, ordering.rv)
 		}
 		if ctx.Err() != nil {
@@ -2536,7 +2540,7 @@ func (k *kvStorageBackend) ListHistory(ctx context.Context, req *resourcepb.List
 	if req.NextPageToken != "" {
 		token, err := GetContinueToken(req.NextPageToken)
 		if err != nil {
-			return 0, fmt.Errorf("invalid continue token: %w", err)
+			return 0, apierrors.NewBadRequest(fmt.Sprintf("invalid continue token: %v", err))
 		}
 		lastSeenRV = ToSnowflakeRV(token.ResourceVersion)
 		tokenSortAscending = token.SortAscending
@@ -2951,18 +2955,26 @@ func (k *kvStorageBackend) GetResourceStats(ctx context.Context, nsr NamespacedR
 	return k.dataStore.GetResourceStats(ctx, nsr, minCount)
 }
 
-// GetResourceStatsWithLimit is like GetResourceStats but stops counting each
-// namespace at countLimit. See dataStore.GetResourceStatsWithLimit.
+// GetResourceStatsWithLimit counts only live objects, up to countLimit per namespace.
 func (k *kvStorageBackend) GetResourceStatsWithLimit(ctx context.Context, nsr NamespacedResource, minCount, countLimit int) ([]ResourceStats, error) {
+	return k.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, false)
+}
+
+func (k *kvStorageBackend) getResourceStatsWithDeleted(ctx context.Context, nsr NamespacedResource, minCount, countLimit int) ([]ResourceStats, error) {
+	return k.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, true)
+}
+
+func (k *kvStorageBackend) resourceStatsWithLimit(ctx context.Context, nsr NamespacedResource, minCount, countLimit int, includeDeleted bool) ([]ResourceStats, error) {
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.GetResourceStatsWithLimit", trace.WithAttributes(
 		attribute.String("namespace", nsr.Namespace),
 		attribute.String("group", nsr.Group),
 		attribute.String("resource", nsr.Resource),
 		attribute.Int("countLimit", countLimit),
+		attribute.Bool("includeDeleted", includeDeleted),
 	))
 	defer span.End()
 
-	return k.dataStore.GetResourceStatsWithLimit(ctx, nsr, minCount, countLimit)
+	return k.dataStore.resourceStatsWithLimit(ctx, nsr, minCount, countLimit, includeDeleted)
 }
 
 // ListStoredResources discovers resource identities in the storage backend.
@@ -3116,6 +3128,14 @@ func (b *kvStorageBackend) inBulkStep(ctx context.Context, fn func(context.Conte
 func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings, iter BulkRequestIterator) (*resourcepb.BulkResponse, error) {
 	ctx, span := tracer.Start(ctx, "resource.kvStorageBackend.ProcessBulk")
 	defer span.End()
+
+	// Checked before the collections are cleared, so a rejected import keeps
+	// the data already stored there.
+	for _, key := range setting.Collection {
+		if errs := validation.IsValidNewObjectScope(key.Namespace, key.Name); errs != nil {
+			return nil, apierrors.NewBadRequest(errs[0])
+		}
+	}
 
 	usingExternalTx := false
 	if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
@@ -3279,7 +3299,11 @@ func (b *kvStorageBackend) ProcessBulk(ctx context.Context, setting BulkSettings
 				continue
 			}
 
-			if errs := validation.IsReservedName(dataKey.Name); errs != nil {
+			errs := validation.IsReservedName(dataKey.Name)
+			if errs == nil {
+				errs = validation.IsValidNewObjectScope(dataKey.Namespace, dataKey.Name)
+			}
+			if errs != nil {
 				rsp.Rejected = append(rsp.Rejected, &resourcepb.BulkResponse_Rejected{
 					Key:    req.Key,
 					Action: req.Action,

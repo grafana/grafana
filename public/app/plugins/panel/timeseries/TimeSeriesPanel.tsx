@@ -1,4 +1,4 @@
-import memoizeOne from 'memoize-one';
+import { memoizeOne } from 'memoize-one';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -242,6 +242,7 @@ export const TimeSeriesPanel = ({
                   annotations={data.annotations}
                   config={uplotConfig}
                   timeZone={timeZone}
+                  enableClickToAnnotate={enableAnnotationCreation && options.tooltip.mode === TooltipDisplayMode.None}
                   newRange={newAnnotationRange}
                   setNewRange={setNewAnnotationRange}
                 />

@@ -111,7 +111,7 @@ func (s *ServiceImpl) queryData(ctx context.Context, user identity.Requester, sk
 		}
 	}
 	// Parse the request into parsed queries grouped by datasource uid
-	parsedReq, err := s.parseMetricRequest(ctx, user, skipDSCache, reqDTO, supportLocaltimeRange)
+	parsedReq, err := parseMetricRequest(ctx, s.log, s.dataSourceCache, user, skipDSCache, reqDTO, supportLocaltimeRange)
 	if err != nil {
 		return nil, err
 	}
@@ -295,18 +295,19 @@ func (s *ServiceImpl) handleExpressions(ctx context.Context, user identity.Reque
 	return qdr, nil
 }
 
-// handleQuerySingleDatasource handles one or more queries to a single datasource
-func (s *ServiceImpl) handleQuerySingleDatasource(ctx context.Context, user identity.Requester, parsedReq *parsedRequest) (*backend.QueryDataResponse, error) {
+// singleDatasourceRequest validates that all queries target the same datasource and builds the
+// backend request for them.
+func (s *ServiceImpl) singleDatasourceRequest(parsedReq *parsedRequest) (*backend.QueryDataRequest, *datasources.DataSource, error) {
 	queries := parsedReq.getFlattenedQueries()
 	ds := queries[0].datasource
 	if err := s.dataSourceRequestValidator.Validate(ds.URL, ds.JsonDataMap(), nil); err != nil {
-		return nil, datasources.ErrDataSourceAccessDenied
+		return nil, nil, datasources.ErrDataSourceAccessDenied
 	}
 
 	// ensure that each query passed to this function has the same datasource
 	for _, pq := range queries {
 		if ds.UID != pq.datasource.UID {
-			return nil, fmt.Errorf("all queries must have the same datasource - found %s and %s", ds.UID, pq.datasource.UID)
+			return nil, nil, fmt.Errorf("all queries must have the same datasource - found %s and %s", ds.UID, pq.datasource.UID)
 		}
 	}
 
@@ -317,6 +318,16 @@ func (s *ServiceImpl) handleQuerySingleDatasource(ctx context.Context, user iden
 
 	for _, q := range queries {
 		req.Queries = append(req.Queries, q.query)
+	}
+
+	return req, ds, nil
+}
+
+// handleQuerySingleDatasource handles one or more queries to a single datasource
+func (s *ServiceImpl) handleQuerySingleDatasource(ctx context.Context, user identity.Requester, parsedReq *parsedRequest) (*backend.QueryDataResponse, error) {
+	req, ds, err := s.singleDatasourceRequest(parsedReq)
+	if err != nil {
+		return nil, err
 	}
 
 	qsDsClient, ok, err := s.qsDatasourceClientBuilder.BuildClient(ds.Type, ds.UID)
@@ -392,8 +403,8 @@ func queryToJson(query *simplejson.Json, supportLocalTimeRange bool) ([]byte, er
 	return simplejson.NewFromAny(d).MarshalJSON()
 }
 
-// parseRequest parses a request into parsed queries grouped by datasource uid
-func (s *ServiceImpl) parseMetricRequest(ctx context.Context, user identity.Requester, skipDSCache bool, reqDTO dtos.MetricRequest, supportLocalTimeRange bool) (*parsedRequest, error) {
+// parseMetricRequest parses a request into parsed queries grouped by datasource uid
+func parseMetricRequest(ctx context.Context, logger log.Logger, dataSourceCache datasources.CacheService, user identity.Requester, skipDSCache bool, reqDTO dtos.MetricRequest, supportLocalTimeRange bool) (*parsedRequest, error) {
 	if len(reqDTO.Queries) == 0 {
 		return nil, ErrNoQueriesFound
 	}
@@ -407,7 +418,7 @@ func (s *ServiceImpl) parseMetricRequest(ctx context.Context, user identity.Requ
 	// Parse the queries and store them by datasource
 	datasourcesByUid := map[string]*datasources.DataSource{}
 	for _, query := range reqDTO.Queries {
-		ds, err := s.getDataSourceFromQuery(ctx, user, skipDSCache, query, datasourcesByUid)
+		ds, err := getDataSourceFromQuery(ctx, dataSourceCache, user, skipDSCache, query, datasourcesByUid)
 		if err != nil {
 			return nil, err
 		}
@@ -459,7 +470,7 @@ func (s *ServiceImpl) parseMetricRequest(ctx context.Context, user identity.Requ
 		}
 		req.parsedQueries[ds.UID] = append(req.parsedQueries[ds.UID], pq)
 
-		s.log.Debug("Processed metrics query",
+		logger.Debug("Processed metrics query",
 			"ref_id", pq.query.RefID,
 			"from", timeRange.GetFromAsMsEpoch(),
 			"to", timeRange.GetToAsMsEpoch(),
@@ -470,7 +481,7 @@ func (s *ServiceImpl) parseMetricRequest(ctx context.Context, user identity.Requ
 	return req, req.validateRequest(ctx)
 }
 
-func (s *ServiceImpl) getDataSourceFromQuery(ctx context.Context, user identity.Requester, skipDSCache bool, query *simplejson.Json, history map[string]*datasources.DataSource) (*datasources.DataSource, error) {
+func getDataSourceFromQuery(ctx context.Context, dataSourceCache datasources.CacheService, user identity.Requester, skipDSCache bool, query *simplejson.Json, history map[string]*datasources.DataSource) (*datasources.DataSource, error) {
 	var err error
 	uid := query.Get("datasource").Get("uid").MustString()
 
@@ -494,7 +505,7 @@ func (s *ServiceImpl) getDataSourceFromQuery(ctx context.Context, user identity.
 	}
 
 	if uid != "" {
-		ds, err = s.dataSourceCache.GetDatasourceByUID(ctx, uid, user, skipDSCache)
+		ds, err = dataSourceCache.GetDatasourceByUID(ctx, uid, user, skipDSCache)
 		if err != nil {
 			return nil, err
 		}
@@ -504,7 +515,7 @@ func (s *ServiceImpl) getDataSourceFromQuery(ctx context.Context, user identity.
 	// use datasourceId if it exists
 	id := query.Get("datasourceId").MustInt64(0)
 	if id > 0 {
-		ds, err = s.dataSourceCache.GetDatasource(ctx, id, user, skipDSCache)
+		ds, err = dataSourceCache.GetDatasource(ctx, id, user, skipDSCache)
 		if err != nil {
 			return nil, err
 		}

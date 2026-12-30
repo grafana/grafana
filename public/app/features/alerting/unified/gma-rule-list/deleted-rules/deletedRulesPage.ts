@@ -4,31 +4,11 @@ import { type TypedUseInfiniteQueryHookResult } from '@reduxjs/toolkit/query/rea
 import { useCallback, useState } from 'react';
 
 import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
-import { isFetchError } from '@grafana/runtime';
 import { DEFAULT_PER_PAGE_PAGINATION } from 'app/core/constants';
 
 import { type PagedFailure } from '../shared/PagedFailureAlert';
 
 export type DeletedRule = AlertRule | RecordingRule;
-
-export interface RestoreResult {
-  success: boolean;
-  isConflict: boolean;
-  error?: unknown;
-}
-
-export interface RuleRestorer<Rule extends DeletedRule> {
-  restore: (rule: Rule) => Promise<RestoreResult>;
-  isRestoring: boolean;
-}
-
-export function toRestoreResult(result: { data: unknown } | { error: unknown }): RestoreResult {
-  if ('error' in result) {
-    const isConflict = isFetchError(result.error) && result.error.status === 409;
-    return { success: false, isConflict, error: result.error };
-  }
-  return { success: true, isConflict: false };
-}
 
 const TRASH_LABEL_SELECTOR = 'grafana.app/get-trash=true';
 const PAGE_SIZE = DEFAULT_PER_PAGE_PAGINATION;

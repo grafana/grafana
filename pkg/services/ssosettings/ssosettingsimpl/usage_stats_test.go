@@ -1,7 +1,6 @@
 package ssosettingsimpl
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -50,7 +49,7 @@ func TestService_getUsageStats(t *testing.T) {
 		cfg:    &setting.Cfg{},
 	}
 
-	actual, err := svc.getUsageStats(context.Background())
+	actual, err := svc.getUsageStats(t.Context())
 	require.NoError(t, err)
 
 	expected := map[string]any{

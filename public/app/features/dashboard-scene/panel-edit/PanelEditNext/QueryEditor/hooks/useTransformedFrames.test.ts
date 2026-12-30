@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 
 import { type DataFrame, type PanelData, transformDataFrame } from '@grafana/data';
 import { DataTopic } from '@grafana/schema';
@@ -151,23 +151,51 @@ describe('useTransformedFrames', () => {
     expect(mockTransformDataFrame).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a config whose variables cannot be resolved, once, and replays it as written', () => {
-    // A variable value can carry characters that do not survive the JSON round trip. Replaying the
-    // config as written beats dropping the transformation, but silently doing so is a transformation
-    // matching on a literal `$var` with nothing to explain it. Resolving runs every render, so the
-    // report has to not repeat itself.
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    envValue = '"';
-    const withVariable: TransformationConfigs = [{ id: 'filterByValue', options: { value: '$env' } }];
+  it.each([
+    ['a regex escaped dot', 'hello\\.'],
+    ['a double quote', 'say "hi"'],
+    ['a backslash', 'C:\\temp'],
+    ['a newline', 'one\ntwo'],
+  ])('resolves a value holding %s, which a JSON round trip does not keep', (_, value) => {
+    envValue = value;
+    const withVariable: TransformationConfigs = [
+      { id: 'organize', options: { renameByName: { mediaType: '$env' }, indexByName: ['$env'] } },
+    ];
 
-    const { rerender } = renderHook(() => useTransformedFrames(withVariable, frames));
-    act(() => rerender());
+    renderHook(() => useTransformedFrames(withVariable, frames));
 
-    expect(mockTransformDataFrame).toHaveBeenLastCalledWith(withVariable, frames, expect.any(Object));
-    expect(consoleError).toHaveBeenCalledTimes(1);
-    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('filterByValue'), expect.any(Error));
+    expect(mockTransformDataFrame).toHaveBeenLastCalledWith(
+      [{ id: 'organize', options: { renameByName: { mediaType: value }, indexByName: [value] } }],
+      frames,
+      expect.any(Object)
+    );
+  });
 
-    consoleError.mockRestore();
+  it('resolves variables in option keys, as the pipeline does', () => {
+    envValue = 'hello\\.';
+    const withVariable: TransformationConfigs = [{ id: 'organize', options: { renameByName: { $env: 'renamed' } } }];
+
+    renderHook(() => useTransformedFrames(withVariable, frames));
+
+    expect(mockTransformDataFrame).toHaveBeenLastCalledWith(
+      [{ id: 'organize', options: { renameByName: { 'hello\\.': 'renamed' } } }],
+      frames,
+      expect.any(Object)
+    );
+  });
+
+  it('leaves option values that are not strings as they are', () => {
+    const withVariable: TransformationConfigs = [
+      { id: 'filterByValue', options: { value: '$env', count: 3, enabled: true, empty: null } },
+    ];
+
+    renderHook(() => useTransformedFrames(withVariable, frames));
+
+    expect(mockTransformDataFrame).toHaveBeenLastCalledWith(
+      [{ id: 'filterByValue', options: { value: 'prod', count: 3, enabled: true, empty: null } }],
+      frames,
+      expect.any(Object)
+    );
   });
 
   it('leaves custom operators alone, as the pipeline does', () => {
@@ -178,6 +206,20 @@ describe('useTransformedFrames', () => {
     renderHook(() => useTransformedFrames(custom, frames));
 
     expect(mockTransformDataFrame).toHaveBeenCalledWith([operator], frames, expect.any(Object));
+  });
+
+  it('leaves the options of system transformations alone, as the pipeline does', () => {
+    // `origin` is what scenes tags them with. The user's `$env` still resolves beside it.
+    const system = { id: 'filterByValue', options: { value: '$env' }, origin: 'plugin', position: 'prepend' };
+    const mixed: TransformationConfigs = [system, ...withVariable];
+
+    renderHook(() => useTransformedFrames(mixed, frames));
+
+    expect(mockTransformDataFrame).toHaveBeenCalledWith(
+      [system, { id: 'filterByValue', options: { value: 'prod' } }],
+      frames,
+      expect.any(Object)
+    );
   });
 
   it('still hands a context to transformers that resolve their own options', () => {
@@ -250,6 +292,20 @@ describe('useTransformedFrames', () => {
 
     expect(result.current).toBe(emitted);
     expect(result.current).not.toBe(nextFrames);
+  });
+
+  it('holds the last output while it runs a custom operator that was built anew', () => {
+    const rebuilt = jest.fn();
+
+    const { result, rerender } = renderHook(({ c }: { c: TransformationConfigs }) => useTransformedFrames(c, frames), {
+      initialProps: { c: [jest.fn()] },
+    });
+
+    mockTransformDataFrame.mockReturnValue(new Observable(() => {}));
+    act(() => rerender({ c: [rebuilt] }));
+
+    expect(result.current).toBe(emitted);
+    expect(mockTransformDataFrame).toHaveBeenLastCalledWith([rebuilt], frames, expect.any(Object));
   });
 
   it('drops what it was holding when the pipeline itself changes', () => {
@@ -379,6 +435,28 @@ describe('useFrameReplay', () => {
     expect(result.current.settled).toBe(emitted);
   });
 
+  it('reports nothing settled until a replaced custom operator has emitted, though it still shows the last output', () => {
+    // The replacement can produce another schema, and nothing tells the two operators apart up front.
+    const otherSchema = makeFrames(['other-schema']);
+    const delayed = new Subject<DataFrame[]>();
+
+    const { result, rerender } = renderHook(({ c }: { c: TransformationConfigs }) => useFrameReplay(c, frames), {
+      initialProps: { c: [jest.fn()] },
+    });
+    expect(result.current.settled).toBe(emitted);
+
+    mockTransformDataFrame.mockReturnValue(delayed);
+    act(() => rerender({ c: [jest.fn()] }));
+
+    expect(result.current.frames).toBe(emitted);
+    expect(result.current.settled).toEqual([]);
+
+    act(() => delayed.next(otherSchema));
+
+    expect(result.current.frames).toBe(otherSchema);
+    expect(result.current.settled).toBe(otherSchema);
+  });
+
   it('reports nothing settled when the replay fails, though it still shows the frames', () => {
     // A failure falls back to the untransformed frames, which is the right thing to show and the
     // wrong thing to pipe onward: this pipeline never produced them, so a replay running over them
@@ -414,23 +492,28 @@ describe('useFrameReplay', () => {
 
 describe('precedingTransformations', () => {
   const all = [makeTransformation('joinByField'), makeTransformation('organize'), makeTransformation('reduce')];
+  const system: TransformationConfigs = [jest.fn()];
 
-  it('returns nothing for the first transformation, which nothing precedes', () => {
-    expect(precedingTransformations(all[0], all)).toEqual([]);
+  it('returns only the plugin transformations for the first one, which nothing else precedes', () => {
+    expect(precedingTransformations(all[0], all, system)).toEqual(system);
   });
 
-  it('returns the transformations ahead of the selected one, in pipeline order', () => {
-    expect(precedingTransformations(all[2], all)).toEqual([all[0].transformConfig, all[1].transformConfig]);
+  it('puts the plugin transformations ahead of the preceding user ones', () => {
+    expect(precedingTransformations(all[2], all, system)).toEqual([
+      ...system,
+      all[0].transformConfig,
+      all[1].transformConfig,
+    ]);
   });
 
   it('treats a transformation missing from the list as first rather than slicing by -1', () => {
     // `slice(0, -1)` would return every entry but the last, so the caller would replay
     // transformations that do not precede anything.
-    expect(precedingTransformations(makeTransformation('absent'), all)).toEqual([]);
+    expect(precedingTransformations(makeTransformation('absent'), all, system)).toEqual(system);
   });
 
   it('keeps one identity for "nothing precedes this", so a caller memo does not churn', () => {
-    expect(precedingTransformations(all[0], all)).toBe(NO_CONFIGS);
+    expect(precedingTransformations(all[0], all, NO_CONFIGS)).toBe(NO_CONFIGS);
   });
 
   it('leaves out annotation-topic transformations, which run over a different set of frames', () => {
@@ -443,7 +526,9 @@ describe('precedingTransformations', () => {
     const series = makeTransformation('organize');
     const selected = makeTransformation('reduce');
 
-    expect(precedingTransformations(selected, [annotations, series, selected])).toEqual([series.transformConfig]);
+    expect(precedingTransformations(selected, [annotations, series, selected], NO_CONFIGS)).toEqual([
+      series.transformConfig,
+    ]);
   });
 
   it('keeps only annotation-topic transformations ahead of an annotation-topic selection', () => {
@@ -451,7 +536,10 @@ describe('precedingTransformations', () => {
     const series = makeTransformation('organize');
     const selected = makeTransformation('reduce', { topic: DataTopic.Annotations });
 
-    expect(precedingTransformations(selected, [annotations, series, selected])).toEqual([annotations.transformConfig]);
+    // `system` too: the panel only ever runs the plugin's transformations over the series.
+    expect(precedingTransformations(selected, [annotations, series, selected], system)).toEqual([
+      annotations.transformConfig,
+    ]);
   });
 });
 

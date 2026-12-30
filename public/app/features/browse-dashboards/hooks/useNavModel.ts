@@ -2,7 +2,7 @@ import { skipToken } from '@reduxjs/toolkit/query';
 import { useMemo } from 'react';
 
 import { useGetFolderCountsQuery } from 'app/api/clients/folder/v1beta1';
-import { getParsedCounts } from 'app/api/clients/folder/v1beta1/utils';
+import { getParsedCounts } from 'app/api/clients/folder/v1beta1/counts';
 import {
   buildNavModel,
   getAlertingTabID,

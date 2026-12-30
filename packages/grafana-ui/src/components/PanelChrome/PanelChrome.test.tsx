@@ -545,3 +545,46 @@ it('does not select the panel when clicking interactive content', async () => {
   await user.pointer({ keys: '[MouseLeft>]', target: screen.getByText('Non-interactive') });
   expect(onSelect).toHaveBeenCalledTimes(1);
 });
+
+describe('when the panel is selectable and has a sub-header', () => {
+  const renderSelectable = (children: React.ReactNode = null) => {
+    const onSelect = jest.fn();
+    const onLayoutPointerDown = jest.fn();
+    render(
+      <ElementSelectionContext.Provider value={{ enabled: true, selected: [], onSelect, onClear: jest.fn() }}>
+        {/* Stands in for the layout around a panel, e.g. a row, which selects itself from a pointer press. */}
+        <div role="presentation" onPointerDown={onLayoutPointerDown}>
+          <PanelChrome
+            width={200}
+            height={100}
+            title="Panel title"
+            subtitle="Panel subtitle"
+            subHeaderContent={children}
+            selectionId="panel-1"
+          >
+            {() => <div>Panel content</div>}
+          </PanelChrome>
+        </div>
+      </ElementSelectionContext.Provider>
+    );
+    return { onSelect, onLayoutPointerDown, user: userEvent.setup() };
+  };
+
+  it('selects the panel when its subtitle is pressed, without the press reaching the layout around it', async () => {
+    const { onSelect, onLayoutPointerDown, user } = renderSelectable();
+
+    await user.pointer({ keys: '[MouseLeft>]', target: screen.getByText('Panel subtitle') });
+
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect.mock.calls[0][0]).toEqual({ id: 'panel-1' });
+    expect(onLayoutPointerDown).not.toHaveBeenCalled();
+  });
+
+  it('does not select the panel when an interactive element in the sub-header is pressed', async () => {
+    const { onSelect, user } = renderSelectable(<button type="button">Filter</button>);
+
+    await user.pointer({ keys: '[MouseLeft>]', target: screen.getByRole('button', { name: 'Filter' }) });
+
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+});

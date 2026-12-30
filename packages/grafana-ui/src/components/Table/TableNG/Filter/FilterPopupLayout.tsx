@@ -1,8 +1,7 @@
 import { type KeyboardEventHandler, type ReactNode, type Ref } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { t, Trans } from '@grafana/i18n';
-import { getResolvedLanguage } from '@grafana/i18n/internal';
+import { getResolvedLanguage, t, Trans } from '@grafana/i18n';
 
 import { useTheme2 } from '../../../../themes/ThemeContext';
 import { Button } from '../../../Button/Button';

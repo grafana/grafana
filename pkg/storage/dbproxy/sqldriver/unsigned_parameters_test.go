@@ -1,7 +1,6 @@
 package sqldriver_test
 
 import (
-	"context"
 	"database/sql/driver"
 	"errors"
 	"math"
@@ -58,7 +57,7 @@ func TestUnsignedParametersReachProxyThroughDirectAndPreparedQueries(t *testing.
 			if strconv.IntSize == 64 {
 				args = append(args, uint(large))
 			}
-			ctx := sqldriver.WithQuery(context.Background(), "stacks-9", "test.unsigned")
+			ctx := sqldriver.WithQuery(t.Context(), "stacks-9", "test.unsigned")
 			var rows interface{ Close() error }
 			var err error
 			if prepared {
@@ -119,7 +118,7 @@ func TestInvalidValuerResultsFailBeforeProxyQuery(t *testing.T) {
 		attempts.Add(1)
 		return nil
 	})
-	ctx := sqldriver.WithQuery(context.Background(), "stacks-9", "test.invalid")
+	ctx := sqldriver.WithQuery(t.Context(), "stacks-9", "test.invalid")
 	sentinel := errors.New("valuer failed")
 	for _, tc := range []struct {
 		name  string

@@ -283,23 +283,23 @@ func RunTestSearchBackedList(t *testing.T, ctx context.Context, backend resource
 		return writeIn(ns, name, team, folder, title)
 	}
 
-	for i := 0; i < authorized; i++ {
+	for i := range authorized {
 		name := fmt.Sprintf("ok-%02d", i)
 		rv := write(name, matchTeam, okFolder, "created "+name)
 		wantByName[name] = want{title: "created " + name, rv: rv}
 	}
 	// Update a subset so the read resolves updated storage keys (new body + RV).
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		name := fmt.Sprintf("ok-%02d", i)
 		rv := write(name, matchTeam, okFolder, "updated "+name)
 		wantByName[name] = want{title: "updated " + name, rv: rv}
 	}
 	// Selector-matching but unauthorized (denied folder) — must be absent.
-	for i := 0; i < unauthorized; i++ {
+	for i := range unauthorized {
 		write(fmt.Sprintf("denied-%02d", i), matchTeam, deniedFolder, "denied")
 	}
 	// Authorized but not selector-matching (other team) — must be absent.
-	for i := 0; i < otherLabel; i++ {
+	for i := range otherLabel {
 		write(fmt.Sprintf("other-%02d", i), otherTeam, okFolder, "other")
 	}
 
@@ -319,7 +319,7 @@ func RunTestSearchBackedList(t *testing.T, ctx context.Context, backend resource
 	// The server runs watcher/search-maintenance goroutines; stop it before the
 	// search backend is torn down (LIFO cleanup order).
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
 		_ = server.Stop(stopCtx)
 	})
@@ -422,7 +422,7 @@ func RunTestSearchBackedList(t *testing.T, ctx context.Context, backend resource
 			t.Skip("only KV-backed lists report body reads")
 		}
 		const coldNS = "search-list-cold"
-		coldCtx := claims.WithAuthInfo(context.Background(), &identity.StaticRequester{
+		coldCtx := claims.WithAuthInfo(t.Context(), &identity.StaticRequester{
 			Type: claims.TypeUser, UserID: 1, UserUID: "u1", Namespace: coldNS, OrgRole: claims.RoleAdmin, IsGrafanaAdmin: true,
 		})
 		for i := range 100 {
@@ -534,7 +534,7 @@ func RunTestSearchBackedTrashList(t *testing.T, ctx context.Context, backend res
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 			defer cancel()
 			_ = server.Stop(stopCtx)
 		})

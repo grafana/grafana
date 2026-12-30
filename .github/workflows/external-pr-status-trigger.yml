@@ -1,10 +1,13 @@
 name: External PR Status Trigger
 
 # Fires when a triaged external PR is assigned, reviewed, closed or merged, and
-# hands the PR number to the handler, which updates the PR's Slack card.
+# hands the PR number and event action to the handler, which checks them against GitHub and
+# updates the PR's Slack card.
 
 on:
-  pull_request_target:  # zizmor: ignore[dangerous-triggers]
+  # pull_request, since GitHub blocks pull_request_target on public repos. This job only
+  # uploads the PR number and event action, so it needs no write token.
+  pull_request:
     types: [assigned, unassigned, closed, reopened]
   pull_request_review:
     types: [submitted, dismissed]
@@ -17,7 +20,7 @@ concurrency:
 
 jobs:
   capture:
-    name: Capture PR number for handler
+    name: Capture PR event for handler
     runs-on: ubuntu-arm64-small
     permissions: {}
     # Only PRs that already have a card.
@@ -26,16 +29,15 @@ jobs:
       contains(fromJSON('["NONE", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "CONTRIBUTOR"]'), github.event.pull_request.author_association)
 
     steps:
-      - name: Save PR number for handler workflow
+      - name: Save PR event for handler workflow
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           EVENT_ACTION: ${{ github.event.action }}
         run: |
           printf '%s\n' "$PR_NUMBER" > pr-number.txt
           printf '%s\n' "$EVENT_ACTION" > event-action.txt
-          echo "PR number: $(cat pr-number.txt)"
 
-      - name: Upload PR number
+      - name: Upload PR event
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08  # v4.6.0
         with:
           name: pr-number

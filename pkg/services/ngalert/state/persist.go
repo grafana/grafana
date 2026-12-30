@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	history_model "github.com/grafana/grafana/pkg/services/ngalert/state/historian/model"
 )
@@ -28,8 +29,8 @@ type InstanceWriter interface {
 	SaveAlertInstance(ctx context.Context, instance models.AlertInstance) error
 	DeleteAlertInstances(ctx context.Context, keys ...models.AlertInstanceKey) error
 	// SaveAlertInstancesForRule overwrites the state for the given rule.
-	SaveAlertInstancesForRule(ctx context.Context, key models.AlertRuleKeyWithGroup, instances []models.AlertInstance) error
-	DeleteAlertInstancesByRule(ctx context.Context, key models.AlertRuleKeyWithGroup) error
+	SaveAlertInstancesForRule(ctx context.Context, key models.RuleKey, instances []models.AlertInstance) error
+	DeleteAlertInstancesByRule(ctx context.Context, key models.RuleKey) error
 	// FullSync performs a full synchronization of alert instances.
 	// If jitterFunc is provided, applies jitter delays between batches to distribute database load.
 	// If jitterFunc is nil, executes batches without delays.
@@ -40,28 +41,19 @@ type InstanceWriter interface {
 // recording rules wrote. Stores that do not implement it keep working unchanged.
 type RecordingSeriesStore interface {
 	// SaveRecordingSeriesForRule overwrites the series of the rule. An empty set is saved as an empty row.
-	SaveRecordingSeriesForRule(ctx context.Context, key models.AlertRuleKeyWithGroup, series []models.RecordingSeries) error
+	SaveRecordingSeriesForRule(ctx context.Context, key models.RuleKey, series []models.RecordingSeries) error
 	// ListRecordingSeries returns the series of every rule in the org, by rule UID.
 	ListRecordingSeries(ctx context.Context, orgID int64) (map[string][]models.RecordingSeries, error)
 	// DeleteRecordingSeriesForRule removes only the series. A rule that changed type keeps the
 	// alert state its new routine saved, even if the old routine deletes late.
-	DeleteRecordingSeriesForRule(ctx context.Context, key models.AlertRuleKeyWithGroup) error
+	DeleteRecordingSeriesForRule(ctx context.Context, key models.RuleKey) error
 	// FullSyncWithSeries is FullSync that also writes the series, including rows that have only series.
-	FullSyncWithSeries(ctx context.Context, instances []models.AlertInstance, series map[models.AlertRuleKey][]models.RecordingSeries, batchSize int, jitterFunc func(int) time.Duration) error
+	FullSyncWithSeries(ctx context.Context, instances []models.AlertInstance, series map[models.RuleKey][]models.RecordingSeries, batchSize int, jitterFunc func(int) time.Duration) error
 }
 
 // RecordingSeriesProvider is an optional addition to AlertInstancesProvider.
 type RecordingSeriesProvider interface {
-	GetRecordingSeries() map[models.AlertRuleKey][]models.RecordingSeries
-}
-
-type OrgReader interface {
-	FetchOrgIds(ctx context.Context) ([]int64, error)
-}
-
-// RuleReader represents the ability to fetch alert rules.
-type RuleReader interface {
-	ListAlertRules(ctx context.Context, query *models.ListAlertRulesQuery) (models.RulesGroup, error)
+	GetRecordingSeries() map[models.RuleKey][]models.RecordingSeries
 }
 
 // Historian maintains an audit log of alert state history.
@@ -76,5 +68,5 @@ type Historian interface {
 //
 //go:generate mockgen -destination=image_mock.go -package=state github.com/grafana/grafana/pkg/services/ngalert/state ImageCapturer
 type ImageCapturer interface {
-	NewImage(ctx context.Context, r *models.AlertRule) (*models.Image, error)
+	NewImageForRule(ctx context.Context, r *enginerule.Rule) (*models.Image, error)
 }

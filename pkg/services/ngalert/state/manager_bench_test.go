@@ -1,7 +1,6 @@
 package state_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -39,6 +38,7 @@ func BenchmarkProcessEvalResults(b *testing.B) {
 	sut := state.NewManager(cfg, state.NewNoopPersister())
 	now := time.Now().UTC()
 	rule := makeBenchRule()
+	r := state.RuleFromForTest(&rule)
 	results := makeBenchResults(100)
 	labels := map[string]string{}
 
@@ -46,7 +46,7 @@ func BenchmarkProcessEvalResults(b *testing.B) {
 	b.ResetTimer()
 
 	for range b.N {
-		ans, _ = sut.ProcessEvalResults(context.Background(), now, &rule, results, labels, nil)
+		ans, _ = sut.ProcessEvalResults(b.Context(), now, r, results, labels, nil)
 	}
 
 	b.StopTimer()

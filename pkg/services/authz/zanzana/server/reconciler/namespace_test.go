@@ -121,7 +121,7 @@ func newTestReconciler(pages [][]*openfgav1.Tuple) *Reconciler {
 }
 
 func TestComputeDiffStreaming(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("datasource permission downgrade keeps query tuple", func(t *testing.T) {
 		const group = "datasource.grafana.app"

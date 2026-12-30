@@ -104,7 +104,7 @@ func TestFeatureToggleEnvOverrides(t *testing.T) {
 		t.Setenv("GF_FEATURE_TOGGLES_someToggle", "false")
 
 		cfgFile := t.TempDir() + "/test.ini"
-		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nsomeToggle = true\n"), 0644)
+		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nsomeToggle = true\n"), 0o644)
 		require.NoError(t, err)
 
 		cfg := NewCfg()
@@ -165,7 +165,7 @@ func TestFeatureToggleEnvOverrides(t *testing.T) {
 		t.Setenv("GF_FEATURE_TOGGLES_someToggle", "")
 
 		cfgFile := t.TempDir() + "/test.ini"
-		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nsomeToggle = true\n"), 0644)
+		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nsomeToggle = true\n"), 0o644)
 		require.NoError(t, err)
 
 		cfg := NewCfg()
@@ -220,7 +220,7 @@ func TestFeatureToggleCmdOverrides(t *testing.T) {
 
 	t.Run("cmd override overrides ini-defined toggle", func(t *testing.T) {
 		cfgFile := t.TempDir() + "/test.ini"
-		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nsomeToggle = true\n"), 0644)
+		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nsomeToggle = true\n"), 0o644)
 		require.NoError(t, err)
 
 		cfg := NewCfg()
@@ -259,7 +259,7 @@ func TestFeatureToggleSourcePrecedence(t *testing.T) {
 		t.Setenv("GF_FEATURE_TOGGLES_myToggle", "false")
 
 		cfgFile := t.TempDir() + "/test.ini"
-		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nmyToggle = true\n"), 0644)
+		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nmyToggle = true\n"), 0o644)
 		require.NoError(t, err)
 
 		cfg := NewCfg()
@@ -289,7 +289,7 @@ func TestFeatureToggleSourcePrecedence(t *testing.T) {
 		t.Setenv("GF_FEATURE_TOGGLES_myToggle", "false")
 
 		cfgFile := t.TempDir() + "/test.ini"
-		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nmyToggle = maybe\n"), 0644)
+		err := os.WriteFile(cfgFile, []byte("[feature_toggles]\nmyToggle = maybe\n"), 0o644)
 		require.NoError(t, err)
 
 		cfg := NewCfg()

@@ -133,7 +133,7 @@ func TestShadowRBACClient_BatchCheck(t *testing.T) {
 				require.NoError(t, err)
 				shadowClient := client.(*ShadowRBACClient)
 
-				res, err := client.BatchCheck(context.Background(), newTestAuthInfo(), authlib.BatchCheckRequest{Namespace: "org-1"})
+				res, err := client.BatchCheck(t.Context(), newTestAuthInfo(), authlib.BatchCheckRequest{Namespace: "org-1"})
 
 				if tt.expectedErr != "" {
 					require.Error(t, err)
@@ -243,7 +243,7 @@ func TestShadowRBACClient_Check(t *testing.T) {
 				Name:      "dash1",
 			}
 
-			res, err := client.Check(context.Background(), newTestAuthInfo(), req, "folder1")
+			res, err := client.Check(t.Context(), newTestAuthInfo(), req, "folder1")
 
 			if tt.expectedErr != "" {
 				require.Error(t, err)
@@ -276,7 +276,7 @@ func TestShadowRBACClient_Check_MetricsOnMismatch(t *testing.T) {
 		require.NoError(t, err)
 		shadowClient := client.(*ShadowRBACClient)
 
-		res, err := client.Check(context.Background(), newTestAuthInfo(), authlib.CheckRequest{Namespace: "org-1"}, "")
+		res, err := client.Check(t.Context(), newTestAuthInfo(), authlib.CheckRequest{Namespace: "org-1"}, "")
 		require.NoError(t, err)
 		assert.True(t, res.Allowed, "should return zanzana result")
 

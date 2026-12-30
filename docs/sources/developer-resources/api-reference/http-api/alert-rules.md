@@ -62,7 +62,8 @@ An `AlertRule` resource contains the following fields in `metadata`, `spec`, and
 
 - **`metadata.name`:** Required on legacy storage; optional if unified storage is enabled and `metadata.generateName` is set. Identifies the rule UID in request paths.
 - **`metadata.annotations["grafana.app/folder"]`:** Required. UID of the folder that contains the rule.
-- **`metadata.annotations["grafana.com/provenance"]`:** Optional. Set to `api` to mark the rule as provisioned so it can't be edited in the Grafana UI, or omit it to allow UI edits.
+- **`metadata.annotations["grafana.com/provenance"]`:** Optional. On create, set it to `api` to mark the rule as provisioned so it can't be edited in the Grafana UI, or omit it to allow UI edits. On update, omitting it doesn't unlock a provisioned rule. Only legacy storage and dual-write modes use it; unified storage respects only the manager annotations. To learn how to lock and unlock rules, refer to [Rule provenance](#rule-provenance).
+- **`metadata.annotations["grafana.app/managedBy"]` and `metadata.annotations["grafana.app/managerId"]`:** Optional. Identify the tool that manages a provisioned rule, such as `terraform` or `kubectl`, and its identity. Grafana returns them on provisioned rules. When present, they take precedence over `grafana.com/provenance`. Send them back unchanged on update.
 - **`spec.title`:** Required. Display title of the alert rule (up to 190 characters).
 - **`spec.trigger.interval`:** Required. Evaluation interval as a Prometheus duration string, such as `1m`, that is a multiple of your instance's base evaluation interval.
 - **`spec.expressions`:** Required. Map of query and expression nodes keyed by `refId` (for example, `A`, `B`, `C`). Exactly one expression must set `"source": true` to mark the alert condition. Omit `datasourceUID` on server-side expression nodes (`__expr__`).
@@ -444,7 +445,7 @@ A `RecordingRule` resource (`recordingrules`) evaluates a metric expression on a
 
 ### Schema
 
-A `RecordingRule` resource uses the same folder and provenance annotations as `AlertRule` and contains the following fields in `spec` and `status`:
+A `RecordingRule` resource uses the same folder and provenance annotations as `AlertRule`, with the same [rule provenance](#rule-provenance) behavior, and contains the following fields in `spec` and `status`:
 
 - **`spec.title`:** Required. Display title of the recording rule.
 - **`spec.metric`:** Required. Valid Prometheus metric name to write, matching `^[a-zA-Z_:][a-zA-Z0-9_:]*$`.
@@ -878,6 +879,67 @@ The response returns `200 OK` with a `Status` object confirming deletion.
 - **Same-folder requirement:** All referenced recording rules and alert rules must already exist in the same folder as the `RuleSequence`.
 - **Single-sequence membership:** Each rule can belong to at most one `RuleSequence`, and `spec.trigger.interval` must be an integer multiple of your instance's base evaluation interval.
 
+## Rule provenance
+
+A provisioned alert or recording rule is locked: you can't edit it in the Grafana UI, only through the tool that provisioned it. Three annotations record who manages a rule:
+
+- **`grafana.com/provenance`:** The provisioning source, such as `api` or `file`. Empty or absent for rules that you can edit in the UI.
+- **`grafana.app/managedBy`:** The kind of manager, such as `terraform`, `kubectl`, `classic-api-provisioning`, or `repo`.
+- **`grafana.app/managerId`:** The identity of the manager, such as a Terraform workspace or a repository name.
+
+When a rule has `grafana.app/managedBy`, that annotation decides who manages it, and Grafana ignores `grafana.com/provenance` for that purpose.
+
+{{< admonition type="note" >}}
+`grafana.com/provenance` only has an effect when Grafana stores rules in legacy storage, including the dual-write modes of a migration to unified storage. When Grafana serves rules from unified storage only, it respects only `grafana.app/managedBy` and `grafana.app/managerId`. The provisioning permissions and the `403` and `409` responses described in this section don't apply in that mode.
+{{< /admonition >}}
+
+### Lock a rule
+
+To lock a rule when you create it, set `grafana.com/provenance` to `api`, or set `grafana.app/managedBy` and `grafana.app/managerId` to identify your tool. Omit all three annotations to create a rule that you can edit in the UI.
+
+### Unlock a rule
+
+To make a locked rule editable in the UI again, update it with the `grafana.app/managedBy` and `grafana.app/managerId` annotations removed and `grafana.com/provenance` set to `""`. You can send the rule from a `GET` response with these changes in a `PUT` request, or send a merge `PATCH` request.
+
+The following example unlocks an alert rule with a merge `PATCH`. For recording rules, use the `recordingrules` path.
+
+```http
+PATCH /apis/rules.alerting.grafana.app/v1beta1/namespaces/default/alertrules/high-cpu-usage HTTP/1.1
+Accept: application/json
+Content-Type: application/merge-patch+json
+Authorization: Bearer <SERVICE_ACCOUNT_TOKEN>
+
+{
+  "metadata": {
+    "annotations": {
+      "grafana.app/managedBy": null,
+      "grafana.app/managerId": null,
+      "grafana.com/provenance": ""
+    }
+  }
+}
+```
+
+To unlock a rule, you need the following:
+
+- **Permission to update the rule:** The same permissions as any other update of the rule.
+- **Permission to change the provisioning status:** One of `alert.provisioning.provenance:write`, `alert.provisioning:write`, or `alert.rules.provisioning:write`. Without it, the request returns `403 Forbidden`.
+- **A rule provisioned through an API:** You can unlock rules managed by the provisioning HTTP API, Terraform, `kubectl`, or Prometheus rule import. Rules provisioned from files or a Git repository return `409 Conflict`, because the files remain their source of truth. Change those rules at the source instead.
+
+### How updates change provenance
+
+An update changes who manages a rule only when the request asks for it. The following table shows how the API handles an update of a rule managed by Terraform:
+
+| Annotations in the update request                                                                  | Result                                                                                          |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Unchanged from the `GET` response.                                                                 | The rule stays managed by Terraform.                                                            |
+| `grafana.app/managedBy` and `grafana.app/managerId` removed, `grafana.com/provenance` set to `""`. | The rule is unlocked, if you have the required permissions.                                     |
+| Only `grafana.com/provenance` set to `""` or removed.                                              | The rule stays managed by Terraform, because `grafana.app/managedBy` takes precedence.          |
+| All three annotations omitted.                                                                     | `409 Conflict` if the update changes the rule. Either way, the rule stays managed by Terraform. |
+| `grafana.app/managedBy` set to another manager, such as `kubectl`.                                 | `409 Conflict`. The error names both managers.                                                  |
+
+Omitting the annotations doesn't unlock a rule, so a client that drops annotations it doesn't know can't unlock a rule by accident.
+
 ## Status codes
 
 The following sections list the status codes that the endpoints on this page return, by resource.
@@ -895,12 +957,13 @@ The endpoints for alert rules return the following status codes:
 | `401` | Unauthorized.                                                                                                                                                                                                  | All endpoints                                                                                                          |
 | `403` | Access denied.                                                                                                                                                                                                 | [List](#list-alert-rules), [Get](#get-an-alert-rule), [Delete](#delete-an-alert-rule)                                  |
 | `403` | Access denied, or the rule fails validation (for example, the folder is missing or doesn't exist, a duration or expression isn't valid, or the rule is in a `RuleSequence` and you move it to another folder). | [Update](#update-an-alert-rule)                                                                                        |
+| `403` | The update [unlocks the rule](#unlock-a-rule), but you don't have permission to change the provisioning status.                                                                                                | [Update](#update-an-alert-rule)                                                                                        |
 | `403` | Access denied (missing RBAC permission or alert rule quota reached), or the rule fails validation (for example, the folder is missing or doesn't exist, or a duration or expression isn't valid).              | [Create](#create-an-alert-rule)                                                                                        |
 | `403` | The alert rule is still referenced by a `RuleSequence`.                                                                                                                                                        | [Delete](#delete-an-alert-rule)                                                                                        |
 | `404` | Alert rule not found.                                                                                                                                                                                          | [Get](#get-an-alert-rule), [Update](#update-an-alert-rule), [Delete](#delete-an-alert-rule)                            |
 | `409` | Conflict (an alert rule with the same `metadata.name` already exists).                                                                                                                                         | [Create](#create-an-alert-rule)                                                                                        |
 | `409` | Conflict (`metadata.resourceVersion` doesn't match the stored version), if Grafana uses unified storage for alert rules. Legacy storage ignores `metadata.resourceVersion`.                                    | [Update](#update-an-alert-rule)                                                                                        |
-| `409` | Conflict (the alert rule is managed by a different provenance, for example file provisioning).                                                                                                                 | [Update](#update-an-alert-rule), [Delete](#delete-an-alert-rule)                                                       |
+| `409` | Conflict (the alert rule is managed by a different provenance or manager; refer to [How updates change provenance](#how-updates-change-provenance)).                                                           | [Update](#update-an-alert-rule), [Delete](#delete-an-alert-rule)                                                       |
 | `422` | Schema validation error (for example, `notificationSettings.type` is missing).                                                                                                                                 | [Create](#create-an-alert-rule)                                                                                        |
 | `422` | Schema validation error.                                                                                                                                                                                       | [Update](#update-an-alert-rule)                                                                                        |
 
@@ -918,11 +981,12 @@ The endpoints for recording rules return the following status codes:
 | `401` | Unauthorized.                                                                                                                                                                                                  | All endpoints                                                                                                                       |
 | `403` | Access denied.                                                                                                                                                                                                 | [List](#list-recording-rules), [Get](#get-a-recording-rule), [Delete](#delete-a-recording-rule)                                     |
 | `403` | Access denied, or the rule fails validation (for example, the folder is missing or doesn't exist, the metric or a duration isn't valid, or the rule is in a `RuleSequence` and you move it to another folder). | [Create](#create-a-recording-rule), [Update](#update-a-recording-rule)                                                              |
+| `403` | The update [unlocks the rule](#unlock-a-rule), but you don't have permission to change the provisioning status.                                                                                                | [Update](#update-a-recording-rule)                                                                                                  |
 | `403` | The recording rule is still referenced by a `RuleSequence`.                                                                                                                                                    | [Delete](#delete-a-recording-rule)                                                                                                  |
 | `404` | Recording rule not found.                                                                                                                                                                                      | [Get](#get-a-recording-rule), [Update](#update-a-recording-rule), [Delete](#delete-a-recording-rule)                                |
 | `409` | Conflict (a recording rule with the same `metadata.name` already exists).                                                                                                                                      | [Create](#create-a-recording-rule)                                                                                                  |
 | `409` | Conflict (`metadata.resourceVersion` doesn't match the stored version), if Grafana uses unified storage for recording rules. Legacy storage ignores `metadata.resourceVersion`.                                | [Update](#update-a-recording-rule)                                                                                                  |
-| `409` | Conflict (the recording rule is managed by a different provenance, for example file provisioning).                                                                                                             | [Update](#update-a-recording-rule), [Delete](#delete-a-recording-rule)                                                              |
+| `409` | Conflict (the recording rule is managed by a different provenance or manager; refer to [How updates change provenance](#how-updates-change-provenance)).                                                       | [Update](#update-a-recording-rule), [Delete](#delete-a-recording-rule)                                                              |
 | `422` | Schema validation error (for example, the metric name doesn't match the required pattern).                                                                                                                     | [Create](#create-a-recording-rule), [Update](#update-a-recording-rule)                                                              |
 
 ### Rule sequences
@@ -966,7 +1030,7 @@ When you migrate, consider the following differences:
 - **One resource per rule:** You no longer need to `PUT` an entire rule group to change evaluation intervals or rule membership. Each rule sets its own `spec.trigger.interval`, and ordered evaluation across rules uses `RuleSequence`.
 - **Metadata placement:** `uid` moves to `metadata.name`, `folderUID` moves to `metadata.annotations["grafana.app/folder"]`, and optimistic concurrency uses `metadata.resourceVersion`.
 - **Expressions map:** The legacy `data` array and top-level `condition` string become `spec.expressions`, a map keyed by `refId` where the alert condition or recorded query sets `"source": true` and `relativeTimeRange` uses duration strings (such as `"from": "5m", "to": "0s"`) instead of integer seconds.
-- **Provenance:** Instead of sending the `X-Disable-Provenance` request header, set `metadata.annotations["grafana.com/provenance"]` to `"api"` to lock a rule from UI edits, or omit the annotation to allow UI edits.
+- **Provenance:** Instead of sending the `X-Disable-Provenance` request header, set `metadata.annotations["grafana.com/provenance"]` to `"api"` when you create a rule to lock it from UI edits, or omit the annotation to allow UI edits. To unlock an existing rule, update it with the `grafana.app/managedBy` and `grafana.app/managerId` annotations removed and `grafana.com/provenance` set to `""`, as described in [Unlock a rule](#unlock-a-rule). Omitting the annotations on update doesn't unlock the rule.
 - **Notification endpoints:** Contact points, notification policies, templates, and mute timings are managed through the [Alert notifications HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/alert-notifications/).
 
 ## Related resources

@@ -183,6 +183,8 @@ export function TableNGWrap({
           // been designed against the Logs Table's own header controls yet, so this panel opts out
           // until that work happens.
           tableRefreshEnabled={false}
+          contentAwareWidthsEnabled={commonTableProps.tableRefreshEnabled}
+          rangeFiltersEnabled={commonTableProps.tableRefreshEnabled}
           // JSON syntax highlighting is currently limited to the standard Table panel.
           jsonSyntaxHighlightingEnabled={false}
           sortByBehavior="managed"

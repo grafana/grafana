@@ -1,7 +1,6 @@
 package clientauth
 
 import (
-	"context"
 	"net/http/httptest"
 	"testing"
 
@@ -34,7 +33,7 @@ func TestStaticNamespaceProvider(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := NewStaticNamespaceProvider(tt.namespace)
-			result := provider.GetNamespace(context.Background())
+			result := provider.GetNamespace(t.Context())
 			require.Equal(t, tt.expectedNamespace, result)
 		})
 	}

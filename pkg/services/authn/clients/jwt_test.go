@@ -260,7 +260,7 @@ func TestAuthenticateJWT(t *testing.T) {
 					jwtHeaderName: {"sample-token"}},
 			}
 
-			id, err := jwtClient.Authenticate(context.Background(), &authn.Request{
+			id, err := jwtClient.Authenticate(t.Context(), &authn.Request{
 				OrgID:       1,
 				HTTPRequest: validHTTPReq,
 			})
@@ -372,7 +372,7 @@ func TestJWTClaimConfig(t *testing.T) {
 			jwtClient := ProvideJWT(jwtService, connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
 				&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
 				cfg, tracing.InitializeTracerForTest())
-			_, err := jwtClient.Authenticate(context.Background(), &authn.Request{
+			_, err := jwtClient.Authenticate(t.Context(), &authn.Request{
 				OrgID:       1,
 				HTTPRequest: httpReq,
 			})
@@ -490,7 +490,7 @@ func TestJWTTest(t *testing.T) {
 					tc.reqHeaderName: {tc.token}},
 			}
 
-			got := jwtClient.Test(context.Background(), &authn.Request{
+			got := jwtClient.Test(t.Context(), &authn.Request{
 				OrgID:       1,
 				HTTPRequest: httpReq,
 			})
@@ -540,7 +540,7 @@ func TestJWTStripParam(t *testing.T) {
 		connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
 			&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
 		cfg, tracing.InitializeTracerForTest())
-	_, err := jwtClient.Authenticate(context.Background(), &authn.Request{
+	_, err := jwtClient.Authenticate(t.Context(), &authn.Request{
 		OrgID:       1,
 		HTTPRequest: httpReq,
 	})
@@ -599,7 +599,7 @@ func TestJWTSubClaimsConfig(t *testing.T) {
 		connectors.ProvideOrgRoleMapper(testConfigProvider(t, cfg),
 			&orgtest.FakeOrgService{ExpectedOrgs: []*org.OrgDTO{{ID: 4, Name: "Org4"}, {ID: 5, Name: "Org5"}}}),
 		cfg, tracing.InitializeTracerForTest())
-	identity, err := jwtClient.Authenticate(context.Background(), &authn.Request{
+	identity, err := jwtClient.Authenticate(t.Context(), &authn.Request{
 		OrgID:       1,
 		HTTPRequest: httpReq,
 	})

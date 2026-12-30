@@ -2,7 +2,12 @@ import { css, cx } from '@emotion/css';
 import * as React from 'react';
 import { type ReactNode, useState } from 'react';
 
-import { type DataQuery, type DataSourceInstanceSettings, type GrafanaTheme2 } from '@grafana/data';
+import {
+  type DataQuery,
+  type DataSourceInstanceListItem,
+  type DataSourceInstanceSettings,
+  type GrafanaTheme2,
+} from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { FieldValidationMessage, Icon, Input, useStyles2 } from '@grafana/ui';
@@ -14,7 +19,7 @@ export interface Props<TQuery extends DataQuery = DataQuery> {
   hidden?: boolean;
   dataSource: DataSourceInstanceSettings;
   renderExtras?: () => ReactNode;
-  onChangeDataSource?: (settings: DataSourceInstanceSettings) => void;
+  onChangeDataSource?: (settings: DataSourceInstanceListItem) => void;
   onChange: (query: TQuery) => void;
   collapsedText: string | null;
   alerting?: boolean;

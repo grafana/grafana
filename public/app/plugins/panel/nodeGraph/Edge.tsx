@@ -3,14 +3,10 @@ import { type MouseEvent, memo } from 'react';
 import { t } from '@grafana/i18n';
 
 import { EdgeArrowMarker } from './EdgeArrowMarker';
-import { computeNodeCircumferenceStrokeWidth, nodeR } from './Node';
+import { computeNodeCircumferenceStrokeWidth } from './Node';
+import { defaultEdgeColor, defaultHighlightedEdgeColor, nodeR } from './consts';
 import { type EdgeDatumLayout } from './types';
 import { shortenLine } from './utils';
-
-// Edges are drawn over the graph alongside user-supplied series colours, so they hold a fixed
-// value in both themes rather than following the theme surface.
-const defaultHighlightedEdgeColor = '#a00';
-export const defaultEdgeColor = '#999';
 
 interface Props {
   edge: EdgeDatumLayout;

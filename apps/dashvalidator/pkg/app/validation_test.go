@@ -177,7 +177,7 @@ func TestHandleCheck_InvalidJSON(t *testing.T) {
 		map[string]validator.DatasourceValidator{},
 	)
 
-	_ = handler(context.Background(), recorder, req)
+	_ = handler(t.Context(), recorder, req)
 
 	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 
@@ -253,9 +253,9 @@ func TestHandleCheck_DatasourcePermissions(t *testing.T) {
 
 	t.Run("no identity in context returns 401", func(t *testing.T) {
 		handler := handleCheckRoute(logging.DefaultLogger, provider, map[string]validator.DatasourceValidator{})
-		recorder, req := makeRequest(context.Background())
+		recorder, req := makeRequest(t.Context())
 
-		_ = handler(context.Background(), recorder, req)
+		_ = handler(t.Context(), recorder, req)
 
 		assert.Equal(t, http.StatusUnauthorized, recorder.Code)
 		var resp map[string]string
@@ -266,7 +266,7 @@ func TestHandleCheck_DatasourcePermissions(t *testing.T) {
 	user := &identity.StaticRequester{OrgRole: authlib.RoleEditor, UserID: 1, OrgID: 1}
 
 	t.Run("user with scoped access passes permission check", func(t *testing.T) {
-		ctx := identity.WithRequester(context.TODO(), user)
+		ctx := identity.WithRequester(t.Context(), user)
 
 		handler := handleCheckRoute(logging.DefaultLogger, provider, map[string]validator.DatasourceValidator{})
 		recorder, req := makeRequest(ctx)
@@ -281,7 +281,7 @@ func TestHandleCheck_DatasourcePermissions(t *testing.T) {
 	// the "user lacks scoped access" test case
 	t.Run("user without scoped access returns 403", func(t *testing.T) {
 		provider := &fakeDatasourceProvider{allowedUIDs: map[string]bool{"not-target-ds": true}}
-		ctx := identity.WithRequester(context.TODO(), user)
+		ctx := identity.WithRequester(t.Context(), user)
 
 		handler := handleCheckRoute(logging.DefaultLogger, provider, map[string]validator.DatasourceValidator{})
 
@@ -460,7 +460,7 @@ func executeValidationRequest(t *testing.T, body checkRequest) *httptest.Respons
 			// Recover from nil pointer dereference that occurs after validation passes
 			_ = recover()
 		}()
-		_ = handler(context.Background(), recorder, req)
+		_ = handler(t.Context(), recorder, req)
 	}()
 
 	return recorder

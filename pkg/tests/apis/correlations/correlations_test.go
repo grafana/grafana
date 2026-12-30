@@ -1,7 +1,6 @@
 package correlations
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -58,7 +57,7 @@ func TestIntegrationCorrelations(t *testing.T) {
 				Type:  "testdata",
 			})
 
-			ctx := context.Background()
+			ctx := t.Context()
 			kind := correlationsV0.CorrelationKind()
 			correlationsClient := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,

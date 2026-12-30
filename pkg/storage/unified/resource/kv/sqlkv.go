@@ -75,7 +75,8 @@ func (k *SqlKV) getQueryBuilder(section string) (*queryBuilder, error) {
 		tableName = "pending_tenant_deletions"
 	case LeasesSection:
 		tableName = "kv_leases"
-	case SearchSnapshotManifestSection:
+	case SearchSnapshotManifestSection, ExternalSearchIndexSection:
+		// Reuse the key/value table; each section has its own key prefix.
 		tableName = "search_snapshot_manifest"
 	case SearchSnapshotDataSection:
 		tableName = "search_snapshot_data"
@@ -552,9 +553,9 @@ func (k *SqlKV) Batch(ctx context.Context, section string, ops []BatchOp) error 
 		return fmt.Errorf("too many operations: %d > %d", len(ops), MaxBatchOps)
 	}
 
-	for _, op := range ops {
-		if op.Mode != BatchOpDelete && len(op.Value) == 0 {
-			return ErrEmptyValue
+	for i, op := range ops {
+		if (op.Mode != BatchOpDelete && len(op.Value) == 0) || (op.Mode == BatchOpCompareAndSwap && len(op.Expected) == 0) {
+			return &BatchError{Err: ErrEmptyValue, Index: i, Op: op}
 		}
 	}
 
@@ -584,6 +585,8 @@ func (k *SqlKV) Batch(ctx context.Context, section string, ops []BatchOp) error 
 			opErr = k.batchPut(ctx, tx, qb, keyPath, op.Value)
 		case BatchOpDelete:
 			opErr = k.batchDeleteOp(ctx, tx, qb, keyPath)
+		case BatchOpCompareAndSwap:
+			opErr = k.batchCompareAndSwap(ctx, tx, qb, keyPath, op.Expected, op.Value)
 		default:
 			opErr = fmt.Errorf("unknown operation mode: %d", op.Mode)
 		}
@@ -606,9 +609,118 @@ func (k *SqlKV) batchPut(ctx context.Context, conn dbtx, qb *queryBuilder, keyPa
 	return err
 }
 
+// ErrConcurrentReplace reports that a SqlKV batch operation gave up because
+// other transactions kept deleting and re-creating its key while it waited.
+// The key existed throughout and the batch was rolled back, so it may be
+// retried.
+var ErrConcurrentReplace = errors.New("key was replaced concurrently")
+
+// maxReplacedRowRetries bounds how often retryReplacedRow retries a statement.
+const maxReplacedRowRetries = 3
+
+// retryReplacedRow runs find, which reports whether a statement on keyPath
+// found its row. On Postgres at read committed, a statement that waits on the
+// lock of a row another transaction deletes and re-creates finds the row
+// deleted and can't see the new one, which a new statement can. So when find
+// finds nothing, a new statement checks whether the key exists, and if it
+// does, find runs again. Without this the key would be reported missing
+// although it never was.
+func (k *SqlKV) retryReplacedRow(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string, find func() (bool, error)) (bool, error) {
+	found, err := find()
+	if found || err != nil || k.dialect.Name() != "postgres" {
+		return found, err
+	}
+	query, args := qb.buildExistsQuery(keyPath)
+	for range maxReplacedRowRetries {
+		var exists int
+		if err := conn.QueryRowContext(ctx, query, args...).Scan(&exists); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return false, nil
+			}
+			return false, err
+		}
+		if found, err = find(); found || err != nil {
+			return found, err
+		}
+	}
+	return false, fmt.Errorf("%w: %q, %d times while waiting for its lock", ErrConcurrentReplace, keyPath, maxReplacedRowRetries+1)
+}
+
+// batchCompareAndSwap updates keyPath's value if it still holds expected.
+func (k *SqlKV) batchCompareAndSwap(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string, expected, value []byte) error {
+	if k.dialect.Name() == "sqlite" {
+		return k.sqliteCompareAndSwap(ctx, conn, qb, keyPath, expected, value)
+	}
+
+	query, args := qb.buildLockValueQuery(keyPath)
+	var current []byte
+	found, err := k.retryReplacedRow(ctx, conn, qb, keyPath, func() (bool, error) {
+		err := conn.QueryRowContext(ctx, query, args...).Scan(&current)
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return err == nil, err
+	})
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrNotFound
+	}
+	if !bytes.Equal(current, expected) {
+		return ErrCompareAndSwapFailed
+	}
+	// The lock already guards a swap to the same value, and skipping the
+	// UPDATE spares Postgres a new row version.
+	if bytes.Equal(value, expected) {
+		return nil
+	}
+	query, args = qb.buildUpdateDatastoreQuery(keyPath, value)
+	_, err = conn.ExecContext(ctx, query, args...)
+	return err
+}
+
+// sqliteCompareAndSwap writes first so it waits for the write lock: a
+// transaction that reads first can't upgrade its lock while another writer
+// commits, and fails with SQLITE_BUSY instead. Holding the write lock, the
+// follow-up existence check sees the same state as the UPDATE.
+func (k *SqlKV) sqliteCompareAndSwap(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string, expected, value []byte) error {
+	query, args := qb.buildSQLiteCompareAndSwapQuery(keyPath, expected, value)
+	result, err := conn.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+
+	query, args = qb.buildExistsQuery(keyPath)
+	var exists int
+	if err := conn.QueryRowContext(ctx, query, args...).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	return ErrCompareAndSwapFailed
+}
+
+// batchDeleteOp deletes keyPath. On Postgres a delete that waited on a
+// replaced row would otherwise succeed and leave the new row in place.
 func (k *SqlKV) batchDeleteOp(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string) error {
 	query, args := qb.buildDeleteQuery(keyPath)
-	_, err := conn.ExecContext(ctx, query, args...)
+	_, err := k.retryReplacedRow(ctx, conn, qb, keyPath, func() (bool, error) {
+		result, err := conn.ExecContext(ctx, query, args...)
+		if err != nil {
+			return false, err
+		}
+		n, err := result.RowsAffected()
+		return n > 0, err
+	})
 	return err
 }
 
@@ -651,16 +763,16 @@ func isDuplicateKeyError(err error) bool {
 // Returns ErrNotFound when the key does not exist.
 func (k *SqlKV) batchUpdate(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string, value []byte) error {
 	query, args := qb.buildUpdateDatastoreQuery(keyPath, value)
-	result, err := conn.ExecContext(ctx, query, args...)
-	if err != nil {
+	updated, err := k.retryReplacedRow(ctx, conn, qb, keyPath, func() (bool, error) {
+		result, err := conn.ExecContext(ctx, query, args...)
+		if err != nil {
+			return false, err
+		}
+		n, err := result.RowsAffected()
+		return n > 0, err
+	})
+	if err != nil || updated {
 		return err
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		return nil
 	}
 	if k.dialect.Name() != "mysql" {
 		return ErrNotFound

@@ -7,7 +7,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/infra/log"
 )
 
@@ -30,7 +30,7 @@ func newInstrumentedStore(innerStore Store, tracer trace.Tracer, metrics *Metric
 	}
 }
 
-func (s *instrumentedStore) Get(ctx context.Context, namespace, name string) (out *annotationV0.Annotation, err error) {
+func (s *instrumentedStore) Get(ctx context.Context, namespace, name string) (out *annotationv1beta1.Annotation, err error) {
 	ctx, span := s.tracer.Start(ctx, "annotation.store.get", trace.WithAttributes(
 		attribute.String("namespace", namespace),
 		attribute.String("name", name),
@@ -67,7 +67,7 @@ func (s *instrumentedStore) List(ctx context.Context, namespace string, opts Lis
 	return s.innerStore.List(ctx, namespace, opts)
 }
 
-func (s *instrumentedStore) Create(ctx context.Context, anno *annotationV0.Annotation) (out *annotationV0.Annotation, err error) {
+func (s *instrumentedStore) Create(ctx context.Context, anno *annotationv1beta1.Annotation) (out *annotationv1beta1.Annotation, err error) {
 	ctx, span := s.tracer.Start(ctx, "annotation.store.create", trace.WithAttributes(
 		attribute.String("namespace", anno.Namespace),
 	))
@@ -78,7 +78,7 @@ func (s *instrumentedStore) Create(ctx context.Context, anno *annotationV0.Annot
 	return s.innerStore.Create(ctx, anno)
 }
 
-func (s *instrumentedStore) Update(ctx context.Context, anno *annotationV0.Annotation) (out *annotationV0.Annotation, err error) {
+func (s *instrumentedStore) Update(ctx context.Context, anno *annotationv1beta1.Annotation) (out *annotationv1beta1.Annotation, err error) {
 	ctx, span := s.tracer.Start(ctx, "annotation.store.update", trace.WithAttributes(
 		attribute.String("namespace", anno.Namespace),
 		attribute.String("name", anno.Name),

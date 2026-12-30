@@ -24,6 +24,22 @@ const setup = (jsx: JSX.Element) => {
 const mockOnClick = jest.fn();
 
 describe('Tag', () => {
+  it.each([false, true])('preserves tag dimensions with visual refresh %s', (visualDesignRefresh) => {
+    const theme = createTheme();
+    theme.flags.visualDesignRefresh = visualDesignRefresh;
+    render(
+      <ThemeContext.Provider value={theme}>
+        <Tag name="service" />
+      </ThemeContext.Provider>
+    );
+    expect(screen.getByText('service')).toHaveStyle({
+      fontSize: '12px',
+      lineHeight: '1.5',
+      paddingBlock: '3px',
+      paddingInline: visualDesignRefresh ? '8px' : '6px',
+    });
+  });
+
   it('exposes the native disabled state without adding wrapper ARIA', () => {
     const onRemove = jest.fn();
     const { rerender } = render(<Tag name="service" title="Tag details" onRemove={onRemove} />);

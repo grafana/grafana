@@ -1,6 +1,6 @@
-import { isEmpty, noop } from 'lodash';
+import { isEmpty, noop, pick } from 'lodash';
 import { useMemo } from 'react';
-import { Controller, useFormContext } from 'react-hook-form';
+import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useToggle } from 'react-use';
 
 import { useDataSourcesWithValidRecordingTargetByUid } from '@grafana/alerting/internal';
@@ -26,13 +26,14 @@ import { ProvisioningAwareFolderPicker } from 'app/features/provisioning/compone
 import { type RulerRulesConfigDTO } from 'app/types/unified-alerting-dto';
 
 import { CreateNewFolder } from '../../create-folder/CreateNewFolder';
+import { OverwriteCheckFailedAlert } from '../OverwriteCheckFailedAlert';
 import { isAutoSyncSelected } from '../Wizard/steps';
 import { useRulesToImport } from '../hooks';
 import { type ImportFormValues } from '../types';
 
 import { ImportSourceCard } from './ImportSourceCard';
 import { usePredictedAutoSyncIdentifier } from './useAutoSyncPrediction';
-import { getRoutingTreeOptions, isStep2Valid } from './utils';
+import { RULES_SPEC_FIELDS, buildRulesImportSpec, getRoutingTreeOptions } from './utils';
 
 interface Step2ContentProps {
   step1Completed: boolean;
@@ -91,14 +92,15 @@ export function Step2Content({ step1Completed, canImport }: Step2ContentProps) {
   );
   const createdTreeName = autoSyncSelected ? (autoSyncIdentifier ?? '') : policyTreeName;
 
-  const { someRulesAreSkipped, rulesThatMightBeOverwritten } = useRulesToImport({
-    rulesSource,
-    rulesDatasourceName,
-    rulesYamlFile,
-    namespace,
-    ruleGroup,
-    targetFolder,
-  });
+  const { someRulesAreSkipped, rulesThatMightBeOverwritten, overwriteCheckFailed, retryOverwriteCheck } =
+    useRulesToImport({
+      rulesSource,
+      rulesDatasourceName,
+      rulesYamlFile,
+      namespace,
+      ruleGroup,
+      targetFolder,
+    });
 
   const { trees: existingTrees, isLoading: isLoadingRoutingTrees } = useRoutingTrees();
   const existingTreeOptions = useMemo(() => buildRoutingTreeOptions(existingTrees), [existingTrees]);
@@ -288,6 +290,7 @@ export function Step2Content({ step1Completed, canImport }: Step2ContentProps) {
       )}
 
       {/* Override Warning */}
+      {overwriteCheckFailed && <OverwriteCheckFailedAlert onRetry={retryOverwriteCheck} />}
       {!isEmpty(rulesThatMightBeOverwritten) && (
         <OverrideWarning rulesThatMightBeOverwritten={rulesThatMightBeOverwritten} />
       )}
@@ -335,42 +338,22 @@ function OverrideWarning({ rulesThatMightBeOverwritten }: { rulesThatMightBeOver
  */
 export function useStep2Validation(canImport: boolean): boolean {
   const {
-    watch,
+    control,
     formState: { errors },
   } = useFormContext<ImportFormValues>();
-  const [
-    rulesSource,
-    rulesDatasourceUID,
-    rulesYamlFile,
-    yamlImportTargetDatasourceUID,
-    selectedRoutingTree,
-    targetDatasourceUID,
-  ] = watch([
-    'rulesSource',
-    'rulesDatasourceUID',
-    'rulesYamlFile',
-    'yamlImportTargetDatasourceUID',
-    'selectedRoutingTree',
-    'targetDatasourceUID',
-  ]);
+  const values = useWatch({ control, compute: (formValues) => pick(formValues, RULES_SPEC_FIELDS) });
+  const spec = buildRulesImportSpec(values);
 
-  const hasStep2Errors =
-    !!errors.rulesSource ||
-    (rulesSource === 'datasource' && !!errors.rulesDatasourceUID) ||
-    (rulesSource === 'yaml' && (!!errors.rulesYamlFile || !!errors.yamlImportTargetDatasourceUID)) ||
-    !!errors.selectedRoutingTree ||
-    !!errors.targetDatasourceUID;
-
-  if (!canImport || hasStep2Errors) {
+  if (!canImport || !spec) {
     return false;
   }
 
-  return isStep2Valid({
-    rulesSource,
-    rulesYamlFile,
-    rulesDatasourceUID,
-    yamlImportTargetDatasourceUID,
-    selectedRoutingTree,
-    targetDatasourceUID,
-  });
+  const hasStep2Errors =
+    Boolean(errors.rulesSource) ||
+    (spec.type === 'datasource' && Boolean(errors.rulesDatasourceUID)) ||
+    (spec.type === 'yaml' && (Boolean(errors.rulesYamlFile) || Boolean(errors.yamlImportTargetDatasourceUID))) ||
+    Boolean(errors.selectedRoutingTree) ||
+    Boolean(errors.targetDatasourceUID);
+
+  return !hasStep2Errors;
 }

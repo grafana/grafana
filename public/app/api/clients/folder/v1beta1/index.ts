@@ -4,7 +4,7 @@ import { TEAM_FOLDERS_UID } from 'app/features/search/constants';
 import { dispatch } from 'app/store/store';
 import { type DescendantCount } from 'app/types/folders';
 
-import { getParsedCounts } from './utils';
+import { getParsedCounts } from './counts';
 
 async function refreshTeamFolders() {
   // Lazy-imported to avoid a circular dependency: state/actions reaches this module through the

@@ -128,7 +128,7 @@ func TestServer_Run_Error(t *testing.T) {
 
 func TestServer_Shutdown(t *testing.T) {
 	t.Run("successful shutdown", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		// Dedicated types so dskit module names differ (*testService vs shutdownDisabledBGTestService).
 		s := testServer(t, newTestService(nil, false, nil), shutdownDisabledBGTestService{})
 		ch := make(chan error)

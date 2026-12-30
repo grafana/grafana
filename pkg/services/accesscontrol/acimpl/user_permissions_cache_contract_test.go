@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -30,7 +29,7 @@ func TestIntegrationGetUserPermissions_ContractDirectCache(t *testing.T) {
 			t.Run(fmt.Sprintf("cache=%t/%s", cache, refresh.name), func(t *testing.T) {
 				s := setupTestEnv(t, false)
 				s.cfg.RBAC.PermissionCache = cache
-				ctx := context.Background()
+				ctx := t.Context()
 				requester := &user.SignedInUser{UserID: 7, UserUID: "user-seven", OrgID: 1, OrgRole: org.RoleNone}
 				addContractUserGrant(t, s.sql, "managed:changing", 1, 7,
 					accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:a"})

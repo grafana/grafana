@@ -1,6 +1,9 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
+import { getDefaultTimeRange, LoadingState } from '@grafana/data';
 import { type DataQuery } from '@grafana/schema';
 
 import { type ActionItem } from '../../../actionItem';
@@ -12,12 +15,9 @@ import { QueryCard } from './QueryCard';
 import { SidebarCard } from './SidebarCard';
 import { TransformationCard } from './TransformationCard';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getDataSourceSrv: () => ({
-    getInstanceSettings: () => ds1SettingsMock,
-  }),
-}));
+beforeEach(() => {
+  seedDataSources([ds1SettingsMock], { legacySrv: 'none' });
+});
 
 interface RenderSidebarCardProps {
   id?: string;
@@ -66,6 +66,7 @@ function renderSidebarCard({
       isSelected={isSelected}
       isMultiSelected={isMultiSelected}
       id={id}
+      name={id}
       onSelect={onSelect}
       onToggleMultiSelect={onToggleMultiSelect}
       onDelete={actionsOverrides.onDelete}
@@ -111,7 +112,7 @@ describe('SidebarCard', () => {
         uiStateOverrides: { setSelectedQuery, toggleQuerySelection },
       });
 
-      await user.click(screen.getByRole('button', { name: /select card A/i }));
+      await user.click(screen.getByRole('button', { name: 'A' }));
 
       // Plain card click activates the editor — it does NOT touch the bulk-selection API.
       expect(setSelectedQuery).toHaveBeenCalledWith(query);
@@ -137,13 +138,13 @@ describe('SidebarCard', () => {
         uiStateOverrides: { setSelectedTransformation, toggleTransformationSelection },
       });
 
-      await user.click(screen.getByRole('button', { name: /select card organize/i }));
+      await user.click(screen.getByRole('button', { name: 'organize' }));
 
       expect(setSelectedTransformation).toHaveBeenCalledWith(transformation);
       expect(toggleTransformationSelection).not.toHaveBeenCalled();
     });
 
-    it('selects a query when its data-query-sidebar-card container is clicked programmatically', () => {
+    it('selects a query when its data-query-sidebar-card container is clicked programmatically', async () => {
       const query: DataQuery = { refId: 'A', datasource: { type: 'test', uid: 'test' } };
       const setSelectedQuery = jest.fn();
 
@@ -152,6 +153,7 @@ describe('SidebarCard', () => {
         uiStateOverrides: { setSelectedQuery },
       });
 
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
       const card = container.querySelector<HTMLElement>('[data-query-sidebar-card="A"]');
       expect(card).toBeInTheDocument();
       card?.click();
@@ -185,14 +187,48 @@ describe('SidebarCard', () => {
     });
   });
 
+  describe('data source logo', () => {
+    const otherDsSettings = {
+      ...ds1SettingsMock,
+      id: 2,
+      uid: 'other',
+      name: 'Other DS',
+      type: 'other',
+      meta: { ...ds1SettingsMock.meta, id: 'other', name: 'Other' },
+    };
+
+    function SwitchableQueryCard() {
+      const [query, setQuery] = useState<DataQuery>({ refId: 'A', datasource: { type: 'test', uid: 'test' } });
+      return (
+        <>
+          <button onClick={() => setQuery({ refId: 'A', datasource: { type: 'other', uid: 'other' } })}>
+            Switch data source
+          </button>
+          <QueryCard query={query} />
+        </>
+      );
+    }
+
+    it('does not show the previous logo while the new data source loads', async () => {
+      seedDataSources([ds1SettingsMock, otherDsSettings], { legacySrv: 'none' });
+      renderWithQueryEditorProvider(<SwitchableQueryCard />);
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Switch data source' }));
+
+      expect(screen.queryByAltText('Test logo')).not.toBeInTheDocument();
+      expect(await screen.findByAltText('Other logo')).toBeInTheDocument();
+    });
+  });
+
   describe('add button and menu', () => {
     it('renders the default card with actions, unpressed state, and no checkbox or hidden icon', () => {
       renderSidebarCard();
 
-      expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /add below A/i })).toBeInTheDocument();
       expect(screen.getByText('Card content')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /select card A/i })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: 'A' })).toHaveAttribute('aria-pressed', 'false');
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
       expect(screen.queryByTestId('icon-eye-slash')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /hide query/i })).toBeInTheDocument();
@@ -247,7 +283,7 @@ describe('SidebarCard', () => {
     it('plain click on the card calls onSelect with no arguments', async () => {
       const { user, onSelect } = renderSidebarCard({ id: 'A' });
 
-      await user.click(screen.getByRole('button', { name: /select card A/i }));
+      await user.click(screen.getByRole('button', { name: 'A' }));
 
       expect(onSelect).toHaveBeenCalledTimes(1);
       expect(onSelect).toHaveBeenCalledWith();
@@ -256,7 +292,7 @@ describe('SidebarCard', () => {
     it('Enter on the card calls onSelect with no arguments', async () => {
       const { user, onSelect } = renderSidebarCard({ id: 'A' });
 
-      const card = screen.getByRole('button', { name: /select card A/i });
+      const card = screen.getByRole('button', { name: 'A' });
       await user.click(card);
       onSelect.mockClear();
       await user.keyboard('[Enter]');
@@ -269,7 +305,7 @@ describe('SidebarCard', () => {
       // Bulk multi-select is driven by the checkbox; the card body only ever activates.
       const { user, onSelect, onToggleMultiSelect } = renderSidebarCard({ id: 'A', multiSelectMode: true });
 
-      const card = screen.getByRole('button', { name: /select card A/i });
+      const card = screen.getByRole('button', { name: 'A' });
       await user.keyboard('[ControlLeft>]');
       await user.click(card);
       await user.keyboard('[/ControlLeft]');
@@ -281,7 +317,7 @@ describe('SidebarCard', () => {
     it('Shift+click on the card body does NOT range-select via the bulk handler', async () => {
       const { user, onSelect, onToggleMultiSelect } = renderSidebarCard({ id: 'A', multiSelectMode: true });
 
-      const card = screen.getByRole('button', { name: /select card A/i });
+      const card = screen.getByRole('button', { name: 'A' });
       await user.keyboard('[ShiftLeft>]');
       await user.click(card);
       await user.keyboard('[/ShiftLeft]');
@@ -292,7 +328,7 @@ describe('SidebarCard', () => {
 
     it('sets aria-pressed to true when isSelected is true', () => {
       renderSidebarCard({ id: 'A', isSelected: true });
-      expect(screen.getByRole('button', { name: /select card A/i })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'A' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('fires a DOM blur on the focused editor even when mousedown preventDefault blocks focus transfer', async () => {
@@ -314,7 +350,7 @@ describe('SidebarCard', () => {
       editorLike.focus();
 
       try {
-        await user.click(screen.getByRole('button', { name: /select card A/i }));
+        await user.click(screen.getByRole('button', { name: 'A' }));
 
         expect(onEditorBlur).toHaveBeenCalled();
         expect(onSelect).toHaveBeenCalled();
@@ -364,7 +400,7 @@ describe('SidebarCard', () => {
       const item: ActionItem = { id: 'A', type: QueryEditorType.Query, isHidden: false };
 
       renderWithQueryEditorProvider(
-        <SidebarCard id="A" isSelected={false} item={item} onSelect={jest.fn()}>
+        <SidebarCard id="A" name="A" isSelected={false} item={item} onSelect={jest.fn()}>
           <span>Card content</span>
         </SidebarCard>,
         { queries, uiStateOverrides: { multiSelectMode: true } }
@@ -468,13 +504,84 @@ describe('SidebarCard', () => {
       });
 
       // Hover and focus the card to surface any actions that would normally appear on interaction.
-      const card = screen.getByRole('button', { name: /select card A/i });
+      const card = screen.getByRole('button', { name: 'A' });
       await user.hover(card);
       fireEvent.focus(card);
 
       expect(screen.queryByRole('button', { name: /hide query/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /duplicate query/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /remove query/i })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('accessible names and state', () => {
+    const datasource = { type: 'test', uid: 'test' };
+    const organize: Transformation = {
+      transformId: 'organize-0',
+      registryItem: { name: 'Organize fields by name' } as Transformation['registryItem'],
+      transformConfig: { id: 'organize', options: {} },
+    };
+    const disabledOrganize: Transformation = {
+      ...organize,
+      transformConfig: { ...organize.transformConfig, disabled: true },
+    };
+
+    it('names the select control and add button after the transformation display name, not its transformId', () => {
+      renderWithQueryEditorProvider(<TransformationCard transformation={organize} />, { transformations: [organize] });
+
+      expect(screen.getByRole('button', { name: 'Organize fields by name' })).toHaveAttribute('aria-pressed', 'false');
+      expect(
+        screen.getByRole('button', { name: 'Add transformation below Organize fields by name' })
+      ).toBeInTheDocument();
+    });
+
+    it('names the bulk checkbox after the transformation display name', () => {
+      renderWithQueryEditorProvider(<TransformationCard transformation={organize} />, {
+        transformations: [organize],
+        uiStateOverrides: { multiSelectMode: true },
+      });
+
+      expect(
+        screen.getByRole('checkbox', { name: 'Include Organize fields by name in bulk selection' })
+      ).not.toBeChecked();
+    });
+
+    it('describes a hidden query without changing its name', async () => {
+      renderWithQueryEditorProvider(<QueryCard query={{ refId: 'A', hide: true, datasource }} />);
+
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).toHaveAccessibleDescription('Hidden');
+    });
+
+    it('describes a disabled transformation without changing its name', () => {
+      renderWithQueryEditorProvider(<TransformationCard transformation={disabledOrganize} />);
+
+      expect(screen.getByRole('button', { name: 'Organize fields by name' })).toHaveAccessibleDescription('Disabled');
+    });
+
+    it('describes a query card with an error by its error message', async () => {
+      const query: DataQuery = { refId: 'A', datasource };
+      renderWithQueryEditorProvider(<QueryCard query={query} />, {
+        queries: [query],
+        qrState: {
+          data: {
+            state: LoadingState.Error,
+            series: [],
+            timeRange: getDefaultTimeRange(),
+            errors: [{ refId: 'A', message: 'Field "value" not found' }],
+          },
+        },
+      });
+
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).toHaveAccessibleDescription('Error: Field "value" not found');
+    });
+
+    it('gives a visible, error-free card no state description', async () => {
+      renderWithQueryEditorProvider(<QueryCard query={{ refId: 'A', datasource }} />);
+
+      expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).not.toHaveAttribute('aria-describedby');
     });
   });
 });

@@ -1,7 +1,6 @@
 package collections
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -53,7 +52,7 @@ func TestIntegrationStars(t *testing.T) {
 		}
 
 		t.Run(fmt.Sprintf("test stars (routed:%t)", routed), func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			starsClient := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  collections.StarsResourceInfo.GroupVersionResource(),
@@ -81,7 +80,14 @@ func TestIntegrationStars(t *testing.T) {
 					res := req.AbsPath("apis", "collections.grafana.app", "v1alpha1",
 						"namespaces", "default", "stars", adminStarName,
 						"update", "dashboard.grafana.app", "Dashboard", uid).Do(ctx)
-					require.NoError(t, res.Error(), "star %s (remove:%t)", uid, remove)
+					raw, err := res.Raw()
+					require.NoError(t, err, "star %s (remove:%t)", uid, remove)
+					var status metav1.Status
+					require.NoError(t, json.Unmarshal(raw, &status))
+					require.Equal(t, "Status", status.Kind, string(raw))
+					require.Equal(t, "v1", status.APIVersion)
+					require.Equal(t, metav1.StatusSuccess, status.Status)
+					require.Equal(t, int32(http.StatusOK), status.Code)
 					return
 				}
 				method := http.MethodPost
@@ -99,7 +105,7 @@ func TestIntegrationStars(t *testing.T) {
 
 			// Create 5 dashboards
 			for i := range 5 {
-				_, err := dashboardClient.Resource.Create(context.Background(), &unstructured.Unstructured{
+				_, err := dashboardClient.Resource.Create(t.Context(), &unstructured.Unstructured{
 					Object: map[string]any{
 						"apiVersion": dashboardV1.DashboardResourceInfo.GroupVersion().String(),
 						"kind":       "Dashboard",
@@ -115,7 +121,7 @@ func TestIntegrationStars(t *testing.T) {
 				}, metav1.CreateOptions{})
 				require.NoError(t, err)
 			}
-			found, err := dashboardClient.Resource.List(context.Background(), metav1.ListOptions{})
+			found, err := dashboardClient.Resource.List(t.Context(), metav1.ListOptions{})
 			require.NoError(t, err)
 			require.Len(t, found.Items, 5, "should be 5 dashboards")
 
@@ -287,7 +293,7 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 		}
 
 		t.Run(fmt.Sprintf("upsert stars (routed:%t)", routed), func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			gvr := collections.StarsResourceInfo.GroupVersionResource()
 			viewer := helper.Org1.Viewer
 			editor := helper.Org1.Editor

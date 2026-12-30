@@ -16,6 +16,7 @@ import { isMtFallbackConfigured } from 'app/core/navigation/mtFallback';
 import { EchoSrvTransport } from './EchoSrvTransport';
 import { beforeSendHandler } from './beforeSendHandler';
 import { setupFaroPageMeta } from './faroPageMeta';
+import { initRemovalTelemetry } from './removalTelemetry';
 import { type GrafanaJavascriptAgentBackendOptions, type GrafanaJavascriptAgentEchoEvent } from './types';
 
 function isCrossOriginIframe() {
@@ -32,9 +33,10 @@ export const TRACKING_URLS = [
   /\/collect(?:\/[\w]*)?$/,
 ];
 
-export class GrafanaJavascriptAgentBackend
-  implements EchoBackend<GrafanaJavascriptAgentEchoEvent, GrafanaJavascriptAgentBackendOptions>
-{
+export class GrafanaJavascriptAgentBackend implements EchoBackend<
+  GrafanaJavascriptAgentEchoEvent,
+  GrafanaJavascriptAgentBackendOptions
+> {
   supportedEvents = [EchoEventType.GrafanaJavascriptAgent];
 
   constructor(public options: GrafanaJavascriptAgentBackendOptions) {
@@ -130,6 +132,8 @@ export class GrafanaJavascriptAgentBackend
       // Attach navigation + session context (referrer, previousUrl, sessionStart) to the meta of
       // every emitted signal.
       refreshFaroPageMeta = setupFaroPageMeta(faro);
+
+      initRemovalTelemetry(faro.api, options.buildInfo.commit);
 
       if (sessionReplayEnabled) {
         this.initReplayAfterDomRendered(faro);

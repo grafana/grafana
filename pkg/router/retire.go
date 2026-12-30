@@ -112,5 +112,5 @@ func (e servingEntry) serve(group string, w http.ResponseWriter, req *http.Reque
 		return
 	}
 	defer e.use.exit()
-	serveThroughBreaker(e.breaker, group, e.handler, w, req)
+	ServeThroughBreaker(e.breaker, group, e.handler, w, req)
 }

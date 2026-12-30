@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -84,7 +83,7 @@ func callGetQuota(t *testing.T, response *resourcepb.QuotaUsageResponse, callErr
 	handler := NewQuotasHandler(&QuotasAppConfig{ResourceClient: client})
 	request := httptest.NewRequest(http.MethodGet, "/usage?group=dashboard.grafana.app&resource=dashboards", nil)
 	recorder := httptest.NewRecorder()
-	err := handler.GetQuota(context.Background(), recorder, &app.CustomRouteRequest{
+	err := handler.GetQuota(t.Context(), recorder, &app.CustomRouteRequest{
 		URL:                request.URL,
 		Method:             request.Method,
 		ResourceIdentifier: resource.FullIdentifier{Namespace: "stacks-1"},

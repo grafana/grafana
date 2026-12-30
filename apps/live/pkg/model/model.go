@@ -29,6 +29,9 @@ type SubscribeReply struct {
 	JoinLeave bool
 	Recover   bool
 	Data      json.RawMessage
+	// OnSubscriptionReady starts publishing after a successful subscribe reply
+	// is written, so initial publications are not lost during subscription setup.
+	OnSubscriptionReady func()
 }
 
 // PublishEvent contains publication data.

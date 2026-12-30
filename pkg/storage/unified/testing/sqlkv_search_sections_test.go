@@ -2,7 +2,6 @@ package test
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"testing"
 
@@ -81,11 +80,33 @@ func TestIntegrationSQLKVSearchSnapshotSections(t *testing.T) {
 			})
 		}
 	}
+
+	t.Run("external_index_and_snapshot_manifest_are_isolated", func(t *testing.T) {
+		ctx := t.Context()
+		const key = "ns/res/group/same-key"
+		for _, section := range []string{kv.SearchSnapshotManifestSection, kv.ExternalSearchIndexSection} {
+			require.NoError(t, store.Batch(ctx, section, []kv.BatchOp{{Mode: kv.BatchOpCreate, Key: key, Value: []byte(section)}}))
+		}
+		for _, section := range []string{kv.SearchSnapshotManifestSection, kv.ExternalSearchIndexSection} {
+			r, err := store.Get(ctx, section, key)
+			require.NoError(t, err)
+			value, err := kv.ReadAllAndClose(r)
+			require.NoError(t, err)
+			require.Equal(t, section, string(value))
+			var keys []string
+			for k, err := range store.Keys(ctx, section, kv.ListOptions{}) {
+				require.NoError(t, err)
+				keys = append(keys, k)
+			}
+			require.Equal(t, []string{key}, keys)
+			require.NoError(t, store.Delete(ctx, section, key))
+		}
+	})
 }
 
 func newSQLKVForTest(t *testing.T) resource.KV {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	dbstore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	eDB, err := dbimpl.ProvideResourceDB(dbstore, setting.NewCfg(), nil)
 	require.NoError(t, err)

@@ -9,6 +9,7 @@ import { type DataQuery } from '@grafana/schema';
 import { getTestFeatureFlagClient } from '@grafana/test-utils/feature-flags';
 import { type QueryGroupOptions } from 'app/types/query';
 
+import { NO_SYSTEM_TRANSFORMATIONS } from '../../../scene/systemTransformations';
 import { QueryEditorType } from '../constants';
 
 import { type QueryActionTarget } from './Header/headerActionTarget';
@@ -24,6 +25,7 @@ import {
   type QueryRunnerState,
   type StackedEditorState,
 } from './QueryEditorContext';
+import { useQueryEditorUIToggles } from './hooks/useQueryEditorUIToggles';
 import { type Transformation } from './types';
 
 export const ds1SettingsMock: DataSourceInstanceSettings = {
@@ -81,6 +83,7 @@ export const dashboardDsSettingsMock: DataSourceInstanceSettings = {
 export const mockActions: QueryEditorActions = {
   updateQueries: jest.fn(),
   updateSelectedQuery: jest.fn(),
+  replaceQuery: jest.fn(),
   addQuery: jest.fn(),
   deleteQuery: jest.fn(),
   duplicateQuery: jest.fn(),
@@ -217,33 +220,49 @@ interface CreateQueryEditorProviderOptions {
   qrState?: Partial<QueryRunnerState>;
   panelState?: Partial<PanelState>;
   alertingState?: Partial<AlertingState>;
+  /** Drive the query options sidebar with the real open/close state instead of `uiStateOverrides.queryOptions` mocks. */
+  statefulQueryOptions?: boolean;
 }
 
 /**
- * Wires the inline-delete confirmation state with real React state so tests exercise the same
- * flow as production. Tests can still override `confirmingDeleteActionKey` / `setConfirmingDeleteActionKey`
- * via `uiStateOverrides` for edge cases.
+ * Wires the inline-delete confirmation state (and, when asked, the query options sidebar state) with
+ * real React state so tests exercise the same flow as production. Tests can still override
+ * `confirmingDeleteActionKey` / `setConfirmingDeleteActionKey` via `uiStateOverrides` for edge cases.
  */
-function StatefulConfirmationProvider({
+function StatefulUIStateProvider({
   uiState,
+  statefulQueryOptions,
   children,
   render,
 }: {
   uiState: QueryEditorUIState;
+  statefulQueryOptions: boolean;
   children: ReactNode;
   render: (uiState: QueryEditorUIState, children: ReactNode) => ReactElement;
 }) {
   const [confirmingDeleteActionKey, setConfirmingDeleteActionKey] = useState<string | null>(
     uiState.confirmingDeleteActionKey ?? null
   );
+  const { isQueryOptionsOpen, focusedField, openSidebar, closeSidebar } = useQueryEditorUIToggles();
 
   const wiredUiState = useMemo<QueryEditorUIState>(
     () => ({
       ...uiState,
       confirmingDeleteActionKey,
       setConfirmingDeleteActionKey,
+      ...(statefulQueryOptions && {
+        queryOptions: { ...uiState.queryOptions, isQueryOptionsOpen, focusedField, openSidebar, closeSidebar },
+      }),
     }),
-    [uiState, confirmingDeleteActionKey]
+    [
+      uiState,
+      confirmingDeleteActionKey,
+      statefulQueryOptions,
+      isQueryOptionsOpen,
+      focusedField,
+      openSidebar,
+      closeSidebar,
+    ]
   );
 
   return render(wiredUiState, children);
@@ -271,6 +290,7 @@ export function renderWithQueryEditorProvider(children: ReactElement, options: C
     qrState = {},
     panelState = {},
     alertingState = {},
+    statefulQueryOptions = false,
   } = options;
 
   const defaultDsState: DatasourceState = {
@@ -294,6 +314,7 @@ export function renderWithQueryEditorProvider(children: ReactElement, options: C
   const defaultPanelState: PanelState = {
     panel: new VizPanel({ key: 'panel-1' }),
     transformations,
+    systemTransformations: NO_SYSTEM_TRANSFORMATIONS,
     ...panelState,
   };
 
@@ -348,8 +369,9 @@ export function renderWithQueryEditorProvider(children: ReactElement, options: C
     user: userEvent.setup({ pointerEventsCheck: 0 }),
     ...render(
       <OpenFeatureProvider client={getTestFeatureFlagClient()}>
-        <StatefulConfirmationProvider
+        <StatefulUIStateProvider
           uiState={defaultUiState}
+          statefulQueryOptions={statefulQueryOptions}
           render={(wiredUiState, wiredChildren) => (
             <QueryEditorProvider
               dsState={defaultDsState}
@@ -365,7 +387,7 @@ export function renderWithQueryEditorProvider(children: ReactElement, options: C
           )}
         >
           {children}
-        </StatefulConfirmationProvider>
+        </StatefulUIStateProvider>
       </OpenFeatureProvider>
     ),
   };

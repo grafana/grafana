@@ -61,9 +61,10 @@ export interface RudderstackBackendOptions {
   batchInterval?: number;
 }
 
-export class RudderstackBackend
-  implements EchoBackend<PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent, RudderstackBackendOptions>
-{
+export class RudderstackBackend implements EchoBackend<
+  PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent,
+  RudderstackBackendOptions
+> {
   supportedEvents = [EchoEventType.Pageview, EchoEventType.Interaction, EchoEventType.ExperimentView];
 
   constructor(public options: RudderstackBackendOptions) {

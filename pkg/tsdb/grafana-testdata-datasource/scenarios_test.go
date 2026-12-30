@@ -1,7 +1,6 @@
 package testdatasource
 
 import (
-	"context"
 	"fmt"
 	"math/rand"
 	"testing"
@@ -39,7 +38,7 @@ func TestTestdataScenarios(t *testing.T) {
 				Queries:       []backend.DataQuery{query},
 			}
 
-			resp, err := s.handleRandomWalkScenario(context.Background(), req)
+			resp, err := s.handleRandomWalkScenario(t.Context(), req)
 			require.NoError(t, err)
 			require.NotNil(t, resp)
 
@@ -79,7 +78,7 @@ func TestTestdataScenarios(t *testing.T) {
 				Queries:       []backend.DataQuery{query},
 			}
 
-			resp, err := s.handleRandomWalkTableScenario(context.Background(), req)
+			resp, err := s.handleRandomWalkTableScenario(t.Context(), req)
 			require.NoError(t, err)
 			require.NotNil(t, resp)
 
@@ -130,7 +129,7 @@ func TestTestdataScenarios(t *testing.T) {
 				Queries:       []backend.DataQuery{query},
 			}
 
-			resp, err := s.handleRandomWalkTableScenario(context.Background(), req)
+			resp, err := s.handleRandomWalkTableScenario(t.Context(), req)
 			require.NoError(t, err)
 			require.NotNil(t, resp)
 
@@ -203,7 +202,7 @@ func TestTestdataScenarios(t *testing.T) {
 		}
 
 		t.Run("returns error when probability is 100", func(t *testing.T) {
-			resp, err := s.handleFlakyQueryScenario(context.Background(), makeReq(100))
+			resp, err := s.handleFlakyQueryScenario(t.Context(), makeReq(100))
 			require.NoError(t, err)
 			require.NotNil(t, resp)
 
@@ -217,7 +216,7 @@ func TestTestdataScenarios(t *testing.T) {
 		})
 
 		t.Run("returns data when probability is 0", func(t *testing.T) {
-			resp, err := s.handleFlakyQueryScenario(context.Background(), makeReq(0))
+			resp, err := s.handleFlakyQueryScenario(t.Context(), makeReq(0))
 			require.NoError(t, err)
 			require.NotNil(t, resp)
 
@@ -249,7 +248,7 @@ func TestTestdataScenarios(t *testing.T) {
 				Queries:       []backend.DataQuery{query},
 			}
 
-			resp, err := s.handleErrorsAndNoticesScenario(context.Background(), req)
+			resp, err := s.handleErrorsAndNoticesScenario(t.Context(), req)
 			require.NoError(t, err)
 			require.NotNil(t, resp)
 
@@ -293,7 +292,7 @@ func TestFlakyQueryDelay(t *testing.T) {
 
 	t.Run("returns base unchanged with 0 variability", func(t *testing.T) {
 		base := time.Second
-		for i := 0; i < 100; i++ {
+		for range 100 {
 			require.Equal(t, base, flakyQueryDelay(base, 0))
 		}
 	})
@@ -301,14 +300,14 @@ func TestFlakyQueryDelay(t *testing.T) {
 	t.Run("stays within +/- variability percentage of base", func(t *testing.T) {
 		base := time.Second
 		// 100% variability => uniform in [0, 2*base]
-		for i := 0; i < 1000; i++ {
+		for range 1000 {
 			delay := flakyQueryDelay(base, 100)
 			require.GreaterOrEqual(t, delay, time.Duration(0))
 			require.LessOrEqual(t, delay, 2*base)
 		}
 
 		// 50% variability => uniform in [0.5*base, 1.5*base]
-		for i := 0; i < 1000; i++ {
+		for range 1000 {
 			delay := flakyQueryDelay(base, 50)
 			require.GreaterOrEqual(t, delay, base/2)
 			require.LessOrEqual(t, delay, base+base/2)
@@ -337,7 +336,7 @@ func TestExemplarsScenario(t *testing.T) {
 	runScenario := func(t *testing.T, json string) backend.DataResponse {
 		t.Helper()
 		query := newQuery(json)
-		resp, err := s.handleExemplarsScenario(context.Background(), &backend.QueryDataRequest{
+		resp, err := s.handleExemplarsScenario(t.Context(), &backend.QueryDataRequest{
 			PluginContext: backend.PluginContext{},
 			Queries:       []backend.DataQuery{query},
 		})
@@ -387,7 +386,7 @@ func TestExemplarsScenario(t *testing.T) {
 		require.Equal(t, "Exemplars", scenario.Name)
 		require.NotEmpty(t, scenario.Description)
 
-		resp, err := svc.QueryData(context.Background(), &backend.QueryDataRequest{
+		resp, err := svc.QueryData(t.Context(), &backend.QueryDataRequest{
 			PluginContext: backend.PluginContext{},
 			Queries:       []backend.DataQuery{newQuery(`{"scenarioId": "exemplars"}`)},
 		})
@@ -512,7 +511,7 @@ func TestExemplarsScenario(t *testing.T) {
 		second := newQuery(`{"exemplarCount": 7}`)
 		second.RefID = "B"
 
-		resp, err := s.handleExemplarsScenario(context.Background(), &backend.QueryDataRequest{
+		resp, err := s.handleExemplarsScenario(t.Context(), &backend.QueryDataRequest{
 			PluginContext: backend.PluginContext{},
 			Queries:       []backend.DataQuery{first, second},
 		})

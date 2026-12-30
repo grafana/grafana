@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 
 import {
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type GrafanaTheme2,
   type ScopedVars,
@@ -11,12 +12,10 @@ import {
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { type DataQuery } from '@grafana/schema';
 import { Button, InlineFormLabel, Modal, useStyles2 } from '@grafana/ui';
 import { PluginHelp } from 'app/core/components/PluginHelp/PluginHelp';
 import { DataSourceModal } from 'app/features/datasources/components/picker/DataSourceModal';
 import { DataSourcePicker } from 'app/features/datasources/components/picker/DataSourcePicker';
-import { type GrafanaQuery } from 'app/plugins/datasource/grafana/types';
 import { type QueryGroupOptions } from 'app/types/query';
 
 import { QueryGroupOptionsEditor } from './QueryGroupOptions';
@@ -43,7 +42,7 @@ interface QueryGroupTopSectionProps {
   scopedVars?: ScopedVars;
   onOpenQueryInspector?: () => void;
   onOptionsChange?: (options: QueryGroupOptions) => void;
-  onDataSourceChange?: (ds: DataSourceInstanceSettings, defaultQueries?: DataQuery[] | GrafanaQuery[]) => Promise<void>;
+  onDataSourceChange?: (ds: DataSourceInstanceListItem) => Promise<void>;
 }
 
 export function QueryGroupTopSection({
@@ -70,8 +69,8 @@ export function QueryGroupTopSection({
             <DataSourcePickerWithPrompt
               options={options}
               scopedVars={scopedVars}
-              onChange={async (ds, defaultQueries) => {
-                return await onDataSourceChange?.(ds, defaultQueries);
+              onChange={async (ds) => {
+                return await onDataSourceChange?.(ds);
               }}
               isDataSourceModalOpen={Boolean(locationService.getSearchObject().firstPanel)}
             />
@@ -132,7 +131,7 @@ interface DataSourcePickerWithPromptProps {
   isDataSourceModalOpen?: boolean;
   options: QueryGroupOptions;
   scopedVars?: ScopedVars;
-  onChange: (ds: DataSourceInstanceSettings, defaultQueries?: DataQuery[] | GrafanaQuery[]) => Promise<void>;
+  onChange: (ds: DataSourceInstanceListItem) => Promise<void>;
 }
 
 function DataSourcePickerWithPrompt({ options, scopedVars, onChange, ...otherProps }: DataSourcePickerWithPromptProps) {
@@ -152,8 +151,8 @@ function DataSourcePickerWithPrompt({ options, scopedVars, onChange, ...otherPro
     variables: true,
     current: options.dataSource,
     scopedVars,
-    onChange: async (ds: DataSourceInstanceSettings, defaultQueries?: DataQuery[] | GrafanaQuery[]) => {
-      await onChange(ds, defaultQueries);
+    onChange: async (ds: DataSourceInstanceListItem) => {
+      await onChange(ds);
       setIsDataSourceModalOpen(false);
     },
   };

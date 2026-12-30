@@ -10,8 +10,11 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/schedule"
+	"github.com/grafana/grafana/pkg/services/ngalert/state"
 	alertstatus "github.com/grafana/grafana/pkg/services/ngalert/status"
+	"github.com/grafana/grafana/pkg/services/ngalert/store"
 )
 
 // EvaluationCoordinator determines whether this instance should evaluate alert rules.
@@ -46,7 +49,8 @@ func (r *evaluationRunner) startEvaluation(ctx context.Context) {
 
 	// Warm the state manager cache from the store before starting evaluation
 	// to ensure we have the latest alert rule state in memory.
-	r.ng.stateManager.Warm(ctx, r.ng.store, r.ng.ruleService, r.ng.StartupInstanceReader)
+	rules := listRulesToWarm(ctx, r.ng.store, r.ng.ruleService, r.ng.Cfg.UnifiedAlerting.RulesPerRuleGroupLimit, log.New("ngalert.state.manager"))
+	r.ng.stateManager.Warm(ctx, rules, r.ng.StartupInstanceReader)
 	if r.ng.schedule == nil {
 		r.ng.schedule = schedule.NewScheduler(r.ng.schedCfg, r.ng.stateManager)
 	}
@@ -99,6 +103,53 @@ func (r *evaluationRunner) startEvaluation(ctx context.Context) {
 			r.done <- err
 		}
 	}()
+}
+
+type warmRuleLister interface {
+	ListAlertRules(ctx context.Context, query *ngmodels.ListAlertRulesQuery) (ngmodels.RulesGroup, error)
+}
+
+// listRulesToWarm lists the rules of every org. The state of an org whose rules cannot be listed starts empty.
+func listRulesToWarm(ctx context.Context, orgs store.OrgStore, ruleLister warmRuleLister, rulesPerRuleGroupLimit int64, logger log.Logger) []state.WarmRule {
+	logger = logger.FromContext(ctx)
+	if orgs == nil || ruleLister == nil {
+		logger.Error("Unable to warm state cache, missing required store readers")
+		return nil
+	}
+	orgIDs, err := orgs.FetchOrgIds(ctx)
+	if err != nil {
+		logger.Error("Unable to warm state cache, failed to fetch org IDs", "error", err)
+		return nil
+	}
+
+	var result []state.WarmRule
+	for _, orgID := range orgIDs {
+		alertRules, err := ruleLister.ListAlertRules(ctx, &ngmodels.ListAlertRulesQuery{OrgID: orgID})
+		if err != nil {
+			logger.Error("Unable to fetch rules", "error", err)
+			continue
+		}
+
+		groupSizes := make(map[string]int64)
+		for _, rule := range alertRules {
+			groupSizes[rule.RuleGroup]++
+			result = append(result, state.WarmRule{Key: rule.GetRuleKey(), Annotations: rule.Annotations})
+		}
+
+		// Emit a warning if we detect a large group.
+		// We will not enforce this here, but it's convenient to emit the warning here as we load up all the rules.
+		for name, size := range groupSizes {
+			if rulesPerRuleGroupLimit > 0 && size > rulesPerRuleGroupLimit {
+				logger.Warn(
+					"Large rule group was loaded. Large groups are discouraged and changes to them may be disallowed in the future.",
+					"limit", rulesPerRuleGroupLimit,
+					"actual", size,
+					"group", name,
+				)
+			}
+		}
+	}
+	return result
 }
 
 // stopEvaluation cancels evaluation, waits for completion, and clears state.

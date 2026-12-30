@@ -4,23 +4,19 @@ import { useLocalStorage, useToggle } from 'react-use';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-import { useFlagAlertingMigrationWizardUI } from '@grafana/runtime/internal';
 import { Box, Button, Dropdown, Icon, LinkButton, Menu, Stack } from '@grafana/ui';
-import { contextSrv } from 'app/core/services/context_srv';
-import { AccessControlAction } from 'app/types/accessControl';
 
+import { AlertQualityBanner } from '../components/AlertQualityBanner';
 import { AlertingPageWrapper } from '../components/AlertingPageWrapper';
-import { WatchersBanner } from '../components/WatchersBanner';
 import { GrafanaRulesExporter } from '../components/export/GrafanaRulesExporter';
-import { StepKey } from '../components/import-to-gma/Wizard/types';
+import { canImportRulesToGMA } from '../components/import-to-gma/useCanImportToGMA';
 import { useListViewMode } from '../components/rules/Filter/RulesViewModeSelector';
-import { AlertingAction, useAlertingAbility } from '../hooks/useAbilities';
+import { useExternalGlobalRuleAbility, useGlobalRuleAbility } from '../hooks/abilities/rules/ruleAbilities';
+import { ExternalRuleAction, RuleAction } from '../hooks/abilities/types';
 import { useDataSourcesForRules } from '../hooks/useDataSourcesForRules';
 import { useRulesFilter } from '../hooks/useFilteredRules';
 import { useAlertRulesNav } from '../navigation/useAlertRulesNav';
 import { useRouteProxyActive } from '../plugin-proxy/withRouteProxy';
-import { ALERTING_IMPORT_SETTINGS_URL } from '../settings/navigation';
-import { isAdmin } from '../utils/environment';
 import { ALERTING_PATHS } from '../utils/navigation';
 
 import { FilterView } from './FilterView';
@@ -40,8 +36,7 @@ function RuleList() {
 
   return (
     <Stack direction="column">
-      {/* The Import to GMA banner is intentionally not rendered here while the Watchers promo runs */}
-      <WatchersBanner />
+      <AlertQualityBanner />
       <Stack direction="column" gap={2}>
         <RulesFilter viewMode={viewMode} onViewModeChange={handleViewChange} />
         <Stack direction="row" grow={1} minHeight={0}>
@@ -69,32 +64,19 @@ function RuleList() {
 }
 
 export function RuleListActions() {
-  const [createGrafanaRuleSupported, createGrafanaRuleAllowed] = useAlertingAbility(AlertingAction.CreateAlertRule);
-  const [createCloudRuleSupported, createCloudRuleAllowed] = useAlertingAbility(AlertingAction.CreateExternalAlertRule);
-  const [exportRulesSupported, exportRulesAllowed] = useAlertingAbility(AlertingAction.ExportGrafanaManagedRules);
+  const { granted: canCreateGrafanaRules } = useGlobalRuleAbility(RuleAction.Create);
+  const { granted: createCloudRuleAllowed } = useExternalGlobalRuleAbility(ExternalRuleAction.CreateAlertRule);
+  const { granted: canExportRules } = useGlobalRuleAbility(RuleAction.ExportRules);
 
   // Check if there are any data sources with manageAlerts enabled
   const hasAlertEnabledDataSources = useDataSourcesForRules().items.length > 0;
   // The plugin has its own form for these, so core stops offering to create them.
   const routeProxyActive = useRouteProxyActive();
 
-  const canCreateGrafanaRules = createGrafanaRuleSupported && createGrafanaRuleAllowed;
-  const canCreateCloudRules =
-    createCloudRuleSupported && createCloudRuleAllowed && hasAlertEnabledDataSources && !routeProxyActive;
-  const canExportRules = exportRulesSupported && exportRulesAllowed;
+  const canCreateCloudRules = createCloudRuleAllowed && hasAlertEnabledDataSources && !routeProxyActive;
 
   const canCreateRules = canCreateGrafanaRules || canCreateCloudRules;
-  const hasImportToGMAPermissions =
-    contextSrv.hasPermission(AccessControlAction.AlertingRuleCreate) &&
-    contextSrv.hasPermission(AccessControlAction.AlertingProvisioningSetStatus);
-
-  // The migration wizard replaces the rules-only import tool. It lives on the admin-only Settings > Import
-  // tab, so with it on this item opens its rules step, for admins only.
-  const migrationWizardEnabled = useFlagAlertingMigrationWizardUI();
-  const canImportRulesToGMA = hasImportToGMAPermissions && (!migrationWizardEnabled || isAdmin());
-  const importRulesUrl = migrationWizardEnabled
-    ? `${ALERTING_IMPORT_SETTINGS_URL}?step=${StepKey.Rules}`
-    : ALERTING_PATHS.IMPORT_DATASOURCE_MANAGED_RULES;
+  const canImportRules = canImportRulesToGMA();
 
   const [showExportDrawer, toggleShowExportDrawer] = useToggle(false);
 
@@ -115,11 +97,11 @@ export function RuleListActions() {
             />
           )}
           {/* Not gated on auto-sync: this imports rules only, which the sync worker never touches. */}
-          {canImportRulesToGMA && (
+          {canImportRules && (
             <Menu.Item
               label={t('alerting.rule-list-v2.import-to-gma', 'Import alert rules')}
               icon="upload"
-              url={importRulesUrl}
+              url={ALERTING_PATHS.IMPORT_DATASOURCE_MANAGED_RULES}
             />
           )}
         </Menu.Group>
@@ -141,14 +123,7 @@ export function RuleListActions() {
         </Menu.Group>
       </Menu>
     ),
-    [
-      canCreateGrafanaRules,
-      canCreateCloudRules,
-      canImportRulesToGMA,
-      importRulesUrl,
-      canExportRules,
-      toggleShowExportDrawer,
-    ]
+    [canCreateGrafanaRules, canCreateCloudRules, canImportRules, canExportRules, toggleShowExportDrawer]
   );
 
   return (

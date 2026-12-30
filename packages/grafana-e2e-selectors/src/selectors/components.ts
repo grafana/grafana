@@ -663,6 +663,11 @@ export const versionedComponents = {
           [MIN_GRAFANA_VERSION]: 'data-testid Bar gauge value',
         },
       },
+      BigValue: {
+        container: {
+          '13.4.0': 'data-testid big-value container',
+        },
+      },
       Histogram: {
         container: {
           ['13.1.0']: 'data-testid viz-layout',
@@ -1003,6 +1008,12 @@ export const versionedComponents = {
       variableNameInput: {
         '12.0.0': 'data-testid variable name input',
       },
+      variableScope: {
+        '13.4.0': 'data-testid variable scope',
+      },
+      createScopedVariableButton: {
+        '13.4.0': 'data-testid create scoped variable button',
+      },
       variableLabelInput: {
         '12.0.0': 'data-testid variable label input',
       },
@@ -1257,6 +1268,11 @@ export const versionedComponents = {
       [MIN_GRAFANA_VERSION]: (severity: string) => `data-testid Alert ${severity}`,
     },
   },
+  Banner: {
+    container: {
+      '13.4.0': 'data-testid Banner',
+    },
+  },
   TransformTab: {
     content: {
       '10.1.0': 'data-testid Transform editor tab content',
@@ -1382,6 +1398,9 @@ export const versionedComponents = {
     removeAllTransformationsButton: {
       '10.4.0': 'data-testid remove all transformations button',
     },
+    systemTransformationRow: {
+      '13.4.0': 'data-testid system transformation row',
+    },
   },
   NavBar: {
     Configuration: {
@@ -1410,6 +1429,9 @@ export const versionedComponents = {
     },
     sectionToggleButton: {
       '13.2.0': (navUrl: string) => `data-testid navigation mega-menu section toggle ${navUrl}`,
+    },
+    resizeHandle: {
+      '13.4.0': 'data-testid navigation mega-menu resize handle',
     },
   },
   NavToolbar: {

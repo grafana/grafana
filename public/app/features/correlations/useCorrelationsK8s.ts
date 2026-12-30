@@ -87,17 +87,22 @@ export const useCorrelationsK8s = (limit = 100, page: number) => {
 
   const { currentData, isLoading, error } = useListCorrelationQuery({ limit: pagedLimit });
 
-  const [enrichedCorrelations, setEnrichedCorrelations] = useState<CorrelationData[]>([]);
-  const [isEnriching, setIsEnriching] = useState(false);
+  const [enrichment, setEnrichment] = useState<{
+    source: typeof currentData;
+    page: number;
+    limit: number;
+    items: CorrelationData[];
+  }>();
+  const isEnriching =
+    currentData !== undefined &&
+    (enrichment?.source !== currentData || enrichment.page !== page || enrichment.limit !== limit);
 
   useEffect(() => {
     if (currentData === undefined) {
-      setEnrichedCorrelations([]);
       return;
     }
 
     let cancelled = false;
-    setIsEnriching(true);
 
     const startIdx = limit * (page - 1);
     const pagedData = currentData.items.slice(startIdx, startIdx + limit);
@@ -106,8 +111,7 @@ export const useCorrelationsK8s = (limit = 100, page: number) => {
       pagedData.filter((i) => i.metadata.name !== undefined).map((item) => toEnrichedCorrelationDataK8s(item))
     ).then((enriched) => {
       if (!cancelled) {
-        setEnrichedCorrelations(enriched.filter((i) => i !== undefined));
-        setIsEnriching(false);
+        setEnrichment({ source: currentData, page, limit, items: enriched.filter((i) => i !== undefined) });
       }
     });
 
@@ -119,7 +123,7 @@ export const useCorrelationsK8s = (limit = 100, page: number) => {
   const fmtedError = error ? handleRequestError(error) : undefined;
 
   return {
-    currentData: enrichedCorrelations,
+    currentData: currentData === undefined ? [] : (enrichment?.items ?? []),
     isLoading: isLoading || isEnriching,
     error: fmtedError,
     remainingItems: currentData?.metadata.remainingItemCount || 0,

@@ -1,7 +1,6 @@
 package libraryelements
 
 import (
-	"context"
 	"testing"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -31,7 +30,7 @@ func enableRepairFlag(t *testing.T) {
 
 func markRepairComplete(t *testing.T, repair *FolderUIDRepairService) {
 	t.Helper()
-	require.NoError(t, repair.kv.Set(context.Background(), kvstore.AllOrganizations,
+	require.NoError(t, repair.kv.Set(t.Context(), kvstore.AllOrganizations,
 		repairKVNamespace, repairKVKeyAllOrgs, repairKVDone))
 }
 
@@ -52,7 +51,7 @@ func TestIntegration_FolderConsumer_FoldersInUse(t *testing.T) {
 		c, store, _ := consumerSetup(t)
 		repairInsert(t, store, "panel", 2, "f2")
 
-		uids, err := c.FoldersInUse(context.Background(), repairOrgID)
+		uids, err := c.FoldersInUse(t.Context(), repairOrgID)
 		require.NoError(t, err)
 		require.Empty(t, uids)
 	})
@@ -62,7 +61,7 @@ func TestIntegration_FolderConsumer_FoldersInUse(t *testing.T) {
 		repairInsert(t, store, "panel", 2, "f2")
 		markRepairComplete(t, repair)
 
-		uids, err := c.FoldersInUse(context.Background(), repairOrgID)
+		uids, err := c.FoldersInUse(t.Context(), repairOrgID)
 		require.NoError(t, err)
 		require.Equal(t, []string{"f2"}, uids)
 	})
@@ -76,7 +75,7 @@ func TestIntegration_FolderConsumer_FoldersInUse(t *testing.T) {
 		const newOrgID = int64(42)
 		repairInsertOrg(t, store, newOrgID, "new-org-panel", 2, "f2")
 
-		uids, err := c.FoldersInUse(context.Background(), newOrgID)
+		uids, err := c.FoldersInUse(t.Context(), newOrgID)
 		require.NoError(t, err)
 		require.Equal(t, []string{"f2"}, uids)
 	})
@@ -88,7 +87,7 @@ func TestIntegration_FolderConsumer_FoldersInUse(t *testing.T) {
 		c, store, _ := consumerSetup(t)
 		repairInsert(t, store, "panel", 2, "f2")
 
-		uids, err := c.FoldersInUse(context.Background(), repairOrgID)
+		uids, err := c.FoldersInUse(t.Context(), repairOrgID)
 		require.NoError(t, err)
 		require.Empty(t, uids)
 	})

@@ -49,6 +49,9 @@ func getStandardSharedEnv(t *testing.T) (string, *server.TestEnv) {
 			EnableUnifiedAlerting: true,
 			DisableAnonymous:      true,
 			AppModeProduction:     true,
+			// Every server in the package shares one test database, so a scheduler here would
+			// evaluate the rules of the servers other tests start, and write their state history.
+			UnifiedAlertingDisableExecuteAlerts: true,
 		})
 		var shutdown func()
 		standardEnvAddr, standardEnvServer, _, shutdown = testinfra.StartGrafanaEnvWithManualCleanup(t, dir, path)

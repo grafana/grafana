@@ -31,7 +31,7 @@ func TestIntegrationFileLBACGuardPreservesStoredRules(t *testing.T) {
 	})
 	require.NoError(t, openfeature.SetProviderAndWait(provider))
 	t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
-	ctx := context.Background()
+	ctx := t.Context()
 	svc := initDSService(t)
 	const policy = `{"headers":{"42":[{"header":"X-Prom-Label-Policy","value":"1:{ env=\"prod\" }"}]}}`
 	jsonData, err := simplejson.NewJson([]byte(`{"httpMethod":"GET","teamHttpHeaders":` + policy + `}`))
@@ -54,7 +54,7 @@ datasources:
 `
 	writeConfig := func(value string) {
 		t.Helper()
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "datasources.yaml"), []byte(fmt.Sprintf(config, value)), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "datasources.yaml"), []byte(fmt.Sprintf(config, value)), 0o600))
 	}
 	provision := func() error {
 		return provisioningdatasources.Provision(ctx, dir, svc, &fileLBACGuardCorrelations{}, orgtest.NewOrgServiceFake())

@@ -23,9 +23,8 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	registryrest "k8s.io/apiserver/pkg/registry/rest"
-	"k8s.io/utils/ptr"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/util"
 )
@@ -36,16 +35,16 @@ type errStore struct {
 	err error
 }
 
-func (s *errStore) Get(_ context.Context, _, _ string) (*annotationV0.Annotation, error) {
+func (s *errStore) Get(_ context.Context, _, _ string) (*annotationv1beta1.Annotation, error) {
 	return nil, s.err
 }
 func (s *errStore) List(_ context.Context, _ string, _ ListOptions) (*AnnotationList, error) {
 	return nil, s.err
 }
-func (s *errStore) Create(_ context.Context, _ *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (s *errStore) Create(_ context.Context, _ *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	return nil, s.err
 }
-func (s *errStore) Update(_ context.Context, _ *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (s *errStore) Update(_ context.Context, _ *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	return nil, s.err
 }
 func (s *errStore) Delete(_ context.Context, _, _ string) error { return s.err }
@@ -53,7 +52,7 @@ func (s *errStore) Close() error                                { return nil }
 
 // updatedObjectInfo is a minimal rest.UpdatedObjectInfo for tests that just
 // returns the provided object unchanged.
-type updatedObjectInfo struct{ obj *annotationV0.Annotation }
+type updatedObjectInfo struct{ obj *annotationv1beta1.Annotation }
 
 func (u *updatedObjectInfo) Preconditions() *metav1.Preconditions { return nil }
 func (u *updatedObjectInfo) UpdatedObject(_ context.Context, _ runtime.Object) (runtime.Object, error) {
@@ -71,13 +70,13 @@ func newTestAdapterWithLegacyID(store Store, ac authtypes.AccessClient) *k8sREST
 }
 
 // testGetLegacyID is a test helper that extracts the legacy ID from an annotation.
-func testGetLegacyID(t *testing.T, anno *annotationV0.Annotation) int64 {
+func testGetLegacyID(t *testing.T, anno *annotationv1beta1.Annotation) int64 {
 	t.Helper()
 	return GetLegacyID(anno)
 }
 
 // testGetLegacyData is a test helper that extracts the legacy data blob from an annotation.
-func testGetLegacyData(t *testing.T, anno *annotationV0.Annotation) string {
+func testGetLegacyData(t *testing.T, anno *annotationv1beta1.Annotation) string {
 	t.Helper()
 	v, _ := GetLegacyData(anno)
 	return v
@@ -200,9 +199,9 @@ func TestK8sAdapter_StoreErrorMapping(t *testing.T) {
 			})
 
 			t.Run("Create", func(t *testing.T) {
-				obj := &annotationV0.Annotation{
+				obj := &annotationv1beta1.Annotation{
 					ObjectMeta: metav1.ObjectMeta{Name: "obj", Namespace: ns},
-					Spec:       annotationV0.AnnotationSpec{Time: 1000},
+					Spec:       annotationv1beta1.AnnotationSpec{Time: 1000},
 				}
 				_, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 				assert.True(t, tc.predicate(err), "got %v", err)
@@ -238,9 +237,9 @@ func TestK8sAdapter_DependencyErrorsAreInternal(t *testing.T) {
 	dashUID := "dash-1"
 	seed := func(t *testing.T) Store {
 		store := NewMemoryStore()
-		_, err := store.Create(ctx, &annotationV0.Annotation{
+		_, err := store.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "a-1", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "test", Time: 1000, DashboardUID: &dashUID},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "test", Time: 1000, DashboardUID: &dashUID},
 		})
 		require.NoError(t, err)
 		return store
@@ -282,9 +281,9 @@ func TestK8sAdapter_Create(t *testing.T) {
 		adapter := newTestAdapter(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "obj", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Time: 1000},
 		}
 		_, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
@@ -298,14 +297,14 @@ func TestK8sAdapter_Create(t *testing.T) {
 		adapter := newTestAdapter(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "point", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}
 		result, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		created := result.(*annotationV0.Annotation)
+		created := result.(*annotationv1beta1.Annotation)
 		require.NotNil(t, created.Spec.TimeEnd)
 		assert.Equal(t, created.Spec.Time, *created.Spec.TimeEnd)
 	})
@@ -315,14 +314,14 @@ func TestK8sAdapter_Create(t *testing.T) {
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
 		timeEnd := int64(2000)
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "range", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000, TimeEnd: &timeEnd},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000, TimeEnd: &timeEnd},
 		}
 		result, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		created := result.(*annotationV0.Annotation)
+		created := result.(*annotationv1beta1.Annotation)
 		require.NotNil(t, created.Spec.TimeEnd)
 		assert.Equal(t, timeEnd, *created.Spec.TimeEnd)
 	})
@@ -331,14 +330,14 @@ func TestK8sAdapter_Create(t *testing.T) {
 		adapter := newTestAdapterWithLegacyID(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "test-anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}
 		result, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		id := testGetLegacyID(t, result.(*annotationV0.Annotation))
+		id := testGetLegacyID(t, result.(*annotationv1beta1.Annotation))
 		assert.Greater(t, id, int64(0))
 		assert.LessOrEqual(t, id, int64(maxSafeJSInt))
 	})
@@ -347,32 +346,32 @@ func TestK8sAdapter_Create(t *testing.T) {
 		adapter := newTestAdapterWithLegacyID(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      "backfilled",
 				Namespace: ns,
 				Labels:    map[string]string{LabelKeyLegacyID: "12345"},
 			},
-			Spec: annotationV0.AnnotationSpec{Text: "backfilled", Time: 1000},
+			Spec: annotationv1beta1.AnnotationSpec{Text: "backfilled", Time: 1000},
 		}
 		result, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		assert.Equal(t, int64(12345), testGetLegacyID(t, result.(*annotationV0.Annotation)))
+		assert.Equal(t, int64(12345), testGetLegacyID(t, result.(*annotationv1beta1.Annotation)))
 	})
 
 	t.Run("no legacy ID when disabled", func(t *testing.T) {
 		adapter := newTestAdapter(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "no-id", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}
 		result, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		assert.Equal(t, int64(0), testGetLegacyID(t, result.(*annotationV0.Annotation)))
+		assert.Equal(t, int64(0), testGetLegacyID(t, result.(*annotationv1beta1.Annotation)))
 	})
 
 	t.Run("generates unique IDs", func(t *testing.T) {
@@ -381,14 +380,14 @@ func TestK8sAdapter_Create(t *testing.T) {
 
 		seen := make(map[int64]struct{}, 50)
 		for i := range 50 {
-			obj := &annotationV0.Annotation{
+			obj := &annotationv1beta1.Annotation{
 				ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("anno-%d", i), Namespace: ns},
-				Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: int64(1000 + i)},
+				Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: int64(1000 + i)},
 			}
 			result, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 			require.NoError(t, err)
 
-			id := testGetLegacyID(t, result.(*annotationV0.Annotation))
+			id := testGetLegacyID(t, result.(*annotationv1beta1.Annotation))
 			_, dup := seen[id]
 			assert.False(t, dup, "duplicate ID: %d", id)
 			seen[id] = struct{}{}
@@ -399,32 +398,32 @@ func TestK8sAdapter_Create(t *testing.T) {
 		adapter := newTestAdapterWithLegacyID(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:        "with-data",
 				Namespace:   ns,
 				Annotations: map[string]string{AnnotationKeyLegacyData: `{"foo":"bar"}`},
 			},
-			Spec: annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec: annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}
 		result, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		assert.Equal(t, `{"foo":"bar"}`, testGetLegacyData(t, result.(*annotationV0.Annotation)))
+		assert.Equal(t, `{"foo":"bar"}`, testGetLegacyData(t, result.(*annotationv1beta1.Annotation)))
 	})
 
 	t.Run("no legacy data when none supplied", func(t *testing.T) {
 		adapter := newTestAdapterWithLegacyID(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "no-data", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}
 		result, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		assert.Empty(t, testGetLegacyData(t, result.(*annotationV0.Annotation)))
+		assert.Empty(t, testGetLegacyData(t, result.(*annotationv1beta1.Annotation)))
 	})
 }
 
@@ -438,9 +437,9 @@ func TestK8sAdapter_DryRun(t *testing.T) {
 		adapter := newTestAdapter(store, allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "obj", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}
 		_, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{DryRun: dryRunOpt})
 		require.Error(t, err)
@@ -453,15 +452,15 @@ func TestK8sAdapter_DryRun(t *testing.T) {
 	t.Run("Update rejects dry-run", func(t *testing.T) {
 		adapter := newTestAdapter(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		incoming := &annotationV0.Annotation{
+		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "updated", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000},
 		}
 		_, _, err = adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{DryRun: dryRunOpt})
 		require.Error(t, err)
@@ -469,15 +468,15 @@ func TestK8sAdapter_DryRun(t *testing.T) {
 
 		got, err := adapter.Get(ctx, "anno", &metav1.GetOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, "hello", got.(*annotationV0.Annotation).Spec.Text, "dry-run must not persist")
+		assert.Equal(t, "hello", got.(*annotationv1beta1.Annotation).Spec.Text, "dry-run must not persist")
 	})
 
 	t.Run("Delete rejects dry-run", func(t *testing.T) {
 		adapter := newTestAdapter(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "obj", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
@@ -498,29 +497,29 @@ func TestK8sAdapter_Get(t *testing.T) {
 		adapter := newTestAdapterWithLegacyID(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		obj := &annotationV0.Annotation{
+		obj := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:        "with-data",
 				Namespace:   ns,
 				Annotations: map[string]string{AnnotationKeyLegacyData: `{"foo":"bar"}`},
 			},
-			Spec: annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec: annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}
 		_, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		got, err := adapter.Get(ctx, "with-data", &metav1.GetOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, `{"foo":"bar"}`, testGetLegacyData(t, got.(*annotationV0.Annotation)))
+		assert.Equal(t, `{"foo":"bar"}`, testGetLegacyData(t, got.(*annotationv1beta1.Annotation)))
 	})
 
 	t.Run("soft-deleted annotation returns 410 Gone", func(t *testing.T) {
 		adapter := newTestAdapter(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "gone", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 		_, _, err = adapter.Delete(ctx, "gone", nil, &metav1.DeleteOptions{})
@@ -541,13 +540,13 @@ func TestK8sAdapter_Update(t *testing.T) {
 		t.Helper()
 		adapter := newTestAdapterWithLegacyID(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:        "anno",
 				Namespace:   ns,
 				Annotations: map[string]string{AnnotationKeyLegacyData: `{"foo":"bar"}`},
 			},
-			Spec: annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec: annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 		return adapter, ctx
@@ -556,7 +555,7 @@ func TestK8sAdapter_Update(t *testing.T) {
 	t.Run("pre-fetch returns NotFound", func(t *testing.T) {
 		adapter := newTestAdapter(&errStore{err: ErrNotFound}, allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
-		obj := &annotationV0.Annotation{ObjectMeta: metav1.ObjectMeta{Name: "obj", Namespace: ns}}
+		obj := &annotationv1beta1.Annotation{ObjectMeta: metav1.ObjectMeta{Name: "obj", Namespace: ns}}
 		_, _, err := adapter.Update(ctx, "obj", &updatedObjectInfo{obj: obj}, nil, nil, false, &metav1.UpdateOptions{})
 		assert.True(t, apierrors.IsNotFound(err), "got %v", err)
 	})
@@ -565,56 +564,56 @@ func TestK8sAdapter_Update(t *testing.T) {
 		adapter, ctx := seedWithData(t)
 
 		// Incoming object has no legacy data annotation — the omitted case.
-		incoming := &annotationV0.Annotation{
+		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: ptr.To(int64(1000))},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: new(int64(1000))},
 		}
 		updated, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, `{"foo":"bar"}`, testGetLegacyData(t, updated.(*annotationV0.Annotation)))
+		assert.Equal(t, `{"foo":"bar"}`, testGetLegacyData(t, updated.(*annotationv1beta1.Annotation)))
 
 		got, err := adapter.Get(ctx, "anno", &metav1.GetOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, `{"foo":"bar"}`, testGetLegacyData(t, got.(*annotationV0.Annotation)))
+		assert.Equal(t, `{"foo":"bar"}`, testGetLegacyData(t, got.(*annotationv1beta1.Annotation)))
 	})
 
 	t.Run("clears legacy data when the update supplies an empty value", func(t *testing.T) {
 		adapter, ctx := seedWithData(t)
 
 		// Present-but-empty annotation signals an explicit clear.
-		incoming := &annotationV0.Annotation{
+		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:        "anno",
 				Namespace:   ns,
 				Annotations: map[string]string{AnnotationKeyLegacyData: ""},
 			},
-			Spec: annotationV0.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: ptr.To(int64(1000))},
+			Spec: annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: new(int64(1000))},
 		}
 		_, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
 
 		got, err := adapter.Get(ctx, "anno", &metav1.GetOptions{})
 		require.NoError(t, err)
-		assert.Empty(t, testGetLegacyData(t, got.(*annotationV0.Annotation)))
+		assert.Empty(t, testGetLegacyData(t, got.(*annotationv1beta1.Annotation)))
 	})
 
 	t.Run("overwrites legacy data when the update supplies a new value", func(t *testing.T) {
 		adapter, ctx := seedWithData(t)
 
-		incoming := &annotationV0.Annotation{
+		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{
 				Name:        "anno",
 				Namespace:   ns,
 				Annotations: map[string]string{AnnotationKeyLegacyData: `{"baz":"qux"}`},
 			},
-			Spec: annotationV0.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: ptr.To(int64(1000))},
+			Spec: annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: new(int64(1000))},
 		}
 		_, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
 
 		got, err := adapter.Get(ctx, "anno", &metav1.GetOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, `{"baz":"qux"}`, testGetLegacyData(t, got.(*annotationV0.Annotation)))
+		assert.Equal(t, `{"baz":"qux"}`, testGetLegacyData(t, got.(*annotationv1beta1.Annotation)))
 	})
 
 	t.Run("updating a soft-deleted annotation returns 410 Gone", func(t *testing.T) {
@@ -622,9 +621,9 @@ func TestK8sAdapter_Update(t *testing.T) {
 		_, _, err := adapter.Delete(ctx, "anno", nil, &metav1.DeleteOptions{})
 		require.NoError(t, err)
 
-		incoming := &annotationV0.Annotation{
+		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "updated", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000},
 		}
 		_, _, err = adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		assert.True(t, apierrors.IsGone(err), "expected 410 Gone, got %v", err)
@@ -633,19 +632,19 @@ func TestK8sAdapter_Update(t *testing.T) {
 	t.Run("rejects updates to immutable fields", func(t *testing.T) {
 		cases := []struct {
 			name   string
-			mutate func(*annotationV0.Annotation)
+			mutate func(*annotationv1beta1.Annotation)
 		}{
-			{"time", func(a *annotationV0.Annotation) { a.Spec.Time = 2000 }},
-			{"timeEnd", func(a *annotationV0.Annotation) { a.Spec.TimeEnd = new(int64(3000)) }},
-			{"dashboardUID", func(a *annotationV0.Annotation) { a.Spec.DashboardUID = new("dash") }},
-			{"panelID", func(a *annotationV0.Annotation) { a.Spec.PanelID = new(int64(7)) }},
+			{"time", func(a *annotationv1beta1.Annotation) { a.Spec.Time = 2000 }},
+			{"timeEnd", func(a *annotationv1beta1.Annotation) { a.Spec.TimeEnd = new(int64(3000)) }},
+			{"dashboardUID", func(a *annotationv1beta1.Annotation) { a.Spec.DashboardUID = new("dash") }},
+			{"panelID", func(a *annotationv1beta1.Annotation) { a.Spec.PanelID = new(int64(7)) }},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				adapter, ctx := seedWithData(t)
-				incoming := &annotationV0.Annotation{
+				incoming := &annotationv1beta1.Annotation{
 					ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-					Spec:       annotationV0.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: ptr.To(int64(1000))},
+					Spec:       annotationv1beta1.AnnotationSpec{Text: "updated", Time: 1000, TimeEnd: new(int64(1000))},
 				}
 				tc.mutate(incoming)
 				_, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
@@ -656,24 +655,24 @@ func TestK8sAdapter_Update(t *testing.T) {
 
 	t.Run("allows updates that leave immutable fields unchanged", func(t *testing.T) {
 		adapter, ctx := seedWithData(t)
-		incoming := &annotationV0.Annotation{
+		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "updated text", Time: 1000, TimeEnd: ptr.To(int64(1000)), Tags: []string{"new"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated text", Time: 1000, TimeEnd: new(int64(1000)), Tags: []string{"new"}},
 		}
 		updated, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, "updated text", updated.(*annotationV0.Annotation).Spec.Text)
+		assert.Equal(t, "updated text", updated.(*annotationv1beta1.Annotation).Spec.Text)
 	})
 
 	t.Run("treats omitted timeEnd on a point annotation as unchanged", func(t *testing.T) {
 		adapter, ctx := seedWithData(t)
-		incoming := &annotationV0.Annotation{
+		incoming := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "updated text", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "updated text", Time: 1000},
 		}
 		updated, _, err := adapter.Update(ctx, "anno", &updatedObjectInfo{obj: incoming}, nil, nil, false, &metav1.UpdateOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, ptr.To(int64(1000)), updated.(*annotationV0.Annotation).Spec.TimeEnd)
+		assert.Equal(t, new(int64(1000)), updated.(*annotationv1beta1.Annotation).Spec.TimeEnd)
 	})
 }
 
@@ -685,9 +684,9 @@ func TestK8sAdapter_Delete(t *testing.T) {
 		t.Helper()
 		adapter := newTestAdapter(NewMemoryStore(), allowAll)
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
-		_, err := adapter.Create(ctx, &annotationV0.Annotation{
+		_, err := adapter.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000},
 		}, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 		return adapter, ctx
@@ -740,13 +739,13 @@ func TestK8sAdapter_List(t *testing.T) {
 			{"anno-a", "100"},
 			{"anno-b", "200"},
 		} {
-			obj := &annotationV0.Annotation{
+			obj := &annotationv1beta1.Annotation{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      tc.name,
 					Namespace: ns,
 					Labels:    map[string]string{LabelKeyLegacyID: tc.id},
 				},
-				Spec: annotationV0.AnnotationSpec{Text: tc.name, Time: 1000},
+				Spec: annotationv1beta1.AnnotationSpec{Text: tc.name, Time: 1000},
 			}
 			_, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 			require.NoError(t, err)
@@ -760,7 +759,7 @@ func TestK8sAdapter_List(t *testing.T) {
 			LabelSelector: labels.SelectorFromSet(labels.Set{LabelKeyLegacyID: "200"}),
 		})
 		require.NoError(t, err)
-		list := result.(*annotationV0.AnnotationList)
+		list := result.(*annotationv1beta1.AnnotationList)
 		require.Len(t, list.Items, 1)
 		assert.Equal(t, "anno-b", list.Items[0].Name)
 	})
@@ -771,7 +770,7 @@ func TestK8sAdapter_List(t *testing.T) {
 			LabelSelector: labels.SelectorFromSet(labels.Set{LabelKeyLegacyID: "999"}),
 		})
 		require.NoError(t, err)
-		list := result.(*annotationV0.AnnotationList)
+		list := result.(*annotationv1beta1.AnnotationList)
 		assert.Empty(t, list.Items)
 	})
 
@@ -779,7 +778,7 @@ func TestK8sAdapter_List(t *testing.T) {
 		adapter, ctx := setup(t)
 		result, err := adapter.List(ctx, &internalversion.ListOptions{})
 		require.NoError(t, err)
-		list := result.(*annotationV0.AnnotationList)
+		list := result.(*annotationv1beta1.AnnotationList)
 		assert.Len(t, list.Items, 2)
 	})
 }
@@ -821,9 +820,9 @@ func TestK8sAdapter_MaxScopeCount(t *testing.T) {
 			ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
 			name := "anno"
-			obj := &annotationV0.Annotation{
+			obj := &annotationv1beta1.Annotation{
 				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-				Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000, Scopes: buildScopes(tc.scopeCount)},
+				Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000, Scopes: buildScopes(tc.scopeCount)},
 			}
 			_, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 
@@ -848,16 +847,16 @@ func TestK8sAdapter_MaxScopeCount(t *testing.T) {
 		ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
 		name := "original"
-		orig := &annotationV0.Annotation{
+		orig := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000, Scopes: buildScopes(1)},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000, Scopes: buildScopes(1)},
 		}
 		_, err := adapter.Create(ctx, orig, nil, &metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		updated := &annotationV0.Annotation{
+		updated := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "hello", Time: 1000, Scopes: buildScopes(3)},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "hello", Time: 1000, Scopes: buildScopes(3)},
 		}
 		_, _, err = adapter.Update(ctx, name, &updatedObjectInfo{obj: updated}, nil, nil, false, &metav1.UpdateOptions{})
 		require.Error(t, err)
@@ -915,8 +914,8 @@ func TestK8sAdapter_ValidateAnnotation(t *testing.T) {
 		{name: "region with old time but end within retention", time: now - retentionMs - second, timeEnd: timeEnd(now - second), retentionTTL: defaultTTL},
 		{name: "region ending before retention cutoff", time: now - retentionMs - 2*second, timeEnd: timeEnd(now - retentionMs - second), retentionTTL: defaultTTL, expectErr: true, errContains: "end time cannot be older than"},
 		{name: "deletionTimestamp set on create", time: now, deletionTimestamp: &deletedAt, retentionTTL: defaultTTL, expectErr: true, errContains: "metadata.deletionTimestamp cannot be set on create"},
-		{name: "dashboardUID at max length", time: now, dashboardUID: ptr.To(strings.Repeat("d", util.MaxUIDLength)), retentionTTL: defaultTTL},
-		{name: "dashboardUID too long", time: now, dashboardUID: ptr.To(strings.Repeat("d", util.MaxUIDLength+1)), retentionTTL: defaultTTL, expectErr: true, errContains: "dashboardUID cannot be longer than 40 characters"},
+		{name: "dashboardUID at max length", time: now, dashboardUID: new(strings.Repeat("d", util.MaxUIDLength)), retentionTTL: defaultTTL},
+		{name: "dashboardUID too long", time: now, dashboardUID: new(strings.Repeat("d", util.MaxUIDLength+1)), retentionTTL: defaultTTL, expectErr: true, errContains: "dashboardUID cannot be longer than 40 characters"},
 	}
 
 	for _, tc := range cases {
@@ -928,9 +927,9 @@ func TestK8sAdapter_ValidateAnnotation(t *testing.T) {
 			ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
 			name := "anno"
-			obj := &annotationV0.Annotation{
+			obj := &annotationv1beta1.Annotation{
 				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, DeletionTimestamp: tc.deletionTimestamp},
-				Spec:       annotationV0.AnnotationSpec{Text: "test", Time: tc.time, TimeEnd: tc.timeEnd, DashboardUID: tc.dashboardUID},
+				Spec:       annotationv1beta1.AnnotationSpec{Text: "test", Time: tc.time, TimeEnd: tc.timeEnd, DashboardUID: tc.dashboardUID},
 			}
 			_, err := adapter.Create(ctx, obj, nil, &metav1.CreateOptions{})
 

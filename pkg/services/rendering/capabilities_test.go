@@ -1,7 +1,6 @@
 package rendering
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -116,7 +115,7 @@ func TestCapabilities(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rs.Cfg.RendererServerUrl = tt.rendererUrl
 			rs.version = tt.rendererVersion
-			res, err := rs.HasCapability(context.Background(), tt.capabilityName)
+			res, err := rs.HasCapability(t.Context(), tt.capabilityName)
 
 			if tt.expectedError == nil {
 				require.NoError(t, err)

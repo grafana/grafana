@@ -1,7 +1,6 @@
 package plugins
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,27 +21,27 @@ const (
 func TestConfigReader(t *testing.T) {
 	t.Run("Broken yaml should return error", func(t *testing.T) {
 		reader := newConfigReader(log.New("test logger"), nil)
-		_, err := reader.readConfig(context.Background(), brokenYaml)
+		_, err := reader.readConfig(t.Context(), brokenYaml)
 		require.Error(t, err)
 	})
 
 	t.Run("Skip invalid directory", func(t *testing.T) {
 		cfgProvider := newConfigReader(log.New("test logger"), nil)
-		cfg, err := cfgProvider.readConfig(context.Background(), emptyFolder)
+		cfg, err := cfgProvider.readConfig(t.Context(), emptyFolder)
 		require.NoError(t, err)
 		require.Len(t, cfg, 0)
 	})
 
 	t.Run("Unknown app plugin should return error", func(t *testing.T) {
 		cfgProvider := newConfigReader(log.New("test logger"), &pluginstore.FakePluginStore{})
-		_, err := cfgProvider.readConfig(context.Background(), unknownApp)
+		_, err := cfgProvider.readConfig(t.Context(), unknownApp)
 		require.Error(t, err)
 		require.Equal(t, "plugin not installed: \"nonexisting\"", err.Error())
 	})
 
 	t.Run("Read incorrect properties", func(t *testing.T) {
 		cfgProvider := newConfigReader(log.New("test logger"), nil)
-		_, err := cfgProvider.readConfig(context.Background(), incorrectSettings)
+		_, err := cfgProvider.readConfig(t.Context(), incorrectSettings)
 		require.Error(t, err)
 		require.Equal(t, "app item 1 in configuration doesn't contain required field type", err.Error())
 	})
@@ -58,7 +57,7 @@ func TestConfigReader(t *testing.T) {
 		t.Setenv("ENABLE_PLUGIN_VAR", "test-plugin")
 
 		cfgProvider := newConfigReader(log.New("test logger"), pm)
-		cfg, err := cfgProvider.readConfig(context.Background(), correctProperties)
+		cfg, err := cfgProvider.readConfig(t.Context(), correctProperties)
 		require.NoError(t, err)
 		require.Len(t, cfg, 1)
 

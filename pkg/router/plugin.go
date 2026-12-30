@@ -10,21 +10,17 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
-	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/prometheus/client_golang/prometheus"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
-	"github.com/grafana/grafana/pkg/api/pluginproxy"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -49,26 +45,41 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/prometheus/client_golang/prometheus"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
-type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error)
+type PluginClientProvider = func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error)
 
 // LegacySettingsStoreProvider binds a store to a plugin, not a tenant. The store
 // must resolve the namespace and requester from each storage operation's context.
 type LegacySettingsStoreProvider func(ctx context.Context, pluginID string) (grafanarest.Storage, error)
 
-// SettingsDependencies configure the app settings API. ST supplies only the
-// legacy store; the cloud loader supplies the rest.
+// SettingsDependencies configure storage, credentials, and compatibility for app settings.
 type SettingsDependencies struct {
 	ReadOnly bool
 	// LegacyStore gets the legacy store for a plugin. Without one, settings use unified storage.
 	LegacyStore LegacySettingsStoreProvider
-	// AccessChecker replaces the default legacy app-access check.
+	// WritableStore gets a writable legacy store for the plugins Writable
+	// selects. Those plugins read from it too, instead of LegacyStore, and accept
+	// writes even when ReadOnly is set.
+	WritableStore LegacySettingsStoreProvider
+	Writable      func(pluginID string) bool
+	// WriteChecker replaces the legacy write permission check for settings writes.
+	WriteChecker pluginaccesscontrol.AppAccessChecker
+	// AccessChecker overrides the shared AuthZ check for ST compatibility.
 	AccessChecker pluginaccesscontrol.AppAccessChecker
 	// NamespaceAuthorizer replaces the default apiserver namespace authorizer.
 	NamespaceAuthorizer authorizer.Authorizer
 	// Middleware wraps the plugin's v2 client.
 	Middleware []backend.HandlerMiddleware
+	// AuthenticateV2 sends the caller's exchanged token to the plugin, as for v3.
+	// It wraps the circuit breaker, as v3 authentication does: failures to
+	// exchange a token say nothing about whether the plugin is reachable.
+	AuthenticateV2 bool
 }
 
 // The dependencies are configured at startup and used across all plugins
@@ -76,7 +87,7 @@ type PluginDependencies struct {
 	PluginClient       plugins.Client
 	ContextProvider    appsettings.PluginContextWrapper
 	AccessControl      accesscontrol.AccessControl
-	AccessClient       types.AccessClient // runs the access checks manifest routes declare
+	AccessClient       types.AccessClient // runs app-access and manifest route checks
 	DualWrite          dualwrite.Service
 	SecureValues       secret.InlineSecureValueSupport
 	MetricsRegister    prometheus.Registerer
@@ -90,6 +101,10 @@ type PluginDependencies struct {
 	Tracer             tracing.Tracer             // needed for proxy (legacy)
 	Features           featuremgmt.FeatureToggles // needed for proxy (legacy)
 	Cfg                *setting.Cfg
+	// CustomAPIDelegates returns the clients of the plugin a CustomAPI
+	// delegates to, by plugin ID. It is nil where the router can't reach a
+	// plugin by its ID alone, as in the standalone router.
+	CustomAPIDelegates PluginClientProvider
 }
 
 type PluginLoaderDependencies struct {
@@ -140,8 +155,14 @@ func ProvidePluginLoaderDependencies(
 			Tracer:             tracer,
 			Features:           features,
 			Cfg:                cfg,
-			TokenExchanger:     newClientV3TokenExchanger(cfg),
+			TokenExchanger:     NewClientV3TokenExchanger(cfg),
 			PluginAuth:         pluginAuth,
+			// The settings subresources call the plugin as the caller, as
+			// remote plugins' settings and v3 calls do.
+			Settings: SettingsDependencies{
+				AuthenticateV2: true,
+				AccessChecker:  localSettingsAccessChecker(accessClient, accessControl),
+			},
 		},
 	}
 	if pluginSettings != nil {
@@ -152,7 +173,7 @@ func ProvidePluginLoaderDependencies(
 	return deps
 }
 
-func newClientV3TokenExchanger(cfg *setting.Cfg) authn.TokenExchanger {
+func NewClientV3TokenExchanger(cfg *setting.Cfg) authn.TokenExchanger {
 	// A missing exchange configuration leaves requests unauthenticated: the
 	// caller's identity is not propagated, and plugins that authenticate reject
 	// them. An invalid one fails each request with the configuration error.
@@ -214,7 +235,7 @@ func initLocalPlugins(ctx context.Context, deps PluginLoaderDependencies) error 
 	}
 	for _, plugin := range pluginDefs {
 		// The handler installs settings on a copy of the storage config, so resolve
-		// the wildcard default where the shared dual-write service reads it.
+		// the shared default where the shared dual-write service reads it.
 		if deps.Cfg != nil {
 			appsettings.ApplyDefaultSettingsStorageConfig(deps.Cfg.UnifiedStorage, plugin.JSONData.ID)
 		}
@@ -260,7 +281,7 @@ func loadLocalPluginDefinitions(ctx context.Context, registry sources.Registry, 
 	pluginDefs, err := definition.LoadPluginDefinition(ctx, registry, definition.Options{
 		Filter: func(jsonData plugins.JSONData) bool {
 			if jsonData.Type == plugins.TypeApp {
-				if !isAppPluginID(jsonData.ID) {
+				if !IsAppPluginID(jsonData.ID) {
 					logging.FromContext(ctx).Warn("invalid app plugin id", "pluginId", jsonData.ID)
 					return false
 				}
@@ -268,8 +289,8 @@ func loadLocalPluginDefinitions(ctx context.Context, registry sources.Registry, 
 			}
 			return false
 		},
-		Schemas:     schemas,
-		AppManifest: true, // Load manifests
+		Schemas:               schemas,
+		ProjectPluginManifest: true,
 	})
 
 	if err != nil {
@@ -301,7 +322,7 @@ func (pl PluginLoader) Load(ctx context.Context) ([]Backend, error) {
 func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definition.PluginDefinition) ([]Backend, error) {
 	backends := make([]Backend, 0, len(pluginDefs))
 	for _, plugin := range pluginDefs {
-		client := func(ctx context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+		client := func(ctx context.Context, id string) (plugins.Client, clientv3.Client, error) {
 			return pl.deps.PluginClient, v3.NewLazyClient(pl.deps.ClientV3Loader, id), nil
 		}
 
@@ -313,13 +334,8 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 			}
 		}
 
-		for _, manifest := range plugin.Manifests {
-			key, err := pluginManifestKeyData(plugin, manifest, "")
-			if err != nil {
-				logging.FromContext(ctx).Warn("router: skipping unfingerprintable plugin manifest", "pluginId", plugin.JSONData.ID, "err", err)
-				continue
-			}
-			backend, err := newPluginBackend(plugin.JSONData.ID, manifest, client, pl.deps.PluginDependencies, key)
+		for _, name := range plugin.APIGroupNames() {
+			backend, err := newPluginBackend(plugin, name, client, pl.deps.PluginDependencies)
 			if err != nil {
 				// One bad manifest must not keep its siblings or other plugins from loading.
 				logging.FromContext(ctx).Warn("router: skipping app plugin", "pluginId", plugin.JSONData.ID, "err", err)
@@ -333,24 +349,34 @@ func (pl PluginLoader) prepareBackends(ctx context.Context, pluginDefs []definit
 	return backends, nil
 }
 
-// Shared plugin metadata affects every group, but sibling manifests must not
-// invalidate each other's handlers and active watches.
-func pluginManifestKeyData(plugin definition.PluginDefinition, manifest *app.ManifestData, host string) ([]byte, error) {
+// pluginManifestKeyData fingerprints what the backend of group serves, which
+// is also what discovery publishes for it. Without a group it fingerprints the
+// settings backend. Shared plugin metadata affects every group, but sibling
+// groups must not invalidate each other's handlers and active watches.
+func pluginManifestKeyData(plugin definition.PluginDefinition, group *manifest.GroupDefinition, host string) ([]byte, error) {
+	settingsBackend := group == nil
+	if settingsBackend {
+		// The settings handler serves the settings group, which its projected
+		// app manifest may not fully describe.
+		if settings, ok := plugin.Group(plugin.JSONData.ID); ok {
+			group = &settings
+		}
+	}
 	plugin.Manifests = nil
-	if manifest != nil {
-		// Only the settings backend serves the settings manifest.
+	plugin.Plugin = nil
+	if !settingsBackend {
 		plugin.Settings = nil
 	}
 	return json.Marshal(struct {
 		Definition definition.PluginDefinition
-		Manifest   *app.ManifestData
+		Group      *manifest.GroupDefinition
 		Host       string
-	}{plugin, manifest, host})
+	}{plugin, group, host})
 }
 
-// errNoServedVersions is returned for a manifest that declares no served
+// ErrNoServedVersions is returned for a manifest that declares no served
 // version, which leaves nothing to route.
-var errNoServedVersions = errors.New("no served versions")
+var ErrNoServedVersions = errors.New("no served versions")
 
 // pluginManifestGroupSuffix is required on manifest groups: unified storage
 // always enforces RBAC on it, and no core Grafana group uses it.
@@ -363,9 +389,9 @@ func isPluginManifestGroup(group string) bool {
 	return ok && name != ""
 }
 
-// isAppPluginID reports whether id has the shape of an app plugin ID: it
+// IsAppPluginID reports whether id has the shape of an app plugin ID: it
 // contains a hyphen and no dots.
-func isAppPluginID(id string) bool {
+func IsAppPluginID(id string) bool {
 	return strings.Contains(id, "-") && !strings.Contains(id, ".")
 }
 
@@ -380,18 +406,34 @@ func (pl PluginLoader) Notify(ctx context.Context) (<-chan struct{}, error) {
 // BACKEND
 //-----------------------
 
-// newPluginBackend builds the backend for one plugin manifest. Its group must be
-// a plugin group (*.ext.grafana.app): plugins may not claim core groups.
-func newPluginBackend(pluginID string, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte) (*PluginBackend, error) {
-	return buildPluginBackend(pluginID, manifest, client, deps, key, false)
+// newPluginBackend builds the backend for the plugin's API group name. It
+// must be a plugin group (*.ext.grafana.app): plugins may not claim core
+// groups.
+func newPluginBackend(plugin definition.PluginDefinition, name string, client PluginClientProvider, deps PluginDependencies) (*PluginBackend, error) {
+	group, err := plugin.APIGroup(name)
+	if err != nil {
+		return nil, err
+	}
+	key, err := pluginManifestKeyData(plugin, &group, "")
+	if err != nil {
+		return nil, fmt.Errorf("plugin %q: fingerprinting group %q: %w", plugin.JSONData.ID, name, err)
+	}
+	backend, err := buildPluginBackend(plugin.JSONData.ID, group, client, deps, key, false)
+	if err != nil {
+		return nil, err
+	}
+	return backend, nil
 }
 
 // buildPluginBackend is newPluginBackend, where trusted lets the backend serve
 // any group. Only sources the operator or Grafana itself controls are trusted:
-// the core_url source and the core apps built from Grafana's own installers.
+// trusted RemotePlugins callers, such as an operator-configured source of
+// Grafana's own apps, and the core apps built from Grafana's own installers.
 // Local plugins, dev targets and plugin deployments are not, or they could
 // claim groups such as dashboards or IAM.
-func buildPluginBackend(pluginID string, manifest *app.ManifestData, client PluginClientProvider, deps PluginDependencies, key []byte, trusted bool) (_ *PluginBackend, err error) {
+//
+// group is what the backend serves.
+func buildPluginBackend(pluginID string, group manifest.GroupDefinition, client PluginClientProvider, deps PluginDependencies, key []byte, trusted bool) (_ *PluginBackend, err error) {
 	// The plugin API builder panics on an invalid manifest. Plugins are loaded
 	// inside the reconcile loop, so a panic here would stop it for every group.
 	defer func() {
@@ -400,28 +442,28 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 		}
 	}()
 
-	if manifest == nil {
-		return nil, fmt.Errorf("plugin %q: missing manifest", pluginID)
+	if group.Group == "" {
+		return nil, fmt.Errorf("plugin %q: missing API group", pluginID)
 	}
-	if !trusted && !isPluginManifestGroup(manifest.Group) {
-		return nil, fmt.Errorf("plugin %q: API group %q must end in %s", pluginID, manifest.Group, pluginManifestGroupSuffix)
+	if !trusted && !isPluginManifestGroup(group.Group) {
+		return nil, fmt.Errorf("plugin %q: API group %q must end in %s", pluginID, group.Group, pluginManifestGroupSuffix)
 	}
-	if err := pluginroute.ValidateManifest(pluginID, manifest); err != nil {
+	if err := pluginroute.ValidateManifest(pluginID, group); err != nil {
 		return nil, err
 	}
-	group := pluginroute.APIGroup(manifest)
-	if len(group.Versions) == 0 {
-		return nil, fmt.Errorf("plugin %q has %w", pluginID, errNoServedVersions)
+	apiGroup := pluginroute.APIGroup(group)
+	if len(apiGroup.Versions) == 0 {
+		return nil, fmt.Errorf("plugin %q has %w", pluginID, ErrNoServedVersions)
 	}
 	h := sha256.New()
 	_, _ = h.Write(key)
-	_, _ = h.Write([]byte(manifest.Group))
+	_, _ = h.Write([]byte(group.Group))
 
 	return &PluginBackend{
 		key:      "p:" + hex.EncodeToString(h.Sum(nil)),
 		pluginID: pluginID,
-		group:    group,
-		manifest: manifest,
+		group:    apiGroup,
+		def:      group,
 		client:   client,
 		deps:     deps,
 	}, nil
@@ -432,8 +474,11 @@ func buildPluginBackend(pluginID string, manifest *app.ManifestData, client Plug
 // claim a core group or a manifest group.
 func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginClientProvider, deps PluginDependencies) (*PluginBackend, error) {
 	id := plugin.JSONData.ID
-	if !isAppPluginID(id) || len(validation.IsDNS1123Label(id)) > 0 {
+	if !IsAppPluginID(id) || len(validation.IsDNS1123Label(id)) > 0 {
 		return nil, fmt.Errorf("plugin %q: invalid app plugin ID for a settings API group", id)
+	}
+	if err := appsettings.ValidateVersions(plugin); err != nil {
+		return nil, err
 	}
 	key, err := pluginManifestKeyData(plugin, nil, "")
 	if err != nil {
@@ -449,7 +494,6 @@ func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginC
 		pluginID:   id,
 		info:       plugin.JSONData.Info,
 		group:      metav1.APIGroup{Name: id, Versions: []metav1.GroupVersionForDiscovery{version}, PreferredVersion: version},
-		manifest:   plugin.Settings,
 		settings:   &plugin,
 		client:     client,
 		deps:       deps,
@@ -464,14 +508,16 @@ type PluginBackend struct {
 
 	pluginID string
 	// metricsID, when set, is the plugin_id the backend's requests are
-	// recorded under instead of pluginID, in metrics and spans. A core_url
-	// entry without a plugin ID uses its API group, as its connection does.
+	// recorded under instead of pluginID, in metrics and spans. A remote
+	// deployment without a plugin ID uses its API group, as its connection does.
 	metricsID string
 	info      plugins.Info
 	group     metav1.APIGroup
-	manifest  *app.ManifestData
-	client    PluginClientProvider
-	deps      PluginDependencies
+	// def is the group the handler serves. The settings backend has none: it
+	// serves settings.
+	def    manifest.GroupDefinition
+	client PluginClientProvider
+	deps   PluginDependencies
 
 	// settings is set for the backend that serves the plugin's settings API
 	// under its plugin ID. Its manifest, the settings manifest, is only
@@ -484,13 +530,20 @@ type PluginBackend struct {
 	// status page.
 	hasBackend bool
 
+	// ownedBy, when set, is the manifest handler's pluginroute.Options.OwnedBy.
+	ownedBy func(identity.Requester) bool
+
+	// appAccess overrides local app access for a remote manifest backend.
+	// Settings backends keep their separate Settings.AccessChecker policy.
+	appAccess pluginaccesscontrol.AppAccessChecker
+
 	// acquire, when set, takes what each loaded handler holds until it is
 	// destroyed, such as a reference to a managed plugin's connection.
 	acquire func() (release func(), err error)
 }
 
-// PluginStatus implements [PluginStatusProvider]. A core_url entry without a
-// plugin ID serves no plugin, so it reports none.
+// PluginStatus implements [PluginStatusProvider]. A remote deployment without
+// a plugin ID serves no plugin, so it reports none.
 func (b *PluginBackend) PluginStatus() (PluginStatus, bool) {
 	if b.pluginID == "" {
 		return PluginStatus{}, false
@@ -505,9 +558,17 @@ func (b *PluginBackend) Group() metav1.APIGroup {
 // Source implements [Backend].
 func (b *PluginBackend) Source() string { return cmp.Or(b.source, sourceLocalPlugin) }
 
-// Manifest implements [ManifestProvider].
-func (b *PluginBackend) Manifest() (*app.ManifestData, bool) {
-	return b.manifest, b.manifest != nil
+// GroupDefinition implements [GroupDefinitionProvider]. The settings backend
+// serves the settings group.
+func (b *PluginBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
+	if b.settings != nil {
+		group, ok, err := b.settings.SettingsGroup()
+		if err != nil || !ok {
+			return manifest.GroupDefinition{}, false
+		}
+		return *group, true
+	}
+	return b.def, b.def.Group != ""
 }
 
 func (b *PluginBackend) Key() string {
@@ -560,38 +621,62 @@ func (b *PluginBackend) load(ctx context.Context) (*pluginroute.Handler, error) 
 		BuildVersion:    cfg.BuildVersion,
 		MetricsRegister: b.deps.MetricsRegister,
 	}
-	if b.deps.AccessControl != nil {
-		opts.AccessChecker = pluginaccesscontrol.NewAppAccessChecker(b.deps.AccessControl)
-	}
-
 	if b.settings != nil {
 		return b.loadSettings(ctx, cfg, opts, clientV2)
 	}
+	if b.appAccess != nil {
+		opts.AccessChecker = b.appAccess
+	} else if b.deps.AccessControl != nil {
+		opts.AccessChecker = pluginaccesscontrol.NewAppAccessChecker(b.deps.AccessControl)
+	}
+	opts.OwnedBy = b.ownedBy
 	return b.loadManifest(cfg, opts, clientV3)
+}
+
+// settingsPluginClient guards client with the circuit breaker and, when
+// Settings.AuthenticateV2 is set (for local and remote plugins), authenticates
+// calls outside it. Authentication failures say nothing about whether the plugin
+// is reachable, so the breaker must not see them.
+func (b *PluginBackend) settingsPluginClient(client plugins.Client) (plugins.Client, error) {
+	client = &breakerPluginClient{Client: client}
+	if !b.deps.Settings.AuthenticateV2 {
+		return client, nil
+	}
+	return settingsClient(client, []backend.HandlerMiddleware{newV2AuthenticationMiddleware(b.pluginID,
+		withAuthFailureOutcome(pluginauth.ClientV3TokenExchanger(b.deps.Cfg, b.deps.PluginAuth, b.pluginID, b.deps.TokenExchanger)))})
 }
 
 // loadSettings serves the settings API, which calls the plugin through its
 // v2 client only.
 func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts pluginroute.Options, client plugins.Client) (*pluginroute.Handler, error) {
+	opts.AccessChecker = pluginaccesscontrol.NewAppAccessCheckerWithClient(b.deps.AccessClient)
 	if b.deps.Settings.AccessChecker != nil {
 		opts.AccessChecker = b.deps.Settings.AccessChecker
 	}
 	opts.NamespaceAuthorizer = b.deps.Settings.NamespaceAuthorizer
 	if client != nil {
-		opts.PluginClient = &breakerPluginClient{Client: client}
+		var err error
+		if opts.PluginClient, err = b.settingsPluginClient(client); err != nil {
+			return nil, err
+		}
 	}
 	opts.ContextProvider = b.deps.ContextProvider
 	opts.Features = b.deps.Features
+	readOnly, storeFor := b.deps.Settings.ReadOnly, b.deps.Settings.LegacyStore
+	if b.deps.Settings.WritableStore != nil && b.deps.Settings.Writable != nil && b.deps.Settings.Writable(b.pluginID) {
+		readOnly, storeFor = false, b.deps.Settings.WritableStore
+	}
 	opts.Settings = appsettings.Options{
-		ReadOnly:                 b.deps.Settings.ReadOnly,
+		ReadOnly:                 readOnly,
+		WriteChecker:             b.deps.Settings.WriteChecker,
 		RegisterProxy:            openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsHandleProxyRequests, false, openfeature.TransactionContext(ctx)),
 		AccessControl:            b.deps.AccessControl,
 		DataProxyLogging:         cfg.DataProxyLogging,
 		SendUserHeader:           cfg.SendUserHeader,
 		PluginsAppsSkipVerifyTLS: cfg.PluginsAppsSkipVerifyTLS,
 	}
-	if b.deps.Settings.LegacyStore != nil {
-		store, err := b.deps.Settings.LegacyStore(ctx, b.pluginID)
+	if storeFor != nil {
+		store, err := storeFor(ctx, b.pluginID)
 		if err != nil {
 			return nil, fmt.Errorf("plugin %q: legacy settings store: %w", b.pluginID, err)
 		}
@@ -612,7 +697,7 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 
 // loadManifest serves a manifest's kinds and routes, which call the plugin
 // through its v3 client only.
-func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client appclientv3.Client) (*pluginroute.Handler, error) {
+func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client clientv3.Client) (*pluginroute.Handler, error) {
 	// A baasbridge client forwards the requester's own credentials, so an
 	// exchanged token would go unused.
 	bridged := baasbridge.IsClient(client) //nolint:staticcheck
@@ -636,7 +721,7 @@ func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options,
 	opts.Store = b.deps.Unified
 	opts.HybridAPIEnabled = apiserverSection.Key(searchapi.ConfigKeyHybrid).MustBool(true)
 	opts.KeysAPIEnabled = apiserverSection.Key(keysapi.ConfigKey).MustBool(false)
-	return pluginroute.NewHandler(b.pluginID, b.manifest, opts)
+	return pluginroute.NewHandler(b.pluginID, b.def, opts)
 }
 
 // withAuthFailureOutcome records failed token exchanges on the request, for
@@ -654,15 +739,40 @@ type authOutcomeExchanger struct{ authn.TokenExchanger }
 func (e *authOutcomeExchanger) Exchange(ctx context.Context, r authn.TokenExchangeRequest) (*authn.TokenExchangeResponse, error) {
 	res, err := e.TokenExchanger.Exchange(ctx, r)
 	if err != nil && ctx.Err() == nil {
-		setContextFailure(ctx, failureAuth)
+		setContextFailure(ctx, FailureAuth)
 	}
 	return res, err
 }
 
-// loadSettingsManifest describes the plugin's settings API, with the proxy
-// routes it serves, once its manifests are loaded.
+func preparePluginAPIs(ctx context.Context, plugin *definition.PluginDefinition) {
+	if plugin.Plugin == nil {
+		loadSettingsManifest(ctx, plugin)
+		return
+	}
+	if err := plugin.ApplyPluginManifest(); err != nil {
+		warnPluginOnce(ctx, "router: skipping unsupported plugin APIs", plugin.JSONData.ID, err)
+	}
+}
+
 func loadSettingsManifest(ctx context.Context, plugin *definition.PluginDefinition) {
-	if err := plugin.LoadSettings(pluginproxy.MatchRoute); err != nil {
-		logging.FromContext(ctx).Warn("router: parts of the plugin settings manifest are not served", "pluginId", plugin.JSONData.ID, "reason", err)
+	if plugin.Plugin != nil {
+		return
+	}
+	if err := plugin.LoadSettings(); err != nil {
+		warnPluginOnce(ctx, "router: parts of the plugin settings manifest are not served", plugin.JSONData.ID, err)
+	}
+}
+
+// pluginWarned holds the (message, plugin, reason) triples warnPluginOnce has
+// logged. It is bounded by the plugins and the ways their manifests can be
+// wrong.
+var pluginWarned sync.Map
+
+// warnPluginOnce logs a warning about a plugin the first time it is given.
+// Every poll loads each plugin's manifests again, and the reason does not
+// change until the plugin does.
+func warnPluginOnce(ctx context.Context, msg, pluginID string, err error) {
+	if _, seen := pluginWarned.LoadOrStore(msg+"\x00"+pluginID+"\x00"+definition.StableErrorText(err), struct{}{}); !seen {
+		logging.FromContext(ctx).Warn(msg, "pluginId", pluginID, "reason", err)
 	}
 }

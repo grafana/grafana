@@ -11,6 +11,8 @@ import (
 
 	model "github.com/grafana/grafana/pkg/services/search/model"
 
+	utils "github.com/grafana/grafana/pkg/apimachinery/utils"
+
 	unstructured "k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -335,6 +337,45 @@ func (_m *FakeDashboardService) GetDashboardUIDByID(ctx context.Context, query *
 	}
 
 	return r0, r1
+}
+
+// GetDashboardWithManager provides a mock function with given fields: ctx, query
+func (_m *FakeDashboardService) GetDashboardWithManager(ctx context.Context, query *GetDashboardQuery) (*Dashboard, *utils.ManagerProperties, error) {
+	ret := _m.Called(ctx, query)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetDashboardWithManager")
+	}
+
+	var r0 *Dashboard
+	var r1 *utils.ManagerProperties
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, *GetDashboardQuery) (*Dashboard, *utils.ManagerProperties, error)); ok {
+		return rf(ctx, query)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, *GetDashboardQuery) *Dashboard); ok {
+		r0 = rf(ctx, query)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*Dashboard)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, *GetDashboardQuery) *utils.ManagerProperties); ok {
+		r1 = rf(ctx, query)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*utils.ManagerProperties)
+		}
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, *GetDashboardQuery) error); ok {
+		r2 = rf(ctx, query)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
 }
 
 // GetDashboards provides a mock function with given fields: ctx, query

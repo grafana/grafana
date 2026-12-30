@@ -36,12 +36,12 @@ func TestPipelineTracingUsesConfiguredProvider(t *testing.T) {
 			otel.SetTracerProvider(tp)
 			t.Cleanup(func() {
 				otel.SetTracerProvider(previous)
-				require.NoError(t, tp.Shutdown(context.Background()))
+				require.NoError(t, tp.Shutdown(context.WithoutCancel(t.Context())))
 			})
 
 			p, err := New(&testRuleGetter{})
 			require.NoError(t, err)
-			ctx, parent := tp.Tracer("test").Start(context.Background(), "parent")
+			ctx, parent := tp.Tracer("test").Start(t.Context(), "parent")
 			_, err = p.ProcessInput(ctx, "default", "test", []byte("{}"))
 			require.NoError(t, err)
 

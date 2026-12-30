@@ -1,7 +1,6 @@
 package notifier
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -15,6 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
+	"github.com/grafana/grafana/pkg/services/ngalert/models"
+	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -284,9 +285,55 @@ CommonAnnotations: {{ range .CommonAnnotations.SortedPairs }}{{ .Name }}={{ .Val
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			res, err := am.TestTemplate(context.Background(), test.input)
+			res, err := am.TestTemplate(t.Context(), test.input)
 			require.NoError(t, err)
 			assert.Equal(t, test.expected, *res)
+		})
+	}
+}
+
+func TestExternalURLRenderer(t *testing.T) {
+	// Grafana's ExternalURL always ends with a slash.
+	render := NewExternalURLRenderer("http://localhost:3000/", "test")
+	group := func(title, content string) v1.TemplateGroup {
+		return v1.NewTemplateGroup("", title, content, v1.TemplateKindGrafana, models.ProvenanceAPI)
+	}
+	const (
+		link        = `{{ define "link" }}{{ template "base" . }}/alerting/list{{ end }}`
+		plainBase   = `{{ define "base" }}{{ .ExternalURL }}{{ end }}`
+		trimmedBase = `{{ define "base" }}{{ reReplaceAll "/$" "" .ExternalURL }}{{ end }}`
+	)
+
+	tests := map[string]struct {
+		saved  string
+		others []v1.TemplateGroup
+		want   bool
+	}{
+		"direct":                           {saved: `{{ define "link" }}{{ .ExternalURL }}/alerting/list{{ end }}`, want: true},
+		"indirection in the same template": {saved: plainBase + link, want: true},
+		"pipeline":                         {saved: `{{ define "link" }}{{ .ExternalURL | trimSpace }}/alerting/list{{ end }}`, want: true},
+		"printf":                           {saved: `{{ define "link" }}{{ printf "%s/d/x" .ExternalURL }}{{ end }}`, want: true},
+		"no leading slash":                 {saved: `{{ define "link" }}{{ .ExternalURL }}alerting/list{{ end }}`},
+		"unrelated slash":                  {saved: `{{ define "link" }}{{ .Alerts.Firing | len }}/3{{ end }}`},
+		"label named ExternalURL":          {saved: `{{ define "link" }}{{ .CommonLabels.ExternalURL }}/path{{ end }}`},
+		"helper in the revision keeps the slash": {
+			saved:  link,
+			others: []v1.TemplateGroup{group("helpers", plainBase)},
+			want:   true,
+		},
+		"helper in the revision trims the slash": {
+			saved:  link,
+			others: []v1.TemplateGroup{group("helpers", trimmedBase)},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			tmpls := append([]v1.TemplateGroup{group("link", tc.saved)}, tc.others...)
+
+			warnings, err := render(t.Context(), 1, "link", tmpls)
+
+			require.NoError(t, err)
+			require.Equal(t, tc.want, len(warnings) > 0, "warnings: %v", warnings)
 		})
 	}
 }

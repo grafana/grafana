@@ -39,7 +39,7 @@ func TestEndWatchesOnShutdown(t *testing.T) {
 
 	t.Run("a watch ends at shutdown", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			stop, shutdown := context.WithCancel(context.Background())
+			stop, shutdown := context.WithCancel(t.Context())
 			ended := serve(t, stop, "/apis/x.grafana.app/v1/namespaces/default/things?watch=true&resourceVersion=1")
 			synctest.Wait()
 			require.False(t, ended())
@@ -51,7 +51,7 @@ func TestEndWatchesOnShutdown(t *testing.T) {
 
 	t.Run("other requests are left to finish", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
-			stop, shutdown := context.WithCancel(context.Background())
+			stop, shutdown := context.WithCancel(t.Context())
 			defer shutdown()
 			targets := []string{"/api/things", "/apis/x.grafana.app/v1/things?watch=false", "/apis/x.grafana.app/v1/things?labelSelector=watch"}
 			ended := make([]func() bool, 0, len(targets))

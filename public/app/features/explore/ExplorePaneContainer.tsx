@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { connect } from 'react-redux';
 
 import { EventBusSrv, getTimeZone } from '@grafana/data';
@@ -37,6 +37,27 @@ function ExplorePaneContainerUnconnected({ exploreId }: Props) {
   const [eventBus] = useState(() => new EventBusSrv());
   const ref = useRef(null);
   const [showQueryInspector, setShowQueryInspector] = useState(false);
+  const queryInspectorTriggerRef = useRef<HTMLElement | null>(null);
+
+  const handleSetShowQueryInspector = useCallback((show: boolean) => {
+    if (show) {
+      queryInspectorTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    setShowQueryInspector(show);
+  }, []);
+
+  const handleCloseQueryInspector = useCallback(() => {
+    setShowQueryInspector(false);
+    const trigger = queryInspectorTriggerRef.current;
+    queryInspectorTriggerRef.current = null;
+    if (trigger?.isConnected) {
+      requestAnimationFrame(() => {
+        if (trigger.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+          trigger.focus();
+        }
+      });
+    }
+  }, []);
 
   useEffect(() => {
     return () => eventBus.removeAllListeners();
@@ -48,14 +69,10 @@ function ExplorePaneContainerUnconnected({ exploreId }: Props) {
         exploreId={exploreId}
         eventBus={eventBus}
         showQueryInspector={showQueryInspector}
-        setShowQueryInspector={setShowQueryInspector}
+        setShowQueryInspector={handleSetShowQueryInspector}
       />
       {showQueryInspector && (
-        <ExploreQueryInspector
-          exploreId={exploreId}
-          onClose={() => setShowQueryInspector(false)}
-          timeZone={getTimeZone()}
-        />
+        <ExploreQueryInspector exploreId={exploreId} onClose={handleCloseQueryInspector} timeZone={getTimeZone()} />
       )}
     </div>
   );

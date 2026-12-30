@@ -120,7 +120,7 @@ func TestStorageErrorResponsePreservesOriginalErrorForLogging(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			ctx := &contextmodel.ReqContext{
 				Context: &web.Context{
-					Req:  httptest.NewRequestWithContext(errutil.SetUnifiedLogging(context.Background()), http.MethodGet, "/", nil),
+					Req:  httptest.NewRequestWithContext(errutil.SetUnifiedLogging(t.Context()), http.MethodGet, "/", nil),
 					Resp: web.NewResponseWriter(http.MethodGet, recorder),
 				},
 				Logger: log.New("test"),
@@ -137,7 +137,7 @@ func assertLegacyHTTPResponse(t *testing.T, convert func(error) response.Respons
 	t.Helper()
 	// WriteTo may add traceID to the body when unified logging is disabled.
 	for _, unifiedLogging := range []bool{false, true} {
-		ctx := context.Background()
+		ctx := t.Context()
 		if unifiedLogging {
 			ctx = errutil.SetUnifiedLogging(ctx)
 		}

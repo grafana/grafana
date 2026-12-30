@@ -15,7 +15,7 @@ import (
 )
 
 func TestJSONSerializer(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	serializer := JSONSerializer()
 	original := &capWidget{
 		TypeMeta:   metav1.TypeMeta{APIVersion: "unregistered.example/v2", Kind: "Widget"},
@@ -78,7 +78,7 @@ func (s *testSerializer) Decode(ctx context.Context, data []byte, into runtime.O
 
 func TestStorageSerializer(t *testing.T) {
 	type contextKey struct{}
-	ctx := context.WithValue(context.Background(), contextKey{}, "request")
+	ctx := context.WithValue(t.Context(), contextKey{}, "request")
 	expected := errors.New("serialization failed")
 	obj := &capWidget{Value: "hello"}
 	gv := schema.GroupVersion{Group: "example.com", Version: "v1"}

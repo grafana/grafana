@@ -1,5 +1,5 @@
-import { css, cx } from '@emotion/css';
-import { useLayoutEffect, useRef, useReducer, type CSSProperties } from 'react';
+import { css } from '@emotion/css';
+import { useLayoutEffect, useRef, useReducer, useState, type CSSProperties } from 'react';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import type uPlot from 'uplot';
@@ -10,7 +10,7 @@ import { DashboardCursorSync } from '@grafana/schema';
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { type RangeSelection1D, type RangeSelection2D, type OnSelectRangeCallback } from '../../PanelChrome';
 import { getPortalContainer } from '../../Portal/Portal';
-import { type AdHocFilterModel } from '../../VizTooltip';
+import { type AdHocFilterModel, VizTooltipWrapper } from '../../VizTooltip';
 import { type UPlotConfigBuilder } from '../config/UPlotConfigBuilder';
 
 import { CloseButton } from './CloseButton';
@@ -126,26 +126,29 @@ export const TooltipPlugin2 = ({
   getAdHocFilters = getAdHocFiltersFallback,
 }: TooltipPlugin2Props) => {
   const domRef = useRef<HTMLDivElement>(null);
-  const portalRoot = useRef<HTMLElement | null>(null);
+  const [portalRoot, setPortalRoot] = useState(() => getPortalContainer());
+  const [plotReady, setPlotReady] = useState(false);
   const plotRef = useRef<uPlot | null>(null);
-
-  if (portalRoot.current == null) {
-    portalRoot.current = getPortalContainer();
-  }
 
   const [{ isHovering, isPinned, contents, style, dismiss }, setState] = useReducer(mergeState, null, initState);
 
   const sizeRef = useRef<TooltipContainerSize | undefined>(undefined);
-  const styles = useStyles2(getStyles, maxWidth);
+  const styles = useStyles2(getStyles);
 
   const renderRef = useRef(render);
-  renderRef.current = render;
+  useLayoutEffect(() => {
+    renderRef.current = render;
+  }, [render]);
 
   const getLinksRef = useRef(getDataLinks);
-  getLinksRef.current = getDataLinks;
+  useLayoutEffect(() => {
+    getLinksRef.current = getDataLinks;
+  }, [getDataLinks]);
 
   const getAdHocFiltersRef = useRef(getAdHocFilters);
-  getAdHocFiltersRef.current = getAdHocFilters;
+  useLayoutEffect(() => {
+    getAdHocFiltersRef.current = getAdHocFilters;
+  }, [getAdHocFilters]);
 
   useLayoutEffect(() => {
     sizeRef.current?.observer.disconnect();
@@ -168,6 +171,29 @@ export const TooltipPlugin2 = ({
       }),
     };
 
+    // React StrictMode runs this effect, cleans it up and runs it again with the same config. Everything it
+    // registers must be undone in cleanup, or the plot ends up with a second, stale set of tooltip handlers.
+    let disposed = false;
+    // the plot whose cursor this effect locked when a pin took effect, released on cleanup
+    let lockedPlot: uPlot | null = null;
+    const removeHooks: Array<() => void> = [];
+    const addHook = <T extends keyof uPlot.Hooks.Defs>(type: T, hook: NonNullable<uPlot.Hooks.Defs[T]>) => {
+      // removeHook only reaches plots built after cleanup, since uPlot copies the hooks when it is constructed.
+      // The disposed check covers a plot that outlives this effect.
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      const run = hook as (...args: unknown[]) => void;
+      const guarded = (...args: unknown[]) => {
+        if (!disposed) {
+          run(...args);
+        }
+      };
+      config.addHook(type, guarded);
+      removeHooks.push(() => config.removeHook(type, guarded));
+    };
+    // listeners added to the plot's own elements in the init hook
+    const plotListeners = new AbortController();
+    const { signal } = plotListeners;
+
     let yZoomed = false;
     let yDrag = false;
 
@@ -178,6 +204,11 @@ export const TooltipPlugin2 = ({
     let _style = style;
 
     let plotVisible = false;
+
+    // The chart can render in another window than this one, such as a Document Picture-in-Picture window. Listen
+    // and measure there once the plot exists and says where it is.
+    let plotDocument = document;
+    let plotWindow = window;
 
     const syncTooltip = syncMode === DashboardCursorSync.Tooltip;
 
@@ -235,7 +266,7 @@ export const TooltipPlugin2 = ({
 
     // in some ways this is similar to ClickOutsideWrapper.tsx
     const downEventOutside = (e: Event) => {
-      if (e instanceof KeyboardEvent) {
+      if (e instanceof plotWindow.KeyboardEvent) {
         if (e.key === 'Escape') {
           e.preventDefault();
           e.stopPropagation();
@@ -248,7 +279,10 @@ export const TooltipPlugin2 = ({
       const isModalOrPortaled = '[role="dialog"], #grafana-portal-container';
 
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      if ((e.target as HTMLElement).closest(isModalOrPortaled) == null) {
+      const target = e.target as HTMLElement;
+
+      // in another window, the tooltip is not in the portal container
+      if (target.closest(isModalOrPortaled) == null && !domRef.current?.contains(target)) {
         dismiss();
       }
     };
@@ -256,18 +290,24 @@ export const TooltipPlugin2 = ({
     const _render = () => {
       pendingRender = false;
 
+      // a render scheduled before cleanup must not touch the plot or re-add document listeners
+      if (disposed) {
+        return;
+      }
+
       if (pendingPinned) {
         _style = { pointerEvents: _isPinned ? 'all' : 'none' };
 
         // @ts-ignore
         _plot!.cursor._lock = _isPinned;
+        lockedPlot = _isPinned ? _plot! : null;
 
         if (_isPinned) {
-          document.addEventListener('mousedown', downEventOutside, true);
-          document.addEventListener('keydown', downEventOutside, true);
+          plotDocument.addEventListener('mousedown', downEventOutside, true);
+          plotDocument.addEventListener('keydown', downEventOutside, true);
         } else {
-          document.removeEventListener('mousedown', downEventOutside, true);
-          document.removeEventListener('keydown', downEventOutside, true);
+          plotDocument.removeEventListener('mousedown', downEventOutside, true);
+          plotDocument.removeEventListener('keydown', downEventOutside, true);
         }
 
         pendingPinned = false;
@@ -313,14 +353,25 @@ export const TooltipPlugin2 = ({
       scheduleRender(prevIsPinned);
     };
 
-    config.addHook('init', (u) => {
+    addHook('init', (u) => {
       plotRef.current = _plot = u;
+      setPlotReady(true);
+
+      if (u.root.ownerDocument !== plotDocument) {
+        removeWindowListeners();
+        plotDocument = u.root.ownerDocument;
+        plotWindow = plotDocument.defaultView ?? window;
+        addWindowListeners();
+        updateWinSize();
+        // this window's portal container is not visible from another window
+        setPortalRoot(plotDocument.body);
+      }
 
       // uPlot caches the plot's page position and only refreshes it on scroll, resize and mouseenter. A layout
       // shift without any of those (for example the filter bar growing a row after a click adds a filter) leaves
       // it stale, and uPlot then reads the next click as a drag and swallows it. Refresh it before uPlot's own
       // mousedown handler runs.
-      u.root.addEventListener('mousedown', () => u.syncRect(true), true);
+      u.root.addEventListener('mousedown', () => u.syncRect(true), { capture: true, signal });
 
       // detect shiftKey and mutate drag mode from x-only to y-only
       if (clientZoom) {
@@ -337,16 +388,17 @@ export const TooltipPlugin2 = ({
               u.cursor.drag!.x = false;
               u.cursor.drag!.y = true;
 
-              let onUp = (e: MouseEvent) => {
+              // also on cleanup before mouseup, so the surviving plot leaves y-drag mode
+              const finish = () => {
+                signal.removeEventListener('abort', finish);
                 u.cursor.drag!.x = true;
                 u.cursor.drag!.y = false;
-                document.removeEventListener('mouseup', onUp, true);
               };
-
-              document.addEventListener('mouseup', onUp, true);
+              signal.addEventListener('abort', finish, { once: true });
+              plotDocument.addEventListener('mouseup', finish, { capture: true, once: true, signal });
             }
           },
-          true
+          { capture: true, signal }
         );
       }
 
@@ -362,58 +414,104 @@ export const TooltipPlugin2 = ({
             if (e.button === 0) {
               u.over.classList.add('zoom-drag');
 
-              let onUp = () => {
+              // also on cleanup before mouseup, so the surviving plot drops the drag class
+              const finish = () => {
+                signal.removeEventListener('abort', finish);
                 u.over.classList.remove('zoom-drag');
-                document.removeEventListener('mouseup', onUp, true);
-              };
 
-              document.addEventListener('mouseup', onUp, true);
+                if (signal.aborted) {
+                  // the setSelect hook that hides the selection is gone, so hide what this drag leaves on mouseup
+                  plotDocument.addEventListener(
+                    'mouseup',
+                    () => u.setSelect({ left: 0, width: 0, top: 0, height: 0 }, false),
+                    { once: true }
+                  );
+                }
+              };
+              signal.addEventListener('abort', finish, { once: true });
+              plotDocument.addEventListener('mouseup', finish, { capture: true, once: true, signal });
             }
           },
-          true
+          { capture: true, signal }
+        );
+      }
+
+      // reset a y zoom, or zoom the time range out
+      if (clientZoom || queryZoom != null) {
+        u.over.addEventListener(
+          'dblclick',
+          (e) => {
+            if (!maybeZoomAction(e)) {
+              return;
+            }
+
+            if (clientZoom && yZoomed) {
+              for (let key in u.scales!) {
+                if (key !== 'x') {
+                  // @ts-ignore (this is not typed correctly in uPlot, assigning nulls means auto-scale / reset)
+                  u.setScale(key, { min: null, max: null });
+                }
+              }
+
+              yZoomed = false;
+            } else if (queryZoom != null) {
+              let xScale = u.scales.x;
+
+              const frTs = xScale.min!;
+              const toTs = xScale.max!;
+              const pad = (toTs - frTs) / 2;
+
+              queryZoom({ from: frTs - pad, to: toTs + pad });
+            }
+          },
+          { signal }
         );
       }
 
       // this handles pinning, 0-width range selection, and one-click
-      u.over.addEventListener('click', (e) => {
-        if (e.target === u.over) {
-          if (e.ctrlKey || e.metaKey) {
-            let xVal;
+      u.over.addEventListener(
+        'click',
+        (e) => {
+          if (e.target === u.over) {
+            if (e.ctrlKey || e.metaKey) {
+              let xVal;
 
-            const isXAxisHorizontal = u.scales.x.ori === 0;
-            if (isXAxisHorizontal) {
-              xVal = u.posToVal(u.cursor.left!, 'x');
-            } else {
-              xVal = u.posToVal(u.select.top + u.select.height, 'x');
+              const isXAxisHorizontal = u.scales.x.ori === 0;
+              if (isXAxisHorizontal) {
+                xVal = u.posToVal(u.cursor.left!, 'x');
+              } else {
+                xVal = u.posToVal(u.select.top + u.select.height, 'x');
+              }
+
+              selectedRange = {
+                from: xVal,
+                to: xVal,
+              };
+
+              scheduleRender(false);
             }
+            // if tooltip visible, not pinned, and within proximity to a series/point
+            else if (_isHovering && !_isPinned && closestSeriesIdx != null) {
+              dataLinks = getLinksRef.current(closestSeriesIdx, seriesIdxs[closestSeriesIdx]!);
+              adHocFilters = getAdHocFiltersRef.current(closestSeriesIdx, seriesIdxs[closestSeriesIdx]!);
+              const oneClickLink = dataLinks.find((dataLink) => dataLink.oneClick === true);
 
-            selectedRange = {
-              from: xVal,
-              to: xVal,
-            };
-
-            scheduleRender(false);
-          }
-          // if tooltip visible, not pinned, and within proximity to a series/point
-          else if (_isHovering && !_isPinned && closestSeriesIdx != null) {
-            dataLinks = getLinksRef.current(closestSeriesIdx, seriesIdxs[closestSeriesIdx]!);
-            adHocFilters = getAdHocFiltersRef.current(closestSeriesIdx, seriesIdxs[closestSeriesIdx]!);
-            const oneClickLink = dataLinks.find((dataLink) => dataLink.oneClick === true);
-
-            if (oneClickLink != null) {
-              window.open(oneClickLink.href, oneClickLink.target ?? '_self');
-            } else {
-              setTimeout(() => {
-                _isPinned = true;
-                scheduleRender(true);
-              }, 0);
+              if (oneClickLink != null) {
+                window.open(oneClickLink.href, oneClickLink.target ?? '_self');
+              } else {
+                setTimeout(() => {
+                  _isPinned = true;
+                  scheduleRender(true);
+                }, 0);
+              }
             }
           }
-        }
-      });
+        },
+        { signal }
+      );
     });
 
-    config.addHook('setSelect', (u) => {
+    addHook('setSelect', (u) => {
       const isXAxisHorizontal = u.scales.x.ori === 0;
 
       if (!viaSync && (clientZoom || queryZoom != null)) {
@@ -521,39 +619,12 @@ export const TooltipPlugin2 = ({
     });
 
     if (clientZoom || queryZoom != null) {
-      config.setCursor({
-        bind: {
-          dblclick: (u) => () => {
-            if (!maybeZoomAction(u.cursor!.event)) {
-              return null;
-            }
-
-            if (clientZoom && yZoomed) {
-              for (let key in u.scales!) {
-                if (key !== 'x') {
-                  // @ts-ignore (this is not typed correctly in uPlot, assigning nulls means auto-scale / reset)
-                  u.setScale(key, { min: null, max: null });
-                }
-              }
-
-              yZoomed = false;
-            } else if (queryZoom != null) {
-              let xScale = u.scales.x;
-
-              const frTs = xScale.min!;
-              const toTs = xScale.max!;
-              const pad = (toTs - frTs) / 2;
-
-              queryZoom({ from: frTs - pad, to: toTs + pad });
-            }
-
-            return null;
-          },
-        },
-      });
+      // the double click is handled in init; this turns off uPlot's own handler. It stays stateless because
+      // UPlotConfigBuilder.getConfig() caches the cursor, so a StrictMode replay keeps the first run's.
+      config.setCursor({ bind: { dblclick: () => null } });
     }
 
-    config.addHook('setData', (u) => {
+    addHook('setData', (u) => {
       yZoomed = false;
       yDrag = false;
 
@@ -565,7 +636,7 @@ export const TooltipPlugin2 = ({
     // fires on series focus/proximity changes
     // e.g. to highlight the hovered/closest series
     // TODO: we only need this for multi/all mode?
-    config.addHook('setSeries', (u, seriesIdx) => {
+    addHook('setSeries', (u, seriesIdx) => {
       closestSeriesIdx = seriesIdx;
 
       viaSync = u.cursor.event == null;
@@ -574,7 +645,7 @@ export const TooltipPlugin2 = ({
     });
 
     // fires on data value hovers/unhovers
-    config.addHook('setLegend', (u) => {
+    addHook('setLegend', (u) => {
       seriesIdxs = _plot?.cursor!.idxs!.slice()!;
       _someSeriesIdx = seriesIdxs.some((v, i) => i > 0 && v != null);
 
@@ -608,9 +679,11 @@ export const TooltipPlugin2 = ({
 
     const updateWinSize = () => {
       _isHovering && !_isPinned && dismiss();
+      // uPlot refreshes its cached plot position on resizes of the window it was loaded in, not of this one
+      plotWindow !== window && _plot?.syncRect(true);
 
-      winWid = window.innerWidth - scrollbarWidth;
-      winHgt = window.innerHeight - scrollbarWidth;
+      winWid = plotWindow.innerWidth - scrollbarWidth;
+      winHgt = plotWindow.innerHeight - scrollbarWidth;
     };
 
     const updatePlotVisible = () => {
@@ -619,12 +692,9 @@ export const TooltipPlugin2 = ({
     };
 
     updateWinSize();
-    config.addHook('ready', updatePlotVisible);
+    addHook('ready', updatePlotVisible);
 
-    // fires on mousemoves
-    config.addHook('setCursor', (u) => {
-      viaSync = u.cursor.event == null;
-
+    const updateTooltipPosition = (u: uPlot) => {
       if (!_isHovering) {
         return;
       }
@@ -684,25 +754,59 @@ export const TooltipPlugin2 = ({
           scheduleRender();
         }
       }
-    });
-
-    const onscroll = (e: Event) => {
-      updatePlotVisible();
-      _isHovering && e.target instanceof Node && e.target.contains(_plot!.root) && dismiss();
     };
 
-    window.addEventListener('resize', updateWinSize);
-    window.addEventListener('scroll', onscroll, true);
+    // fires on mousemoves
+    addHook('setCursor', (u) => {
+      viaSync = u.cursor.event == null;
+      updateTooltipPosition(u);
+    });
+
+    addHook('setSize', updateTooltipPosition);
+
+    const onWinResize = () => {
+      updateWinSize();
+      _plot != null && updateTooltipPosition(_plot);
+    };
+
+    const onscroll = (e: Event) => {
+      // uPlot refreshes its cached plot position on scrolls in the window it was loaded in, not in this one
+      plotWindow !== window && _plot?.syncRect(true);
+      updatePlotVisible();
+      _isHovering && e.target instanceof plotWindow.Node && e.target.contains(_plot!.root) && dismiss();
+    };
+
+    const addWindowListeners = () => {
+      plotWindow.addEventListener('resize', onWinResize);
+      plotWindow.addEventListener('scroll', onscroll, true);
+    };
+
+    const removeWindowListeners = () => {
+      plotWindow.removeEventListener('resize', onWinResize);
+      plotWindow.removeEventListener('scroll', onscroll, true);
+    };
+
+    addWindowListeners();
 
     return () => {
+      disposed = true;
+      removeHooks.forEach((removeHook) => removeHook());
+      plotListeners.abort();
+
+      // a pinned tooltip locked the cursor; don't leave a surviving plot locked
+      if (lockedPlot != null) {
+        // @ts-ignore
+        lockedPlot.cursor._lock = false;
+        lockedPlot = null;
+      }
+
       sizeRef.current?.observer.disconnect();
 
-      window.removeEventListener('resize', updateWinSize);
-      window.removeEventListener('scroll', onscroll, true);
+      removeWindowListeners();
 
       // in case this component unmounts while anchored (due to data auto-refresh + re-config)
-      document.removeEventListener('mousedown', downEventOutside, true);
-      document.removeEventListener('keydown', downEventOutside, true);
+      plotDocument.removeEventListener('mousedown', downEventOutside, true);
+      plotDocument.removeEventListener('keydown', downEventOutside, true);
     };
   }, [config]);
 
@@ -743,7 +847,9 @@ export const TooltipPlugin2 = ({
         // this works around the fact that uPlot does not unset cursor.event (for perf reasons)
         // so if the last real mouse event was mouseleave and you manually trigger u.setCursor()
         // it would end up re-dispatching mouseleave
-        const isStaleEvent = isMobile ? false : performance.now() - event.timeStamp > 16;
+        // its timeStamp counts from when its own window opened, which for a chart in another window is not this one
+        const eventClock = (_plot?.root.ownerDocument.defaultView ?? window).performance;
+        const isStaleEvent = isMobile ? false : eventClock.now() - event.timeStamp > 16;
 
         !isStaleEvent && _plot?.over.dispatchEvent(event);
       } else {
@@ -761,40 +867,27 @@ export const TooltipPlugin2 = ({
     }
   }, [isHovering]);
 
-  if (plotRef.current && isHovering) {
+  if (plotReady && isHovering) {
     return createPortal(
-      <div
-        className={cx(styles.tooltipWrapper, isPinned && styles.pinned)}
-        style={style}
-        aria-live="polite"
-        aria-atomic="true"
-        ref={domRef}
-      >
+      <div className={styles.tooltipWrapper} style={style} aria-live="polite" aria-atomic="true" ref={domRef}>
         {isPinned && <CloseButton onClick={dismiss} />}
-        {contents}
+        <VizTooltipWrapper maxWidth={maxWidth} scrollable={isPinned}>
+          {contents}
+        </VizTooltipWrapper>
       </div>,
-      portalRoot.current
+      portalRoot
     );
   }
 
   return null;
 };
 
-const getStyles = (theme: GrafanaTheme2, maxWidth?: number) => ({
+const getStyles = (theme: GrafanaTheme2) => ({
   tooltipWrapper: css({
     top: 0,
     left: 0,
     zIndex: theme.zIndex.tooltip,
     whiteSpace: 'pre',
-    borderRadius: theme.shape.radius.lg,
     position: 'fixed',
-    background: theme.colors.background.elevated,
-    border: `1px solid ${theme.colors.border.weak}`,
-    boxShadow: theme.shadows.z2,
-    userSelect: 'text',
-    maxWidth: maxWidth ?? 'none',
-  }),
-  pinned: css({
-    boxShadow: theme.flags.visualDesignRefresh ? theme.shadows.z2 : theme.shadows.z3,
   }),
 });

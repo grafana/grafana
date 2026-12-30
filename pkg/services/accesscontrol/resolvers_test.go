@@ -111,7 +111,7 @@ func TestResolvers_AttributeScope(t *testing.T) {
 
 			// Test
 			mutate := resolvers.GetScopeAttributeMutator(tt.orgID)
-			resolvedEvaluator, err := tt.evaluator.MutateScopes(context.Background(), mutate)
+			resolvedEvaluator, err := tt.evaluator.MutateScopes(t.Context(), mutate)
 			if tt.wantErr != nil {
 				assert.ErrorAs(t, err, &tt.wantErr, "expected an error during the resolution of the scope")
 				return

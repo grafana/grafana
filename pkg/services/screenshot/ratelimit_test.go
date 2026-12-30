@@ -18,7 +18,7 @@ func TestTokenRateLimiter(t *testing.T) {
 
 	r := NewTokenRateLimiter(1)
 
-	ctx, cancelFunc := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancelFunc := context.WithTimeout(t.Context(), time.Second)
 	defer cancelFunc()
 
 	var (

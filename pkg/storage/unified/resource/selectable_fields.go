@@ -3,9 +3,17 @@ package resource
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/grafana/grafana-app-sdk/app"
 )
+
+// SelectableFieldPath is a declared selectable field as it is selected,
+// indexed and read: without one leading dot. The app-sdk writes declarations
+// as .spec.field, and field selectors as spec.field.
+func SelectableFieldPath(field string) string {
+	return strings.TrimPrefix(field, ".")
+}
 
 // SelectableFields returns a map keyed by (group, kind) to the list of
 // selectable fields for known manifests.
@@ -40,7 +48,7 @@ func selectableFieldsForManifest(m *app.ManifestData) map[LowerGroupResource][]s
 					kindFields[kind.Kind] = map[string]bool{}
 				}
 				for _, f := range kind.SelectableFields {
-					kindFields[kind.Kind][f] = true
+					kindFields[kind.Kind][SelectableFieldPath(f)] = true
 				}
 			}
 		}

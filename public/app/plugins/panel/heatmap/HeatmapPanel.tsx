@@ -97,7 +97,6 @@ const HeatmapPanelViz = ({
 
   // ugh
   let timeRangeRef = useRef<TimeRange>(timeRange);
-  timeRangeRef.current = timeRange;
 
   const facets = useMemo((): FacetedData => {
     let exemplarsXFacet: number[] | undefined = []; // "Time" field
@@ -113,12 +112,15 @@ const HeatmapPanelViz = ({
 
   // ugh
   const dataRef = useRef(info);
-  dataRef.current = info;
+  const beforePlotUpdate = () => {
+    timeRangeRef.current = timeRange;
+    dataRef.current = info;
+  };
 
   const annotationsLength = options.annotations?.multiLane ? getXAnnotationFrames(data.annotations).length : undefined;
 
   const builder = useMemo(() => {
-    const scaleConfig: ScaleDistributionConfig = dataRef.current?.heatmap?.fields[1].config?.custom?.scaleDistribution;
+    const scaleConfig: ScaleDistributionConfig = info.heatmap.fields[1].config?.custom?.scaleDistribution;
 
     const activeScaleConfig = options.rowsFrame?.yBucketScale ?? scaleConfig;
 
@@ -131,6 +133,7 @@ const HeatmapPanelViz = ({
     );
 
     return prepConfig({
+      initialData: info,
       dataRef,
       theme,
       timeZone,
@@ -185,7 +188,14 @@ const HeatmapPanelViz = ({
     <>
       <VizLayout width={width} height={height} legend={renderLegend()}>
         {(vizWidth: number, vizHeight: number) => (
-          <UPlotChart key={builder.uid} config={builder} data={facets} width={vizWidth} height={vizHeight}>
+          <UPlotChart
+            beforeUpdate={beforePlotUpdate}
+            key={builder.uid}
+            config={builder}
+            data={facets}
+            width={vizWidth}
+            height={vizHeight}
+          >
             {cursorSync !== DashboardCursorSync.Off && (
               <EventBusPlugin config={builder} eventBus={eventBus} frame={info.series ?? info.heatmap} />
             )}

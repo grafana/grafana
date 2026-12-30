@@ -1,7 +1,6 @@
 package webassets
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -21,7 +20,7 @@ func TestGetWebAssetsBuildDir(t *testing.T) {
 	license := licensingtest.NewFakeLicensing()
 	license.On("ContentDeliveryPrefix").Return("grafana")
 
-	assets, err := GetWebAssets(context.Background(), BuildDir, cfg, license)
+	assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 	require.NoError(t, err)
 	require.Equal(t, "public/build/runtime.js", assets.JSFiles[0].FilePath)
 	require.Equal(t, "public/build/grafana.dark.dddd3333eeee4444ffff.css", assets.Dark)
@@ -32,7 +31,7 @@ func TestGetWebAssetsSwagger(t *testing.T) {
 	license := licensingtest.NewFakeLicensing()
 	license.On("ContentDeliveryPrefix").Return("grafana")
 
-	assets, err := GetWebAssets(context.Background(), "build-swagger", cfg, license)
+	assets, err := GetWebAssets(t.Context(), "build-swagger", cfg, license)
 	require.NoError(t, err)
 	require.Equal(t, "public/build-swagger/runtime.js", assets.JSFiles[0].FilePath)
 }
@@ -42,7 +41,7 @@ func TestGetWebAssetsMissingBuildDir(t *testing.T) {
 	license := licensingtest.NewFakeLicensing()
 	license.On("ContentDeliveryPrefix").Return("grafana")
 
-	assets, err := GetWebAssets(context.Background(), "build-does-not-exist", cfg, license)
+	assets, err := GetWebAssets(t.Context(), "build-does-not-exist", cfg, license)
 	require.ErrorContains(t, err, "failed to load assets-manifest.json")
 	require.Nil(t, assets)
 }
@@ -116,7 +115,7 @@ func TestReadWebassets(t *testing.T) {
 func TestReadWebassetsFromCDN(t *testing.T) {
 	t.Skip()
 
-	assets, err := ReadWebAssetsFromCDN(context.Background(), "build", "https://grafana-assets.grafana.net/grafana/10.3.0-64123/")
+	assets, err := ReadWebAssetsFromCDN(t.Context(), "build", "https://grafana-assets.grafana.net/grafana/10.3.0-64123/")
 	require.NoError(t, err)
 
 	dto, err := json.MarshalIndent(assets, "", "  ")
@@ -176,7 +175,7 @@ func TestPublicPathFollowsBuildDir(t *testing.T) {
 		license := licensingtest.NewFakeLicensing()
 		license.On("ContentDeliveryPrefix").Return("grafana")
 
-		assets, err := GetWebAssets(context.Background(), BuildDir, cfg, license)
+		assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 		require.NoError(t, err)
 		require.Equal(t, "public/build/", assets.PublicPath)
 	})
@@ -198,7 +197,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 		defer devServer.Close()
 
 		cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata", FrontendDevServerURL: devServer.URL}
-		assets, err := GetWebAssets(context.Background(), BuildDir, cfg, license)
+		assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 		require.NoError(t, err)
 
 		require.Equal(t, "/public/build/"+AssetsManifestFile, gotPath)
@@ -213,7 +212,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 		devServer.Close()
 
 		cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata", FrontendDevServerURL: devServerURL}
-		assets, err := GetWebAssets(context.Background(), BuildDir, cfg, license)
+		assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 		require.NoError(t, err)
 
 		require.Empty(t, assets.ContentDeliveryURL)
@@ -234,7 +233,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 				defer devServer.Close()
 
 				cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata", FrontendDevServerURL: devServer.URL}
-				assets, err := GetWebAssets(context.Background(), BuildDir, cfg, license)
+				assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 				require.NoError(t, err)
 
 				require.Empty(t, assets.ContentDeliveryURL)
@@ -250,7 +249,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 		defer devServer.Close()
 
 		cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata", FrontendDevServerURL: devServer.URL}
-		assets, err := GetWebAssets(context.Background(), "build-swagger", cfg, license)
+		assets, err := GetWebAssets(t.Context(), "build-swagger", cfg, license)
 		require.NoError(t, err)
 		require.Empty(t, assets.ContentDeliveryURL)
 	})

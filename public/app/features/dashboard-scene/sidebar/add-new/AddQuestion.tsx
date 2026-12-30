@@ -8,6 +8,7 @@ import { type RowItem } from '../../scene/layout-rows/RowItem';
 import { type TabItem } from '../../scene/layout-tabs/TabItem';
 import { isRowItem, isTabItem } from '../../scene/types/LayoutItemTypeGuards';
 import { type DashboardSceneLike } from '../../scene/types/dashboard';
+import { DashboardInteractions } from '../../utils/interactions';
 import { getDashboardSceneFor } from '../../utils/utils';
 import { openAddQuestionPane, QuestionEdit } from '../questions/QuestionEdit';
 import { type QuestionsOwner, type QuestionsOwnerKind } from '../questions/types';
@@ -27,6 +28,7 @@ export function AddQuestion({
   const onAddQuestionClick = useCallback(() => {
     const { owner, ownerKind } = getQuestionsOwner(getDashboardSceneFor(dashboardScene), selectedElement);
     openAddQuestionPane(owner, ownerKind);
+    DashboardInteractions.addQuestionButtonClicked({ source: 'edit_pane', scope: ownerKind });
   }, [dashboardScene, selectedElement]);
 
   if (!canAddQuestion) {

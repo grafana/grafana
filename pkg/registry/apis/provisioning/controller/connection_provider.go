@@ -3,37 +3,21 @@ package controller
 import (
 	"context"
 	"fmt"
-	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
 	appcontroller "github.com/grafana/grafana/apps/provisioning/pkg/controller"
-	versioned "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	"github.com/grafana/grafana/pkg/infra/nats"
-	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
-	keysapi "github.com/grafana/grafana/pkg/services/apiserver/keys"
 )
 
 // ConnectionControllerDeps are the dependencies of a connection controller,
 // shared by the in-process apiserver and the standalone connection operator.
 type ConnectionControllerDeps struct {
-	Subscriber nats.Subscriber
-	Client     versioned.Interface
-	// Keys makes the NATS re-list keys-only; nil keeps the full-object re-list.
-	Keys              keysapi.Lister
+	Deps
+	Informer
 	ConnectionFactory connection.Factory
-	// The metrics below register once per process, so callers that run other
-	// controllers pass the same instances to all of them.
-	HealthMetrics    HealthMetricsRecorder
-	RelistMetrics    *informer.RelistProjectionMetrics
-	FreshnessMetrics *informer.FreshnessMetrics
-	Registry         prometheus.Registerer
-	Tracer           tracing.Tracer
-	ResyncInterval   time.Duration
-	DrainTimeout     time.Duration
 }
 
 // ConnectionControllerRunner is a connection controller wired to its delta source.
@@ -54,7 +38,7 @@ func newConnectionControllerRunner(source informer.DeltaSource, getter informer.
 	controller := NewConnectionController(
 		getter,
 		appcontroller.NewConnectionStatusPatcher(deps.Client.ProvisioningV0alpha1()),
-		NewConnectionHealthChecker(connection.NewSimpleConnectionTester(deps.ConnectionFactory), deps.HealthMetrics),
+		NewConnectionHealthChecker(connection.NewSimpleConnectionTester(deps.ConnectionFactory), NewHealthMetricsRecorder(deps.Registry)),
 		deps.ConnectionFactory,
 		deps.ResyncInterval,
 		deps.DrainTimeout,
@@ -81,7 +65,13 @@ func newConnectionControllerRunner(source informer.DeltaSource, getter informer.
 // initial list, and then runs the controller workers until ctx is done.
 // onStarted is called once the workers are running.
 func (r *ConnectionControllerRunner) Run(ctx context.Context, workers int, onStarted func()) error {
-	go r.source.Run(ctx.Done())
+	sourceDone := make(chan struct{})
+	go func() {
+		defer close(sourceDone)
+		r.source.Run(ctx.Done())
+	}()
+	// Wait for the source so no informer goroutine outlives Run.
+	defer func() { <-sourceDone }()
 
 	if !cache.WaitForCacheSync(ctx.Done(), r.registration.HasSynced) {
 		r.controller.queue.ShutDown()

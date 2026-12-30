@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"runtime"
 	"sync"
 	"time"
@@ -81,23 +82,64 @@ func (s *Service) IsDisabled() bool {
 	return len(s.cfg.PreinstallPluginsAsync) == 0 && len(s.cfg.PreinstallPluginsSync) == 0
 }
 
-func (s *Service) shouldUpdate(ctx context.Context, pluginID, currentVersion string, pluginURL string) bool {
+func (s *Service) shouldUpdate(pluginID, currentVersion string, pluginURL string, latestVersions map[string]string) (string, bool) {
 	// If the plugin is installed from a URL, we cannot check for updates as we do not have the version information
 	// from the repository. Therefore, we assume that the plugin should be updated if the URL is provided.
 	if pluginURL != "" {
-		return true
+		return "", true
 	}
-	info, err := s.pluginRepo.GetPluginArchiveInfo(ctx, pluginID, "", repo.NewCompatOpts(s.cfg.BuildVersion, runtime.GOOS, runtime.GOARCH))
-	if err != nil {
-		s.log.Error("Failed to get plugin info", "pluginId", pluginID, "error", err)
-		return false
+	latestVersion, ok := latestVersions[pluginID]
+	if !ok {
+		return "", false
 	}
 
-	return s.updateChecker.CanUpdate(pluginID, currentVersion, info.Version, true)
+	return latestVersion, s.updateChecker.CanUpdate(pluginID, currentVersion, latestVersion, true)
+}
+
+func (s *Service) latestVersions(ctx context.Context, pluginsToInstall []setting.InstallPlugin) (map[string]string, error) {
+	var pluginIDs []string
+	for _, installPlugin := range pluginsToInstall {
+		if installPlugin.Version != "" || installPlugin.URL != "" {
+			continue
+		}
+		if _, exists := s.pluginStore.Plugin(ctx, installPlugin.ID); exists && !s.cfg.PreinstallAutoUpdate {
+			continue
+		}
+		pluginIDs = append(pluginIDs, installPlugin.ID)
+	}
+	if len(pluginIDs) == 0 {
+		return nil, nil
+	}
+
+	versions, err := s.pluginRepo.GetLatestVersions(ctx, pluginIDs, repo.NewCompatOpts(s.cfg.BuildVersion, runtime.GOOS, runtime.GOARCH))
+	if err != nil {
+		s.log.Error("Failed to get latest plugin versions", "error", err)
+		return nil, err
+	}
+
+	return versions, nil
+}
+
+type statusError interface {
+	error
+	StatusCode() int
+}
+
+func shouldBackOff(err error) bool {
+	statusErr, ok := errors.AsType[statusError](err)
+	return ok && (statusErr.StatusCode() == http.StatusTooManyRequests || statusErr.StatusCode() >= http.StatusInternalServerError)
+}
+
+func isUnavailableVersion(err error) bool {
+	return errors.Is(err, repo.ErrVersionUnsupportedBase) || errors.Is(err, repo.ErrVersionNotFoundBase) || errors.Is(err, repo.ErrVersionNotCompatibleBase)
 }
 
 func (s *Service) installPlugins(ctx context.Context, pluginsToInstall []setting.InstallPlugin, failOnErr bool) error {
+	ctx = repo.WithRequestOrigin(ctx, "preinstall")
+	latestVersions, checkErr := s.latestVersions(ctx, pluginsToInstall)
+	backOff := !failOnErr && shouldBackOff(checkErr)
 	for _, installPlugin := range pluginsToInstall {
+		version := installPlugin.Version
 		// Check if the plugin is already installed
 		p, exists := s.pluginStore.Plugin(ctx, installPlugin.ID)
 		if exists {
@@ -113,33 +155,63 @@ func (s *Service) installPlugins(ctx context.Context, pluginsToInstall []setting
 				}
 				// The plugin is installed but it's not pinned to a specific version
 				// Check if there is a newer version available
-				if !s.shouldUpdate(ctx, installPlugin.ID, p.Info.Version, installPlugin.URL) {
+				latestVersion, ok := s.shouldUpdate(installPlugin.ID, p.Info.Version, installPlugin.URL, latestVersions)
+				if !ok {
 					continue
 				}
+				version = latestVersion
 			}
+		} else if version == "" {
+			version = latestVersions[installPlugin.ID]
+		}
+		if backOff && installPlugin.URL == "" {
+			s.log.Warn("Skipping plugin until the next start, grafana.com is rate limiting or failing", "pluginId", installPlugin.ID)
+			continue
 		}
 
-		s.log.Info("Installing plugin", "pluginId", installPlugin.ID, "version", installPlugin.Version)
+		s.log.Info("Installing plugin", "pluginId", installPlugin.ID, "version", version)
 		start := time.Now()
-		ctx = repo.WithRequestOrigin(ctx, "preinstall")
 		compatOpts := plugins.NewAddOpts(s.cfg.BuildVersion, runtime.GOOS, runtime.GOARCH, installPlugin.URL)
-		err := s.pluginInstaller.Add(ctx, installPlugin.ID, installPlugin.Version, compatOpts)
+		err := s.pluginInstaller.Add(ctx, installPlugin.ID, version, compatOpts)
+		if err != nil && version != installPlugin.Version && isUnavailableVersion(err) {
+			if !exists {
+				version = installPlugin.Version
+			} else {
+				info, infoErr := s.pluginRepo.GetPluginArchiveInfo(ctx, installPlugin.ID, "", repo.NewCompatOpts(s.cfg.BuildVersion, runtime.GOOS, runtime.GOARCH))
+				if infoErr != nil {
+					if !failOnErr && shouldBackOff(infoErr) {
+						backOff = true
+					}
+					s.log.Error("Failed to get plugin info", "pluginId", installPlugin.ID, "error", infoErr)
+					continue
+				}
+				if info.Version == version || !s.updateChecker.CanUpdate(installPlugin.ID, p.Info.Version, info.Version, true) {
+					s.log.Info("No installable update for this system", "pluginId", installPlugin.ID, "version", version, "error", err)
+					continue
+				}
+				version = info.Version
+			}
+			err = s.pluginInstaller.Add(ctx, installPlugin.ID, version, compatOpts)
+		}
 		if err != nil {
 			if _, ok := errors.AsType[plugins.DuplicateError](err); ok {
-				s.log.Debug("Plugin already installed", "pluginId", installPlugin.ID, "version", installPlugin.Version)
+				s.log.Debug("Plugin already installed", "pluginId", installPlugin.ID, "version", version)
 				continue
 			}
 			if failOnErr {
 				// Halt execution in the synchronous scenario
-				return fmt.Errorf("failed to install plugin %s@%s: %w", installPlugin.ID, installPlugin.Version, err)
+				return fmt.Errorf("failed to install plugin %s@%s: %w", installPlugin.ID, version, err)
 			}
-			s.log.Error("Failed to install plugin", "pluginId", installPlugin.ID, "version", installPlugin.Version, "error", err)
+			if installPlugin.URL == "" && shouldBackOff(err) {
+				backOff = true
+			}
+			s.log.Error("Failed to install plugin", "pluginId", installPlugin.ID, "version", version, "error", err)
 			continue
 		}
 		elapsed := time.Since(start)
-		s.log.Info("Plugin successfully installed", "pluginId", installPlugin.ID, "version", installPlugin.Version, "duration", elapsed)
-		installRequestDuration.WithLabelValues(installPlugin.ID, installPlugin.Version).Observe(elapsed.Seconds())
-		installRequestCounter.WithLabelValues(installPlugin.ID, installPlugin.Version).Inc()
+		s.log.Info("Plugin successfully installed", "pluginId", installPlugin.ID, "version", version, "duration", elapsed)
+		installRequestDuration.WithLabelValues(installPlugin.ID, version).Observe(elapsed.Seconds())
+		installRequestCounter.WithLabelValues(installPlugin.ID, version).Inc()
 	}
 
 	return nil

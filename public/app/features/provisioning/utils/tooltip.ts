@@ -41,3 +41,11 @@ export function getOrphanedRepositoryTooltip(): string {
 export function getManagedReadOnlyTooltip(): string {
   return t('provisioning.managed-read-only-tooltip', 'This resource is managed externally and is read-only');
 }
+
+/** Tooltip for the root folder of a folder repository, which can be neither moved nor deleted. */
+export function getRepositoryRootFolderTooltip(): string {
+  return t(
+    'provisioning.repository-root-folder-tooltip',
+    "This folder is the root of a repository and can't be moved or deleted"
+  );
+}

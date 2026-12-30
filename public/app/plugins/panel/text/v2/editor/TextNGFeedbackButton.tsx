@@ -6,16 +6,10 @@ import { getAppEvents } from '@grafana/runtime';
 import { Button, useStyles2 } from '@grafana/ui';
 import { TextPanelFeedbackEvent } from 'app/types/events';
 
-import { isTextNewFeaturesEnabled } from '../utils';
-
 export const FEEDBACK_BUTTON_TEST_ID = 'TextNGEditor-feedback-button';
 
 export function TextNGFeedbackButton() {
   const styles = useStyles2(getStyles);
-
-  if (!isTextNewFeaturesEnabled()) {
-    return null;
-  }
 
   const label = t('textng.editor.feedback', 'Give feedback');
 

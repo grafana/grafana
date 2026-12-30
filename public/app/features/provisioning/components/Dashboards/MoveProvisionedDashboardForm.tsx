@@ -54,7 +54,7 @@ export function MoveProvisionedDashboardForm({
 
   const templateVars: CommitTemplateVars = {
     action: 'move',
-    resourceKind: 'dashboard',
+    resourceKind: CORE_KINDS.dashboard.kind.toLowerCase(),
     resourceID: dashboard.state.meta.uid ?? dashboard.state.meta.k8s?.name ?? '',
     title: dashboard.state.title ?? '',
     ...getCurrentCommitUser(),
@@ -178,7 +178,7 @@ export function MoveProvisionedDashboardForm({
               </Field>
 
               <ResourceEditFormSharedFields
-                resourceType="dashboard"
+                kind={CORE_KINDS.dashboard}
                 isNew={isNew}
                 readOnly={readOnly}
                 canPushToConfiguredBranch={canPushToConfiguredBranch}

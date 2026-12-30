@@ -1,7 +1,6 @@
 package queryhistory
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -35,7 +34,7 @@ func TestIntegrationDeleteQueryFromQueryHistory(t *testing.T) {
 			// Then delete it
 			resp := sc.service.deleteHandler(sc.reqContext)
 			// Check if query is still in query_history_star table
-			err := sc.sqlStore.WithDbSession(context.Background(), func(dbSession *db.Session) error {
+			err := sc.sqlStore.WithDbSession(t.Context(), func(dbSession *db.Session) error {
 				exists, err := dbSession.Table("query_history_star").Where("user_id = ? AND query_uid = ?", sc.reqContext.SignedInUser.UserID, sc.initialResult.Result.UID).Exist()
 				require.NoError(t, err)
 				require.Equal(t, false, exists)

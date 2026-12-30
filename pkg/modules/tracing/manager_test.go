@@ -17,7 +17,7 @@ func TestModuleManagerWrapper_RegisterModule(t *testing.T) {
 		wrapper := WrapModuleManager(manager)
 
 		// Set context so getContext doesn't block
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		called := false
@@ -47,7 +47,7 @@ func TestModuleManagerWrapper_RegisterModule(t *testing.T) {
 		wrapper := WrapModuleManager(manager)
 
 		// Set context so getContext doesn't block
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		expectedErr := errors.New("init error")
@@ -68,7 +68,7 @@ func TestModuleManagerWrapper_RegisterModule(t *testing.T) {
 		wrapper := WrapModuleManager(manager)
 
 		// Set context so getContext doesn't block
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		// Register module with nil init function
@@ -90,7 +90,7 @@ func TestModuleManagerWrapper_RegisterInvisibleModule(t *testing.T) {
 		wrapper := WrapModuleManager(manager)
 
 		// Set context so getContext doesn't block
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		called := false
@@ -120,7 +120,7 @@ func TestModuleManagerWrapper_RegisterInvisibleModule(t *testing.T) {
 		wrapper := WrapModuleManager(manager)
 
 		// Set context so getContext doesn't block
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		// Register invisible module with nil init function
@@ -141,7 +141,7 @@ func TestModuleManagerWrapper_SetContext(t *testing.T) {
 		manager := modules.NewManager(nil)
 		wrapper := WrapModuleManager(manager)
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Verify ready channel is not closed initially
 		select {
@@ -167,9 +167,9 @@ func TestModuleManagerWrapper_SetContext(t *testing.T) {
 		manager := modules.NewManager(nil)
 		wrapper := WrapModuleManager(manager)
 
-		ctx1 := context.Background()
+		ctx1 := t.Context()
 		type contextKey string
-		ctx2 := context.WithValue(context.Background(), contextKey("key"), "value")
+		ctx2 := context.WithValue(t.Context(), contextKey("key"), "value")
 
 		wrapper.SetContext(ctx1)
 		wrapper.SetContext(ctx2) // Should be ignored
@@ -183,7 +183,7 @@ func TestModuleManagerWrapper_getContext(t *testing.T) {
 		manager := modules.NewManager(nil)
 		wrapper := WrapModuleManager(manager)
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Start goroutine to get context
 		resultCh := make(chan context.Context)
@@ -217,7 +217,7 @@ func TestModuleManagerWrapper_wrapInitFn(t *testing.T) {
 		manager := modules.NewManager(nil)
 		wrapper := WrapModuleManager(manager)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		mockService := &mockNamedService{name: "test-service"}
@@ -239,7 +239,7 @@ func TestModuleManagerWrapper_wrapInitFn(t *testing.T) {
 		manager := modules.NewManager(nil)
 		wrapper := WrapModuleManager(manager)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		mockService := &mockService{}
@@ -259,7 +259,7 @@ func TestModuleManagerWrapper_wrapInitFn(t *testing.T) {
 		manager := modules.NewManager(nil)
 		wrapper := WrapModuleManager(manager)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		expectedErr := errors.New("init error")
@@ -279,7 +279,7 @@ func TestModuleManagerWrapper_wrapInitFn(t *testing.T) {
 		manager := modules.NewManager(nil)
 		wrapper := WrapModuleManager(manager)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		wrapper.SetContext(ctx)
 
 		initFn := func() (services.Service, error) {

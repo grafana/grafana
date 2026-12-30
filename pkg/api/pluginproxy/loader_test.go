@@ -31,7 +31,7 @@ func TestNewDataSourceLoader(t *testing.T) {
 
 	require.Equal(t, datasources.DS_PROMETHEUS, loader.PluginType())
 
-	v0, err := loader.DataSource(context.Background())
+	v0, err := loader.DataSource(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "abc-123", v0.Name, "ObjectMeta.Name should be the datasource UID")
 	require.Equal(t, "My Prometheus", v0.Spec.Title(), "Spec.Title should be the human-readable name")
@@ -54,7 +54,7 @@ func TestDataSourceLoader_PassesDataSourceToService(t *testing.T) {
 	}
 	loader, err := NewDataSourceLoader(ds, stub)
 	require.NoError(t, err)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	pw, err := loader.DecryptedPassword(ctx)
 	require.NoError(t, err)
@@ -86,7 +86,7 @@ func TestDataSourceLoader_PropagatesServiceError(t *testing.T) {
 	loader, err := NewDataSourceLoader(ds, stub)
 	require.NoError(t, err)
 
-	_, err = loader.DecryptedPassword(context.Background())
+	_, err = loader.DecryptedPassword(t.Context())
 	require.ErrorIs(t, err, wantErr)
 }
 

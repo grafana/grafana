@@ -20,12 +20,12 @@ import (
 
 func TestIDTokenExtractor(t *testing.T) {
 	t.Run("should return an error when no claims found", func(t *testing.T) {
-		token, err := IDTokenExtractor(context.Background())
+		token, err := IDTokenExtractor(t.Context())
 		assert.Error(t, err)
 		assert.Empty(t, token)
 	})
 	t.Run("should return an empty token when grafana identity is set", func(t *testing.T) {
-		ctx, _ := identity.WithServiceIdentity(context.Background(), 0)
+		ctx, _ := identity.WithServiceIdentity(t.Context(), 0)
 		token, err := IDTokenExtractor(ctx)
 		assert.NoError(t, err)
 		assert.Empty(t, token)
@@ -33,9 +33,9 @@ func TestIDTokenExtractor(t *testing.T) {
 }
 
 func TestNewIDTokenExtractor(t *testing.T) {
-	serviceCtx, _ := identity.WithServiceIdentity(context.Background(), 0)
+	serviceCtx, _ := identity.WithServiceIdentity(t.Context(), 0)
 	withInfo := func(info *identity.StaticRequester) context.Context {
-		return types.WithAuthInfo(context.Background(), info)
+		return types.WithAuthInfo(t.Context(), info)
 	}
 	embedded := ModeEmbedded.policy()
 	standalone := ModeStandalone.policy()
@@ -165,7 +165,7 @@ func TestRemoteClientDeniesRequestsWithoutCallerIdentity(t *testing.T) {
 	}, ModeStandalone)
 	require.NoError(t, err)
 
-	ctx := types.WithAuthInfo(context.Background(), &identity.StaticRequester{Type: types.TypeUser})
+	ctx := types.WithAuthInfo(t.Context(), &identity.StaticRequester{Type: types.TypeUser})
 	invoked := false
 	err = interceptor.UnaryClientInterceptor(ctx, "/resource.ResourceStore/List", nil, nil, nil,
 		func(context.Context, string, any, any, *grpc.ClientConn, ...grpc.CallOption) error {

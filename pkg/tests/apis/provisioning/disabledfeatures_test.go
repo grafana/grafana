@@ -50,7 +50,7 @@ func TestIntegrationProvisioning_MigrateDisabledByConfiguration(t *testing.T) {
 	}
 
 	err := createJobExpectingError(t, helper, repo, spec)
-	require.True(t, apierrors.IsBadRequest(err), "expected a bad request, got %v", err)
+	require.True(t, apierrors.IsInvalid(err), "expected an invalid error, got %v", err)
 	require.Contains(t, err.Error(), "migrate jobs require the provisioningExport feature flag")
 }
 
@@ -74,6 +74,6 @@ func TestIntegrationProvisioning_ExportDisabledByConfiguration(t *testing.T) {
 	}
 
 	err := createJobExpectingError(t, helper, repo, spec)
-	require.True(t, apierrors.IsBadRequest(err), "expected a bad request, got %v", err)
+	require.True(t, apierrors.IsInvalid(err), "expected an invalid error, got %v", err)
 	require.Contains(t, err.Error(), "push jobs require the provisioningExport feature flag")
 }

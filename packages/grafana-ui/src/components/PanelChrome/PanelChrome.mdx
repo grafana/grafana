@@ -179,32 +179,15 @@ Grafana core hosts supply normalized query status through panel context. `PanelS
 
 ### States: loading, streaming, error
 
+Pass `LoadingState.Loading` while waiting for data or `LoadingState.Streaming` while receiving updates.
+
 ```tsx
-<PanelChrome
-  title="My awesome panel title"
-  loadingState={<Loading.Loading || Loading.Streaming>}
-  statusMessage='Error text'
-  statusMessageOnClick={action('ErrorIndicator: onClick fired')}
-  width={400}
-  height={200}
->
-  {(innerwidth, innerheight) => {
-    return (
-      <div
-        style={{
-          width: innerwidth,
-          height: innerheight,
-          background: 'rgba(230,0,0,0.05)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        New panel with old API
-      </div>
-    );
-  }}
-</PanelChrome>
+import { LoadingState } from '@grafana/data';
+import { PanelChrome } from '@grafana/ui';
+
+<PanelChrome title="Requests" loadingState={LoadingState.Loading} width={400} height={200}>
+  {(width, height) => <div style={{ width, height }}>Waiting for data</div>}
+</PanelChrome>;
 ```
 
 <ExampleFrame>

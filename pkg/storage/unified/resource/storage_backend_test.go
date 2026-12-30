@@ -80,7 +80,7 @@ func setupTestStorageBackend(t *testing.T, configs ...func(*KVBackendOptions)) *
 	kvBackend := backend.(*kvStorageBackend)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		_ = kvBackend.Stop(ctx)
 	})
@@ -286,7 +286,7 @@ func TestKvStorageBackend_Accessors(t *testing.T) {
 
 func TestKvStorageBackend_WriteEvent_Success(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	testObj, err := createTestObject()
 	require.NoError(t, err)
@@ -484,7 +484,7 @@ func TestKvStorageBackend_WriteEvent_ClientCancelAfterDataSave_PersistsEvent(t *
 	wrapper := &cancelOnDataSaveKV{KV: setupBadgerKV(t)}
 	backend := setupTestStorageBackend(t, withKV(wrapper))
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	wrapper.cancel = cancel
 
@@ -513,7 +513,7 @@ func TestKvStorageBackend_WriteEvent_ClientCancelAfterDataSave_PersistsEvent(t *
 	// The event must be persisted even though the client cancelled right after
 	// the data was committed.
 	found := false
-	for ev, err := range backend.eventStore.ListSince(context.Background(), 0) {
+	for ev, err := range backend.eventStore.ListSince(t.Context(), 0) {
 		require.NoError(t, err)
 		if ev.Name == resourceName {
 			found = true
@@ -685,7 +685,7 @@ func TestKvStorageBackend_GetValueFromDataStoreClosesReader(t *testing.T) {
 	_, rv := createAndWriteTestObject(t, backend)
 
 	store.closed.Store(0)
-	value, err := backend.getValueFromDataStore(context.Background(), DataKey{
+	value, err := backend.getValueFromDataStore(t.Context(), DataKey{
 		Namespace:       "default",
 		Group:           "apps",
 		Resource:        "resources",
@@ -1107,7 +1107,7 @@ func TestIntegrationKvStorageBackend_WatchWriteEvents_ConcurrentWrites(t *testin
 func testConcurrentWatchWriteEvents(t *testing.T, backend *kvStorageBackend) {
 	t.Helper()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
 	const numEvents = 20
@@ -1212,7 +1212,7 @@ func testConcurrentWatchWriteEvents(t *testing.T, backend *kvStorageBackend) {
 
 func TestKvStorageBackend_WriteEvent_ResourceAlreadyExists(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a test resource first
 	testObj, err := createTestObject()
@@ -1249,7 +1249,7 @@ func TestKvStorageBackend_WriteEvent_ResourceAlreadyExists(t *testing.T) {
 
 func TestKvStorageBackend_ReadResource_Success(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// First, write a resource to read
 	testObj, rv := createAndWriteTestObject(t, backend)
@@ -1380,7 +1380,7 @@ func (k *readErrorKV) Get(ctx context.Context, section, key string) (io.ReadClos
 
 func TestKvStorageBackend_ReadResource_SpecificVersion(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create initial version
 	testObj, rv1 := createAndWriteTestObject(t, backend)
@@ -1420,7 +1420,7 @@ func TestKvStorageBackend_ReadResource_SpecificVersion(t *testing.T) {
 
 func TestKvStorageBackend_ReadResource_NotFound(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	readReq := &resourcepb.ReadRequest{
 		Key: &resourcepb.ResourceKey{
@@ -1479,7 +1479,7 @@ func TestKvStorageBackend_ReadResource_InvalidName(t *testing.T) {
 
 func TestKvStorageBackend_ReadResource_MissingKey(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	readReq := &resourcepb.ReadRequest{
 		Key:             nil, // Missing key
@@ -1497,7 +1497,7 @@ func TestKvStorageBackend_ReadResource_MissingKey(t *testing.T) {
 
 func TestKvStorageBackend_ReadResource_DeletedResource(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// First, create a resource
 	testObj, rv1 := createAndWriteTestObject(t, backend)
@@ -1532,7 +1532,7 @@ func TestKvStorageBackend_ReadResource_DeletedResource(t *testing.T) {
 
 func TestKvStorageBackend_BatchReadResource_ReturnsDeletionMarkerWhenIncluded(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	testObj, rv1 := createAndWriteTestObject(t, backend)
 	meta, err := utils.MetaAccessor(testObj)
@@ -1557,7 +1557,7 @@ func TestKvStorageBackend_BatchReadResource_ReturnsDeletionMarkerWhenIncluded(t 
 
 func TestKvStorageBackend_BatchReadResource_MixesLiveAndDeletedResourcesWhenIncluded(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	live, liveRV := createAndWriteTestObject(t, backend)
 	deleted := live.DeepCopy()
@@ -1582,7 +1582,7 @@ func TestKvStorageBackend_BatchReadResource_MixesLiveAndDeletedResourcesWhenIncl
 
 func TestKvStorageBackend_BatchReadResource_RejectsTooHighResourceVersionWhenDeletedIncluded(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	_, rv := createAndWriteTestObject(t, backend)
 
 	values := batchReadResources(t, ctx, backend, []*resourcepb.ReadRequest{{
@@ -1597,7 +1597,7 @@ func TestKvStorageBackend_BatchReadResource_RejectsTooHighResourceVersionWhenDel
 
 func TestKvStorageBackend_ReadResource_TooHighResourceVersion(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// First, create a resource
 	_, rv := createAndWriteTestObject(t, backend)
@@ -1622,7 +1622,7 @@ func TestKvStorageBackend_ReadResource_TooHighResourceVersion(t *testing.T) {
 
 func TestKvStorageBackend_BatchReadResource_TooHighResourceVersion(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	_, rv := createAndWriteTestObject(t, backend)
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: "apps", Resource: "resources", Name: "test-resource"}
@@ -2004,7 +2004,7 @@ func TestKvStorageBackend_ReadResource_ResolvedButBodyMissing(t *testing.T) {
 		kvWrapper.KV = o.KvStore
 		o.KvStore = kvWrapper
 	})
-	ctx := context.Background()
+	ctx := t.Context()
 
 	createAndWriteTestObject(t, backend)
 	kvWrapper.fail.Store(true)
@@ -2032,7 +2032,7 @@ func (k *bodyMissingKV) Get(ctx context.Context, section, key string) (io.ReadCl
 
 func TestKvStorageBackend_ListIterator_Success(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create multiple test resources
 	resources := []struct {
@@ -2192,7 +2192,7 @@ func TestKvStorageBackend_ListIterator_StreamsKeysInBatches(t *testing.T) {
 
 func TestKvStorageBackend_ListIterator_WithPagination(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create multiple test resources
 	for i := 1; i <= 5; i++ {
@@ -2724,7 +2724,7 @@ func writeTestObjectIn(t *testing.T, backend *kvStorageBackend, ctx context.Cont
 
 func TestKvStorageBackend_ListIterator_EmptyResult(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	listReq := &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{
@@ -2755,7 +2755,7 @@ func TestKvStorageBackend_ListIterator_EmptyResult(t *testing.T) {
 
 func TestKvStorageBackend_ListIterator_MissingOptions(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	tests := []struct {
 		name    string
@@ -2792,7 +2792,7 @@ func TestKvStorageBackend_ListIterator_MissingOptions(t *testing.T) {
 
 func TestKvStorageBackend_ListIterator_InvalidContinueToken(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	listReq := &resourcepb.ListRequest{
 		Options: &resourcepb.ListOptions{
@@ -2808,6 +2808,33 @@ func TestKvStorageBackend_ListIterator_InvalidContinueToken(t *testing.T) {
 	for _, token := range []string{"invalid-token", "bm90LWpzb24=", ContinueToken{ResourceVersion: 1}.String()} {
 		listReq.NextPageToken = token
 		_, err := backend.ListIterator(ctx, listReq, func(iter ListIterator) error {
+			t.Fatal("malformed continuation must fail before iteration")
+			return nil
+		})
+		require.True(t, apierrors.IsBadRequest(err), "got %v", err)
+		require.Contains(t, err.Error(), "invalid continue token")
+	}
+}
+
+func TestKvStorageBackend_ListHistory_InvalidContinueToken(t *testing.T) {
+	backend := setupTestStorageBackend(t)
+	ctx := t.Context()
+
+	listReq := &resourcepb.ListRequest{
+		Options: &resourcepb.ListOptions{
+			Key: &resourcepb.ResourceKey{
+				Namespace: "default",
+				Group:     "apps",
+				Resource:  "resources",
+				Name:      "resource-name",
+			},
+		},
+		Limit: 10,
+	}
+
+	for _, token := range []string{"invalid-token", "bm90LWpzb24="} {
+		listReq.NextPageToken = token
+		_, err := backend.ListHistory(ctx, listReq, func(iter ListIterator) error {
 			t.Fatal("malformed continuation must fail before iteration")
 			return nil
 		})
@@ -2899,7 +2926,7 @@ func TestContinueTokenMatchesListRequest_AcceptsLegacyClusterWideKeysOnlyToken(t
 
 func TestKvStorageBackend_ListIterator_SpecificResourceVersion(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create a resource
 	testObj, err := createTestObjectWithName("test-resource", appsNamespace, "initial-data")
@@ -3020,7 +3047,7 @@ func TestKvStorageBackend_ListModifiedSince(t *testing.T) {
 	backend := setupTestStorageBackend(t, func(opts *KVBackendOptions) {
 		opts.SearchLookback = time.Second
 	})
-	ctx := context.Background()
+	ctx := t.Context()
 
 	ns := NamespacedResource{
 		Namespace: "default",
@@ -3262,7 +3289,7 @@ func seedBackend(t *testing.T, backend *kvStorageBackend, ctx context.Context, n
 
 func TestKvStorageBackend_ListModifiedSince_WithFolder(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Use a unique resource type to avoid conflicts with other tests
 	ns := NamespacedResource{
@@ -3784,7 +3811,7 @@ func TestKvStorageBackend_ListHistory_Success(t *testing.T) {
 
 func TestKvStorageBackend_ListTrash_Success(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Helper to create, then delete a resource and return the delete RV.
 	createAndDelete := func(name string) int64 {
@@ -3902,7 +3929,7 @@ func TestKvStorageBackend_ListTrash_Success(t *testing.T) {
 // resumes forward via the continue token.
 func TestKvStorageBackend_ListTrash_SortOrder(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	createAndDelete := func(name string) int64 {
 		obj, err := createTestObjectWithName(name, appsNamespace, "data-"+name)
@@ -4000,7 +4027,7 @@ func TestKvStorageBackend_ListTrash_SortOrder(t *testing.T) {
 
 func TestKvStorageBackend_GetResourceStats_Success(t *testing.T) {
 	backend := setupTestStorageBackend(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create resources in different groups and namespaces
 	resources := []struct {
@@ -4098,7 +4125,7 @@ func TestKvStorageBackend_GetResourceStats_Success(t *testing.T) {
 func TestKvStorageBackend_PruneEvents(t *testing.T) {
 	t.Run("will prune oldest events when exceeding limit", func(t *testing.T) {
 		backend := setupTestStorageBackend(t)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Create a resource
 		ns := NamespacedResource{
@@ -4176,7 +4203,7 @@ func TestKvStorageBackend_PruneEvents(t *testing.T) {
 
 	t.Run("will not prune events when less than limit", func(t *testing.T) {
 		backend := setupTestStorageBackend(t)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Create a resource
 		ns := NamespacedResource{
@@ -4241,7 +4268,7 @@ func TestKvStorageBackend_PruneEvents(t *testing.T) {
 
 	t.Run("will not prune deleted events", func(t *testing.T) {
 		backend := setupTestStorageBackend(t)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Create a resource
 		ns := NamespacedResource{
@@ -4625,7 +4652,7 @@ func writeObject(t *testing.T, backend *kvStorageBackend, obj *unstructured.Unst
 		writeEvent.ObjectOld = nil
 	}
 
-	return backend.WriteEvent(context.Background(), writeEvent)
+	return backend.WriteEvent(t.Context(), writeEvent)
 }
 
 // createAndWriteTestObject creates a basic test object and writes it to the backend

@@ -8,8 +8,6 @@ import { Quadtree, type Rect } from 'app/plugins/panel/barchart/quadtree';
 import { type FieldConfig as StateTimeLineFieldConfig } from 'app/plugins/panel/state-timeline/panelcfg.gen';
 import { type FieldConfig as StatusHistoryFieldConfig } from 'app/plugins/panel/status-history/panelcfg.gen';
 
-import { TimelineMode } from './utils';
-
 const { round, min, ceil } = Math;
 
 const textPadding = 2;
@@ -31,6 +29,11 @@ function walk(rowHeight: number, yIdx: number | null, count: number, dim: number
 
 interface TimelineBoxRect extends Rect {
   fillColor: string;
+}
+
+export enum TimelineMode {
+  Changes = 'changes',
+  Samples = 'samples',
 }
 
 /**
@@ -158,7 +161,7 @@ export function getConfig(opts: TimelineCoreOptions) {
     boxWidth = Math.max(1, boxWidth);
 
     const valueColor = getValueColor(seriesIdx + 1, value);
-    const fieldConfig = getFieldConfig(seriesIdx);
+    const fieldConfig = getFieldConfig(seriesIdx + 1);
     const fillColor = getFillColor(fieldConfig, valueColor);
 
     boxRectsBySeries[seriesIdx][valueIdx] = {

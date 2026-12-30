@@ -8,8 +8,10 @@ import { addOrientationOption, addStandardDataReduceOptions } from '../stat/comm
 import { EffectsEditor } from './EffectsEditor';
 import { GaugePanel } from './GaugePanel';
 import { gaugePanelChangedHandler, gaugePanelMigrationHandler, shouldMigrateGauge } from './migrations';
+import { getShapeOptions } from './options';
 import { defaultGaugePanelEffects, defaultOptions, type Options } from './panelcfg.gen';
 import { gaugePresetsSupplier } from './presets';
+import { getGaugeQuickEdits } from './quickEdits';
 import { gaugeSuggestionsSupplier } from './suggestions';
 
 export const plugin = new PanelPlugin<Options>(GaugePanel)
@@ -25,10 +27,7 @@ export const plugin = new PanelPlugin<Options>(GaugePanel)
       category,
       defaultValue: defaultOptions.shape,
       settings: {
-        options: [
-          { value: 'circle', label: t('gauge.config.shape-circle', 'Circle'), icon: 'circle' },
-          { value: 'gauge', label: t('gauge.config.shape-gauge', 'Arc'), icon: 'tachometer-empty' },
-        ],
+        options: getShapeOptions(),
       },
     });
 
@@ -207,5 +206,6 @@ export const plugin = new PanelPlugin<Options>(GaugePanel)
   })
   .setSuggestionsSupplier(gaugeSuggestionsSupplier)
   .setPresetsSupplier(gaugePresetsSupplier)
+  .setQuickEdits(getGaugeQuickEdits)
   .setMigrationHandler(gaugePanelMigrationHandler, shouldMigrateGauge)
   .setPanelChangeHandler(gaugePanelChangedHandler);

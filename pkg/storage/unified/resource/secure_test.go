@@ -55,7 +55,7 @@ func TestSecureValues(t *testing.T) {
 			},
 		}
 		fake := &fakeSecureValueSupport{}
-		pberr := canReferenceSecureValues(context.Background(), obj, nil, nil)
+		pberr := canReferenceSecureValues(t.Context(), obj, nil, nil)
 		require.Equal(t, http.StatusServiceUnavailable, int(pberr.Code), "missing store")
 
 		t.Run("create", func(t *testing.T) {
@@ -64,7 +64,7 @@ func TestSecureValues(t *testing.T) {
 					Create: resource.NewSecretValue("XXX"),
 				},
 			}
-			pberr = canReferenceSecureValues(context.Background(), obj, nil, fake)
+			pberr = canReferenceSecureValues(t.Context(), obj, nil, fake)
 			require.Equal(t, http.StatusUnprocessableEntity, int(pberr.Code))
 			require.Equal(t, "secure.A.create", pberr.Details.Causes[0].Field)
 		})
@@ -75,7 +75,7 @@ func TestSecureValues(t *testing.T) {
 					Remove: true,
 				},
 			}
-			pberr = canReferenceSecureValues(context.Background(), obj, nil, fake)
+			pberr = canReferenceSecureValues(t.Context(), obj, nil, fake)
 			require.Equal(t, http.StatusUnprocessableEntity, int(pberr.Code))
 			require.Equal(t, "secure.A.remove", pberr.Details.Causes[0].Field)
 		})
@@ -86,7 +86,7 @@ func TestSecureValues(t *testing.T) {
 					Name: "", // EMPTY
 				},
 			}
-			pberr = canReferenceSecureValues(context.Background(), obj, nil, fake)
+			pberr = canReferenceSecureValues(t.Context(), obj, nil, fake)
 			require.Equal(t, http.StatusUnprocessableEntity, int(pberr.Code))
 			require.Equal(t, "secure.A.name", pberr.Details.Causes[0].Field)
 		})
@@ -102,7 +102,7 @@ func TestSecureValues(t *testing.T) {
 			},
 		}
 
-		pberr := canReferenceSecureValues(context.Background(), obj, nil, &fakeSecureValueSupport{})
+		pberr := canReferenceSecureValues(t.Context(), obj, nil, &fakeSecureValueSupport{})
 		require.Nil(t, pberr)
 	})
 
@@ -118,7 +118,7 @@ func TestSecureValues(t *testing.T) {
 
 		old, _ := utils.MetaAccessor(&unstructured.Unstructured{})
 
-		pberr := canReferenceSecureValues(context.Background(), obj, old, &fakeSecureValueSupport{})
+		pberr := canReferenceSecureValues(t.Context(), obj, old, &fakeSecureValueSupport{})
 		require.Nil(t, pberr)
 	})
 
@@ -143,7 +143,7 @@ func TestSecureValues(t *testing.T) {
 					},
 				}}})
 
-		pberr := canReferenceSecureValues(context.Background(), obj, old, &fakeSecureValueSupport{})
+		pberr := canReferenceSecureValues(t.Context(), obj, old, &fakeSecureValueSupport{})
 		require.Nil(t, pberr)
 	})
 
@@ -155,7 +155,7 @@ func TestSecureValues(t *testing.T) {
 		}
 
 		// CanReference should not be called; if it were, the error would surface.
-		pberr := canReferenceSecureValues(context.Background(), obj, obj, &fakeSecureValueSupport{
+		pberr := canReferenceSecureValues(t.Context(), obj, obj, &fakeSecureValueSupport{
 			canReferenceErr: fmt.Errorf("should not be called"),
 		})
 		require.Nil(t, pberr)
@@ -168,7 +168,7 @@ func TestSecureValues(t *testing.T) {
 			},
 		}
 
-		pberr := canReferenceSecureValues(context.Background(), obj, nil, &fakeSecureValueSupport{
+		pberr := canReferenceSecureValues(t.Context(), obj, nil, &fakeSecureValueSupport{
 			canReferenceErr: fmt.Errorf("nope"),
 		})
 		require.NotNil(t, pberr)
@@ -177,7 +177,7 @@ func TestSecureValues(t *testing.T) {
 		old, _ := utils.MetaAccessor(&unstructured.Unstructured{
 			Object: map[string]any{"secure": t}})
 
-		pberr = canReferenceSecureValues(context.Background(), obj, old, &fakeSecureValueSupport{})
+		pberr = canReferenceSecureValues(t.Context(), obj, old, &fakeSecureValueSupport{})
 		require.Nil(t, pberr)
 	})
 }

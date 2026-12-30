@@ -123,7 +123,8 @@ export function prepSeries(
           // if we match non-excluded y, create series
           if (yMatcher(field, frame, frames) && !field.config.custom?.hideFrom?.viz) {
             let y = field;
-            let name = seriesCfg.name?.fixed ?? getFieldDisplayName(y, frame, frames);
+            // saved panel JSON (e.g. generated or provisioned) can contain non-string names
+            let name = String(seriesCfg.name?.fixed ?? getFieldDisplayName(y, frame, frames));
 
             let ser: XYSeries = {
               // these typically come from y field

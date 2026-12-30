@@ -15,13 +15,14 @@ import { RenderMode, TextMode } from '../panelcfg.gen';
 
 import { buildAllRowsContext, buildRows, type CompiledTemplate, compileTemplate } from './handlebars';
 import { withReducerMacros } from './reducerMacros';
-import { isTextNewFeaturesEnabled, transformContent } from './utils';
+import { transformContent } from './utils';
 
 /** Hard ceiling on the rows a single render pass may cover, so a large query cannot hang the panel. */
 export const MAX_RENDERED_ROWS = 1000;
 
 /** Render cost follows output size, not row count, and markdown-it degrades superlinearly. */
 export const MAX_RENDERED_CHARS = 100_000;
+export const MAX_CSS_CHARS = 100_000;
 
 /** How far back from the cap a line break is still worth cutting on. */
 const CUT_BACKTRACK_CHARS = 1000;
@@ -85,13 +86,11 @@ export function interpolateTemplate(
   replaceVariables: InterpolateFunction
 ): InterpolatedContent {
   const { content, mode, series = [], renderMode, format } = template;
-  const interpolate = isTextNewFeaturesEnabled() ? withReducerMacros(replaceVariables) : replaceVariables;
+  const interpolate = withReducerMacros(replaceVariables);
 
   // Code mode shows the source verbatim, and Handlebars' HTML escaping would mangle it.
   const compiled =
-    isTextNewFeaturesEnabled() && mode !== TextMode.Code
-      ? compileTemplate(escapeCommentedTemplates(content), replaceVariables)
-      : undefined;
+    mode !== TextMode.Code ? compileTemplate(escapeCommentedTemplates(content), replaceVariables) : undefined;
 
   if (renderMode === RenderMode.PerRow && hasRenderableData(series)) {
     return interpolateEveryRow(template, series, interpolate, compiled);

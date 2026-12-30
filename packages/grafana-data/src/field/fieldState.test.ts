@@ -6,7 +6,7 @@ import {
   TIME_SERIES_VALUE_FIELD_NAME,
 } from '../types/dataFrame';
 
-import { getFieldDisplayName, getFrameDisplayName } from './fieldState';
+import { cacheFieldUniqueIds, getFieldDisplayName, getFieldUniqueId, getFrameDisplayName } from './fieldState';
 
 interface TitleScenario {
   frames: DataFrame[];
@@ -388,5 +388,79 @@ describe('Check field state calculations (displayName and id)', () => {
       fieldIndex: 1,
     });
     expect(title).toEqual('line {host="ec2-13-53-116-156.eu-north-1.compute.amazonaws.com", region="eu-north1"}');
+  });
+});
+
+describe('getFieldUniqueId', () => {
+  // Display names set through config, so several fields can share one.
+  const frameOf = (...displayNames: string[]) =>
+    toDataFrame({
+      fields: displayNames.map((displayName, index) => ({ name: `f${index}`, config: { displayName } })),
+    });
+  const ids = (frame: DataFrame) => frame.fields.map((field) => getFieldUniqueId(field, frame));
+
+  it('keeps a unique display name and numbers the ones fields share, in field order', () => {
+    expect(ids(frameOf('Value', 'Temperature', 'Value'))).toEqual(['Value [1]', 'Temperature', 'Value [2]']);
+  });
+
+  it('skips suffixes that are real display names', () => {
+    expect(ids(frameOf('Value', 'Value [1]', 'Value', 'Value [3]'))).toEqual([
+      'Value [2]',
+      'Value [1]',
+      'Value [4]',
+      'Value [3]',
+    ]);
+  });
+
+  it('gives a suffix to a shared display name that looks like a suffix', () => {
+    expect(ids(frameOf('Value [1]', 'Value', 'Value [1]', 'Value'))).toEqual([
+      'Value [1] [1]',
+      'Value [2]',
+      'Value [1] [2]',
+      'Value [3]',
+    ]);
+  });
+
+  it('gives the same ids eagerly and on demand', () => {
+    const eager = frameOf('Same', 'Other', 'Same');
+    cacheFieldUniqueIds([eager]);
+
+    expect(eager.fields.map((field) => field.state?.uniqueId)).toEqual(['Same [1]', 'Other', 'Same [2]']);
+    expect(ids(frameOf('Same', 'Other', 'Same'))).toEqual(['Same [1]', 'Other', 'Same [2]']);
+  });
+
+  it('caches the frames it gets but not their nested frames, which can be absent', () => {
+    const child = frameOf('X', 'X');
+    const frame = toDataFrame({
+      fields: [
+        { name: 'a', config: { displayName: 'Same' } },
+        { name: 'rows', type: FieldType.nestedFrames, values: [[child], undefined] },
+      ],
+    });
+    cacheFieldUniqueIds([frame]);
+
+    expect(frame.fields.map((field) => field.state?.uniqueId)).toEqual(['Same', 'rows']);
+    expect(child.fields.map((field) => field.state?.uniqueId)).toEqual([undefined, undefined]);
+  });
+
+  it('returns the cached id until the frame is cached again', () => {
+    const frame = frameOf('Value', 'Value');
+    const [first, second] = frame.fields;
+    expect(getFieldUniqueId(second, frame)).toBe('Value [2]');
+
+    second.state!.displayName = 'Other';
+    expect(getFieldUniqueId(second, frame)).toBe('Value [2]');
+    cacheFieldUniqueIds([frame]);
+    expect(ids(frame)).toEqual(['Value', 'Other']);
+
+    const grown = { ...frame, fields: [first, second, ...frameOf('Value').fields] };
+    cacheFieldUniqueIds([grown]);
+    expect(ids(grown)).toEqual(['Value [1]', 'Other', 'Value [2]']);
+  });
+
+  it('returns the cached id without a frame', () => {
+    const frame = frameOf('Value', 'Value');
+    cacheFieldUniqueIds([frame]);
+    expect(getFieldUniqueId(frame.fields[1])).toBe('Value [2]');
   });
 });

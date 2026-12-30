@@ -105,18 +105,18 @@ func runTestsForClient(t *testing.T, client CacheStorage) {
 func canPutGetAndDeleteCachedObjects(t *testing.T, client CacheStorage) {
 	dataToCache := []byte("some bytes")
 
-	err := client.Set(context.Background(), "key1", dataToCache, 0)
+	err := client.Set(t.Context(), "key1", dataToCache, 0)
 	assert.Equal(t, err, nil, "expected nil. got: ", err)
 
-	data, err := client.Get(context.Background(), "key1")
+	data, err := client.Get(t.Context(), "key1")
 	assert.Equal(t, err, nil)
 
 	assert.Equal(t, string(data), "some bytes")
 
-	err = client.Delete(context.Background(), "key1")
+	err = client.Delete(t.Context(), "key1")
 	assert.Equal(t, err, nil)
 
-	_, err = client.Get(context.Background(), "key1")
+	_, err = client.Get(t.Context(), "key1")
 	// redis client returns redis.Nil error when key does not exist.
 	assert.Error(t, err)
 }
@@ -124,14 +124,14 @@ func canPutGetAndDeleteCachedObjects(t *testing.T, client CacheStorage) {
 func canNotFetchExpiredItems(t *testing.T, client CacheStorage) {
 	dataToCache := []byte("some bytes")
 
-	err := client.Set(context.Background(), "key1", dataToCache, time.Second)
+	err := client.Set(t.Context(), "key1", dataToCache, time.Second)
 	assert.Equal(t, err, nil)
 
 	// not sure how this can be avoided when testing redis/memcached :/
 	<-time.After(time.Second + time.Millisecond)
 
 	// should not be able to read that value since its expired
-	_, err = client.Get(context.Background(), "key1")
+	_, err = client.Get(t.Context(), "key1")
 	// redis client returns redis.Nil error when key does not exist.
 	assert.Error(t, err)
 }
@@ -148,7 +148,7 @@ func TestCollectUsageStats(t *testing.T) {
 		Cfg: cfg,
 	}
 
-	stats, err := remoteCache.getUsageStats(context.Background())
+	stats, err := remoteCache.getUsageStats(t.Context())
 	require.NoError(t, err)
 
 	assert.EqualValues(t, wantMap, stats)
@@ -159,18 +159,18 @@ func TestCachePrefix(t *testing.T) {
 	prefixCache := &prefixCacheStorage{cache: cache, prefix: "test/"}
 
 	// Set a value (with a prefix)
-	err := prefixCache.Set(context.Background(), "foo", []byte("bar"), time.Hour)
+	err := prefixCache.Set(t.Context(), "foo", []byte("bar"), time.Hour)
 	require.NoError(t, err)
 	// Get a value (with a prefix)
-	v, err := prefixCache.Get(context.Background(), "foo")
+	v, err := prefixCache.Get(t.Context(), "foo")
 	require.NoError(t, err)
 	require.Equal(t, "bar", string(v))
 	// Get a value directly from the underlying cache, ensure the prefix is in the key
-	v, err = cache.Get(context.Background(), "test/foo")
+	v, err = cache.Get(t.Context(), "test/foo")
 	require.NoError(t, err)
 	require.Equal(t, "bar", string(v))
 	// Get a value directly from the underlying cache without a prefix, should not be there
-	_, err = cache.Get(context.Background(), "foo")
+	_, err = cache.Get(t.Context(), "foo")
 	require.Error(t, err)
 }
 
@@ -179,16 +179,16 @@ func TestEncryptedCache(t *testing.T) {
 	encryptedCache := &encryptedCacheStorage{cache: cache, secretsService: &fakeSecretsService{}}
 
 	// Set a value in the encrypted cache
-	err := encryptedCache.Set(context.Background(), "foo", []byte("bar"), time.Hour)
+	err := encryptedCache.Set(t.Context(), "foo", []byte("bar"), time.Hour)
 	require.NoError(t, err)
 
 	// make sure the stored value is not equal to input
-	v, err := cache.Get(context.Background(), "foo")
+	v, err := cache.Get(t.Context(), "foo")
 	require.NoError(t, err)
 	require.NotEqual(t, "bar", string(v))
 
 	// make sure the returned value is the same as orignial
-	v, err = encryptedCache.Get(context.Background(), "foo")
+	v, err = encryptedCache.Get(t.Context(), "foo")
 	require.NoError(t, err)
 	require.Equal(t, "bar", string(v))
 }

@@ -1,7 +1,6 @@
 package user
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -49,7 +48,7 @@ func TestIntegrationUsersReadOnly(t *testing.T) {
 		helper.Shutdown()
 	})
 
-	ctx := context.Background()
+	ctx := t.Context()
 	userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
 		Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),

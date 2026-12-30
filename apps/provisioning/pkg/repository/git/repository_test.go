@@ -86,7 +86,7 @@ func TestIsValidGitURL(t *testing.T) {
 }
 
 func TestNewGit(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	config := &provisioning.Repository{
 		Spec: provisioning.RepositorySpec{
@@ -242,7 +242,7 @@ func TestCreateSignature(t *testing.T) {
 	}
 
 	t.Run("should use default signature when no context signature", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		author, committer := gitRepo.createSignature(ctx)
 
 		require.Equal(t, "Grafana", author.Name)
@@ -260,7 +260,7 @@ func TestCreateSignature(t *testing.T) {
 			Email: "john@example.com",
 			When:  time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC),
 		}
-		ctx := repository.WithAuthorSignature(context.Background(), sig)
+		ctx := repository.WithAuthorSignature(t.Context(), sig)
 
 		author, committer := gitRepo.createSignature(ctx)
 
@@ -279,7 +279,7 @@ func TestCreateSignature(t *testing.T) {
 			Email: "john@example.com",
 			When:  time.Time{}, // Zero time
 		}
-		ctx := repository.WithAuthorSignature(context.Background(), sig)
+		ctx := repository.WithAuthorSignature(t.Context(), sig)
 
 		before := time.Now()
 		author, committer := gitRepo.createSignature(ctx)
@@ -312,7 +312,7 @@ func TestEnsureBranchExists(t *testing.T) {
 	}
 
 	t.Run("should reject invalid branch name", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		_, err := gitRepo.ensureBranchExists(ctx, "feature//branch")
 
 		require.Error(t, err)
@@ -337,7 +337,7 @@ func TestEnsureBranchExists(t *testing.T) {
 
 		for _, tc := range testCases {
 			t.Run(tc.name, func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				_, err := gitRepo.ensureBranchExists(ctx, tc.branchName)
 
 				if tc.shouldError {
@@ -354,7 +354,7 @@ func TestEnsureBranchExists(t *testing.T) {
 
 func TestHistory(t *testing.T) {
 	t.Run("should return not implemented", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		history, err := (&gitRepository{}).History(ctx, "", "")
 
 		require.Error(t, err)
@@ -991,7 +991,7 @@ func TestGitRepository_Test(t *testing.T) {
 				},
 			}
 
-			results, err := gitRepo.Test(context.Background())
+			results, err := gitRepo.Test(t.Context())
 
 			if tt.wantError != nil {
 				require.Error(t, err, "Test method should return an error")
@@ -1051,7 +1051,7 @@ func TestGitRepository_Test_CanWriteValidation(t *testing.T) {
 			},
 		}
 
-		results, err := gitRepo.Test(context.Background())
+		results, err := gitRepo.Test(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, results)
 		require.True(t, results.Success)
@@ -1083,7 +1083,7 @@ func TestGitRepository_Test_CanWriteValidation(t *testing.T) {
 			},
 		}
 
-		results, err := gitRepo.Test(context.Background())
+		results, err := gitRepo.Test(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, results)
 		require.True(t, results.Success)
@@ -1116,7 +1116,7 @@ func TestGitRepository_Test_CanWriteValidation(t *testing.T) {
 			},
 		}
 
-		results, err := gitRepo.Test(context.Background())
+		results, err := gitRepo.Test(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, results)
 		require.True(t, results.Success)
@@ -1149,7 +1149,7 @@ func TestGitRepository_Test_CanWriteValidation(t *testing.T) {
 			},
 		}
 
-		results, err := gitRepo.Test(context.Background())
+		results, err := gitRepo.Test(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, results)
 		require.False(t, results.Success)
@@ -1269,7 +1269,7 @@ func TestGitRepository_Read(t *testing.T) {
 				},
 			}
 
-			fileInfo, err := gitRepo.Read(context.Background(), tt.filePath, tt.ref)
+			fileInfo, err := gitRepo.Read(t.Context(), tt.filePath, tt.ref)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -1349,7 +1349,7 @@ func TestGitRepository_ReadTree(t *testing.T) {
 				},
 			}
 
-			entries, err := gitRepo.ReadTree(context.Background(), tt.ref)
+			entries, err := gitRepo.ReadTree(t.Context(), tt.ref)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -1462,7 +1462,7 @@ func TestGitRepository_Create(t *testing.T) {
 				},
 			}
 
-			err := gitRepo.Create(context.Background(), tt.path, tt.ref, tt.data, tt.comment)
+			err := gitRepo.Create(t.Context(), tt.path, tt.ref, tt.data, tt.comment)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -1565,7 +1565,7 @@ func TestGitRepository_Update(t *testing.T) {
 				},
 			}
 
-			err := gitRepo.Update(context.Background(), tt.path, tt.ref, tt.data, tt.comment)
+			err := gitRepo.Update(t.Context(), tt.path, tt.ref, tt.data, tt.comment)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -1676,7 +1676,7 @@ func TestGitRepository_Delete(t *testing.T) {
 				},
 			}
 
-			err := gitRepo.Delete(context.Background(), tt.path, tt.ref, tt.comment)
+			err := gitRepo.Delete(t.Context(), tt.path, tt.ref, tt.comment)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -1764,7 +1764,7 @@ func TestGitRepository_ListRefs(t *testing.T) {
 				},
 			}
 
-			refs, err := gitRepo.ListRefs(context.Background())
+			refs, err := gitRepo.ListRefs(t.Context())
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -1834,7 +1834,7 @@ func TestGitRepository_LatestRef(t *testing.T) {
 				},
 			}
 
-			ref, err := gitRepo.LatestRef(context.Background())
+			ref, err := gitRepo.LatestRef(t.Context())
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -1864,7 +1864,7 @@ func TestGitRepository_History(t *testing.T) {
 		},
 	}
 
-	history, err := gitRepo.History(context.Background(), "test.yaml", "main")
+	history, err := gitRepo.History(t.Context(), "test.yaml", "main")
 
 	require.Error(t, err)
 	require.Nil(t, history)
@@ -1984,7 +1984,7 @@ func TestGitRepository_Write(t *testing.T) {
 				},
 			}
 
-			err := gitRepo.Write(context.Background(), tt.path, tt.ref, tt.data, tt.message)
+			err := gitRepo.Write(t.Context(), tt.path, tt.ref, tt.data, tt.message)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -2117,7 +2117,7 @@ func TestGitRepository_CompareFiles(t *testing.T) {
 				},
 			}
 
-			changes, err := gitRepo.CompareFiles(context.Background(), tt.base, tt.ref)
+			changes, err := gitRepo.CompareFiles(t.Context(), tt.base, tt.ref)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -2228,7 +2228,7 @@ func TestGitRepository_ensureBranchExists(t *testing.T) {
 				},
 			}
 
-			branchRef, err := gitRepo.ensureBranchExists(context.Background(), tt.branchName)
+			branchRef, err := gitRepo.ensureBranchExists(t.Context(), tt.branchName)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -2260,7 +2260,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 	}
 
 	t.Run("should use default signature when no context signature", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		author, committer := gitRepo.createSignature(ctx)
 
 		require.Equal(t, "Grafana", author.Name)
@@ -2278,7 +2278,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 			Email: "john@example.com",
 			When:  time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC),
 		}
-		ctx := repository.WithAuthorSignature(context.Background(), sig)
+		ctx := repository.WithAuthorSignature(t.Context(), sig)
 
 		author, committer := gitRepo.createSignature(ctx)
 
@@ -2296,7 +2296,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 			Name:  "",
 			Email: "john@example.com",
 		}
-		ctx := repository.WithAuthorSignature(context.Background(), sig)
+		ctx := repository.WithAuthorSignature(t.Context(), sig)
 
 		author, committer := gitRepo.createSignature(ctx)
 
@@ -2315,7 +2315,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 			Email: "john@example.com",
 			When:  time.Time{}, // Zero time
 		}
-		ctx := repository.WithAuthorSignature(context.Background(), sig)
+		ctx := repository.WithAuthorSignature(t.Context(), sig)
 
 		before := time.Now()
 		author, committer := gitRepo.createSignature(ctx)
@@ -2345,7 +2345,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 			},
 		}
 
-		author, committer := repo.createSignature(context.Background())
+		author, committer := repo.createSignature(t.Context())
 
 		require.Equal(t, "Grafana", author.Name)
 		require.Equal(t, "noreply@grafana.com", author.Email)
@@ -2363,7 +2363,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 			},
 		}
 
-		author, committer := repo.createSignature(context.Background())
+		author, committer := repo.createSignature(t.Context())
 
 		require.Equal(t, "Grafana", author.Name)
 		require.Equal(t, "Bot Signer", committer.Name)
@@ -2382,7 +2382,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 				},
 			},
 		}
-		ctx := repository.WithAuthorSignature(context.Background(), repository.CommitSignature{
+		ctx := repository.WithAuthorSignature(t.Context(), repository.CommitSignature{
 			Name:  "John Doe",
 			Email: "john@example.com",
 		})
@@ -2407,7 +2407,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 				},
 			},
 		}
-		ctx := repository.WithAuthorSignature(context.Background(), repository.CommitSignature{
+		ctx := repository.WithAuthorSignature(t.Context(), repository.CommitSignature{
 			Name:  "John Doe",
 			Email: "john@example.com",
 		})
@@ -2429,7 +2429,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 				},
 			},
 		}
-		ctx := repository.WithAuthorSignature(context.Background(), repository.CommitSignature{
+		ctx := repository.WithAuthorSignature(t.Context(), repository.CommitSignature{
 			Name:  "John Doe",
 			Email: "john@example.com",
 		})
@@ -2457,7 +2457,7 @@ func TestGitRepository_createSignature(t *testing.T) {
 			},
 		}
 
-		author, committer := repo.createSignature(context.Background())
+		author, committer := repo.createSignature(t.Context())
 
 		require.Equal(t, "Sync Bot", author.Name)
 		require.Equal(t, "bot@example.com", author.Email)
@@ -2513,7 +2513,7 @@ func TestNewGitRepository(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			config := &provisioning.Repository{
 				Spec: provisioning.RepositorySpec{
@@ -2665,7 +2665,7 @@ func TestGitRepository_resolveRefToHash(t *testing.T) {
 				},
 			}
 
-			refHash, err := gitRepo.resolveRefToHash(context.Background(), tt.ref)
+			refHash, err := gitRepo.resolveRefToHash(t.Context(), tt.ref)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -2735,7 +2735,7 @@ func TestGitRepository_commit(t *testing.T) {
 				},
 			}
 
-			ctx := context.Background()
+			ctx := t.Context()
 			if tt.authorName != "Grafana" {
 				// Add context signature for custom author
 				sig := repository.CommitSignature{
@@ -2832,7 +2832,7 @@ func TestGitRepository_commitAndPush(t *testing.T) {
 				},
 			}
 
-			err := gitRepo.commitAndPush(context.Background(), mockWriter, tt.comment)
+			err := gitRepo.commitAndPush(t.Context(), mockWriter, tt.comment)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -2868,7 +2868,7 @@ func TestGitRepository_withGitContext(t *testing.T) {
 	}
 
 	t.Run("creates new logger context", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		newCtx, logger := gitRepo.withGitContext(ctx, "feature-branch")
 
 		require.NotNil(t, newCtx)
@@ -2877,7 +2877,7 @@ func TestGitRepository_withGitContext(t *testing.T) {
 	})
 
 	t.Run("uses default branch when ref is empty", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		newCtx, logger := gitRepo.withGitContext(ctx, "")
 
 		require.NotNil(t, newCtx)
@@ -2885,7 +2885,7 @@ func TestGitRepository_withGitContext(t *testing.T) {
 	})
 
 	t.Run("returns existing logger when already present", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// First call creates the logger context
 		ctx1, logger1 := gitRepo.withGitContext(ctx, "branch1")
@@ -2921,7 +2921,7 @@ func TestGitRepository_Stage(t *testing.T) {
 	}
 
 	t.Run("calls NewStagedGitRepository", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		opts := repository.StageOptions{
 			Mode: repository.StageModeCommitAndPushOnEach,
 		}
@@ -2963,7 +2963,7 @@ func TestGitRepository_EdgeCases(t *testing.T) {
 			},
 		}
 
-		err := gitRepo.Create(context.Background(), "newdir/", "main", []byte("data"), "comment")
+		err := gitRepo.Create(t.Context(), "newdir/", "main", []byte("data"), "comment")
 
 		// This should fail because we're providing data for a directory
 		require.Error(t, err)
@@ -2978,7 +2978,7 @@ func TestGitRepository_EdgeCases(t *testing.T) {
 			},
 		}
 
-		err := gitRepo.Update(context.Background(), "directory/", "main", []byte("data"), "comment")
+		err := gitRepo.Update(t.Context(), "directory/", "main", []byte("data"), "comment")
 
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "cannot update a directory")
@@ -3001,7 +3001,7 @@ func TestGitRepository_EdgeCases(t *testing.T) {
 			},
 		}
 
-		err := gitRepo.Write(context.Background(), "test.yaml", "main", []byte("data"), "message")
+		err := gitRepo.Write(t.Context(), "test.yaml", "main", []byte("data"), "message")
 
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "check if file exists before writing")
@@ -3076,7 +3076,7 @@ func TestGitRepository_ResolveRefToHash_EdgeCases(t *testing.T) {
 				},
 			}
 
-			refHash, err := gitRepo.resolveRefToHash(context.Background(), tt.ref)
+			refHash, err := gitRepo.resolveRefToHash(t.Context(), tt.ref)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -3216,7 +3216,7 @@ func TestGitRepository_CompareFiles_EdgeCases(t *testing.T) {
 				},
 			}
 
-			changes, err := gitRepo.CompareFiles(context.Background(), tt.base, tt.ref)
+			changes, err := gitRepo.CompareFiles(t.Context(), tt.base, tt.ref)
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -3311,7 +3311,7 @@ func TestGitRepository_ReadTree_EdgeCases(t *testing.T) {
 				},
 			}
 
-			entries, err := gitRepo.ReadTree(context.Background(), "main")
+			entries, err := gitRepo.ReadTree(t.Context(), "main")
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -3354,7 +3354,7 @@ func TestGitRepository_ReadTree_EdgeCases(t *testing.T) {
 func TestGitRepository_NewGitRepository_ClientError(t *testing.T) {
 	// This test would require mocking nanogit.NewHTTPClient which is difficult
 	// We test the path where the client creation would fail by using invalid URL
-	ctx := context.Background()
+	ctx := t.Context()
 
 	config := &provisioning.Repository{
 		Spec: provisioning.RepositorySpec{
@@ -3427,7 +3427,7 @@ func TestGitRepository_ensureBranchExists_ErrorConditions(t *testing.T) {
 				},
 			}
 
-			_, err := gitRepo.ensureBranchExists(context.Background(), "new-branch")
+			_, err := gitRepo.ensureBranchExists(t.Context(), "new-branch")
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -3509,7 +3509,7 @@ func TestGitRepository_Read_EdgeCases(t *testing.T) {
 				},
 			}
 
-			fileInfo, err := gitRepo.Read(context.Background(), tt.filePath, "main")
+			fileInfo, err := gitRepo.Read(t.Context(), tt.filePath, "main")
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -3578,7 +3578,7 @@ func TestGitRepository_Create_ErrorConditions(t *testing.T) {
 				},
 			}
 
-			err := gitRepo.Create(context.Background(), "test.yaml", "main", []byte("content"), "comment")
+			err := gitRepo.Create(t.Context(), "test.yaml", "main", []byte("content"), "comment")
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -3643,7 +3643,7 @@ func TestGitRepository_Update_ErrorConditions(t *testing.T) {
 				},
 			}
 
-			err := gitRepo.Update(context.Background(), "test.yaml", "main", []byte("content"), "comment")
+			err := gitRepo.Update(t.Context(), "test.yaml", "main", []byte("content"), "comment")
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -3741,7 +3741,7 @@ func TestGitRepository_Delete_ErrorConditions(t *testing.T) {
 				},
 			}
 
-			err := gitRepo.Delete(context.Background(), tt.path, "main", "comment")
+			err := gitRepo.Delete(t.Context(), tt.path, "main", "comment")
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -3780,7 +3780,7 @@ func TestGitRepository_CompareFiles_EmptyBase(t *testing.T) {
 		},
 	}
 
-	changes, err := gitRepo.CompareFiles(context.Background(), "", "feature")
+	changes, err := gitRepo.CompareFiles(t.Context(), "", "feature")
 
 	require.NoError(t, err)
 	require.NotNil(t, changes)
@@ -4002,7 +4002,7 @@ func TestGitRepository_CompareFiles_Renamed(t *testing.T) {
 				},
 			}
 
-			changes, err := gitRepo.CompareFiles(context.Background(), "main", "feature")
+			changes, err := gitRepo.CompareFiles(t.Context(), "main", "feature")
 
 			require.NoError(t, err)
 			require.NotNil(t, changes)
@@ -4125,7 +4125,7 @@ func TestGitRepository_CompareFiles_Modified_PreviousRef(t *testing.T) {
 				},
 			}
 
-			changes, err := gitRepo.CompareFiles(context.Background(), "main", "feature")
+			changes, err := gitRepo.CompareFiles(t.Context(), "main", "feature")
 
 			require.NoError(t, err)
 			require.NotNil(t, changes)
@@ -4176,11 +4176,11 @@ func TestGitRepository_EmptyRefHandling(t *testing.T) {
 			var err error
 			switch tt.method {
 			case "Create":
-				err = gitRepo.Create(context.Background(), "test.yaml", "", []byte("content"), "comment")
+				err = gitRepo.Create(t.Context(), "test.yaml", "", []byte("content"), "comment")
 			case "Update":
-				err = gitRepo.Update(context.Background(), "test.yaml", "", []byte("content"), "comment")
+				err = gitRepo.Update(t.Context(), "test.yaml", "", []byte("content"), "comment")
 			case "Delete":
-				err = gitRepo.Delete(context.Background(), "test.yaml", "", "comment")
+				err = gitRepo.Delete(t.Context(), "test.yaml", "", "comment")
 			}
 
 			require.NoError(t, err)
@@ -4265,7 +4265,7 @@ func TestGitRepository_CompareFiles_ResolveErrors(t *testing.T) {
 				},
 			}
 
-			changes, err := gitRepo.CompareFiles(context.Background(), tt.base, tt.ref)
+			changes, err := gitRepo.CompareFiles(t.Context(), tt.base, tt.ref)
 
 			require.Error(t, err)
 			require.Nil(t, changes)
@@ -4307,7 +4307,7 @@ func TestGitRepository_Read_EmptyRef(t *testing.T) {
 		},
 	}
 
-	fileInfo, err := gitRepo.Read(context.Background(), "test.yaml", "")
+	fileInfo, err := gitRepo.Read(t.Context(), "test.yaml", "")
 
 	require.NoError(t, err)
 	require.NotNil(t, fileInfo)
@@ -4344,7 +4344,7 @@ func TestGitRepository_ReadTree_EmptyRef(t *testing.T) {
 		},
 	}
 
-	entries, err := gitRepo.ReadTree(context.Background(), "")
+	entries, err := gitRepo.ReadTree(t.Context(), "")
 
 	require.NoError(t, err)
 	require.NotNil(t, entries)
@@ -4369,7 +4369,7 @@ func TestGitRepository_Update_EnsureBranchExistsError(t *testing.T) {
 		},
 	}
 
-	err := gitRepo.Update(context.Background(), "test.yaml", "feature", []byte("content"), "comment")
+	err := gitRepo.Update(t.Context(), "test.yaml", "feature", []byte("content"), "comment")
 
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "branch error")
@@ -4392,7 +4392,7 @@ func TestGitRepository_Create_EnsureBranchExistsError(t *testing.T) {
 		},
 	}
 
-	err := gitRepo.Create(context.Background(), "test.yaml", "feature", []byte("content"), "comment")
+	err := gitRepo.Create(t.Context(), "test.yaml", "feature", []byte("content"), "comment")
 
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "branch error")
@@ -4415,7 +4415,7 @@ func TestGitRepository_Delete_EnsureBranchExistsError(t *testing.T) {
 		},
 	}
 
-	err := gitRepo.Delete(context.Background(), "test.yaml", "feature", "comment")
+	err := gitRepo.Delete(t.Context(), "test.yaml", "feature", "comment")
 
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "branch error")
@@ -4436,7 +4436,7 @@ func TestGitRepository_Update_DirectoryCheck(t *testing.T) {
 
 	// Test the internal update function directly with directory path
 	mockWriter := &mocks.FakeStagedWriter{}
-	err := gitRepo.update(context.Background(), "directory/", []byte("content"), mockWriter)
+	err := gitRepo.update(t.Context(), "directory/", []byte("content"), mockWriter)
 
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "cannot update a directory")
@@ -4479,7 +4479,7 @@ func TestGitRepository_Write_DefaultRef(t *testing.T) {
 	}
 
 	// Test Write with empty ref to trigger default branch usage
-	err := gitRepo.Write(context.Background(), "test.yaml", "", []byte("content"), "message")
+	err := gitRepo.Write(t.Context(), "test.yaml", "", []byte("content"), "message")
 
 	require.NoError(t, err)
 }
@@ -4512,7 +4512,7 @@ func TestGitRepository_Read_RefInFileInfo(t *testing.T) {
 	}
 
 	// Test Read with specific ref to ensure ref is preserved in FileInfo
-	fileInfo, err := gitRepo.Read(context.Background(), "test.yaml", "feature")
+	fileInfo, err := gitRepo.Read(t.Context(), "test.yaml", "feature")
 
 	require.NoError(t, err)
 	require.NotNil(t, fileInfo)
@@ -4546,7 +4546,7 @@ func TestGitRepository_Read_GetTreeByPath_NotFound(t *testing.T) {
 	}
 
 	// Test reading a directory that doesn't exist
-	fileInfo, err := gitRepo.Read(context.Background(), "missing-dir/", "main")
+	fileInfo, err := gitRepo.Read(t.Context(), "missing-dir/", "main")
 
 	require.Error(t, err)
 	require.Nil(t, fileInfo)
@@ -4575,7 +4575,7 @@ func TestGitRepository_ReadTree_GetFlatTree_NotFound(t *testing.T) {
 	}
 
 	// Test reading tree when the commit doesn't exist
-	entries, err := gitRepo.ReadTree(context.Background(), "main")
+	entries, err := gitRepo.ReadTree(t.Context(), "main")
 
 	require.Error(t, err)
 	require.Nil(t, entries)
@@ -4629,7 +4629,7 @@ func TestGitRepository_CompareFiles_FilesOutsideConfiguredPath_AllStatuses(t *te
 				},
 			}
 
-			changes, err := gitRepo.CompareFiles(context.Background(), "main", "feature")
+			changes, err := gitRepo.CompareFiles(t.Context(), "main", "feature")
 
 			require.NoError(t, err)
 			require.NotNil(t, changes)
@@ -4930,7 +4930,7 @@ func TestGitRepository_Move(t *testing.T) {
 			}
 
 			// Execute move operation
-			err := gitRepo.Move(context.Background(), tt.oldPath, tt.newPath, tt.ref, tt.comment)
+			err := gitRepo.Move(t.Context(), tt.oldPath, tt.newPath, tt.ref, tt.comment)
 
 			// Verify results
 			if tt.expectedError != "" {
@@ -5168,7 +5168,7 @@ func TestGitRepository_Move_ErrorConditions(t *testing.T) {
 				client:    mockClient,
 			}
 
-			err := gitRepo.Move(context.Background(), tt.oldPath, tt.newPath, tt.ref, tt.comment)
+			err := gitRepo.Move(t.Context(), tt.oldPath, tt.newPath, tt.ref, tt.comment)
 
 			require.Error(t, err)
 			require.Contains(t, err.Error(), tt.expectedError)
@@ -5307,7 +5307,7 @@ func TestGitRepository_GetDefaultBranch(t *testing.T) {
 				},
 			}
 
-			branch, err := gitRepo.GetDefaultBranch(context.Background())
+			branch, err := gitRepo.GetDefaultBranch(t.Context())
 
 			if tt.wantError {
 				require.Error(t, err)
@@ -5371,7 +5371,7 @@ func TestWithGitContext_AuditFields(t *testing.T) {
 	handler := slog.NewJSONHandler(&buf, nil)
 	logger := logging.NewSLogLogger(handler)
 
-	ctx := logging.Context(context.Background(), logger)
+	ctx := logging.Context(t.Context(), logger)
 
 	gitRepo := &gitRepository{
 		config: &provisioning.Repository{
@@ -5404,7 +5404,7 @@ func TestGitRepository_AuditLog(t *testing.T) {
 	handler := slog.NewJSONHandler(&buf, nil)
 	logger := logging.NewSLogLogger(handler)
 
-	ctx := logging.Context(context.Background(), logger)
+	ctx := logging.Context(t.Context(), logger)
 
 	mockClient := &mocks.FakeClient{}
 	mockClient.ListRefsReturns([]nanogit.Ref{

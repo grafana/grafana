@@ -1,7 +1,6 @@
 package pluginstore
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -37,7 +36,7 @@ func TestCanonicalPluginID(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.expected, CanonicalPluginID(context.Background(), tt.store, tt.idOrAlias))
+			require.Equal(t, tt.expected, CanonicalPluginID(t.Context(), tt.store, tt.idOrAlias))
 		})
 	}
 }
@@ -65,7 +64,7 @@ func TestSamePlugin(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.expected, SamePlugin(context.Background(), tt.store, tt.a, tt.b))
+			require.Equal(t, tt.expected, SamePlugin(t.Context(), tt.store, tt.a, tt.b))
 		})
 	}
 }
@@ -78,11 +77,11 @@ func TestFakePluginStore_PrefersIDsOverAliases(t *testing.T) {
 		Plugin{JSONData: plugins.JSONData{ID: "phlare"}},
 	)
 
-	p, exists := store.Plugin(context.Background(), "phlare")
+	p, exists := store.Plugin(t.Context(), "phlare")
 	require.True(t, exists)
 	require.Equal(t, "phlare", p.ID)
 
-	p, exists = store.Plugin(context.Background(), "grafana-pyroscope-datasource")
+	p, exists = store.Plugin(t.Context(), "grafana-pyroscope-datasource")
 	require.True(t, exists)
 	require.Equal(t, "grafana-pyroscope-datasource", p.ID)
 }
@@ -94,11 +93,11 @@ func TestFakePluginStore_DuplicateAliasResolvesInSliceOrder(t *testing.T) {
 	a := Plugin{JSONData: plugins.JSONData{ID: "plugin-a", AliasIDs: []string{"shared"}}}
 	b := Plugin{JSONData: plugins.JSONData{ID: "plugin-b", AliasIDs: []string{"shared"}}}
 
-	p, exists := NewFakePluginStore(a, b).Plugin(context.Background(), "shared")
+	p, exists := NewFakePluginStore(a, b).Plugin(t.Context(), "shared")
 	require.True(t, exists)
 	require.Equal(t, "plugin-a", p.ID)
 
-	p, exists = NewFakePluginStore(b, a).Plugin(context.Background(), "shared")
+	p, exists = NewFakePluginStore(b, a).Plugin(t.Context(), "shared")
 	require.True(t, exists)
 	require.Equal(t, "plugin-b", p.ID)
 }
@@ -106,10 +105,10 @@ func TestFakePluginStore_DuplicateAliasResolvesInSliceOrder(t *testing.T) {
 func TestFakePluginStore_ResolvesAliases(t *testing.T) {
 	store := testStoreWithAliases()
 
-	p, exists := store.Plugin(context.Background(), "phlare")
+	p, exists := store.Plugin(t.Context(), "phlare")
 	require.True(t, exists)
 	require.Equal(t, "grafana-pyroscope-datasource", p.ID)
 
-	_, exists = store.Plugin(context.Background(), "does-not-exist")
+	_, exists = store.Plugin(t.Context(), "does-not-exist")
 	require.False(t, exists)
 }

@@ -1,7 +1,6 @@
 import { renderHook } from '@testing-library/react';
-import { getWrapper, testWithFeatureToggles } from 'test/test-utils';
+import { getWrapper } from 'test/test-utils';
 
-import { config } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { testWithFlags } from '@grafana/test-utils/unstable';
 import { configureStore } from 'app/store/configureStore';
@@ -12,8 +11,6 @@ import { useAlertRulesNav, useRecordingRulesNav } from './useAlertRulesNav';
 const TabSuffix = () => null;
 
 describe('useAlertRulesNav', () => {
-  const originalFeatureToggles = config.featureToggles;
-
   const mockNavIndex = {
     'alert-rules': {
       id: 'alert-rules',
@@ -32,12 +29,7 @@ describe('useAlertRulesNav', () => {
   // getWrapper only reads `store`, not `preloadedState`
   const getStore = () => configureStore({ navIndex: mockNavIndex });
 
-  beforeEach(() => {
-    config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: true };
-  });
-
   afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
     unregisterTabs.splice(0).forEach((unregisterTab) => unregisterTab());
   });
 
@@ -141,24 +133,6 @@ describe('useAlertRulesNav', () => {
     );
   });
 
-  it('should return the legacy nav when alertingNavigationV2 is disabled', () => {
-    config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: false };
-
-    registerAlertRulesTab({ id: 'alert-rules-custom', text: 'Custom tab', url: '/alerting/list/custom' });
-
-    const wrapper = getWrapper({
-      store: getStore(),
-      renderWithRouter: true,
-      historyOptions: {
-        initialEntries: ['/alerting/list'],
-      },
-    });
-
-    const { result } = renderHook(() => useAlertRulesNav(), { wrapper });
-
-    expect(result.current).toEqual({ navId: 'alert-list' });
-  });
-
   describe('with the GMA-only list view', () => {
     const gmaNavIndex = {
       'alert-rules': { id: 'alert-rules', text: 'Alert rules', url: '/alerting/rules/alert' },
@@ -174,7 +148,6 @@ describe('useAlertRulesNav', () => {
       return renderHook(hook, { wrapper });
     }
 
-    testWithFeatureToggles({ disable: ['alertingNavigationV2'] });
     testWithFlags({ [FlagKeys.AlertingGmaOnlyListView]: true });
 
     it('should not show a tab bar when no extension tabs are registered', () => {

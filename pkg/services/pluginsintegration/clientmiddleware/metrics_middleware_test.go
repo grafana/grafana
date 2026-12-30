@@ -40,7 +40,7 @@ func TestInstrumentationMiddleware(t *testing.T) {
 			{
 				expEndpoint: backend.EndpointCheckHealth,
 				fn: func(cdt *handlertest.HandlerMiddlewareTest) error {
-					_, err := cdt.MiddlewareHandler.CheckHealth(context.Background(), &backend.CheckHealthRequest{PluginContext: pCtx})
+					_, err := cdt.MiddlewareHandler.CheckHealth(t.Context(), &backend.CheckHealthRequest{PluginContext: pCtx})
 					return err
 				},
 				shouldInstrumentRequestSize: false,
@@ -48,14 +48,14 @@ func TestInstrumentationMiddleware(t *testing.T) {
 			{
 				expEndpoint: backend.EndpointCallResource,
 				fn: func(cdt *handlertest.HandlerMiddlewareTest) error {
-					return cdt.MiddlewareHandler.CallResource(context.Background(), &backend.CallResourceRequest{PluginContext: pCtx}, nopCallResourceSender)
+					return cdt.MiddlewareHandler.CallResource(t.Context(), &backend.CallResourceRequest{PluginContext: pCtx}, nopCallResourceSender)
 				},
 				shouldInstrumentRequestSize: true,
 			},
 			{
 				expEndpoint: backend.EndpointQueryData,
 				fn: func(cdt *handlertest.HandlerMiddlewareTest) error {
-					_, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{PluginContext: pCtx})
+					_, err := cdt.MiddlewareHandler.QueryData(t.Context(), &backend.QueryDataRequest{PluginContext: pCtx})
 					return err
 				},
 				shouldInstrumentRequestSize: true,
@@ -63,14 +63,14 @@ func TestInstrumentationMiddleware(t *testing.T) {
 			{
 				expEndpoint: backend.EndpointQueryChunkedData,
 				fn: func(cdt *handlertest.HandlerMiddlewareTest) error {
-					return cdt.MiddlewareHandler.QueryChunkedData(context.Background(), &backend.QueryChunkedDataRequest{PluginContext: pCtx}, nopChunkedWriter{})
+					return cdt.MiddlewareHandler.QueryChunkedData(t.Context(), &backend.QueryChunkedDataRequest{PluginContext: pCtx}, nopChunkedWriter{})
 				},
 				shouldInstrumentRequestSize: true,
 			},
 			{
 				expEndpoint: backend.EndpointCollectMetrics,
 				fn: func(cdt *handlertest.HandlerMiddlewareTest) error {
-					_, err := cdt.MiddlewareHandler.CollectMetrics(context.Background(), &backend.CollectMetricsRequest{PluginContext: pCtx})
+					_, err := cdt.MiddlewareHandler.CollectMetrics(t.Context(), &backend.CollectMetricsRequest{PluginContext: pCtx})
 					return err
 				},
 				shouldInstrumentRequestSize: false,
@@ -79,7 +79,7 @@ func TestInstrumentationMiddleware(t *testing.T) {
 			t.Run(string(tc.expEndpoint), func(t *testing.T) {
 				promRegistry := prometheus.NewRegistry()
 				pluginsRegistry := pluginfakes.NewFakePluginRegistry()
-				require.NoError(t, pluginsRegistry.Add(context.Background(), &plugins.Plugin{
+				require.NoError(t, pluginsRegistry.Add(t.Context(), &plugins.Plugin{
 					JSONData: plugins.JSONData{ID: pluginID, Backend: true},
 				}))
 
@@ -158,7 +158,7 @@ func TestInstrumentationMiddlewareStatusSource(t *testing.T) {
 
 	promRegistry := prometheus.NewRegistry()
 	pluginsRegistry := pluginfakes.NewFakePluginRegistry()
-	require.NoError(t, pluginsRegistry.Add(context.Background(), &plugins.Plugin{
+	require.NoError(t, pluginsRegistry.Add(t.Context(), &plugins.Plugin{
 		JSONData: plugins.JSONData{ID: pluginID, Backend: true},
 	}))
 	metricsMw := newMetricsMiddleware(promRegistry, pluginsRegistry)
@@ -176,7 +176,7 @@ func TestInstrumentationMiddlewareStatusSource(t *testing.T) {
 		cdt.TestHandler.QueryDataFunc = func(ctx context.Context, req *backend.QueryDataRequest) (*backend.QueryDataResponse, error) {
 			return &backend.QueryDataResponse{Responses: map[string]backend.DataResponse{"A": downstreamErrorResponse}}, nil
 		}
-		_, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{PluginContext: pCtx})
+		_, err := cdt.MiddlewareHandler.QueryData(t.Context(), &backend.QueryDataRequest{PluginContext: pCtx})
 		require.NoError(t, err)
 		counter, err := metricsMw.pluginRequestCounter.GetMetricWith(newLabels(
 			queryDataErrorCounterLabels,
@@ -247,7 +247,7 @@ func TestInstrumentationMiddlewareStatusSource(t *testing.T) {
 					cdt.QueryDataReq = req
 					return &backend.QueryDataResponse{Responses: tc.responses}, nil
 				}
-				_, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{PluginContext: pCtx})
+				_, err := cdt.MiddlewareHandler.QueryData(t.Context(), &backend.QueryDataRequest{PluginContext: pCtx})
 				require.NoError(t, err)
 				ctxStatusSource := backend.ErrorSourceFromContext(cdt.QueryDataCtx)
 				require.Equal(t, tc.expStatusSource, ctxStatusSource)
@@ -261,7 +261,7 @@ func TestInstrumentationMiddlewareQueryChunkedDataStreamedError(t *testing.T) {
 
 	promRegistry := prometheus.NewRegistry()
 	pluginsRegistry := pluginfakes.NewFakePluginRegistry()
-	require.NoError(t, pluginsRegistry.Add(context.Background(), &plugins.Plugin{
+	require.NoError(t, pluginsRegistry.Add(t.Context(), &plugins.Plugin{
 		JSONData: plugins.JSONData{ID: pluginID, Backend: true},
 	}))
 	mw := newMetricsMiddleware(promRegistry, pluginsRegistry)
@@ -279,7 +279,7 @@ func TestInstrumentationMiddlewareQueryChunkedDataStreamedError(t *testing.T) {
 		return w.WriteError(ctx, "A", backend.StatusBadRequest, errors.New("boom"))
 	}
 
-	err := cdt.MiddlewareHandler.QueryChunkedData(context.Background(), &backend.QueryChunkedDataRequest{PluginContext: pCtx}, nopChunkedWriter{})
+	err := cdt.MiddlewareHandler.QueryChunkedData(t.Context(), &backend.QueryChunkedDataRequest{PluginContext: pCtx}, nopChunkedWriter{})
 	require.NoError(t, err)
 
 	counter, err := mw.pluginRequestCounter.GetMetricWith(prometheus.Labels{
@@ -348,7 +348,7 @@ func TestCallResourceHTTPStatusMetrics(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			promRegistry := prometheus.NewRegistry()
 			pluginsRegistry := pluginfakes.NewFakePluginRegistry()
-			require.NoError(t, pluginsRegistry.Add(context.Background(), &plugins.Plugin{
+			require.NoError(t, pluginsRegistry.Add(t.Context(), &plugins.Plugin{
 				JSONData: plugins.JSONData{ID: pluginID, Backend: true},
 			}))
 
@@ -370,7 +370,7 @@ func TestCallResourceHTTPStatusMetrics(t *testing.T) {
 			)
 
 			// Make the CallResource request
-			err := cdt.MiddlewareHandler.CallResource(context.Background(), &backend.CallResourceRequest{PluginContext: pCtx}, nopCallResourceSender)
+			err := cdt.MiddlewareHandler.CallResource(t.Context(), &backend.CallResourceRequest{PluginContext: pCtx}, nopCallResourceSender)
 			require.NoError(t, err)
 
 			// Verify the metric was incremented with the correct status label
@@ -393,7 +393,7 @@ func TestCallResourceNoResponseSentFallbackToError(t *testing.T) {
 	t.Run("when handler succeeds without sending response, should use ok status", func(t *testing.T) {
 		promRegistry := prometheus.NewRegistry()
 		pluginsRegistry := pluginfakes.NewFakePluginRegistry()
-		require.NoError(t, pluginsRegistry.Add(context.Background(), &plugins.Plugin{
+		require.NoError(t, pluginsRegistry.Add(t.Context(), &plugins.Plugin{
 			JSONData: plugins.JSONData{ID: pluginID, Backend: true},
 		}))
 
@@ -411,7 +411,7 @@ func TestCallResourceNoResponseSentFallbackToError(t *testing.T) {
 		)
 
 		// Make the CallResource request
-		err := cdt.MiddlewareHandler.CallResource(context.Background(), &backend.CallResourceRequest{PluginContext: pCtx}, nopCallResourceSender)
+		err := cdt.MiddlewareHandler.CallResource(t.Context(), &backend.CallResourceRequest{PluginContext: pCtx}, nopCallResourceSender)
 		require.NoError(t, err)
 
 		// Verify the metric was incremented with ok status (fallback to error-based detection)
@@ -433,7 +433,7 @@ func TestCallResourceMultipleResponsesUsesFirstStatus(t *testing.T) {
 	t.Run("when handler sends multiple responses, should use first response status", func(t *testing.T) {
 		promRegistry := prometheus.NewRegistry()
 		pluginsRegistry := pluginfakes.NewFakePluginRegistry()
-		require.NoError(t, pluginsRegistry.Add(context.Background(), &plugins.Plugin{
+		require.NoError(t, pluginsRegistry.Add(t.Context(), &plugins.Plugin{
 			JSONData: plugins.JSONData{ID: pluginID, Backend: true},
 		}))
 
@@ -454,7 +454,7 @@ func TestCallResourceMultipleResponsesUsesFirstStatus(t *testing.T) {
 		)
 
 		// Make the CallResource request
-		err := cdt.MiddlewareHandler.CallResource(context.Background(), &backend.CallResourceRequest{PluginContext: pCtx}, nopCallResourceSender)
+		err := cdt.MiddlewareHandler.CallResource(t.Context(), &backend.CallResourceRequest{PluginContext: pCtx}, nopCallResourceSender)
 		require.NoError(t, err)
 
 		// Verify the metric was incremented with ok status (from first response)

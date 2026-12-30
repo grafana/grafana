@@ -1,7 +1,6 @@
 package rbac
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/authlib/types"
@@ -186,10 +185,10 @@ func TestService_resolveScopeMap(t *testing.T) {
 			}
 			if tt.cache != nil {
 				for ns, cache := range tt.cache {
-					s.teamIDCache.Set(context.Background(), teamIDsCacheKey(ns), cache)
+					s.teamIDCache.Set(t.Context(), teamIDsCacheKey(ns), cache)
 				}
 			}
-			got, err := s.resolveScopeMap(context.Background(), tt.ns, tt.action, tt.scopeMap)
+			got, err := s.resolveScopeMap(t.Context(), tt.ns, tt.action, tt.scopeMap)
 			require.NoError(t, err)
 
 			require.Len(t, got, len(tt.want))
@@ -213,7 +212,7 @@ func TestService_fetchPagination(t *testing.T) {
 		}}
 		s.identityStore = store
 
-		got, err := s.fetchTeams(context.Background(), ns)
+		got, err := s.fetchTeams(t.Context(), ns)
 		require.NoError(t, err)
 		require.Len(t, got, 5)
 		require.Equal(t, 3, store.calls)
@@ -226,7 +225,7 @@ func TestService_fetchPagination(t *testing.T) {
 		}}
 		s.identityStore = store
 
-		got, err := s.fetchServiceAccounts(context.Background(), ns)
+		got, err := s.fetchServiceAccounts(t.Context(), ns)
 		require.NoError(t, err)
 		require.Len(t, got, 5)
 		require.Equal(t, 3, store.calls)
@@ -240,7 +239,7 @@ func TestService_fetchPagination(t *testing.T) {
 		}}
 		s.identityStore = store
 
-		got, err := s.fetchUsers(context.Background(), ns)
+		got, err := s.fetchUsers(t.Context(), ns)
 		require.NoError(t, err)
 		require.Len(t, got, 5)
 		require.Equal(t, 3, store.calls)

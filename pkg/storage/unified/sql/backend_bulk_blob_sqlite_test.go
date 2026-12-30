@@ -25,13 +25,9 @@ import (
 )
 
 func TestBulkProcessNegotiatedBlobUploadWithSQLite(t *testing.T) {
-	testDB, hadTestDB := os.LookupEnv("GRAFANA_TEST_DB")
+	// t.Setenv restores the original value after the test; the variable must be unset, not empty.
+	t.Setenv("GRAFANA_TEST_DB", "")
 	require.NoError(t, os.Unsetenv("GRAFANA_TEST_DB"))
-	t.Cleanup(func() {
-		if hadTestDB {
-			require.NoError(t, os.Setenv("GRAFANA_TEST_DB", testDB))
-		}
-	})
 	ctx := t.Context()
 	dbstore := db.NewTestStore(t)
 	eDB, err := dbimpl.ProvideResourceDB(dbstore, setting.NewCfg(), nil)
@@ -49,7 +45,7 @@ func TestBulkProcessNegotiatedBlobUploadWithSQLite(t *testing.T) {
 
 	svc := storageBackend.(services.Service)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
-	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc)) })
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	blobBackend := storageBackend.(resource.BlobSupport)
 	server, err := resource.NewResourceServer(resource.ResourceServerOptions{
@@ -57,7 +53,7 @@ func TestBulkProcessNegotiatedBlobUploadWithSQLite(t *testing.T) {
 		Blob:    resource.BlobConfig{Backend: blobBackend},
 	})
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, server.Stop(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, server.Stop(context.WithoutCancel(t.Context()))) })
 
 	listener := bufconn.Listen(1 << 20)
 	grpcServer := grpc.NewServer(grpc.StreamInterceptor(func(_ any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, next grpc.StreamHandler) error {

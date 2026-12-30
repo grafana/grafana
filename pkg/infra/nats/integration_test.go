@@ -38,7 +38,7 @@ func TestEmbeddedServer(t *testing.T) {
 }
 
 func testPublisherBufferOverflowRecovers(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	start := func(port int) *natsserver.Server {
@@ -152,7 +152,7 @@ func testPublisherFirstSuccess(t *testing.T) {
 	require.NoError(t, err)
 	port := listener.Addr().(*net.TCPAddr).Port
 	require.NoError(t, listener.Close())
-	ctx := context.Background()
+	ctx := t.Context()
 	cfg := setting.NATSSettings{
 		Enabled: true, Mode: setting.NATSModeExternal,
 		ClientURLs: []string{fmt.Sprintf("nats://127.0.0.1:%d", port)},
@@ -207,7 +207,7 @@ func testPublishingFailsOnAuthRejection(t *testing.T) {
 	pub := newPublisher(log.NewNopLogger(), newPublisherMetrics(), newConfig(cfg, nil))
 	t.Cleanup(pub.close)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
 	require.NoError(t, pub.starting(ctx))
 	require.ErrorIs(t, pub.Publish(ctx, "grafana.test.auth", []byte("hello")), natsclient.ErrConnectionReconnecting)
@@ -470,7 +470,7 @@ func testConcurrentPublishers(t *testing.T) {
 // returning a context cancelled at test end.
 func startEmbeddedStack(t *testing.T) (context.Context, *Server, *PublisherService, *SubscriberService) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	cfg := setting.NewCfg()

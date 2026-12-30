@@ -5,10 +5,9 @@ import {
   FieldType,
   identityOverrideProcessor,
   PanelPlugin,
-  VizOrientation,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { GraphTransform, GraphThresholdsStyleMode, StackingMode, VisibilityMode } from '@grafana/schema';
+import { GraphTransform, GraphThresholdsStyleMode, StackingMode } from '@grafana/schema';
 import { getGraphFieldOptions, commonOptionsBuilder } from '@grafana/ui';
 import { optsWithHideZeros } from '@grafana/ui/internal';
 
@@ -17,8 +16,10 @@ import { ThresholdsStyleEditor } from '../timeseries/ThresholdsStyleEditor';
 import { BarChartPanel } from './BarChartPanel';
 import { TickSpacingEditor } from './TickSpacingEditor';
 import { changeToBarChartPanelMigrationHandler } from './migrations';
+import { getOrientationOptions, getShowValueOptions } from './options';
 import { type FieldConfig, type Options, defaultFieldConfig, defaultOptions } from './panelcfg.gen';
 import { barchartPresetsSupplier } from './presets';
+import { getBarChartQuickEdits } from './quickEdits';
 import { barchartSuggestionsSupplier } from './suggestions';
 
 export const plugin = new PanelPlugin<Options, FieldConfig>(BarChartPanel)
@@ -136,17 +137,7 @@ export const plugin = new PanelPlugin<Options, FieldConfig>(BarChartPanel)
         path: 'orientation',
         name: t('barchart.config.name-orientation', 'Orientation'),
         settings: {
-          options: [
-            { value: VizOrientation.Auto, label: t('barchart.config.orientation-options.label-auto', 'Auto') },
-            {
-              value: VizOrientation.Horizontal,
-              label: t('barchart.config.orientation-options.label-horizontal', 'Horizontal'),
-            },
-            {
-              value: VizOrientation.Vertical,
-              label: t('barchart.config.orientation-options.label-line-vertical', 'Vertical'),
-            },
-          ],
+          options: getOrientationOptions(),
         },
         defaultValue: defaultOptions.orientation,
       })
@@ -186,11 +177,7 @@ export const plugin = new PanelPlugin<Options, FieldConfig>(BarChartPanel)
         path: 'showValue',
         name: t('barchart.config.name-show-values', 'Show values'),
         settings: {
-          options: [
-            { value: VisibilityMode.Auto, label: t('barchart.config.show-values-options.label-auto', 'Auto') },
-            { value: VisibilityMode.Always, label: t('barchart.config.show-values-options.label-always', 'Always') },
-            { value: VisibilityMode.Never, label: t('barchart.config.show-values-options.label-never', 'Never') },
-          ],
+          options: getShowValueOptions(),
         },
         defaultValue: defaultOptions.showValue,
       })
@@ -259,7 +246,8 @@ export const plugin = new PanelPlugin<Options, FieldConfig>(BarChartPanel)
     commonOptionsBuilder.addTextSizeOptions(builder, { withValue: true });
   })
   .setSuggestionsSupplier(barchartSuggestionsSupplier)
-  .setPresetsSupplier(barchartPresetsSupplier);
+  .setPresetsSupplier(barchartPresetsSupplier)
+  .setQuickEdits(getBarChartQuickEdits);
 
 function countNumberFields(data?: DataFrame[]): number {
   let count = 0;

@@ -52,7 +52,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		conns, err := lister.List(context.Background())
+		conns, err := lister.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Empty(t, conns)
@@ -69,7 +69,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		conns, err := lister.List(context.Background())
+		conns, err := lister.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Len(t, conns, 2)
@@ -91,7 +91,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		conns, err := lister.List(context.Background())
+		conns, err := lister.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Len(t, conns, 3)
@@ -108,7 +108,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		conns, err := lister.List(context.Background())
+		conns, err := lister.List(t.Context())
 
 		require.Error(t, err)
 		assert.Equal(t, expectedErr, err)
@@ -121,7 +121,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		conns, err := lister.List(context.Background())
+		conns, err := lister.List(t.Context())
 
 		require.Error(t, err)
 		assert.Nil(t, conns)

@@ -8,6 +8,10 @@ Start Grafana:
 make run
 ```
 
+The core API server and routed plugin group servers do not support OpenAPI v2
+generation or serving. OpenAPI v3 and the structural schemas used by resource
+handling remain enabled.
+
 ## Enable dual write to `etcd`
 
 Start `etcd`:

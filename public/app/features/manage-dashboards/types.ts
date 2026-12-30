@@ -1,8 +1,8 @@
 import { type DataSourceInstanceSettings } from '@grafana/data';
 import { type Dashboard } from '@grafana/schema';
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { type SaveDashboardCommand } from 'app/features/dashboard/components/SaveDashboard/types';
 import { type ExternalDashboard } from 'app/features/dashboard-scene/scene/export/exporters';
+import { type SaveDashboardCommand } from 'app/features/dashboard/components/SaveDashboard/types';
 
 import { type LibraryElementDTO } from '../library-panels/types';
 

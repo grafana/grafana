@@ -1,16 +1,16 @@
 import { css, cx } from '@emotion/css';
 
-import { type DataSourceInstanceSettings, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type GrafanaTheme2 } from '@grafana/data';
 import { useDefaultDataSourceInstanceListItem } from '@grafana/runtime';
 import { Card, Icon, TagList, useTheme2 } from '@grafana/ui';
 
 interface DataSourceCardProps {
-  ds: DataSourceInstanceSettings;
+  ds: DataSourceInstanceListItem;
   onClick?: () => void;
   selected: boolean;
   description?: string;
   isFavorite?: boolean;
-  onToggleFavorite?: (ds: DataSourceInstanceSettings) => void;
+  onToggleFavorite?: (ds: DataSourceInstanceListItem) => void;
 }
 
 export function DataSourceCard({

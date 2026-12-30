@@ -84,7 +84,11 @@ export const TimeRangeInput = ({
     onChange({ from, to, raw: { from, to } });
   };
 
-  const { refs, floatingStyles, context } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+    context,
+  } = useFloating({
     open: isOpen,
     onOpenChange: setIsOpen,
     placement: 'bottom-start',
@@ -110,7 +114,7 @@ export const TimeRangeInput = ({
         className={styles.pickerInput}
         data-testid={selectors.components.TimePicker.openButton}
         onClick={onOpen}
-        ref={refs.setReference}
+        ref={setReference}
         {...getReferenceProps()}
       >
         {showIcon && <Icon name="clock-nine" size={'sm'} className={styles.icon} />}
@@ -128,7 +132,7 @@ export const TimeRangeInput = ({
       </button>
       {isOpen && (
         <FocusScope contain autoFocus restoreFocus>
-          <section className={styles.content} ref={refs.setFloating} style={floatingStyles} {...getFloatingProps()}>
+          <section className={styles.content} ref={setFloating} style={floatingStyles} {...getFloatingProps()}>
             <TimePickerContent
               timeZone={timeZone}
               value={isValidTimeRange(value) ? value : getDefaultTimeRange()}

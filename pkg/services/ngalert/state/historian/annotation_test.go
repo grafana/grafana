@@ -40,13 +40,13 @@ func TestAnnotationHistorian(t *testing.T) {
 	t.Run("alert annotations are queryable", func(t *testing.T) {
 		anns := createTestAnnotationBackendSut(t)
 		items := []annotations.Item{createAnnotation()}
-		require.NoError(t, anns.store.Save(context.Background(), nil, items, 1, log.NewNopLogger()))
+		require.NoError(t, anns.store.Save(t.Context(), nil, items, 1, log.NewNopLogger()))
 
 		q := models.HistoryQuery{
 			RuleUID: "my-rule",
 			OrgID:   1,
 		}
-		frame, err := anns.Query(context.Background(), q)
+		frame, err := anns.Query(t.Context(), q)
 
 		require.NoError(t, err)
 		require.NotNil(t, frame)
@@ -66,14 +66,14 @@ func TestAnnotationHistorian(t *testing.T) {
 		anns.ac = ac
 
 		items := []annotations.Item{createAnnotation()}
-		require.NoError(t, anns.store.Save(context.Background(), nil, items, 1, log.NewNopLogger()))
+		require.NoError(t, anns.store.Save(t.Context(), nil, items, 1, log.NewNopLogger()))
 
 		q := models.HistoryQuery{
 			RuleUID:      "my-rule",
 			OrgID:        1,
 			SignedInUser: &user.SignedInUser{Name: "test-user", OrgID: 1},
 		}
-		_, err := anns.Query(context.Background(), q)
+		_, err := anns.Query(t.Context(), q)
 
 		require.ErrorIs(t, err, expectedErr)
 		assert.Len(t, ac.Calls, 1)
@@ -92,13 +92,38 @@ func TestAnnotationHistorian(t *testing.T) {
 			From:    now.Add(-10 * time.Second),
 			To:      now,
 		}
-		_, err := anns.Query(context.Background(), q)
+		_, err := anns.Query(t.Context(), q)
 
 		require.NoError(t, err)
 		query := store.lastQuery
 		require.Equal(t, "my-rule", query.AlertUID)
 		require.Equal(t, now.UnixMilli(), query.To)
 		require.Equal(t, now.Add(-10*time.Second).UnixMilli(), query.From)
+	})
+
+	t.Run("annotation query returns the transition time", func(t *testing.T) {
+		transitionTime := time.Date(2026, time.October, 21, 11, 44, 10, 123*int(time.Millisecond), time.UTC)
+		store := &interceptingAnnotationStore{
+			items: []*annotations.ItemDTO{{
+				AlertUID:  "my-rule",
+				Time:      transitionTime.UnixMilli(),
+				Text:      "MyAlertRule {alertname=MyAlertRule}",
+				PrevState: "Alerting",
+				NewState:  "Normal (NoData)",
+			}},
+		}
+		anns := createTestAnnotationSutWithStore(t, store)
+
+		frame, err := anns.Query(t.Context(), models.HistoryQuery{
+			RuleUID: "my-rule",
+			OrgID:   1,
+		})
+
+		require.NoError(t, err)
+		require.Equal(t, 1, frame.Fields[0].Len())
+		got, ok := frame.Fields[0].At(0).(time.Time)
+		require.True(t, ok)
+		require.True(t, transitionTime.Equal(got), "expected %s, got %s", transitionTime, got)
 	})
 
 	t.Run("writing state transitions as annotations succeeds", func(t *testing.T) {
@@ -109,7 +134,7 @@ func TestAnnotationHistorian(t *testing.T) {
 			Labels: data.Labels{"a": "b"},
 		})
 
-		err := <-anns.Record(context.Background(), rule, states)
+		err := <-anns.Record(t.Context(), rule, states)
 
 		require.NoError(t, err)
 	})
@@ -127,7 +152,7 @@ func TestAnnotationHistorian(t *testing.T) {
 			},
 		})
 
-		err := <-anns.Record(context.Background(), rule, states)
+		err := <-anns.Record(t.Context(), rule, states)
 
 		require.NoError(t, err)
 		require.Len(t, store.savedAnnotations, 1)
@@ -159,7 +184,7 @@ func TestAnnotationHistorian(t *testing.T) {
 			},
 		}
 
-		err := <-anns.Record(context.Background(), rule, states)
+		err := <-anns.Record(t.Context(), rule, states)
 
 		require.NoError(t, err)
 		require.Len(t, store.savedAnnotations, 2)
@@ -178,8 +203,8 @@ func TestAnnotationHistorian(t *testing.T) {
 			Labels: data.Labels{"a": "b"},
 		})
 
-		<-anns.Record(context.Background(), rule, states)
-		<-errAnns.Record(context.Background(), rule, states)
+		<-anns.Record(t.Context(), rule, states)
+		<-errAnns.Record(t.Context(), rule, states)
 
 		exp := bytes.NewBufferString(`
 # HELP grafana_alerting_state_history_transitions_failed_total The total number of state transitions that failed to be written - they are not retried.
@@ -649,11 +674,15 @@ type interceptingAnnotationStore struct {
 	lastQuery              *annotations.ItemQuery
 	savedAnnotations       []annotations.Item
 	enforceTagColumnLimits bool
+	items                  []*annotations.ItemDTO
 }
 
 func (i *interceptingAnnotationStore) Find(ctx context.Context, query *annotations.ItemQuery) ([]*annotations.ItemDTO, error) {
 	i.lastQuery = query
-	return []*annotations.ItemDTO{}, nil
+	if i.items == nil {
+		return []*annotations.ItemDTO{}, nil
+	}
+	return i.items, nil
 }
 
 func (i *interceptingAnnotationStore) Save(ctx context.Context, panel *PanelKey, items []annotations.Item, orgID int64, logger log.Logger) error {

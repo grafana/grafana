@@ -15,7 +15,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
@@ -190,7 +189,9 @@ func annotationScopeTestServer(t *testing.T, repo annotations.Repository, permis
 // Exercise the complete RPC path before the production feature toggle is wired.
 func annotationLegacyAccessControl(t *testing.T, ac *acimpl.AccessControl, permissions []accesscontrol.Permission) accesscontrol.AccessControl {
 	t.Helper()
-	service := rbac.NewTestService("u-1", permissions, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	service, scopeResolverErr := rbac.NewTestService("u-1", permissions, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Claims: jwt.Claims{Subject: "service-account:test"},
 		Rest:   authn.AccessTokenClaims{Namespace: types.OrgNamespaceFormatter(1)},
@@ -222,7 +223,7 @@ type annotationLegacyEvaluator struct {
 func (a *annotationLegacyEvaluator) Evaluate(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
 	return a.client.LegacyCheck(ctx, legacyclient.LegacyCheckRequest{
 		Namespace:      types.OrgNamespaceFormatter(user.GetOrgID()),
-		RequesterOrgID: proto.Int64(user.GetOrgID()),
+		RequesterOrgID: new(user.GetOrgID()),
 		Subject:        user.GetUID(),
 		Evaluator:      evaluator,
 	})

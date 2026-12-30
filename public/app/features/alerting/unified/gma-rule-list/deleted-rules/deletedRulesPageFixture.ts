@@ -1,9 +1,7 @@
-import { screen, userEvent, within } from 'test/test-utils';
+import { screen, userEvent } from 'test/test-utils';
 
-/** Opens the Restore modal for the only listed rule and confirms it, once its "Deleted by" name has resolved. */
-export async function confirmRestore(deletedByName: string) {
+/** Clicks the Clone button for the only listed rule, once its "Deleted by" name has resolved. */
+export async function confirmClone(deletedByName: string) {
   await screen.findByText(deletedByName);
-  await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
-  const modal = await screen.findByRole('dialog');
-  await userEvent.click(within(modal).getByRole('button', { name: 'Restore' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Clone' }));
 }

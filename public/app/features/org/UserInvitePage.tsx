@@ -7,7 +7,7 @@ import { UsersExternalButton } from '../users/UsersExternalButton';
 
 import UserInviteForm from './UserInviteForm';
 
-export function UserInvitePage() {
+function UserInvitePage() {
   const subTitle = (
     <Trans i18nKey="org.user-invite-page.sub-title" values={{ orgName: contextSrv.user.orgName }}>
       Send invitation or add existing Grafana user to the organization.

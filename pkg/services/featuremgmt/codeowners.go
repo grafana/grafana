@@ -9,7 +9,7 @@ const (
 	grafanaDashboardsSquad                      codeowner = "@grafana/dashboards-squad"
 	grafanaDatavizSquad                         codeowner = "@grafana/dataviz-squad"
 	grafanaSessionReplaySquad                   codeowner = "@grafana/session-replay"
-	grafanaDataProSquad                         codeowner = "@grafana/datapro"
+	grafanaDashboardsEditSquad                  codeowner = "@grafana/grafana-dashboards-edit"
 	grafanaFrontendPlatformSquad                codeowner = "@grafana/grafana-frontend-platform"
 	grafanaFrontendNavigation                   codeowner = "@grafana/grafana-frontend-navigation"
 	grafanaBackendServicesSquad                 codeowner = "@grafana/grafana-backend-services-squad"
@@ -27,4 +27,5 @@ const (
 	grafanaPathfinderSquad                      codeowner = "@grafana/pathfinder"
 	grafanaDataSources                          codeowner = "@grafana/data-sources"
 	grafanaDataSourcesPlugins                   codeowner = "@grafana/data-sources-plugins"
+	grafanaAdaptiveTelemetrySquad               codeowner = "@grafana/adaptive-telemetry"
 )

@@ -1,7 +1,6 @@
 package responsesize
 
 import (
-	"context"
 	"sync"
 	"testing"
 
@@ -10,8 +9,8 @@ import (
 )
 
 func TestRecorder(t *testing.T) {
-	assert.Nil(t, FromContext(context.Background()))
-	ctx, r := WithRecorder(context.Background())
+	assert.Nil(t, FromContext(t.Context()))
+	ctx, r := WithRecorder(t.Context())
 	require.Same(t, r, FromContext(ctx))
 
 	r.Add("A", 10)
@@ -32,16 +31,14 @@ func TestNilRecorderIgnoresEverything(t *testing.T) {
 }
 
 func TestRecorderIsSafeForConcurrentUse(t *testing.T) {
-	_, r := WithRecorder(context.Background())
+	_, r := WithRecorder(t.Context())
 
 	var wg sync.WaitGroup
 	for range 50 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			r.Add("A", 2)
 			_ = r.Sizes()
-		}()
+		})
 	}
 	wg.Wait()
 

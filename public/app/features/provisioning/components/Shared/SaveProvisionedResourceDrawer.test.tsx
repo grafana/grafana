@@ -5,8 +5,10 @@ import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { type Playlist } from 'app/api/clients/playlist/v1';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { addKinds } from 'app/core/kinds/coreKinds';
 
 import { useGetResourceRepositoryView } from '../../hooks/useGetResourceRepositoryView';
+import { pluginKind } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
 
 import {
@@ -363,7 +365,48 @@ describe('SaveProvisionedResourceDrawer', () => {
     });
   });
 
-  it('renders nothing and warns in dev when the resource is not a registered provisioning kind', () => {
+  it('opens for a plugin kind with its label and commits under its lowercased kind', async () => {
+    addKinds([pluginKind]);
+    server.use(
+      http.put(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+        capturedRequest = { url: new URL(request.url), body: await request.json() };
+        return HttpResponse.json({ path: 'things/my-thing.json', resource: { upsert: {} } });
+      })
+    );
+
+    const thing = {
+      apiVersion: 'example.ext.grafana.app/v1alpha1',
+      kind: 'Thing',
+      metadata: {
+        name: 'thing-1',
+        annotations: {
+          'grafana.app/managedBy': 'repo',
+          'grafana.app/managerId': 'test-repo',
+          'grafana.app/sourcePath': 'things/my-thing.json',
+        },
+      },
+      spec: { title: 'My thing' },
+      secure: { token: { name: 'thing-token' } },
+      status: { ready: true },
+    };
+    const { user } = setup({ title: 'My thing', resource: thing });
+
+    expect(await screen.findByRole('heading', { name: /save provisioned plugin thing/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => expect(capturedRequest).not.toBeNull());
+    const { url, body } = requireCapturedRequest(capturedRequest);
+    expect(url.searchParams.get('message')).toBe('Save thing: My thing');
+    expect(body).toEqual({
+      apiVersion: 'example.ext.grafana.app/v1alpha1',
+      kind: 'Thing',
+      metadata: { name: 'thing-1' },
+      spec: { title: 'My thing' },
+      secure: { token: { name: 'thing-token' } },
+    });
+  });
+
+  it('renders nothing and warns in dev when the resource kind is not in the kind registry', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     // The resource's apiVersion/kind don't resolve to a registry entry, so the resolver bails out.
     setup({

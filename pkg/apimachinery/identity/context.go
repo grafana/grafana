@@ -241,13 +241,16 @@ var serviceIdentityTokenPermissions = []string{
 	"historian.alerting.grafana.app:*",
 	"notifications.alerting.grafana.app:*",
 	"rules.alerting.grafana.app:*",
+	"alertenrichment.grafana.app:*",
 	"alertingassistant.grafana.app/alert-rule-reviews:get",
 	"alertingassistant.grafana.app/alert-rule-reviews:create",
 	"alertingassistant.grafana.app/alert-rule-reviews:update",
 	"advisor.grafana.app:*",
 	"annotation.grafana.app:*",
+	"comments.grafana.app:*",
 	"banners.grafana.app:*",
 	"setting.grafana.app:*",
+	"custom.grafana.app:*", // CustomAPI and CustomKind definitions
 
 	// allow access to all datasource types
 	"*.datasource.grafana.app:*",

@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -61,7 +60,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.description, func(t *testing.T) {
 				tc := tc
-				_, err := svc.CreateServiceAccount(context.Background(), autoAssignOrgID, &tc.form)
+				_, err := svc.CreateServiceAccount(t.Context(), autoAssignOrgID, &tc.form)
 				if tc.expectedError != nil {
 					assert.ErrorIs(t, err, tc.expectedError, tc.description)
 				} else {
@@ -96,7 +95,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.description, func(t *testing.T) {
 				serviceMock.ExpectedServiceAccountProfile = tc.expectedServiceAccount
-				err := svc.DeleteServiceAccount(context.Background(), autoAssignOrgID, testServiceAccountId)
+				err := svc.DeleteServiceAccount(t.Context(), autoAssignOrgID, testServiceAccountId)
 				if tc.expectedError != nil {
 					assert.ErrorIs(t, err, tc.expectedError, tc.description)
 				} else {
@@ -131,7 +130,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.description, func(t *testing.T) {
 				serviceMock.ExpectedServiceAccountProfile = tc.expectedServiceAccount
-				err := svc.DeleteServiceAccountToken(context.Background(), autoAssignOrgID, testServiceAccountId, testServiceAccountTokenId)
+				err := svc.DeleteServiceAccountToken(t.Context(), autoAssignOrgID, testServiceAccountId, testServiceAccountTokenId)
 				if tc.expectedError != nil {
 					assert.ErrorIs(t, err, tc.expectedError, tc.description)
 				} else {
@@ -166,7 +165,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 		for _, tc := range testCases {
 			t.Run(tc.description, func(t *testing.T) {
 				serviceMock.ExpectedServiceAccountProfile = tc.expectedServiceAccount
-				sa, err := svc.RetrieveServiceAccount(context.Background(), &sa.GetServiceAccountQuery{OrgID: autoAssignOrgID, ID: testServiceAccountId})
+				sa, err := svc.RetrieveServiceAccount(t.Context(), &sa.GetServiceAccountQuery{OrgID: autoAssignOrgID, ID: testServiceAccountId})
 				assert.NoError(t, err, tc.description)
 				assert.Equal(t, tc.expectedIsExternal, sa.IsExternal, tc.description)
 			})
@@ -185,7 +184,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 			},
 		}
 
-		serviceAccounts, err := svc.RetrieveServiceAccountsByUIDs(context.Background(), autoAssignOrgID, []string{"sa-1", "sa-2"})
+		serviceAccounts, err := svc.RetrieveServiceAccountsByUIDs(t.Context(), autoAssignOrgID, []string{"sa-1", "sa-2"})
 		require.NoError(t, err)
 		require.Len(t, serviceAccounts, 2)
 		require.False(t, serviceAccounts[0].IsExternal)
@@ -204,7 +203,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 			Page:    1,
 			PerPage: 2,
 		}
-		res, err := svc.SearchOrgServiceAccounts(context.Background(), &sa.SearchOrgServiceAccountsQuery{OrgID: 1})
+		res, err := svc.SearchOrgServiceAccounts(t.Context(), &sa.SearchOrgServiceAccountsQuery{OrgID: 1})
 		require.Len(t, res.ServiceAccounts, 2)
 		require.NoError(t, err)
 		require.False(t, res.ServiceAccounts[0].IsExternal)
@@ -266,7 +265,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 			t.Run(tc.description, func(t *testing.T) {
 				tc := tc
 				serviceMock.ExpectedServiceAccountProfile = tc.expectedServiceAccount
-				_, err := svc.UpdateServiceAccount(context.Background(), autoAssignOrgID, testServiceAccountId, &tc.form)
+				_, err := svc.UpdateServiceAccount(t.Context(), autoAssignOrgID, testServiceAccountId, &tc.form)
 				if tc.expectedError != nil {
 					assert.ErrorIs(t, err, tc.expectedError, tc.description)
 				} else {
@@ -309,7 +308,7 @@ func TestProvideServiceAccount_crudServiceAccount(t *testing.T) {
 			t.Run(tc.description, func(t *testing.T) {
 				tc := tc
 				serviceMock.ExpectedServiceAccountProfile = tc.expectedServiceAccount
-				_, err := svc.AddServiceAccountToken(context.Background(), testServiceAccountId, &tc.cmd)
+				_, err := svc.AddServiceAccountToken(t.Context(), testServiceAccountId, &tc.cmd)
 				if tc.expectedError != nil {
 					assert.ErrorIs(t, err, tc.expectedError, tc.description)
 				} else {

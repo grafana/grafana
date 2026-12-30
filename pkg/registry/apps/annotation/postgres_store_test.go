@@ -13,7 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/util/testutil/pgtest"
 )
@@ -40,11 +40,11 @@ func TestIntegrationPostgresStore(t *testing.T) {
 	ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
 	dashboardUID := "dash-1"
-	create := func(t *testing.T, name string, mutate ...func(*annotationV0.Annotation)) *annotationV0.Annotation {
+	create := func(t *testing.T, name string, mutate ...func(*annotationv1beta1.Annotation)) *annotationv1beta1.Annotation {
 		t.Helper()
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "text", Time: 1000, Tags: []string{"tag1"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "text", Time: 1000, Tags: []string{"tag1"}},
 		}
 		for _, m := range mutate {
 			m(anno)
@@ -55,7 +55,7 @@ func TestIntegrationPostgresStore(t *testing.T) {
 	}
 
 	t.Run("Create then Get round-trips the annotation", func(t *testing.T) {
-		create(t, "crud-get", func(a *annotationV0.Annotation) {
+		create(t, "crud-get", func(a *annotationv1beta1.Annotation) {
 			a.Spec.Text = "hello"
 			a.Spec.Tags = []string{"a", "b"}
 			a.Spec.DashboardUID = &dashboardUID
@@ -77,9 +77,9 @@ func TestIntegrationPostgresStore(t *testing.T) {
 	t.Run("Update mutates the stored annotation", func(t *testing.T) {
 		create(t, "crud-update")
 
-		_, err := store.Update(ctx, &annotationV0.Annotation{
+		_, err := store.Update(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "crud-update", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "changed", Time: 1000, Tags: []string{"changed"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "changed", Time: 1000, Tags: []string{"changed"}},
 		})
 		require.NoError(t, err)
 
@@ -90,16 +90,16 @@ func TestIntegrationPostgresStore(t *testing.T) {
 	})
 
 	t.Run("Update of a missing annotation returns ErrNotFound", func(t *testing.T) {
-		_, err := store.Update(ctx, &annotationV0.Annotation{
+		_, err := store.Update(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "missing", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "x", Time: 1000},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "x", Time: 1000},
 		})
 		require.ErrorIs(t, err, ErrNotFound)
 	})
 
 	t.Run("List", func(t *testing.T) {
 		t.Run("Filters by dashboard UID", func(t *testing.T) {
-			create(t, "list-dash", func(a *annotationV0.Annotation) { a.Spec.DashboardUID = &dashboardUID })
+			create(t, "list-dash", func(a *annotationv1beta1.Annotation) { a.Spec.DashboardUID = &dashboardUID })
 
 			list, err := store.List(ctx, ns, ListOptions{DashboardUID: dashboardUID})
 			require.NoError(t, err)
@@ -108,8 +108,8 @@ func TestIntegrationPostgresStore(t *testing.T) {
 
 		t.Run("Filters by panel ID", func(t *testing.T) {
 			panelID := int64(42)
-			create(t, "panel-match", func(a *annotationV0.Annotation) { a.Spec.PanelID = &panelID })
-			create(t, "panel-other", func(a *annotationV0.Annotation) { other := int64(43); a.Spec.PanelID = &other })
+			create(t, "panel-match", func(a *annotationv1beta1.Annotation) { a.Spec.PanelID = &panelID })
+			create(t, "panel-other", func(a *annotationv1beta1.Annotation) { other := int64(43); a.Spec.PanelID = &other })
 
 			list, err := store.List(ctx, ns, ListOptions{PanelID: panelID})
 			require.NoError(t, err)
@@ -121,11 +121,11 @@ func TestIntegrationPostgresStore(t *testing.T) {
 		t.Run("Filters by time window", func(t *testing.T) {
 			twDash := "tw-dash"
 			from, to := int64(1000), int64(2000)
-			timeEnd := func(v int64) func(*annotationV0.Annotation) {
-				return func(a *annotationV0.Annotation) { a.Spec.TimeEnd = &v }
+			timeEnd := func(v int64) func(*annotationv1beta1.Annotation) {
+				return func(a *annotationv1beta1.Annotation) { a.Spec.TimeEnd = &v }
 			}
-			at := func(v int64) func(*annotationV0.Annotation) {
-				return func(a *annotationV0.Annotation) {
+			at := func(v int64) func(*annotationv1beta1.Annotation) {
+				return func(a *annotationv1beta1.Annotation) {
 					a.Spec.Time = v
 					a.Spec.DashboardUID = &twDash
 				}
@@ -153,8 +153,8 @@ func TestIntegrationPostgresStore(t *testing.T) {
 		})
 
 		t.Run("Filters by tags requiring all to match", func(t *testing.T) {
-			tags := func(vs ...string) func(*annotationV0.Annotation) {
-				return func(a *annotationV0.Annotation) { a.Spec.Tags = vs }
+			tags := func(vs ...string) func(*annotationv1beta1.Annotation) {
+				return func(a *annotationv1beta1.Annotation) { a.Spec.Tags = vs }
 			}
 			create(t, "tags-all-both", tags("red", "blue"))
 			create(t, "tags-all-one", tags("red"))
@@ -167,8 +167,8 @@ func TestIntegrationPostgresStore(t *testing.T) {
 		})
 
 		t.Run("Filters by tags matching any", func(t *testing.T) {
-			tags := func(vs ...string) func(*annotationV0.Annotation) {
-				return func(a *annotationV0.Annotation) { a.Spec.Tags = vs }
+			tags := func(vs ...string) func(*annotationv1beta1.Annotation) {
+				return func(a *annotationv1beta1.Annotation) { a.Spec.Tags = vs }
 			}
 			create(t, "tags-any-match", tags("green"))
 			create(t, "tags-any-miss", tags("yellow"))
@@ -183,7 +183,7 @@ func TestIntegrationPostgresStore(t *testing.T) {
 		t.Run("Paginates with a continue token", func(t *testing.T) {
 			pageDash := "page-dash"
 			for _, name := range []string{"page-a", "page-b", "page-c"} {
-				create(t, name, func(a *annotationV0.Annotation) { a.Spec.DashboardUID = &pageDash })
+				create(t, name, func(a *annotationv1beta1.Annotation) { a.Spec.DashboardUID = &pageDash })
 			}
 
 			first, err := store.List(ctx, ns, ListOptions{DashboardUID: pageDash, Limit: 2})
@@ -202,8 +202,8 @@ func TestIntegrationPostgresStore(t *testing.T) {
 
 		t.Run("Orders a limited list by end time across points and tied ranges", func(t *testing.T) {
 			ordDash := "ord-dash"
-			at := func(start int64, end ...int64) func(*annotationV0.Annotation) {
-				return func(a *annotationV0.Annotation) {
+			at := func(start int64, end ...int64) func(*annotationv1beta1.Annotation) {
+				return func(a *annotationv1beta1.Annotation) {
 					a.Spec.Time = start
 					a.Spec.DashboardUID = &ordDash
 					if len(end) > 0 {
@@ -253,9 +253,9 @@ func TestIntegrationPostgresStore(t *testing.T) {
 			create(t, "sd-update")
 			require.NoError(t, store.Delete(ctx, ns, "sd-update"))
 
-			_, err := store.Update(ctx, &annotationV0.Annotation{
+			_, err := store.Update(ctx, &annotationv1beta1.Annotation{
 				ObjectMeta: metav1.ObjectMeta{Name: "sd-update", Namespace: ns},
-				Spec:       annotationV0.AnnotationSpec{Text: "changed", Time: 1000},
+				Spec:       annotationv1beta1.AnnotationSpec{Text: "changed", Time: 1000},
 			})
 			require.ErrorIs(t, err, ErrNotFound)
 		})
@@ -309,9 +309,9 @@ func TestIntegrationPostgresCleanup(t *testing.T) {
 
 	seed := func(t *testing.T, store *PostgreSQLStore, ctx context.Context, name string, ts time.Time) {
 		t.Helper()
-		_, err := store.Create(ctx, &annotationV0.Annotation{
+		_, err := store.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: name, Time: ts.UnixMilli()},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: name, Time: ts.UnixMilli()},
 		})
 		require.NoError(t, err, "create %s", name)
 	}
@@ -327,9 +327,9 @@ func TestIntegrationPostgresCleanup(t *testing.T) {
 		seed(t, store, ctx, "recent", recent)
 
 		// past the cutoff but ending within the retention window
-		_, err := store.Create(ctx, &annotationV0.Annotation{
+		_, err := store.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "spanning", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: "spanning", Time: old.UnixMilli(), TimeEnd: new(recent.UnixMilli())},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "spanning", Time: old.UnixMilli(), TimeEnd: new(recent.UnixMilli())},
 		})
 		require.NoError(t, err)
 
@@ -373,9 +373,9 @@ func TestIntegrationPostgresListPartitionPruning(t *testing.T) {
 	from := now.AddDate(0, 0, -7)
 	seed := func(name string, start, end time.Time) {
 		t.Helper()
-		_, err := store.Create(ctx, &annotationV0.Annotation{
+		_, err := store.Create(ctx, &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{Text: name, Time: start.UnixMilli(), TimeEnd: new(end.UnixMilli())},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: name, Time: start.UnixMilli(), TimeEnd: new(end.UnixMilli())},
 		})
 		require.NoError(t, err)
 	}
@@ -441,7 +441,7 @@ func annotationNames(list *AnnotationList) []string {
 	return names
 }
 
-func findByName(list *AnnotationList, name string) *annotationV0.Annotation {
+func findByName(list *AnnotationList, name string) *annotationv1beta1.Annotation {
 	for i := range list.Items {
 		if list.Items[i].Name == name {
 			return &list.Items[i]

@@ -126,7 +126,7 @@ func TestNewSCIMUtil(t *testing.T) {
 }
 
 func TestSCIMUtil_IsUserSyncEnabled(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(1)
 
 	tests := []struct {
@@ -223,7 +223,7 @@ func TestSCIMUtil_IsUserSyncEnabled(t *testing.T) {
 }
 
 func TestSCIMUtil_AreNonProvisionedUsersRejected(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(1)
 
 	tests := []struct {
@@ -320,7 +320,7 @@ func TestSCIMUtil_AreNonProvisionedUsersRejected(t *testing.T) {
 }
 
 func TestSCIMUtil_fetchDynamicSCIMSetting(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(1)
 
 	tests := []struct {
@@ -503,7 +503,7 @@ func TestSCIMUtil_fetchDynamicSCIMSetting(t *testing.T) {
 }
 
 func TestSCIMUtil_getOrgSCIMConfig(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(1)
 
 	tests := []struct {
@@ -670,7 +670,7 @@ func createMockSCIMConfigWithNonProvisioned(userSyncEnabled, groupSyncEnabled, r
 
 // Test integration scenarios
 func TestSCIMUtil_Integration(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(1)
 
 	t.Run("full workflow with dynamic config", func(t *testing.T) {

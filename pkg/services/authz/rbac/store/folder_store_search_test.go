@@ -47,7 +47,7 @@ func TestAPIFolderStore_ListFoldersViaSearch(t *testing.T) {
 
 	s := NewAPIFolderStore(tracing.InitializeTracerForTest(), prometheus.NewRegistry(), nil).WithSearcher(searcher)
 
-	folders, err := s.ListFolders(context.Background(), types.NamespaceInfo{Value: "default", OrgID: 1})
+	folders, err := s.ListFolders(t.Context(), types.NamespaceInfo{Value: "default", OrgID: 1})
 	require.NoError(t, err)
 	require.Len(t, folders, 3)
 	assert.Equal(t, 1, searcher.calls, "all folders fetched in a single search call")
@@ -119,7 +119,7 @@ func TestAPIFolderStore_ListFolders_FallsBackToListPath(t *testing.T) {
 		}}
 		s := newStore(searcher)
 
-		_, err := s.ListFolders(context.Background(), types.NamespaceInfo{Value: "default", OrgID: 1})
+		_, err := s.ListFolders(t.Context(), types.NamespaceInfo{Value: "default", OrgID: 1})
 		require.Error(t, err, "fallback path should have been reached (configProvider errors)")
 		assert.Contains(t, err.Error(), "list-path-reached")
 		assert.Equal(t, 1, searcher.calls, "search was tried once before falling back")
@@ -129,7 +129,7 @@ func TestAPIFolderStore_ListFolders_FallsBackToListPath(t *testing.T) {
 		searcher := &fakeSearcher{err: errors.New("index unavailable")}
 		s := newStore(searcher)
 
-		_, err := s.ListFolders(context.Background(), types.NamespaceInfo{Value: "default", OrgID: 1})
+		_, err := s.ListFolders(t.Context(), types.NamespaceInfo{Value: "default", OrgID: 1})
 		require.Error(t, err, "fallback path should have been reached (configProvider errors)")
 		assert.Contains(t, err.Error(), "list-path-reached")
 		assert.Equal(t, 1, searcher.calls, "search was tried once before falling back")

@@ -29,7 +29,7 @@ func TestMain(m *testing.M) {
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 
@@ -126,7 +126,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	// Test with admin user for basic functionality
@@ -209,7 +209,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 func TestIntegrationCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	adminClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
@@ -491,7 +491,7 @@ func TestIntegrationCRUD(t *testing.T) {
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	adminClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
@@ -569,7 +569,7 @@ func TestIntegrationPatch(t *testing.T) {
 func TestIntegrationBasicAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	adminClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 
@@ -591,7 +591,7 @@ func TestIntegrationBasicAPI(t *testing.T) {
 func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 
@@ -738,7 +738,7 @@ func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 func TestIntegrationListWithLabelSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 
@@ -796,10 +796,10 @@ func TestIntegrationListWithLabelSelectors(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Cleanup(func() {
-		_ = client.Delete(ctx, alpha1.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, alpha2.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, beta1.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, beta2.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), alpha1.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), alpha2.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), beta1.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), beta2.Name, v1.DeleteOptions{})
 	})
 
 	t.Run("filter by folder label include", func(t *testing.T) {
@@ -824,7 +824,7 @@ func TestIntegrationListWithLabelSelectors(t *testing.T) {
 func TestIntegrationListWithFieldSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 
@@ -879,8 +879,8 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c2, err := client.Create(ctx, r2, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -922,10 +922,10 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		ca2, err := client.Create(ctx, active2, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, cp1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, cp2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, ca1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, ca2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), cp1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), cp2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), ca1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), ca2.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("true returns only paused rules", func(t *testing.T) {
@@ -969,9 +969,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1011,9 +1011,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1044,7 +1044,7 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 func TestIntegrationRecordingRuleStatusSubresource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client, err := v0alpha1.NewRecordingRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -1089,7 +1089,9 @@ func TestIntegrationRecordingRuleStatusSubresource(t *testing.T) {
 
 	created, err := client.Create(ctx, ruleResource, resource.CreateOptions{})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = client.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{}) })
+	t.Cleanup(func() {
+		_ = client.Delete(context.WithoutCancel(ctx), created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+	})
 
 	evalTime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 

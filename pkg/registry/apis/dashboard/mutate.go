@@ -171,7 +171,7 @@ func (b *DashboardsAPIBuilder) validateDashboardIfStrict(ctx context.Context, a 
 	var validationProcessingError error
 	if migrationErr == nil {
 		// Migration check passed, validate the spec now - this will respect the field validation mode!
-		validationErrorList, validationProcessingError = b.ValidateDashboardSpec(ctx, obj, fieldValidationMode)
+		validationErrorList, validationProcessingError = b.ValidateDashboardSpec(ctx, obj, a.GetOldObject(), fieldValidationMode)
 	}
 
 	// Only fail if the field validation mode is strict
@@ -192,17 +192,17 @@ func (b *DashboardsAPIBuilder) validateDashboardIfStrict(ctx context.Context, a 
 }
 
 func mutateVariable(a admission.Attributes) error {
-	variable, ok := a.GetObject().(*dashboardV2beta1.Variable)
-	if !ok {
-		return fmt.Errorf("mutation error: expected variable, got %T", a.GetObject())
+	spec, err := variableSpecOf(a.GetObject())
+	if err != nil {
+		return fmt.Errorf("mutation error: %w", err)
 	}
 
-	meta, err := utils.MetaAccessor(variable)
+	meta, err := utils.MetaAccessor(a.GetObject())
 	if err != nil {
 		return err
 	}
 
-	labels := variable.GetLabels()
+	labels := meta.GetLabels()
 	if labels == nil {
 		labels = make(map[string]string)
 	}
@@ -217,10 +217,10 @@ func mutateVariable(a admission.Attributes) error {
 	} else {
 		delete(labels, variableFolderLabelKey)
 	}
-	variable.SetLabels(labels)
+	meta.SetLabels(labels)
 
-	if a.GetOperation() == admission.Create && variable.GetName() == "" {
-		variable.SetName(deriveVariableMetadataName(getVariableName(variable.Spec), meta.GetFolder()))
+	if a.GetOperation() == admission.Create && meta.GetName() == "" {
+		meta.SetName(deriveVariableMetadataName(getVariableName(spec), meta.GetFolder()))
 	}
 
 	return nil
@@ -259,14 +259,10 @@ func mutateDashboardPreferences(a admission.Attributes) error {
 	if p := obj.Spec.Panels; p != nil {
 		p.Legend = nilIfUnset(p.Legend)
 		p.Tooltip = nilIfUnset(p.Tooltip)
-		p.Axis = nilIfUnset(p.Axis)
-		p.Graph = nilIfUnset(p.Graph)
 		p.Field = nilIfUnset(p.Field)
-		p.Frame = nilIfUnset(p.Frame)
 		obj.Spec.Panels = nilIfUnset(p)
 	}
 	if d := obj.Spec.Dashboard; d != nil {
-		d.AutoGrid = nilIfUnset(d.AutoGrid)
 		obj.Spec.Dashboard = nilIfUnset(d)
 	}
 
@@ -307,6 +303,8 @@ const notebookDefaultTitleFormat = "Notebook 2006-01-02 15:04"
 // It also forces `hideTimepicker` off, on create and update. A notebook has no settings UI to show the
 // picker again, so a hidden one could never be recovered by the person looking at it.
 //
+// On update of a notebook being deleted it keeps the terminating label (see preserveTerminatingLabel).
+//
 // Finally it gives every layout item an id (see assignNotebookCellIDs), on create and update.
 func mutateNotebook(a admission.Attributes) error {
 	notebook, ok := a.GetObject().(*dashboardV2beta1.Notebook)
@@ -330,6 +328,7 @@ func mutateNotebook(a admission.Attributes) error {
 	}
 
 	notebook.Spec.TimeSettings.HideTimepicker = false
+	preserveTerminatingLabel(notebook, stored)
 
 	assignNotebookCellIDs(notebook, stored)
 

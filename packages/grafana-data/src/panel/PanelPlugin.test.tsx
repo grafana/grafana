@@ -751,4 +751,11 @@ describe('PanelPlugin', () => {
       expect(panel.panelInteractions).toBe(interactions);
     });
   });
+
+  describe('render before data', () => {
+    it('is off unless the panel opts in', () => {
+      expect(new PanelPlugin(() => <div />).renderBeforeData).toBeUndefined();
+      expect(new PanelPlugin(() => <div />).setRenderBeforeData().renderBeforeData).toBe(true);
+    });
+  });
 });

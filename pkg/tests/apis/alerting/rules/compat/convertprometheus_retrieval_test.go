@@ -1,7 +1,6 @@
 package compat
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -26,7 +25,7 @@ import (
 func TestIntegrationConvertPrometheusAlertRuleRetrieval(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	// K8s client for new rules API
@@ -132,7 +131,7 @@ func TestIntegrationConvertPrometheusAlertRuleRetrieval(t *testing.T) {
 func TestIntegrationConvertPrometheusRecordingRuleRetrieval(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	k8sRecordingClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)

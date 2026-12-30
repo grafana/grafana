@@ -170,6 +170,11 @@ var folderAccessProbes = []folderProbe{
 	{correlationID: "notebook-write", group: dashboardGroup, resource: "notebooks", verb: utils.VerbUpdate, action: "notebooks:write", inFolder: true},
 	{correlationID: "notebook-delete", group: dashboardGroup, resource: "notebooks", verb: utils.VerbDelete, action: "notebooks:delete", inFolder: true},
 
+	// Comments are a notebook subresource. The comment roles grant them on folders:*, so the legacy
+	// endpoint reports them on every folder.
+	{correlationID: "notebook-comments-read", group: dashboardGroup, resource: "notebooks", subresource: "comments", verb: utils.VerbGet, action: "notebooks.comments:read", inFolder: true},
+	{correlationID: "notebook-comments-write", group: dashboardGroup, resource: "notebooks", subresource: "comments", verb: utils.VerbCreate, action: "notebooks.comments:write", inFolder: true},
+
 	// Alert rules in this folder.
 	{correlationID: "rule-read", group: alertRulesGroup, resource: "alertrules", verb: utils.VerbGet, action: "alert.rules:read", inFolder: true},
 	{correlationID: "rule-create", group: alertRulesGroup, resource: "alertrules", verb: utils.VerbCreate, action: "alert.rules:create", inFolder: true},

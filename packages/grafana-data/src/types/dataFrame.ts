@@ -203,6 +203,11 @@ export interface FieldState {
   displayName?: string | null;
 
   /**
+   * A name no other field in the frame has, see getFieldUniqueId
+   */
+  uniqueId?: string;
+
+  /**
    * Cache of reduced values
    */
   calcs?: FieldCalcs;

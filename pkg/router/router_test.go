@@ -61,7 +61,7 @@ func TestHandleTrees(t *testing.T) {
 	s.served["example"].handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	s.publish(context.Background())
+	s.publish(t.Context())
 
 	for _, tc := range []struct {
 		name    string
@@ -113,7 +113,7 @@ func TestHandleFuncRequestInfo(t *testing.T) {
 				}
 				w.WriteHeader(http.StatusNoContent)
 			})
-			router.publish(context.Background())
+			router.publish(t.Context())
 			rec := httptest.NewRecorder()
 			router.HandleFunc(rec, newAuthenticatedRequest(http.MethodGet, tc.path, nil))
 			require.True(t, called)
@@ -284,9 +284,9 @@ func TestParseOpenAPIGroupVersionPath(t *testing.T) {
 		{"/openapi/v3/api/v1", "", "", false},                                    // core-style "api/", not supported
 	}
 	for _, tc := range cases {
-		group, version, ok := parseOpenAPIGroupVersionPath(tc.path)
+		group, version, ok := ParseOpenAPIGroupVersionPath(tc.path)
 		if ok != tc.wantOK || group != tc.wantGroup || version != tc.wantVersion {
-			t.Errorf("parseOpenAPIGroupVersionPath(%q) = (%q, %q, %v), want (%q, %q, %v)",
+			t.Errorf("ParseOpenAPIGroupVersionPath(%q) = (%q, %q, %v), want (%q, %q, %v)",
 				tc.path, group, version, ok, tc.wantGroup, tc.wantVersion, tc.wantOK)
 		}
 	}
@@ -318,7 +318,7 @@ func TestReadyDoesNotFailOnPartialReconcileError(t *testing.T) {
 	r := NewGrafanaRouter(stubLoader{}, nil)
 	r.state.Store(&routerState{phase: serving, err: errors.New("group x failed to load"), served: true})
 
-	if err := r.Ready(context.Background()); err != nil {
+	if err := r.Ready(t.Context()); err != nil {
 		t.Errorf("Ready() = %v, want nil (serving on last-known-good must still be ready)", err)
 	}
 }
@@ -376,9 +376,9 @@ func (erroringLoader) Notify(context.Context) (<-chan struct{}, error) {
 // clients an empty discovery document instead of waiting for a real load.
 func TestReadyFailsAfterTotallyFailedInitialReconcile(t *testing.T) {
 	r := NewGrafanaRouter(erroringLoader{}, nil)
-	_ = r.reconcile(context.Background())
+	_ = r.reconcile(t.Context())
 
-	if err := r.Ready(context.Background()); err == nil {
+	if err := r.Ready(t.Context()); err == nil {
 		t.Error("Ready() = nil after totally failed initial reconcile, want error (nothing has ever been served)")
 	}
 }
@@ -405,9 +405,9 @@ func TestReadyOKWithPartialLoadFailureGivenAtLeastOneServedGroup(t *testing.T) {
 		failingBackend{group: "bad.grafana.app", key: "1"},
 	}}
 	r := NewGrafanaRouter(loader, nil)
-	_ = r.reconcile(context.Background())
+	_ = r.reconcile(t.Context())
 
-	if err := r.Ready(context.Background()); err != nil {
+	if err := r.Ready(t.Context()); err != nil {
 		t.Errorf("Ready() = %v, want nil (one group succeeded, so last-known-good exists)", err)
 	}
 }
@@ -553,11 +553,11 @@ func TestStoreOpenAPIDocRevalidatesTheBackend(t *testing.T) {
 	require.False(t, stored("removed/v1"))
 }
 
-// parseOpenAPIGroupVersionPath splits with strings.Cut instead of
+// ParseOpenAPIGroupVersionPath splits with strings.Cut instead of
 // strings.Split, and must answer as the strings.Split version did.
 func TestParseOpenAPIGroupVersionPathMatchesStringsSplit(t *testing.T) {
 	split := func(path string) (string, string, bool) {
-		rest, ok := strings.CutPrefix(path, openapiV3Prefix+"/")
+		rest, ok := strings.CutPrefix(path, OpenAPIV3Prefix+"/")
 		if !ok || rest == "" {
 			return "", "", false
 		}
@@ -576,28 +576,15 @@ func TestParseOpenAPIGroupVersionPathMatchesStringsSplit(t *testing.T) {
 		"/openapi/v3/apis/g", "/openapi/v3/apis/g/", "/openapi/v3/apis/g/v1", "/openapi/v3/apis/g/v1/",
 		"/openapi/v3/apis//v1", "/openapi/v3/apis/g/v1/extra", "/openapi/v3/apis/g//", "/openapi/v3/api/g/v1",
 	} {
-		g, v, ok := parseOpenAPIGroupVersionPath(path)
+		g, v, ok := ParseOpenAPIGroupVersionPath(path)
 		wg, wv, wok := split(path)
 		require.Equal(t, []any{wg, wv, wok}, []any{g, v, ok}, path)
 	}
 }
 
-// The single-tenant path parsers split with strings.Cut, or into a stack
-// array, instead of strings.Split. They must answer as the strings.Split
-// versions did.
-func TestSingleTenantPathParsersMatchStringsSplit(t *testing.T) {
-	splitDiscovery := func(path string) bool {
-		if isRootDiscoveryPath(path) {
-			return true
-		}
-		path = strings.TrimSuffix(path, "/")
-		if rest, ok := strings.CutPrefix(path, apisPrefix+"/"); ok {
-			parts := strings.Split(rest, "/")
-			return (len(parts) == 1 && parts[0] != "") || (len(parts) == 2 && parts[0] != "" && parts[1] != "")
-		}
-		_, _, ok := parseOpenAPIGroupVersionPath(path)
-		return ok
-	}
+// PathParts splits into a stack array instead of strings.Split, and must
+// answer as strings.Split did, up to six parts.
+func TestPathPartsMatchStringsSplit(t *testing.T) {
 	for _, path := range []string{
 		"", "/", "/apis", "/apis/", "/apis/g", "/apis/g/", "/apis/g/v1", "/apis/g/v1/", "/apis//v1",
 		"/apis/g/v1/things", "/apis/g/v1/namespaces", "/apis/g/v1/namespaces/", "/apis/g/v1/namespaces/ns",
@@ -605,11 +592,30 @@ func TestSingleTenantPathParsersMatchStringsSplit(t *testing.T) {
 		"/apis/g/v1/namespaces//things", "/openapi/v3", "/openapi/v3/apis/g", "/openapi/v3/apis/g/v1",
 		"/openapi/v3/apis/g/v1/", "/openapi/v3/apis//v1", "/openapi/v3/apis/g/v1/extra", "/openapi/v3/apis/g/",
 	} {
-		require.Equal(t, splitDiscovery(path), isSingleTenantDiscoveryPath(path), path)
-
 		var buf [6]string
-		parts := pathParts(path, buf[:0])
+		parts := PathParts(path, buf[:0])
 		split := strings.Split(strings.TrimPrefix(path, "/"), "/")
 		require.Equal(t, split[:min(len(split), 6)], parts, path)
 	}
+}
+
+func TestEtagMatches(t *testing.T) {
+	const etag = `"abc"`
+	for header, want := range map[string]bool{
+		``:                 false,
+		`"abc"`:            true,
+		`W/"abc"`:          true,
+		`"zzz", "abc"`:     true,
+		`"zzz","abc"`:      true,
+		`*`:                true,
+		`"abcd"`:           false,
+		`"zzz", W/"other"`: false,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/apis", nil)
+		if header != "" {
+			req.Header.Set("If-None-Match", header)
+		}
+		require.Equal(t, want, ETagMatches(req, etag), header)
+	}
+	require.False(t, ETagMatches(httptest.NewRequest(http.MethodGet, "/apis", nil), ""), "no header never matches an empty etag")
 }

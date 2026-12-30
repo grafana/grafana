@@ -7,9 +7,9 @@ import { Alert } from '@grafana/ui';
 import { useGetRepositoryFilesWithPathQuery } from 'app/api/clients/provisioning/v0alpha1';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { AnnoKeySourcePath } from 'app/features/apiserver/types';
-import { type DashboardPageRouteSearchParams } from 'app/features/dashboard/containers/types';
 import { getDashboardScenePageStateManager } from 'app/features/dashboard-scene/pages/DashboardScenePageStateManager';
 import { type DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
+import { type DashboardPageRouteSearchParams } from 'app/features/dashboard/containers/types';
 import { usePullRequestParam } from 'app/features/provisioning/hooks/usePullRequestParam';
 import { type DashboardMeta, DashboardRoutes } from 'app/types/dashboard';
 

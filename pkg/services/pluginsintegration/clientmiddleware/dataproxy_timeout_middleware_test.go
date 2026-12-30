@@ -1,7 +1,6 @@
 package clientmiddleware
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -38,7 +37,7 @@ func TestDataProxyTimeoutMiddleware(t *testing.T) {
 	queryData := func(t *testing.T, configured sdkhttpclient.TimeoutOptions, pCtx backend.PluginContext) map[string]any {
 		t.Helper()
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewDataProxyTimeoutMiddleware(configured, sdkDefaults)))
-		_, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{PluginContext: pCtx})
+		_, err := cdt.MiddlewareHandler.QueryData(t.Context(), &backend.QueryDataRequest{PluginContext: pCtx})
 		require.NoError(t, err)
 		return jsonDataOf(t, cdt.QueryDataReq.PluginContext)
 	}
@@ -92,14 +91,14 @@ func TestDataProxyTimeoutMiddleware(t *testing.T) {
 
 	t.Run("ignores requests without datasource settings", func(t *testing.T) {
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewDataProxyTimeoutMiddleware(withTimeout, sdkDefaults)))
-		_, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{PluginContext: backend.PluginContext{PluginID: "loki"}})
+		_, err := cdt.MiddlewareHandler.QueryData(t.Context(), &backend.QueryDataRequest{PluginContext: backend.PluginContext{PluginID: "loki"}})
 		require.NoError(t, err)
 		require.Nil(t, cdt.QueryDataReq.PluginContext.DataSourceInstanceSettings)
 	})
 
 	t.Run("applies to every datasource request type", func(t *testing.T) {
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewDataProxyTimeoutMiddleware(withTimeout, sdkDefaults)))
-		ctx := context.Background()
+		ctx := t.Context()
 		expected := map[string]any{"timeout": float64(175)}
 
 		err := cdt.MiddlewareHandler.QueryChunkedData(ctx, &backend.QueryChunkedDataRequest{PluginContext: newPluginCtx("loki", `{}`)}, nopChunkedWriter{})
@@ -143,13 +142,13 @@ func TestDataProxyTimeoutSettingsReadBySDK(t *testing.T) {
 	}
 
 	cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewDataProxyTimeoutMiddleware(configured, sdkDefaults)))
-	_, err := cdt.MiddlewareHandler.QueryData(context.Background(), &backend.QueryDataRequest{PluginContext: backend.PluginContext{
+	_, err := cdt.MiddlewareHandler.QueryData(t.Context(), &backend.QueryDataRequest{PluginContext: backend.PluginContext{
 		PluginID:                   "loki",
 		DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{},
 	}})
 	require.NoError(t, err)
 
-	opts, err := cdt.QueryDataReq.PluginContext.DataSourceInstanceSettings.HTTPClientOptions(context.Background())
+	opts, err := cdt.QueryDataReq.PluginContext.DataSourceInstanceSettings.HTTPClientOptions(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, configured, *opts.Timeouts)
 }

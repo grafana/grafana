@@ -43,9 +43,9 @@ refs:
       destination: /docs/grafana-cloud/account-management/authentication-and-permissions/service-accounts/#assign-roles-to-a-service-account-in-grafana
   service-accounts-to-add-a-token-to-a-service-account:
     - pattern: /docs/grafana/
-      destination: /docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/#to-add-a-token-to-a-service-account
+      destination: /docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/#add-a-token-to-a-service-account-in-grafana
     - pattern: /docs/grafana-cloud/
-      destination: /docs/grafana-cloud/account-management/authentication-and-permissions/service-accounts/#to-add-a-token-to-a-service-account
+      destination: /docs/grafana-cloud/account-management/authentication-and-permissions/service-accounts/#add-a-token-to-a-service-account-in-grafana
   plan-rbac-rollout-strategy:
     - pattern: /docs/grafana/
       destination: /docs/grafana/<GRAFANA_VERSION>/administration/roles-and-permissions/access-control/plan-rbac-rollout-strategy/
@@ -66,10 +66,10 @@ refs:
 # Provisioning RBAC with Terraform
 
 {{< admonition type="note" >}}
-Available in [Grafana Enterprise](/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](/docs/grafana-cloud).
+Available in [Grafana Enterprise](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](https://grafana.com/docs/grafana-cloud).
 {{< /admonition >}}
 
-You can create, change or remove [Custom roles](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/role) and create or remove [role assignments](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/role_assignment), by using [Terraform's Grafana provider](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
+You can create, change or remove [Custom roles](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/role) and create or remove [role assignments](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/role_assignment) with the [Grafana Terraform provider](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
 
 Before you provision roles and assignments, decide which roles to create and how to assign them to users and teams. For planning guidance, refer to [Plan your RBAC rollout strategy](ref:plan-rbac-rollout-strategy).
 
@@ -194,7 +194,6 @@ resource "grafana_role" "my_new_role" {
   name        = "custom:users:manager"
   description = "Manage organization users and teams"
   uid         = "customusersmanager"
-  version     = 1
   global      = false
 
   # Manage organization users
@@ -281,4 +280,4 @@ Similarly, you can look up and use `id`s of users, teams and service accounts th
 - [Plan your RBAC rollout strategy](ref:plan-rbac-rollout-strategy)
 - [Manage RBAC roles](ref:manage-rbac-roles)
 - [RBAC setup with Grafana provisioning](ref:rbac-grafana-provisioning)
-- [Grafana Cloud Terraform provisioning](/docs/grafana-cloud/developer-resources/infrastructure-as-code/terraform/)
+- [Grafana Cloud Terraform provisioning](https://grafana.com/docs/grafana-cloud/developer-resources/infrastructure-as-code/terraform/)

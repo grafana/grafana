@@ -1,7 +1,6 @@
 package preferences
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -46,6 +45,9 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		LocalPluginAPI:       routed,
 		EnableFeatureToggles: flags,
 	})
+	if routed {
+		helper.WaitForCoreApp(preferences.APIGroup)
+	}
 
 	t.Run("user preferences round-trip", func(t *testing.T) {
 		adminUser := "user-" + helper.Org1.Admin.Identity.GetIdentifier()
@@ -59,6 +61,17 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		require.Equal(t, "monday", *got.Spec.WeekStart)
 		require.NotNil(t, got.Spec.Timezone)
 		require.Equal(t, "Europe/London", *got.Spec.Timezone)
+
+		// v1alpha1 is the same version as v1, served from the v1 object.
+		client := helper.Org1.Admin.RESTClient(t, &preferences.GroupVersion)
+		raw, err := client.Get().AbsPath("apis", "preferences.grafana.app", "v1alpha1",
+			"namespaces", "default", "preferences", adminUser).Do(t.Context()).Raw()
+		require.NoError(t, err, "GET v1alpha1: %s", string(raw))
+		alpha := &preferences.Preferences{}
+		require.NoError(t, json.Unmarshal(raw, alpha))
+		require.Equal(t, adminUser, alpha.Name)
+		require.NotNil(t, alpha.Spec.Theme)
+		require.Equal(t, "dark", *alpha.Spec.Theme)
 	})
 
 	t.Run("team preferences write", func(t *testing.T) {
@@ -141,7 +154,7 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 			fmt.Sprintf(`{"apiVersion": "preferences.grafana.app/v1", "kind": "Preferences", "metadata": {"name": "%s"}, "spec": {"theme":"dark"}}`, adminName)).Error())
 
 		client := helper.Org1.Viewer.RESTClient(t, &preferences.GroupVersion)
-		_, err := client.Get().AbsPath("apis", "preferences.grafana.app", "v1", "namespaces", "default", "preferences", adminName).Do(context.Background()).Raw()
+		_, err := client.Get().AbsPath("apis", "preferences.grafana.app", "v1", "namespaces", "default", "preferences", adminName).Do(t.Context()).Raw()
 		require.Error(t, err, "the viewer reads the admin's preferences")
 		require.True(t, apierrors.IsForbidden(err), "got %v", err)
 	})
@@ -155,7 +168,7 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		client := helper.Org1.Viewer.RESTClient(t, &preferences.GroupVersion)
 		err = client.Put().AbsPath("apis", "preferences.grafana.app", "v1", "namespaces", "default", "preferences", "namespace").
 			Body([]byte(`{"apiVersion": "preferences.grafana.app/v1", "kind": "Preferences", "metadata": {"name": "namespace"}, "spec": {"theme":"light"}}`)).
-			Do(context.Background()).Error()
+			Do(t.Context()).Error()
 		require.Error(t, err, "a viewer writes the org's preferences")
 	})
 
@@ -166,7 +179,7 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 
 		viewer := helper.Org1.Viewer
 		client := viewer.RESTClient(t, &preferences.GroupVersion)
-		raw, err := client.Get().AbsPath("apis", "preferences.grafana.app", "v1", "namespaces", "default", "preferences").Do(context.Background()).Raw()
+		raw, err := client.Get().AbsPath("apis", "preferences.grafana.app", "v1", "namespaces", "default", "preferences").Do(t.Context()).Raw()
 		require.NoError(t, err, string(raw))
 
 		list := &preferences.PreferencesList{}
@@ -192,7 +205,7 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		listNamedRaw := func(user apis.User, name string) ([]byte, error) {
 			client := user.RESTClient(t, &preferences.GroupVersion)
 			return client.Get().AbsPath("apis", "preferences.grafana.app", "v1", "namespaces", "default", "preferences").
-				Param("fieldSelector", "metadata.name="+name).Do(context.Background()).Raw()
+				Param("fieldSelector", "metadata.name="+name).Do(t.Context()).Raw()
 		}
 		listNamed := func(user apis.User, name string) []string {
 			t.Helper()
@@ -221,6 +234,21 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		require.True(t, apierrors.IsForbidden(err), "another user's name: %v", err)
 	})
 
+	t.Run("an invalid object is rejected with the fields at fault", func(t *testing.T) {
+		admin := helper.Org1.Admin
+		adminName := "user-" + admin.Identity.GetIdentifier()
+		err := putUserPrefsK8s(t, helper, admin, adminName, fmt.Sprintf(`{"apiVersion": "preferences.grafana.app/v1", "kind": "Preferences", "metadata": {"name": "%s"}, "spec": {"theme":"not-a-real-theme","timezone":"Mars/Olympus_Mons"}}`, adminName)).Error()
+		require.True(t, apierrors.IsInvalid(err), "got %v", err)
+		var status apierrors.APIStatus
+		require.ErrorAs(t, err, &status)
+		causes := status.Status().Details.Causes
+		fields := make([]string, 0, len(causes))
+		for _, cause := range causes {
+			fields = append(fields, cause.Field)
+		}
+		require.Equal(t, []string{"spec.timezone", "spec.theme"}, fields)
+	})
+
 	t.Run("merged preferences via resource-shaped GET", func(t *testing.T) {
 		admin := helper.Org1.Admin
 		adminName := "user-" + admin.Identity.GetIdentifier()
@@ -230,9 +258,16 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 		client := admin.RESTClient(t, &preferences.GroupVersion)
 		raw, err := client.Get().AbsPath("apis", "preferences.grafana.app", "v1",
 			"namespaces", "default",
-			"preferences", "merged").Do(context.Background()).Raw()
+			"preferences", "merged").Do(t.Context()).Raw()
 		require.NoError(t, err, "GET preferences/merged: %s", string(raw))
 
+		if routed {
+			alpha, err := client.Get().AbsPath("apis", "preferences.grafana.app", "v1alpha1", "namespaces", "default", "preferences", "merged").Do(t.Context()).Raw()
+			require.NoError(t, err)
+			var meta preferences.Preferences
+			require.NoError(t, json.Unmarshal(alpha, &meta))
+			require.Equal(t, preferences.GroupVersion.String(), meta.APIVersion)
+		}
 		out := &preferences.Preferences{}
 		require.NoError(t, json.Unmarshal(raw, out))
 		require.NotNil(t, out.Spec.Theme)
@@ -244,7 +279,7 @@ func testPreferencesK8sAPIs(t *testing.T, routed bool) {
 
 func putUserPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, user apis.User, name string, body string) rest.Result {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	client := user.RESTClient(t, &preferences.GroupVersion)
 	resp := client.Put().AbsPath("apis", "preferences.grafana.app", "v1",
 		"namespaces", "default",
@@ -255,7 +290,7 @@ func putUserPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, user apis.User, n
 
 func patchUserPrefsK8s(t *testing.T, _ *apis.K8sTestHelper, user apis.User, body string) rest.Result {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	name := "user-" + user.Identity.GetIdentifier()
 	client := user.RESTClient(t, &preferences.GroupVersion)
 	return client.Patch(types.MergePatchType).AbsPath("apis", "preferences.grafana.app", "v1",
@@ -265,7 +300,7 @@ func patchUserPrefsK8s(t *testing.T, _ *apis.K8sTestHelper, user apis.User, body
 
 func getUserPrefsK8s(t *testing.T, _ *apis.K8sTestHelper, user apis.User, name string) *preferences.Preferences {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	client := user.RESTClient(t, &preferences.GroupVersion)
 	resp := client.Get().AbsPath("apis", "preferences.grafana.app", "v1",
 		"namespaces", "default",
@@ -281,7 +316,7 @@ func getUserPrefsK8s(t *testing.T, _ *apis.K8sTestHelper, user apis.User, name s
 
 func putOrgPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, body string) rest.Result {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.Org1.Admin.RESTClient(t, &preferences.GroupVersion)
 	return client.Put().AbsPath("apis", "preferences.grafana.app", "v1",
 		"namespaces", "default",
@@ -290,7 +325,7 @@ func putOrgPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, body string) rest.
 
 func patchOrgPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, body string) rest.Result {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.Org1.Admin.RESTClient(t, &preferences.GroupVersion)
 	return client.Patch(types.MergePatchType).AbsPath("apis", "preferences.grafana.app", "v1",
 		"namespaces", "default",
@@ -299,7 +334,7 @@ func patchOrgPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, body string) res
 
 func getOrgPrefsK8s(t *testing.T, helper *apis.K8sTestHelper) *preferences.Preferences {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.Org1.Admin.RESTClient(t, &preferences.GroupVersion)
 	resp := client.Get().AbsPath("apis", "preferences.grafana.app", "v1",
 		"namespaces", "default",
@@ -313,7 +348,7 @@ func getOrgPrefsK8s(t *testing.T, helper *apis.K8sTestHelper) *preferences.Prefe
 
 func putTeamPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, teamUID string, body string) rest.Result {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.Org1.Admin.RESTClient(t, &preferences.GroupVersion)
 	return client.Put().AbsPath("apis", "preferences.grafana.app", "v1",
 		"namespaces", "default",
@@ -322,7 +357,7 @@ func putTeamPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, teamUID string, b
 
 func getTeamPrefsK8s(t *testing.T, helper *apis.K8sTestHelper, teamUID string) *preferences.Preferences {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.Org1.Admin.RESTClient(t, &preferences.GroupVersion)
 	resp := client.Get().AbsPath("apis", "preferences.grafana.app", "v1",
 		"namespaces", "default",

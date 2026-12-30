@@ -16,7 +16,7 @@ const (
 	StaticProviderType OpenFeatureProviderType = "static"
 
 	// Re-export features package constants for convenience
-	FeaturesServiceProviderType = features.FeaturesServiceProviderType
+	FeaturesServiceProviderType = features.FeaturesServiceProviderType //nolint:staticcheck // MTFF is deprecated, removal pending
 	OFREPProviderType           = features.OFREPProviderType
 )
 
@@ -41,8 +41,9 @@ func (cfg *Cfg) readOpenFeatureSettings() error {
 		switch in {
 		case string(StaticProviderType):
 			return string(StaticProviderType)
-		case string(features.FeaturesServiceProviderType):
-			return string(features.FeaturesServiceProviderType)
+		case string(features.FeaturesServiceProviderType): //nolint:staticcheck // MTFF is deprecated, removal pending
+			cfg.Logger.Warn("openfeature provider 'features-service' (MTFF, features.grafana.app) is deprecated and will be removed, use 'ofrep' instead")
+			return string(features.FeaturesServiceProviderType) //nolint:staticcheck // MTFF is deprecated, removal pending
 		case string(features.OFREPProviderType):
 			return string(features.OFREPProviderType)
 		default:
@@ -62,7 +63,7 @@ func (cfg *Cfg) readOpenFeatureSettings() error {
 
 	cfg.OpenFeature.TargetingKey = config.Key("targetingKey").MustString(defaultTargetingKey)
 
-	if strURL != "" && (cfg.OpenFeature.ProviderType == features.FeaturesServiceProviderType || cfg.OpenFeature.ProviderType == features.OFREPProviderType) {
+	if strURL != "" && (cfg.OpenFeature.ProviderType == features.FeaturesServiceProviderType || cfg.OpenFeature.ProviderType == features.OFREPProviderType) { //nolint:staticcheck // MTFF is deprecated, removal pending
 		u, err := url.Parse(strURL)
 		if err != nil {
 			return fmt.Errorf("invalid feature provider url: %w", err)

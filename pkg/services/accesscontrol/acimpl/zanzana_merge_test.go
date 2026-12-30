@@ -247,19 +247,19 @@ func TestZanzanaPermissionResolver_MergeCurrentUser(t *testing.T) {
 
 	t.Run("nil resolver returns legacy unchanged", func(t *testing.T) {
 		var r *ZanzanaPermissionResolver
-		got := r.MergeCurrentUser(context.Background(), &user.SignedInUser{}, legacy, log.New("test"), false)
+		got := r.MergeCurrentUser(t.Context(), &user.SignedInUser{}, legacy, log.New("test"), false)
 		require.Equal(t, legacy, got)
 	})
 
 	t.Run("zanzana failure returns legacy only", func(t *testing.T) {
 		r := NewZanzanaPermissionResolver(&fakeZanzanaClient{listErr: errors.New("zanzana unavailable")}, &usertest.FakeUserService{}, nil, false)
-		got := r.MergeCurrentUser(context.Background(), &user.SignedInUser{OrgID: 1, UserID: 1, UserUID: "user_test_uid"}, legacy, log.New("test"), false)
+		got := r.MergeCurrentUser(t.Context(), &user.SignedInUser{OrgID: 1, UserID: 1, UserUID: "user_test_uid"}, legacy, log.New("test"), false)
 		require.Equal(t, legacy, got)
 	})
 
 	t.Run("success unions zanzana permissions", func(t *testing.T) {
 		r := NewZanzanaPermissionResolver(&fakeZanzanaClient{listResp: &authzv1.ListResponse{Items: []string{"zanzana-dash"}}}, &usertest.FakeUserService{}, nil, false)
-		got := r.MergeCurrentUser(context.Background(), &user.SignedInUser{OrgID: 1, UserID: 1, UserUID: "user_test_uid"}, legacy, log.New("test"), false)
+		got := r.MergeCurrentUser(t.Context(), &user.SignedInUser{OrgID: 1, UserID: 1, UserUID: "user_test_uid"}, legacy, log.New("test"), false)
 		require.Contains(t, got, accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:legacy"})
 		require.Contains(t, got, accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:zanzana-dash"})
 	})
@@ -272,7 +272,7 @@ func TestZanzanaPermissionResolver_MergeSearch(t *testing.T) {
 
 	t.Run("nil resolver returns legacy unchanged", func(t *testing.T) {
 		var r *ZanzanaPermissionResolver
-		got := r.MergeSearch(context.Background(), &user.SignedInUser{OrgID: 1}, 1, accesscontrol.SearchOptions{}, legacy, log.New("test"))
+		got := r.MergeSearch(t.Context(), &user.SignedInUser{OrgID: 1}, 1, accesscontrol.SearchOptions{}, legacy, log.New("test"))
 		require.Equal(t, legacy, got)
 	})
 
@@ -280,7 +280,7 @@ func TestZanzanaPermissionResolver_MergeSearch(t *testing.T) {
 		mockUserSvc := usertest.NewMockService(t)
 		mockUserSvc.On("GetByID", mock.Anything, &user.GetUserByIDQuery{ID: 2}).Return(&user.User{ID: 2, UID: "user_2_uid"}, nil).Maybe()
 		r := NewZanzanaPermissionResolver(&fakeZanzanaClient{listErr: errors.New("zanzana unavailable")}, mockUserSvc, nil, false)
-		got := r.MergeSearch(context.Background(), &user.SignedInUser{OrgID: 1}, 1, accesscontrol.SearchOptions{Action: "dashboards:read", UserID: 2}, legacy, log.New("test"))
+		got := r.MergeSearch(t.Context(), &user.SignedInUser{OrgID: 1}, 1, accesscontrol.SearchOptions{Action: "dashboards:read", UserID: 2}, legacy, log.New("test"))
 		require.Equal(t, legacy, got)
 	})
 
@@ -293,7 +293,7 @@ func TestZanzanaPermissionResolver_MergeSearch(t *testing.T) {
 		// "legacy" overlaps an existing scope (must dedup), "zanzana" is new (must be added).
 		r := NewZanzanaPermissionResolver(&fakeZanzanaClient{listResp: &authzv1.ListResponse{Items: []string{"legacy", "zanzana"}}}, mockUserSvc, nil, false)
 
-		got := r.MergeSearch(context.Background(), &user.SignedInUser{OrgID: 1}, 1, accesscontrol.SearchOptions{Action: "dashboards:read", UserID: 2}, base, log.New("test"))
+		got := r.MergeSearch(t.Context(), &user.SignedInUser{OrgID: 1}, 1, accesscontrol.SearchOptions{Action: "dashboards:read", UserID: 2}, base, log.New("test"))
 
 		require.Contains(t, got, int64(2))
 		require.ElementsMatch(t, []accesscontrol.Permission{
@@ -346,12 +346,12 @@ func TestService_GetUserPermissions_CachesZanzanaPermissions(t *testing.T) {
 	svc := setupServiceWithPermissionCache(t, store, zClient, &usertest.FakeUserService{}, true)
 	siu := testSignedInUser()
 
-	_, err := svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	_, err := svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	firstCalls := zClient.PermissionsCallCount()
 	require.NotZero(t, firstCalls, "first resolve should call Zanzana GetUserPermissions")
 
-	_, err = svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	_, err = svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	require.Equal(t, firstCalls, zClient.PermissionsCallCount(), "cached second call should not re-resolve Zanzana permissions")
 }
@@ -366,11 +366,11 @@ func TestService_GetUserPermissions_ReloadCacheBypassesZanzanaCache(t *testing.T
 	svc := setupServiceWithPermissionCache(t, store, zClient, &usertest.FakeUserService{}, true)
 	siu := testSignedInUser()
 
-	_, err := svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	_, err := svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	firstCalls := zClient.PermissionsCallCount()
 
-	_, err = svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{ReloadCache: true})
+	_, err = svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{ReloadCache: true})
 	require.NoError(t, err)
 	require.Greater(t, zClient.PermissionsCallCount(), firstCalls, "ReloadCache should bypass Zanzana cache")
 }
@@ -385,18 +385,18 @@ func TestService_GetUserPermissions_SkipZanzanaCacheDoesNotReadOrWriteCache(t *t
 	svc := setupServiceWithPermissionCache(t, store, zClient, &usertest.FakeUserService{}, true)
 	siu := testSignedInUser()
 
-	permissions, err := svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	permissions, err := svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	require.Contains(t, permissions, accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:cached-dash"})
 
 	zClient.listResp = &authzv1.ListResponse{Items: []string{"contextual-dash"}}
-	permissions, err = svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{SkipZanzanaCache: true})
+	permissions, err = svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{SkipZanzanaCache: true})
 	require.NoError(t, err)
 	require.Contains(t, permissions, accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:contextual-dash"})
 	require.NotContains(t, permissions, accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:cached-dash"})
 
 	zClient.listResp = &authzv1.ListResponse{Items: []string{"unexpected-dash"}}
-	permissions, err = svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	permissions, err = svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	require.Contains(t, permissions, accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:cached-dash"})
 	require.NotContains(t, permissions, accesscontrol.Permission{Action: "dashboards:read", Scope: "dashboards:uid:contextual-dash"})
@@ -412,13 +412,13 @@ func TestService_GetUserPermissions_ClearUserPermissionCacheBypassesZanzanaCache
 	svc := setupServiceWithPermissionCache(t, store, zClient, &usertest.FakeUserService{}, true)
 	siu := testSignedInUser()
 
-	_, err := svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	_, err := svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	firstCalls := zClient.PermissionsCallCount()
 
 	svc.ClearUserPermissionCache(siu)
 
-	_, err = svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	_, err = svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	require.Greater(t, zClient.PermissionsCallCount(), firstCalls, "ClearUserPermissionCache should invalidate Zanzana cache")
 }
@@ -433,12 +433,12 @@ func TestService_GetUserPermissions_DoesNotCacheZanzanaWhenPermissionCacheDisabl
 	svc := setupServiceWithPermissionCache(t, store, zClient, &usertest.FakeUserService{}, false)
 	siu := testSignedInUser()
 
-	_, err := svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	_, err := svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	firstCalls := zClient.PermissionsCallCount()
 	require.NotZero(t, firstCalls)
 
-	_, err = svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{})
+	_, err = svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{})
 	require.NoError(t, err)
 	require.Greater(t, zClient.PermissionsCallCount(), firstCalls, "PermissionCache disabled should resolve Zanzana on every call")
 }
@@ -471,7 +471,7 @@ func TestService_SearchUsersPermissions_MergesLegacyAndZanzana(t *testing.T) {
 		UserID: 2,
 	}
 
-	res, err := svc.SearchUsersPermissions(context.Background(), siu, options)
+	res, err := svc.SearchUsersPermissions(t.Context(), siu, options)
 	require.NoError(t, err)
 
 	require.Contains(t, res, int64(2))
@@ -509,7 +509,7 @@ func TestService_SearchUsersPermissions_UsesLegacyWhenZanzanaFails(t *testing.T)
 		UserID: 2,
 	}
 
-	res, err := svc.SearchUsersPermissions(context.Background(), siu, options)
+	res, err := svc.SearchUsersPermissions(t.Context(), siu, options)
 	require.NoError(t, err)
 
 	require.Contains(t, res, int64(2))
@@ -537,7 +537,7 @@ func TestService_GetUserPermissions_MergesLegacyAndZanzana(t *testing.T) {
 		Permissions: map[int64]map[string][]string{},
 	}
 
-	perms, err := svc.GetUserPermissions(context.Background(), siu, accesscontrol.Options{ReloadCache: true})
+	perms, err := svc.GetUserPermissions(t.Context(), siu, accesscontrol.Options{ReloadCache: true})
 	require.NoError(t, err)
 
 	var hasLegacy, hasZanzana bool
@@ -565,7 +565,7 @@ func TestIntegrationGetUserPermissions_UsesLegacyWhenZanzanaFails(t *testing.T) 
 				svc.zanzanaResolver = NewZanzanaPermissionResolver(&fakeZanzanaClient{listErr: failure}, &usertest.FakeUserService{}, nil, false)
 				siu := &user.SignedInUser{OrgID: 1, UserID: 1, UserUID: "user_test_uid"}
 				for _, options := range []accesscontrol.Options{{}, {ReloadCache: true}, {SkipZanzanaCache: true}, {ReloadCache: true, SkipZanzanaCache: true}} {
-					perms, err := svc.GetUserPermissions(context.Background(), siu, options)
+					perms, err := svc.GetUserPermissions(t.Context(), siu, options)
 					require.NoError(t, err, "external Zanzana failures are best-effort, unlike legacy DB failures")
 					require.ElementsMatch(t, []accesscontrol.Permission{
 						{Action: "dashboards:read", Scope: "dashboards:uid:legacy"},

@@ -42,6 +42,8 @@ export interface FolderResourceInput {
   parentUid?: string;
   managedBy?: string;
   managerId?: string;
+  /** Becomes the `grafana.app/managerAllowsEdits` annotation */
+  managerAllowsEdits?: string;
   createdBy?: string;
   updatedBy?: string;
   created?: string;
@@ -59,6 +61,7 @@ export const buildFolderResource = ({
   parentUid,
   managedBy,
   managerId,
+  managerAllowsEdits,
   createdBy,
   updatedBy,
   created = '2023-01-01T00:00:00Z',
@@ -78,6 +81,7 @@ export const buildFolderResource = ({
       ...(updatedBy ? { 'grafana.app/updatedBy': updatedBy } : {}),
       ...(managedBy ? { 'grafana.app/managedBy': managedBy } : {}),
       ...(managerId ? { 'grafana.app/managerId': managerId } : {}),
+      ...(managerAllowsEdits ? { 'grafana.app/managerAllowsEdits': managerAllowsEdits } : {}),
       'grafana.app/updatedTimestamp': updated,
       ...(parentUid ? { 'grafana.app/folder': parentUid } : {}),
     },

@@ -27,6 +27,7 @@ type Client struct {
 	retryCount          int
 	grafanaComAPIToken  string
 	grafanaComAPIURL    string
+	grafanaEdition      string
 
 	log log.PrettyLogger
 }
@@ -272,6 +273,10 @@ func (c *Client) createReq(ctx context.Context, url *url.URL, compatOpts CompatO
 		req.Header.Set("grafana-origin", orig.(string))
 	}
 
+	if c.grafanaEdition != "" {
+		req.Header.Set("grafana-edition", c.grafanaEdition)
+	}
+
 	if strings.HasPrefix(url.String(), c.grafanaComAPIURL) && c.grafanaComAPIToken != "" {
 		req.Header.Set("Authorization", "Bearer "+c.grafanaComAPIToken)
 	}
@@ -300,6 +305,13 @@ func (c *Client) handleResp(res *http.Response, compatOpts CompatOpts) (io.ReadC
 		}
 
 		return nil, newErrResponse4xx(res.StatusCode).withMessage(message).withCompatibilityInfo(compatOpts)
+	}
+
+	if res.StatusCode/100 == 5 {
+		if err := res.Body.Close(); err != nil {
+			c.log.Warn("Failed to close response body", "error", err)
+		}
+		return nil, ErrResponse5xx{statusCode: res.StatusCode, status: res.Status}
 	}
 
 	if res.StatusCode/100 != 2 {

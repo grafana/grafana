@@ -23,6 +23,32 @@ func (qb *queryBuilder) buildGetQuery(keyPath string) (string, []interface{}) {
 	return query, []interface{}{keyPath}
 }
 
+// buildSQLiteCompareAndSwapQuery updates a value if it still holds expected.
+// Casting both sides to BLOB compares bytes, since SQLite never considers a
+// TEXT value equal to a BLOB.
+func (qb *queryBuilder) buildSQLiteCompareAndSwapQuery(keyPath string, expected, value []byte) (string, []interface{}) {
+	query := fmt.Sprintf(
+		"UPDATE %s SET %s = %s WHERE %s = %s AND CAST(%s AS BLOB) = CAST(%s AS BLOB)",
+		qb.dialect.QuoteIdent(qb.tableName),
+		qb.dialect.QuoteIdent("value"), qb.dialect.Placeholder(1),
+		qb.dialect.QuoteIdent("key_path"), qb.dialect.Placeholder(2),
+		qb.dialect.QuoteIdent("value"), qb.dialect.Placeholder(3),
+	)
+	return query, []interface{}{value, keyPath, expected}
+}
+
+// buildLockValueQuery selects a value and locks its row until the transaction
+// ends. SQLite does not support it.
+func (qb *queryBuilder) buildLockValueQuery(keyPath string) (string, []interface{}) {
+	query := fmt.Sprintf(
+		"SELECT %s FROM %s WHERE %s = %s FOR UPDATE",
+		qb.dialect.QuoteIdent("value"),
+		qb.dialect.QuoteIdent(qb.tableName),
+		qb.dialect.QuoteIdent("key_path"), qb.dialect.Placeholder(1),
+	)
+	return query, []interface{}{keyPath}
+}
+
 func (qb *queryBuilder) buildExistsQuery(keyPath string) (string, []interface{}) {
 	query := fmt.Sprintf(
 		"SELECT 1 FROM %s WHERE %s = %s",

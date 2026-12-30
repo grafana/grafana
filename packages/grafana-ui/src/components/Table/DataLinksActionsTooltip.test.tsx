@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { createTheme, type LinkModel, type ActionModel } from '@grafana/data';
@@ -54,7 +54,7 @@ describe('DataLinksActionsTooltip', () => {
     expect(mockLink.onClick).toHaveBeenCalledTimes(1);
   });
 
-  describe('with the table refresh enabled', () => {
+  describe('data link menu', () => {
     const links = [mockLink, { ...mockLink, title: 'Data Link2', href: 'http://link2.com', target: '_self' as const }];
     const firstLink = () => screen.getByRole('menuitem', { name: 'Data Link1' });
 
@@ -72,7 +72,7 @@ describe('DataLinksActionsTooltip', () => {
     };
 
     it('should render each link once, as a menu item with its url and target', () => {
-      render(<DataLinksActionsTooltip links={links} coords={mockCoords} tableRefreshEnabled />);
+      render(<DataLinksActionsTooltip links={links} coords={mockCoords} />);
 
       const theme = createTheme();
       expect(screen.getByRole('menu')).toHaveStyle({
@@ -90,14 +90,14 @@ describe('DataLinksActionsTooltip', () => {
     });
 
     it('should call the link onClick instead of navigating', async () => {
-      render(<DataLinksActionsTooltip links={links} coords={mockCoords} tableRefreshEnabled />);
+      render(<DataLinksActionsTooltip links={links} coords={mockCoords} />);
 
       expect(await clickIsDefaultPrevented()).toBe(true);
       expect(mockLink.onClick).toHaveBeenCalledTimes(1);
     });
 
     it.each(['Control', 'Meta', 'Shift'])('should leave a %s click to the browser', async (modifier) => {
-      render(<DataLinksActionsTooltip links={links} coords={mockCoords} tableRefreshEnabled />);
+      render(<DataLinksActionsTooltip links={links} coords={mockCoords} />);
 
       expect(await clickIsDefaultPrevented(modifier)).toBe(false);
       expect(mockLink.onClick).not.toHaveBeenCalled();
@@ -106,18 +106,14 @@ describe('DataLinksActionsTooltip', () => {
     it('should navigate normally when the link has no onClick', async () => {
       const { onClick, ...plainLink } = mockLink;
       render(
-        <DataLinksActionsTooltip
-          links={[plainLink, { ...plainLink, title: 'Data Link2' }]}
-          coords={mockCoords}
-          tableRefreshEnabled
-        />
+        <DataLinksActionsTooltip links={[plainLink, { ...plainLink, title: 'Data Link2' }]} coords={mockCoords} />
       );
 
       expect(await clickIsDefaultPrevented()).toBe(false);
     });
 
     it('should call the link onClick once when activated with the space key', async () => {
-      render(<DataLinksActionsTooltip links={links} coords={mockCoords} tableRefreshEnabled />);
+      render(<DataLinksActionsTooltip links={links} coords={mockCoords} />);
 
       firstLink().focus();
       await userEvent.keyboard(' ');
@@ -126,7 +122,7 @@ describe('DataLinksActionsTooltip', () => {
     });
 
     it('should keep actions as buttons that the keyboard can reach', async () => {
-      render(<DataLinksActionsTooltip links={links} actions={[mockAction]} coords={mockCoords} tableRefreshEnabled />);
+      render(<DataLinksActionsTooltip links={links} actions={[mockAction]} coords={mockCoords} />);
 
       firstLink().focus();
       await userEvent.keyboard('{ArrowDown}');
@@ -138,57 +134,47 @@ describe('DataLinksActionsTooltip', () => {
       expect(screen.getByRole('menu')).not.toContainElement(action);
     });
 
-    it('should dismiss with Escape from a footer action', async () => {
+    it.each(['link', 'action'])('should dismiss once with Escape from a %s', async (target) => {
       const onTooltipClose = jest.fn();
       render(
         <DataLinksActionsTooltip
           links={links}
           actions={[mockAction]}
           coords={mockCoords}
-          tableRefreshEnabled
           onTooltipClose={onTooltipClose}
         />
       );
 
       firstLink().focus();
-      await userEvent.tab();
-      expect(screen.getByRole('button', { name: 'Action1' })).toHaveFocus();
+      if (target === 'action') {
+        await userEvent.tab();
+        expect(screen.getByRole('button', { name: 'Action1' })).toHaveFocus();
+      }
       await userEvent.keyboard('{Escape}');
       expect(onTooltipClose).toHaveBeenCalledTimes(1);
     });
 
     it('should keep the footer hint for a one-click link', () => {
-      render(
-        <DataLinksActionsTooltip
-          links={[{ ...mockLink, oneClick: true }, links[1]]}
-          coords={mockCoords}
-          tableRefreshEnabled
-        />
-      );
+      render(<DataLinksActionsTooltip links={[{ ...mockLink, oneClick: true }, links[1]]} coords={mockCoords} />);
 
-      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
       expect(screen.getByText(/Click to open/)).toBeInTheDocument();
     });
 
     it('should keep the footer hint for a one-click action', () => {
       render(
-        <DataLinksActionsTooltip
-          links={links}
-          actions={[{ ...mockAction, oneClick: true }]}
-          coords={mockCoords}
-          tableRefreshEnabled
-        />
+        <DataLinksActionsTooltip links={links} actions={[{ ...mockAction, oneClick: true }]} coords={mockCoords} />
       );
 
-      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
       expect(screen.getByText(/Click to/)).toBeInTheDocument();
     });
   });
 
-  it('should not render menu items without the table refresh', () => {
+  it('should focus the first menu item when opened', () => {
     render(<DataLinksActionsTooltip links={[mockLink, { ...mockLink, title: 'Data Link2' }]} coords={mockCoords} />);
 
-    expect(screen.getByRole('link', { name: 'Data Link1' })).not.toHaveAttribute('data-role');
+    expect(screen.getByRole('menuitem', { name: 'Data Link1' })).toHaveFocus();
   });
 
   it('should render when there is only one action', () => {
@@ -246,4 +232,44 @@ describe('DataLinksActionsTooltip', () => {
 
     expect(screen.getByTestId('custom-value')).toBeInTheDocument();
   });
+});
+
+it.each(['ancestor', 'window'])('dismisses on %s scroll but not menu scroll', (source) => {
+  const cell = document.createElement('div');
+  const scroller = document.createElement('div');
+  scroller.style.overflow = 'auto';
+  scroller.appendChild(cell);
+  document.body.appendChild(scroller);
+  const onTooltipClose = jest.fn();
+  const { unmount } = render(
+    <DataLinksActionsTooltip
+      links={[{ title: 'First', href: '#first', target: '_self', origin: {} }]}
+      coords={{ clientX: 225, clientY: 210, contextElement: cell }}
+      onTooltipClose={onTooltipClose}
+    />
+  );
+  expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument();
+  fireEvent.scroll(screen.getByRole('menu'));
+  expect(onTooltipClose).not.toHaveBeenCalled();
+  fireEvent.scroll(source === 'ancestor' ? scroller : window);
+  expect(onTooltipClose).toHaveBeenCalledTimes(1);
+  unmount();
+  scroller.remove();
+});
+
+it('dismisses when the originating cell is removed', async () => {
+  const cell = document.createElement('div');
+  document.body.appendChild(cell);
+  const onTooltipClose = jest.fn();
+  const { unmount } = render(
+    <DataLinksActionsTooltip
+      links={[{ title: 'First', href: '#first', target: '_self', origin: {} }]}
+      coords={{ clientX: 225, clientY: 210, contextElement: cell }}
+      onTooltipClose={onTooltipClose}
+    />
+  );
+  expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument();
+  cell.remove();
+  await waitFor(() => expect(onTooltipClose).toHaveBeenCalledTimes(1));
+  unmount();
 });

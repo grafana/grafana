@@ -1,3 +1,4 @@
+import { type OpenAssistantProps } from '@grafana/assistant';
 import { Grid } from '@grafana/ui';
 import { type PluginDashboard } from 'app/types/plugins';
 
@@ -19,6 +20,8 @@ interface DashboardResultsGridProps {
   showAssistantButton?: boolean;
   onClickProvisionedDashboard: (dashboard: PluginDashboard, customizeWithAssistant?: boolean) => void;
   onClickCommunityDashboard: (dashboard: GnetDashboard, customizeWithAssistant?: boolean) => void;
+  /** Customize with Assistant on a community dashboard, given what the Assistant opens with. */
+  onCustomizeCommunityDashboard?: (dashboard: GnetDashboard, request: OpenAssistantProps) => void;
   onCheckCompatibility: (dashboard: GnetDashboard, triggerMethod: 'manual' | 'auto_initial_load') => void;
 }
 
@@ -33,6 +36,7 @@ export const DashboardResultsGrid = ({
   showAssistantButton,
   onClickProvisionedDashboard,
   onClickCommunityDashboard,
+  onCustomizeCommunityDashboard,
   onCheckCompatibility,
 }: DashboardResultsGridProps) => (
   <Grid gap={4} columns={{ xs: 1, lg: 3 }} alignItems="start">
@@ -72,6 +76,9 @@ export const DashboardResultsGrid = ({
           imageUrl={imageUrl}
           dashboard={dashboard}
           onClick={(customizeWithAssistant) => onClickCommunityDashboard(dashboard, customizeWithAssistant)}
+          onCustomizeWithAssistant={
+            onCustomizeCommunityDashboard && ((request) => onCustomizeCommunityDashboard(dashboard, request))
+          }
           isLogo={isLogo}
           details={details}
           kind="suggested_dashboard"

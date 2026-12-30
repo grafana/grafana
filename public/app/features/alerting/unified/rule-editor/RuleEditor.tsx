@@ -1,6 +1,5 @@
 import { useParams } from 'react-router-dom-v5-compat';
 
-import { type NavModelItem } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 
 import { AlertWarning } from '../AlertWarning';
@@ -14,13 +13,9 @@ import { withPageErrorBoundary } from '../withPageErrorBoundary';
 
 import { ExistingRuleEditor } from './ExistingRuleEditor';
 import { formValuesFromQueryParams, translateRouteParamToRuleType } from './formDefaults';
-export type RuleEditorPathParams = {
+type RuleEditorPathParams = {
   id?: string;
   type?: 'recording' | 'alerting' | 'grafana-recording';
-};
-
-export const defaultPageNav: Partial<NavModelItem> = {
-  id: 'alert-rule-view',
 };
 
 const RuleEditor = () => {
@@ -71,7 +66,7 @@ const RuleEditor = () => {
   return <NewRuleEditor />;
 };
 
-export const RECORDING_TYPE = ['grafana-recording', 'recording'];
+const RECORDING_TYPE = ['grafana-recording', 'recording'];
 
 /**
  * This one is used for creating new rules (both alerting and recording rules)

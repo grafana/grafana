@@ -78,7 +78,10 @@ export {
   defaultWindowOptions,
   checkBinaryValueType,
   type CumulativeOptions,
+  getFieldTemplateReference,
+  parseFieldTemplate,
   type ReduceOptions,
+  type TemplateOptions,
   type UnaryOptions,
   WindowAlignment,
   type WindowOptions,
@@ -153,4 +156,5 @@ export { dateTimeFormatTimeAgoShort } from '../datetime/formatter';
 export { getAllowedRestrictedGrafanaApis } from '../context/plugins/RestrictedGrafanaApis';
 
 export { getFieldColorPalette } from '../field/fieldColor';
+export { cacheFieldUniqueIds, getFieldUniqueId } from '../field/fieldState';
 export { getValueMappingResult, isNumeric } from '../utils/valueMappings';

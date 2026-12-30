@@ -111,7 +111,7 @@ func TestNewConnExchangesWildcardToken(t *testing.T) {
 					t.Errorf("close pool: %v", err)
 				}
 			})
-			ctx, cancel := context.WithTimeout(sqldriver.WithQuery(context.Background(), "stacks-123", "test.auth"), time.Second)
+			ctx, cancel := context.WithTimeout(sqldriver.WithQuery(t.Context(), "stacks-123", "test.auth"), time.Second)
 			defer cancel()
 			if err := tc.run(ctx, pool); err != nil {
 				t.Fatal(err)
@@ -143,7 +143,7 @@ func TestNewConnNeedsExplicitDependenciesAndDefersEndpointFailure(t *testing.T) 
 			t.Errorf("close conn: %v", err)
 		}
 	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	stream, err := dbproxyv1.NewDatabaseProxyServiceClient(conn).Query(ctx, &dbproxyv1.QueryRequest{})
 	if err == nil {
@@ -164,7 +164,7 @@ func TestTokenExchangeFailureStopsCalls(t *testing.T) {
 			t.Errorf("close conn: %v", err)
 		}
 	}()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	api := dbproxyv1.NewDatabaseProxyServiceClient(conn)
 	connector, err := sqldriver.New(api).OpenConnector("")
@@ -254,7 +254,7 @@ func testHandledUnavailableCallIsNotRetried(t *testing.T, method string) {
 			t.Errorf("close pool: %v", err)
 		}
 	}()
-	ctx, cancel := context.WithTimeout(sqldriver.WithQuery(context.Background(), "stacks-17", "test.no_replay"), time.Second)
+	ctx, cancel := context.WithTimeout(sqldriver.WithQuery(t.Context(), "stacks-17", "test.no_replay"), time.Second)
 	defer cancel()
 	if method == "Query" {
 		_, err = pool.QueryContext(ctx, "SELECT n")

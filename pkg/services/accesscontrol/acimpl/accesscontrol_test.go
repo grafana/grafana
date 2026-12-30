@@ -81,7 +81,7 @@ func TestAccessControl_Evaluate(t *testing.T) {
 				ac.RegisterScopeAttributeResolver(tt.resolverPrefix, tt.scopeResolver)
 			}
 
-			hasAccess, err := ac.Evaluate(context.Background(), &tt.user, accesscontrol.EvalPermission(tt.action, tt.scope))
+			hasAccess, err := ac.Evaluate(t.Context(), &tt.user, accesscontrol.EvalPermission(tt.action, tt.scope))
 			assert.Equal(t, tt.expected, hasAccess)
 			if tt.expectedErr != nil {
 				assert.Equal(t, tt.expectedErr, err)

@@ -77,7 +77,7 @@ func TestDeleteWorker_IsSupported(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			worker := NewWorker(nil, nil, nil, metrics)
-			result := worker.IsSupported(context.Background(), tt.job)
+			result := worker.IsSupported(t.Context(), tt.job)
 			require.Equal(t, tt.expected, result)
 		})
 	}
@@ -91,7 +91,7 @@ func TestDeleteWorker_ProcessMissingDeleteSettings(t *testing.T) {
 	}
 
 	worker := NewWorker(nil, nil, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), nil, job, nil)
+	err := worker.Process(t.Context(), nil, job, nil)
 	require.EqualError(t, err, "missing delete settings")
 }
 
@@ -115,7 +115,9 @@ func TestDeleteWorker_CommitMessageFromJobSpec(t *testing.T) {
 	}), mock.Anything).Return(nil)
 	mockProgress.On("SetTotal", mock.Anything, 1).Return()
 	mockProgress.On("StrictMaxErrors", 1).Return()
-	mockProgress.On("ResetResults", true).Return()
+	mockProgress.On("WarningSummaries").Return(nil)
+	mockProgress.On("ResetResults", false).Return()
+	mockProgress.On("RestoreWarnings", mock.Anything).Return()
 	mockProgress.On("SetMessage", mock.Anything, "pull resources").Return()
 	mockProgress.On("Complete", mock.Anything, mock.Anything).Return(v0alpha1.JobStatus{})
 
@@ -123,7 +125,7 @@ func TestDeleteWorker_CommitMessageFromJobSpec(t *testing.T) {
 	mockSyncWorker.On("Process", mock.Anything, mockRepo, mock.Anything, mockProgress).Return(nil)
 
 	worker := NewWorker(mockSyncWorker, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 }
 
@@ -152,7 +154,7 @@ func TestDeleteWorker_ProcessNotReaderWriter(t *testing.T) {
 	mockProgress.On("StrictMaxErrors", 1).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.EqualError(t, err, "delete files from repository: delete job submitted targeting repository that is not a ReaderWriter")
 }
 
@@ -175,7 +177,7 @@ func TestDeleteWorker_ProcessWrapFnError(t *testing.T) {
 	mockProgress.On("StrictMaxErrors", 1).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.EqualError(t, err, "delete files from repository: stage failed")
 }
 
@@ -224,7 +226,7 @@ func TestDeleteWorker_ProcessDeleteFilesSuccess(t *testing.T) {
 	})).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 }
 
@@ -262,7 +264,7 @@ func TestDeleteWorker_ProcessDeleteFilesWithError(t *testing.T) {
 	mockProgress.On("TooManyErrors").Return(errors.New("too many errors"))
 
 	worker := NewWorker(nil, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.EqualError(t, err, "delete files from repository: too many errors")
 }
 
@@ -299,7 +301,9 @@ func TestDeleteWorker_ProcessWithSyncWorker(t *testing.T) {
 		return result.Path() == "test/path" && result.Action() == repository.FileActionDeleted && result.Error() == nil
 	})).Return()
 
-	mockProgress.On("ResetResults", true).Return()
+	mockProgress.On("WarningSummaries").Return(nil)
+	mockProgress.On("ResetResults", false).Return()
+	mockProgress.On("RestoreWarnings", mock.Anything).Return()
 	mockProgress.On("SetMessage", mock.Anything, "pull resources").Return()
 
 	mockSyncWorker.On("Process", mock.Anything, mockRepo, mock.MatchedBy(func(syncJob v0alpha1.Job) bool {
@@ -307,7 +311,7 @@ func TestDeleteWorker_ProcessWithSyncWorker(t *testing.T) {
 	}), mockProgress).Return(nil)
 
 	worker := NewWorker(mockSyncWorker, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 }
 
@@ -340,14 +344,16 @@ func TestDeleteWorker_ProcessSyncWorkerError(t *testing.T) {
 	mockRepo.On("Delete", mock.Anything, "test/path", "", "Delete test/path").Return(nil)
 
 	mockProgress.On("Record", mock.Anything, mock.Anything).Return()
-	mockProgress.On("ResetResults", true).Return()
+	mockProgress.On("WarningSummaries").Return(nil)
+	mockProgress.On("ResetResults", false).Return()
+	mockProgress.On("RestoreWarnings", mock.Anything).Return()
 	mockProgress.On("SetMessage", mock.Anything, "pull resources").Return()
 
 	syncError := errors.New("sync failed")
 	mockSyncWorker.On("Process", mock.Anything, mockRepo, mock.Anything, mockProgress).Return(syncError)
 
 	worker := NewWorker(mockSyncWorker, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.EqualError(t, err, "pull resources: sync failed")
 }
 
@@ -428,7 +434,7 @@ func TestDeleteWorker_deleteFiles(t *testing.T) {
 			}
 
 			worker := NewWorker(nil, nil, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-			err := worker.deleteFiles(context.Background(), mockRepo, mockProgress, opts, tt.paths...)
+			err := worker.deleteFiles(t.Context(), mockRepo, mockProgress, opts, tt.paths...)
 
 			if tt.expectedError != "" {
 				require.EqualError(t, err, tt.expectedError)
@@ -481,7 +487,7 @@ func TestDeleteWorker_Process_FileNotFoundIsWarning(t *testing.T) {
 	})).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 	mockRepo.AssertExpectations(t)
 	mockProgress.AssertExpectations(t)
@@ -538,7 +544,7 @@ func TestDeleteWorker_Process_ResourceNotFoundIsWarning(t *testing.T) {
 	})).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 	mockRepositoryResources.AssertExpectations(t)
 	mockProgress.AssertExpectations(t)
@@ -565,7 +571,7 @@ func TestDeleteWorker_deleteFilesFileNotFoundIsWarning(t *testing.T) {
 	mockProgress.On("TooManyErrors").Return(nil)
 
 	worker := NewWorker(nil, nil, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.deleteFiles(context.Background(), mockRepo, mockProgress, opts, path)
+	err := worker.deleteFiles(t.Context(), mockRepo, mockProgress, opts, path)
 
 	require.NoError(t, err)
 	mockRepo.AssertExpectations(t)
@@ -594,7 +600,7 @@ func TestDeleteWorker_deleteFilesOtherErrorIsNotWarning(t *testing.T) {
 	mockProgress.On("TooManyErrors").Return(nil)
 
 	worker := NewWorker(nil, nil, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.deleteFiles(context.Background(), mockRepo, mockProgress, opts, path)
+	err := worker.deleteFiles(t.Context(), mockRepo, mockProgress, opts, path)
 
 	require.NoError(t, err)
 	mockRepo.AssertExpectations(t)
@@ -683,7 +689,7 @@ func TestDeleteWorker_ProcessWithResourceRefs(t *testing.T) {
 	})).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 
 	mockResourcesFactory.AssertExpectations(t)
@@ -742,7 +748,7 @@ func TestDeleteWorker_ProcessResourceRefsOnly(t *testing.T) {
 	})).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 }
 
@@ -799,7 +805,9 @@ func TestDeleteWorker_ProcessResourceResolutionError(t *testing.T) {
 	mockProgress.On("TooManyErrors").Return(nil)
 
 	// Mock sync worker behavior that happens when no ref is specified
-	mockProgress.On("ResetResults", true).Return()
+	mockProgress.On("WarningSummaries").Return(nil)
+	mockProgress.On("ResetResults", false).Return()
+	mockProgress.On("RestoreWarnings", mock.Anything).Return()
 	mockProgress.On("SetMessage", mock.Anything, "pull resources").Return()
 
 	mockSyncWorker := jobs.NewMockWorker(t)
@@ -808,7 +816,7 @@ func TestDeleteWorker_ProcessResourceResolutionError(t *testing.T) {
 	}), mockProgress).Return(nil)
 
 	worker := NewWorker(mockSyncWorker, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err) // Should succeed even with resource resolution error
 }
 
@@ -847,7 +855,7 @@ func TestDeleteWorker_ProcessResourcesFactoryError(t *testing.T) {
 	mockProgress.On("SetMessage", mock.Anything, "Resolving resource paths").Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.EqualError(t, err, "delete files from repository: create repository resources client: failed to create repository resources client")
 }
 
@@ -883,7 +891,7 @@ func TestDeleteWorker_ProcessResourceRefsNotReaderWriter(t *testing.T) {
 	mockProgress.On("StrictMaxErrors", 1).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.EqualError(t, err, "delete files from repository: delete job submitted targeting repository that is not a ReaderWriter")
 }
 
@@ -936,12 +944,12 @@ func TestDeleteWorker_ProcessResourceResolutionTooManyErrors(t *testing.T) {
 	mockProgress.On("TooManyErrors").Return(errors.New("too many errors"))
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.EqualError(t, err, "delete files from repository: too many errors")
 }
 
 func TestDeleteWorker_ProcessMissingSourcePathStopsBeforeDeletion(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	job := v0alpha1.Job{
 		Spec: v0alpha1.JobSpec{
 			Action: v0alpha1.JobActionDelete,
@@ -1090,7 +1098,7 @@ func TestDeleteWorker_ProcessMixedResourcesWithPartialFailure(t *testing.T) {
 	})).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err) // Should succeed overall, with only the failed resource recorded as error
 }
 
@@ -1188,7 +1196,7 @@ func TestDeleteWorker_ProcessWithPathDeduplication(t *testing.T) {
 	})).Return()
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 
 	// Verify all mocks were called as expected - key point is that each file is only deleted once
@@ -1229,7 +1237,7 @@ func TestDeleteWorker_deleteFilesFileNotFoundWarning(t *testing.T) {
 	mockProgress.On("TooManyErrors").Return(nil)
 
 	worker := NewWorker(nil, nil, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.deleteFiles(context.Background(), mockRepo, mockProgress, opts, path)
+	err := worker.deleteFiles(t.Context(), mockRepo, mockProgress, opts, path)
 
 	require.NoError(t, err) // Should not return error, just record it as warning
 	mockRepo.AssertExpectations(t)
@@ -1268,7 +1276,7 @@ func TestDeleteWorker_deleteFilesOtherErrorNoWarning(t *testing.T) {
 	mockProgress.On("TooManyErrors").Return(nil)
 
 	worker := NewWorker(nil, nil, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.deleteFiles(context.Background(), mockRepo, mockProgress, opts, path)
+	err := worker.deleteFiles(t.Context(), mockRepo, mockProgress, opts, path)
 
 	require.NoError(t, err) // Should not return error, just record it
 	mockRepo.AssertExpectations(t)
@@ -1382,7 +1390,7 @@ func TestDeleteWorker_RefURLsSetWithRef(t *testing.T) {
 	}
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepoWithURLs, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepoWithURLs, job, mockProgress)
 	require.NoError(t, err)
 
 	// Verify that SetRefURLs was called with the expected RefURLs
@@ -1409,7 +1417,9 @@ func TestDeleteWorker_RefURLsNotSetWithoutRef(t *testing.T) {
 	mockProgress.On("SetMessage", mock.Anything, "Deleting test.json").Once()
 	mockProgress.On("Record", mock.Anything, mock.Anything).Once()
 	mockProgress.On("TooManyErrors").Return(nil).Once()
-	mockProgress.On("ResetResults", true).Once()
+	mockProgress.On("WarningSummaries").Return(nil).Once()
+	mockProgress.On("ResetResults", false).Once()
+	mockProgress.On("RestoreWarnings", mock.Anything).Once()
 	mockProgress.On("SetMessage", mock.Anything, "pull resources").Once()
 	mockProgress.On("Complete", mock.Anything, mock.Anything).Return(v0alpha1.JobStatus{})
 	// SetRefURLs should NOT be called since no ref is specified
@@ -1439,7 +1449,7 @@ func TestDeleteWorker_RefURLsNotSetWithoutRef(t *testing.T) {
 	}
 
 	worker := NewWorker(mockSyncWorker, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepoWithURLs, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepoWithURLs, job, mockProgress)
 	require.NoError(t, err)
 
 	// Verify that SetRefURLs was NOT called since no ref was specified
@@ -1490,9 +1500,66 @@ func TestDeleteWorker_RefURLsNotSetForNonURLRepository(t *testing.T) {
 	}
 
 	worker := NewWorker(nil, mockWrapFn.Execute, mockResourcesFactory, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
-	err := worker.Process(context.Background(), mockRepo, job, mockProgress)
+	err := worker.Process(t.Context(), mockRepo, job, mockProgress)
 	require.NoError(t, err)
 
 	// Verify that SetRefURLs was NOT called since repo doesn't support URLs
 	mockProgress.AssertExpectations(t)
+}
+
+func TestDeleteWorker_DeleteWarningsAreRestoredAfterThePull(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		pullErr error
+	}{
+		{name: "pull succeeds"},
+		{name: "pull fails", pullErr: errors.New("sync failed")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			job := v0alpha1.Job{
+				Spec: v0alpha1.JobSpec{
+					Action: v0alpha1.JobActionDelete,
+					Delete: &v0alpha1.DeleteJobOptions{Paths: []string{"test/path"}},
+				},
+			}
+
+			mockRepo := &mockReaderWriter{MockRepository: repository.NewMockRepository(t)}
+			mockProgress := jobs.NewMockJobProgressRecorder(t)
+			mockSyncWorker := jobs.NewMockWorker(t)
+			mockWrapFn := repository.NewMockWrapWithStageFn(t)
+
+			mockWrapFn.On("Execute", mock.Anything, mockRepo, mock.Anything, mock.Anything).Return(func(ctx context.Context, repo repository.Repository, stageOptions repository.StageOptions, fn func(repository.Repository, bool) error) error {
+				return fn(mockRepo, false)
+			})
+			mockRepo.On("Delete", mock.Anything, "test/path", "", "Delete test/path").Return(nil)
+
+			deleteWarnings := []v0alpha1.JobResourceSummary{{Warning: 1, Warnings: []string{"file not found"}}}
+			var calls []string
+			mockProgress.On("SetTotal", mock.Anything, 1).Return()
+			mockProgress.On("StrictMaxErrors", 1).Return()
+			mockProgress.On("SetMessage", mock.Anything, mock.Anything).Return()
+			mockProgress.On("TooManyErrors").Return(nil)
+			mockProgress.On("Record", mock.Anything, mock.Anything).Return()
+			if tt.pullErr == nil {
+				mockProgress.On("Complete", mock.Anything, mock.Anything).Return(v0alpha1.JobStatus{})
+			}
+			mockProgress.On("WarningSummaries").Run(func(mock.Arguments) { calls = append(calls, "warnings") }).Return(deleteWarnings)
+			mockProgress.On("ResetResults", false).Run(func(mock.Arguments) { calls = append(calls, "reset") }).Return()
+			mockProgress.On("RestoreWarnings", deleteWarnings).Run(func(mock.Arguments) { calls = append(calls, "restore") }).Return()
+			mockSyncWorker.On("Process", mock.Anything, mockRepo, mock.Anything, mockProgress).
+				Run(func(mock.Arguments) { calls = append(calls, "pull") }).Return(tt.pullErr)
+
+			worker := NewWorker(mockSyncWorker, mockWrapFn.Execute, nil, jobs.RegisterJobMetrics(prometheus.NewPedanticRegistry()))
+			err := worker.Process(t.Context(), mockRepo, job, mockProgress)
+			if tt.pullErr != nil {
+				require.ErrorIs(t, err, tt.pullErr)
+			} else {
+				require.NoError(t, err)
+			}
+
+			// The pull sets the repository status from the same recorder, so it must run
+			// without the delete warnings.
+			require.Equal(t, []string{"warnings", "reset", "pull", "restore"}, calls)
+		})
+	}
 }

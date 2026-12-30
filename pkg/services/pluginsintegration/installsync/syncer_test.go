@@ -14,6 +14,7 @@ import (
 	sdkK8s "github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/resource"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	errorsK8s "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -299,12 +300,12 @@ func TestSyncer_Sync(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			// Setup feature toggles
 			ft := featuremgmt.NewMockFeatureToggles(t)
-			ft.EXPECT().IsEnabled(ctx, featuremgmt.FlagPluginInstallAPISync).Return(tt.pluginInstallAPISyncEnabled).Maybe()
-			ft.EXPECT().IsEnabled(ctx, featuremgmt.FlagPluginStoreServiceLoading).Return(tt.pluginStoreServiceEnabled).Maybe()
+			ft.EXPECT().IsEnabled(mock.Anything, featuremgmt.FlagPluginInstallAPISync).Return(tt.pluginInstallAPISyncEnabled).Maybe()
+			ft.EXPECT().IsEnabled(mock.Anything, featuremgmt.FlagPluginStoreServiceLoading).Return(tt.pluginStoreServiceEnabled).Maybe()
 
 			// Setup org service
 			orgService := orgtest.NewOrgServiceFake()
@@ -648,7 +649,7 @@ func TestSyncer_syncNamespace(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			// Track calls
 			var registeredIDs []string
@@ -751,7 +752,7 @@ func TestSyncer_syncNamespace(t *testing.T) {
 }
 
 func TestSyncer_syncAllNamespaces_ContinuesAfterNamespaceError(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var listedNamespaces []string
 	fakeClient := &fakePluginInstallClient{

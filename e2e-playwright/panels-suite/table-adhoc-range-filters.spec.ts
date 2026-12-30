@@ -3,7 +3,7 @@ import { test, expect } from '@grafana/plugin-e2e';
 import { waitForTableLoad } from './table-utils';
 
 test.use({
-  openFeature: { flags: { 'table.refresh': true, 'table.refreshNewFeatures': true } },
+  openFeature: { flags: { 'table.refresh': true } },
   viewport: { width: 1600, height: 1200 },
 });
 
@@ -17,7 +17,6 @@ test.describe('Panels test: Table - ad-hoc range filters', { tag: ['@panels', '@
       uid: 'dcb9f5e9-8066-4397-889e-864b99555dbb',
       queryParams: new URLSearchParams({ viewPanel: 'panel-5', timezone: 'America/New_York' }),
     });
-    await dashboard.getByGrafanaSelector(selectors.components.Sidebar.closePane).click();
     const panel = dashboard.getByGrafanaSelector(selectors.components.Panels.Panel.title('Apply to row - gradient'));
     const table = selectors.components.Panels.Visualization.TableNG;
     const range = table.Filters.Range;
@@ -56,7 +55,6 @@ test.describe('Panels test: Table - ad-hoc range filters', { tag: ['@panels', '@
         uid: 'dcb9f5e9-8066-4397-889e-864b99555dbb',
         queryParams: new URLSearchParams({ viewPanel: 'panel-5', timezone: 'America/New_York' }),
       });
-      await dashboard.getByGrafanaSelector(selectors.components.Sidebar.closePane).click();
       const panel = dashboard.getByGrafanaSelector(selectors.components.Panels.Panel.title('Apply to row - gradient'));
       const table = selectors.components.Panels.Visualization.TableNG;
       await waitForTableLoad(panel);
@@ -84,7 +82,6 @@ test.describe('Panels test: Table - ad-hoc range filters', { tag: ['@panels', '@
       uid: 'dcb9f5e9-8066-4397-889e-864b99555dbb',
       queryParams: new URLSearchParams({ viewPanel: 'panel-5' }),
     });
-    await dashboard.getByGrafanaSelector(selectors.components.Sidebar.closePane).click();
     const panel = dashboard.getByGrafanaSelector(selectors.components.Panels.Panel.title('Apply to row - gradient'));
     const table = selectors.components.Panels.Visualization.TableNG;
     await waitForTableLoad(panel);
@@ -117,7 +114,6 @@ test.describe('Panels test: Table - ad-hoc range filters', { tag: ['@panels', '@
       uid: 'dcb9f5e9-8066-4397-889e-864b99555dbb',
       queryParams: new URLSearchParams({ viewPanel: 'panel-1' }),
     });
-    await dashboard.getByGrafanaSelector(selectors.components.Sidebar.closePane).click();
     const panel = dashboard.getByGrafanaSelector(selectors.components.Panels.Panel.title('Table - Kitchen Sink'));
     const table = selectors.components.Panels.Visualization.TableNG;
     await waitForTableLoad(panel);
@@ -143,7 +139,6 @@ test.describe('Panels test: Table - ad-hoc range filters', { tag: ['@panels', '@
       uid: 'dcb9f5e9-8066-4397-889e-864b99555dbb',
       queryParams: new URLSearchParams({ viewPanel: 'panel-5', timezone: 'America/New_York' }),
     });
-    await dashboard.getByGrafanaSelector(selectors.components.Sidebar.closePane).click();
     const panel = dashboard.getByGrafanaSelector(selectors.components.Panels.Panel.title('Apply to row - gradient'));
     const table = selectors.components.Panels.Visualization.TableNG;
     await waitForTableLoad(panel);

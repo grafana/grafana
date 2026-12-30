@@ -1,7 +1,6 @@
 package instancechecks
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -57,7 +56,7 @@ func TestPinnedVersionStep(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			failures, err := tt.step.Run(context.Background(), logging.DefaultLogger, &advisor.CheckSpec{}, tt.input)
+			failures, err := tt.step.Run(t.Context(), logging.DefaultLogger, &advisor.CheckSpec{}, tt.input)
 
 			if tt.wantErr {
 				require.Error(t, err)

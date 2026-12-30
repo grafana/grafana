@@ -29,7 +29,7 @@ const props = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
+  setTestFlags({ [FlagKeys.TableRefresh]: true });
   jest.mocked(useAssistant).mockReturnValue({
     isLoading: false,
     isAvailable: true,
@@ -63,13 +63,12 @@ it('adds the targeted cell through the shared Assistant hook', () => {
 });
 
 it.each([
-  [false, false, true, false],
-  [true, false, true, false],
-  [false, true, true, false],
-  [true, true, false, false],
-  [true, true, true, true],
-])('gates callback: refresh=%s newFeatures=%s available=%s', (refresh, newFeatures, available, expected) => {
-  setTestFlags({ [FlagKeys.TableRefresh]: refresh, [FlagKeys.TableRefreshNewFeatures]: newFeatures });
+  [false, false, false],
+  [false, true, false],
+  [true, false, false],
+  [true, true, true],
+])('gates callback: refresh=%s available=%s', (refresh, available, expected) => {
+  setTestFlags({ [FlagKeys.TableRefresh]: refresh });
   jest.mocked(useAssistant).mockReturnValue({
     isLoading: false,
     isAvailable: available,

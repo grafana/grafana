@@ -46,7 +46,7 @@ func TestIntegrationConcurrentUsersMetrics(t *testing.T) {
 
 	createConcurrentTokens(t, sqlStore)
 
-	stats, err := s.collectConcurrentUsers(context.Background())
+	stats, err := s.collectConcurrentUsers(t.Context())
 	require.NoError(t, err)
 
 	assert.Equal(t, int32(1), stats["stats.auth_token_per_user_le_3"])
@@ -70,7 +70,7 @@ func TestIntegrationConcurrentUsersStats(t *testing.T) {
 
 	createConcurrentTokens(t, sqlStore)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(func() {
 		cancel()
 	})
@@ -145,7 +145,7 @@ func createToken(t *testing.T, uID int, sqlStore db.DB) {
 		AuthTokenSeen: false,
 	}
 
-	err = sqlStore.WithDbSession(context.Background(), func(dbSession *db.Session) error {
+	err = sqlStore.WithDbSession(t.Context(), func(dbSession *db.Session) error {
 		_, err = dbSession.Insert(&userAuthToken)
 		return err
 	})

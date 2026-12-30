@@ -72,8 +72,7 @@ func (k *kvStorageBackend) loadWatchSeedWithLimit(ctx context.Context, handoffRV
 
 	keys := make([]DataKey, 0, len(events))
 	eventsByKey := make(map[DataKey]Event, len(events))
-	for i := len(events) - 1; i >= 0; i-- {
-		event := events[i]
+	for _, event := range slices.Backward(events) {
 		if event.PreviousRV < 0 {
 			continue
 		}
@@ -130,10 +129,14 @@ func (k *kvStorageBackend) watchWriteEventsWithSeed(ctx context.Context, floors 
 	startDelivery := make(chan struct{})
 	overflow := make(chan struct{}, 1)
 	out := make(chan *WrittenEvent, defaultBufferSize)
+	raiseDone := make(chan struct{})
 	go func() {
 		defer close(out)
 		defer func() {
 			cancel()
+			// The floor raiser reads storage too, so the stream must not close
+			// until it has returned.
+			<-raiseDone
 			// Closing the hydrated stream also acknowledges that the notifier has
 			// stopped reading storage, before server shutdown closes the backend.
 			for range notifications {
@@ -145,6 +148,7 @@ func (k *kvStorageBackend) watchWriteEventsWithSeed(ctx context.Context, floors 
 		if !started {
 			gaps.Abandon()
 			cancel()
+			close(raiseDone)
 			for range out {
 			}
 		}
@@ -224,7 +228,10 @@ func (k *kvStorageBackend) watchWriteEventsWithSeed(ctx context.Context, floors 
 	}
 
 	started = true
-	go gaps.RaiseFloors(ctx, nil)
+	go func() {
+		defer close(raiseDone)
+		gaps.RaiseFloors(ctx, nil)
+	}()
 	return seed, out, nil
 }
 

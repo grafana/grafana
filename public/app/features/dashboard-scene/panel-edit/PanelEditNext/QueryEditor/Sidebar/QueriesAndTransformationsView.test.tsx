@@ -1,9 +1,15 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
+import { type ResolvedSystemTransformations, standardTransformersRegistry } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { reportInteraction } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
+import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
+import { type QueryEditorUIState } from '../QueryEditorContext';
 import { dashboardDsSettingsMock, ds1SettingsMock, renderWithQueryEditorProvider } from '../testUtils';
 import { type Transformation } from '../types';
 
@@ -11,9 +17,6 @@ import { QueriesAndTransformationsView } from './QueriesAndTransformationsView';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  getDataSourceSrv: () => ({
-    getInstanceSettings: () => ds1SettingsMock,
-  }),
   reportInteraction: jest.fn(),
 }));
 
@@ -40,6 +43,94 @@ describe('QueryEditorSidebar', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockQueryLibrary.queryLibraryEnabled = false;
+    seedDataSources([ds1SettingsMock], { legacySrv: 'none' });
+  });
+
+  describe('plugin-registered transformations', () => {
+    beforeAll(() => {
+      standardTransformersRegistry.setInit(getStandardTransformers);
+    });
+
+    function renderWithSystemTransformations(
+      transformations = [organizeTransformation],
+      systemTransformations: ResolvedSystemTransformations = {
+        prepend: [{ id: 'limit', options: {} }],
+        append: [{ id: 'reduce', options: {} }],
+      },
+      uiStateOverrides: Partial<QueryEditorUIState> = {}
+    ) {
+      renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
+        transformations,
+        panelState: { systemTransformations },
+        uiStateOverrides,
+      });
+
+      return screen.getAllByTestId(selectors.components.Transforms.systemTransformationRow);
+    }
+
+    it('lists them around the user transformations, in pipeline order', async () => {
+      const [prepended, appended] = renderWithSystemTransformations();
+
+      // The user cards remount once the drag and drop library has loaded.
+      await waitFor(() => {
+        expect(document.querySelector('[data-rfd-droppable-id="query-sidebar-transformations"]')).toBeInTheDocument();
+      });
+
+      // Named from the registry, so the row reads the way the transformation does everywhere else.
+      expect(prepended).toHaveTextContent('Limit');
+      expect(appended).toHaveTextContent('Reduce');
+
+      // Position is the only thing conveying when each group runs, so it has to be the DOM order and
+      // not just the two rows being present.
+      const userCard = screen.getByRole('button', { name: 'organize' });
+      expect(prepended.compareDocumentPosition(userCard)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(appended.compareDocumentPosition(userCard)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+
+      // The order is not announced, so the group labels have to say it in words.
+      expect(
+        screen.getByRole('list', { name: 'Panel transformations, applied before your transformations' })
+      ).toContainElement(prepended);
+      expect(
+        screen.getByRole('list', { name: 'Panel transformations, applied after your transformations' })
+      ).toContainElement(appended);
+    });
+
+    it('shows the placeholder for a new transformation where it will be added', () => {
+      const [prepended, appended] = renderWithSystemTransformations([], undefined, { pendingTransformation: {} });
+
+      // New ones go to the end of the user's list, which is still ahead of the appended group.
+      const placeholder = screen.getByText('New Transformation');
+      expect(prepended.compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(appended.compareDocumentPosition(placeholder)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    });
+
+    it('still names a transformation the registry cannot', () => {
+      const [unknown, custom] = renderWithSystemTransformations([], {
+        prepend: [{ id: 'not-registered', options: {} }, jest.fn()],
+        append: [],
+      });
+
+      expect(unknown).toHaveTextContent('not-registered');
+      expect(custom).toHaveTextContent('Custom transformation (code defined)');
+    });
+
+    it('renders them read-only, with none of the card affordances', async () => {
+      const [prepended] = renderWithSystemTransformations([]);
+
+      await userEvent.hover(prepended);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Added automatically by the panel. Read-only.');
+
+      // A `SidebarCard` is a role=button with delete/hide actions. There is nothing to select here —
+      // a system transformation has no editor — and nothing to reorder or remove.
+      expect(prepended).not.toHaveAttribute('role', 'button');
+      expect(prepended.querySelector('button')).toBeNull();
+    });
+
+    it('replaces the empty state when the user has no transformations of their own', () => {
+      // The section is showing rows, so "No transformations" would contradict what is on screen.
+      expect(renderWithSystemTransformations([])).toHaveLength(2);
+      expect(screen.queryByText('No transformations')).not.toBeInTheDocument();
+    });
   });
 
   it('should always render transformations section even when no transformations exist', async () => {
@@ -71,7 +162,7 @@ describe('QueryEditorSidebar', () => {
     expect(screen.getByText('No transformations')).toBeInTheDocument();
   });
 
-  it('does not show section empty states when queries exist but transformations do not', () => {
+  it('does not show section empty states when queries exist but transformations do not', async () => {
     const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
 
     renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
@@ -80,6 +171,7 @@ describe('QueryEditorSidebar', () => {
       selectedQuery: queries[0],
     });
 
+    expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
     expect(screen.queryByText('No queries or expressions')).not.toBeInTheDocument();
     expect(screen.queryByText('No transformations')).not.toBeInTheDocument();
   });
@@ -95,7 +187,7 @@ describe('QueryEditorSidebar', () => {
     expect(screen.getByText('No transformations')).toBeInTheDocument();
   });
 
-  it('should only render DataTransformerConfig cards and not CustomTransformerDefinition', () => {
+  it('should only render DataTransformerConfig cards and not CustomTransformerDefinition', async () => {
     const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
 
     const transformations: Transformation[] = [
@@ -109,20 +201,14 @@ describe('QueryEditorSidebar', () => {
       selectedQuery: queries[0],
     });
 
-    // Should render both transformation cards
-    expect(screen.getByRole('button', { name: /select card organize/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /select card reduce/i })).toBeInTheDocument();
+    expect(await screen.findByAltText('Test logo')).toBeInTheDocument();
 
-    // Count total transformation cards (should be 2).
-    // Filter to "Select card" buttons only, excluding the "Add below" ("+" icon) buttons.
-    const transformCards = screen.getAllByRole('button').filter((button) => {
-      const label = button.getAttribute('aria-label') || '';
-      return label.startsWith('Select card') && (label.includes('organize') || label.includes('reduce'));
-    });
-    expect(transformCards).toHaveLength(2);
+    // getByRole throws on duplicates, so this also asserts exactly one card each.
+    expect(screen.getByRole('button', { name: 'organize' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'reduce' })).toBeInTheDocument();
   });
 
-  it('should handle mix of query cards and transformation cards', () => {
+  it('should handle mix of query cards and transformation cards', async () => {
     const queries: DataQuery[] = [
       { refId: 'A', datasource: { type: 'test', uid: 'test' } },
       { refId: 'B', datasource: { type: 'test', uid: 'test' } },
@@ -134,12 +220,13 @@ describe('QueryEditorSidebar', () => {
       selectedQuery: queries[0],
     });
 
-    // Should render both query cards
-    expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /select card B/i })).toBeInTheDocument();
+    // Should render both query cards, each with its data source logo
+    expect(await screen.findAllByAltText('Test logo')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'B' })).toBeInTheDocument();
 
     // Should render transformation card
-    expect(screen.getByRole('button', { name: /select card organize/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'organize' })).toBeInTheDocument();
   });
 
   it('renders draggable cards with their actions without nesting interactive controls', async () => {
@@ -158,6 +245,37 @@ describe('QueryEditorSidebar', () => {
     const results = await axe.run(container, { runOnly: ['nested-interactive'] });
 
     expect(results.violations.flatMap((violation) => violation.nodes.map((node) => node.html))).toEqual([]);
+  });
+
+  it('gives every query and transformation card a keyboard reorder handle named after the card', async () => {
+    const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
+
+    renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
+      queries,
+      transformations: [organizeTransformation],
+      selectedQuery: queries[0],
+    });
+
+    // The test type config capitalises type labels; production uses lowercase ones.
+    expect(await screen.findByRole('button', { name: /^reorder query A$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^reorder transformation organize$/i })).toBeInTheDocument();
+  });
+
+  it('offers no reorder handles in multi-select mode, where dragging is disabled', async () => {
+    const queries: DataQuery[] = [{ refId: 'A', datasource: { type: 'test', uid: 'test' } }];
+
+    const { container } = renderWithQueryEditorProvider(<QueriesAndTransformationsView />, {
+      queries,
+      transformations: [organizeTransformation],
+      selectedQuery: queries[0],
+      uiStateOverrides: { multiSelectMode: true },
+    });
+
+    await waitFor(() =>
+      expect(container.querySelector('[data-rfd-droppable-id="query-sidebar-queries"]')).toBeInTheDocument()
+    );
+    expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reorder/ })).not.toBeInTheDocument();
   });
 
   describe('Queries & Expressions header split button', () => {
@@ -203,12 +321,12 @@ describe('QueryEditorSidebar', () => {
       });
 
       await user.click(screen.getByRole('button', { name: /queries & expressions/i }));
-      expect(screen.queryByRole('button', { name: /select card A/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'A' })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'More add options' }));
       await user.click(screen.getByRole('menuitem', { name: /add expression/i }));
 
-      expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
     });
 
     it('should expand collapsed queries section when opening the saved query picker', async () => {
@@ -221,13 +339,13 @@ describe('QueryEditorSidebar', () => {
       });
 
       await user.click(screen.getByRole('button', { name: /queries & expressions/i }));
-      expect(screen.queryByRole('button', { name: /select card A/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'A' })).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'More add options' }));
       await user.click(screen.getByRole('menuitem', { name: 'Add saved query' }));
 
       expect(mockQueryLibrary.openDrawer).toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: /select card A/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'A' })).toBeInTheDocument();
     });
 
     it.each([
@@ -243,13 +361,13 @@ describe('QueryEditorSidebar', () => {
 
       if (collapse) {
         await user.click(screen.getByRole('button', { name: /^transformations$/i }));
-        expect(screen.queryByRole('button', { name: /select card organize/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'organize' })).not.toBeInTheDocument();
       }
 
       await user.click(screen.getByRole('button', { name: 'More add options' }));
       await user.click(screen.getByRole('menuitem', { name: 'Add transformation' }));
 
-      expect(screen.getByRole('button', { name: /select card organize/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'organize' })).toBeInTheDocument();
       expect(setPendingTransformation).toHaveBeenCalledWith({ insertAfter: undefined });
       expect(mockReportInteraction).toHaveBeenCalledWith(
         'grafana_panel_edit_next_interaction',
@@ -291,7 +409,7 @@ describe('QueryEditorSidebar', () => {
     );
   });
 
-  it('should render "Add below" buttons for both query/expression and transformation cards', () => {
+  it('should render "Add below" buttons for both query/expression and transformation cards', async () => {
     const queries: DataQuery[] = [
       { refId: 'A', datasource: { type: 'test', uid: 'test' } },
       { refId: 'B', datasource: { type: 'test', uid: 'test' } },
@@ -302,6 +420,8 @@ describe('QueryEditorSidebar', () => {
       transformations: [organizeTransformation],
       selectedQuery: queries[0],
     });
+
+    expect(await screen.findAllByAltText('Test logo')).toHaveLength(2);
 
     // Query cards should have an "Add below" button
     expect(screen.getByRole('button', { name: /add below A/i })).toBeInTheDocument();

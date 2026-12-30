@@ -1,0 +1,52 @@
+import { ArgTypes, Meta } from '@storybook/addon-docs/blocks';
+import { CodeMirrorInlineInput } from './InlineInputLazy';
+
+<Meta title="MDX|CodeMirrorInlineInput" component={CodeMirrorInlineInput} />
+
+# CodeMirrorInlineInput
+
+A single-line text input with a placeholder and optional Grafana variable
+highlighting and suggestions. Long values wrap visually, and the input strips
+newlines from pasted text.
+
+## When to use
+
+Use it for single-line values that can include Grafana variables. Use
+`DataLinkInput` when editing a Grafana data link with URL-specific completions.
+
+## Never use for
+
+No component-specific guidance documented yet.
+
+## Do's and don'ts
+
+No component-specific guidance documented yet.
+
+## Usage
+
+```tsx
+import { VariableOrigin } from '@grafana/data';
+import { CodeMirrorInlineInput } from '@grafana/ui/unstable';
+
+const suggestions = [{ value: 'region', label: 'Region', origin: VariableOrigin.Template }];
+
+<CodeMirrorInlineInput value={url} onChange={setUrl} aria-label="Dashboard URL" variableSuggestions={suggestions} />;
+```
+
+### Suggesting variables
+
+With `variableSuggestions`, typing `$` opens the suggestion list. Pass an empty
+array to highlight existing `${...}` references without offering suggestions.
+Use `variableCompletionOptions` to customize triggers, inserted text, and
+suggestion labels.
+
+## Accessibility
+
+The editable element is a `contenteditable`, so it cannot be associated with a
+label via `htmlFor`. Pass `aria-labelledby` (the id of a visible label) or
+`aria-label`. The optional `id` is applied to the wrapping element, so selectors
+like `#your-id [contenteditable="true"]` resolve to the editable.
+
+## Props
+
+<ArgTypes of={CodeMirrorInlineInput} />

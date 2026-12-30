@@ -7,10 +7,9 @@ import { t } from '@grafana/i18n';
 import { Icon, useTheme2 } from '@grafana/ui';
 
 import { type HoverState } from './NodeGraph';
+import { nodeR } from './consts';
 import { type NodeDatum } from './types';
 import { statToString } from './utils';
-
-export const nodeR = 40;
 
 // Nodes are drawn over the graph alongside user-supplied series colours, so these hold a fixed
 // value in both themes rather than following the theme surface.

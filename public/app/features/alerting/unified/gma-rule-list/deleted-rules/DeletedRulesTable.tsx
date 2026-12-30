@@ -15,7 +15,7 @@ interface DeletedRulesTableProps<Rule extends DeletedRule> {
   /** Pre-resolved user names from IAM getDisplayMapping: uid → display name */
   userNames: Record<string, string>;
   onReview: (rule: Rule) => void;
-  onRestore: (rule: Rule) => void;
+  onClone: (rule: Rule) => void;
   hasMore: boolean;
   isLoadingMore: boolean;
   failure?: PagedFailure;
@@ -28,7 +28,7 @@ export function DeletedRulesTable<Rule extends DeletedRule>({
   folderPaths,
   userNames,
   onReview,
-  onRestore,
+  onClone,
   hasMore,
   isLoadingMore,
   failure,
@@ -99,8 +99,8 @@ export function DeletedRulesTable<Rule extends DeletedRule>({
           <Button size="sm" variant="secondary" onClick={() => onReview(row.original)}>
             <Trans i18nKey="alerting.recently-deleted.action.review">Review</Trans>
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => onRestore(row.original)}>
-            <Trans i18nKey="alerting.recently-deleted.action.restore">Restore</Trans>
+          <Button size="sm" variant="secondary" onClick={() => onClone(row.original)}>
+            <Trans i18nKey="alerting.recently-deleted.action.clone">Clone</Trans>
           </Button>
         </Stack>
       ),

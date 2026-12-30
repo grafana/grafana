@@ -32,7 +32,7 @@ func TestCompositeStore(t *testing.T) {
 			[]ReadStore{r1, r2},
 		}
 
-		_, err := store.Get(context.Background(), annotations.ItemQuery{}, nil)
+		_, err := store.Get(t.Context(), annotations.ItemQuery{}, nil)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "concurrent job panic")
 	})
@@ -97,7 +97,7 @@ func TestCompositeStore(t *testing.T) {
 			{TimeEnd: 1, Time: 1},
 		}
 
-		items, _ := store.Get(context.Background(), annotations.ItemQuery{}, nil)
+		items, _ := store.Get(t.Context(), annotations.ItemQuery{}, nil)
 		require.Equal(t, expected, items)
 	})
 
@@ -126,7 +126,7 @@ func TestCompositeStore(t *testing.T) {
 			{Tag: "key2:val2"},
 		}
 
-		res, _ := store.GetTags(context.Background(), annotations.TagsQuery{})
+		res, _ := store.GetTags(t.Context(), annotations.TagsQuery{})
 		require.Equal(t, expected, res.Tags)
 	})
 
@@ -149,7 +149,7 @@ func TestCompositeStore(t *testing.T) {
 		}
 
 		query := annotations.ItemQuery{}
-		_, err := store.Get(context.Background(), query, nil)
+		_, err := store.Get(t.Context(), query, nil)
 		require.NoError(t, err)
 		require.Equal(t, int64(0), query.From)
 	})

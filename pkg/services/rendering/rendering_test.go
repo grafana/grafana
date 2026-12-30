@@ -100,6 +100,36 @@ func TestGenerateImageRendererURL_CallbackOrg(t *testing.T) {
 	}
 }
 
+func TestGenerateImageRendererURL_Timezone(t *testing.T) {
+	rs := &RenderingService{
+		Cfg:                 &setting.Cfg{RendererServerUrl: "http://renderer.example/render"},
+		rendererCallbackURL: "http://grafana.example/",
+	}
+
+	for input, want := range map[string]string{
+		"":                  "",
+		"America/Sao_Paulo": "America/Sao_Paulo",
+		"Etc/GMT+3":         "Etc/GMT+3",
+		"UTC+03:30":         "UTC-03:30",
+		"UTC-3":             "UTC+3",
+		"UTC+0530":          "UTC-0530",
+		"UTC-04:60":         "UTC+04:60",
+		"UTC+invalid":       "UTC-invalid",
+		"Local":             "Local",
+		"Unknown":           "Unknown",
+	} {
+		t.Run(input, func(t *testing.T) {
+			opts, err := ParseRenderQuery(url.Values{"tz": {input}}, rs.Cfg)
+			require.NoError(t, err)
+			opts.Path = "d/uid"
+
+			rendererURL, err := rs.generateImageRendererURL(RenderPNG, opts, "render-key")
+			require.NoError(t, err)
+			require.Equal(t, []string{want}, rendererURL.Query()["timezone"])
+		})
+	}
+}
+
 func TestRenderErrorImage(t *testing.T) {
 	path, err := filepath.Abs("../../../")
 	require.NoError(t, err)
@@ -140,7 +170,7 @@ func TestRenderUnavailableError(t *testing.T) {
 		log: log.New("test"),
 	}
 	opts := Opts{ErrorOpts: ErrorOpts{ErrorRenderUnavailable: true}}
-	result, err := rs.Render(context.Background(), RenderPNG, opts)
+	result, err := rs.Render(t.Context(), RenderPNG, opts)
 	assert.Equal(t, ErrRenderUnavailable, err)
 	assert.Nil(t, result)
 }
@@ -272,7 +302,7 @@ func TestRenderingServiceGetRemotePluginVersion(t *testing.T) {
 
 	t.Run("When renderer responds with 500 should retry until success", func(t *testing.T) {
 		tries := uint(0)
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			tries++
 

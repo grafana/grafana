@@ -174,7 +174,7 @@ func TestRemoteIndexStore_UploadRejectsNonRegularFiles(t *testing.T) {
 
 	// Add a symlink into the bleve index directory
 	externalFile := filepath.Join(t.TempDir(), "secret.txt")
-	require.NoError(t, os.WriteFile(externalFile, []byte("secret"), 0600))
+	require.NoError(t, os.WriteFile(externalFile, []byte("secret"), 0o600))
 	require.NoError(t, os.Symlink(externalFile, filepath.Join(srcDir, "sneaky.zap")))
 
 	meta := IndexMeta{BuildVersion: "11.0.0", LatestResourceVersion: 10}
@@ -271,7 +271,7 @@ func TestRemoteIndexStore_UploadExcludesMetaJSON(t *testing.T) {
 
 	srcDir := createTestBleveIndex(t)
 	// Plant a stale snapshot manifest in the source directory
-	require.NoError(t, os.WriteFile(filepath.Join(srcDir, snapshotManifestFile), []byte(`{"stale":"data"}`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(srcDir, snapshotManifestFile), []byte(`{"stale":"data"}`), 0o600))
 
 	meta := IndexMeta{BuildVersion: "11.0.0", LatestResourceVersion: 10}
 	indexKey, err := UploadIndexSnapshot(ctx, store, ns, srcDir, meta, testLogger)
@@ -402,7 +402,7 @@ func TestRemoteIndexStore_StoreErrors(t *testing.T) {
 
 func TestRetryRemoteIndexStoreValue(t *testing.T) {
 	useFastSnapshotStoreRetries(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var attempts int
 	got, err := retryRemoteIndexStoreValue(ctx, snapshotStoreOpListIndexKeys, testLogger, func() (string, error) {
@@ -419,7 +419,7 @@ func TestRetryRemoteIndexStoreValue(t *testing.T) {
 
 func TestRetryRemoteIndexStoreValue_NonRetryable(t *testing.T) {
 	useFastSnapshotStoreRetries(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var attempts int
 	_, err := retryRemoteIndexStoreValue(ctx, snapshotStoreOpListIndexKeys, testLogger, func() (string, error) {

@@ -36,6 +36,8 @@ const SQLEditor = lazy(() =>
 // Account for the editor border to prevent clipping
 const EDITOR_BORDER_ADJUSTMENT = 2; // 1px border on top and bottom
 const SCHEMA_INSPECTOR_OPEN_KEY = 'grafana.sql-expression.schema-inspector-open';
+// Function completions resolve together with column completions, so a slow schema fetch must not hold them back.
+const SCHEMA_COMPLETION_TIMEOUT_MS = 1500;
 
 export interface SqlExprProps {
   refIds: Array<SelectableValue<string>>;
@@ -66,8 +68,10 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
     error: schemasError,
     isFeatureEnabled: isSchemasFeatureEnabled,
     refetch: refetchSchemas,
+    getCurrentSchemas,
   } = useSQLSchemas({
     queries,
+    expressionRefId: query.refId,
     enabled: true,
     timeRange: interpolationRange,
     scopedVars: interpolationScopedVars,
@@ -94,12 +98,17 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
         }
 
         // Share Schema Inspector's source of truth: it reflects SQL-converted columns and includes hidden queries.
-        // Mirror its loading/error states too, since the hook keeps the previous schemas during a refetch.
+        // Waiting for current schemas keeps completions and Schema Inspector in agreement after source queries change.
         if (isSchemasFeatureEnabled) {
-          if (schemasLoading || schemasError || !table || !schemas) {
+          if (!table) {
             return [];
           }
-          const tableSchema = findTableSchema(schemas.sqlSchemas, table);
+          // The fetch keeps running after a timeout, so the next completion picks up its columns.
+          const currentSchemas = await resolveWithin(getCurrentSchemas(), SCHEMA_COMPLETION_TIMEOUT_MS);
+          if (!currentSchemas) {
+            return [];
+          }
+          const tableSchema = findTableSchema(currentSchemas.sqlSchemas, table);
           return tableSchema?.error ? [] : toSchemaColumnCompletions(tableSchema?.columns);
         }
 
@@ -122,15 +131,13 @@ export const SqlExpr = ({ onChange, refIds, query, alerting = false, queries, me
     }),
     [
       columnAutoCompleteEnabled,
+      getCurrentSchemas,
       interpolationFilters,
       interpolationRange,
       interpolationScopedVars,
       isSchemasFeatureEnabled,
       queries,
       refIds,
-      schemas,
-      schemasError,
-      schemasLoading,
     ]
   );
 
@@ -394,6 +401,14 @@ const getStyles = (theme: GrafanaTheme2) => ({
 function findTableSchema(sqlSchemas: SQLSchemas, table: string) {
   const refId = Object.keys(sqlSchemas).find((key) => key.toLowerCase() === table.toLowerCase());
   return refId === undefined ? undefined : sqlSchemas[refId];
+}
+
+function resolveWithin<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 function toSchemaColumnCompletions(columns: SQLSchemaField[] | null | undefined) {

@@ -68,6 +68,15 @@ describe('ResultItem', () => {
     expect(screen.getByTestId('icon-exchange-alt')).toBeInTheDocument();
   });
 
+  it('renders the Grafana Cloud badge for a grafana-cloud search result', async () => {
+    config.provisioningEnabled = true;
+    const action = createActionImpl({ managedBy: 'grafana-cloud' });
+    const { user } = render(<ResultItem action={action} active={false} currentRootActionId="" />);
+
+    await user.hover(screen.getByTestId('icon-exchange-alt'));
+    expect(await screen.findByText('Managed by: Grafana Cloud')).toBeInTheDocument();
+  });
+
   it('does not render the managed badge when provisioning toggle is off', () => {
     config.provisioningEnabled = false;
     const action = createActionImpl({ managedBy: ManagerKind.Repo });

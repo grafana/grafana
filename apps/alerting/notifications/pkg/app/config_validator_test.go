@@ -42,7 +42,7 @@ func failIfCalled(t *testing.T) func(context.Context, string) error {
 }
 
 func TestNewConfigValidator(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// The same validator is attached to every served version of the kind, so
 	// each case runs against both.

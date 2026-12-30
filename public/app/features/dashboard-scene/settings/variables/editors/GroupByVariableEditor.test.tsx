@@ -1,5 +1,6 @@
 import { act, render, waitFor, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { type MetricFindValue, VariableSupportType } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -11,17 +12,25 @@ import { LegacyVariableQueryEditor } from 'app/features/variables/editor/LegacyV
 
 import { getGroupByVariableOptions, GroupByVariableEditor } from './GroupByVariableEditor';
 
-const defaultDatasource = mockDataSource({
-  name: 'Default Test Data Source',
-  uid: 'test-ds',
-  type: 'test',
-});
+const defaultDatasource = mockDataSource(
+  {
+    name: 'Default Test Data Source',
+    uid: 'test-ds',
+    type: 'test',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
-const promDatasource = mockDataSource({
-  name: 'Prometheus',
-  uid: 'prometheus',
-  type: 'prometheus',
-});
+const promDatasource = mockDataSource(
+  {
+    name: 'Prometheus',
+    uid: 'prometheus',
+    type: 'prometheus',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
 const mockGetGroupByKeys = jest.fn().mockReturnValue([
   { text: 'job', value: 'job' },
@@ -53,6 +62,11 @@ jest.mock('@grafana/runtime', () => ({
     getGroupByKeys: mockGetGroupByKeys,
   })),
 }));
+
+beforeEach(() => {
+  // The picker lists data sources from the async cache
+  seedDataSources([defaultDatasource, promDatasource], { legacySrv: 'none' });
+});
 describe('GroupByVariableEditor', () => {
   beforeAll(() => {
     mockBoundingClientRect({

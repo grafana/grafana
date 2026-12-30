@@ -404,7 +404,7 @@ func TestNatsNotifierWatch_ClosesAndUnsubscribesOnContextCancel(t *testing.T) {
 		expiry := NewWatchExpiry()
 		n := newNatsNotifier(sub, expiry, nil, &logging.NoOpLogger{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		out := n.Watch(ctx, WatchOptions{})
 		cancel()
 
@@ -542,7 +542,7 @@ func TestNATSWatchRecovery(t *testing.T) {
 	defer func() {
 		pubConn.Close()
 		sub.StopAsync()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 		require.NoError(t, sub.AwaitTerminated(ctx))
 	}()

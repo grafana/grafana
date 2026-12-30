@@ -1,7 +1,6 @@
 package store_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -10,7 +9,7 @@ import (
 )
 
 func BenchmarkSaveAlertInstances(b *testing.B) {
-	ctx := context.Background()
+	ctx := b.Context()
 
 	benchmarkRun := func(b *testing.B, instanceCount, labelCount int) {
 		ng, _, ruleStore := tests.SetupTestEnv(b, baseIntervalSeconds)
@@ -44,14 +43,14 @@ func BenchmarkSaveAlertInstances(b *testing.B) {
 		b.ResetTimer()
 
 		for range b.N {
-			err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule.GetKeyWithGroup(), instances)
+			err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule.GetRuleKey(), instances)
 			if err != nil {
 				b.Fatalf("error: %s", err)
 			}
 
 			// Clean up instances.
 			b.StopTimer()
-			err = ng.InstanceStore.DeleteAlertInstancesByRule(ctx, alertRule.GetKeyWithGroup())
+			err = ng.InstanceStore.DeleteAlertInstancesByRule(ctx, alertRule.GetRuleKey())
 			if err != nil {
 				b.Fatalf("error: %s", err)
 			}

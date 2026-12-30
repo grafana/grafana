@@ -90,4 +90,32 @@ describe('OptionsPaneCategory', () => {
       expect(screen.queryByText(childText)).not.toBeInTheDocument();
     });
   });
+
+  describe('when its first item arrives', () => {
+    function renderWithItems(itemsCount: number) {
+      return (
+        <OptionsPaneCategory id={categoryId} title="Test category" itemsCount={itemsCount}>
+          <div>{childText}</div>
+        </OptionsPaneCategory>
+      );
+    }
+
+    it('expands a category that was collapsed for having no items', () => {
+      const { rerender } = render(renderWithItems(0));
+      expect(screen.queryByText(childText)).not.toBeInTheDocument();
+
+      rerender(renderWithItems(1));
+
+      expect(screen.getByText(childText)).toBeInTheDocument();
+    });
+
+    it('stays collapsed when saved state is collapsed', () => {
+      setLocalStorageState(false);
+      const { rerender } = render(renderWithItems(0));
+
+      rerender(renderWithItems(1));
+
+      expect(screen.queryByText(childText)).not.toBeInTheDocument();
+    });
+  });
 });

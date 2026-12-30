@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -59,7 +60,6 @@ func TestAcquireNameValidation(t *testing.T) {
 
 func TestAcquireTTLValidation(t *testing.T) {
 	const minTTL = 100 * time.Millisecond
-	m := lease.NewManager(newMapKV(), "holder-validation", "test", nil, lease.WithInternalMinTTL(minTTL), lease.WithGarbageCollectionDisabled)
 
 	testCases := []struct {
 		d       time.Duration
@@ -76,16 +76,20 @@ func TestAcquireTTLValidation(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.d.String(), func(t *testing.T) {
-			l, err := m.Acquire(t.Context(), "ttl-validation", lease.WithTTL(tc.d))
+			// A fake clock keeps Acquire->Release from outliving a minTTL lease on a loaded machine.
+			synctest.Test(t, func(t *testing.T) {
+				m := lease.NewManager(newMapKV(), "holder-validation", "test", nil, lease.WithInternalMinTTL(minTTL), lease.WithGarbageCollectionDisabled)
+				l, err := m.Acquire(t.Context(), "ttl-validation", lease.WithTTL(tc.d))
 
-			if tc.isValid {
-				require.NoError(t, err)
-				require.NoError(t, m.Release(t.Context(), l))
-			} else {
-				require.Error(t, err)
-				require.ErrorContains(t, err, "invalid TTL")
-				require.Nil(t, l)
-			}
+				if tc.isValid {
+					require.NoError(t, err)
+					require.NoError(t, m.Release(t.Context(), l))
+				} else {
+					require.Error(t, err)
+					require.ErrorContains(t, err, "invalid TTL")
+					require.Nil(t, l)
+				}
+			})
 		})
 	}
 }

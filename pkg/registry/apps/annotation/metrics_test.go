@@ -73,7 +73,7 @@ func TestPgxPoolCollector(t *testing.T) {
 	cfg, err := pgxpool.ParseConfig("postgres://localhost:1/annotations")
 	require.NoError(t, err)
 	cfg.MaxConns = 7
-	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 

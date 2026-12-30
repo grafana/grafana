@@ -66,7 +66,7 @@ func TestIntegrationReadHonoursDeadlineWhenPoolExhausted(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(ds.Close)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	storeID := ulid.Make().String()
 	for b := range 5 {
 		writes := make(storage.Writes, 0, 100)
@@ -106,5 +106,36 @@ func TestIntegrationReadHonoursDeadlineWhenPoolExhausted(t *testing.T) {
 		holder.Stop()
 		<-done
 		t.Fatal("read blocked on the exhausted pool past its deadline")
+	}
+}
+
+func TestNewStoreReportsInvalidDatabaseConfig(t *testing.T) {
+	cfg := setting.NewCfg()
+	sec, err := cfg.Raw.NewSection("database")
+	require.NoError(t, err)
+	for k, v := range map[string]string{"type": "mysql", "host": "1.2.3.4:5678", "name": "test_db", "mysql_interpolate_params": "ture"} {
+		_, err = sec.NewKey(k, v)
+		require.NoError(t, err)
+	}
+
+	_, err = NewStore(cfg, log.NewNopLogger())
+	require.ErrorContains(t, err, "mysql_interpolate_params")
+}
+
+func TestNewStoreDoesNotLeakDatabasePassword(t *testing.T) {
+	cfg := setting.NewCfg()
+	sec, err := cfg.Raw.NewSection("database")
+	require.NoError(t, err)
+	_, err = sec.NewKey("url", "")
+	require.NoError(t, err)
+
+	for _, u := range []string{
+		"mysql://grafana:s3cr3t-pw@1.2.3.4:5678/db%zz",   // invalid escape
+		"mysql://grafana:s3cr3t/pw@1.2.3.4:5678/grafana", // unescaped slash in the password
+	} {
+		sec.Key("url").SetValue(u)
+		_, err = NewStore(cfg, log.NewNopLogger())
+		require.Error(t, err, u)
+		require.NotContains(t, err.Error(), "s3cr3t", u)
 	}
 }

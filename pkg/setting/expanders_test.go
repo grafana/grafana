@@ -32,7 +32,7 @@ func TestExpandVar_EnvSuccessful(t *testing.T) {
 }
 
 func TestExpandVar_FileSuccessful(t *testing.T) {
-	f, err := os.CreateTemp(os.TempDir(), "file expansion *")
+	f, err := os.CreateTemp(t.TempDir(), "file expansion *")
 	require.NoError(t, err)
 	file := f.Name()
 
@@ -54,7 +54,7 @@ func TestExpandVar_FileSuccessful(t *testing.T) {
 func TestExpandVar_FileDoesNotExist(t *testing.T) {
 	got, err := ExpandVar(
 		fmt.Sprintf("$__file{%s%sthisisnotarealfile_%d}",
-			os.TempDir(),
+			t.TempDir(),
 			string(os.PathSeparator),
 			rand.Int63()),
 	)

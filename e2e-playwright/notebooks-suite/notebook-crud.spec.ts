@@ -103,7 +103,15 @@ test.describe('Notebook create, rename, and delete', () => {
     await page.goto('/notebooks');
     // Scoped by search rather than relying on this notebook being the newest - the pagination
     // spec's 21 concurrent creates can otherwise push it past the default first page.
+    // The search is debounced, so until its filtered request lands the page still shows the
+    // unfiltered list - which can already contain this notebook. Acting on that row lets the
+    // reload remount the table underneath the open row menu and the confirm modal.
+    const filteredSearch = page.waitForResponse(
+      (response) =>
+        response.url().includes('/notebooks/search') && (response.request().postData() ?? '').includes(finalTitle)
+    );
     await page.getByTestId(selectors.pages.Notebooks.List.searchInput).fill(finalTitle);
+    await filteredSearch;
     const row = page.getByTestId(selectors.pages.Notebooks.List.table.row(notebookUid!));
     await expect(row).toBeVisible();
 

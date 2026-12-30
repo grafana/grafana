@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom-v5-compat';
 import { locationUtil } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { Alert, Button, Stack, Text } from '@grafana/ui';
-import { useGetCombinedFolderQuery, useUpdateFolder } from 'app/api/clients/folder/v1beta1/hooks';
+import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks';
 import { Page } from 'app/core/components/Page/Page';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -14,15 +14,15 @@ import { VariablesTable } from '../variables-management/components/VariablesTabl
 import { getVariableFolderUid } from '../variables-management/utils';
 
 import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDetailsActions';
+import { FolderPageTitle } from './components/FolderPageTitle';
 import { useNavModel } from './hooks/useNavModel';
 
 const VARIABLE_EDIT_URL = '/dashboards/variables/edit/';
 
-export function BrowseFolderVariablesPage() {
+function BrowseFolderVariablesPage() {
   const { uid: folderUID = '' } = useParams();
   const navigate = useNavigate();
   const { data: folderDTO, isLoading: isFolderLoading } = useGetCombinedFolderQuery(folderUID);
-  const [saveFolder] = useUpdateFolder();
   const navModel = useNavModel(folderDTO, 'variables');
 
   const { data: variables = [], isLoading: isVariablesLoading } = useListAllVariablesQuery();
@@ -40,20 +40,6 @@ export function BrowseFolderVariablesPage() {
     [folderVariables]
   );
 
-  const onEditTitle = folderUID
-    ? async (newValue: string) => {
-        if (folderDTO) {
-          const result = await saveFolder({
-            ...folderDTO,
-            title: newValue,
-          });
-          if ('error' in result) {
-            throw result.error;
-          }
-        }
-      }
-    : undefined;
-
   const isLoading = isFolderLoading || isVariablesLoading;
   const canCreate = contextSrv.hasPermission(AccessControlAction.VariablesCreate);
   const canWrite = contextSrv.hasPermission(AccessControlAction.VariablesWrite);
@@ -62,7 +48,7 @@ export function BrowseFolderVariablesPage() {
     <Page
       navId="dashboards/browse"
       pageNav={navModel}
-      onEditTitle={onEditTitle}
+      renderTitle={(title) => <FolderPageTitle title={title} folder={folderDTO} />}
       actions={folderDTO && <FolderDetailsActions folderDTO={folderDTO} />}
     >
       <Page.Contents isLoading={isLoading}>

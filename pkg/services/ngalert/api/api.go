@@ -22,6 +22,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/inhibition_rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/routes"
+	"github.com/grafana/grafana/pkg/services/ngalert/prom/groupwriter"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning"
 	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/rules/legacy"
@@ -64,6 +65,7 @@ type API struct {
 	QuotaService          quota.Service
 	TransactionManager    provisioning.TransactionManager
 	ProvenanceStore       provisioning.ProvisioningStore
+	RuleMutationValidator provisioning.RuleMutationValidator
 	RuleStore             RuleStore
 	AlertingStore         store.AlertingStore
 	AdminConfigStore      store.AdminConfigurationStore
@@ -94,6 +96,8 @@ type API struct {
 	// ExternalRulerSync gates manual convert-API rule imports when external
 	// ruler sync owns the org's rules. Always set in RegisterAPIEndpoints.
 	ExternalRulerSync externalRulerSyncChecker
+	// ConvertedGroups writes the rule groups the convert API imports, and their rule sequences.
+	ConvertedGroups *groupwriter.Writer
 
 	// Hooks can be used to replace API handlers for specific paths.
 	Hooks *Hooks
@@ -118,6 +122,7 @@ func (api *API) RegisterAPIEndpoints(m *metrics.API) {
 		api.MultiOrgAlertmanager,
 		accesscontrol.NewAlertmanagerImportsAccess(api.AccessControl),
 		api.ExternalRulerSync,
+		api.ConvertedGroups,
 		m.ConvertRequests,
 	)
 
@@ -162,6 +167,7 @@ func (api *API) RegisterAPIEndpoints(m *metrics.API) {
 			amRefresher:        api.MultiOrgAlertmanager,
 			featureManager:     api.FeatureManager,
 			userService:        api.UserService,
+			ruleValidator:      api.RuleMutationValidator,
 		},
 	), m)
 	api.RegisterTestingApiEndpoints(NewTestingApi(

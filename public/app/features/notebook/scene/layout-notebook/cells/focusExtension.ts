@@ -143,6 +143,24 @@ export function navigationKeymap(onNavigate: (direction: 'up' | 'down') => void)
   ];
 }
 
+/**
+ * A Backspace keymap that asks the layout to delete the cell only while the editor's own document
+ * is empty. Prec.highest wins over basicSetup's default Backspace binding, and a plain `'Backspace'`
+ * entry only matches the unmodified key — modified shortcuts stay with CodeMirror.
+ */
+export function backspaceKeymap(onBackspace: () => void): Extension[] {
+  return [
+    Prec.highest(
+      keymap.of([
+        {
+          key: 'Backspace',
+          run: (view) => (view.state.doc.length === 0 ? (onBackspace(), true) : false),
+        },
+      ])
+    ),
+  ];
+}
+
 export function scrollMarginExtension(theme: GrafanaTheme2): Extension {
   return EditorView.theme({
     '&': {

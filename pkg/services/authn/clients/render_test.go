@@ -1,7 +1,6 @@
 package clients
 
 import (
-	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -118,7 +117,7 @@ func TestRender_Authenticate(t *testing.T) {
 			renderService.EXPECT().GetRenderUser(gomock.Any(), tt.renderKey, tt.req.OrgID).Return(tt.expectedRenderUsr, tt.expectedRenderUsr != nil)
 
 			c := ProvideRender(renderService)
-			identity, err := c.Authenticate(context.Background(), tt.req)
+			identity, err := c.Authenticate(t.Context(), tt.req)
 			if tt.expectedErr != nil {
 				require.ErrorIs(t, err, tt.expectedErr)
 				assert.NotContains(t, err.Error(), tt.renderKey)
@@ -163,7 +162,7 @@ func TestRender_Test(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			c := ProvideRender(&rendering.MockService{})
-			assert.Equal(t, tt.expected, c.Test(context.Background(), tt.req))
+			assert.Equal(t, tt.expected, c.Test(t.Context(), tt.req))
 		})
 	}
 }

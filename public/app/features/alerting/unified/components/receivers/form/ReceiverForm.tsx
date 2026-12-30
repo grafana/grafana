@@ -211,6 +211,7 @@ export function ReceiverForm<R extends ChannelValues>({
               isEditable={isEditable}
               isTestable={isTestable}
               canModifyProtectedFields={canModifyProtectedFields}
+              alertManagerSourceName={alertManagerSourceName}
               customValidators={customValidators ? customValidators[field.type] : undefined}
             />
           );

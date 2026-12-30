@@ -1,5 +1,6 @@
 import { mockStandardFieldConfigOptions } from '../../test/helpers/fieldConfig';
 import { getPanelPlugin } from '../../test/helpers/pluginMocks';
+import { numberOverrideProcessor } from '../field/overrides/processors';
 import { standardEditorsRegistry, standardFieldConfigEditorRegistry } from '../field/standardFieldConfigEditorRegistry';
 import { type FieldConfig } from '../types/dataFrame';
 import { FieldColorModeId } from '../types/fieldColor';
@@ -248,6 +249,61 @@ describe('getPanelOptionsWithDefaults', () => {
     });
   });
 
+  describe('when changing panel type with a categorical palette colored by value', () => {
+    const defaults = { color: { mode: FieldColorModeId.PaletteCategoricalNext, assignment: 'value' as const } };
+
+    it.each([
+      { name: 'does not support by value colors', settings: { byValueSupport: false } },
+      { name: 'colors by series', settings: { byValueSupport: true, bySeriesSupport: true } },
+    ])('keeps the palette but drops the value assignment when the panel $name', ({ settings }) => {
+      const result = runScenario({
+        defaults,
+        standardOptions: { [FieldConfigProperty.Color]: { settings } },
+        isAfterPluginChange: true,
+      });
+
+      expect(result.fieldConfig.defaults.color).toEqual({ mode: FieldColorModeId.PaletteCategoricalNext });
+    });
+
+    it.each([
+      { name: 'does not support by value colors', settings: { byValueSupport: false } },
+      { name: 'colors by series', settings: { byValueSupport: true, bySeriesSupport: true } },
+    ])('drops the value assignment from color overrides when the panel $name', ({ settings }) => {
+      const result = runScenario({
+        defaults: { color: { mode: FieldColorModeId.PaletteClassic } },
+        overrides: [
+          {
+            matcher: { id: 'byName', options: 'a' },
+            properties: [
+              {
+                id: FieldConfigProperty.Color,
+                value: { mode: FieldColorModeId.PaletteCategoricalNext, assignment: 'value' },
+              },
+            ],
+          },
+        ],
+        standardOptions: { [FieldConfigProperty.Color]: { settings } },
+        isAfterPluginChange: true,
+      });
+
+      expect(result.fieldConfig.overrides[0].properties[0].value).toEqual({
+        mode: FieldColorModeId.PaletteCategoricalNext,
+      });
+    });
+
+    it('keeps the value assignment when the panel prefers thresholds', () => {
+      const result = runScenario({
+        defaults,
+        standardOptions: {
+          [FieldConfigProperty.Color]: { settings: { byValueSupport: true, preferThresholdsMode: true } },
+        },
+        isAfterPluginChange: true,
+      });
+
+      expect(result.fieldConfig.defaults.color).toEqual(defaults.color);
+    });
+  });
+
   describe('when changing panel type to one that does not use standard field config', () => {
     it('should clean defaults', () => {
       const plugin = getPanelPlugin({ id: 'graph' });
@@ -412,6 +468,49 @@ describe('getPanelOptionsWithDefaults', () => {
       ]);
     });
 
+    it('drops expressions on options that cannot take one, like a slider or a switch, keeping their values', () => {
+      const plugin = getPanelPlugin({ id: 'graph' }).useFieldConfig({
+        useCustomConfig: (builder) => {
+          builder.addNumberInput({ name: 'Custom prop', path: 'customProp' });
+          builder.addCustomEditor({
+            id: 'lineWidth',
+            path: 'lineWidth',
+            name: 'Line width',
+            editor: () => null,
+            override: () => null,
+            process: numberOverrideProcessor,
+            shouldApply: () => true,
+          });
+          builder.addBooleanSwitch({ name: 'Show border', path: 'showBorder' });
+        },
+      });
+
+      const result = runScenario({
+        plugin,
+        defaults: {
+          custom: { lineWidth: 2 },
+          varMappings: { 'custom.customProp': '$c', 'custom.lineWidth': '$w', 'custom.showBorder': '$b' },
+        },
+        overrides: [
+          {
+            matcher: { id: 'byName', options: 'A-series' },
+            properties: [
+              { id: 'custom.lineWidth', value: 3 },
+              { id: 'varMappings.custom.lineWidth', value: '$w' },
+              { id: 'varMappings.custom.customProp', value: '$c' },
+            ],
+          },
+        ],
+      });
+
+      expect(result.fieldConfig.defaults.varMappings).toEqual({ 'custom.customProp': '$c' });
+      expect(result.fieldConfig.defaults.custom).toMatchObject({ lineWidth: 2 });
+      expect(result.fieldConfig.overrides[0].properties).toEqual([
+        { id: 'custom.lineWidth', value: 3 },
+        { id: 'varMappings.custom.customProp', value: '$c' },
+      ]);
+    });
+
     it('drops a varMappings.<id> override entry when the wrapped property id no longer exists in the registry', () => {
       const result = runScenario({
         defaults: {},
@@ -424,6 +523,40 @@ describe('getPanelOptionsWithDefaults', () => {
       });
 
       expect(result.fieldConfig.overrides[0].properties).toEqual([]);
+    });
+
+    it('leaves the editors registry unread when it runs before Grafana registers its editors', async () => {
+      // The registry is a module singleton and is already set up above, so load fresh copies
+      await jest.isolateModulesAsync(async () => {
+        const { numberOverrideProcessor: processNumber } = await import('../field/overrides/processors');
+        const { standardEditorsRegistry: editors } = await import('../field/standardFieldConfigEditorRegistry');
+        const { getPanelOptionsWithDefaults: withDefaults } = await import('./getPanelOptionsWithDefaults');
+        const { getPanelPlugin: makePlugin } = await import('../../test/helpers/pluginMocks');
+
+        const plugin = makePlugin({ id: 'graph' }).useFieldConfig({
+          standardOptions: {},
+          useCustomConfig: (builder) => {
+            builder.addCustomEditor({
+              id: 'lineWidth',
+              path: 'lineWidth',
+              name: 'Line width',
+              editor: () => null,
+              override: () => null,
+              process: processNumber,
+              shouldApply: () => true,
+            });
+          },
+        });
+
+        withDefaults({
+          plugin,
+          currentOptions: {},
+          currentFieldConfig: { defaults: { varMappings: { 'custom.lineWidth': '$w' } }, overrides: [] },
+          isAfterPluginChange: false,
+        });
+
+        expect(() => editors.setInit(() => [])).not.toThrow();
+      });
     });
   });
 });

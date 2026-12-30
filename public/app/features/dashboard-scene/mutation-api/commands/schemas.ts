@@ -862,9 +862,34 @@ const scopeSelectionSchema = z.union([
 // Literal (not the AnnoKey import) so this file stays free of the apiserver/scene graph.
 const useCrossDashboardVariablesAnnoKey = 'grafana.app/useCrossDashboardVariables';
 
+const stringOrStringsSchema = z.union([z.string(), z.array(z.string())]);
+
+const predefinedVariableValueSchema = z.discriminatedUnion('origin', [
+  z.object({
+    origin: z.literal('global'),
+    text: stringOrStringsSchema,
+    value: stringOrStringsSchema,
+  }),
+  z.object({
+    origin: z.literal('folder'),
+    folderUid: z.string().check(z.minLength(1), z.describe('Folder of the folder-scoped variable')),
+    text: stringOrStringsSchema,
+    value: stringOrStringsSchema,
+  }),
+]);
+
 const useCrossDashboardVariablesValueSchema = z.object({
   global: scopeSelectionSchema.check(z.describe('Which org-wide variables this dashboard receives')),
   folder: scopeSelectionSchema.check(z.describe('Which folder-scoped variables this dashboard receives')),
+  values: z.optional(
+    z
+      .record(z.string(), predefinedVariableValueSchema)
+      .check(
+        z.describe(
+          'Values this dashboard selects for its global/folder variables instead of their defaults, keyed by variable name. origin (and folderUid) must match the variable the value is for; otherwise it is ignored. Omit to keep the saved values; {} clears them.'
+        )
+      )
+  ),
 });
 
 const metadataAnnotationKeySchema = z

@@ -5,7 +5,7 @@ import { useAsync } from 'react-use';
 
 import {
   type DataSourceJsonData,
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   type DataSourcePluginOptionsEditorProps,
   updateDatasourcePluginJsonDataOption,
 } from '@grafana/data';
@@ -74,7 +74,7 @@ export function TraceToProfilesSettings({ options, onOptionsChange }: Props) {
             current={options.jsonData.tracesToProfiles?.datasourceUid}
             noDefault={true}
             width={40}
-            onChange={(ds: DataSourceInstanceSettings) => {
+            onChange={(ds: DataSourceInstanceListItem) => {
               updateDatasourcePluginJsonDataOption({ onOptionsChange, options }, 'tracesToProfiles', {
                 ...options.jsonData.tracesToProfiles,
                 datasourceUid: ds.uid,

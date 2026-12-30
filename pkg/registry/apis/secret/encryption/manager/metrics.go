@@ -28,20 +28,36 @@ var (
 			"operation": {OpEncrypt, OpDecrypt},
 		},
 	)
-	cacheReadsCounter = metricutil.NewCounterVecStartingAtZero(
+	cacheReadsCounter = newCacheReadsCounter()
+	cacheReadsByID    = newCacheReadCounters(cacheReadsCounter, "byId")
+	cacheReadsByLabel = newCacheReadCounters(cacheReadsCounter, "byLabel")
+)
+
+func newCacheReadsCounter() *prometheus.CounterVec {
+	return prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Namespace: metrics.ExporterName,
 			Subsystem: subsystem,
 			Name:      "encryption_cache_reads_total",
-			Help:      "A counter for encryption cache reads",
+			Help:      "Encryption cache reads by lookup method and result. Entries removed before lookup count as absent.",
 		},
-		[]string{"hit", "method"},
-		map[string][]string{
-			"hit":    {"true", "false"},
-			"method": {"byId", "byName"},
-		},
+		[]string{"hit", "method", "result"},
 	)
-)
+}
+
+type cacheReadCounters struct {
+	hit, absent, expired, namespaceMismatch prometheus.Counter
+}
+
+// Bind only valid hit/result combinations and expose them before the first lookup.
+func newCacheReadCounters(counter *prometheus.CounterVec, method string) *cacheReadCounters {
+	return &cacheReadCounters{
+		hit:               counter.WithLabelValues("true", method, "hit"),
+		absent:            counter.WithLabelValues("false", method, "absent"),
+		expired:           counter.WithLabelValues("false", method, "expired"),
+		namespaceMismatch: counter.WithLabelValues("false", method, "namespace_mismatch"),
+	}
+}
 
 func init() {
 	prometheus.MustRegister(

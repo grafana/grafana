@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
@@ -31,22 +31,26 @@ import { SelectedMixResourcesMsgModal } from './SelectedMixResourcesMsgModal';
 
 export interface Props {
   folderDTO?: FolderDTO;
+  /** Extra content shown inline after the action buttons while items are selected */
+  children?: ReactNode;
 }
 
 type BulkSelection = Omit<DashboardTreeSelection, 'panel' | '$all'>;
 
 /**
  * The open provisioned drawer and the context it was opened in. A snapshot, not the live values: a
- * repository pull or the job itself clears the selection, and the page can navigate to another
- * folder (browser back), while the drawer is still open.
+ * repository pull or the job itself clears the selection, the search re-runs, and the page can
+ * navigate to another folder (browser back), while the drawer is still open.
  */
 interface BulkAction {
   kind: 'delete' | 'move';
   selectedItems: BulkSelection;
   folderUid: string | undefined;
+  /** The one repository that manages every selected item, when there is one */
+  repositoryName: string | undefined;
 }
 
-export function BrowseActions({ folderDTO }: Props) {
+export function BrowseActions({ folderDTO, children }: Props) {
   const [bulkAction, setBulkAction] = useState<BulkAction>();
 
   const dispatch = useDispatch();
@@ -59,7 +63,7 @@ export function BrowseActions({ folderDTO }: Props) {
   const [, stateManager] = useSearchStateManager();
   const provisioningEnabled = config.provisioningEnabled;
 
-  const { hasProvisioned, hasNonProvisioned } = useSelectionProvisioningStatus(
+  const { hasProvisioned, hasNonProvisioned, getRepositoryName } = useSelectionProvisioningStatus(
     selectedItems,
     isItemManagedByRepository(folderDTO)
   );
@@ -114,7 +118,7 @@ export function BrowseActions({ folderDTO }: Props) {
 
     if (provisioningEnabled && hasProvisioned) {
       // Only provisioned items
-      setBulkAction({ kind: 'move', selectedItems, folderUid: folderDTO?.uid });
+      setBulkAction({ kind: 'move', selectedItems, folderUid: folderDTO?.uid, repositoryName: getRepositoryName() });
       return;
     }
 
@@ -141,7 +145,7 @@ export function BrowseActions({ folderDTO }: Props) {
       );
     } else if (hasProvisioned && provisioningEnabled) {
       // Only provisioned items
-      setBulkAction({ kind: 'delete', selectedItems, folderUid: folderDTO?.uid });
+      setBulkAction({ kind: 'delete', selectedItems, folderUid: folderDTO?.uid, repositoryName: getRepositoryName() });
     } else {
       // Only non-provisioned items
       appEvents.publish(
@@ -169,7 +173,7 @@ export function BrowseActions({ folderDTO }: Props) {
   return (
     <>
       {hasSelection && (
-        <Stack gap={1} data-testid="manage-actions">
+        <Stack gap={1} alignItems="center" data-testid="manage-actions">
           {moveButton}
 
           <Button
@@ -179,6 +183,7 @@ export function BrowseActions({ folderDTO }: Props) {
           >
             <Trans i18nKey="browse-dashboards.action.delete-button">Delete</Trans>
           </Button>
+          {children}
         </Stack>
       )}
       {/* The drawer outlives the selection: the job spends it, and the drawer stays open to show
@@ -197,6 +202,7 @@ export function BrowseActions({ folderDTO }: Props) {
           <BulkDeleteProvisionedResource
             selectedItems={bulkAction.selectedItems}
             folderUid={bulkAction.folderUid || ''}
+            repositoryName={bulkAction.repositoryName}
             onDismiss={closeBulkAction}
             onJobCreated={clearSelection}
           />
@@ -217,6 +223,7 @@ export function BrowseActions({ folderDTO }: Props) {
           <BulkMoveProvisionedResource
             selectedItems={bulkAction.selectedItems}
             folderUid={bulkAction.folderUid}
+            repositoryName={bulkAction.repositoryName}
             onDismiss={closeBulkAction}
             onJobCreated={clearSelection}
           />

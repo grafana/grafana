@@ -1,7 +1,6 @@
 package graphite
 
 import (
-	"context"
 	"io"
 	"strings"
 	"testing"
@@ -11,7 +10,7 @@ import (
 )
 
 func Test_CreateRequest(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	service := &Service{}
 	dsInfo := &datasourceInfo{
@@ -212,7 +211,7 @@ func Test_CreateRequest(t *testing.T) {
 }
 
 func Test_CreateRequest_Body(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	service := &Service{}
 	dsInfo := &datasourceInfo{URL: "http://graphite.example.com"}
 

@@ -8,7 +8,7 @@ import { type AbsoluteTimeRange, type FieldConfigSource, type PanelData } from '
  * @typeParam P - Panel options type for the panel being rendered.
  * @typeParam F - Field options type for the panel being rendered.
  *
- * @internal
+ * @public
  */
 export interface PanelRendererProps<P extends object = {}, F extends object = {}> {
   data?: PanelData;
@@ -36,7 +36,7 @@ type PanelRendererType<P extends object = {}, F extends object = {}> = React.Com
  * when Grafana starts. The implementation being used during runtime lives in Grafana
  * core.
  *
- * @internal
+ * @public
  */
 export let PanelRenderer: PanelRendererType = () => {
   return <div>PanelRenderer can only be used after Grafana instance has been started.</div>;

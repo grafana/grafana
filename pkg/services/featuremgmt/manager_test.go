@@ -1,7 +1,6 @@
 package featuremgmt
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,13 +14,13 @@ func TestFeatureManager(t *testing.T) {
 		require.True(t, ft.IsEnabledGlobally("c"))
 		require.False(t, ft.IsEnabledGlobally("d"))
 
-		require.Equal(t, map[string]bool{"a": true, "b": true, "c": true}, ft.GetEnabled(context.Background()))
+		require.Equal(t, map[string]bool{"a": true, "b": true, "c": true}, ft.GetEnabled(t.Context()))
 
 		// Explicit values
 		ft = WithManager("a", true, "b", false)
 		require.True(t, ft.IsEnabledGlobally("a"))
 		require.False(t, ft.IsEnabledGlobally("b"))
-		require.Equal(t, map[string]bool{"a": true}, ft.GetEnabled(context.Background()))
+		require.Equal(t, map[string]bool{"a": true}, ft.GetEnabled(t.Context()))
 	})
 
 	t.Run("check description and stage configs", func(t *testing.T) {

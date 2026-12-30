@@ -5,12 +5,12 @@ import { TableCellDisplayMode } from '../types';
 import { AutoCellRenderer, getCellRenderer } from './Cells/renderers';
 import type { MeasureCellHeight, MeasureCellHeightEntry, TextWrapFallback, TypographyCtx } from './types';
 import {
-  createTypographyContext,
   getCellOptions,
   getDataLinksHeightMeasurer,
   getDisplayName,
   getPillCellHeightMeasurer,
   getPillMetrics,
+  getTypographyContext,
   rendersAsJson,
   shouldTextWrap,
 } from './utils';
@@ -48,14 +48,14 @@ export function buildCellHeightMeasurers(
     [TableCellDisplayMode.DataLinks]: () => [getDataLinksHeightMeasurer(), undefined],
     // pills use a different font size, so they require their own typography context.
     [TableCellDisplayMode.Pill]: () => {
-      const { fontSize, spacing, gap } = getPillMetrics(theme);
-      const pillTypographyCtx = createTypographyContext(
+      const { fontSize, spacing, gap, height } = getPillMetrics(theme);
+      const pillTypographyCtx = getTypographyContext(theme, {
         fontSize,
-        typographyCtx.fontFamily,
-        typographyCtx.letterSpacing
-      );
+        fontFamily: typographyCtx.fontFamily,
+        letterSpacing: typographyCtx.letterSpacing,
+      });
       return [
-        getPillCellHeightMeasurer((value) => pillTypographyCtx.ctx.measureText(value).width, spacing, gap),
+        getPillCellHeightMeasurer((value) => pillTypographyCtx.ctx.measureText(value).width, spacing, gap, height),
         undefined,
       ];
     },

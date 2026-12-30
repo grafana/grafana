@@ -21,6 +21,8 @@ import { type DashboardDTO } from 'app/types/dashboard';
 
 import { contextSrv } from '../../../core/services/context_srv';
 
+import { applyCreationPreferencesV2, fetchCreationPreferences } from './creationPreferences';
+
 export async function buildNewDashboardSaveModel(urlFolderUid?: string): Promise<DashboardDTO> {
   let variablesList = defaultDashboard.templating?.list;
 
@@ -89,8 +91,11 @@ export async function buildNewDashboardSaveModel(urlFolderUid?: string): Promise
 }
 
 export async function buildNewDashboardSaveModelV2(
-  urlFolderUid?: string
+  urlFolderUid?: string,
+  { seedPreferences = false }: { seedPreferences?: boolean } = {}
 ): Promise<DashboardWithAccessInfo<DashboardV2Spec>> {
+  // Started first so it overlaps the datasource lookup, when there is one.
+  const creationPreferences = seedPreferences ? fetchCreationPreferences(urlFolderUid) : undefined;
   let variablesList = defaultDashboardV2Spec().variables;
   const defaultLayout = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardAutoGridDefault, true)
     ? defaultAutoGridLayoutKind()
@@ -178,6 +183,10 @@ export async function buildNewDashboardSaveModelV2(
     ...data.spec.preferences,
     layout: defaultLayout,
   };
+
+  if (creationPreferences) {
+    applyCreationPreferencesV2(data.spec, await creationPreferences);
+  }
 
   return data;
 }

@@ -551,6 +551,10 @@ export interface FieldColor {
 	gradientColorTo?: string;
 	// Some visualizations need to know how to assign a series color from by value color schemes.
 	seriesBy?: FieldColorSeriesByMode;
+	// Reverse the order of the colors in a by value color scheme.
+	reverse?: boolean;
+	// How a categorical palette assigns its colors. Defaults to the palette's own assignment.
+	assignment?: FieldColorAssignment;
 }
 
 export const defaultFieldColor = (): FieldColor => ({
@@ -597,6 +601,14 @@ export const defaultFieldColorModeId = (): FieldColorModeId => ("thresholds");
 export type FieldColorSeriesByMode = "min" | "max" | "last";
 
 export const defaultFieldColorSeriesByMode = (): FieldColorSeriesByMode => ("min");
+
+/**
+ * How a categorical palette picks a color: by the position of the series (seriesIndex),
+ * by hashing the series name (seriesName), or by hashing each value (value).
+ */
+export type FieldColorAssignment = "seriesIndex" | "seriesName" | "value";
+
+export const defaultFieldColorAssignment = (): FieldColorAssignment => ("seriesIndex");
 
 export interface Action {
 	type: ActionType;
@@ -1668,6 +1680,8 @@ export interface Spec {
 	liveNow?: boolean;
 	// When set to true, the dashboard will load all panels in the dashboard when it's loaded.
 	preload: boolean;
+	// When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.
+	hideControlsInKiosk?: boolean;
 	// Plugins only. The version of the dashboard installed together with the plugin.
 	// This is used to determine if the dashboard should be updated when the plugin is updated.
 	revision?: number;

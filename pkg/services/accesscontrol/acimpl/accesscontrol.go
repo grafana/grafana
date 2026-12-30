@@ -8,6 +8,7 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
+	"golang.org/x/time/rate"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -33,8 +34,15 @@ func ProvideAccessControl(features featuremgmt.FeatureToggles) *AccessControl {
 	}
 }
 
-func ProvideAccessControlTest() *AccessControl {
-	return ProvideAccessControl(featuremgmt.WithFeatures())
+func ProvideAccessControlTest(options ...legacyCheckShadowOption) *AccessControl {
+	ac := ProvideAccessControl(featuremgmt.WithFeatures())
+
+	ac.legacyCheckShadowOptions = append([]legacyCheckShadowOption{
+		withLegacyCheckShadowSampler(func() (int, error) { return 0, nil }),
+		withLegacyCheckShadowRateLimit(rate.Inf, legacyCheckShadowBurst),
+	}, options...)
+
+	return ac
 }
 
 func ProvideScopeResolverRegistry(ac *AccessControl) *accesscontrol.ScopeResolverRegistry {
@@ -42,14 +50,15 @@ func ProvideScopeResolverRegistry(ac *AccessControl) *accesscontrol.ScopeResolve
 }
 
 type AccessControl struct {
-	features            featuremgmt.FeatureToggles
-	log                 log.Logger
-	resolvers           accesscontrol.Resolvers
-	skipScopeResolution bool
-	openFeatureClient   *openfeature.Client
-	legacyCheckClient   legacyclient.LegacyAccessClient
-	legacyCheckShadow   *legacyCheckShadow
-	legacyNamespace     types.NamespaceFormatter
+	features                 featuremgmt.FeatureToggles
+	log                      log.Logger
+	resolvers                accesscontrol.Resolvers
+	skipScopeResolution      bool
+	openFeatureClient        *openfeature.Client
+	legacyCheckClient        legacyclient.LegacyAccessClient
+	legacyCheckShadow        *legacyCheckShadow
+	legacyCheckShadowOptions []legacyCheckShadowOption
+	legacyNamespace          types.NamespaceFormatter
 }
 
 func (a *AccessControl) Evaluate(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
@@ -126,14 +135,15 @@ func (a *AccessControl) RegisterScopeAttributeResolver(prefix string, resolver a
 
 func (a *AccessControl) WithoutResolvers() accesscontrol.AccessControl {
 	return &AccessControl{
-		features:            a.features,
-		log:                 a.log,
-		resolvers:           accesscontrol.NewResolvers(a.log),
-		skipScopeResolution: true,
-		openFeatureClient:   a.openFeatureClient,
-		legacyCheckClient:   a.legacyCheckClient,
-		legacyCheckShadow:   a.legacyCheckShadow,
-		legacyNamespace:     a.legacyNamespace,
+		features:                 a.features,
+		log:                      a.log,
+		resolvers:                accesscontrol.NewResolvers(a.log),
+		skipScopeResolution:      true,
+		openFeatureClient:        a.openFeatureClient,
+		legacyCheckClient:        a.legacyCheckClient,
+		legacyCheckShadow:        a.legacyCheckShadow,
+		legacyCheckShadowOptions: a.legacyCheckShadowOptions,
+		legacyNamespace:          a.legacyNamespace,
 	}
 }
 

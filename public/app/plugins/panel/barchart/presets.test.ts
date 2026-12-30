@@ -159,7 +159,7 @@ describe('barchartPresetsSupplier', () => {
   });
 
   describe('previewModifier', () => {
-    it('sets legend, axisPlacement, and barWidth', () => {
+    it('sets legend, showValue, axisPlacement, and barWidth', () => {
       const dataSummary = getPanelDataSummary([createPresetFrame(1)]);
       const presets = barchartPresetsSupplier({ dataSummary });
       if (!presets) {
@@ -225,6 +225,7 @@ describe('barchartPresetsSupplier', () => {
             placement: 'right',
             showLegend: false,
           },
+          showValue: 'never',
         },
       });
     });

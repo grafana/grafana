@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { t } from '@grafana/i18n';
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
 import { useDispatch } from 'app/types/store';
 
 import { isAppGeneratedResource } from '../../utils/managedResource';
-import { type ListedResource, type ResourceKindInfo, resourceKindInfos } from '../../utils/resourceKinds';
+import { type ListedResource, listKind } from '../../utils/resourceKinds';
+import { type FolderRef, type FolderWarning, type UnsupportedCounts } from '../unsupported';
 
 /**
  * A single resource that can be migrated, tagged with its kind so the selection
@@ -18,7 +21,7 @@ import { type ListedResource, type ResourceKindInfo, resourceKindInfos } from '.
 export interface MigratableResource {
   uid: string;
   title: string;
-  kind: ResourceKindInfo;
+  kind: KindInfo;
   /** The group serving this resource, when the kind's registry group names a collection. */
   group?: string;
 }
@@ -56,6 +59,18 @@ export interface FolderRow {
    * folder's row, not this one.
    */
   directResources: MigratableResource[];
+  /**
+   * Set when this folder, or a folder beneath or above it, holds resources the migration cannot
+   * move.
+   */
+  warning?: FolderWarning;
+  /** The unsupported resources directly in this folder, listed next to its other resources. */
+  unsupportedResources?: UnsupportedCounts;
+}
+
+/** A folder from the full folder list: its place in the tree, and its title to show in messages. */
+interface FolderListing extends FolderRef {
+  title: string;
 }
 
 interface State {
@@ -67,6 +82,12 @@ interface State {
    * of `data`.
    */
   containers: FolderRow[];
+  /**
+   * Every folder on the instance, including the ones with nothing to migrate. A folder that holds
+   * only unsupported resources has no row, but it still flags the folders above it, so the
+   * unsupported-resource roll-up needs the whole folder tree.
+   */
+  allFolders: FolderListing[];
   isLoading: boolean;
   isError: boolean;
   /**
@@ -74,17 +95,17 @@ interface State {
    * but still useful; callers surface this so a partial list isn't mistaken for
    * the full set (e.g. before treating "select all" as "migrate everything").
    */
-  failedKinds: ResourceKindInfo[];
+  failedKinds: KindInfo[];
 }
 
 interface KindResult {
-  kind: ResourceKindInfo;
+  kind: KindInfo;
   raw: ListedResource[];
 }
 
 /** Synthetic folder UID for a non-folder kind. Namespaced so it can't collide
  * with a real folder uid. */
-function syntheticFolderUid(kind: ResourceKindInfo): string {
+function syntheticFolderUid(kind: KindInfo): string {
   return `__migrate_${kind.kind.toLowerCase()}__`;
 }
 
@@ -233,20 +254,20 @@ function aggregate(folders: ListedResource[], results: KindResult[]): { rows: Fo
 
 /**
  * Enumerates the unmanaged resources to migrate across the given kinds and joins
- * them into the per-folder table. Each kind knows how to `list()` itself (see the
- * resource-kind registry), so this hook is generic — adding a kind is a registry
- * entry, not a change here. Folders are listed once to label the rows that
+ * them into the per-folder table. `listKind` lists each kind, so this hook is
+ * generic — adding a kind is an entry in `resourceKinds.ts`, not a change here. Folders are listed once to label the rows that
  * folder-scoped kinds nest under. When a dedicated backend roll-up endpoint
  * lands, swap the body to consume it.
  */
 export function useMigrationData(
-  kinds: ResourceKindInfo[],
+  kinds: KindInfo[],
   availableResources?: SupportedResource[]
 ): State & { refetch: () => void } {
   const dispatch = useDispatch();
   const [state, setState] = useState<State>({
     data: [],
     containers: [],
+    allFolders: [],
     isLoading: true,
     isError: false,
     failedKinds: [],
@@ -270,8 +291,8 @@ export function useMigrationData(
       // fall back to the error state when nothing could be loaded at all.
       const outcomes = await Promise.allSettled([
         // Folders list through the searcher and ignore dispatch.
-        needsFolders ? resourceKindInfos.folder.list() : Promise.resolve<ListedResource[]>([]),
-        ...kinds.map((kind) => kind.list({ dispatch, availableResources })),
+        needsFolders ? listKind(CORE_KINDS.folder, { dispatch }) : Promise.resolve<ListedResource[]>([]),
+        ...kinds.map((kind) => listKind(kind, { dispatch, availableResources })),
       ]);
       if (cancelled) {
         return;
@@ -280,7 +301,7 @@ export function useMigrationData(
       const [folderOutcome, ...kindOutcomes] = outcomes;
       const folders = folderOutcome.status === 'fulfilled' ? folderOutcome.value : [];
       const results: KindResult[] = [];
-      const failedKinds: ResourceKindInfo[] = [];
+      const failedKinds: KindInfo[] = [];
       kinds.forEach((kind, index) => {
         const outcome = kindOutcomes[index];
         if (outcome.status === 'fulfilled') {
@@ -299,6 +320,9 @@ export function useMigrationData(
       setState({
         data: rows,
         containers,
+        allFolders: folders
+          .filter((folder) => !isAppGeneratedResource(folder.uid))
+          .map(({ uid, title, parentUid }) => ({ uid, title, parentUid })),
         isLoading: false,
         isError,
         failedKinds,

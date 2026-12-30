@@ -71,7 +71,7 @@ func TestStoreUsesProviderTables(t *testing.T) {
 
 	legacyDB := &sqlmockUserDB{engine: engine}
 	type contextKey struct{}
-	ctx := context.WithValue(context.Background(), contextKey{}, "provider context")
+	ctx := context.WithValue(t.Context(), contextKey{}, "provider context")
 	providerCalls := 0
 	resolvedTables := make([]string, 0)
 	provider := func(gotCtx context.Context) (*legacysql.LegacyDatabaseHelper, error) {

@@ -10,7 +10,7 @@ import { getFirstCompatibleDataSource } from 'app/features/alerting/unified/util
 import { DATASOURCES_ROUTES } from 'app/features/datasources/constants';
 
 import { IRMInteractionNames, trackIrmConfigurationTrackerEvent } from '../Analytics';
-import { useGetConfigurationForUI, useGetEssentialsConfiguration } from '../irmHooks';
+import { ConfigurationStepsEnum, useGetConfigurationForUI, useGetEssentialsConfiguration } from '../irmHooks';
 
 import { ConfigCard } from './ConfigCard';
 import { Essentials } from './Essentials';
@@ -24,11 +24,6 @@ export interface IrmCardConfiguration {
   stepsDone?: number;
   totalStepsToDo?: number;
   titleIcon?: IconName;
-}
-
-export enum ConfigurationStepsEnum {
-  CONNECT_DATASOURCE,
-  ESSENTIALS,
 }
 
 export interface DataSourceConfigurationData {

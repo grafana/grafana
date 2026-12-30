@@ -1,7 +1,6 @@
 package tagimpl
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -30,7 +29,7 @@ func testIntegrationSavingTags(t *testing.T, fn getStore) {
 		{Key: "error"},
 		{Key: "error"}, // duplicates will generate a new ID.
 	}
-	tags, err := store.EnsureTagsExist(context.Background(), tagPairs)
+	tags, err := store.EnsureTagsExist(t.Context(), tagPairs)
 
 	require.Nil(t, err)
 	require.Equal(t, len(tagPairs), len(tags))

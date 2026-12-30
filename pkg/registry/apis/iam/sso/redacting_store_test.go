@@ -3,6 +3,7 @@ package sso
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
@@ -40,7 +41,7 @@ func TestRedactingStore_CreateRedactsResponse(t *testing.T) {
 	store, err := NewRedactingStore(inner, nil)
 	require.NoError(t, err)
 
-	out, err := store.(rest.Creater).Create(context.Background(), ssoObj("generic_oauth", map[string]any{}), nil, &metav1.CreateOptions{})
+	out, err := store.(rest.Creater).Create(t.Context(), ssoObj("generic_oauth", map[string]any{}), nil, &metav1.CreateOptions{})
 	require.NoError(t, err)
 	sso, ok := out.(*iamv0.SSOSetting)
 	require.True(t, ok)
@@ -61,7 +62,7 @@ func TestRedactingStore_ListRedactsResponse(t *testing.T) {
 	store, err := NewRedactingStore(&fakeInner{listed: list}, nil)
 	require.NoError(t, err)
 
-	out, err := store.(rest.Lister).List(context.Background(), nil)
+	out, err := store.(rest.Lister).List(t.Context(), nil)
 	require.NoError(t, err)
 	got, ok := out.(*iamv0.SSOSettingList)
 	require.True(t, ok)
@@ -79,17 +80,21 @@ func TestRedactingStore_ListRedactsResponse(t *testing.T) {
 func TestRedactingStore_ListPropagatesError(t *testing.T) {
 	store, err := NewRedactingStore(&fakeInner{listErr: errors.New("boom")}, nil)
 	require.NoError(t, err)
-	_, err = store.(rest.Lister).List(context.Background(), nil)
+	_, err = store.(rest.Lister).List(t.Context(), nil)
 	require.Error(t, err)
 }
 
 // fakeAccessClient compiles to an ItemChecker that allows only the names in allow.
 type fakeAccessClient struct {
 	allow      map[string]bool
+	checkErr   error
 	compileErr error
 }
 
 func (f *fakeAccessClient) Check(_ context.Context, _ authlib.AuthInfo, req authlib.CheckRequest, _ string) (authlib.CheckResponse, error) {
+	if f.checkErr != nil {
+		return authlib.CheckResponse{}, f.checkErr
+	}
 	if f.allow == nil {
 		return authlib.CheckResponse{Allowed: true}, nil
 	}
@@ -148,11 +153,19 @@ func TestRedactingStore_ListEmptyWhenNoProviderAllowed(t *testing.T) {
 }
 
 func TestRedactingStore_ListCompileErrorPropagates(t *testing.T) {
-	store, err := NewRedactingStore(&fakeInner{listed: &iamv0.SSOSettingList{}}, &fakeAccessClient{compileErr: errors.New("boom")})
+	store, err := NewRedactingStore(&fakeInner{listed: &iamv0.SSOSettingList{}}, &fakeAccessClient{compileErr: errors.New(backendDiagnostic)})
 	require.NoError(t, err)
 
 	_, err = store.(rest.Lister).List(listCtx(), nil)
-	require.Error(t, err)
+	requireSanitizedResponse(t, err, http.StatusInternalServerError)
+}
+
+func TestRedactingStore_CreateCheckErrorIsSanitized(t *testing.T) {
+	store, err := NewRedactingStore(&fakeInner{created: ssoObj("github", map[string]any{})}, &fakeAccessClient{checkErr: errors.New(backendDiagnostic)})
+	require.NoError(t, err)
+
+	_, err = store.(rest.Creater).Create(listCtx(), ssoObj("github", map[string]any{}), nil, &metav1.CreateOptions{})
+	requireSanitizedResponse(t, err, http.StatusInternalServerError)
 }
 
 func TestRedactingStore_CreateAllowedForGrantedProvider(t *testing.T) {

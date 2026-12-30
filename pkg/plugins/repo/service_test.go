@@ -3,8 +3,8 @@ package repo
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -101,7 +101,7 @@ func TestGetPluginArchive(t *testing.T) {
 				Logger:        log.NewTestPrettyLogger(),
 			})
 			co := NewCompatOpts(grafanaVersion, opSys, arch)
-			archive, err := m.GetPluginArchive(context.Background(), pluginID, version, co)
+			archive, err := m.GetPluginArchive(t.Context(), pluginID, version, co)
 			if tc.err != nil {
 				require.ErrorIs(t, err, tc.err)
 				return
@@ -161,7 +161,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusOK, activeSingle, listWithV100, count)
 
-		v, err := m.PluginVersion(context.Background(), pluginID, "1.0.0", compatOpts)
+		v, err := m.PluginVersion(t.Context(), pluginID, "1.0.0", compatOpts)
 		require.NoError(t, err)
 		require.Equal(t, "1.0.0", v.Version)
 		require.Equal(t, "abc", v.Checksum)
@@ -172,7 +172,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusOK, activeSingle, listWithV100, count)
 
-		v, err := m.PluginVersion(context.Background(), pluginID, "v1.0.0", compatOpts)
+		v, err := m.PluginVersion(t.Context(), pluginID, "v1.0.0", compatOpts)
 		require.NoError(t, err)
 		require.Equal(t, "1.0.0", v.Version)
 		require.Equal(t, hits{single: 1, list: 0}, *count)
@@ -182,7 +182,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusOK, activeSingle, listWithV100, count)
 
-		v, err := m.PluginVersion(context.Background(), pluginID, "", compatOpts)
+		v, err := m.PluginVersion(t.Context(), pluginID, "", compatOpts)
 		require.NoError(t, err)
 		require.Equal(t, "1.0.0", v.Version)
 		require.Equal(t, hits{single: 0, list: 1}, *count)
@@ -192,7 +192,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusNotFound, `{"code": "NotFound"}`, listWithoutV100, count)
 
-		_, err := m.PluginVersion(context.Background(), pluginID, "1.0.0", compatOpts)
+		_, err := m.PluginVersion(t.Context(), pluginID, "1.0.0", compatOpts)
 		require.ErrorIs(t, err, ErrVersionNotFoundBase)
 		require.Equal(t, hits{single: 1, list: 1}, *count)
 	})
@@ -204,7 +204,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusOK, pendingSingle, listWithoutV100, count)
 
-		_, err := m.PluginVersion(context.Background(), pluginID, "1.0.0", compatOpts)
+		_, err := m.PluginVersion(t.Context(), pluginID, "1.0.0", compatOpts)
 		require.ErrorIs(t, err, ErrVersionNotFoundBase)
 		require.Equal(t, hits{single: 1, list: 1}, *count)
 	})
@@ -218,7 +218,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusOK, incompatibleSingle, listV100Incompatible, count)
 
-		_, err := m.PluginVersion(context.Background(), pluginID, "1.0.0", compatOpts)
+		_, err := m.PluginVersion(t.Context(), pluginID, "1.0.0", compatOpts)
 		require.ErrorIs(t, err, ErrVersionNotCompatibleBase)
 		require.Equal(t, hits{single: 1, list: 1}, *count)
 	})
@@ -232,7 +232,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusOK, linuxOnlySingle, listV100LinuxOnly, count)
 
-		_, err := m.PluginVersion(context.Background(), pluginID, "1.0.0", compatOpts)
+		_, err := m.PluginVersion(t.Context(), pluginID, "1.0.0", compatOpts)
 		require.ErrorIs(t, err, ErrVersionUnsupportedBase)
 		require.Equal(t, hits{single: 1, list: 1}, *count)
 	})
@@ -241,7 +241,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusInternalServerError, `oops`, listWithV100, count)
 
-		v, err := m.PluginVersion(context.Background(), pluginID, "1.0.0", compatOpts)
+		v, err := m.PluginVersion(t.Context(), pluginID, "1.0.0", compatOpts)
 		require.NoError(t, err)
 		require.Equal(t, "1.0.0", v.Version)
 		require.Equal(t, "abc", v.Checksum)
@@ -253,7 +253,7 @@ func TestPluginVersionWithExplicitVersion(t *testing.T) {
 		count := &hits{}
 		m := newManager(t, http.StatusOK, coreSingle, listWithV100, count)
 
-		_, err := m.PluginVersion(context.Background(), pluginID, "1.0.0", compatOpts)
+		_, err := m.PluginVersion(t.Context(), pluginID, "1.0.0", compatOpts)
 		require.ErrorIs(t, err, ErrCorePluginBase)
 		require.Equal(t, hits{single: 1, list: 0}, *count)
 	})
@@ -279,7 +279,7 @@ func TestPluginIndex(t *testing.T) {
 		BaseURL:       srv.URL,
 		Logger:        log.NewTestPrettyLogger(),
 	})
-	pi, err := m.GetPluginsInfo(context.Background(), GetPluginsInfoOptions{
+	pi, err := m.GetPluginsInfo(t.Context(), GetPluginsInfoOptions{
 		IncludeDeprecated: true,
 		Plugins:           []string{pluginID},
 	}, CompatOpts{
@@ -294,6 +294,75 @@ func TestPluginIndex(t *testing.T) {
 	require.Equal(t, 1, pi[0].ID)
 	require.Equal(t, pluginID, pi[0].Slug)
 	require.Equal(t, "active", pi[0].Status)
+}
+
+func TestGetLatestVersions(t *testing.T) {
+	compatOpts := NewCompatOpts("12.3.0", "linux", "amd64")
+
+	newManager := func(t *testing.T, status int, body string) (*Manager, *[]*http.Request) {
+		t.Helper()
+		var reqs []*http.Request
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			reqs = append(reqs, r.Clone(r.Context()))
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+		return NewManager(ManagerCfg{
+			BaseURL:            srv.URL,
+			GrafanaComAPIToken: "gcom-token",
+			Logger:             log.NewTestPrettyLogger(),
+		}), &reqs
+	}
+
+	t.Run("checks all plugins in a single versioncheck request", func(t *testing.T) {
+		m, reqs := newManager(t, http.StatusOK, `[
+			{"slug": "plugin-a", "version": "1.2.0", "grafanaDependency": ">=12.0.0"},
+			{"slug": "plugin-b", "version": "2.0.1", "grafanaDependency": ">=12.3.0"}
+		]`)
+
+		versions, err := m.GetLatestVersions(WithRequestOrigin(t.Context(), "preinstall"), []string{"plugin-a", "plugin-b", "plugin-c"}, compatOpts)
+		require.NoError(t, err)
+		require.Equal(t, map[string]string{"plugin-a": "1.2.0", "plugin-b": "2.0.1"}, versions)
+
+		require.Len(t, *reqs, 1)
+		req := (*reqs)[0]
+		require.Equal(t, "/versioncheck", req.URL.Path)
+		require.Equal(t, "plugin-a,plugin-b,plugin-c", req.URL.Query().Get("slugIn"))
+		require.Equal(t, "12.3.0", req.URL.Query().Get("grafanaVersion"))
+		require.Equal(t, "12.3.0", req.Header.Get("grafana-version"))
+		require.Equal(t, "preinstall", req.Header.Get("grafana-origin"))
+		require.Equal(t, "Bearer gcom-token", req.Header.Get("Authorization"))
+	})
+
+	t.Run("returns the rate limit error without retrying", func(t *testing.T) {
+		m, reqs := newManager(t, http.StatusTooManyRequests, `{"message": "rate limited"}`)
+
+		_, err := m.GetLatestVersions(t.Context(), []string{"plugin-a", "plugin-b"}, compatOpts)
+		errResp, ok := errors.AsType[ErrResponse4xx](err)
+		require.True(t, ok)
+		require.Equal(t, http.StatusTooManyRequests, errResp.StatusCode())
+		require.Len(t, *reqs, 1)
+	})
+
+	t.Run("returns server errors without retrying", func(t *testing.T) {
+		m, reqs := newManager(t, http.StatusServiceUnavailable, "")
+
+		_, err := m.GetLatestVersions(t.Context(), []string{"plugin-a", "plugin-b"}, compatOpts)
+		errResp, ok := errors.AsType[ErrResponse5xx](err)
+		require.True(t, ok)
+		require.Equal(t, http.StatusServiceUnavailable, errResp.StatusCode())
+		require.EqualError(t, err, "API returned invalid status: 503 Service Unavailable")
+		require.Len(t, *reqs, 1)
+	})
+
+	t.Run("returns an error for an unexpected response", func(t *testing.T) {
+		m, _ := newManager(t, http.StatusOK, `{"items": []}`)
+
+		_, err := m.GetLatestVersions(t.Context(), []string{"plugin-a"}, compatOpts)
+		require.Error(t, err)
+	})
 }
 
 func verifyArchive(t *testing.T, archive *PluginArchive) {

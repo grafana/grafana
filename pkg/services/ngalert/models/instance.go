@@ -119,9 +119,18 @@ func (i InstanceStateType) IsValid() bool {
 
 // ListAlertInstancesQuery is the query list alert Instances.
 type ListAlertInstancesQuery struct {
-	RuleUID   string
+	RuleUID string
+	// RuleUIDs limits the result to these rules, in addition to RuleUID.
+	RuleUIDs  []string
 	RuleOrgID int64 `json:"-"`
 	RuleGroup string
+}
+
+// AlertInstanceQuery selects the alert states of an organization.
+type AlertInstanceQuery struct {
+	OrgID int64
+	// RuleUIDs limits the result to these rules. Empty means every rule in the organization.
+	RuleUIDs []string
 }
 
 // ValidateAlertInstance validates that the alert instance contains an alert rule id,

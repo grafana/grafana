@@ -1864,7 +1864,6 @@ var expNonEmailNotifications = map[string][]string{
 	},
 	"googlechat_recv/googlechat_test": {
 		`{
-		  "previewText": "[FIRING:1] GoogleChatAlert (default)",
 		  "fallbackText": "[FIRING:1] GoogleChatAlert (default)",
 		  "cards": [
 			{
@@ -2000,7 +1999,7 @@ func saveAndApplyAlertmanagerConfiguration(t *testing.T, env *server.TestEnv, or
 	cfgToSave, err := legacy_storage.SerializeAlertmanagerConfig(*config)
 	require.NoError(t, err)
 
-	err = env.Server.HTTPServer.AlertNG.Api.AlertingStore.SaveAlertmanagerConfiguration(context.Background(), &models.SaveAlertmanagerConfigurationCmd{
+	err = env.Server.HTTPServer.AlertNG.Api.AlertingStore.SaveAlertmanagerConfiguration(t.Context(), &models.SaveAlertmanagerConfigurationCmd{
 		AlertmanagerConfiguration: string(cfgToSave),
 		ConfigurationVersion:      "v1",
 		Default:                   false,
@@ -2008,7 +2007,7 @@ func saveAndApplyAlertmanagerConfiguration(t *testing.T, env *server.TestEnv, or
 	})
 	require.NoError(t, err)
 
-	_, err = env.Server.HTTPServer.AlertNG.MultiOrgAlertmanager.ApplyConfig(context.Background(), org, &models.AlertConfiguration{
+	_, err = env.Server.HTTPServer.AlertNG.MultiOrgAlertmanager.ApplyConfig(t.Context(), org, &models.AlertConfiguration{
 		AlertmanagerConfiguration: string(cfgToSave),
 	})
 	require.NoError(t, err)

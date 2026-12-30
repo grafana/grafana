@@ -1,7 +1,6 @@
 package search
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -123,7 +122,7 @@ func TestUpdateIndexSizeMetric(t *testing.T) {
 				indexMetrics: resource.ProvideIndexMetrics(nil),
 			}
 			backend.indexMetrics.IndexSize.Set(99)
-			backend.updateIndexSizeMetric(context.Background(), root)
+			backend.updateIndexSizeMetric(t.Context(), root)
 			require.Equal(t, float64(len("index data")), testutil.ToFloat64(backend.indexMetrics.IndexSize))
 			require.Zero(t, logger.ErrorLogs.Calls)
 		})
@@ -136,7 +135,7 @@ func TestUpdateIndexSizeMetric(t *testing.T) {
 			log:          &logtest.Fake{},
 			indexMetrics: resource.ProvideIndexMetrics(nil),
 		}
-		backend.updateIndexSizeMetric(context.Background(), root)
+		backend.updateIndexSizeMetric(t.Context(), root)
 		require.Equal(t, float64(len("index data")), testutil.ToFloat64(backend.indexMetrics.IndexSize))
 	})
 
@@ -147,7 +146,7 @@ func TestUpdateIndexSizeMetric(t *testing.T) {
 			indexMetrics: resource.ProvideIndexMetrics(nil),
 		}
 		backend.indexMetrics.IndexSize.Set(99)
-		backend.updateIndexSizeMetric(context.Background(), filepath.Join(t.TempDir(), "missing"))
+		backend.updateIndexSizeMetric(t.Context(), filepath.Join(t.TempDir(), "missing"))
 		require.Equal(t, 99.0, testutil.ToFloat64(backend.indexMetrics.IndexSize))
 		require.Equal(t, 1, logger.ErrorLogs.Calls)
 	})

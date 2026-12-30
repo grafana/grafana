@@ -184,7 +184,7 @@ func TestShadowClient_BatchCheck(t *testing.T) {
 				require.NoError(t, err)
 				shadowClient := client.(*ShadowClient)
 
-				res, err := client.BatchCheck(context.Background(), newTestAuthInfo(), authlib.BatchCheckRequest{Namespace: "org-1"})
+				res, err := client.BatchCheck(t.Context(), newTestAuthInfo(), authlib.BatchCheckRequest{Namespace: "org-1"})
 
 				// Check error expectation
 				if tt.expectedErr != "" {
@@ -292,7 +292,7 @@ func TestShadowClient_Check(t *testing.T) {
 				Name:      "dash1",
 			}
 
-			res, err := client.Check(context.Background(), newTestAuthInfo(), req, "folder1")
+			res, err := client.Check(t.Context(), newTestAuthInfo(), req, "folder1")
 
 			if tt.expectedErr != "" {
 				require.Error(t, err)

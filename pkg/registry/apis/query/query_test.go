@@ -28,6 +28,7 @@ import (
 	"github.com/grafana/grafana/pkg/expr/metrics"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/registry/apis/query/clientapi"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 )
@@ -191,7 +192,7 @@ func TestQueryAPI(t *testing.T) {
 				reportStatus:           func(context.Context, int) {},
 			}
 
-			reqCtx := claims.WithAuthInfo(identity.WithRequester(context.Background(), mockUser{}), &mockAuthInfo{})
+			reqCtx := claims.WithAuthInfo(identity.WithRequester(t.Context(), mockUser{}), &mockAuthInfo{})
 
 			req := httptest.NewRequestWithContext(reqCtx, http.MethodPost, "/some-path", bytes.NewReader([]byte(tc.queryJSON)))
 			req.Header.Set("Content-Type", "application/json")
@@ -264,11 +265,13 @@ func TestQueryAPI(t *testing.T) {
 
 type mockInstanceProvider struct {
 	stubbedFrame *data.Frame
+	client       clientapi.QueryDataClient // when set, the client of every datasource
 }
 
 type mockInstance struct {
 	stubbedFrame *data.Frame
 	logger       log.Logger
+	client       clientapi.QueryDataClient
 }
 
 type mockClient struct {
@@ -279,6 +282,7 @@ func (m mockInstanceProvider) GetInstance(ctx context.Context, logger log.Logger
 	instance := mockInstance{
 		stubbedFrame: m.stubbedFrame,
 		logger:       logger,
+		client:       m.client,
 	}
 	return instance, nil
 }
@@ -290,15 +294,22 @@ func (m mockInstanceProvider) GetMode() string {
 func (m mockInstance) ReportMetrics() {
 }
 
-func (m mockInstance) GetLogger() log.Logger {
-	return m.logger
+func (m mockInstance) GetLogContext() []any {
+	return nil
 }
 
 func (m mockInstance) GetDataSourceClient(ctx context.Context, ref dataapi.DataSourceRef) (clientapi.QueryDataClient, error) {
+	if m.client != nil {
+		return m.client, nil
+	}
 	mclient := mockClient{
 		stubbedFrame: m.stubbedFrame,
 	}
 	return mclient, nil
+}
+
+func (m mockClient) QueryChunkedData(ctx context.Context, req dataapi.QueryDataRequest, _ chunked.RawChunkReceiver) (*backend.QueryDataResponse, error) {
+	return m.QueryData(ctx, req)
 }
 
 func (m mockClient) QueryData(ctx context.Context, req dataapi.QueryDataRequest) (*backend.QueryDataResponse, error) {

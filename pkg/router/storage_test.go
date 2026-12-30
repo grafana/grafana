@@ -107,7 +107,7 @@ func TestRemoteResourceClientTokenExchange(t *testing.T) {
 			auth.Key("token_namespace").SetValue("*")
 			client, err := NewRemoteResourceClient(cfg, noop.NewTracerProvider().Tracer("test"), prometheus.NewRegistry())
 			require.NoError(t, err)
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			ctx = identity.WithRequester(ctx, &identity.StaticRequester{Type: types.TypeUser, AccessToken: callerToken, Namespace: "stacks-11"})
 			_, err = client.Read(ctx, &resourcepb.ReadRequest{})
@@ -131,9 +131,9 @@ func TestRemoteResourceClientTokenExchange(t *testing.T) {
 				ctx     context.Context
 				wantErr string
 			}{
-				{ctx: context.Background(), wantErr: "no claims found"},
+				{ctx: t.Context(), wantErr: "no claims found"},
 				{
-					ctx:     identity.WithRequester(context.Background(), &identity.StaticRequester{Type: types.TypeUser, Namespace: "stacks-11"}),
+					ctx:     identity.WithRequester(t.Context(), &identity.StaticRequester{Type: types.TypeUser, Namespace: "stacks-11"}),
 					wantErr: "caller identity is required",
 				},
 			} {
@@ -189,7 +189,7 @@ func TestRemoteResourceClientVerifiesExchangeTLS(t *testing.T) {
 			auth.Key("token_exchange_url").SetValue(exchange.URL)
 			client, err := NewRemoteResourceClient(cfg, noop.NewTracerProvider().Tracer("test"), prometheus.NewRegistry())
 			require.NoError(t, err)
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			ctx = identity.WithRequester(ctx, &identity.StaticRequester{Type: types.TypeUser, AccessToken: "caller-token", Namespace: "stacks-11"})
 			_, err = client.Read(ctx, &resourcepb.ReadRequest{})

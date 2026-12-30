@@ -2,7 +2,6 @@ package web
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -173,12 +172,12 @@ func TestIntegrationIndexViewAnalytics(t *testing.T) {
 			})
 
 			secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(store)))
-			legacyAuthInfoStore, err := authinfoimpl.ProvideLegacyStore(context.Background(), legacysql.NewDatabaseProvider(store), secretsService)
+			legacyAuthInfoStore, err := authinfoimpl.ProvideLegacyStore(t.Context(), legacysql.NewDatabaseProvider(store), secretsService)
 			require.NoError(t, err)
 			authInfoStore := authinfoimpl.ProvideStore(legacyAuthInfoStore, env.Cfg, nil, tracing.InitializeTracerForTest())
 
 			// insert user_auth relationship
-			err = authInfoStore.SetAuthInfo(context.Background(), &login.SetAuthInfoCommand{
+			err = authInfoStore.SetAuthInfo(t.Context(), &login.SetAuthInfoCommand{
 				AuthModule: tc.authModule,
 				AuthId:     tc.setID,
 				UserId:     createdUser.ID,
@@ -188,7 +187,7 @@ func TestIntegrationIndexViewAnalytics(t *testing.T) {
 			if tc.secondModule != "" {
 				// wait for the user_auth relationship to be inserted. TOFIX: this is a hack
 				time.Sleep(1 * time.Second)
-				err := authInfoStore.SetAuthInfo(context.Background(), &login.SetAuthInfoCommand{
+				err := authInfoStore.SetAuthInfo(t.Context(), &login.SetAuthInfoCommand{
 					AuthModule: tc.secondModule,
 					AuthId:     tc.secondID,
 					UserId:     createdUser.ID,

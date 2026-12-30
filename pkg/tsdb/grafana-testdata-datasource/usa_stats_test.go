@@ -1,7 +1,6 @@
 package testdatasource
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -50,7 +49,7 @@ func TestUSAScenario(t *testing.T) {
 			)
 		}
 
-		rsp, err := p.handleUSAScenario(context.Background(), qr)
+		rsp, err := p.handleUSAScenario(t.Context(), qr)
 		require.NoError(t, err)
 		require.NotNil(t, rsp)
 		for k, v := range rsp.Responses {
@@ -89,7 +88,7 @@ func TestUSAScenario(t *testing.T) {
 			},
 		}
 
-		rsp, err := svc.handleUSAScenario(context.Background(), qr)
+		rsp, err := svc.handleUSAScenario(t.Context(), qr)
 		require.NoError(t, err)
 		require.NotNil(t, rsp)
 

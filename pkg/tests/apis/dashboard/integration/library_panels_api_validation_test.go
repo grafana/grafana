@@ -216,7 +216,7 @@ func testIntegrationLibraryPanelConnections(t *testing.T) {
 		},
 	}
 
-	createdDash, err := adminClient.Resource.Create(context.Background(), dashboard, v1.CreateOptions{})
+	createdDash, err := adminClient.Resource.Create(t.Context(), dashboard, v1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, createdDash)
 
@@ -289,7 +289,7 @@ func runLibraryElementAuthorizationTests(t *testing.T, ctx TestContext) {
 				uid, err := createLibraryElement(t, ctx, ctx.AdminUser, "Library Element for "+role+" to view", "")
 				require.NoError(t, err)
 
-				viewedLibElement, err := client.Resource.Get(context.Background(), uid, v1.GetOptions{})
+				viewedLibElement, err := client.Resource.Get(t.Context(), uid, v1.GetOptions{})
 				require.NoError(t, err, "All identities should be able to view library elements")
 				require.NotNil(t, viewedLibElement)
 
@@ -302,7 +302,7 @@ func runLibraryElementAuthorizationTests(t *testing.T, ctx TestContext) {
 				require.NoError(t, err)
 
 				listOpts := v1.ListOptions{}
-				libElementList, err := client.Resource.List(context.Background(), listOpts)
+				libElementList, err := client.Resource.List(t.Context(), listOpts)
 				require.NoError(t, err, "All identities should be able to list library elements")
 				require.NotNil(t, libElementList)
 				require.Len(t, libElementList.Items, 1)
@@ -321,10 +321,10 @@ func runLibraryElementAuthorizationTests(t *testing.T, ctx TestContext) {
 				setResourceUserPermission(t, ctx, ctx.AdminUser, false, restrictedFolder.UID, []ResourcePermissionSetting{})
 
 				if role == "Admin" {
-					_, err = client.Resource.Get(context.Background(), uid, v1.GetOptions{})
+					_, err = client.Resource.Get(t.Context(), uid, v1.GetOptions{})
 					require.NoError(t, err, "Admin should be able to access library element in restricted folder")
 				} else {
-					_, err = client.Resource.Get(context.Background(), uid, v1.GetOptions{})
+					_, err = client.Resource.Get(t.Context(), uid, v1.GetOptions{})
 					require.Error(t, err, "Should not be able to access library element in restricted folder")
 				}
 
@@ -377,7 +377,7 @@ func runLibraryElementCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) 
 
 		testCrossOrgAccess := func(client *apis.K8sResourceClient, targetLibElementUID string, description string) {
 			t.Run(description, func(t *testing.T) {
-				_, err := client.Resource.Get(context.Background(), targetLibElementUID, v1.GetOptions{})
+				_, err := client.Resource.Get(t.Context(), targetLibElementUID, v1.GetOptions{})
 				require.Error(t, err, "Should not be able to access library element from another org")
 			})
 		}
@@ -640,10 +640,10 @@ func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testin
 		},
 	}}
 
-	created, err := client.Resource.Create(context.Background(), panel, v1.CreateOptions{})
+	created, err := client.Resource.Create(t.Context(), panel, v1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = client.Resource.Delete(context.Background(), panel.GetName(), v1.DeleteOptions{})
+		_ = client.Resource.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
 	})
 	missing, found, err := unstructured.NestedMap(created.Object, "status", "missing")
 	require.NoError(t, err)
@@ -651,7 +651,7 @@ func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testin
 	require.Contains(t, missing, "transformations")
 
 	require.NoError(t, unstructured.SetNestedField(created.Object, int64(100), "status", "missing", "maxDataPoints"))
-	updated, err := client.Resource.Update(context.Background(), created, v1.UpdateOptions{})
+	updated, err := client.Resource.Update(t.Context(), created, v1.UpdateOptions{})
 	require.NoError(t, err)
 	missing, found, err = unstructured.NestedMap(updated.Object, "status", "missing")
 	require.NoError(t, err)
@@ -686,7 +686,7 @@ func testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage(t *testing.T
 	sqlID := int64(result["id"].(float64))
 	require.Positive(t, sqlID)
 
-	svcCtx, _ := identity.WithServiceIdentity(context.Background(), ctx.OrgID)
+	svcCtx, _ := identity.WithServiceIdentity(t.Context(), ctx.OrgID)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		rsp, readErr := helper.GetEnv().ResourceClient.Read(svcCtx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
 			Namespace: helper.Namespacer(ctx.OrgID),
@@ -756,36 +756,36 @@ func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 				},
 			}}
 
-			_, err := viewerClient.Resource.Create(context.Background(), panel.DeepCopy(), v1.CreateOptions{})
+			_, err := viewerClient.Resource.Create(t.Context(), panel.DeepCopy(), v1.CreateOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer create must be forbidden, got %v", err)
-			_, err = adminClient.Resource.Get(context.Background(), panel.GetName(), v1.GetOptions{})
+			_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 			require.True(t, apierrors.IsNotFound(err), "Denied Viewer create unexpectedly persisted: %v", err)
 
-			created, err := adminClient.Resource.Create(context.Background(), panel, v1.CreateOptions{})
+			created, err := adminClient.Resource.Create(t.Context(), panel, v1.CreateOptions{})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = adminClient.Resource.Delete(context.Background(), panel.GetName(), v1.DeleteOptions{})
+				_ = adminClient.Resource.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
 			})
-			_, err = viewerClient.Resource.Get(context.Background(), panel.GetName(), v1.GetOptions{})
+			_, err = viewerClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 			require.NoError(t, err, "Viewer should retain read access")
 
 			viewerUpdate := created.DeepCopy()
 			require.NoError(t, unstructured.SetNestedField(viewerUpdate.Object, "Viewer must not update this", "spec", "description"))
-			_, err = viewerClient.Resource.Update(context.Background(), viewerUpdate, v1.UpdateOptions{})
+			_, err = viewerClient.Resource.Update(t.Context(), viewerUpdate, v1.UpdateOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer update must be forbidden, got %v", err)
 
-			err = viewerClient.Resource.Delete(context.Background(), panel.GetName(), v1.DeleteOptions{})
+			err = viewerClient.Resource.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer delete must be forbidden, got %v", err)
 
 			serviceAccountUpdate := created.DeepCopy()
 			require.NoError(t, unstructured.SetNestedField(serviceAccountUpdate.Object, "Viewer service account must not update this", "spec", "description"))
-			_, err = viewerServiceAccountClient.Resource.Update(context.Background(), serviceAccountUpdate, v1.UpdateOptions{})
+			_, err = viewerServiceAccountClient.Resource.Update(t.Context(), serviceAccountUpdate, v1.UpdateOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer service account update must be forbidden, got %v", err)
 
-			err = viewerServiceAccountClient.Resource.Delete(context.Background(), panel.GetName(), v1.DeleteOptions{})
+			err = viewerServiceAccountClient.Resource.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer service account delete must be forbidden, got %v", err)
 
-			unchanged, err := adminClient.Resource.Get(context.Background(), panel.GetName(), v1.GetOptions{})
+			unchanged, err := adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 			require.NoError(t, err)
 			_, found, err := unstructured.NestedString(unchanged.Object, "spec", "description")
 			require.NoError(t, err)
@@ -793,7 +793,7 @@ func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 
 			editorUpdate := unchanged.DeepCopy()
 			require.NoError(t, unstructured.SetNestedField(editorUpdate.Object, "Editor may update this", "spec", "description"))
-			updated, err := editorClient.Resource.Update(context.Background(), editorUpdate, v1.UpdateOptions{})
+			updated, err := editorClient.Resource.Update(t.Context(), editorUpdate, v1.UpdateOptions{})
 			require.NoError(t, err)
 			description, found, err := unstructured.NestedString(updated.Object, "spec", "description")
 			require.NoError(t, err)
@@ -803,24 +803,24 @@ func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 			// The legacy store does not implement dry-run, and dual-write dry-run
 			// delegates only to unified storage. Verify dry-run where it is supported.
 			if tt.mode >= grafanarest.Mode4 {
-				require.NoError(t, editorClient.Resource.Delete(context.Background(), panel.GetName(), v1.DeleteOptions{DryRun: []string{v1.DryRunAll}}))
-				_, err = adminClient.Resource.Get(context.Background(), panel.GetName(), v1.GetOptions{})
+				require.NoError(t, editorClient.Resource.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{DryRun: []string{v1.DryRunAll}}))
+				_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 				require.NoError(t, err, "dry-run delete removed the panel")
 			}
 
-			require.NoError(t, editorClient.Resource.Delete(context.Background(), panel.GetName(), v1.DeleteOptions{}))
-			_, err = adminClient.Resource.Get(context.Background(), panel.GetName(), v1.GetOptions{})
+			require.NoError(t, editorClient.Resource.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{}))
+			_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 			require.True(t, apierrors.IsNotFound(err), "Editor delete did not remove the panel: %v", err)
 
 			if tt.mode >= grafanarest.Mode4 {
-				_, err = viewerClient.Resource.Update(context.Background(), panel.DeepCopy(), v1.UpdateOptions{})
+				_, err = viewerClient.Resource.Update(t.Context(), panel.DeepCopy(), v1.UpdateOptions{})
 				require.True(t, apierrors.IsForbidden(err), "Viewer create-on-update must be forbidden, got %v", err)
-				_, err = adminClient.Resource.Get(context.Background(), panel.GetName(), v1.GetOptions{})
+				_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 				require.True(t, apierrors.IsNotFound(err), "Denied Viewer create-on-update unexpectedly persisted: %v", err)
 
-				_, err = adminClient.Resource.Update(context.Background(), panel.DeepCopy(), v1.UpdateOptions{})
+				_, err = adminClient.Resource.Update(t.Context(), panel.DeepCopy(), v1.UpdateOptions{})
 				require.NoError(t, err, "Unified PUT should create a missing panel")
-				_, err = adminClient.Resource.Get(context.Background(), panel.GetName(), v1.GetOptions{})
+				_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 				require.NoError(t, err)
 			}
 		})
@@ -854,14 +854,14 @@ func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) 
 		},
 	}}
 
-	_, err := client.Resource.Create(context.Background(), panel, v1.CreateOptions{})
+	_, err := client.Resource.Create(t.Context(), panel, v1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = client.Resource.Delete(context.Background(), panel.GetName(), v1.DeleteOptions{})
+		_ = client.Resource.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
 	})
 
 	patched, err := client.Resource.Patch(
-		context.Background(),
+		t.Context(),
 		panel.GetName(),
 		types.MergePatchType,
 		[]byte(`{"spec":{"description":"Patched through the Kubernetes API"}}`),
@@ -874,7 +874,7 @@ func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) 
 	require.Equal(t, "Patched through the Kubernetes API", description)
 
 	patched, err = client.Resource.Patch(
-		context.Background(),
+		t.Context(),
 		panel.GetName(),
 		types.JSONPatchType,
 		[]byte(`[{"op":"replace","path":"/spec/description","value":"JSON patched through the Kubernetes API"}]`),
@@ -992,7 +992,7 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 		},
 	}
 	adminClient := getResourceClient(t, ctx.Helper, ctx.AdminUser, getDashboardGVR())
-	createdDashInGeneral, err := adminClient.Resource.Create(context.Background(), dashInGeneral, v1.CreateOptions{})
+	createdDashInGeneral, err := adminClient.Resource.Create(t.Context(), dashInGeneral, v1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, createdDashInGeneral)
 
@@ -1008,7 +1008,7 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 			},
 		},
 	}
-	createdDashInAccessible, err := adminClient.Resource.Create(context.Background(), dashInAccessibleFolder, v1.CreateOptions{})
+	createdDashInAccessible, err := adminClient.Resource.Create(t.Context(), dashInAccessibleFolder, v1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, createdDashInAccessible)
 
@@ -1024,7 +1024,7 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 			},
 		},
 	}
-	createdDashInInaccessible, err := adminClient.Resource.Create(context.Background(), dashInInaccessibleFolder, v1.CreateOptions{})
+	createdDashInInaccessible, err := adminClient.Resource.Create(t.Context(), dashInInaccessibleFolder, v1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, createdDashInInaccessible)
 
@@ -1069,11 +1069,11 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 	require.Contains(t, connectionUIDsLimited, accessibleDashUID, "Limited user should see dashboard in accessible folder")
 	require.NotContains(t, connectionUIDsLimited, inaccessibleDashUID, "Limited user should NOT see dashboard in inaccessible folder")
 
-	err = adminClient.Resource.Delete(context.Background(), createdDashInGeneral.GetName(), v1.DeleteOptions{})
+	err = adminClient.Resource.Delete(t.Context(), createdDashInGeneral.GetName(), v1.DeleteOptions{})
 	require.NoError(t, err)
-	err = adminClient.Resource.Delete(context.Background(), createdDashInAccessible.GetName(), v1.DeleteOptions{})
+	err = adminClient.Resource.Delete(t.Context(), createdDashInAccessible.GetName(), v1.DeleteOptions{})
 	require.NoError(t, err)
-	err = adminClient.Resource.Delete(context.Background(), createdDashInInaccessible.GetName(), v1.DeleteOptions{})
+	err = adminClient.Resource.Delete(t.Context(), createdDashInInaccessible.GetName(), v1.DeleteOptions{})
 	require.NoError(t, err)
 }
 
@@ -1218,7 +1218,7 @@ func createSubFolder(t *testing.T, helper *apis.K8sTestHelper, user apis.User, t
 
 	folderObj := createFolderObject(t, title, helper.Namespacer(user.Identity.GetOrgID()), parentUID)
 
-	createdFolder, err := folderClient.Resource.Create(context.Background(), folderObj, v1.CreateOptions{})
+	createdFolder, err := folderClient.Resource.Create(t.Context(), folderObj, v1.CreateOptions{})
 	if err != nil {
 		return nil, err
 	}

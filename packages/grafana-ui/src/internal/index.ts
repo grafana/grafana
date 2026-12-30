@@ -23,6 +23,7 @@ export {
   type UPlotConfigPrepFn,
 } from '../components/uPlot/config/UPlotConfigBuilder';
 export { type ScaleProps } from '../components/uPlot/config/UPlotScaleBuilder';
+export { type BarGeometry, getBarGeometry } from '../components/uPlot/config/UPlotSeriesBuilder';
 export {
   pluginLog,
   preparePlotData2,
@@ -131,4 +132,13 @@ export { BrandingContext, useBranding, type BrandingContextValue } from '../comp
 export { DRAWER_INSIDE_ATTRIBUTE } from '../components/Drawer/Drawer';
 
 export { InternalCodeMirrorEditor } from '../components/CodeMirror/CodeEditorLazy';
-export type { InternalCodeMirrorEditorProps } from '../components/CodeMirror/types';
+export type { InternalCodeMirrorEditorProps, CodeMirrorExtension } from '../components/CodeMirror/types';
+
+export { TimeRangePickerContext } from '../components/DateTimePickers/TimeRangePicker/TimeRangePickerContext';
+
+export {
+  ExperimentalTimeRangePicker,
+  type ExperimentalTimeRangePickerProps,
+} from '../components/DateTimePickers/TimeRangePicker';
+
+export { setRemovalUsageReporter, useRemovalUsage } from '../graveyard/removalUsage';

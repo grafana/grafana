@@ -147,6 +147,8 @@ const config: KnipConfig = {
       project: defaultProject,
       jest: true,
       rolldown: true,
+      // published .d.ts files reference the ambient `System` global, which knip can't trace
+      ignoreDependencies: ['@types/systemjs'],
     },
     // `grafana-alerting` has stories that are included in `grafana-ui`'s storybook,
     // so we need to manually enable the storybook plugin since there's no storybook dep in package.json

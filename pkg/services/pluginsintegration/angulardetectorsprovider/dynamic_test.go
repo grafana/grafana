@@ -60,14 +60,14 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 	t.Run("ProvideDetectors", func(t *testing.T) {
 		t.Run("returns empty result by default", func(t *testing.T) {
 			svc := provideDynamic(t, srv.URL)
-			r := svc.ProvideDetectors(context.Background())
+			r := svc.ProvideDetectors(t.Context())
 			require.Empty(t, r)
 		})
 
 		t.Run("awaits initial restore", func(t *testing.T) {
 			// Prepare mock store
 			mockStore := angularpatternsstore.ProvideService(kvstore.NewFakeKVStore())
-			err := mockStore.Set(context.Background(), mockGCOMPatterns)
+			err := mockStore.Set(t.Context(), mockGCOMPatterns)
 			require.NoError(t, err)
 
 			svc := provideDynamic(t, srv.URL, provideDynamicOpts{
@@ -75,7 +75,7 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 			})
 
 			// First call to ProvideDetectors should restore from store
-			r := svc.ProvideDetectors(context.Background())
+			r := svc.ProvideDetectors(t.Context())
 			checkMockDetectorsSlice(t, r)
 
 			// Ensure the state is modified as well for future calls
@@ -85,14 +85,14 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 			svc.mux.Lock()
 			svc.detectors = nil
 			svc.mux.Unlock()
-			newR := svc.ProvideDetectors(context.Background())
+			newR := svc.ProvideDetectors(t.Context())
 			require.Empty(t, newR) // restore would have filled this with mockGCOMPatterns
 		})
 	})
 
 	t.Run("fetch", func(t *testing.T) {
 		t.Run("returns value from gcom api", func(t *testing.T) {
-			r, err := svc.fetch(context.Background(), "")
+			r, err := svc.fetch(t.Context(), "")
 			require.NoError(t, err)
 
 			require.True(t, gcom.httpCalls.calledOnce(), "gcom api should be called")
@@ -102,12 +102,12 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 
 		t.Run("handles timeout", func(t *testing.T) {
 			// ctx that expired in the past
-			ctx, canc := context.WithDeadline(context.Background(), time.Now().Add(time.Second*-30))
+			ctx, canc := context.WithDeadline(t.Context(), time.Now().Add(time.Second*-30))
 			defer canc()
 			_, err := svc.fetch(ctx, "")
 			require.ErrorIs(t, err, context.DeadlineExceeded)
 			require.False(t, gcom.httpCalls.called(), "gcom api should not be called")
-			require.Empty(t, svc.ProvideDetectors(context.Background()))
+			require.Empty(t, svc.ProvideDetectors(t.Context()))
 		})
 
 		t.Run("returns error if status code is outside 2xx range", func(t *testing.T) {
@@ -120,7 +120,7 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 			errSrv := errScenario.newHTTPTestServer()
 			t.Cleanup(errSrv.Close)
 			svc := provideDynamic(t, errSrv.URL)
-			_, err := svc.fetch(context.Background(), "")
+			_, err := svc.fetch(t.Context(), "")
 			require.Error(t, err)
 		})
 
@@ -158,7 +158,7 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 					t.Cleanup(srv.Close)
 					svc := provideDynamic(t, srv.URL)
 
-					_, err := svc.fetch(context.Background(), tc.clientEtag)
+					_, err := svc.fetch(t.Context(), tc.clientEtag)
 					if tc.expError != nil {
 						require.ErrorIs(t, err, tc.expError)
 					} else {
@@ -181,24 +181,24 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 			svc := provideDynamic(t, srv.URL)
 
 			// Check that store is initially empty
-			dbV, ok, err := svc.store.Get(context.Background())
+			dbV, ok, err := svc.store.Get(t.Context())
 			require.NoError(t, err)
 			require.False(t, ok)
 			require.Empty(t, dbV, "initial store should be empty")
-			lastUpdated, err := svc.store.GetLastUpdated(context.Background())
+			lastUpdated, err := svc.store.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.Zero(t, lastUpdated)
 
 			// Also check in-memory detectors
-			require.Empty(t, svc.ProvideDetectors(context.Background()))
+			require.Empty(t, svc.ProvideDetectors(t.Context()))
 
 			// Fetch and store value
-			err = svc.updateDetectors(context.Background(), "")
+			err = svc.updateDetectors(t.Context(), "")
 			require.NoError(t, err)
 			checkMockDetectors(t, svc)
 
 			// Check that the value has been updated in the kv store, by reading from the store directly
-			dbV, ok, err = svc.store.Get(context.Background())
+			dbV, ok, err = svc.store.Get(t.Context())
 			require.NoError(t, err)
 			require.True(t, ok)
 			require.NotEmpty(t, dbV, "new store should not be empty")
@@ -207,7 +207,7 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 			require.Equal(t, mockGCOMPatterns, patterns)
 
 			// Check that last updated has been updated in the kv store (which is used for cache ttl)
-			lastUpdated, err = svc.store.GetLastUpdated(context.Background())
+			lastUpdated, err = svc.store.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.WithinDuration(t, lastUpdated, time.Now(), time.Second*10, "last updated in store has not been updated")
 		})
@@ -226,16 +226,16 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 			svc.mux.Unlock()
 
 			// Set initial patterns store as well
-			err = svc.store.Set(context.Background(), mockGCOMPatterns)
+			err = svc.store.Set(t.Context(), mockGCOMPatterns)
 			require.NoError(t, err)
 
 			// Try to update from GCOM, but it returns an error
-			err = svc.updateDetectors(context.Background(), "")
+			err = svc.updateDetectors(t.Context(), "")
 			require.Error(t, err)
 			require.True(t, scenario.httpCalls.calledOnce(), "gcom api should be called once")
 
 			// Patterns in store should not be modified
-			dbV, ok, err := svc.store.Get(context.Background())
+			dbV, ok, err := svc.store.Get(t.Context())
 			require.NoError(t, err)
 			require.True(t, ok)
 			require.NotEmpty(t, dbV)
@@ -257,31 +257,31 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 			t.Run("etag is saved in underlying store", func(t *testing.T) {
 				svc := provideDynamic(t, srv.URL)
 
-				err := svc.updateDetectors(context.Background(), "old")
+				err := svc.updateDetectors(t.Context(), "old")
 				require.NoError(t, err)
 
-				etag, ok, err := svc.store.GetETag(context.Background())
+				etag, ok, err := svc.store.GetETag(t.Context())
 				require.NoError(t, err)
 				require.True(t, ok)
 				require.Equal(t, serverEtag, etag)
 
-				lastUpdate, err := svc.store.GetLastUpdated(context.Background())
+				lastUpdate, err := svc.store.GetLastUpdated(t.Context())
 				require.NoError(t, err)
 				require.WithinDuration(t, lastUpdate, time.Now(), time.Second*10)
 			})
 
 			t.Run("same etag does not modify underlying store", func(t *testing.T) {
 				svc := provideDynamic(t, srv.URL)
-				require.NoError(t, svc.updateDetectors(context.Background(), serverEtag))
-				_, ok, err := svc.store.Get(context.Background())
+				require.NoError(t, svc.updateDetectors(t.Context(), serverEtag))
+				_, ok, err := svc.store.Get(t.Context())
 				require.NoError(t, err)
 				require.False(t, ok)
 			})
 
 			t.Run("different etag modified underlying store", func(t *testing.T) {
 				svc := provideDynamic(t, srv.URL)
-				require.NoError(t, svc.updateDetectors(context.Background(), "old"))
-				_, ok, err := svc.store.Get(context.Background())
+				require.NoError(t, svc.updateDetectors(t.Context(), "old"))
+				_, ok, err := svc.store.Get(t.Context())
 				require.NoError(t, err)
 				require.True(t, ok)
 			})
@@ -292,15 +292,15 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 		t.Run("empty store doesn't return an error", func(t *testing.T) {
 			svc := provideDynamic(t, srv.URL)
 
-			err := svc.setDetectorsFromCache(context.Background())
+			err := svc.setDetectorsFromCache(t.Context())
 			require.NoError(t, err)
-			require.Empty(t, svc.ProvideDetectors(context.Background()))
+			require.Empty(t, svc.ProvideDetectors(t.Context()))
 		})
 
 		t.Run("store is restored before returning the service", func(t *testing.T) {
 			// Populate store
 			store := angularpatternsstore.ProvideService(kvstore.NewFakeKVStore())
-			err := store.Set(context.Background(), mockGCOMPatterns)
+			err := store.Set(t.Context(), mockGCOMPatterns)
 			require.NoError(t, err)
 
 			svc := provideDynamic(t, srv.URL, provideDynamicOpts{
@@ -308,7 +308,7 @@ func TestDynamicAngularDetectorsProvider(t *testing.T) {
 			})
 
 			// Restore
-			detectors := svc.ProvideDetectors(context.Background())
+			detectors := svc.ProvideDetectors(t.Context())
 			require.Equal(t, mockGCOMDetectors, detectors)
 		})
 	})
@@ -358,16 +358,16 @@ func TestDynamicAngularDetectorsProviderBackgroundService(t *testing.T) {
 			svc.store = mockStore
 
 			// Store mock GCOM patterns
-			err := mockStore.Set(context.Background(), mockGCOMPatterns)
+			err := mockStore.Set(t.Context(), mockGCOMPatterns)
 			require.NoError(t, err)
 
 			// Ensure the detectors are initially empty
-			require.Empty(t, svc.ProvideDetectors(context.Background()))
+			require.Empty(t, svc.ProvideDetectors(t.Context()))
 
 			// Start bg service and it should call GCOM immediately
 			bg := newBackgroundServiceScenario(svc)
 			t.Cleanup(bg.close)
-			bg.run(context.Background())
+			bg.run(t.Context())
 
 			// Await job call with timeout
 			select {
@@ -409,8 +409,8 @@ func TestDynamicAngularDetectorsProviderBackgroundService(t *testing.T) {
 				bg := newBackgroundServiceScenario(svc)
 				t.Cleanup(bg.close)
 				// Refresh cache right before running the service, so we skip the initial run
-				require.NoError(t, svc.store.Set(context.Background(), mockGCOMPatterns))
-				bg.run(context.Background())
+				require.NoError(t, svc.store.Set(t.Context(), mockGCOMPatterns))
+				bg.run(t.Context())
 				select {
 				case <-time.After(time.Second * 10):
 					t.Fatal("timeout")
@@ -497,7 +497,7 @@ func checkMockDetectorsSlice(t *testing.T, detectors []angulardetector.AngularDe
 }
 
 func checkMockDetectors(t *testing.T, d *Dynamic) {
-	checkMockDetectorsSlice(t, d.ProvideDetectors(context.Background()))
+	checkMockDetectorsSlice(t, d.ProvideDetectors(t.Context()))
 }
 
 func newMockGCOMPatterns() GCOMPatterns {

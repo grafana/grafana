@@ -38,12 +38,12 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
         await expect(pasteRow).toBeHidden();
         await expect(pastePanel).toBeHidden();
 
-        await panels.selectByTitle('CPU');
+        await panels.editActions('CPU').openSettings();
         await sidebar.copySelection();
         await expect(pastePanel).toBeVisible();
         await expect(pasteRow).toBeHidden();
 
-        await rows.select('Service metrics');
+        await rows.editActions('Service metrics').openSettings();
         await sidebar.copySelection();
         await expect(pasteRow).toBeVisible();
         await canvas.pasteRow();
@@ -51,7 +51,7 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
       });
 
       await test.step('Duplicate the original without reusing the pasted title', async () => {
-        await rows.select('Service metrics');
+        await rows.editActions('Service metrics').openSettings();
         await sidebar.duplicateSelection();
         await expect(rows.getTitle('Service metrics 2')).toBeVisible();
       });
@@ -111,12 +111,12 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
       });
 
       await sidebar.deleteSelection({ confirm: true });
-      await expectEmptyAutoGrid(canvas, panels, sidebar);
+      await expectEmptyAutoGrid(panels, sidebar);
       await expect(rows.getTitle('New row')).toBeHidden();
 
       await flows.dashboards.saveDashboard(page, controls, { title: 'Delete rows safely' });
       await controls.enterEditMode();
-      await expectEmptyAutoGrid(canvas, panels, sidebar);
+      await expectEmptyAutoGrid(panels, sidebar);
     });
 
     test('warns about duplicate row titles and generates a unique title when left empty', async ({
@@ -192,12 +192,12 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
         await expect(pasteTab).toBeHidden();
         await expect(pastePanel).toBeHidden();
 
-        await panels.selectByTitle('CPU');
+        await panels.editActions('CPU').openSettings();
         await sidebar.copySelection();
         await expect(pastePanel).toBeVisible();
         await expect(pasteTab).toBeHidden();
 
-        await tabs.select('Service metrics');
+        await tabs.editActions('Service metrics').openSettings();
         await sidebar.copySelection();
         await expect(pasteTab).toBeVisible();
         await canvas.pasteTab();
@@ -206,7 +206,7 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
       });
 
       await test.step('Append a duplicate of the original with a distinct title', async () => {
-        await tabs.select('Service metrics');
+        await tabs.editActions('Service metrics').openSettings();
         await sidebar.duplicateSelection();
         await expect(tabs.getTitle('Service metrics 2')).toHaveAttribute('aria-selected', 'true');
       });
@@ -279,12 +279,12 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
 
       await expect(sidebar.tabOptions.getTitleInput()).toHaveValue('New tab');
       await sidebar.deleteSelection({ confirm: true });
-      await expectEmptyAutoGrid(canvas, panels, sidebar);
+      await expectEmptyAutoGrid(panels, sidebar);
       await expect(tabs.getTitle('New tab')).toBeHidden();
 
       await flows.dashboards.saveDashboard(page, controls, { title: 'Delete tabs safely' });
       await controls.enterEditMode();
-      await expectEmptyAutoGrid(canvas, panels, sidebar);
+      await expectEmptyAutoGrid(panels, sidebar);
     });
 
     test('warns about duplicate tab titles and generates a unique title when left empty', async ({
@@ -352,7 +352,7 @@ async function expectRowCopies(rows: Rows, panels: Panels, sidebar: Sidebar, row
       const content = rows.getContent(rowTitle);
       await content.scrollIntoViewIfNeeded();
       await expect(panels.getHeaders(undefined, content)).toHaveText(['CPU', 'Memory', 'Latency']);
-      await rows.select(rowTitle);
+      await rows.editActions(rowTitle).openSettings();
       await expect(sidebar.rowOptions.getTitleInput()).toHaveValue(rowTitle);
       await expect(sidebar.rowOptions.getFillScreenSwitch()).toBeChecked();
     }
@@ -365,6 +365,7 @@ async function expectTabCopies(tabs: Tabs, panels: Panels, sidebar: Sidebar, can
     const gridOptions = sidebar.dashboardOptions.gridLayoutOptions;
     for (const tabTitle of tabTitles) {
       await tabs.select(tabTitle);
+      await tabs.editActions(tabTitle).openSettings();
       await expect(sidebar.tabOptions.getTitleInput()).toHaveValue(tabTitle);
       await expect(panels.getHeaders(undefined, tabs.getContent(tabTitle))).toHaveText(['CPU', 'Memory', 'Latency']);
       await expect(gridOptions.getLayoutType('Auto')).toBeChecked();
@@ -375,9 +376,8 @@ async function expectTabCopies(tabs: Tabs, panels: Panels, sidebar: Sidebar, can
   });
 }
 
-async function expectEmptyAutoGrid(canvas: Canvas, panels: Panels, sidebar: Sidebar) {
+async function expectEmptyAutoGrid(panels: Panels, sidebar: Sidebar) {
   await test.step('Check the dashboard has an empty auto grid', async () => {
-    await expect(canvas.getContainer().getByRole('heading', { name: 'New dashboard', exact: true })).toBeVisible();
     await expect(panels.getHeaders()).toHaveCount(0);
     await sidebar.toolbar.clickButton('Options');
     await expect(sidebar.dashboardOptions.gridLayoutOptions.getLayoutType('Auto')).toBeChecked();

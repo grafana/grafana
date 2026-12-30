@@ -44,14 +44,14 @@ func (s *permissionResponseStream) Send(response *authzv1.GetUserPermissionsResp
 
 func TestUserPermissionsAuthorization(t *testing.T) {
 	authorized := newContextWithNamespace()
-	otherNamespace := types.WithAuthInfo(context.Background(), authnlib.NewAccessTokenAuthInfo(authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Namespace: "stacks-99"}}))
+	otherNamespace := types.WithAuthInfo(t.Context(), authnlib.NewAccessTokenAuthInfo(authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Namespace: "stacks-99"}}))
 	for _, tc := range []struct {
 		name string
 		ctx  context.Context
 		req  *authzv1.GetUserPermissionsRequest
 		code codes.Code
 	}{
-		{"unauthenticated", context.Background(), &authzv1.GetUserPermissionsRequest{Namespace: "default", Subject: "user:alice"}, codes.Unauthenticated},
+		{"unauthenticated", t.Context(), &authzv1.GetUserPermissionsRequest{Namespace: "default", Subject: "user:alice"}, codes.Unauthenticated},
 		{"namespace boundary", otherNamespace, &authzv1.GetUserPermissionsRequest{Namespace: "default", Subject: "user:alice"}, codes.PermissionDenied},
 		{"missing namespace", authorized, &authzv1.GetUserPermissionsRequest{Subject: "user:alice"}, codes.InvalidArgument},
 		{"missing subject", authorized, &authzv1.GetUserPermissionsRequest{Namespace: "default"}, codes.InvalidArgument},
@@ -164,7 +164,7 @@ func TestResolveUserPermissionsDeduplicatesFormattedActionScopes(t *testing.T) {
 	cache := srv.principalCache()
 	cache.mu.Lock()
 	// Item and folder entries can format to the same legacy scope.
-	cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "user:alice"}, permissionPrincipalEntry{grants: &principalGrants{grants: grants}, expires: cache.clock.Now().Add(time.Minute)})
+	cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "user:alice"}, permissionPrincipalEntry{grants: &principalGrants{grants: grants}, expires: time.Now().Add(time.Minute)})
 	cache.mu.Unlock()
 
 	got, err := srv.resolveUserPermissions(newContextWithNamespace(), &authzv1.GetUserPermissionsRequest{Namespace: namespace, Subject: "user:alice"})

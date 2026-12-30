@@ -40,9 +40,9 @@ func (s *checkShadowServer) LegacyCheck(ctx context.Context, req *authzv1.Legacy
 	return &s.response, s.err
 }
 
-func newCheckShadowAccessControl(t *testing.T, server *checkShadowServer) *AccessControl {
+func newCheckShadowAccessControl(t *testing.T, server *checkShadowServer, options ...legacyCheckShadowOption) *AccessControl {
 	t.Helper()
-	ac := ProvideAccessControlTest()
+	ac := ProvideAccessControlTest(options...)
 	channel := &inprocgrpc.Channel{}
 	authzv1.RegisterLegacyAuthzServiceServer(channel, server)
 	require.NoError(t, ac.SetLegacyCheckClient(legacyclient.NewLegacyClient(channel), types.OrgNamespaceFormatter, prometheus.NewRegistry()))
@@ -59,6 +59,56 @@ func checkShadowUser() *identity.StaticRequester {
 		Permissions: map[int64]map[string][]string{
 			12: {"folders:read": {"folders:uid:allowed"}},
 		},
+	}
+}
+
+func TestLegacyCheckShadowSnapshotsResolverCredentials(t *testing.T) {
+	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAuthzUseLegacyCheck, featuremgmt.FlagAuthzUseLegacyCheckShadow)
+	for _, callerUID := range []string{"checked-user", "delegating-caller"} {
+		t.Run(callerUID, func(t *testing.T) {
+			type callerOwnedKey struct{}
+			var release chan struct{}
+			var received identity.Requester
+			var callerOwnedValue any
+			server := &checkShadowServer{check: func(ctx context.Context, _ *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+				<-release
+				clientCtx := inprocgrpc.ClientContext(ctx)
+				var err error
+				received, err = identity.GetRequester(clientCtx)
+				callerOwnedValue = clientCtx.Value(callerOwnedKey{})
+				return &authzv1.LegacyCheckResponse{Allowed: true}, err
+			}}
+			ac := newCheckShadowAccessControl(t, server)
+			synctest.Test(t, func(t *testing.T) {
+				caller := checkShadowUser()
+				caller.UserUID = callerUID
+				caller.IDToken = "original-token"
+				ctx := identity.WithRequester(t.Context(), caller)
+				ctx = context.WithValue(ctx, callerOwnedKey{}, "must not survive")
+
+				release = make(chan struct{})
+				allowed, err := ac.Evaluate(ctx, checkShadowUser(), accesscontrol.EvalPermission("folders:read", "folders:uid:allowed"))
+				caller.IDToken = "replaced-token"
+				caller.UserUID = "replaced-user"
+				caller.UserID = 99
+				close(release)
+				synctest.Wait()
+
+				require.NoError(t, err)
+				require.True(t, allowed)
+				require.Equal(t, 1, server.calls)
+				require.NotNil(t, received)
+				require.Equal(t, "user:"+callerUID, received.GetUID())
+				require.Equal(t, "original-token", received.GetIDToken())
+				internalID, internalIDErr := received.GetInternalID()
+				require.NoError(t, internalIDErr)
+				require.Equal(t, int64(7), internalID)
+				require.Equal(t, int64(12), received.GetOrgID())
+				require.Equal(t, "org-12", received.GetNamespace())
+				require.Empty(t, received.GetPermissions())
+				require.Nil(t, callerOwnedValue)
+			})
+		})
 	}
 }
 
@@ -90,7 +140,7 @@ func TestEvaluateLegacyCheckShadowRouting(t *testing.T) {
 			primaryEnabled: true,
 			shadowEnabled:  true,
 			wantAllowed:    true,
-			wantCalls:      1,
+			wantCalls:      2,
 		},
 		{
 			name:             "without resolvers retains shadowing",
@@ -98,7 +148,7 @@ func TestEvaluateLegacyCheckShadowRouting(t *testing.T) {
 			shadowEnabled:    true,
 			withoutResolvers: true,
 			wantAllowed:      true,
-			wantCalls:        1,
+			wantCalls:        2,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -191,7 +241,11 @@ func TestLegacyCheckShadowComparisons(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, tc.localAllowed, allowed)
 				synctest.Wait()
-				require.Equal(t, 1, server.calls)
+				wantCalls := 1
+				if tc.wantOutcome == shadow.Mismatch {
+					wantCalls = 2
+				}
+				require.Equal(t, wantCalls, server.calls)
 				require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues(string(tc.wantOutcome))))
 			})
 		})
@@ -237,7 +291,7 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 			captured = req
 			executionContext = inprocgrpc.ClientContext(ctx)
 			executionError = executionContext.Err()
-			return &authzv1.LegacyCheckResponse{Allowed: true}, nil
+			return &authzv1.LegacyCheckResponse{Allowed: req.SkipCache}, nil
 		}
 		requester := checkShadowUser()
 		scopes := []string{"folders:uid:allowed"}
@@ -260,6 +314,7 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 		))
 		require.NoError(t, err)
 		want := &authzv1.LegacyCheckRequest{
+			SkipCache:      true,
 			Namespace:      "org-12",
 			Subject:        "user:checked-user",
 			RequesterOrgId: proto.Int64(12),
@@ -270,7 +325,7 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 		require.Nil(t, executionContext.Value(requestKey{}))
 		require.True(t, shadow.IsShadow(executionContext))
 		require.NoError(t, executionError)
-		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues("match")))
+		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues(string(legacyCheckShadowCacheRefreshed))))
 	})
 }
 

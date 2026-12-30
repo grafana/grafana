@@ -14,18 +14,11 @@ type Props = {
   compact?: boolean;
 };
 
-const compactAllowedComponents = ['grafana-assistant-app', 'grafana-assistant-onboarding-app'];
+const compactAllowedComponents = ['grafana-assistant-app', 'grafana-assistantonboarding-app'];
 const interactiveLearningPluginIds = ['grafana-pathfinder-app', 'grafana-grafanadocsplugin-app'];
 
 export function ExtensionToolbarItem({ compact }: Props) {
-  const {
-    availableComponents,
-    dockedComponentId: openComponentId,
-    setDockedComponentId,
-    floatingHidden,
-  } = useExtensionSidebarContext();
-  // Held hidden, the sidebar reads as closed here, so its button opens (shows) it instead of closing it unseen.
-  const dockedComponentId = floatingHidden ? undefined : openComponentId;
+  const { availableComponents, dockedComponentId, setDockedComponentId } = useExtensionSidebarContext();
   const fullscreenWorkspaceEnabled = useFlagAssistantFullscreenWorkspace();
 
   // Don't render the toolbar if the only available plugins are interactive learning plugins.

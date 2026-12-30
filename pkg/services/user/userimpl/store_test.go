@@ -1,7 +1,6 @@
 package userimpl
 
 import (
-	"context"
 	"fmt"
 	"sort"
 	"testing"
@@ -40,7 +39,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	ss, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(ss), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(ss), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(ss), cfg, quotaService)
 	require.NoError(t, err)
 	userStore := ProvideStore(legacysql.NewDatabaseProvider(ss), setting.NewCfg())
@@ -55,14 +54,14 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	}
 
 	t.Run("user not found", func(t *testing.T) {
-		_, err := userStore.GetByEmail(context.Background(),
+		_, err := userStore.GetByEmail(t.Context(),
 			&user.GetUserByEmailQuery{Email: "test@example.com"},
 		)
 		require.Error(t, err, user.ErrUserNotFound)
 	})
 
 	t.Run("insert user", func(t *testing.T) {
-		_, err := userStore.Insert(context.Background(),
+		_, err := userStore.Insert(t.Context(),
 			&user.User{
 				Email:   "test@example.com",
 				Name:    "test1",
@@ -75,7 +74,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	})
 
 	t.Run("error on duplicated user", func(t *testing.T) {
-		_, err := userStore.Insert(context.Background(),
+		_, err := userStore.Insert(t.Context(),
 			&user.User{
 				Email:   "test@example.com",
 				Name:    "test1",
@@ -88,14 +87,14 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	})
 
 	t.Run("get user", func(t *testing.T) {
-		_, err := userStore.GetByEmail(context.Background(),
+		_, err := userStore.GetByEmail(t.Context(),
 			&user.GetUserByEmailQuery{Email: "test@example.com"},
 		)
 		require.NoError(t, err)
 	})
 
 	t.Run("insert user (with known UID)", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		id, err := userStore.Insert(ctx,
 			&user.User{
 				UID:     "abcd",
@@ -120,7 +119,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		require.Equal(t, "abcd", siu.UserUID)
 
 		query := user.GetUserByUIDQuery{UID: "abcd"}
-		result, err := userStore.GetByUID(context.Background(), query.UID)
+		result, err := userStore.GetByUID(t.Context(), query.UID)
 		require.Nil(t, err)
 		require.Equal(t, result.UID, "abcd")
 		require.Equal(t, result.Email, "next-test@example.com")
@@ -135,10 +134,10 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			Name:  "user name",
 			Login: "user_test_login",
 		}
-		usr, err := usrSvc.Create(context.Background(), &cmd)
+		usr, err := usrSvc.Create(t.Context(), &cmd)
 		require.NoError(t, err)
 
-		result, err := userStore.GetByID(context.Background(), usr.ID)
+		result, err := userStore.GetByID(t.Context(), usr.ID)
 		require.Nil(t, err)
 
 		require.Equal(t, result.Email, "usertest@test.com")
@@ -147,7 +146,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		require.Len(t, result.Salt, 10)
 		require.False(t, result.IsDisabled)
 
-		result, err = userStore.GetByID(context.Background(), usr.ID)
+		result, err = userStore.GetByID(t.Context(), usr.ID)
 		require.Nil(t, err)
 
 		require.Equal(t, result.Email, "usertest@test.com")
@@ -158,7 +157,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 		t.Run("Get User by email case insensitive", func(t *testing.T) {
 			query := user.GetUserByEmailQuery{Email: "USERtest@TEST.COM"}
-			result, err := userStore.GetByEmail(context.Background(), &query)
+			result, err := userStore.GetByEmail(t.Context(), &query)
 			require.Nil(t, err)
 
 			require.Equal(t, result.Email, "usertest@test.com")
@@ -169,7 +168,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		})
 
 		t.Run("Testing DB - creates and loads user", func(t *testing.T) {
-			result, err = userStore.GetByID(context.Background(), usr.ID)
+			result, err = userStore.GetByID(t.Context(), usr.ID)
 			require.Nil(t, err)
 
 			require.Equal(t, result.Email, "usertest@test.com")
@@ -178,7 +177,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			require.Len(t, result.Salt, 10)
 			require.False(t, result.IsDisabled)
 
-			result, err = userStore.GetByID(context.Background(), usr.ID)
+			result, err = userStore.GetByID(t.Context(), usr.ID)
 			require.Nil(t, err)
 
 			require.Equal(t, result.Email, "usertest@test.com")
@@ -194,7 +193,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			t.Skip("Skipping on MySQL due to case insensitive indexes")
 		}
 		testOrgID := int64(1)
-		err := ss.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+		err := ss.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 			// create a user
 			// add additional user with conflicting login where DOMAIN is upper case
 			cmd := user.User{
@@ -217,7 +216,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			return nil
 		})
 		require.NoError(t, err)
-		err = ss.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+		err = ss.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 			// create a user
 			// add additional user with conflicting login where DOMAIN is upper case
 			cmd := user.User{
@@ -241,7 +240,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = ss.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+		err = ss.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 			// create a user
 			// add additional user with conflicting login where DOMAIN is upper case
 			// userLoginConflict
@@ -266,7 +265,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = ss.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+		err = ss.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 			// create a user
 			// add additional user with conflicting login where DOMAIN is upper case
 			// userLoginConflict
@@ -301,7 +300,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 				Updated:    time.Now(),
 				IsDisabled: true,
 			}
-			_, err := userStore.Insert(context.Background(), user1)
+			_, err := userStore.Insert(t.Context(), user1)
 			require.Nil(t, err)
 
 			// create user_2
@@ -314,12 +313,12 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 				Updated:    time.Now(),
 				IsDisabled: true,
 			}
-			_, err = userStore.Insert(context.Background(), user2)
+			_, err = userStore.Insert(t.Context(), user2)
 			require.Nil(t, err)
 
 			// query user database for user_1 email
 			query := user.GetUserByLoginQuery{LoginOrEmail: "user_1@mail.com"}
-			result, err := userStore.GetByLogin(context.Background(), &query)
+			result, err := userStore.GetByLogin(t.Context(), &query)
 			require.Nil(t, err)
 
 			// expect user_1 as result
@@ -333,7 +332,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	})
 
 	t.Run("Change user password", func(t *testing.T) {
-		id, err := userStore.Insert(context.Background(), &user.User{
+		id, err := userStore.Insert(t.Context(), &user.User{
 			Email:    "password@test.com",
 			Name:     "password",
 			Login:    "password",
@@ -344,13 +343,13 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err = userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err = userStore.Update(t.Context(), &user.UpdateUserCommand{
 			UserID:   id,
 			Password: passwordPtr("updated"),
 		})
 		require.NoError(t, err)
 
-		updated, err := userStore.GetByID(context.Background(), id)
+		updated, err := userStore.GetByID(t.Context(), id)
 		require.NoError(t, err)
 
 		assert.Equal(t, updated.Salt, "salt")
@@ -361,12 +360,12 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	})
 
 	t.Run("update last seen at", func(t *testing.T) {
-		err := userStore.UpdateLastSeenAt(context.Background(), &user.UpdateUserLastSeenAtCommand{
+		err := userStore.UpdateLastSeenAt(t.Context(), &user.UpdateUserLastSeenAtCommand{
 			UserID: 10, // Requires UserID
 		})
 		require.NoError(t, err)
 
-		err = userStore.UpdateLastSeenAt(context.Background(), &user.UpdateUserLastSeenAtCommand{
+		err = userStore.UpdateLastSeenAt(t.Context(), &user.UpdateUserLastSeenAtCommand{
 			UserID: -1,
 		})
 		require.Error(t, err)
@@ -383,20 +382,20 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 				IsDisabled: false,
 			}
 		})
-		err := orgService.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+		err := orgService.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 			LoginOrEmail: users[1].Login, Role: org.RoleViewer,
 			OrgID: users[0].OrgID, UserID: users[1].ID,
 		})
 		require.Nil(t, err)
 
 		query := &user.GetSignedInUserQuery{OrgID: users[1].OrgID, UserID: users[1].ID}
-		result, err := userStore.GetSignedInUser(context.Background(), query)
+		result, err := userStore.GetSignedInUser(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, result.Email, "user1@test.com")
 
 		// Throw errors for invalid user IDs
 		for _, userID := range []int64{-1, 0} {
-			_, err = userStore.GetSignedInUser(context.Background(),
+			_, err = userStore.GetSignedInUser(t.Context(),
 				&user.GetSignedInUserQuery{
 					OrgID:  users[1].OrgID,
 					UserID: userID,
@@ -408,7 +407,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	t.Run("Testing DB - grafana admin users", func(t *testing.T) {
 		ss := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		_, usrSvc := createOrgAndUserSvc(t, ss, cfg)
-		usr, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+		usr, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 			Email:   "admin@test.com",
 			Name:    "admin",
 			Login:   "admin",
@@ -417,18 +416,18 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		require.Nil(t, err)
 
 		// Cannot make user non grafana admin if it is the last one
-		err = userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err = userStore.Update(t.Context(), &user.UpdateUserCommand{
 			UserID:         usr.ID,
 			IsGrafanaAdmin: new(false),
 		})
 		require.ErrorIs(t, err, user.ErrLastGrafanaAdmin)
 
-		usr, err = userStore.GetByID(context.Background(), usr.ID)
+		usr, err = userStore.GetByID(t.Context(), usr.ID)
 		require.NoError(t, err)
 		require.True(t, usr.IsAdmin)
 
 		// Create another admin user
-		_, err = usrSvc.Create(context.Background(), &user.CreateUserCommand{
+		_, err = usrSvc.Create(t.Context(), &user.CreateUserCommand{
 			Email:   "admin2@test.com",
 			Name:    "admin2",
 			Login:   "admin2",
@@ -437,13 +436,13 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		require.NoError(t, err)
 
 		// Now first admin user should be able to be downgraded
-		err = userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err = userStore.Update(t.Context(), &user.UpdateUserCommand{
 			UserID:         usr.ID,
 			IsGrafanaAdmin: new(false),
 		})
 		require.NoError(t, err)
 
-		updated, err := userStore.GetByID(context.Background(), usr.ID)
+		updated, err := userStore.GetByID(t.Context(), usr.ID)
 		require.NoError(t, err)
 		require.False(t, updated.IsAdmin)
 		require.Equal(t, usr.Email, updated.Email)
@@ -452,7 +451,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	})
 
 	t.Run("GetProfile", func(t *testing.T) {
-		_, err := userStore.GetProfile(context.Background(), &user.GetUserProfileQuery{UserID: 1})
+		_, err := userStore.GetProfile(t.Context(), &user.GetUserProfileQuery{UserID: 1})
 		require.NoError(t, err)
 	})
 
@@ -472,7 +471,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 		isDisabled := false
 		query := user.SearchUsersQuery{IsDisabled: &isDisabled, SignedInUser: usr}
-		result, err := userStore.Search(context.Background(), &query)
+		result, err := userStore.Search(t.Context(), &query)
 		require.Nil(t, err)
 		require.Len(t, result.Users, 2)
 
@@ -503,14 +502,14 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			}
 		})
 
-		err = orgService.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+		err = orgService.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 			LoginOrEmail: users[1].Login, Role: org.RoleViewer,
 			OrgID: users[0].OrgID, UserID: users[1].ID,
 		})
 		require.Nil(t, err)
 
 		// When the user is deleted
-		err = userStore.Delete(context.Background(), users[1].ID)
+		err = userStore.Delete(t.Context(), users[1].ID)
 		require.Nil(t, err)
 
 		// A user is an org member and has been assigned permissions
@@ -525,14 +524,14 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 				IsDisabled: false,
 			}
 		})
-		err = orgService.AddOrgUser(context.Background(), &org.AddOrgUserCommand{
+		err = orgService.AddOrgUser(t.Context(), &org.AddOrgUserCommand{
 			LoginOrEmail: users[1].Login, Role: org.RoleViewer,
 			OrgID: users[0].OrgID, UserID: users[1].ID,
 		})
 		require.Nil(t, err)
 
 		query3 := &user.GetSignedInUserQuery{OrgID: users[1].OrgID, UserID: users[1].ID}
-		query3Result, err := userStore.GetSignedInUser(context.Background(), query3)
+		query3Result, err := userStore.GetSignedInUser(t.Context(), query3)
 		require.Nil(t, err)
 		require.NotNil(t, query3Result)
 		require.Equal(t, query3.OrgID, users[1].OrgID)
@@ -542,17 +541,17 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			IsDisabled: true,
 		}
 
-		err = userStore.BatchDisableUsers(context.Background(), &disableCmd)
+		err = userStore.BatchDisableUsers(t.Context(), &disableCmd)
 		require.Nil(t, err)
 
 		isDisabled = true
 		query5 := &user.SearchUsersQuery{IsDisabled: &isDisabled, SignedInUser: usr}
-		query5Result, err := userStore.Search(context.Background(), query5)
+		query5Result, err := userStore.Search(t.Context(), query5)
 		require.Nil(t, err)
 		require.EqualValues(t, query5Result.TotalCount, 5)
 
 		// the user is deleted
-		err = userStore.Delete(context.Background(), users[1].ID)
+		err = userStore.Delete(t.Context(), users[1].ID)
 		require.Nil(t, err)
 	})
 
@@ -579,7 +578,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			Permissions: map[int64]map[string][]string{1: {"users:read": {"global.users:id:1", "global.users:id:3"}}},
 		}
 		query := user.SearchUsersQuery{SignedInUser: testUser}
-		queryResult, err := userStore.Search(context.Background(), &query)
+		queryResult, err := userStore.Search(t.Context(), &query)
 		assert.Nil(t, err)
 		assert.Len(t, queryResult.Users, 2)
 	})
@@ -601,12 +600,12 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			IsDisabled: false,
 		}
 
-		err := userStore.BatchDisableUsers(context.Background(), &disableCmd)
+		err := userStore.BatchDisableUsers(t.Context(), &disableCmd)
 		require.Nil(t, err)
 
 		isDisabled := false
 		query := &user.SearchUsersQuery{IsDisabled: &isDisabled, SignedInUser: usr}
-		queryResult, err := userStore.Search(context.Background(), query)
+		queryResult, err := userStore.Search(t.Context(), query)
 
 		require.Nil(t, err)
 		require.EqualValues(t, queryResult.TotalCount, 5)
@@ -620,12 +619,12 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		ac2cmd := user.CreateUserCommand{Login: "ac2", Email: "ac2@test.com", Name: "ac2 name", IsAdmin: true}
 		serviceaccountcmd := user.CreateUserCommand{Login: "serviceaccount", Email: "service@test.com", Name: "serviceaccount name", IsAdmin: true, IsServiceAccount: true}
 
-		_, err := usrSvc.Create(context.Background(), &ac1cmd)
+		_, err := usrSvc.Create(t.Context(), &ac1cmd)
 		require.NoError(t, err)
-		_, err = usrSvc.Create(context.Background(), &ac2cmd)
+		_, err = usrSvc.Create(t.Context(), &ac2cmd)
 		require.NoError(t, err)
 		// user only used for making sure we filter out the service accounts
-		_, err = usrSvc.Create(context.Background(), &serviceaccountcmd)
+		_, err = usrSvc.Create(t.Context(), &serviceaccountcmd)
 		require.NoError(t, err)
 		query := user.SearchUsersQuery{Query: "", SignedInUser: &user.SignedInUser{
 			OrgID: 1,
@@ -633,7 +632,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 				1: {accesscontrol.ActionUsersRead: {accesscontrol.ScopeGlobalUsersAll}},
 			},
 		}}
-		queryResult, err := userStore.Search(context.Background(), &query)
+		queryResult, err := userStore.Search(t.Context(), &query)
 		require.NoError(t, err)
 		require.Len(t, queryResult.Users, 2)
 		require.Equal(t, queryResult.Users[0].Email, "ac1@test.com")
@@ -661,11 +660,11 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			IsDisabled: true,
 		}
 
-		err := userStore.BatchDisableUsers(context.Background(), &disableCmd)
+		err := userStore.BatchDisableUsers(t.Context(), &disableCmd)
 		require.Nil(t, err)
 
 		query := user.SearchUsersQuery{SignedInUser: usr}
-		queryResult, err := userStore.Search(context.Background(), &query)
+		queryResult, err := userStore.Search(t.Context(), &query)
 		require.Nil(t, err)
 		require.EqualValues(t, queryResult.TotalCount, 5)
 		for _, user := range queryResult.Users {
@@ -701,27 +700,27 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 	})
 
 	t.Run("Disable user", func(t *testing.T) {
-		id, err := userStore.Insert(context.Background(), &user.User{
+		id, err := userStore.Insert(t.Context(), &user.User{
 			Name:    "user111",
 			Created: time.Now(),
 			Updated: time.Now(),
 		})
 		require.NoError(t, err)
 
-		err = userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err = userStore.Update(t.Context(), &user.UpdateUserCommand{
 			UserID:     id,
 			IsDisabled: new(true),
 		})
 		require.NoError(t, err)
 
-		usr, err := userStore.GetByID(context.Background(), id)
+		usr, err := userStore.GetByID(t.Context(), id)
 		require.NoError(t, err)
 		require.True(t, usr.IsDisabled)
 	})
 
 	t.Run("Update IsProvisioned", func(t *testing.T) {
 		// Create a user with IsProvisioned set to false (default)
-		id, err := userStore.Insert(context.Background(), &user.User{
+		id, err := userStore.Insert(t.Context(), &user.User{
 			Name:    "provisioned_user",
 			Email:   "provisioned@test.com",
 			Login:   "provisioned_user",
@@ -731,31 +730,31 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		require.NoError(t, err)
 
 		// Verify initial state
-		usr, err := userStore.GetByID(context.Background(), id)
+		usr, err := userStore.GetByID(t.Context(), id)
 		require.NoError(t, err)
 		require.False(t, usr.IsProvisioned)
 
 		// Update user to set IsProvisioned to true
-		err = userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err = userStore.Update(t.Context(), &user.UpdateUserCommand{
 			UserID:        id,
 			IsProvisioned: new(true),
 		})
 		require.NoError(t, err)
 
 		// Verify IsProvisioned is now true
-		usr, err = userStore.GetByID(context.Background(), id)
+		usr, err = userStore.GetByID(t.Context(), id)
 		require.NoError(t, err)
 		require.True(t, usr.IsProvisioned)
 
 		// Update user to set IsProvisioned to false
-		err = userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err = userStore.Update(t.Context(), &user.UpdateUserCommand{
 			UserID:        id,
 			IsProvisioned: new(false),
 		})
 		require.NoError(t, err)
 
 		// Verify IsProvisioned is now false
-		usr, err = userStore.GetByID(context.Background(), id)
+		usr, err = userStore.GetByID(t.Context(), id)
 		require.NoError(t, err)
 		require.False(t, usr.IsProvisioned)
 	})
@@ -774,7 +773,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 		// Return the first page of users and a total count
 		query := user.SearchUsersQuery{Query: "", Page: 1, Limit: 3, SignedInUser: usr}
-		queryResult, err := userStore.Search(context.Background(), &query)
+		queryResult, err := userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 3)
@@ -782,7 +781,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 		// Return the second page of users and a total count
 		query = user.SearchUsersQuery{Query: "", Page: 2, Limit: 3, SignedInUser: usr}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 2)
@@ -790,28 +789,28 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 		// Return list of users matching query on user name
 		query = user.SearchUsersQuery{Query: "use", Page: 1, Limit: 3, SignedInUser: usr}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 3)
 		require.EqualValues(t, queryResult.TotalCount, 5)
 
 		query = user.SearchUsersQuery{Query: "ser1", Page: 1, Limit: 3, SignedInUser: usr}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 1)
 		require.EqualValues(t, queryResult.TotalCount, 1)
 
 		query = user.SearchUsersQuery{Query: "USER1", Page: 1, Limit: 3, SignedInUser: usr}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 1)
 		require.EqualValues(t, queryResult.TotalCount, 1)
 
 		query = user.SearchUsersQuery{Query: "idontexist", Page: 1, Limit: 3, SignedInUser: usr}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 0)
@@ -819,7 +818,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 		// Return list of users matching query on email
 		query = user.SearchUsersQuery{Query: "ser1@test.com", Page: 1, Limit: 3, SignedInUser: usr}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 1)
@@ -827,7 +826,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 		// Return list of users matching query on login name
 		query = user.SearchUsersQuery{Query: "loginuser1", Page: 1, Limit: 3, SignedInUser: usr}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 1)
@@ -837,7 +836,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		sortOpts, err := sortopts.ParseSortQueryParam("login-asc,email-asc")
 		require.NoError(t, err)
 		query = user.SearchUsersQuery{Query: "", Page: 1, Limit: 3, SignedInUser: usr, SortOpts: sortOpts}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 3)
@@ -849,7 +848,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 		sortOpts2, err := sortopts.ParseSortQueryParam("login-desc,email-asc")
 		require.NoError(t, err)
 		query = user.SearchUsersQuery{Query: "", Page: 1, Limit: 3, SignedInUser: usr, SortOpts: sortOpts2}
-		queryResult, err = userStore.Search(context.Background(), &query)
+		queryResult, err = userStore.Search(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Len(t, queryResult.Users, 3)
@@ -861,7 +860,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 
 	t.Run("Can get logged in user projection", func(t *testing.T) {
 		query := user.GetSignedInUserQuery{UserID: 2}
-		queryResult, err := userStore.GetSignedInUser(context.Background(), &query)
+		queryResult, err := userStore.GetSignedInUser(t.Context(), &query)
 
 		require.NoError(t, err)
 		assert.Equal(t, queryResult.Email, "user1@test.com")
@@ -892,7 +891,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			alluids = append(alluids, user.UID)
 		}
 
-		resultOnlyUIDs, err := userStore.ListByIdOrUID(context.Background(), alluids, []int64{})
+		resultOnlyUIDs, err := userStore.ListByIdOrUID(t.Context(), alluids, []int64{})
 		require.NoError(t, err)
 
 		sort.Slice(resultOnlyUIDs, func(i, j int) bool {
@@ -924,7 +923,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			allids = append(allids, user.ID)
 		}
 
-		resultOnlyIDs, err := userStore.ListByIdOrUID(context.Background(), []string{}, allids)
+		resultOnlyIDs, err := userStore.ListByIdOrUID(t.Context(), []string{}, allids)
 		require.NoError(t, err)
 
 		sort.Slice(resultOnlyIDs, func(i, j int) bool {
@@ -960,7 +959,7 @@ func TestIntegrationUserDataAccess(t *testing.T) {
 			}
 		}
 
-		resultOnlyIDs, err := userStore.ListByIdOrUID(context.Background(), uids, ids)
+		resultOnlyIDs, err := userStore.ListByIdOrUID(t.Context(), uids, ids)
 		require.NoError(t, err)
 
 		sort.Slice(resultOnlyIDs, func(i, j int) bool {
@@ -990,14 +989,14 @@ func TestIntegrationUserUpdate(t *testing.T) {
 	})
 
 	t.Run("Testing DB - update lowercases existing user", func(t *testing.T) {
-		err := userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err := userStore.Update(t.Context(), &user.UpdateUserCommand{
 			Login:  "loginUSER0",
 			Email:  "USER0@test.com",
 			UserID: users[0].ID,
 		})
 		require.NoError(t, err)
 
-		result, err := userStore.GetByID(context.Background(), users[0].ID)
+		result, err := userStore.GetByID(t.Context(), users[0].ID)
 		require.NoError(t, err)
 
 		require.Equal(t, "loginuser0", result.Login)
@@ -1005,7 +1004,7 @@ func TestIntegrationUserUpdate(t *testing.T) {
 	})
 
 	t.Run("Testing DB - no user info provided", func(t *testing.T) {
-		err := userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err := userStore.Update(t.Context(), &user.UpdateUserCommand{
 			Login:  "",
 			Email:  "",
 			Name:   "Change Name",
@@ -1014,7 +1013,7 @@ func TestIntegrationUserUpdate(t *testing.T) {
 		require.NoError(t, err)
 
 		// query := user.GetUserByIDQuery{ID: users[3].ID}
-		result, err := userStore.GetByID(context.Background(), users[3].ID)
+		result, err := userStore.GetByID(t.Context(), users[3].ID)
 		require.NoError(t, err)
 
 		// Changed
@@ -1026,33 +1025,33 @@ func TestIntegrationUserUpdate(t *testing.T) {
 	})
 
 	t.Run("Testing DB - update to a login taken by another user conflicts", func(t *testing.T) {
-		err := userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err := userStore.Update(t.Context(), &user.UpdateUserCommand{
 			Login:  "loginUSER0",
 			Email:  "USER1@test.com",
 			UserID: users[1].ID,
 		})
 		require.ErrorIs(t, err, user.ErrUserAlreadyExists)
 
-		result, err := userStore.GetByID(context.Background(), users[1].ID)
+		result, err := userStore.GetByID(t.Context(), users[1].ID)
 		require.NoError(t, err)
 		require.Equal(t, "loginuser1", result.Login)
 	})
 
 	t.Run("Testing DB - update to an email taken by another user conflicts", func(t *testing.T) {
-		err := userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err := userStore.Update(t.Context(), &user.UpdateUserCommand{
 			Login:  "loginUSER1",
 			Email:  "USER0@test.com",
 			UserID: users[1].ID,
 		})
 		require.ErrorIs(t, err, user.ErrUserAlreadyExists)
 
-		result, err := userStore.GetByID(context.Background(), users[1].ID)
+		result, err := userStore.GetByID(t.Context(), users[1].ID)
 		require.NoError(t, err)
 		require.Equal(t, "user1@test.com", result.Email)
 	})
 
 	t.Run("Testing DB - update keeping the user's own login and email succeeds", func(t *testing.T) {
-		err := userStore.Update(context.Background(), &user.UpdateUserCommand{
+		err := userStore.Update(t.Context(), &user.UpdateUserCommand{
 			Login:  "loginUSER1",
 			Email:  "USER1@test.com",
 			Name:   "Renamed",
@@ -1060,7 +1059,7 @@ func TestIntegrationUserUpdate(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		result, err := userStore.GetByID(context.Background(), users[1].ID)
+		result, err := userStore.GetByID(t.Context(), users[1].ID)
 		require.NoError(t, err)
 		require.Equal(t, "Renamed", result.Name)
 	})
@@ -1072,7 +1071,7 @@ func createFiveTestUsers(t *testing.T, svc user.Service, fn func(i int) *user.Cr
 	users := make([]*user.User, 5)
 	for i := range 5 {
 		cmd := fn(i)
-		user, err := svc.Create(context.Background(), cmd)
+		user, err := svc.Create(t.Context(), cmd)
 		require.Nil(t, err)
 		users[i] = user
 	}
@@ -1083,7 +1082,7 @@ func createFiveTestUsers(t *testing.T, svc user.Service, fn func(i int) *user.Cr
 func TestIntegrationBatchDisableUsersExcludesServiceAccounts(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ss := sqlstore.NewTestStore(t)
 	store := ProvideStore(legacysql.NewDatabaseProvider(ss), setting.NewCfg())
 	now := time.Now()
@@ -1127,7 +1126,7 @@ func TestIntegrationMetricsUsage(t *testing.T) {
 	userStore := ProvideStore(legacysql.NewDatabaseProvider(ss), setting.NewCfg())
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(ss), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(ss), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(ss), cfg, quotaService)
 	require.NoError(t, err)
 
@@ -1143,7 +1142,7 @@ func TestIntegrationMetricsUsage(t *testing.T) {
 			Name:  "admin",
 			OrgID: orgId,
 		}
-		_, err := usrSvc.Create(context.Background(), createFirtUserCmd)
+		_, err := usrSvc.Create(t.Context(), createFirtUserCmd)
 		require.NoError(t, err)
 
 		// create second user
@@ -1152,7 +1151,7 @@ func TestIntegrationMetricsUsage(t *testing.T) {
 			Email: "userWithoutRole@userWithoutRole.com",
 			Name:  "userWithoutRole",
 		}
-		secondUser, err := usrSvc.Create(context.Background(), createSecondUserCmd)
+		secondUser, err := usrSvc.Create(t.Context(), createSecondUserCmd)
 		require.NoError(t, err)
 
 		// assign the user to the org
@@ -1161,11 +1160,11 @@ func TestIntegrationMetricsUsage(t *testing.T) {
 			UserID: orgId,
 			Role:   org.RoleNone,
 		}
-		err = orgService.AddOrgUser(context.Background(), &cmd)
+		err = orgService.AddOrgUser(t.Context(), &cmd)
 		require.NoError(t, err)
 
 		// get metric usage
-		stats, err := userStore.CountUserAccountsWithEmptyRole(context.Background())
+		stats, err := userStore.CountUserAccountsWithEmptyRole(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), stats)
 	})
@@ -1176,7 +1175,7 @@ func createOrgAndUserSvc(t *testing.T, store db.DB, cfg *setting.Cfg) (org.Servi
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(store), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(store), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := ProvideService(

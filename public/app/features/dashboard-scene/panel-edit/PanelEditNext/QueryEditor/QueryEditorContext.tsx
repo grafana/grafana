@@ -3,9 +3,11 @@ import { createContext, type ReactNode, useContext } from 'react';
 import {
   type DataQueryError,
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type DataTransformerConfig,
   type PanelData,
+  type ResolvedSystemTransformations,
 } from '@grafana/data';
 import { type VizPanel } from '@grafana/scenes';
 import { type DataQuery } from '@grafana/schema';
@@ -51,6 +53,8 @@ export interface AlertingState {
 export interface PanelState {
   panel: VizPanel;
   transformations: Transformation[];
+  // Deliberately absent from `transformations`
+  systemTransformations: ResolvedSystemTransformations;
 }
 
 export interface QueryOptionsState {
@@ -131,13 +135,14 @@ export interface QueryEditorUIState {
 export interface QueryEditorActions {
   updateQueries: (queries: DataQuery[]) => void;
   updateSelectedQuery: (updatedQuery: DataQuery, originalRefId: string) => void;
+  replaceQuery: (refId: string, replacements: DataQuery[]) => void;
   addQuery: (query?: Partial<DataQuery>, afterRefId?: string) => string | undefined;
   deleteQuery: (refId: string) => void;
   duplicateQuery: (refId: string) => void;
   toggleQueryHide: (refId: string) => void;
   runQueries: () => void;
   startQueryPreview: (originalRefId: string, proposedQuery: DataQuery) => QueryPreview | undefined;
-  changeDataSource: (settings: DataSourceInstanceSettings, queryRefId: string) => void;
+  changeDataSource: (settings: DataSourceInstanceListItem, queryRefId: string) => void;
   onQueryOptionsChange: (options: QueryGroupOptions) => void;
   /** The data source's query editor changed a query. */
   onQueryEdited: () => void;
@@ -151,7 +156,7 @@ export interface QueryEditorActions {
   bulkToggleQueriesHide: (refIds: readonly string[], hide: boolean) => void;
   bulkDeleteTransformations: (transformIds: readonly string[]) => void;
   bulkToggleTransformationsDisabled: (transformIds: readonly string[], disabled: boolean) => void;
-  bulkChangeDataSource: (refIds: readonly string[], settings: DataSourceInstanceSettings) => Promise<void>;
+  bulkChangeDataSource: (refIds: readonly string[], settings: DataSourceInstanceListItem) => Promise<void>;
 }
 
 export type QueryEditorTypeConfigState = Record<QueryEditorType, QueryEditorTypeConfig>;

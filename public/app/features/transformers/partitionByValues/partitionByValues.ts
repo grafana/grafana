@@ -15,7 +15,7 @@ import { t } from '@grafana/i18n';
 
 import { partition } from './partition';
 
-export interface FrameNamingOptions {
+interface FrameNamingOptions {
   /** when true, the frame name is copied unmodified, and discriminator fields' names+values become field labels in new frames */
   asLabels?: boolean;
 

@@ -2,7 +2,7 @@ import { cache } from '@emotion/css';
 import { act, renderHook } from '@testing-library/react';
 import { createElement, useLayoutEffect } from 'react';
 
-import { createDataFrame, type Field, FieldType, ReducerID } from '@grafana/data';
+import { createDataFrame, createTheme, type Field, FieldType, ReducerID } from '@grafana/data';
 import { type DataGridHandle } from '@grafana/react-data-grid';
 import { TableCellDisplayMode } from '@grafana/schema';
 
@@ -20,14 +20,22 @@ import {
   useManagedSort,
   useNestedRows,
   useColWidths,
+  useColumnWidthReset,
   useRowCompiler,
   useScrollShadows,
   useScrollbarWidth,
   useFlatRowHeight,
   useTextWrapFallback,
+  useTypographyCtx,
+  useHeaderTypographyCtx,
 } from './hooks';
 import { type TableRow, type TypographyCtx } from './types';
-import { createTypographyContext, compileFrameToRecords, computeContentAwareColWidths } from './utils';
+import {
+  createTypographyContext,
+  compileFrameToRecords,
+  computeContentAwareColWidths,
+  __resetTypographyContextCacheForTests,
+} from './utils';
 
 const emptyFilterResult = { filteredRows: [], crossFilterOrder: [], crossFilterRows: {}, crossFilterTailRows: [] };
 
@@ -2477,5 +2485,100 @@ describe('useScrollShadows', () => {
     element.scrollTop = 0;
     rerender({ enabled: true });
     expect(result.current).toMatchObject({ top: false, bottom: true });
+  });
+});
+
+describe('useColumnWidthReset', () => {
+  it('clears overrides when their count drops and accepts subsequent resize measurements', () => {
+    const { result, rerender } = renderHook(({ count }) => useColumnWidthReset(count), {
+      initialProps: { count: 2 },
+    });
+    expect(result.current.columnWidths).toBeUndefined();
+
+    rerender({ count: 1 });
+    expect(result.current.columnWidths).toEqual(new Map());
+    const resetKey = result.current.resetKey;
+
+    act(() => result.current.setColumnWidths(new Map([['value', { type: 'resized', width: 240 }]])));
+    rerender({ count: 1 });
+    expect(result.current.columnWidths).toEqual(new Map([['value', { type: 'resized', width: 240 }]]));
+    expect(result.current.resetKey).toBe(resetKey);
+
+    rerender({ count: 2 });
+    expect(result.current.columnWidths).toEqual(new Map([['value', { type: 'resized', width: 240 }]]));
+    rerender({ count: 0 });
+    expect(result.current.columnWidths).toEqual(new Map());
+    expect(result.current.resetKey).not.toBe(resetKey);
+  });
+});
+
+describe('useTypographyCtx', () => {
+  it('shares one body context across hook instances using the same theme', () => {
+    const theme = createTheme();
+    const { result: firstResult } = renderHook(() => useTypographyCtx(theme));
+    const { result: secondResult } = renderHook(() => useTypographyCtx(theme));
+
+    expect(secondResult.current).toBe(firstResult.current);
+  });
+
+  it('keeps the same context across rerenders with the same theme', () => {
+    const theme = createTheme();
+    const { result, rerender } = renderHook(({ theme }) => useTypographyCtx(theme), {
+      initialProps: { theme },
+    });
+    const first = result.current;
+
+    rerender({ theme });
+
+    expect(result.current).toBe(first);
+  });
+
+  it('creates a new context when the theme object changes', () => {
+    const firstTheme = createTheme();
+    const secondTheme = createTheme();
+    const { result, rerender } = renderHook(({ theme }) => useTypographyCtx(theme), {
+      initialProps: { theme: firstTheme },
+    });
+    const first = result.current;
+
+    rerender({ theme: secondTheme });
+
+    expect(result.current).not.toBe(first);
+  });
+
+  it('recomputes when the typography cache is invalidated without a theme change', () => {
+    const theme = createTheme();
+    const { result } = renderHook(() => useTypographyCtx(theme));
+    const first = result.current;
+
+    act(() => __resetTypographyContextCacheForTests());
+
+    expect(result.current).not.toBe(first);
+  });
+});
+
+describe('useHeaderTypographyCtx', () => {
+  it('shares the medium-weight context across hook instances and keeps it separate from body text', () => {
+    const theme = createTheme();
+    const body = renderHook(() => useTypographyCtx(theme)).result.current;
+    const firstHeader = renderHook(() => useHeaderTypographyCtx(theme)).result.current;
+    const secondHeader = renderHook(() => useHeaderTypographyCtx(theme)).result.current;
+
+    expect(secondHeader).toBe(firstHeader);
+    expect(firstHeader).not.toBe(body);
+    expect(body.ctx.font).toBe(`${theme.typography.fontSize}px ${theme.typography.fontFamily}`);
+    expect(firstHeader.ctx.font).toBe(
+      `${theme.typography.fontWeightMedium} ${theme.typography.fontSize}px ${theme.typography.fontFamily}`
+    );
+  });
+
+  it('recomputes when the typography cache is invalidated without a theme change', () => {
+    const theme = createTheme();
+    const { result } = renderHook(() => useHeaderTypographyCtx(theme));
+    const first = result.current;
+
+    act(() => __resetTypographyContextCacheForTests());
+
+    expect(result.current).not.toBe(first);
   });
 });

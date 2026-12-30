@@ -2,9 +2,12 @@ package middleware
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -44,6 +47,69 @@ func TestRecoveryMiddleware(t *testing.T) {
 			assert.Contains(t, sc.resp.Body.String(), "<title>Grafana - Error</title>")
 		})
 	})
+}
+
+func TestRecoveryMiddlewareAbortedResponse(t *testing.T) {
+	const firstLine = `{"refId":"A","frameId":"1"}` + "\n"
+
+	for _, tc := range []struct {
+		name             string
+		http2            bool
+		abortPropagation bool
+	}{
+		{name: "HTTP/1.1 with AbortPropagation", abortPropagation: true},
+		{name: "HTTP/2 with AbortPropagation", http2: true, abortPropagation: true},
+		{name: "HTTP/1.1 without AbortPropagation"},
+		{name: "HTTP/2 without AbortPropagation", http2: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var recorded atomic.Bool
+			m := web.New()
+			if tc.abortPropagation {
+				m.UseMiddleware(AbortPropagation())
+			}
+			// Records the request after it returns, as the request metrics and the request log do.
+			m.UseMiddleware(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					next.ServeHTTP(w, r)
+					recorded.Store(true)
+				})
+			})
+			m.UseMiddleware(Recovery(setting.NewCfg(), &licensing.OSSLicensingService{}))
+			m.Get("/stream", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/jsonl")
+				_, _ = io.WriteString(w, firstLine)
+				w.(http.Flusher).Flush()
+				panic(http.ErrAbortHandler)
+			})
+
+			srv := httptest.NewUnstartedServer(m)
+			srv.EnableHTTP2 = tc.http2
+			if tc.http2 {
+				srv.StartTLS()
+			} else {
+				srv.Start()
+			}
+			t.Cleanup(srv.Close)
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/stream", nil)
+			require.NoError(t, err)
+			resp, err := srv.Client().Do(req)
+			require.NoError(t, err)
+			defer func() { _ = resp.Body.Close() }()
+
+			wantProto := 1
+			if tc.http2 {
+				wantProto = 2
+			}
+			require.Equal(t, wantProto, resp.ProtoMajor)
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			body, err := io.ReadAll(resp.Body)
+			require.Error(t, err, "an aborted response must not end with a clean EOF")
+			require.Equal(t, firstLine, string(body))
+			require.Equal(t, tc.abortPropagation, recorded.Load())
+		})
+	}
 }
 
 func TestErrorTemplateRendersFromReqContextHandle(t *testing.T) {

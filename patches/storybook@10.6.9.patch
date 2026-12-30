@@ -1,0 +1,13 @@
+diff --git a/dist/_node-chunks/builder-manager-3SLSYZIT.js b/dist/_node-chunks/builder-manager-3SLSYZIT.js
+index 3007956f98f66933adb5534a48212b70d6044d8b..5f18c85f8a9d90c48fb5f001195abecfd0b4db13 100644
+--- a/dist/_node-chunks/builder-manager-3SLSYZIT.js
++++ b/dist/_node-chunks/builder-manager-3SLSYZIT.js
+@@ -1493,7 +1493,7 @@ var CORE_DIR_ORIGIN = join(resolvePackageDir("storybook"), "dist/manager"), isRo
+     // turn this on to assist with debugging the bundling of managerEntries
+     // treeShaking: true,
+     sourcemap: !1,
+-    conditions: ["browser", "module", "default"],
++    conditions: ["@grafana-app/source", "browser", "module", "default"],
+     jsxFactory: "React.createElement",
+     jsxFragment: "React.Fragment",
+     jsx: "transform",

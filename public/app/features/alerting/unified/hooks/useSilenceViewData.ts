@@ -13,6 +13,8 @@ import { useSilenceAbility } from './abilities/alertmanager/useSilenceAbility';
 import { SilenceAction } from './abilities/types';
 
 interface UseSilenceViewDataResult {
+  datasourceUid: string;
+  isGrafanaAlertmanager: boolean;
   silence?: Silence;
   silencedAlerts: AlertmanagerAlert[];
   isLoading: boolean;
@@ -21,15 +23,16 @@ interface UseSilenceViewDataResult {
 
 export function useSilenceViewData(): UseSilenceViewDataResult {
   const { id: silenceId = '' } = useParams();
-  const { selectedAlertmanager: alertManagerSourceName = '' } = useAlertmanager();
+  const { selectedAlertmanager: alertManagerSourceName = '', isGrafanaAlertmanager } = useAlertmanager();
+  const datasourceUid = getDatasourceAPIUid(alertManagerSourceName);
 
   const {
-    data: silence,
-    isLoading,
+    currentData: silence,
+    isFetching,
     error,
   } = alertSilencesApi.endpoints.getSilence.useQuery({
     id: silenceId,
-    datasourceUid: getDatasourceAPIUid(alertManagerSourceName),
+    datasourceUid,
     ruleMetadata: true,
     accessControl: true,
   });
@@ -37,7 +40,7 @@ export function useSilenceViewData(): UseSilenceViewDataResult {
   const previewAbility = useSilenceAbility({ action: SilenceAction.Preview });
   const canPreview = isGranted(previewAbility);
 
-  const { data: alertManagerAlerts = [] } = alertmanagerApi.endpoints.getAlertmanagerAlerts.useQuery(
+  const { currentData: alertManagerAlerts = [] } = alertmanagerApi.endpoints.getAlertmanagerAlerts.useQuery(
     {
       amSourceName: alertManagerSourceName,
       filter: { silenced: true, active: false, inhibited: false },
@@ -50,9 +53,11 @@ export function useSilenceViewData(): UseSilenceViewDataResult {
   }, [alertManagerAlerts, silenceId]);
 
   return {
+    datasourceUid,
+    isGrafanaAlertmanager,
     silence,
     silencedAlerts,
-    isLoading,
+    isLoading: isFetching && !silence,
     error,
   };
 }

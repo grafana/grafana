@@ -1,7 +1,6 @@
 package state
 
 import (
-	"context"
 	"math/rand"
 	"net/url"
 	"testing"
@@ -16,7 +15,7 @@ import (
 
 func BenchmarkCreateAndPatch(b *testing.B) {
 	cache := newCache()
-	rule := models.RuleGen.With(func(rule *models.AlertRule) {
+	rule := testStateRule(models.RuleGen.With(func(rule *models.AlertRule) {
 		for range 2 {
 			rule.Labels = data.Labels{
 				"label-1": "{{ $value }}",
@@ -27,7 +26,7 @@ func BenchmarkCreateAndPatch(b *testing.B) {
 				"anno-2": "{{ $values.A.Labels.instance }} has value {{ $values.A }}",
 			}
 		}
-	}).GenerateRef()
+	}).GenerateRef())
 	result := eval.ResultGen(func(r *eval.Result) {
 		r.Values = map[string]eval.NumberValueCapture{
 			"A": {
@@ -37,7 +36,7 @@ func BenchmarkCreateAndPatch(b *testing.B) {
 			},
 		}
 	})()
-	ctx := context.Background()
+	ctx := b.Context()
 	log := &logtest.Fake{}
 	u, _ := url.Parse("http://localhost")
 	// values := make([]int64, count)

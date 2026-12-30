@@ -54,8 +54,6 @@ export interface ImportFormValues {
   autoSyncNotificationsEnabled?: boolean;
 
   // Step 2: Alert rules
-  step2Completed: boolean;
-  step2Skipped: boolean;
   selectedRoutingTree: string; // Routing tree name from the API or from Step 1
   rulesSource: 'datasource' | 'yaml';
   rulesDatasourceUID?: string;
@@ -73,6 +71,25 @@ export interface ImportFormValues {
   yamlImportTargetDatasourceUID?: string;
   yamlImportTargetDatasourceName?: string;
 }
+
+interface RulesDataSource {
+  uid: string;
+  name: string | null;
+}
+
+/** What the rules step imports. Built by `buildRulesImportSpec`, only from a complete form. */
+export type RulesImportSpec = {
+  selectedRoutingTree: string;
+  targetFolder?: Folder;
+  pauseAlertingRules: boolean;
+  pauseRecordingRules: boolean;
+  /** The data source that stores the recording rules. */
+  targetDatasourceUID: string;
+} & (
+  | { type: 'datasource'; datasource: RulesDataSource; namespace?: string; ruleGroup?: string }
+  // The data source is the one the rules run against.
+  | { type: 'yaml'; file: File; datasource: RulesDataSource }
+);
 
 export type Step1Values = Pick<
   ImportFormValues,

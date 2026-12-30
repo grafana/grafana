@@ -105,7 +105,10 @@ export const DateTimePicker = ({
   // see https://floating-ui.com/docs/arrow#order
   const middleware = getPositioningMiddleware(placement);
 
-  const { refs, floatingStyles } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     onOpenChange: setOpen,
@@ -138,7 +141,7 @@ export const DateTimePicker = ({
         isFullscreen={isFullscreen}
         onOpen={onOpen}
         label={label}
-        ref={refs.setReference}
+        ref={setReference}
         showSeconds={showSeconds}
         clearable={clearable}
         timeZone={timeZone}
@@ -155,7 +158,7 @@ export const DateTimePicker = ({
                   onClose={() => setOpen(false)}
                   maxDate={maxDate}
                   minDate={minDate}
-                  ref={refs.setFloating}
+                  ref={setFloating}
                   style={floatingStyles}
                   showSeconds={showSeconds}
                   disabledHours={disabledHours}

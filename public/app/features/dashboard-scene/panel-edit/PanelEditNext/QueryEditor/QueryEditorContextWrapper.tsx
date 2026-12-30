@@ -1,12 +1,13 @@
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { type DataSourceInstanceSettings, getDataSourceRef } from '@grafana/data';
+import { type DataSourceInstanceListItem, getDataSourceRef } from '@grafana/data';
 import { SceneDataTransformer } from '@grafana/scenes';
 import { type DataQuery } from '@grafana/schema';
 import { useTheme2 } from '@grafana/ui';
 import { useQueryLibraryContext } from 'app/features/explore/QueryLibrary/QueryLibraryContext';
 import { type ExpressionQuery } from 'app/features/expressions/types';
 
+import { NO_SYSTEM_TRANSFORMATIONS, getPluginTransformations } from '../../../scene/systemTransformations';
 import { getQueryRunnerFor } from '../../../utils/getQueryRunnerFor';
 import { type PanelDataPaneNext } from '../PanelDataPaneNext';
 import { getQueryEditorTypeConfig } from '../constants';
@@ -299,12 +300,20 @@ export function QueryEditorContextWrapper({
     [queryRunnerState?.queries, queryRunnerState?.data, queryError]
   );
 
+  const resolvedTransformations = dataTransformer?.getResolvedSystemTransformations();
+  const systemTransformations = useMemo(
+    () =>
+      resolvedTransformations ? getPluginTransformations(panel, resolvedTransformations) : NO_SYSTEM_TRANSFORMATIONS,
+    [panel, resolvedTransformations]
+  );
+
   const panelState = useMemo(() => {
     return {
       panel,
       transformations,
+      systemTransformations,
     };
-  }, [panel, transformations]);
+  }, [panel, transformations, systemTransformations]);
 
   const typeConfig = useMemo(() => getQueryEditorTypeConfig(theme), [theme]);
 
@@ -444,6 +453,7 @@ export function QueryEditorContextWrapper({
         // Keep selection stable when a query is renamed so the editor stays open.
         trackQueryRename(originalRefId, updatedQuery.refId);
       },
+      replaceQuery: dataPane.replaceQuery,
       addQuery: dataPane.addQuery,
       deleteQuery: (refId: string) => {
         dataPane.deleteQuery(refId);
@@ -456,7 +466,7 @@ export function QueryEditorContextWrapper({
       toggleQueryHide: dataPane.toggleQueryHide,
       runQueries: dataPane.runQueries,
       startQueryPreview: dataPane.startQueryPreview,
-      changeDataSource: (settings: DataSourceInstanceSettings, queryRefId: string) => {
+      changeDataSource: (settings: DataSourceInstanceListItem, queryRefId: string) => {
         dataPane.changeDataSource(getDataSourceRef(settings), queryRefId);
       },
       onQueryOptionsChange: dataPane.onQueryOptionsChange,
@@ -491,7 +501,7 @@ export function QueryEditorContextWrapper({
         const indices = transformIds.map((id) => findTransformationIndex(id)).filter((i) => i !== -1);
         dataPane.bulkToggleTransformationsDisabled(indices, disabled);
       },
-      bulkChangeDataSource: (refIds: readonly string[], settings: DataSourceInstanceSettings) =>
+      bulkChangeDataSource: (refIds: readonly string[], settings: DataSourceInstanceListItem) =>
         dataPane.bulkChangeDataSource(refIds, getDataSourceRef(settings)),
     }),
     [

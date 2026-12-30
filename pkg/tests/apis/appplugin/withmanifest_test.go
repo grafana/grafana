@@ -194,12 +194,12 @@ func TestIntegrationPluginManifestKindCRUD(t *testing.T) {
 
 	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
 	client := thingsClient(t, helper)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	created, err := client.Create(ctx, newThing("thing-1", map[string]any{"foo": "bar"}), metav1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = client.Delete(ctx, "thing-1", metav1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), "thing-1", metav1.DeleteOptions{})
 	})
 
 	t.Run("create returns a fully identified object", func(t *testing.T) {
@@ -214,10 +214,6 @@ func TestIntegrationPluginManifestKindCRUD(t *testing.T) {
 	})
 
 	t.Run("create tracks managed fields", func(t *testing.T) {
-		// The generic create handler cannot diff an unstructured kind against the
-		// kindless empty object the scheme hands it, so it drops managedFields; the
-		// kind store redoes that diff. Without this a later apply has nothing to
-		// merge against and every field looks unowned.
 		fields := created.GetManagedFields()
 		require.Len(t, fields, 1, "the create is tracked as one entry")
 		require.Equal(t, thingAPIVersion, fields[0].APIVersion)
@@ -441,7 +437,7 @@ func TestIntegrationPluginManifestFolderScopedKind(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
 		Namespace: "default",
@@ -483,7 +479,7 @@ func TestIntegrationPluginManifestFolderScopedKind(t *testing.T) {
 		created, err := client.Create(ctx, w, metav1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, "widget-schema", metav1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), "widget-schema", metav1.DeleteOptions{})
 		})
 
 		// What the same schema would have stored as a custom resource: the
@@ -500,7 +496,7 @@ func TestIntegrationPluginManifestFolderScopedKind(t *testing.T) {
 		created, err := client.Create(ctx, w, metav1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, "widget-1", metav1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), "widget-1", metav1.DeleteOptions{})
 		})
 		require.Equal(t, folderUID, created.GetAnnotations()[utils.AnnoKeyFolder])
 
@@ -552,7 +548,7 @@ func TestIntegrationPluginManifestKindRoutes(t *testing.T) {
 
 	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
 	client := helper.NewDiscoveryClient().RESTClient()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	raw, err := client.Get().AbsPath("/openapi/v3/apis/" + testAppGroup + "/v1").DoRaw(ctx)
 	require.NoError(t, err)
@@ -609,7 +605,7 @@ func TestIntegrationPluginManifestKindRoutes(t *testing.T) {
 	}}, metav1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = resourceClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
+		_ = resourceClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
 	})
 
 	// With the object in place the parent resolves and the request reaches the
@@ -617,7 +613,7 @@ func TestIntegrationPluginManifestKindRoutes(t *testing.T) {
 	raw, err = client.Get().AbsPath(route).DoRaw(ctx)
 	require.Error(t, err)
 
-	// The lazy v3 client returns a ServiceUnavailable, and httpadapter.HandlerFunc
+	// The lazy v3 client returns a ServiceUnavailable, and the route handler
 	// preserves APIStatus errors and their Kubernetes Status body.
 	require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
 	require.Contains(t, string(raw), "does not implement ClientV3")
@@ -630,7 +626,7 @@ func TestIntegrationPluginManifestRouteSubresourceRoles(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	helper := setupHelperFull(t, rest.Mode5, "app-sdk-manifest-route-roles.json", featuremgmt.FlagGrafanaUseRouterMiddleware)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	things := func(user apis.User) dynamic.ResourceInterface {
 		return helper.GetResourceClient(apis.ResourceClientArgs{
@@ -648,7 +644,7 @@ func TestIntegrationPluginManifestRouteSubresourceRoles(t *testing.T) {
 	_, err := things(helper.Org1.Editor).Create(ctx, newThing("thing-route-roles", map[string]any{"foo": "bar"}), metav1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = things(helper.Org1.Editor).Delete(ctx, "thing-route-roles", metav1.DeleteOptions{})
+		_ = things(helper.Org1.Editor).Delete(context.WithoutCancel(ctx), "thing-route-roles", metav1.DeleteOptions{})
 	})
 
 	// A request that passes its route's access check reaches the plugin, which
@@ -701,7 +697,7 @@ func TestIntegrationPluginManifestRoutesOnly(t *testing.T) {
 
 	helper := setupHelperFull(t, rest.Mode5, "app-sdk-manifest-routes-only.json", featuremgmt.FlagGrafanaUseRouterMiddleware)
 	client := helper.NewDiscoveryClient().RESTClient()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	disco, err := helper.GetGroupVersionInfoJSON(testAppGroup)
 	require.NoError(t, err)
@@ -732,4 +728,27 @@ func TestIntegrationPluginManifestRoutesOnly(t *testing.T) {
 	raw, err = client.Get().AbsPath(root + "namespaces/default/ping").DoRaw(ctx)
 	require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
 	require.Contains(t, string(raw), "does not implement ClientV3")
+}
+
+func TestIntegrationPluginAPIMultipleGroups(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{
+		pluginID: "test-app", manifestFile: "plugin.api.json", autoEnabled: true,
+	}, featuremgmt.FlagGrafanaUseRouterMiddleware)
+
+	require.Contains(t, openAPIPaths(t, helper, "test-app/v0alpha1"),
+		"/apis/test-app/v0alpha1/namespaces/{namespace}/app/instance/resources/ping")
+	for _, resource := range []string{"widgets", "things"} {
+		group := resource + ".ext.grafana.app"
+		gvr := schema.GroupVersionResource{Group: group, Version: "v1", Resource: resource}
+		discovery, err := helper.GetGroupVersionInfoJSON(group)
+		require.NoError(t, err)
+		require.Contains(t, discovery, `"resource": "`+resource+`"`)
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+		_, err = client.Resource.List(t.Context(), metav1.ListOptions{})
+		require.NoError(t, err)
+		require.Contains(t, openAPIPaths(t, helper, group+"/v1"),
+			"/apis/"+group+"/v1/namespaces/{namespace}/"+resource+"/{name}")
+	}
 }

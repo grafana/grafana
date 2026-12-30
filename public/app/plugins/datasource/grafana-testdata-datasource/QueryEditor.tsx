@@ -216,7 +216,7 @@ export const QueryEditor = ({ query, datasource, onChange, onRunQuery }: Props) 
       labels: ['random_walk', 'predictable_pulse'].includes(scenarioId),
       dropPercent: ['csv_content', 'csv_file'].includes(scenarioId),
     };
-  }, [query?.scenarioId]);
+  }, [query.scenarioId]);
 
   if (loading) {
     return null;

@@ -41,6 +41,12 @@ function scenesModule(): string {
 }
 const decoupledPlugins = getDecoupledPlugins();
 
+// The type checker opens one file watcher per file, and macOS runs out of descriptors at 10000.
+// Patterns are anchored at the repo root because they are matched against absolute paths.
+const nonFrontendDirectories = ['.nx', '.claude', '.github', 'pkg', 'apps', 'data', 'e2e-playwright'].map(
+  (directory) => `${path.resolve(import.meta.dirname, '../..', directory)}/**`
+);
+
 // The dev server and the backend both need to agree on one origin. `[frontend_dev] server_url`
 // in the ini is that single source of truth: the dev server listens on it, and the backend
 // renders it into index.html as the asset origin.
@@ -178,7 +184,7 @@ export default (env: Env = {}) => {
 
     // If we enabled watch option via CLI
     watchOptions: {
-      ignored: ['**/node_modules', '**/public/build/**', ...decoupledPlugins],
+      ignored: ['**/node_modules', '**/public/build/**', ...nonFrontendDirectories, ...decoupledPlugins],
     },
 
     resolve: {

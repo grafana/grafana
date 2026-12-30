@@ -34,6 +34,7 @@ func ProvideService(cfg *config.PluginManagementCfg) (*Manager, error) {
 		BaseURL:            baseURL,
 		Logger:             log.NewPrettyLogger("plugin.repository"),
 		GrafanaComAPIToken: cfg.GrafanaComAPIToken,
+		GrafanaEdition:     cfg.GrafanaEdition,
 	}), nil
 }
 
@@ -41,12 +42,16 @@ type ManagerCfg struct {
 	SkipTLSVerify      bool
 	BaseURL            string
 	GrafanaComAPIToken string
-	Logger             log.PrettyLogger
+	// GrafanaEdition is sent to grafana.com as the grafana-edition header. Left empty, no header is sent.
+	GrafanaEdition string
+	Logger         log.PrettyLogger
 }
 
 func NewManager(cfg ManagerCfg) *Manager {
+	client := NewClient(cfg.SkipTLSVerify, cfg.GrafanaComAPIToken, cfg.BaseURL, cfg.Logger)
+	client.grafanaEdition = cfg.GrafanaEdition
 	return &Manager{
-		client: NewClient(cfg.SkipTLSVerify, cfg.GrafanaComAPIToken, cfg.BaseURL, cfg.Logger),
+		client: client,
 		log:    cfg.Logger,
 	}
 }
@@ -254,4 +259,35 @@ func (m *Manager) GetPluginsInfo(ctx context.Context, options GetPluginsInfoOpti
 	}
 
 	return results, nil
+}
+
+func (m *Manager) GetLatestVersions(ctx context.Context, pluginIDs []string, compatOpts CompatOpts) (map[string]string, error) {
+	u, err := url.Parse(m.client.grafanaComAPIURL)
+	if err != nil {
+		return nil, err
+	}
+
+	grafanaVersion, _ := compatOpts.GrafanaVersion()
+	u.Path = path.Join(u.Path, "versioncheck")
+	u.RawQuery = url.Values{
+		"slugIn":         {strings.Join(pluginIDs, ",")},
+		"grafanaVersion": {grafanaVersion},
+	}.Encode()
+
+	body, err := m.client.SendReq(ctx, u, compatOpts)
+	if err != nil {
+		return nil, err
+	}
+
+	var plugins []PluginInfo
+	if err = json.Unmarshal(body, &plugins); err != nil {
+		return nil, err
+	}
+
+	versions := make(map[string]string, len(plugins))
+	for _, p := range plugins {
+		versions[p.Slug] = p.Version
+	}
+
+	return versions, nil
 }

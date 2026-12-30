@@ -140,7 +140,7 @@ export function toggleInlineMark(view: EditorView, kind: InlineMarkKind) {
   let { from, to } = range;
 
   // Widening can pull in further nodes (e.g. `***x***`), so repeat until nothing changes.
-  for (let changed = true; changed; ) {
+  for (let changed = true; changed;) {
     changed = false;
     tree.iterate({
       from,
@@ -189,7 +189,7 @@ export function toggleInlineMark(view: EditorView, kind: InlineMarkKind) {
 
   // Only actual delimiters count: a literal `_` next to the span is content, so the selection gets wrapped.
   const onlyDelimiters = (start: number, end: number) => {
-    for (let pos = start; pos < end; ) {
+    for (let pos = start; pos < end;) {
       const d = delimiters.find((r) => r.from <= pos && pos < r.to);
       if (!d) {
         return false;

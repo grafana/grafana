@@ -10,12 +10,12 @@ const preview = (baseGeneration: number, previewing = true): PendingChangePrevie
 });
 
 describe('getLifecycleBreadcrumbLabel', () => {
-  it('labels a pending changes preview', () => {
-    expect(getLifecycleBreadcrumbLabel(preview(3))).toBe('Pending changes');
+  it('labels a pending changes preview as unsaved changes', () => {
+    expect(getLifecycleBreadcrumbLabel(preview(3))).toBe('Unsaved changes');
   });
 
-  it('labels a new dashboard that is not saved yet as a draft', () => {
-    expect(getLifecycleBreadcrumbLabel(preview(0))).toBe('Draft');
+  it('labels a new dashboard that is not saved yet as unsaved', () => {
+    expect(getLifecycleBreadcrumbLabel(preview(0))).toBe('Unsaved');
   });
 
   it('shows nothing for the saved dashboard', () => {

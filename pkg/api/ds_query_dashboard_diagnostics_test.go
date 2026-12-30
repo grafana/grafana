@@ -68,7 +68,7 @@ func TestQueryDashboardDiagnosticsRecordsAcceptedAndCompletedRun(t *testing.T) {
 		return ok && snapshot.State == jobComplete
 	}, 2*time.Second, 10*time.Millisecond)
 
-	report, err := usage.GetUsageReport(context.Background())
+	report, err := usage.GetUsageReport(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, int64(1), report.Metrics["stats.ds_diagnostics.dashboard_runs.count"])
 	require.Equal(t, int64(0), report.Metrics["stats.ds_diagnostics.dashboard_errors.count"])
@@ -100,11 +100,11 @@ func TestQueryDashboardDiagnosticsRecordsFailedRun(t *testing.T) {
 	resp := hs.QueryDashboardDiagnostics(c)
 	require.Equal(t, http.StatusAccepted, resp.Status())
 	require.Eventually(t, func() bool {
-		report, reportErr := usage.GetUsageReport(context.Background())
+		report, reportErr := usage.GetUsageReport(t.Context())
 		return reportErr == nil && report.Metrics["stats.ds_diagnostics.dashboard_errors.count"] == int64(1)
 	}, 2*time.Second, 10*time.Millisecond)
 
-	report, err := usage.GetUsageReport(context.Background())
+	report, err := usage.GetUsageReport(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, int64(1), report.Metrics["stats.ds_diagnostics.dashboard_runs.count"])
 }
@@ -258,7 +258,7 @@ func TestBuildDashboardDiagnosticsArchive_recordsPerRefIDQueryError(t *testing.T
 		}},
 	}
 
-	archive, err := hs.buildDashboardDiagnosticsArchive(context.Background(), &user.SignedInUser{OrgID: 1, UserUID: "u1"}, false, false, reqDTO, "job-1")
+	archive, err := hs.buildDashboardDiagnosticsArchive(t.Context(), &user.SignedInUser{OrgID: 1, UserUID: "u1"}, false, false, reqDTO, "job-1")
 	require.NoError(t, err)
 
 	files := readTarGzFiles(t, archive)
@@ -285,7 +285,7 @@ func TestBuildDashboardDiagnosticsArchive_recordsSubmittedQueryRequest(t *testin
 		}},
 	}
 
-	archive, err := hs.buildDashboardDiagnosticsArchive(context.Background(), &user.SignedInUser{OrgID: 1, UserUID: "u1"}, false, false, reqDTO, "job-querydata")
+	archive, err := hs.buildDashboardDiagnosticsArchive(t.Context(), &user.SignedInUser{OrgID: 1, UserUID: "u1"}, false, false, reqDTO, "job-querydata")
 	require.NoError(t, err)
 
 	files := readTarGzFiles(t, archive)
@@ -312,7 +312,7 @@ func TestBuildDashboardDiagnosticsArchive_queryV2Dispatch(t *testing.T) {
 		}},
 	}
 
-	_, err := hs.buildDashboardDiagnosticsArchive(context.Background(), &user.SignedInUser{OrgID: 1, UserUID: "u1"}, false, true, reqDTO, "job-2")
+	_, err := hs.buildDashboardDiagnosticsArchive(t.Context(), &user.SignedInUser{OrgID: 1, UserUID: "u1"}, false, true, reqDTO, "job-2")
 	require.NoError(t, err)
 }
 

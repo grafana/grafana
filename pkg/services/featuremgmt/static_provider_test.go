@@ -1,7 +1,6 @@
 package featuremgmt
 
 import (
-	"context"
 	"testing"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -13,7 +12,7 @@ import (
 )
 
 func Test_StaticProvider(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	evalCtx := openfeature.NewEvaluationContext("grafana", nil)
 
 	stFeat := standardFeatureFlags[0]
@@ -76,7 +75,7 @@ ABCD = true
 	staticEvaluator, err := CreateStaticEvaluator(cfg)
 	require.NoError(t, err)
 
-	ctx := openfeature.WithTransactionContext(context.Background(), openfeature.NewEvaluationContext("grafana", nil))
+	ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("grafana", nil))
 	allFlags, err := staticEvaluator.EvalAllFlags(ctx)
 	require.NoError(t, err)
 

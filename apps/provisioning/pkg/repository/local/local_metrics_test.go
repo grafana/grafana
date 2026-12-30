@@ -1,7 +1,6 @@
 package local
 
 import (
-	"context"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -23,7 +22,7 @@ var (
 // every operation on the repository interface is observed once, by the
 // repository itself, with no help from the caller.
 func TestLocalRepository_OperationMetrics(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	tempDir := t.TempDir()
 
 	repo := NewRepository(&provisioning.Repository{

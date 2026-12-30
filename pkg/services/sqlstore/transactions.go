@@ -107,11 +107,24 @@ func (ss *SQLStore) inTransactionWithRetryCtx(ctx context.Context, engine *xorm.
 		return err
 	}
 
-	for _, e := range sess.events {
-		if err = bus.Publish(ctx, e); err != nil {
-			ctxLogger.Error("Failed to publish event after commit.", "error", err)
-		}
-	}
+	sess.PublishQueuedEvents(ctx, bus)
 
 	return nil
+}
+
+// HasQueuedEvents reports whether the callback queued events with
+// PublishAfterCommit.
+func (sess *DBSession) HasQueuedEvents() bool {
+	return len(sess.events) > 0
+}
+
+// PublishQueuedEvents publishes the events queued with PublishAfterCommit, in
+// order. A database that runs its own transactions calls it only after commit
+// succeeds. Publish errors are logged, since the write has already committed.
+func (sess *DBSession) PublishQueuedEvents(ctx context.Context, b bus.Bus) {
+	for _, e := range sess.events {
+		if err := b.Publish(ctx, e); err != nil {
+			tsclogger.FromContext(ctx).Error("Failed to publish event after commit.", "error", err)
+		}
+	}
 }

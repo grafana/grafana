@@ -1,6 +1,7 @@
 import { type DataFrame, FieldCache, FieldType, type Field, type Labels, type FieldWithIndex } from '@grafana/data';
 
-import { logFrameLabelsToLabels, type LogsFrame } from './logsFrame';
+import { logFrameLabelsToLabels } from './logFrameLabels';
+import { type LogsFrame } from './logsFrame';
 
 // take the labels from the line-field, and "stretch" it into an array
 // with the length of the frame (so there are the same labels for every row)

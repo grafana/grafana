@@ -2,7 +2,6 @@ package apiserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -83,6 +82,11 @@ type RequestRouter interface {
 	// SetUpstream gives the router the started server's handler, so it can
 	// serve the server's groups.
 	SetUpstream(http.Handler)
+
+	// MiddlewareEnabled reports whether the router serves API groups ahead of
+	// the server. It then mounts the remote services itself, replacing the
+	// kubernetes aggregator.
+	MiddlewareEnabled() bool
 }
 
 type service struct {
@@ -166,6 +170,7 @@ func ProvideService(
 		log:                               log.New(modules.GrafanaAPIServer),
 		cfg:                               cfg,
 		features:                          features,
+		stoppedCh:                         make(chan error, 1),
 		rr:                                rr,
 		builders:                          []builder.APIGroupBuilder{},
 		authorizer:                        authorizer.NewGrafanaBuiltInSTAuthorizer(),
@@ -296,15 +301,6 @@ func (s *service) RegisterAppInstaller(i appsdkapiserver.AppInstaller) {
 	s.appInstallers = append(s.appInstallers, i)
 }
 
-// applyOpenAPIV2Setting drops the v2 OpenAPI config when a deployment has turned
-// /openapi/v2 off. OpenAPIV3Config is left alone.
-func applyOpenAPIV2Setting(serverConfig *genericapiserver.RecommendedConfig, apiserverSection *setting.DynamicSection) {
-	if apiserverSection.Key("openapi_v2_enabled").MustBool(true) {
-		return
-	}
-	serverConfig.OpenAPIConfig = nil
-}
-
 // nolint:gocyclo
 func (s *service) start(ctx context.Context) error {
 	// Get the list of groups the server will support
@@ -370,6 +366,10 @@ func (s *service) start(ctx context.Context) error {
 	serverConfig := genericapiserver.NewRecommendedConfig(s.codecs)
 	if err := o.ApplyTo(serverConfig); err != nil {
 		return err
+	}
+	if serverConfig.SecureServing == nil && serverConfig.ShutdownWatchTerminationGracePeriod == 0 {
+		// In-process watches have no HTTP connection for net/http to cancel.
+		serverConfig.ShutdownWatchTerminationGracePeriod = serverConfig.RequestTimeout
 	}
 	serverConfig.EffectiveVersion = builder.GetEffectiveVersion(
 		s.cfg.BuildStamp,
@@ -500,7 +500,8 @@ func (s *service) start(ctx context.Context) error {
 		return err
 	}
 
-	applyOpenAPIV2Setting(serverConfig, apiserverSection)
+	// OpenAPI v2 is unsupported; keep v3 enabled for clients and structural schemas.
+	serverConfig.OpenAPIConfig = nil
 
 	serverConfig.AdmissionControl, err = appinstaller.RegisterAdmission(
 		serverConfig.AdmissionControl,
@@ -512,7 +513,8 @@ func (s *service) start(ctx context.Context) error {
 
 	notFoundHandler := notfoundhandler.New(s.codecs, genericapifilters.NoMuxAndDiscoveryIncompleteKey)
 
-	if err := appinstaller.RegisterPostStartHooks(s.appInstallers, serverConfig); err != nil {
+	initializeApps, err := appinstaller.RegisterPostStartHooks(s.appInstallers, serverConfig)
+	if err != nil {
 		return fmt.Errorf("failed to register post start hooks for app installers: %w", err)
 	}
 
@@ -607,8 +609,11 @@ func (s *service) start(ctx context.Context) error {
 	s.options = o
 
 	var runningServer *genericapiserver.GenericAPIServer
-	//nolint:staticcheck // not yet migrated to OpenFeature
-	isKubernetesAggregatorEnabled := s.features.IsEnabledGlobally(featuremgmt.FlagKubernetesAggregator) || s.cfg.EnableKubernetesAggregator
+	isKubernetesAggregatorEnabled := s.cfg.EnableKubernetesAggregator
+	if isKubernetesAggregatorEnabled && s.requestRouter != nil && s.requestRouter.MiddlewareEnabled() {
+		s.log.Info("kubernetes aggregator is not started: the router middleware serves the remote services")
+		isKubernetesAggregatorEnabled = false
+	}
 
 	if isKubernetesAggregatorEnabled {
 		aggregatorServer, err := s.aggregatorRunner.Configure(
@@ -621,7 +626,7 @@ func (s *service) start(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		// we are running with KubernetesAggregator FT set to true but with enterprise unlinked, handle this gracefully
+		// we are running with the kubernetes aggregator enabled but with enterprise unlinked, handle this gracefully
 		if aggregatorServer != nil {
 			runningServer, err = s.aggregatorRunner.Run(ctx, transport, s.stoppedCh)
 			if err != nil {
@@ -629,7 +634,7 @@ func (s *service) start(ctx context.Context) error {
 				return err
 			}
 		} else {
-			// even though the FT is set to true, enterprise isn't linked
+			// even though the aggregator is enabled, enterprise isn't linked
 			isKubernetesAggregatorEnabled = false
 		}
 	}
@@ -680,14 +685,7 @@ func (s *service) start(ctx context.Context) error {
 		Fn: grafanaresponsewriter.WrapHandler(http.HandlerFunc(s.serveRouted)),
 	}
 
-	for _, installer := range s.appInstallers {
-		err := installer.InitializeApp(*s.restConfig)
-		if err != nil && !errors.Is(err, appsdkapiserver.ErrAppAlreadyInitialized) {
-			return err
-		}
-	}
-
-	return nil
+	return initializeApps()
 }
 
 func (s *service) startCoreServer(
@@ -702,6 +700,7 @@ func (s *service) startCoreServer(
 	transport.Fn = grafanaresponsewriter.WrapHandler(server.Handler)
 	close(transport.Ready)
 
+	grafanaapiserveroptions.EnsureInProcessListener(server)
 	prepared := server.PrepareRun()
 	go func() {
 		s.stoppedCh <- prepared.RunWithContext(ctx)
@@ -766,6 +765,7 @@ func (s *service) running(ctx context.Context) error {
 			return err
 		}
 	case <-ctx.Done():
+		return <-s.stoppedCh
 	}
 	return nil
 }

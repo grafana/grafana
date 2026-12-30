@@ -29,7 +29,7 @@ import (
 func TestIntegrationNotificationSettingsReceiverAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	const folderUID = "test-folder"
 	common.CreateTestFolder(t, helper, folderUID)
@@ -127,7 +127,7 @@ func TestIntegrationNotificationSettingsReceiverAccessControl(t *testing.T) {
 				created, err := tc.client.Create(ctx, newRule(fmt.Sprintf("create-%d", i), tc.receiver), v1.CreateOptions{})
 				tc.check(t, err)
 				if err == nil {
-					t.Cleanup(func() { _ = adminClient.Delete(ctx, created.Name, v1.DeleteOptions{}) })
+					t.Cleanup(func() { _ = adminClient.Delete(context.WithoutCancel(ctx), created.Name, v1.DeleteOptions{}) })
 				}
 			})
 		}
@@ -136,7 +136,7 @@ func TestIntegrationNotificationSettingsReceiverAccessControl(t *testing.T) {
 	t.Run("update", func(t *testing.T) {
 		existing, err := adminClient.Create(ctx, newRule("update", allowedTitle), v1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = adminClient.Delete(ctx, existing.Name, v1.DeleteOptions{}) })
+		t.Cleanup(func() { _ = adminClient.Delete(context.WithoutCancel(ctx), existing.Name, v1.DeleteOptions{}) })
 
 		withReceiver := func(receiver string) *v0alpha1.AlertRule {
 			updated := existing.Copy().(*v0alpha1.AlertRule)

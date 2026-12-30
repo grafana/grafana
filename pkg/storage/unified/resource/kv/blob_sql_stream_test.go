@@ -2,7 +2,6 @@ package kv
 
 import (
 	"bytes"
-	"context"
 	"crypto/md5"
 	"database/sql/driver"
 	"encoding/hex"
@@ -65,7 +64,7 @@ func TestBlobPublicationAssemblesInDatabase(t *testing.T) {
 			mock.ExpectExec("DELETE FROM .*resource_blob_upload_chunk.* WHERE .*upload_id").WithArgs(uploadID).WillReturnResult(sqlmock.NewResult(0, 3))
 			mock.ExpectCommit()
 
-			size, _, err := store.SaveBlobStream(context.Background(), key, "application/octet-stream", bytes.NewReader(body))
+			size, _, err := store.SaveBlobStream(t.Context(), key, "application/octet-stream", bytes.NewReader(body))
 			require.NoError(t, err)
 			require.Equal(t, int64(len(body)), size)
 			require.NoError(t, mock.ExpectationsWereMet())
@@ -90,7 +89,7 @@ func TestBlobPublicationCoalescesShortReads(t *testing.T) {
 					if eofWithData {
 						reader = iotest.DataErrReader(reader)
 					}
-					size, digest, err := store.SaveBlobStream(context.Background(), key, "application/octet-stream", reader)
+					size, digest, err := store.SaveBlobStream(t.Context(), key, "application/octet-stream", reader)
 					require.NoError(t, err)
 					require.Equal(t, int64(len(body)), size)
 					sum := md5.Sum(body)
@@ -111,7 +110,7 @@ func TestBlobPublicationRejectsTruncatedAssembly(t *testing.T) {
 	mock.ExpectRollback()
 	mock.ExpectExec("DELETE FROM .*resource_blob_upload_chunk.* WHERE .*upload_id").WithArgs(uploadID).WillReturnResult(sqlmock.NewResult(0, 2))
 
-	_, _, err := store.SaveBlobStream(context.Background(), key, "application/octet-stream", bytes.NewReader(body))
+	_, _, err := store.SaveBlobStream(t.Context(), key, "application/octet-stream", bytes.NewReader(body))
 	require.ErrorContains(t, err, "incomplete staged blob: stored 65536 of 65537 bytes")
 	require.ErrorContains(t, err, "max_allowed_packet")
 	require.NoError(t, mock.ExpectationsWereMet())

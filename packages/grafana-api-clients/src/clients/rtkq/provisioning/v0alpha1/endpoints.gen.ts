@@ -594,10 +594,8 @@ export type ListConnectionApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateConnectionApiResponse = /** status 200 OK */
-  | Connection
-  | /** status 201 Created */ Connection
-  | /** status 202 Accepted */ Connection;
+export type CreateConnectionApiResponse =
+  /** status 200 OK */ Connection | /** status 201 Created */ Connection | /** status 202 Accepted */ Connection;
 export type CreateConnectionApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -825,10 +823,8 @@ export type ListJobApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateJobApiResponse = /** status 200 OK */
-  | Job
-  | /** status 201 Created */ Job
-  | /** status 202 Accepted */ Job;
+export type CreateJobApiResponse =
+  /** status 200 OK */ Job | /** status 201 Created */ Job | /** status 202 Accepted */ Job;
 export type CreateJobApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -993,10 +989,8 @@ export type ListRepositoryApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateRepositoryApiResponse = /** status 200 OK */
-  | Repository
-  | /** status 201 Created */ Repository
-  | /** status 202 Accepted */ Repository;
+export type CreateRepositoryApiResponse =
+  /** status 200 OK */ Repository | /** status 201 Created */ Repository | /** status 202 Accepted */ Repository;
 export type CreateRepositoryApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1744,7 +1738,7 @@ export type MigrateJobOptions = {
   generateNewFolderIDs?: boolean;
   /** Message to use when committing the changes in a single commit. Deprecated: set JobSpec.Message instead. This field is kept for backwards compatibility and is only used when JobSpec.Message is empty. */
   message?: string;
-  /** Resources to migrate. When empty, every unmanaged resource in the namespace is migrated (legacy behavior). When non-empty, only the listed resources are exported to the repository — the folder hierarchy is still emitted so parent paths resolve, and the subsequent pull phase only takes ownership of those resources. Currently only unmanaged Dashboards are supported. */
+  /** Resources to migrate. When empty, every unmanaged resource in the namespace is migrated (legacy behavior). When non-empty, only the listed resources are exported to the repository — the folder hierarchy is still emitted so parent paths resolve, and the subsequent pull phase only takes ownership of those resources. A Folder ref includes its subfolders at any depth and the supported resources in them, skipping anything owned by another manager. The root folder cannot be selected; select its subfolders instead. */
   resources?: ProvisioningResourceRef[];
   /** SkipResourceDeletion keeps the migrated resources on the instance instead of removing them. By default a migration deletes the resources it moved (the whole namespace for an instance target, or the exported resources for a branch migration); when true, no deletion happens and the resources are left in place. */
   skipResourceDeletion?: boolean;
@@ -1788,7 +1782,7 @@ export type ExportJobOptions = {
   message?: string;
   /** FIXME: we should validate this in admission hooks Prefix in target file system */
   path?: string;
-  /** Resources to export. When empty, every unmanaged resource in the namespace is exported (legacy behavior). When non-empty, only the listed resources are exported — the folder hierarchy is still emitted so parent paths resolve. Currently only unmanaged Dashboards are supported. */
+  /** Resources to export. When empty, every unmanaged resource in the namespace is exported (legacy behavior). When non-empty, only the listed resources are exported — the folder hierarchy is still emitted so parent paths resolve. A Folder ref includes its subfolders at any depth and the supported resources in them, skipping anything owned by another manager. The root folder cannot be selected; select its subfolders instead. */
   resources?: ProvisioningResourceRef[];
 };
 export type Duration = string;
@@ -2386,6 +2380,8 @@ export type RepositoryViewList = {
   availableRepositoryTypes?: ('bitbucket' | 'git' | 'github' | 'githubEnterprise' | 'gitlab' | 'local')[];
   /** AvailableResources is the list of resource types declared for provisioning in this instance, including disabled ones (see SupportedResource.Disabled). */
   availableResources?: SupportedResource[];
+  /** FolderCountsEnabled reports whether the migration tool may call the folder /counts API. Not every environment serves that API yet. */
+  folderCountsEnabled?: boolean;
   items: RepositoryView[];
   /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
   kind?: string;

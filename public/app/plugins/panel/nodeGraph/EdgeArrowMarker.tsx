@@ -1,4 +1,4 @@
-import { defaultEdgeColor } from './Edge';
+import { defaultEdgeColor } from './consts';
 
 /**
  * In SVG you need to supply this kind of marker that can be then referenced from a line segment as an ending of the

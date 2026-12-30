@@ -31,7 +31,7 @@ func TestIntegrationStoreUsesProvidedTableName(t *testing.T) {
 		}, nil
 	})
 
-	ctx := context.Background()
+	ctx := t.Context()
 	tests := map[string]func() error{
 		"GetDataKey": func() error {
 			_, err := ss.GetDataKey(ctx, "id")
@@ -79,12 +79,12 @@ func TestIntegrationStoreIsolatesTenants(t *testing.T) {
 	tenants := []string{"tenant_a_", "tenant_b_"}
 	for _, prefix := range tenants {
 		table := prefix + "data_keys"
-		require.NoError(t, sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		require.NoError(t, sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			_, err := sess.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM data_keys WHERE 1 = 0", table))
 			return err
 		}))
 		t.Cleanup(func() {
-			_ = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+			_ = sqlStore.WithDbSession(context.WithoutCancel(t.Context()), func(sess *db.Session) error {
 				_, err := sess.Exec("DROP TABLE " + table)
 				return err
 			})
@@ -102,8 +102,8 @@ func TestIntegrationStoreIsolatesTenants(t *testing.T) {
 		}, nil
 	})
 
-	ctxA := context.WithValue(context.Background(), tenantCtxKey{}, tenants[0])
-	ctxB := context.WithValue(context.Background(), tenantCtxKey{}, tenants[1])
+	ctxA := context.WithValue(t.Context(), tenantCtxKey{}, tenants[0])
+	ctxB := context.WithValue(t.Context(), tenantCtxKey{}, tenants[1])
 
 	const (
 		id    = "shared-id"

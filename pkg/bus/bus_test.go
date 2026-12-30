@@ -25,7 +25,7 @@ func TestEventPublish(t *testing.T) {
 		return nil
 	})
 
-	err := bus.Publish(context.Background(), &testQuery{})
+	err := bus.Publish(t.Context(), &testQuery{})
 	require.NoError(t, err, "unable to publish event")
 
 	require.True(t, invoked)
@@ -34,7 +34,7 @@ func TestEventPublish(t *testing.T) {
 func TestEventPublish_NoRegisteredListener(t *testing.T) {
 	bus := ProvideBus(tracing.InitializeTracerForTest())
 
-	err := bus.Publish(context.Background(), &testQuery{})
+	err := bus.Publish(t.Context(), &testQuery{})
 	require.NoError(t, err, "unable to publish event")
 }
 
@@ -48,7 +48,7 @@ func TestEventCtxPublishCtx(t *testing.T) {
 		return nil
 	})
 
-	err := bus.Publish(context.Background(), &testQuery{})
+	err := bus.Publish(t.Context(), &testQuery{})
 	require.NoError(t, err, "unable to publish event")
 
 	require.True(t, invoked)
@@ -57,7 +57,7 @@ func TestEventCtxPublishCtx(t *testing.T) {
 func TestEventPublishCtx_NoRegisteredListener(t *testing.T) {
 	bus := ProvideBus(tracing.InitializeTracerForTest())
 
-	err := bus.Publish(context.Background(), &testQuery{})
+	err := bus.Publish(t.Context(), &testQuery{})
 	require.NoError(t, err, "unable to publish event")
 }
 
@@ -71,7 +71,7 @@ func TestEventPublishCtx(t *testing.T) {
 		return nil
 	})
 
-	err := bus.Publish(context.Background(), &testQuery{})
+	err := bus.Publish(t.Context(), &testQuery{})
 	require.NoError(t, err, "unable to publish event")
 
 	require.True(t, invoked)
@@ -87,7 +87,7 @@ func TestEventCtxPublish(t *testing.T) {
 		return nil
 	})
 
-	err := bus.Publish(context.Background(), &testQuery{})
+	err := bus.Publish(t.Context(), &testQuery{})
 	require.NoError(t, err, "unable to publish event")
 
 	require.True(t, invoked)
@@ -115,7 +115,7 @@ func TestEventListenerError(t *testing.T) {
 		invocations++
 	})
 
-	err := bus.Publish(context.Background(), &testQuery{})
+	err := bus.Publish(t.Context(), &testQuery{})
 	require.ErrorIs(t, err, mockErr)
 	require.Equal(t, 2, invocations)
 }
@@ -130,7 +130,7 @@ func TestEventListenerInvalidCallbackType(t *testing.T) {
 		return invoked
 	})
 
-	err := bus.Publish(context.Background(), &testQuery{})
+	err := bus.Publish(t.Context(), &testQuery{})
 	require.Error(t, err)
 	require.True(t, invoked)
 }
@@ -145,7 +145,7 @@ func TestEventListenerInvalidCallback(t *testing.T) {
 	})
 
 	require.Panics(t, func() {
-		err := bus.Publish(context.Background(), &testQuery{})
+		err := bus.Publish(t.Context(), &testQuery{})
 		require.NoError(t, err) // unreachable
 	})
 	require.True(t, invoked)

@@ -16,6 +16,7 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 
 	"github.com/grafana/grafana-app-sdk/resource"
+	"k8s.io/apimachinery/pkg/api/equality"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
@@ -462,7 +463,8 @@ func (s *ExternalAMSyncer) recordNotConfigured(ctx context.Context, orgID int64)
 // writeStatus upserts the org's Config.status using compute(prev), creating the
 // resource if absent. Optimistic via RetryOnConflict. Failures are logged and
 // returned; most callers treat the write as best-effort and ignore the error.
-// Unchanged status produces no physical write (unified storage dedup).
+// An unchanged status is not sent at all: every call, even a no-op one, costs a
+// storage queue slot. compute must only advance timestamps on a real change.
 func (s *ExternalAMSyncer) writeStatus(ctx context.Context, orgID int64, compute func(prev *alertingnotifv1beta1.ConfigStatus) alertingnotifv1beta1.ConfigStatus) error {
 	c, err := s.resolveCfgClient()
 	if err != nil {
@@ -498,7 +500,11 @@ func (s *ExternalAMSyncer) writeStatus(ctx context.Context, orgID int64, compute
 		if getErr != nil {
 			return getErr
 		}
-		_, updateErr := c.UpdateStatus(nsCtx, id, compute(&existing.Status), resource.UpdateOptions{ResourceVersion: existing.ResourceVersion})
+		next := compute(&existing.Status)
+		if equality.Semantic.DeepEqual(existing.Status, next) {
+			return nil
+		}
+		_, updateErr := c.UpdateStatus(nsCtx, id, next, resource.UpdateOptions{ResourceVersion: existing.ResourceVersion})
 		return updateErr
 	})
 	if err != nil {

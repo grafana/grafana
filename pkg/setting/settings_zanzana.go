@@ -69,8 +69,20 @@ const (
 	ZanzanaReconcilerModeDisabled ZanzanaReconcilerMode = "disabled"
 )
 
+// InProcessZanzanaReconcilerMode returns the reconciler mode for reconcilers that run inside a
+// Grafana server process. In client mode the remote Zanzana server owns reconciliation, so the
+// Grafana process must not reconcile. The standalone Zanzana server reads
+// ZanzanaReconciler.Mode directly.
+func (cfg *Cfg) InProcessZanzanaReconcilerMode() ZanzanaReconcilerMode {
+	if cfg.ZanzanaClient.Mode == ZanzanaModeClient {
+		return ZanzanaReconcilerModeDisabled
+	}
+	return cfg.ZanzanaReconciler.Mode
+}
+
 type ZanzanaReconcilerSettings struct {
 	// Mode selects which reconciler to run: "legacy", "mt", or "disabled".
+	// Grafana server processes in client mode run no reconciler, see InProcessZanzanaReconcilerMode.
 	Mode ZanzanaReconcilerMode
 
 	// --- MT reconciler settings (only used when Mode == "mt") ---

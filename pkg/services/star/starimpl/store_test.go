@@ -1,7 +1,6 @@
 package starimpl
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -34,36 +33,36 @@ func testIntegrationUserStarsDataAccess(t *testing.T, fn getStore) {
 				OrgID:        1,
 				UserID:       12,
 			}
-			err := starStore.Insert(context.Background(), &cmd)
+			err := starStore.Insert(t.Context(), &cmd)
 			require.NoError(t, err)
 
 			t.Run("Get should return true when starred", func(t *testing.T) {
 				query := star.IsStarredByUserQuery{UserID: 12, DashboardUID: "test", OrgID: 1}
-				isStarred, err := starStore.Get(context.Background(), &query)
+				isStarred, err := starStore.Get(t.Context(), &query)
 				require.NoError(t, err)
 				require.True(t, isStarred)
 			})
 
 			t.Run("Get should return false when not starred", func(t *testing.T) {
 				query := star.IsStarredByUserQuery{UserID: 12, DashboardUID: "testing", OrgID: 1}
-				isStarred, err := starStore.Get(context.Background(), &query)
+				isStarred, err := starStore.Get(t.Context(), &query)
 				require.NoError(t, err)
 				require.False(t, isStarred)
 			})
 
 			t.Run("List should return a list of size 1", func(t *testing.T) {
 				query := star.GetUserStarsQuery{UserID: 12}
-				result, err := starStore.List(context.Background(), &query)
+				result, err := starStore.List(t.Context(), &query)
 				require.NoError(t, err)
 				require.Equal(t, 1, len(result.UserStars))
 			})
 
 			t.Run("Delete should remove the star", func(t *testing.T) {
 				deleteQuery := star.UnstarDashboardCommand{DashboardUID: "test", OrgID: 1, UserID: 12}
-				err := starStore.Delete(context.Background(), &deleteQuery)
+				err := starStore.Delete(t.Context(), &deleteQuery)
 				require.NoError(t, err)
 				getQuery := star.IsStarredByUserQuery{UserID: 12, DashboardUID: "test", OrgID: 1}
-				isStarred, err := starStore.Get(context.Background(), &getQuery)
+				isStarred, err := starStore.Get(t.Context(), &getQuery)
 				require.NoError(t, err)
 				require.False(t, isStarred)
 			})
@@ -76,7 +75,7 @@ func testIntegrationUserStarsDataAccess(t *testing.T, fn getStore) {
 				Updated:      time.Now(),
 				UserID:       12,
 			}
-			err := starStore.Insert(context.Background(), &star1)
+			err := starStore.Insert(t.Context(), &star1)
 			require.NoError(t, err)
 			star2 := star.StarDashboardCommand{
 				DashboardUID: "test2",
@@ -84,7 +83,7 @@ func testIntegrationUserStarsDataAccess(t *testing.T, fn getStore) {
 				Updated:      time.Now(),
 				UserID:       12,
 			}
-			err = starStore.Insert(context.Background(), &star2)
+			err = starStore.Insert(t.Context(), &star2)
 			require.NoError(t, err)
 			star3 := star.StarDashboardCommand{
 				DashboardUID: "test2",
@@ -92,14 +91,14 @@ func testIntegrationUserStarsDataAccess(t *testing.T, fn getStore) {
 				Updated:      time.Now(),
 				UserID:       11,
 			}
-			err = starStore.Insert(context.Background(), &star3)
+			err = starStore.Insert(t.Context(), &star3)
 			require.NoError(t, err)
-			err = starStore.DeleteByUser(context.Background(), 12)
+			err = starStore.DeleteByUser(t.Context(), 12)
 			require.NoError(t, err)
-			res, err := starStore.List(context.Background(), &star.GetUserStarsQuery{UserID: 12})
+			res, err := starStore.List(t.Context(), &star.GetUserStarsQuery{UserID: 12})
 			require.NoError(t, err)
 			require.Equal(t, 0, len(res.UserStars))
-			res, err = starStore.List(context.Background(), &star.GetUserStarsQuery{UserID: 11})
+			res, err = starStore.List(t.Context(), &star.GetUserStarsQuery{UserID: 11})
 			require.NoError(t, err)
 			require.Equal(t, 1, len(res.UserStars))
 		})

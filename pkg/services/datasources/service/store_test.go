@@ -39,11 +39,11 @@ func TestIntegrationDataAccess(t *testing.T) {
 	initDatasource := func(db db.DB) *datasources.DataSource {
 		cmd := defaultAddDatasourceCommand
 		ss := SqlStore{db: db}
-		_, err := ss.AddDataSource(context.Background(), &cmd)
+		_, err := ss.AddDataSource(t.Context(), &cmd)
 		require.NoError(t, err)
 
 		query := datasources.GetDataSourcesQuery{OrgID: 10}
-		dataSources, err := ss.GetDataSources(context.Background(), &query)
+		dataSources, err := ss.GetDataSources(t.Context(), &query)
 		require.NoError(t, err)
 		require.Equal(t, 1, len(dataSources))
 
@@ -54,7 +54,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 		t.Run("Can add datasource", func(t *testing.T) {
 			db := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			ss := SqlStore{db: db}
-			_, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+			_, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 				OrgID:      10,
 				Name:       "laban",
 				Type:       datasources.DS_GRAPHITE,
@@ -67,7 +67,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			require.NoError(t, err)
 
 			query := datasources.GetDataSourcesQuery{OrgID: 10}
-			dataSources, err := ss.GetDataSources(context.Background(), &query)
+			dataSources, err := ss.GetDataSources(t.Context(), &query)
 			require.NoError(t, err)
 
 			require.Equal(t, 1, len(dataSources))
@@ -92,9 +92,9 @@ func TestIntegrationDataAccess(t *testing.T) {
 			cmd2 := defaultAddDatasourceCommand
 			cmd1.UID = "test"
 			cmd2.UID = "test"
-			_, err := ss.AddDataSource(context.Background(), &cmd1)
+			_, err := ss.AddDataSource(t.Context(), &cmd1)
 			require.NoError(t, err)
-			_, err = ss.AddDataSource(context.Background(), &cmd2)
+			_, err = ss.AddDataSource(t.Context(), &cmd2)
 			require.Error(t, err)
 			require.IsType(t, datasources.ErrDataSourceUidExists, err)
 		})
@@ -107,7 +107,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			}
 			cmd := defaultAddDatasourceCommand
 			cmd.UID = "test/uid"
-			_, err := ss.AddDataSource(context.Background(), &cmd)
+			_, err := ss.AddDataSource(t.Context(), &cmd)
 			require.ErrorContains(t, err, "invalid format of UID")
 		})
 	})
@@ -132,7 +132,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 					jsonData.Set("grafanaExternalId", "stack-"+uid)
 				}
 
-				ds, err := ss.AddDataSource(context.Background(), &cmd)
+				ds, err := ss.AddDataSource(t.Context(), &cmd)
 				require.NoError(t, err)
 				if tc.uid != "" {
 					require.Equal(t, tc.uid, gotUID)
@@ -149,7 +149,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			ss := SqlStore{db: db}
 			cmd := defaultAddDatasourceCommand
 			cmd.UID = "taken-uid"
-			_, err := ss.AddDataSource(context.Background(), &cmd)
+			_, err := ss.AddDataSource(t.Context(), &cmd)
 			require.NoError(t, err)
 
 			orig := generateNewUid
@@ -173,7 +173,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 				jsonData.Set("grafanaExternalId", "stack-"+uid)
 			}
 
-			ds, err := ss.AddDataSource(context.Background(), &cmd2)
+			ds, err := ss.AddDataSource(t.Context(), &cmd2)
 			require.NoError(t, err)
 			require.Equal(t, "free-uid", gotUID)
 			require.Equal(t, "free-uid", ds.UID)
@@ -199,7 +199,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 				jsonData.Set("grafanaExternalId", "stack-"+uid)
 			}
 
-			updated, err := ss.UpdateDataSource(context.Background(), &cmd)
+			updated, err := ss.UpdateDataSource(t.Context(), &cmd)
 			require.NoError(t, err)
 			require.True(t, called)
 			require.Equal(t, "stack-"+ds.UID, updated.JsonData.Get("grafanaExternalId").MustString())
@@ -220,7 +220,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 					add := defaultAddDatasourceCommand
 					add.BasicAuth = true
 					add.BasicAuthUser = "original-user"
-					ds, err := ss.AddDataSource(context.Background(), &add)
+					ds, err := ss.AddDataSource(t.Context(), &add)
 					require.NoError(t, err)
 
 					for i, step := range []struct {
@@ -246,13 +246,13 @@ func TestIntegrationDataAccess(t *testing.T) {
 							cmd.Version = ds.Version
 						}
 
-						updated, err := ss.UpdateDataSource(context.Background(), &cmd)
+						updated, err := ss.UpdateDataSource(t.Context(), &cmd)
 						require.NoError(t, err)
 						if step.set || step.username != "" {
 							require.Equal(t, step.want, updated.BasicAuthUser)
 						}
 
-						ds, err = ss.GetDataSource(context.Background(), &datasources.GetDataSourceQuery{
+						ds, err = ss.GetDataSource(t.Context(), &datasources.GetDataSourceQuery{
 							UID: ds.UID, OrgID: ds.OrgID,
 						})
 						require.NoError(t, err)
@@ -271,7 +271,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			cmd.Version = ds.Version
 			cmd.APIVersion = "v0alpha1"
 			ss := SqlStore{db: db}
-			ds, err := ss.UpdateDataSource(context.Background(), &cmd)
+			ds, err := ss.UpdateDataSource(t.Context(), &cmd)
 			require.NoError(t, err)
 			require.Equal(t, "v0alpha1", ds.APIVersion)
 		})
@@ -284,11 +284,11 @@ func TestIntegrationDataAccess(t *testing.T) {
 
 			cmd := defaultUpdateDatasourceCommand
 			cmd.ID = ds.ID
-			_, err := ss.UpdateDataSource(context.Background(), &cmd)
+			_, err := ss.UpdateDataSource(t.Context(), &cmd)
 			require.NoError(t, err)
 
 			query := datasources.GetDataSourceQuery{ID: ds.ID, OrgID: 10} //nolint:staticcheck // Exercise legacy field compatibility.
-			dataSource, err := ss.GetDataSource(context.Background(), &query)
+			dataSource, err := ss.GetDataSource(t.Context(), &query)
 			require.NoError(t, err)
 			require.Equal(t, ds.UID, dataSource.UID)
 		})
@@ -310,10 +310,10 @@ func TestIntegrationDataAccess(t *testing.T) {
 			// Make a copy as UpdateDataSource modifies it
 			cmd2 := cmd
 
-			_, err := ss.UpdateDataSource(context.Background(), &cmd)
+			_, err := ss.UpdateDataSource(t.Context(), &cmd)
 			require.NoError(t, err)
 
-			_, err = ss.UpdateDataSource(context.Background(), &cmd2)
+			_, err = ss.UpdateDataSource(t.Context(), &cmd2)
 			require.Error(t, err)
 		})
 
@@ -331,7 +331,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 				URL:    "http://test",
 			}
 
-			_, err := ss.UpdateDataSource(context.Background(), cmd)
+			_, err := ss.UpdateDataSource(t.Context(), cmd)
 			require.NoError(t, err)
 		})
 
@@ -350,7 +350,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 				Version: 90000,
 			}
 
-			_, err := ss.UpdateDataSource(context.Background(), cmd)
+			_, err := ss.UpdateDataSource(t.Context(), cmd)
 			require.NoError(t, err)
 		})
 
@@ -366,7 +366,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			cmd := defaultUpdateDatasourceCommand
 			cmd.ID = ds.ID
 			cmd.UID = "new/uid"
-			_, err := ss.UpdateDataSource(context.Background(), &cmd)
+			_, err := ss.UpdateDataSource(t.Context(), &cmd)
 			require.ErrorContains(t, err, "invalid format of UID")
 		})
 	})
@@ -377,11 +377,11 @@ func TestIntegrationDataAccess(t *testing.T) {
 			ds := initDatasource(db)
 			ss := SqlStore{db: db}
 
-			err := ss.DeleteDataSource(context.Background(), &datasources.DeleteDataSourceCommand{ID: ds.ID, OrgID: ds.OrgID})
+			err := ss.DeleteDataSource(t.Context(), &datasources.DeleteDataSourceCommand{ID: ds.ID, OrgID: ds.OrgID})
 			require.NoError(t, err)
 
 			query := datasources.GetDataSourcesQuery{OrgID: 10}
-			dataSources, err := ss.GetDataSources(context.Background(), &query)
+			dataSources, err := ss.GetDataSources(t.Context(), &query)
 			require.NoError(t, err)
 
 			require.Equal(t, 0, len(dataSources))
@@ -392,11 +392,11 @@ func TestIntegrationDataAccess(t *testing.T) {
 			ds := initDatasource(db)
 			ss := SqlStore{db: db}
 
-			err := ss.DeleteDataSource(context.Background(), &datasources.DeleteDataSourceCommand{UID: ds.UID, OrgID: ds.OrgID})
+			err := ss.DeleteDataSource(t.Context(), &datasources.DeleteDataSourceCommand{UID: ds.UID, OrgID: ds.OrgID})
 			require.NoError(t, err)
 
 			query := datasources.GetDataSourcesQuery{OrgID: 10}
-			dataSources, err := ss.GetDataSources(context.Background(), &query)
+			dataSources, err := ss.GetDataSources(t.Context(), &query)
 			require.NoError(t, err)
 
 			require.Equal(t, 0, len(dataSources))
@@ -410,12 +410,12 @@ func TestIntegrationDataAccess(t *testing.T) {
 				logger: log.NewNopLogger(),
 			}
 
-			err := ss.DeleteDataSource(context.Background(),
+			err := ss.DeleteDataSource(t.Context(),
 				&datasources.DeleteDataSourceCommand{ID: ds.ID, OrgID: 123123})
 			require.NoError(t, err)
 
 			query := datasources.GetDataSourcesQuery{OrgID: 10}
-			dataSources, err := ss.GetDataSources(context.Background(), &query)
+			dataSources, err := ss.GetDataSources(t.Context(), &query)
 			require.NoError(t, err)
 
 			require.Equal(t, 1, len(dataSources))
@@ -433,7 +433,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			return nil
 		})
 
-		err := ss.DeleteDataSource(context.Background(),
+		err := ss.DeleteDataSource(t.Context(),
 			&datasources.DeleteDataSourceCommand{ID: ds.ID, UID: ds.UID, Name: ds.Name, OrgID: ds.OrgID})
 		require.NoError(t, err)
 
@@ -461,7 +461,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			return nil
 		})
 
-		err := ss.DeleteDataSource(context.Background(),
+		err := ss.DeleteDataSource(t.Context(),
 			&datasources.DeleteDataSourceCommand{ID: 1, UID: "non-existing", Name: "non-existing", OrgID: int64(10)})
 		require.NoError(t, err)
 
@@ -476,10 +476,10 @@ func TestIntegrationDataAccess(t *testing.T) {
 		ss := SqlStore{db: db}
 		query := datasources.GetDataSourcesQuery{OrgID: 10}
 
-		err := ss.DeleteDataSource(context.Background(), &datasources.DeleteDataSourceCommand{Name: ds.Name, OrgID: ds.OrgID})
+		err := ss.DeleteDataSource(t.Context(), &datasources.DeleteDataSourceCommand{Name: ds.Name, OrgID: ds.OrgID})
 		require.NoError(t, err)
 
-		dataSources, err := ss.GetDataSources(context.Background(), &query)
+		dataSources, err := ss.GetDataSources(t.Context(), &query)
 		require.NoError(t, err)
 
 		require.Equal(t, 0, len(dataSources))
@@ -491,7 +491,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			ss := SqlStore{db: db}
 			datasourceLimit := 6
 			for i := 0; i < datasourceLimit+1; i++ {
-				_, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+				_, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 					OrgID:    10,
 					Name:     "laban" + strconv.Itoa(i),
 					Type:     datasources.DS_GRAPHITE,
@@ -504,7 +504,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			}
 			query := datasources.GetDataSourcesQuery{OrgID: 10, DataSourceLimit: datasourceLimit}
 
-			dataSources, err := ss.GetDataSources(context.Background(), &query)
+			dataSources, err := ss.GetDataSources(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, datasourceLimit, len(dataSources))
@@ -515,7 +515,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			ss := SqlStore{db: db}
 			numberOfDatasource := 50
 			for i := range numberOfDatasource {
-				_, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+				_, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 					OrgID:    10,
 					Name:     "laban" + strconv.Itoa(i),
 					Type:     datasources.DS_GRAPHITE,
@@ -528,7 +528,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			}
 			query := datasources.GetDataSourcesQuery{OrgID: 10}
 
-			dataSources, err := ss.GetDataSources(context.Background(), &query)
+			dataSources, err := ss.GetDataSources(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, numberOfDatasource, len(dataSources))
@@ -539,7 +539,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			ss := SqlStore{db: db}
 			numberOfDatasource := 50
 			for i := range numberOfDatasource {
-				_, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+				_, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 					OrgID:    10,
 					Name:     "laban" + strconv.Itoa(i),
 					Type:     datasources.DS_GRAPHITE,
@@ -552,7 +552,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			}
 			query := datasources.GetDataSourcesQuery{OrgID: 10, DataSourceLimit: -1}
 
-			dataSources, err := ss.GetDataSources(context.Background(), &query)
+			dataSources, err := ss.GetDataSources(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, numberOfDatasource, len(dataSources))
@@ -564,7 +564,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			db := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			ss := SqlStore{db: db, logger: log.NewNopLogger()}
 
-			ds, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+			ds, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 				OrgID:    10,
 				Name:     "Elasticsearch",
 				Type:     datasources.DS_ES,
@@ -575,7 +575,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			ds2, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+			ds2, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 				OrgID:    10,
 				Name:     "Graphite",
 				Type:     datasources.DS_GRAPHITE,
@@ -586,11 +586,11 @@ func TestIntegrationDataAccess(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			dataSource, err := ss.GetDataSourceInNamespace(context.Background(), "org-10", ds.UID, datasources.DS_ES)
+			dataSource, err := ss.GetDataSourceInNamespace(t.Context(), "org-10", ds.UID, datasources.DS_ES)
 			require.NoError(t, err)
 			require.Equal(t, ds.UID, dataSource.UID)
 
-			_, err = ss.GetDataSourceInNamespace(context.Background(), "org-10", ds2.UID, datasources.DS_ES)
+			_, err = ss.GetDataSourceInNamespace(t.Context(), "org-10", ds2.UID, datasources.DS_ES)
 			require.Error(t, err)
 			require.IsType(t, datasources.ErrDataSourceNotFound, err)
 		})
@@ -601,7 +601,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			db := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			ss := SqlStore{db: db}
 
-			_, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+			_, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 				OrgID:    10,
 				Name:     "Elasticsearch",
 				Type:     datasources.DS_ES,
@@ -612,7 +612,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			_, err = ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+			_, err = ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 				OrgID:    10,
 				Name:     "Graphite",
 				Type:     datasources.DS_GRAPHITE,
@@ -625,7 +625,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 
 			query := datasources.GetDataSourcesByTypeQuery{Type: datasources.DS_ES}
 
-			dataSources, err := ss.GetDataSourcesByType(context.Background(), &query)
+			dataSources, err := ss.GetDataSourcesByType(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, 1, len(dataSources))
@@ -637,7 +637,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 
 			query := datasources.GetDataSourcesByTypeQuery{}
 
-			_, err := ss.GetDataSourcesByType(context.Background(), &query)
+			_, err := ss.GetDataSourcesByType(t.Context(), &query)
 
 			require.Error(t, err)
 		})
@@ -646,7 +646,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			db := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			ss := SqlStore{db: db}
 
-			_, err := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+			_, err := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 				OrgID:    10,
 				Name:     "Elasticsearch",
 				Type:     "other",
@@ -659,7 +659,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 
 			query := datasources.GetDataSourcesByTypeQuery{Type: datasources.DS_ES, AliasIDs: []string{"other"}}
 
-			dataSources, err := ss.GetDataSourcesByType(context.Background(), &query)
+			dataSources, err := ss.GetDataSourcesByType(t.Context(), &query)
 
 			require.NoError(t, err)
 			require.Equal(t, 1, len(dataSources))
@@ -669,7 +669,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			db := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			ss := SqlStore{db: db}
 
-			_, errPrunable := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+			_, errPrunable := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 				OrgID:      10,
 				Name:       "ElasticsearchPrunable",
 				Type:       "other",
@@ -681,7 +681,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			})
 			require.NoError(t, errPrunable)
 
-			_, errNotPrunable := ss.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+			_, errNotPrunable := ss.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 				OrgID:    10,
 				Name:     "ElasticsearchNotPrunable",
 				Type:     "other",
@@ -692,7 +692,7 @@ func TestIntegrationDataAccess(t *testing.T) {
 			})
 			require.NoError(t, errNotPrunable)
 
-			dataSources, err := ss.GetPrunableProvisionedDataSources(context.Background())
+			dataSources, err := ss.GetPrunableProvisionedDataSources(t.Context())
 
 			require.NoError(t, err)
 			require.Equal(t, 1, len(dataSources))

@@ -1,7 +1,6 @@
 package oauthtoken
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -332,7 +331,7 @@ func TestIntegration_TryTokenRefresh(t *testing.T) {
 					UseRefreshToken: true,
 				}
 
-				_ = env.store.WithDbSession(context.Background(), func(sess *db.Session) error {
+				_ = env.store.WithDbSession(t.Context(), func(sess *db.Session) error {
 					_, err := sess.Exec(`INSERT INTO server_lock (operation_uid, last_execution, version) VALUES (?, ?, ?)`, "oauth-refresh-token-1234-1", time.Now().Add(2*time.Second).Unix(), 0)
 					return err
 				})
@@ -357,7 +356,7 @@ func TestIntegration_TryTokenRefresh(t *testing.T) {
 					UseRefreshToken: true,
 				}
 
-				_ = env.store.WithDbSession(context.Background(), func(sess *db.Session) error {
+				_ = env.store.WithDbSession(t.Context(), func(sess *db.Session) error {
 					_, err := sess.Exec(`INSERT INTO server_lock (operation_uid, last_execution, version) VALUES (?, ?, ?)`, "oauth-refresh-token-1234-1", time.Now().Add(2*time.Second).Unix(), 0)
 					return err
 				})
@@ -398,7 +397,7 @@ func TestIntegration_TryTokenRefresh(t *testing.T) {
 			)
 
 			// token refresh
-			actualToken, err := env.service.TryTokenRefresh(context.Background(), tt.identity, tt.refreshMetadata)
+			actualToken, err := env.service.TryTokenRefresh(t.Context(), tt.identity, tt.refreshMetadata)
 
 			if tt.expectedErr != nil {
 				assert.ErrorIs(t, err, tt.expectedErr)
@@ -482,7 +481,7 @@ func TestOAuthTokenSync_needTokenRefresh(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			needsTokenRefresh := needTokenRefresh(context.Background(), tt.token)
+			needsTokenRefresh := needTokenRefresh(t.Context(), tt.token)
 
 			assert.Equal(t, tt.expectedTokenRefreshFlag, needsTokenRefresh)
 		})
@@ -517,7 +516,7 @@ func TestIntegration_TryTokenRefresh_LockWaitBudget(t *testing.T) {
 				ExpiresAt:    expiredToken.Expiry,
 			}, nil).Once()
 
-			_ = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+			_ = store.WithDbSession(t.Context(), func(sess *db.Session) error {
 				_, err := sess.Exec(`INSERT INTO server_lock (operation_uid, last_execution, version) VALUES (?, ?, ?)`, "oauth-refresh-token-1234-1", time.Now().Add(2*time.Second).Unix(), 0)
 				return err
 			})
@@ -538,7 +537,7 @@ func TestIntegration_TryTokenRefresh_LockWaitBudget(t *testing.T) {
 			)
 
 			start := time.Now()
-			_, err := service.TryTokenRefresh(context.Background(),
+			_, err := service.TryTokenRefresh(t.Context(),
 				&authn.Identity{ID: "1234", Type: claims.TypeUser, AuthenticatedBy: login.GenericOAuthModule},
 				&TokenRefreshMetadata{ExternalSessionID: 1, AuthModule: login.GenericOAuthModule})
 			elapsed := time.Since(start)
@@ -566,6 +565,8 @@ func TestIntegration_GetCurrentOAuthToken(t *testing.T) {
 		ID:              "1234",
 		Type:            claims.TypeUser,
 	}
+	cloudMCPAccount := delegatedUser(login.ExtendedJWTModule, cloudMCPServiceIdentity)
+	cloudMCPAccount.Type = claims.TypeServiceAccount
 
 	tests := []testCase{
 		{
@@ -576,6 +577,11 @@ func TestIntegration_GetCurrentOAuthToken(t *testing.T) {
 		{
 			desc:          "should return nil when identity is not a user",
 			identity:      &authn.Identity{ID: "1", Type: claims.TypeServiceAccount},
+			expectedToken: nil,
+		},
+		{
+			desc:          "should return nil when Cloud MCP acts for a service account",
+			identity:      cloudMCPAccount.SignedInUser(),
 			expectedToken: nil,
 		},
 		{
@@ -829,7 +835,7 @@ func TestIntegration_GetCurrentOAuthToken(t *testing.T) {
 				features,
 			)
 
-			actualToken := env.service.GetCurrentOAuthToken(context.Background(), tt.identity, tt.sessionToken)
+			actualToken := env.service.GetCurrentOAuthToken(t.Context(), tt.identity, tt.sessionToken)
 
 			if tt.expectedToken == nil {
 				assert.Nil(t, actualToken)
@@ -871,6 +877,29 @@ func TestGetExternalSession_DelegatedUser(t *testing.T) {
 				{Id: 3, UserId: 1, CreatedAt: 300},
 			},
 			expected: latest,
+		},
+		{
+			desc:            "should use the most recent valid external session when Cloud MCP acts for the user",
+			authenticatedBy: login.ExtendedJWTModule,
+			serviceIdentity: cloudMCPServiceIdentity,
+			validSessions: []*auth.UserToken{
+				{Id: 2, UserId: 1, ExternalSessionId: latest.ID, CreatedAt: 200},
+				{Id: 1, UserId: 1, ExternalSessionId: 1, CreatedAt: 100},
+			},
+			expected: latest,
+		},
+		{
+			desc:            "should deny Cloud MCP when the user has no valid session",
+			authenticatedBy: login.ExtendedJWTModule,
+			serviceIdentity: cloudMCPServiceIdentity,
+			validSessions:   []*auth.UserToken{},
+			expectedErr:     auth.ErrExternalSessionNotFound,
+		},
+		{
+			desc:            "should require a session token for Cloud MCP without an extended JWT",
+			authenticatedBy: login.GenericOAuthModule,
+			serviceIdentity: cloudMCPServiceIdentity,
+			expectedErr:     auth.ErrExternalSessionTokenNotFound,
 		},
 		{
 			desc:            "should return not found when no valid session has an external session",
@@ -920,7 +949,7 @@ func TestGetExternalSession_DelegatedUser(t *testing.T) {
 				}
 				service := &Service{sessionService: sessionService}
 
-				session, err := service.getExternalSession(context.Background(), usr, 1, nil)
+				session, err := service.getExternalSession(t.Context(), usr, 1, nil)
 
 				if tt.expectedErr != nil {
 					require.ErrorIs(t, err, tt.expectedErr)
@@ -935,6 +964,15 @@ func TestGetExternalSession_DelegatedUser(t *testing.T) {
 }
 
 func TestGetCurrentOAuthToken_DelegatedUser(t *testing.T) {
+	for _, serviceIdentity := range []string{"assistant", "cloud-mcp"} {
+		t.Run(serviceIdentity, func(t *testing.T) {
+			testGetCurrentOAuthTokenForService(t, serviceIdentity)
+		})
+	}
+}
+
+func testGetCurrentOAuthTokenForService(t *testing.T, serviceIdentity string) {
+	t.Helper()
 	sessionService := authtest.NewMockUserAuthTokenService(t)
 	sessionService.On("GetUserTokens", mock.Anything, int64(1)).Return([]*auth.UserToken{{Id: 1, UserId: 1, ExternalSessionId: 2}}, nil).Once()
 	sessionService.On("GetExternalSession", mock.Anything, int64(2)).Return(&auth.ExternalSession{
@@ -957,8 +995,8 @@ func TestGetCurrentOAuthToken_DelegatedUser(t *testing.T) {
 	}
 
 	// OAuthTokenMiddleware passes the user.SignedInUser that the context handler derives from the identity.
-	usr := delegatedUser(login.ExtendedJWTModule, assistantServiceIdentity).SignedInUser()
-	token := service.GetCurrentOAuthToken(context.Background(), usr, nil)
+	usr := delegatedUser(login.ExtendedJWTModule, serviceIdentity).SignedInUser()
+	token := service.GetCurrentOAuthToken(t.Context(), usr, nil)
 
 	require.NotNil(t, token)
 	assert.Equal(t, unexpiredTokenWithoutRefreshWithIDToken.AccessToken, token.AccessToken)

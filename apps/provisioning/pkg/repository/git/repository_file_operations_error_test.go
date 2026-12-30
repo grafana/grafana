@@ -1,7 +1,6 @@
 package git
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"testing"
@@ -70,7 +69,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				_, err := gitRepo.Read(context.Background(), "test.yaml", "main")
+				_, err := gitRepo.Read(t.Context(), "test.yaml", "main")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -95,7 +94,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				_, err := gitRepo.ReadTree(context.Background(), "main")
+				_, err := gitRepo.ReadTree(t.Context(), "main")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -121,7 +120,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				err := gitRepo.Create(context.Background(), "test.yaml", "main", []byte("data"), "commit")
+				err := gitRepo.Create(t.Context(), "test.yaml", "main", []byte("data"), "commit")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -151,7 +150,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				err := gitRepo.Create(context.Background(), "test.yaml", "main", []byte("data"), "commit")
+				err := gitRepo.Create(t.Context(), "test.yaml", "main", []byte("data"), "commit")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -177,7 +176,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				err := gitRepo.Update(context.Background(), "test.yaml", "main", []byte("data"), "commit")
+				err := gitRepo.Update(t.Context(), "test.yaml", "main", []byte("data"), "commit")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -207,7 +206,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				err := gitRepo.Update(context.Background(), "test.yaml", "main", []byte("data"), "commit")
+				err := gitRepo.Update(t.Context(), "test.yaml", "main", []byte("data"), "commit")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -233,7 +232,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				err := gitRepo.Delete(context.Background(), "test.yaml", "main", "commit")
+				err := gitRepo.Delete(t.Context(), "test.yaml", "main", "commit")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -263,7 +262,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				err := gitRepo.Delete(context.Background(), "test.yaml", "main", "commit")
+				err := gitRepo.Delete(t.Context(), "test.yaml", "main", "commit")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -289,7 +288,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				err := gitRepo.Move(context.Background(), "old.yaml", "new.yaml", "main", "commit")
+				err := gitRepo.Move(t.Context(), "old.yaml", "new.yaml", "main", "commit")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 
@@ -319,7 +318,7 @@ func TestFileOperations_HTTPErrorMapping(t *testing.T) {
 					},
 				}
 
-				err := gitRepo.Move(context.Background(), "old.yaml", "new.yaml", "main", "commit")
+				err := gitRepo.Move(t.Context(), "old.yaml", "new.yaml", "main", "commit")
 				verifyHTTPError(t, err, tc.wantRepoError, tc.wantStatusCode)
 			})
 		})
@@ -371,7 +370,7 @@ func TestFileOperations_PreservesSpecificErrorHandling(t *testing.T) {
 			},
 		}
 
-		_, err := gitRepo.Read(context.Background(), "missing.yaml", "main")
+		_, err := gitRepo.Read(t.Context(), "missing.yaml", "main")
 		require.ErrorIs(t, err, repository.ErrFileNotFound)
 	})
 
@@ -392,7 +391,7 @@ func TestFileOperations_PreservesSpecificErrorHandling(t *testing.T) {
 			},
 		}
 
-		_, err := gitRepo.ReadTree(context.Background(), "main")
+		_, err := gitRepo.ReadTree(t.Context(), "main")
 		require.ErrorIs(t, err, repository.ErrRefNotFound)
 	})
 
@@ -419,7 +418,7 @@ func TestFileOperations_PreservesSpecificErrorHandling(t *testing.T) {
 			},
 		}
 
-		err := gitRepo.Create(context.Background(), "existing.yaml", "main", []byte("data"), "commit")
+		err := gitRepo.Create(t.Context(), "existing.yaml", "main", []byte("data"), "commit")
 		require.ErrorIs(t, err, repository.ErrFileAlreadyExists)
 	})
 
@@ -446,7 +445,7 @@ func TestFileOperations_PreservesSpecificErrorHandling(t *testing.T) {
 			},
 		}
 
-		err := gitRepo.Update(context.Background(), "missing.yaml", "main", []byte("data"), "commit")
+		err := gitRepo.Update(t.Context(), "missing.yaml", "main", []byte("data"), "commit")
 		require.ErrorIs(t, err, repository.ErrFileNotFound)
 	})
 
@@ -473,7 +472,7 @@ func TestFileOperations_PreservesSpecificErrorHandling(t *testing.T) {
 			},
 		}
 
-		err := gitRepo.Delete(context.Background(), "missing.yaml", "main", "commit")
+		err := gitRepo.Delete(t.Context(), "missing.yaml", "main", "commit")
 		require.ErrorIs(t, err, repository.ErrFileNotFound)
 	})
 
@@ -500,7 +499,7 @@ func TestFileOperations_PreservesSpecificErrorHandling(t *testing.T) {
 			},
 		}
 
-		err := gitRepo.Move(context.Background(), "missing.yaml", "new.yaml", "main", "commit")
+		err := gitRepo.Move(t.Context(), "missing.yaml", "new.yaml", "main", "commit")
 		require.ErrorIs(t, err, repository.ErrFileNotFound)
 	})
 
@@ -527,7 +526,7 @@ func TestFileOperations_PreservesSpecificErrorHandling(t *testing.T) {
 			},
 		}
 
-		err := gitRepo.Move(context.Background(), "old.yaml", "existing.yaml", "main", "commit")
+		err := gitRepo.Move(t.Context(), "old.yaml", "existing.yaml", "main", "commit")
 		require.ErrorIs(t, err, repository.ErrFileAlreadyExists)
 	})
 }

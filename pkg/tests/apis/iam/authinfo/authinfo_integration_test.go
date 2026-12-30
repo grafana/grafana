@@ -59,7 +59,7 @@ func TestIntegrationAuthInfo(t *testing.T) {
 
 func doAuthInfoCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper, mode rest.DualWriterMode) {
 	t.Run("should create, get, list and update authinfo using the new APIs as a GrafanaAdmin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-crud-user", "authinfo-crud-user@example.com")
 
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
@@ -114,7 +114,7 @@ func doAuthInfoCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper
 	})
 
 	t.Run("should not create authinfo for a non-existent user", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
 
 		toCreate := createAuthInfoObject(helper, "non-existent-user", "ldap", "cn=test,dc=example,dc=com")
@@ -126,7 +126,7 @@ func doAuthInfoCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper
 	})
 
 	t.Run("should not create a duplicate authinfo for the same user and auth module", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-dup-user", "authinfo-dup-user@example.com")
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
 
@@ -143,7 +143,7 @@ func doAuthInfoCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper
 	})
 
 	t.Run("should not update authinfo with a userRef or authModule change", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-immutable-user", "authinfo-immutable-user@example.com")
 		otherUserUID := createTestUser(t, helper, "authinfo-immutable-other-user", "authinfo-immutable-other-user@example.com")
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
@@ -172,7 +172,7 @@ func doAuthInfoCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper
 
 func doAuthInfoAuthzTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should not be able to access authinfo when using a user with insufficient permissions", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-authz-user", "authinfo-authz-user@example.com")
 
 		adminClient := authInfoResourceClient(helper, helper.Org1.Admin)
@@ -204,7 +204,7 @@ func doAuthInfoAuthzTests(t *testing.T, helper *apis.K8sTestHelper) {
 
 func doAuthInfoListRequiresFieldSelectorTest(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should reject list without a spec.userRef.name field selector", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
 
 		_, err := authInfoClient.Resource.List(ctx, metav1.ListOptions{})
@@ -223,7 +223,7 @@ func doAuthInfoListByAuthIDTest(t *testing.T, helper *apis.K8sTestHelper, mode r
 		if listUsesSearchIndex(mode) {
 			t.Skip("field-selector lists are served by the search index, which has no signal for when a write is searchable")
 		}
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-by-authid-user", "authinfo-by-authid-user@example.com")
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
 
@@ -247,7 +247,7 @@ func doAuthInfoListByAuthIDTest(t *testing.T, helper *apis.K8sTestHelper, mode r
 	})
 
 	t.Run("should return an empty list for an authID with no match", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
 
 		list, err := authInfoClient.Resource.List(ctx, metav1.ListOptions{
@@ -260,7 +260,7 @@ func doAuthInfoListByAuthIDTest(t *testing.T, helper *apis.K8sTestHelper, mode r
 
 func doAuthInfoDeleteTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("delete removes the object and its user_auth row", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-delete-user", "authinfo-delete-user@example.com")
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
 
@@ -279,7 +279,7 @@ func doAuthInfoDeleteTests(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("delete of an already-deleted object is a not-found", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-delete-missing-user", "authinfo-delete-missing-user@example.com")
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
 
@@ -295,7 +295,7 @@ func doAuthInfoDeleteTests(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 
 	t.Run("deleteCollection is not supported", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-delete-collection-user", "authinfo-delete-collection-user@example.com")
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
 
@@ -319,7 +319,7 @@ func doAuthInfoUserDeleteCascadeTest(t *testing.T, helper *apis.K8sTestHelper, m
 		if listUsesSearchIndex(mode) {
 			t.Skip("the user delete finds its AuthInfo objects with a field-selector list, which the search index serves with no signal for when a write is searchable")
 		}
-		ctx := context.Background()
+		ctx := t.Context()
 		userUID := createTestUser(t, helper, "authinfo-cascade-user", "authinfo-cascade-user@example.com")
 
 		authInfoClient := authInfoResourceClient(helper, helper.Org1.Admin)
@@ -364,7 +364,7 @@ func authInfoResourceClient(helper *apis.K8sTestHelper, user apis.User) *apis.K8
 // createTestUser creates a user via the new User API and registers its deletion as cleanup.
 func createTestUser(t *testing.T, helper *apis.K8sTestHelper, login string, email string) string {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
@@ -384,7 +384,7 @@ func createTestUser(t *testing.T, helper *apis.K8sTestHelper, login string, emai
 	userUID := created.GetName()
 
 	t.Cleanup(func() {
-		_ = userClient.Resource.Delete(context.Background(), userUID, metav1.DeleteOptions{})
+		_ = userClient.Resource.Delete(context.WithoutCancel(t.Context()), userUID, metav1.DeleteOptions{})
 	})
 
 	return userUID

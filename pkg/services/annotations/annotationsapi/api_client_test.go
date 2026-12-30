@@ -3,24 +3,32 @@ package annotationsapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path"
 	"testing"
 
 	authnlib "github.com/grafana/authlib/authn"
 	claims "github.com/grafana/authlib/types"
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationV1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/annotations"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/rest"
 )
 
@@ -148,7 +156,7 @@ func TestNewAnnotationAPIClient_PropagatesTraceContext(t *testing.T) {
 	next := &stubRoundTripper{}
 	rt := restCfg.WrapTransport(next)
 
-	ctx, span := tracer.Start(context.Background(), "test")
+	ctx, span := tracer.Start(t.Context(), "test")
 	defer span.End()
 	ctx = identity.WithRequester(ctx, &identity.StaticRequester{Type: claims.TypeUser, UserID: 1, UserUID: "u1", OrgID: 1})
 
@@ -176,7 +184,7 @@ func TestBuildRESTConfig_TracesRateLimiterWait(t *testing.T) {
 	require.IsType(t, tracedRateLimiter{}, restCfg.RateLimiter)
 	assert.Equal(t, defaultQPS, restCfg.RateLimiter.QPS(), "rate limiter must be configured with the default QPS")
 
-	ctx, parent := tracer.Start(context.Background(), "caller")
+	ctx, parent := tracer.Start(t.Context(), "caller")
 	require.NoError(t, restCfg.RateLimiter.Wait(ctx))
 	parent.End()
 
@@ -219,7 +227,7 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		return c, &seen
 	}
 
-	ctx := identity.WithRequester(context.Background(),
+	ctx := identity.WithRequester(t.Context(),
 		&identity.StaticRequester{Type: claims.TypeUser, UserID: 1, OrgID: 1})
 
 	const base = "/apis/annotation.grafana.app/v0alpha1/namespaces/default"
@@ -238,6 +246,12 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		return &anno
 	}
 
+	withTypeMeta := func(anno *annotationV0.Annotation, gv schema.GroupVersion) *annotationV0.Annotation {
+		withType := anno.DeepCopy()
+		withType.TypeMeta = metav1.TypeMeta{APIVersion: gv.String(), Kind: annotationV0.AnnotationKind().Kind()}
+		return withType
+	}
+
 	t.Run("Create POSTs the annotation to the namespaced collection", func(t *testing.T) {
 		c, seen := newClient(t, respondJSON(`{"metadata":{"name":"anno-1"},"spec":{"text":"hello"}}`))
 
@@ -254,8 +268,7 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		assert.Equal(t, base+"/annotations", req.path)
 		assert.Equal(t, "application/json", req.contentType)
 
-		sent := sentBody(t, req)
-		assert.Equal(t, input, sent)
+		assert.Equal(t, withTypeMeta(input, annotationV0.GroupVersion), sentBody(t, req))
 	})
 
 	t.Run("Update PUTs the annotation to its own URL", func(t *testing.T) {
@@ -274,7 +287,7 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 		assert.Equal(t, base+"/annotations/anno-1", req.path,
 			"the URL is derived from the annotation's own name")
 		assert.Equal(t, "application/json", req.contentType)
-		assert.Equal(t, anno, sentBody(t, req))
+		assert.Equal(t, withTypeMeta(anno, annotationV0.GroupVersion), sentBody(t, req))
 	})
 
 	t.Run("Delete targets the named annotation", func(t *testing.T) {
@@ -381,6 +394,157 @@ func TestAnnotationAPIClient_Requests(t *testing.T) {
 
 		require.Len(t, *seen, 1)
 		assert.Empty(t, (*seen)[0].query, "the server applies its own default limit")
+	})
+
+	respondStatus := func(rejection *apierrors.StatusError) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			status := rejection.Status()
+			status.Kind, status.APIVersion = "Status", "v1"
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(int(status.Code))
+			_ = json.NewEncoder(w).Encode(status)
+		}
+	}
+
+	named := &annotationV0.Annotation{}
+	named.SetName("anno-1")
+	calls := []struct {
+		name string
+		call func(c *annotationAPIClient) error
+	}{
+		{"Create", func(c *annotationAPIClient) error { _, err := c.Create(ctx, 1, named); return err }},
+		{"Update", func(c *annotationAPIClient) error { _, err := c.Update(ctx, 1, named); return err }},
+		{"Delete", func(c *annotationAPIClient) error { return c.Delete(ctx, 1, "anno-1") }},
+		{"Search", func(c *annotationAPIClient) error { _, err := c.Search(ctx, 1, &annotations.ItemQuery{}); return err }},
+		{"ListTags", func(c *annotationAPIClient) error { _, err := c.ListTags(ctx, 1, &annotations.TagsQuery{}); return err }},
+	}
+
+	t.Run("rejections of the caller's request keep the new API's status and message", func(t *testing.T) {
+		annotationGR := annotationV0.AnnotationKind().GroupVersionResource().GroupResource()
+		for _, rejection := range []*apierrors.StatusError{
+			apierrors.NewBadRequest("invalid annotation input: end time cannot be more than 1 week in the future"),
+			apierrors.NewForbidden(annotationGR, "anno-1", errors.New("insufficient permissions")),
+			apierrors.NewNotFound(annotationGR, "anno-1"),
+			apierrors.NewAlreadyExists(annotationGR, "anno-1"),
+			apierrors.NewTooManyRequests("rate limited", 0),
+		} {
+			t.Run(string(rejection.Status().Reason), func(t *testing.T) {
+				for _, tc := range calls {
+					t.Run(tc.name, func(t *testing.T) {
+						c, _ := newClient(t, respondStatus(rejection))
+
+						err := tc.call(c)
+
+						var grafanaErr errutil.Error
+						require.ErrorAs(t, err, &grafanaErr)
+						assert.Equal(t, int(rejection.Status().Code), grafanaErr.Public().StatusCode)
+						assert.Equal(t, rejection.Status().Message, grafanaErr.Public().Message)
+					})
+				}
+			})
+		}
+	})
+
+	t.Run("failures of the proxy's call are left for the legacy handlers to report as 500", func(t *testing.T) {
+		for _, failure := range []*apierrors.StatusError{
+			apierrors.NewUnauthorized("token expired"),
+			apierrors.NewInternalError(errors.New("database unavailable")),
+		} {
+			t.Run(string(failure.Status().Reason), func(t *testing.T) {
+				for _, tc := range calls {
+					t.Run(tc.name, func(t *testing.T) {
+						c, _ := newClient(t, respondStatus(failure))
+
+						err := tc.call(c)
+
+						require.Error(t, err)
+						assert.False(t, errors.As(err, &errutil.Error{}))
+					})
+				}
+			})
+		}
+	})
+
+	t.Run("requests use the API version the flag selects", func(t *testing.T) {
+		respondPerRoute := func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch path.Base(r.URL.Path) {
+			case "search":
+				_, _ = w.Write([]byte(`{"items":[{"metadata":{"name":"anno-1"}}]}`))
+			case "tags":
+				_, _ = w.Write([]byte(`{"tags":[]}`))
+			default:
+				_, _ = w.Write([]byte(`{"metadata":{"name":"anno-1"}}`))
+			}
+		}
+
+		readAsV0alpha1 := withTypeMeta(named, annotationV0.GroupVersion)
+
+		calls := []struct {
+			name  string
+			route string
+			call  func(c *annotationAPIClient) error
+		}{
+			{"Create", "/annotations", func(c *annotationAPIClient) error { _, err := c.Create(ctx, 1, readAsV0alpha1); return err }},
+			{"Update", "/annotations/anno-1", func(c *annotationAPIClient) error { _, err := c.Update(ctx, 1, readAsV0alpha1); return err }},
+			{"Delete", "/annotations/anno-1", func(c *annotationAPIClient) error { return c.Delete(ctx, 1, "anno-1") }},
+			{"GetByLegacyID", "/search", func(c *annotationAPIClient) error { _, err := c.GetByLegacyID(ctx, 1, 42); return err }},
+			{"Search", "/search", func(c *annotationAPIClient) error { _, err := c.Search(ctx, 1, &annotations.ItemQuery{}); return err }},
+			{"ListTags", "/tags", func(c *annotationAPIClient) error { _, err := c.ListTags(ctx, 1, &annotations.TagsQuery{}); return err }},
+		}
+
+		withVersion := func(version string) func(t *testing.T) {
+			return func(t *testing.T) {
+				featuremgmt.WithFlagValues(t, map[string]any{featuremgmt.FlagGrafanaAnnotationsProxyAPIVersion: version})
+			}
+		}
+
+		for _, tt := range []struct {
+			name    string
+			setFlag func(t *testing.T)
+			want    schema.GroupVersion
+		}{
+			{
+				name:    "v0alpha1 when the flag is unset",
+				setFlag: func(*testing.T) {},
+				want:    annotationV0.GroupVersion,
+			},
+			{
+				name:    "v0alpha1 when the flag says v0alpha1",
+				setFlag: withVersion("v0alpha1"),
+				want:    annotationV0.GroupVersion,
+			},
+			{
+				name:    "v1beta1 when the flag says v1beta1",
+				setFlag: withVersion("v1beta1"),
+				want:    annotationV1beta1.GroupVersion,
+			},
+			{
+				name:    "v0alpha1 when the flag names a version this build doesn't serve",
+				setFlag: withVersion("v2"),
+				want:    annotationV0.GroupVersion,
+			},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				tt.setFlag(t)
+
+				for _, tc := range calls {
+					t.Run(tc.name, func(t *testing.T) {
+						c, seen := newClient(t, respondPerRoute)
+
+						require.NoError(t, tc.call(c))
+
+						require.Len(t, *seen, 1)
+						req := (*seen)[0]
+						assert.Equal(t, "/apis/"+tt.want.String()+"/namespaces/default"+tc.route, req.path)
+						if len(req.body) > 0 {
+							assert.Equal(t, tt.want.String(), sentBody(t, req).APIVersion,
+								"the body's apiVersion must match the URL's")
+						}
+					})
+				}
+			})
+		}
 	})
 
 	t.Run("requests are scoped to the org's namespace", func(t *testing.T) {

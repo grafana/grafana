@@ -257,7 +257,7 @@ describe('FlameGraphContainer', () => {
   });
 });
 
-describe('FlameGraphContainer with useTableNG', () => {
+describe('FlameGraphContainer top table', () => {
   mockTableSize();
 
   const getTheme = () => createTheme({ colors: { mode: 'dark' } });
@@ -268,20 +268,27 @@ describe('FlameGraphContainer with useTableNG', () => {
   };
 
   it('should update search when row selected in top table', async () => {
-    render(<FlameGraphContainer data={makeFlameGraphData()} getTheme={getTheme} useTableNG={true} />);
+    render(<FlameGraphContainer data={makeFlameGraphData()} getTheme={getTheme} />);
 
     await userEvent.click((await screen.findAllByTitle('Highlight symbol'))[0]);
     expect(screen.getByDisplayValue('^net/http\\.HandlerFunc\\.ServeHTTP$')).toBeInTheDocument();
   });
 
   it('keeps horizontal overflow inside the table', () => {
-    render(<FlameGraphContainer data={makeFlameGraphData()} getTheme={getTheme} useTableNG={true} />);
+    render(<FlameGraphContainer data={makeFlameGraphData()} getTheme={getTheme} />);
 
     const pane = screen.getByTestId('topTable').closest<HTMLElement>('[class*="horizontalPaneContainer"]');
     expect(pane).not.toBeNull();
     const styles = window.getComputedStyle(pane!);
     expect(styles.overflowX).toBe('hidden');
     expect(styles.overflowY).toBe('auto');
+  });
+
+  it('ignores the deprecated useTableNG prop', () => {
+    render(<FlameGraphContainer data={makeFlameGraphData()} getTheme={getTheme} useTableNG={false} />);
+
+    expect(screen.getByRole('grid')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   // TableNG's feature-toggle values have to travel from here down to the top table, and the refreshed
@@ -297,7 +304,6 @@ describe('FlameGraphContainer with useTableNG', () => {
         <FlameGraphContainer
           data={makeFlameGraphData()}
           getTheme={getTheme}
-          useTableNG={true}
           tableRefreshEnabled={tableRefreshEnabled}
         />
       );

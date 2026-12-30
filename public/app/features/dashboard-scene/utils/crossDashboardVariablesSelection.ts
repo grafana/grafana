@@ -1,9 +1,14 @@
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
 
+import {
+  getIntervalVariableIntervals,
+  getIntervalVariableStartingValue,
+  getTextVariableStartingValue,
+} from '../serialization/v2VariableStartingValue';
 import { getVariableName } from '../variables/utils';
 
-import { getPredefinedOrigin } from './predefinedVariables';
+import { getPredefinedOrigin, type PredefinedVariableCurrent, toControlSourceRef } from './predefinedVariables';
 
 export type PredefinedVariableResolutionInput = {
   annotations?: Record<string, string | undefined> | null;
@@ -13,9 +18,19 @@ export type PredefinedVariableResolutionInput = {
 
 export type ScopeSelection = 'all' | 'none' | string[];
 
+/**
+ * A value this dashboard saved for one predefined variable. It records which variable it was
+ * saved for, so a folder variable that later shadows a global of the same name — or the same
+ * name in another folder after a move — does not pick up a selection made for a different one.
+ */
+export type PredefinedVariableValue = PredefinedVariableCurrent &
+  ({ origin: 'global' } | { origin: 'folder'; folderUid: string });
+
 export type UseCrossDashboardVariables = {
   global: ScopeSelection;
   folder: ScopeSelection;
+  /** Per-dashboard overrides of the definition's `current`, keyed by variable name. */
+  values?: Record<string, PredefinedVariableValue>;
 };
 
 /** Coarse injection mode for load analytics and save-diff labels. */
@@ -105,7 +120,8 @@ export function parseUseCrossDashboardVariables(
       return undefined;
     }
 
-    return { global, folder };
+    const values = parsePredefinedVariableValues(parsed.values);
+    return values ? { global, folder, values } : { global, folder };
   } catch {
     return undefined;
   }
@@ -120,7 +136,8 @@ export function serializeUseCrossDashboardVariables(selection: UseCrossDashboard
   if (global === 'none' && folder === 'none') {
     return undefined;
   }
-  return JSON.stringify({ global, folder });
+  const values = normalizePredefinedVariableValues(selection);
+  return JSON.stringify(values ? { global, folder, values } : { global, folder });
 }
 
 /** Write or delete the annotation on a mutable annotation map. */
@@ -220,10 +237,13 @@ export function setShownScopeNames(
   }
 
   const nextScope = removeShownNames(current, shownNames);
-  return {
-    global: scope === 'global' ? nextScope : dropShownNames(selection.global, shownNames),
-    folder: scope === 'folder' ? nextScope : dropShownNames(selection.folder, shownNames),
-  };
+  return withValues(
+    {
+      global: scope === 'global' ? nextScope : dropShownNames(selection.global, shownNames),
+      folder: scope === 'folder' ? nextScope : dropShownNames(selection.folder, shownNames),
+    },
+    selection.values
+  );
 }
 
 /**
@@ -246,16 +266,19 @@ export function toggleSelectionName(
     };
   }
 
-  return {
-    global:
-      scope === 'global'
-        ? toggleScopeName(selection.global, name, false, allNamesInScope)
-        : dropListedName(selection.global, name),
-    folder:
-      scope === 'folder'
-        ? toggleScopeName(selection.folder, name, false, allNamesInScope)
-        : dropListedName(selection.folder, name),
-  };
+  return withValues(
+    {
+      global:
+        scope === 'global'
+          ? toggleScopeName(selection.global, name, false, allNamesInScope)
+          : dropListedName(selection.global, name),
+      folder:
+        scope === 'folder'
+          ? toggleScopeName(selection.folder, name, false, allNamesInScope)
+          : dropListedName(selection.folder, name),
+    },
+    selection.values
+  );
 }
 
 /**
@@ -295,6 +318,115 @@ export function applyUseCrossDashboardVariables(
   });
 }
 
+/** Carry saved values onto a rebuilt selection, keeping only the names that are still opted in. */
+function withValues(
+  selection: UseCrossDashboardVariables,
+  values: UseCrossDashboardVariables['values']
+): UseCrossDashboardVariables {
+  const kept = selectedValues(selection, values);
+  return kept ? { ...selection, values: kept } : selection;
+}
+
+function selectedValues(
+  selection: UseCrossDashboardVariables,
+  values: UseCrossDashboardVariables['values']
+): Record<string, PredefinedVariableValue> | undefined {
+  if (!values) {
+    return undefined;
+  }
+  const kept = Object.entries(values).filter(([name, value]) =>
+    isPredefinedNameSelected(selection, value.origin, name)
+  );
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+}
+
+/**
+ * Selected entries only, sorted by name with a fixed field order, so two equal selections
+ * serialize to the same string (the save diff compares annotation strings).
+ */
+function normalizePredefinedVariableValues(
+  selection: UseCrossDashboardVariables
+): Record<string, PredefinedVariableValue> | undefined {
+  const values = selectedValues(selection, selection.values);
+  if (!values) {
+    return undefined;
+  }
+  const collator = new Intl.Collator();
+  const normalized: Record<string, PredefinedVariableValue> = {};
+  for (const name of Object.keys(values).sort(collator.compare)) {
+    const value = values[name];
+    normalized[name] =
+      value.origin === 'folder'
+        ? { origin: 'folder', folderUid: value.folderUid, text: value.text, value: value.value }
+        : { origin: 'global', text: value.text, value: value.value };
+  }
+  return normalized;
+}
+
+/** Whether a saved value was saved for this injected variable (same scope, and same folder). */
+export function predefinedValueMatchesOrigin(value: PredefinedVariableValue, origin: unknown): boolean {
+  const predefined = getPredefinedOrigin(origin);
+  if (!predefined || predefined.type !== value.origin) {
+    return false;
+  }
+  return predefined.type === 'global' || (value.origin === 'folder' && predefined.folderUid === value.folderUid);
+}
+
+/**
+ * The `{text, value}` a definition loads with, for kinds a dashboard can save a value for, or
+ * `undefined` for kinds it can't (ad hoc filters, group by, constant, switch). Text and Interval
+ * follow the scene's own fallbacks, so an untouched variable matches its default.
+ */
+function getSupportedCurrent(variable: VariableKind): PredefinedVariableCurrent | undefined | null {
+  switch (variable.kind) {
+    case 'QueryVariable':
+    case 'CustomVariable':
+    case 'DatasourceVariable':
+      return variable.spec.current ? { text: variable.spec.current.text, value: variable.spec.current.value } : null;
+    case 'IntervalVariable': {
+      const value = getIntervalVariableStartingValue(variable, getIntervalVariableIntervals(variable));
+      return value ? { text: value, value } : null;
+    }
+    case 'TextVariable': {
+      const value = getTextVariableStartingValue(variable);
+      return { text: value, value };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Apply this dashboard's saved values and record each definition's own `current` on the
+ * runtime origin, so the save path can tell an override from the default without a refetch.
+ * A saved value for a different origin (shadowed or moved) is ignored.
+ */
+function applyPredefinedValueOverrides(
+  variables: VariableKind[],
+  values: UseCrossDashboardVariables['values']
+): VariableKind[] {
+  return variables.map((variable) => {
+    const origin = getPredefinedOrigin(variable.spec.origin);
+    const defaultCurrent = getSupportedCurrent(variable);
+    if (!origin || defaultCurrent === undefined) {
+      return variable;
+    }
+    const saved = values?.[variable.spec.name];
+    const override = saved && predefinedValueMatchesOrigin(saved, origin) ? saved : undefined;
+
+    // Spreading collapses the kind/spec correlation of the union, so the copy needs a cast.
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    return {
+      ...variable,
+      spec: {
+        ...variable.spec,
+        ...(override ? { current: { text: override.text, value: override.value } } : {}),
+        origin: toControlSourceRef({ ...origin, defaultCurrent: defaultCurrent ?? undefined }),
+      },
+    } as VariableKind;
+  });
+}
+
 function removeShownNames(scope: ScopeSelection, shownNames: string[]): ScopeSelection {
   if (scope === 'all' || scope === 'none') {
     return 'none';
@@ -328,7 +460,7 @@ export function resolvePredefinedVariablesForDashboard(
   if (selection === undefined) {
     return [];
   }
-  return resolveInjectedVariables(withoutShadowed(variables, input.localVariableNames), selection);
+  return resolveInjectedVariablesWithValues(withoutShadowed(variables, input.localVariableNames), selection);
 }
 
 /**
@@ -342,6 +474,14 @@ function resolveInjectedVariables(available: VariableKind[], selection: UseCross
 
   // Keep the fetched order (globals then folder, by name) rather than appending dependencies.
   return available.filter((variable) => included.has(variable));
+}
+
+/** {@link resolveInjectedVariables} with this dashboard's saved values applied. */
+function resolveInjectedVariablesWithValues(
+  available: VariableKind[],
+  selection: UseCrossDashboardVariables
+): VariableKind[] {
+  return applyPredefinedValueOverrides(resolveInjectedVariables(available, selection), selection.values);
 }
 
 /** Dashboard variables win over predefined ones with the same name, so those never resolve. */
@@ -478,6 +618,38 @@ function parseScopeSelection(value: unknown): ScopeSelection | undefined {
     names.push(entry);
   }
   return names.length === 0 ? 'none' : names;
+}
+
+function parsePredefinedVariableValues(value: unknown): Record<string, PredefinedVariableValue> | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const values: Record<string, PredefinedVariableValue> = {};
+  for (const [name, entry] of Object.entries(value)) {
+    const parsed = parsePredefinedVariableValue(entry);
+    if (parsed) {
+      values[name] = parsed;
+    }
+  }
+  return Object.keys(values).length > 0 ? values : undefined;
+}
+
+/** One malformed entry is dropped on its own rather than invalidating the whole opt-in. */
+function parsePredefinedVariableValue(entry: unknown): PredefinedVariableValue | undefined {
+  if (!isJsonObject(entry) || !isStringOrStrings(entry.text) || !isStringOrStrings(entry.value)) {
+    return undefined;
+  }
+  if (entry.origin === 'global') {
+    return { origin: 'global', text: entry.text, value: entry.value };
+  }
+  if (entry.origin === 'folder' && typeof entry.folderUid === 'string' && entry.folderUid !== '') {
+    return { origin: 'folder', folderUid: entry.folderUid, text: entry.text, value: entry.value };
+  }
+  return undefined;
+}
+
+function isStringOrStrings(value: unknown): value is string | string[] {
+  return typeof value === 'string' || (Array.isArray(value) && value.every((v) => typeof v === 'string'));
 }
 
 function normalizeScopeSelection(scope: ScopeSelection): ScopeSelection {

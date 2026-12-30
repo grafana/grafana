@@ -17,6 +17,8 @@ import { CodeCell } from './CodeCell';
 jest.mock('@grafana/ui/internal', () => {
   // Required inside the factory, which jest hoists above the imports.
   const { useEffect, useRef } = require('react');
+  const { EditorState } = require('@codemirror/state');
+  const { keymap } = require('@codemirror/view');
 
   return {
     ...jest.requireActual('@grafana/ui/internal'),
@@ -54,6 +56,19 @@ jest.mock('@grafana/ui/internal', () => {
           readOnly={readOnly}
           data-native-history={basicSetup?.history === false ? 'disabled' : 'enabled'}
           onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && extensions) {
+              const state = EditorState.create({ doc: value, extensions });
+              for (const bindings of state.facet(keymap)) {
+                for (const binding of bindings) {
+                  if (binding.key === 'Backspace' && binding.run?.({ state })) {
+                    e.preventDefault();
+                    return;
+                  }
+                }
+              }
+            }
+          }}
         />
       );
     },
@@ -64,6 +79,7 @@ jest.mock('@grafana/ui/internal', () => {
 mockComboboxRect();
 
 const content: CellContentKind = { kind: 'Code', spec: { code: 'select 1', language: 'sql' } };
+const emptyCode: CellContentKind = { kind: 'Code', spec: { code: '', language: 'sql' } };
 
 // The cell asks for the caret a frame late, so an assertion that it stayed put has to outlast that.
 // Inside act: the language picker measures itself with a ResizeObserver, which lands in this window.
@@ -80,6 +96,30 @@ describe('CodeCell', () => {
     render(<CodeCell content={content} isEditing={true} onChange={jest.fn()} />);
 
     expect(screen.getByLabelText('Code')).not.toHaveAttribute('readonly');
+  });
+
+  it('asks to delete the cell on Backspace while its code is empty', async () => {
+    const onBackspace = jest.fn();
+    const { user } = render(
+      <CodeCell content={emptyCode} isEditing={true} onChange={jest.fn()} onBackspace={onBackspace} />
+    );
+
+    await user.click(screen.getByLabelText('Code'));
+    await user.keyboard('{Backspace}');
+
+    expect(onBackspace).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Backspace to the editor while code remains', async () => {
+    const onBackspace = jest.fn();
+    const { user } = render(
+      <CodeCell content={content} isEditing={true} onChange={jest.fn()} onBackspace={onBackspace} />
+    );
+
+    await user.click(screen.getByLabelText('Code'));
+    await user.keyboard('{Backspace}');
+
+    expect(onBackspace).not.toHaveBeenCalled();
   });
 
   it('uses notebook history instead of a separate CodeMirror history', () => {

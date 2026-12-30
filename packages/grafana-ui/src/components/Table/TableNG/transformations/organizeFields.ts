@@ -1,7 +1,7 @@
 import { isEqual } from 'lodash';
 
 import { DataTransformerID, type DataTransformerConfig, type MatcherConfig } from '@grafana/data';
-import { type OrganizeFieldsTransformerOptions } from '@grafana/data/internal';
+import { type OrganizeFieldsTransformerOptions } from '@grafana/data/unstable';
 
 export const EMPTY_OPTIONS: OrganizeFieldsTransformerOptions = { indexByName: {}, excludeByName: {}, renameByName: {} };
 

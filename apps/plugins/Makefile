@@ -6,8 +6,8 @@ internal-generate: install-app-sdk update-app-sdk
 
 .PHONY: generate
 generate: internal-generate # copy files to packages/grafana-runtime/src/services/pluginMeta/types
-	rm -f ./packages/grafana-runtime/src/services/pluginMeta/types/meta/*.ts 
-	rm -f ./packages/grafana-runtime/src/services/pluginMeta/types/plugin/*.ts 
+	rm -f ../../packages/grafana-runtime/src/services/pluginMeta/types/meta/*.ts
+	rm -f ../../packages/grafana-runtime/src/services/pluginMeta/types/plugin/*.ts
 	cp plugin/src/generated/meta/v0alpha1/meta_object_gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/meta/meta_object_gen.ts
 	cp plugin/src/generated/meta/v0alpha1/types.spec.gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/meta/types.spec.gen.ts
 	cp plugin/src/generated/meta/v0alpha1/types.status.gen.ts ../../packages/grafana-runtime/src/services/pluginMeta/types/meta/types.status.gen.ts

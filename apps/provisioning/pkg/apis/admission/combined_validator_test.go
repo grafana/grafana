@@ -1,7 +1,6 @@
 package admission
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -17,7 +16,7 @@ func TestCombinedValidator(t *testing.T) {
 		combined := NewCombinedValidator(v1, v2)
 
 		attr := newTestAttributes(nil, "connections", admission.Create)
-		err := combined.Validate(context.Background(), attr, nil)
+		err := combined.Validate(t.Context(), attr, nil)
 
 		require.NoError(t, err)
 		assert.True(t, v1.called)
@@ -31,7 +30,7 @@ func TestCombinedValidator(t *testing.T) {
 		combined := NewCombinedValidator(v1, v2)
 
 		attr := newTestAttributes(nil, "connections", admission.Create)
-		err := combined.Validate(context.Background(), attr, nil)
+		err := combined.Validate(t.Context(), attr, nil)
 
 		require.Error(t, err)
 		assert.Equal(t, expectedErr, err)
@@ -43,7 +42,7 @@ func TestCombinedValidator(t *testing.T) {
 		combined := NewCombinedValidator()
 
 		attr := newTestAttributes(nil, "connections", admission.Create)
-		err := combined.Validate(context.Background(), attr, nil)
+		err := combined.Validate(t.Context(), attr, nil)
 
 		require.NoError(t, err)
 	})
@@ -53,7 +52,7 @@ func TestCombinedValidator(t *testing.T) {
 		combined := NewCombinedValidator(v1)
 
 		attr := newTestAttributes(nil, "connections", admission.Create)
-		err := combined.Validate(context.Background(), attr, nil)
+		err := combined.Validate(t.Context(), attr, nil)
 
 		require.NoError(t, err)
 		assert.True(t, v1.called)

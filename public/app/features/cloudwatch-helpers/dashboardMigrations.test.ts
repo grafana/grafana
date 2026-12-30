@@ -1,14 +1,13 @@
 /* eslint-disable */
 import { type AnnotationQuery, type DataQuery } from '@grafana/data';
 
-import { type CloudWatchMetricsQuery, MetricEditorMode, MetricQueryType } from './dataquery';
-import { type LegacyAnnotationQuery } from './types';
-
 import {
   migrateCloudWatchQuery,
   migrateMultipleStatsAnnotationQuery,
   migrateMultipleStatsMetricsQuery,
 } from './dashboardMigrations';
+import { type CloudWatchMetricsQuery, MetricEditorMode, MetricQueryType } from './dataquery';
+import { type LegacyAnnotationQuery } from './types';
 
 describe('dashboardMigrations', () => {
   describe('migrateMultipleStatsMetricsQuery', () => {

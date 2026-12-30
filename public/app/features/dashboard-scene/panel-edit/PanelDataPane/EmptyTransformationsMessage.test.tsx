@@ -7,7 +7,7 @@ import { getDataSourceInstanceSettings } from '@grafana/runtime';
 import config from 'app/core/config';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
-import { EmptyTransformationsMessage, LegacyEmptyTransformationsMessage } from './EmptyTransformationsMessage';
+import { EmptyTransformationsMessage } from './EmptyTransformationsMessage';
 
 const MOCK_DATA_SOURCE_UID = 'test-ds';
 
@@ -30,188 +30,158 @@ describe('EmptyTransformationsMessage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    // Set up feature toggles
     config.featureToggles = config.featureToggles || {};
-    config.featureToggles.transformationsEmptyPlaceholder = false;
     config.featureToggles.sqlExpressions = true;
+
+    mockGetDataSourceInstanceSettings.mockResolvedValue({
+      uid: MOCK_DATA_SOURCE_UID,
+      type: 'test',
+      name: 'Test DS',
+      meta: {
+        backend: true,
+      },
+    } as DataSourceInstanceSettings);
   });
 
-  describe('LegacyEmptyTransformationsMessage', () => {
-    it('should render the legacy empty state message', () => {
-      render(<LegacyEmptyTransformationsMessage onShowPicker={onShowPicker} />);
+  it('should render SQL expression card and transformation cards when sqlExpressions toggle is enabled', async () => {
+    render(
+      <EmptyTransformationsMessage
+        onShowPicker={onShowPicker}
+        onGoToQueries={onGoToQueries}
+        onAddTransformation={onAddTransformation}
+        data={[]}
+        datasourceUid={MOCK_DATA_SOURCE_UID}
+        queries={[]}
+      />
+    );
 
-      expect(screen.getByText('Start transforming data')).toBeInTheDocument();
-      expect(screen.getByText(/Transformations allow data to be changed in various ways/)).toBeInTheDocument();
-    });
-
-    it('should call onShowPicker when "Add transformation" button is clicked', async () => {
-      const user = userEvent.setup();
-      render(<LegacyEmptyTransformationsMessage onShowPicker={onShowPicker} />);
-
-      const button = screen.getByTestId(selectors.components.Transforms.addTransformationButton);
-      await user.click(button);
-
-      expect(onShowPicker).toHaveBeenCalledTimes(1);
-    });
+    // Should show SQL transformation card
+    expect(await screen.findByText('Transform with SQL')).toBeInTheDocument();
+    expect(screen.getByText('Organize fields by name')).toBeInTheDocument();
+    expect(screen.getByText('Group by')).toBeInTheDocument();
+    expect(screen.getByText('Extract fields')).toBeInTheDocument();
+    expect(screen.getByText('Filter data by values')).toBeInTheDocument();
   });
 
-  describe('EmptyTransformationsMessage (new UI)', () => {
-    beforeEach(() => {
-      config.featureToggles.transformationsEmptyPlaceholder = true;
+  it('should not show SQL expression card when sqlExpressions toggle is disabled', async () => {
+    config.featureToggles.sqlExpressions = false;
 
-      mockGetDataSourceInstanceSettings.mockResolvedValue({
-        uid: MOCK_DATA_SOURCE_UID,
-        type: 'test',
-        name: 'Test DS',
-        meta: {
-          backend: true,
-        },
-      } as DataSourceInstanceSettings);
+    render(
+      <EmptyTransformationsMessage
+        onShowPicker={onShowPicker}
+        onGoToQueries={onGoToQueries}
+        onAddTransformation={onAddTransformation}
+        data={[]}
+      />
+    );
+
+    await act(async () => {
+      await Promise.resolve();
     });
 
-    it('should render SQL expression card and transformation cards when sqlExpressions toggle is enabled', async () => {
-      config.featureToggles.sqlExpressions = true;
+    expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
+    // But should still show transformation cards
+    expect(screen.getByText('Organize fields by name')).toBeInTheDocument();
+  });
 
-      render(
-        <EmptyTransformationsMessage
-          onShowPicker={onShowPicker}
-          onGoToQueries={onGoToQueries}
-          onAddTransformation={onAddTransformation}
-          data={[]}
-          datasourceUid={MOCK_DATA_SOURCE_UID}
-          queries={[]}
-        />
-      );
+  it('should call onGoToQueries when SQL expression card is clicked', async () => {
+    const user = userEvent.setup();
 
-      // Should show SQL transformation card
-      expect(await screen.findByText('Transform with SQL')).toBeInTheDocument();
-      expect(screen.getByText('Organize fields by name')).toBeInTheDocument();
-      expect(screen.getByText('Group by')).toBeInTheDocument();
-      expect(screen.getByText('Extract fields')).toBeInTheDocument();
-      expect(screen.getByText('Filter data by values')).toBeInTheDocument();
+    render(
+      <EmptyTransformationsMessage
+        onShowPicker={onShowPicker}
+        onGoToQueries={onGoToQueries}
+        onAddTransformation={onAddTransformation}
+        data={[]}
+        datasourceUid={MOCK_DATA_SOURCE_UID}
+        queries={[]}
+      />
+    );
+
+    const sqlCard = await screen.findByTestId('transform-with-sql-card');
+    const button = sqlCard.querySelector('button');
+    await user.click(button!);
+
+    expect(onGoToQueries).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not show SQL transformation card when onGoToQueries is not provided', async () => {
+    render(
+      <EmptyTransformationsMessage onShowPicker={onShowPicker} onAddTransformation={onAddTransformation} data={[]} />
+    );
+
+    await act(async () => {
+      await Promise.resolve();
     });
 
-    it('should not show SQL expression card when sqlExpressions toggle is disabled', async () => {
-      config.featureToggles.sqlExpressions = false;
+    expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
+  });
 
-      render(
-        <EmptyTransformationsMessage
-          onShowPicker={onShowPicker}
-          onGoToQueries={onGoToQueries}
-          onAddTransformation={onAddTransformation}
-          data={[]}
-        />
-      );
+  it('should not show transformation cards grid when neither onGoToQueries nor onAddTransformation are provided', async () => {
+    render(<EmptyTransformationsMessage onShowPicker={onShowPicker} data={[]} />);
 
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
-      // But should still show transformation cards
-      expect(screen.getByText('Organize fields by name')).toBeInTheDocument();
+    await act(async () => {
+      await Promise.resolve();
     });
 
-    it('should call onGoToQueries when SQL expression card is clicked', async () => {
-      config.featureToggles.sqlExpressions = true;
-      const user = userEvent.setup();
+    expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
 
-      render(
-        <EmptyTransformationsMessage
-          onShowPicker={onShowPicker}
-          onGoToQueries={onGoToQueries}
-          onAddTransformation={onAddTransformation}
-          data={[]}
-          datasourceUid={MOCK_DATA_SOURCE_UID}
-          queries={[]}
-        />
-      );
+    // But should still show the "Show more" button
+    expect(screen.getByTestId(selectors.components.Transforms.addTransformationButton)).toBeInTheDocument();
+  });
 
-      const sqlCard = await screen.findByTestId('transform-with-sql-card');
-      const button = sqlCard.querySelector('button');
-      await user.click(button!);
+  it('should hide SQL expression card for frontend datasources', async () => {
+    mockGetDataSourceInstanceSettings.mockResolvedValue({
+      uid: MOCK_DATA_SOURCE_UID,
+      type: 'test',
+      name: 'Test DS',
+      meta: {
+        backend: false, // Frontend datasource
+      },
+    } as DataSourceInstanceSettings);
 
-      expect(onGoToQueries).toHaveBeenCalledTimes(1);
-    });
+    render(
+      <EmptyTransformationsMessage
+        onShowPicker={onShowPicker}
+        onGoToQueries={onGoToQueries}
+        onAddTransformation={onAddTransformation}
+        data={[]}
+        datasourceUid={MOCK_DATA_SOURCE_UID}
+        queries={[]}
+      />
+    );
 
-    it('should not show SQL transformation card when onGoToQueries is not provided', async () => {
-      render(
-        <EmptyTransformationsMessage onShowPicker={onShowPicker} onAddTransformation={onAddTransformation} data={[]} />
-      );
+    await waitFor(() => expect(mockGetDataSourceInstanceSettings).toHaveBeenCalled());
 
-      await act(async () => {
-        await Promise.resolve();
-      });
+    // SQL card should not be shown for frontend datasource
+    expect(screen.queryByTestId('transform-with-sql-card')).not.toBeInTheDocument();
 
-      expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
-    });
+    // But other transformation cards should still be shown
+    expect(screen.getByText('Organize fields by name')).toBeInTheDocument();
+  });
 
-    it('should not show transformation cards grid when neither onGoToQueries nor onAddTransformation are provided', async () => {
-      render(<EmptyTransformationsMessage onShowPicker={onShowPicker} data={[]} />);
+  it('should show SQL expression card for backend datasources', async () => {
+    mockGetDataSourceInstanceSettings.mockResolvedValue({
+      uid: 'prometheus-uid',
+      type: 'prometheus',
+      name: 'Prometheus',
+      meta: {
+        backend: true, // Backend datasource
+      },
+    } as DataSourceInstanceSettings);
 
-      await act(async () => {
-        await Promise.resolve();
-      });
+    render(
+      <EmptyTransformationsMessage
+        onShowPicker={onShowPicker}
+        onGoToQueries={onGoToQueries}
+        onAddTransformation={onAddTransformation}
+        data={[]}
+        datasourceUid="prometheus-uid"
+        queries={[]}
+      />
+    );
 
-      expect(screen.queryByText('Transform with SQL')).not.toBeInTheDocument();
-
-      // But should still show the "Show more" button
-      expect(screen.getByTestId(selectors.components.Transforms.addTransformationButton)).toBeInTheDocument();
-    });
-
-    it('should hide SQL expression card for frontend datasources', async () => {
-      mockGetDataSourceInstanceSettings.mockResolvedValue({
-        uid: MOCK_DATA_SOURCE_UID,
-        type: 'test',
-        name: 'Test DS',
-        meta: {
-          backend: false, // Frontend datasource
-        },
-      } as DataSourceInstanceSettings);
-
-      render(
-        <EmptyTransformationsMessage
-          onShowPicker={onShowPicker}
-          onGoToQueries={onGoToQueries}
-          onAddTransformation={onAddTransformation}
-          data={[]}
-          datasourceUid={MOCK_DATA_SOURCE_UID}
-          queries={[]}
-        />
-      );
-
-      await waitFor(() => expect(mockGetDataSourceInstanceSettings).toHaveBeenCalled());
-
-      // SQL card should not be shown for frontend datasource
-      expect(screen.queryByTestId('transform-with-sql-card')).not.toBeInTheDocument();
-
-      // But other transformation cards should still be shown
-      expect(screen.getByText('Organize fields by name')).toBeInTheDocument();
-    });
-
-    it('should show SQL expression card for backend datasources', async () => {
-      mockGetDataSourceInstanceSettings.mockResolvedValue({
-        uid: 'prometheus-uid',
-        type: 'prometheus',
-        name: 'Prometheus',
-        meta: {
-          backend: true, // Backend datasource
-        },
-      } as DataSourceInstanceSettings);
-
-      render(
-        <EmptyTransformationsMessage
-          onShowPicker={onShowPicker}
-          onGoToQueries={onGoToQueries}
-          onAddTransformation={onAddTransformation}
-          data={[]}
-          datasourceUid="prometheus-uid"
-          queries={[]}
-        />
-      );
-
-      // SQL card should be shown for backend datasource
-      expect(await screen.findByTestId('transform-with-sql-card')).toBeInTheDocument();
-    });
+    // SQL card should be shown for backend datasource
+    expect(await screen.findByTestId('transform-with-sql-card')).toBeInTheDocument();
   });
 });

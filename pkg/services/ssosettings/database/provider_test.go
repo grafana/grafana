@@ -73,7 +73,7 @@ func TestStoreUsesProviderTables(t *testing.T) {
 
 	legacyDB := &sqlmockSSODB{engine: engine}
 	type contextKey struct{}
-	ctx := context.WithValue(context.Background(), contextKey{}, "provider context")
+	ctx := context.WithValue(t.Context(), contextKey{}, "provider context")
 	providerCalls := 0
 	provider := func(gotCtx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 		require.Equal(t, "provider context", gotCtx.Value(contextKey{}))
@@ -123,6 +123,6 @@ func TestStoreReturnsProviderErrorBeforeDatabaseAccess(t *testing.T) {
 		return nil, providerErr
 	})
 
-	_, err := store.List(context.Background())
+	_, err := store.List(t.Context())
 	require.ErrorIs(t, err, providerErr)
 }

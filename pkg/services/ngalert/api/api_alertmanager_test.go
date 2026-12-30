@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	alertingmodels "github.com/grafana/alerting/models"
+	alertingNotify "github.com/grafana/alerting/notify"
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/stretchr/testify/require"
 
@@ -43,7 +44,7 @@ func TestContextWithTimeoutFromRequest(t *testing.T) {
 		require.NoError(t, err)
 
 		now := time.Now()
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx, cancelFunc, err := contextWithTimeoutFromRequest(
 			ctx,
 			req,
@@ -66,7 +67,7 @@ func TestContextWithTimeoutFromRequest(t *testing.T) {
 		req.Header.Set("Request-Timeout", "5")
 
 		now := time.Now()
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx, cancelFunc, err := contextWithTimeoutFromRequest(
 			ctx,
 			req,
@@ -88,7 +89,7 @@ func TestContextWithTimeoutFromRequest(t *testing.T) {
 		require.NoError(t, err)
 		req.Header.Set("Request-Timeout", "60")
 
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx, cancelFunc, err := contextWithTimeoutFromRequest(
 			ctx,
 			req,
@@ -428,6 +429,17 @@ func TestRoutePostTestTemplates(t *testing.T) {
 	})
 }
 
+func TestNewTestTemplateResult_Warnings(t *testing.T) {
+	res := newTestTemplateResult(&notifier.TestTemplatesResults{
+		Results:  []alertingNotify.TestTemplatesResult{{Name: "link", Text: "http://localhost:3000//alerting/list"}},
+		Warnings: []alertingNotify.TestTemplatesWarning{{Name: "link", Message: "double slash"}},
+	})
+	require.Equal(t, []apimodels.TestTemplatesWarning{{Name: "link", Message: "double slash"}}, res.Warnings)
+	require.Len(t, res.Results, 1)
+
+	require.Empty(t, newTestTemplateResult(&notifier.TestTemplatesResults{}).Warnings)
+}
+
 func TestRouteGetReceivers_FiltersByReceiverReadPermission(t *testing.T) {
 	const orgID int64 = 1
 
@@ -756,21 +768,21 @@ func createRequestCtxInOrg(org int64) *contextmodel.ReqContext {
 // setRouteProvenance marks an org's routing tree as provisioned.
 func setRouteProvenance(t *testing.T, orgID int64, ps provisioning.ProvisioningStore) {
 	t.Helper()
-	err := ps.SetProvenance(context.Background(), &apimodels.Route{}, orgID, ngmodels.ProvenanceAPI)
+	err := ps.SetProvenance(t.Context(), &apimodels.Route{}, orgID, ngmodels.ProvenanceAPI)
 	require.NoError(t, err)
 }
 
 // setContactPointProvenance marks a contact point as provisioned.
 func setContactPointProvenance(t *testing.T, orgID int64, UID string, ps provisioning.ProvisioningStore) {
 	t.Helper()
-	err := ps.SetProvenance(context.Background(), &apimodels.EmbeddedContactPoint{UID: UID}, orgID, ngmodels.ProvenanceAPI)
+	err := ps.SetProvenance(t.Context(), &apimodels.EmbeddedContactPoint{UID: UID}, orgID, ngmodels.ProvenanceAPI)
 	require.NoError(t, err)
 }
 
 // setTemplateProvenance marks a template as provisioned.
 func setTemplateProvenance(t *testing.T, orgID int64, name string, ps provisioning.ProvisioningStore) {
 	t.Helper()
-	err := ps.SetProvenance(context.Background(), &v1.TemplateGroup{Title: name}, orgID, ngmodels.ProvenanceAPI)
+	err := ps.SetProvenance(t.Context(), &v1.TemplateGroup{Title: name}, orgID, ngmodels.ProvenanceAPI)
 	require.NoError(t, err)
 }
 

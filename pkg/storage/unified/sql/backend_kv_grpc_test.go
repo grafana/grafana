@@ -32,7 +32,7 @@ func TestNewStorageBackendKVGrpc(t *testing.T) {
 		kvBackend, ok := backend.(resource.KVBackend)
 		require.True(t, ok)
 		require.Equal(t, kvStore, kvBackend.KV())
-		t.Cleanup(func() { require.NoError(t, kvBackend.Stop(context.Background())) })
+		t.Cleanup(func() { require.NoError(t, kvBackend.Stop(context.WithoutCancel(t.Context()))) })
 	})
 }
 

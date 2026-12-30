@@ -1,10 +1,10 @@
 import { css } from '@emotion/css';
 
-import { type DataSourceInstanceSettings, type DataSourceJsonData, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2, useTheme2 } from '@grafana/ui';
 
 export interface DataSourceLogoProps {
-  dataSource: DataSourceInstanceSettings<DataSourceJsonData> | undefined;
+  dataSource: DataSourceInstanceListItem | undefined;
   size?: number;
 }
 

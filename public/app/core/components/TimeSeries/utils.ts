@@ -13,7 +13,6 @@ import {
   FieldColorModeId,
   type DecimalCount,
 } from '@grafana/data';
-// eslint-disable-next-line import/order
 import {
   AxisPlacement,
   GraphDrawStyle,
@@ -82,7 +81,9 @@ const IEC_UNITS = new Set([
   'Pibits',
 ]);
 
-const BIN_INCRS = Array(53);
+// Every finite power of 2 (2 ** 1024 is Infinity). uPlot draws no ticks when the range needs a
+// larger increment than the list has, so a shorter list hides the axis labels for large values.
+const BIN_INCRS = Array(1024);
 
 for (let i = 0; i < BIN_INCRS.length; i++) {
   BIN_INCRS[i] = 2 ** i;
@@ -97,6 +98,7 @@ import {
   getStackingGroups,
   preparePlotData2,
   type AxisProps,
+  getBarGeometry,
 } from '@grafana/ui/internal';
 
 import { ANNOTATION_LANE_SIZE } from '../../../plugins/panel/timeseries/plugins/utils';
@@ -105,7 +107,10 @@ import { ANNOTATION_LANE_SIZE } from '../../../plugins/panel/timeseries/plugins/
 const UPLOT_DEFAULT_AXIS_SIZE = 17;
 export const UPLOT_DEFAULT_AXIS_GAP = 5;
 
-const defaultFormatter = (v: any, decimals: DecimalCount = 1) => (v == null ? '-' : v.toFixed(decimals));
+const defaultFormatter = (v: number | null | undefined, decimals: DecimalCount = 1) => ({
+  text: v == null ? '-' : v.toFixed(decimals ?? undefined),
+  numeric: v ?? NaN,
+});
 
 const defaultConfig: GraphFieldConfig = {
   drawStyle: GraphDrawStyle.Line,
@@ -113,6 +118,19 @@ const defaultConfig: GraphFieldConfig = {
   axisPlacement: AxisPlacement.Auto,
   showValues: false,
 };
+
+// Center of the part of a bar inside the plot. A bar at the edge of the axis, which Before and After
+// alignment push past the frame, keeps its label at the visible edge instead.
+function getVisibleBarCenter(u: uPlot, lft: number, wid: number) {
+  const plotLeft = u.bbox.left;
+  const plotRight = plotLeft + u.bbox.width;
+  const visibleLeft = Math.max(lft, plotLeft);
+  const visibleRight = Math.min(lft + wid, plotRight);
+
+  return visibleRight > visibleLeft
+    ? (visibleLeft + visibleRight) / 2
+    : Math.min(Math.max(lft + wid / 2, plotLeft), plotRight);
+}
 
 export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
   frame,
@@ -683,6 +701,21 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
           const xData = u.data[0];
           const yData = u.data[seriesIdx];
           const yScale = series.scale!;
+          // labels follow the bars in horizontal plots only, vertical ones keep them at the point
+          const barGeometry = isHorizontal ? getBarGeometry(u) : [];
+          const seriesBars = barGeometry[seriesIdx] ?? [];
+          const refDataIdx = seriesBars.findIndex((bar) => bar != null);
+          // uPlot draws no bar where a stacked series adds nothing, so those labels reuse the offset
+          // of the series' other bars. A series with no bars at all keeps its labels at the point.
+          const barOffset =
+            refDataIdx < 0
+              ? undefined
+              : {
+                  left: seriesBars[refDataIdx].left - u.valToPos(xData[refDataIdx], 'x', true),
+                  width: seriesBars[refDataIdx].width,
+                };
+          const plotLeft = u.bbox.left;
+          const plotRight = plotLeft + u.bbox.width;
 
           for (let dataIdx = 0; dataIdx < yData.length; dataIdx++) {
             const yVal = yData[dataIdx];
@@ -695,7 +728,17 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
               ctx.textBaseline = isNegative ? 'top' : 'bottom';
 
               const xVal = xData[dataIdx];
-              const x = u.valToPos(xVal, 'x', true);
+              const pointX = u.valToPos(xVal, 'x', true);
+              let fallbackX = pointX;
+              if (barOffset != null) {
+                // A point outside the time range keeps its label where it was, by the axis it sits past
+                fallbackX =
+                  pointX >= plotLeft && pointX <= plotRight
+                    ? getVisibleBarCenter(u, pointX + barOffset.left, barOffset.width)
+                    : pointX + barOffset.left + barOffset.width / 2;
+              }
+              const bar = seriesBars[dataIdx];
+              const x = bar ? getVisibleBarCenter(u, bar.left, bar.width) : fallbackX;
               const y = u.valToPos(yVal, yScale, true);
 
               ctx.fillText(text, x, y + textOffset);

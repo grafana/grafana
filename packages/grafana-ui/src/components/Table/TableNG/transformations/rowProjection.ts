@@ -1,5 +1,5 @@
 import { cacheFieldDisplayNames, type DataFrame, type Field } from '@grafana/data';
-import { type FilterByValueConfig } from '@grafana/data/internal';
+import { type FilterByValueConfig } from '@grafana/data/unstable';
 
 import { type TableRow } from '../types';
 import { type ApplyFilterResult } from '../utils';

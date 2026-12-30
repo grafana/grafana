@@ -251,7 +251,7 @@ func TestDataSourceQueryError(t *testing.T) {
 			srv := SetupAPITestServer(t, func(hs *HTTPServer) {
 				cfg := setting.NewCfg()
 				r := registry.NewInMemory()
-				err := r.Add(context.Background(), p)
+				err := r.Add(t.Context(), p)
 				require.NoError(t, err)
 				ds := &fakeDatasources.FakeDataSourceService{}
 				hs.log = log.New("test-logger")

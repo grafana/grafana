@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { Controller, useFormContext } from 'react-hook-form';
 
-import { type DataSourceInstanceSettings, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { useDataSourceInstanceSettings } from '@grafana/runtime';
 import { Card, Field, FieldSet, Input, Stack, useStyles2 } from '@grafana/ui';
@@ -63,7 +63,7 @@ const getFormText = (queryType: string, dataSourceName?: string) => {
 export const ConfigureCorrelationSourceForm = () => {
   const { control, formState, register, getValues } = useFormContext<FormDTO>();
   const styles = useStyles2(getStyles);
-  const withDsUID = (fn: Function) => (ds: DataSourceInstanceSettings) => fn(ds.uid);
+  const withDsUID = (fn: Function) => (ds: DataSourceInstanceListItem) => fn(ds.uid);
 
   const { correlation, readOnly } = useCorrelationsFormContext();
 

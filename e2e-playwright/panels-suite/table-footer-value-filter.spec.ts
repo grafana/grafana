@@ -4,9 +4,9 @@ import { getColumnIdx, waitForTableLoad } from './table-utils';
 
 const DASHBOARD_UID = '8100236d-603c-421e-a21b-2a0b0ea4eaa3';
 
-test.use({ openFeature: { flags: { 'table.refresh': true, 'table.refreshNewFeatures': false } } });
+test.use({ openFeature: { flags: { 'table.refresh': false } } });
 
-test.describe('Table footer with range filters disabled', { tag: ['@panels', '@table'] }, () => {
+test.describe('Table footer with table.refresh disabled', { tag: ['@panels', '@table'] }, () => {
   test('Footer affected by value-list filtering', async ({ gotoDashboardPage, selectors, page }) => {
     const dashboardPage = await gotoDashboardPage({
       uid: DASHBOARD_UID,
@@ -22,12 +22,7 @@ test.describe('Table footer with range filters disabled', { tag: ['@panels', '@t
       .getByGrafanaSelector(selectors.components.Panels.Visualization.TableNG.Footer.Value)
       .nth(columnIndex);
     const previousValue = await footer.innerText();
-    await page
-      .getByRole('columnheader')
-      .nth(columnIndex)
-      .getByTestId(selectors.components.Panels.Visualization.TableNG.headerColumnMenu.button)
-      .click();
-    await page.getByTestId(selectors.components.Panels.Visualization.TableNG.headerColumnMenu.filterItem).click();
+    await page.getByRole('button', { name: 'Filter Min', exact: true }).click();
     const popup = dashboardPage.getByGrafanaSelector(
       selectors.components.Panels.Visualization.TableNG.Filters.Container
     );

@@ -33,6 +33,10 @@ test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () 
       options: {
         runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
       },
+      // Floating UI adds focusable aria-hidden guard spans around the popover so Tab
+      // can move in and out of the portalled content. Axe reports them as aria-hidden-focus
+      // more info [here](https://github.com/grafana/grafana/issues/140537#issuecomment-7952527829)
+      exclude: '[data-floating-ui-focus-guard]',
     });
     expect(report).toHaveNoA11yViolations({
       ignoredRules: ['page-has-heading-one', 'region'],
@@ -313,13 +317,21 @@ test.describe('Panels test: Table - Nested', { tag: ['@panels', '@table'] }, () 
     const infoCellValue = (await infoCell.textContent())?.trim() ?? '';
     expect(infoCellValue, 'Info cell has a non-empty value').not.toBe('');
 
+    // Table menus dismiss on ancestor scroll. Scroll the link into view and let the resulting scroll events
+    // flush first, so Playwright's own scroll-into-view cannot dismiss the tooltip right after it opens.
+    const infoLink = infoCell.locator('a[aria-haspopup]');
+    await infoLink.scrollIntoViewIfNeeded();
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    );
+
     // 1 link + 1 action renders as <a aria-haspopup="menu"> — click to open the tooltip.
-    await infoCell.locator('a[aria-haspopup]').click();
+    await infoLink.click();
 
     const tooltip = page.getByTestId(selectors.components.DataLinksActionsTooltip.tooltipWrapper);
     await expect(tooltip, 'data link tooltip appears after clicking Info cell').toBeVisible();
 
-    const googleHref = await tooltip.getByRole('link', { name: 'Google this term' }).getAttribute('href');
+    const googleHref = await tooltip.getByRole('menuitem', { name: 'Google this term' }).getAttribute('href');
     expect(googleHref, '"Google this term" href contains the Info cell value').toContain(
       `q=${encodeURIComponent(infoCellValue)}`
     );

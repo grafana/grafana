@@ -96,6 +96,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 		"type":        "object",
 		"description": "The router's live status, for debugging. Its shape may change between releases.",
 	}
+	addDefinitionSchemas(schemas, ref)
 
 	textResponse := func(contentType, description string) map[string]any {
 		return map[string]any{"200": map[string]any{
@@ -108,6 +109,12 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 			"description": description,
 			"content":     map[string]any{"application/json": map[string]any{"schema": ref(schemaName)}},
 		}}
+	}
+	pathParameter := func(name, description string) map[string]any {
+		return map[string]any{
+			"name": name, "in": "path", "required": true,
+			"description": description, "schema": map[string]any{"type": "string"},
+		}
 	}
 	return map[string]any{
 		"openapi": "3.0.0",
@@ -146,10 +153,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 				},
 			},
 			manifestDiscoveryGroups + "{name}": map[string]any{
-				"parameters": []map[string]any{{
-					"name": "name", "in": "path", "required": true,
-					"description": "The API group.", "schema": map[string]any{"type": "string"},
-				}},
+				"parameters": []map[string]any{pathParameter("name", "The API group.")},
 				"get": map[string]any{
 					"operationId": "readDiscoveryV1alpha2Manifest",
 					"description": "Read the app manifest of one API group.",
@@ -157,14 +161,88 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 					"responses":   jsonResponse("OK", "AppManifest"),
 				},
 			},
+			definitionDiscoveryGroups + "{group}": map[string]any{
+				"parameters": []map[string]any{pathParameter("group", "The API group.")},
+				"get": map[string]any{
+					"operationId": "readDiscoveryV1alpha2GroupDefinition",
+					"description": "Read the definition of one API group: its versions, kinds and custom routes.",
+					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"responses":   jsonResponse("OK", "GroupDefinition"),
+				},
+			},
+			definitionDiscoveryGroups + "{group}/{kind}": map[string]any{
+				"parameters": []map[string]any{
+					pathParameter("group", "The API group."),
+					pathParameter("kind", "The kind's name, such as Dashboard. Case matters."),
+				},
+				"get": map[string]any{
+					"operationId": "readDiscoveryV1alpha2KindDefinition",
+					"description": "Read the definition of one kind of an API group.",
+					"tags":        []string{discoveryGroup + "_" + manifestDiscoveryVersion},
+					"responses":   jsonResponse("OK", "KindDefinition"),
+				},
+			},
 		},
 		"components": map[string]any{"schemas": schemas},
 	}
 }
 
+// addDefinitionSchemas adds the components of the group and kind definitions.
+// Only their top level is described: the plugin SDK, which owns the format,
+// ships no OpenAPI schema for it.
+func addDefinitionSchemas(schemas map[string]any, ref func(string) map[string]any) {
+	object := func(description string) map[string]any {
+		return map[string]any{"type": "object", "description": description, "additionalProperties": true}
+	}
+	text := func(description string) map[string]any {
+		return map[string]any{"type": "string", "description": description}
+	}
+	schemas["GroupDefinition"] = map[string]any{
+		"type":        "object",
+		"description": "One served API group, as in the apis of a plugin manifest.",
+		"required":    []string{"group", "versions"},
+		"properties": map[string]any{
+			"group":            text("The API group."),
+			"preferredVersion": text("The preferred version. When absent, the latest of versions."),
+			"versions": map[string]any{
+				"type":        "array",
+				"description": "The group's versions, in order.",
+				"items": map[string]any{
+					"type":                 "object",
+					"required":             []string{"name"},
+					"properties":           map[string]any{"name": text("The version, such as v1.")},
+					"additionalProperties": true,
+				},
+			},
+			"kinds": map[string]any{
+				"type":                 "object",
+				"description":          "The group's kinds, by name.",
+				"additionalProperties": ref("KindDefinition"),
+			},
+		},
+	}
+	schemas["KindDefinition"] = map[string]any{
+		"type":                 "object",
+		"description":          "One kind of an API group, without its hooks. Its name is its key in the group's kinds.",
+		"required":             []string{"resource", "versions"},
+		"additionalProperties": true,
+		"properties": map[string]any{
+			"resource":      text("The resource name in API paths."),
+			"clusterScoped": object("Set when the kind is cluster-scoped. Absent for a namespaced kind."),
+			"folderScoped":  map[string]any{"type": "boolean", "description": "Whether the kind's objects are in folders."},
+			"versions": map[string]any{
+				"type":                 "object",
+				"description":          "The kind's schema and routes in each version that has it, by version.",
+				"additionalProperties": object("The kind in one version."),
+			},
+			"capabilities": object("What the kind supports."),
+		},
+	}
+}
+
 // discoveryOpenAPIURL is the discovery group's /openapi/v3 index entry,
 // cache-busted by the document's own content.
-var discoveryOpenAPIURL = openapiV3Prefix + "/" + discoveryOpenAPIPath + "?hash=" + strings.Trim(discoveryOpenAPIDoc.etag, `"`)
+var discoveryOpenAPIURL = OpenAPIV3Prefix + "/" + discoveryOpenAPIPath + "?hash=" + strings.Trim(discoveryOpenAPIDoc.etag, `"`)
 
 func discoveryOpenAPIEntry() (path, serverRelativeURL string) {
 	return discoveryOpenAPIPath, discoveryOpenAPIURL
@@ -172,7 +250,7 @@ func discoveryOpenAPIEntry() (path, serverRelativeURL string) {
 
 // serveDiscoveryOpenAPI serves the discovery group's OpenAPI document.
 func serveDiscoveryOpenAPI(w http.ResponseWriter, req *http.Request, version string) {
-	setRoute(req, routeDiscovery)
+	setRoute(req, routeOpenAPI)
 	if version != manifestDiscoveryVersion {
 		_ = errhttp.Write(req.Context(), apierrors.NewNotFound(schema.GroupResource{Group: discoveryGroup}, version), w)
 		return

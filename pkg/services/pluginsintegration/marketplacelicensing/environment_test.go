@@ -1,7 +1,6 @@
 package marketplacelicensing
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,7 +14,7 @@ func TestOSSLicense(t *testing.T) {
 	marketplaceLicensing := Provide(&setting.Cfg{AppURL: appURL})
 
 	require.Equal(t, appURL, marketplaceLicensing.AppURL())
-	token, err := marketplaceLicensing.LicenseToken(context.Background(), "acme-widget")
+	token, err := marketplaceLicensing.LicenseToken(t.Context(), "acme-widget")
 	require.NoError(t, err)
 	require.Empty(t, token)
 	require.Empty(t, marketplaceLicensing.ValidationKeys())

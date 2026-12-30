@@ -95,6 +95,13 @@ func schema_pkg_apis_iam_v0alpha1_CurrentUserInfo(ref common.ReferenceCallback) 
 							Format:      "",
 						},
 					},
+					"username": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Username is the login/username attribute for the current identity.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"teams": {
 						SchemaProps: spec.SchemaProps{
 							Description: "The user teams",

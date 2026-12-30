@@ -1,7 +1,6 @@
 package configprovider
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -30,7 +29,7 @@ func TestOSSConfigProvider_Get(t *testing.T) {
 	cfg := &setting.Cfg{Raw: ini.Empty()}
 	provider := &OSSConfigProvider{Cfg: cfg, log: log.New("configprovider.test")}
 
-	got, err := provider.Get(context.Background())
+	got, err := provider.Get(t.Context())
 	require.NoError(t, err)
 	require.Same(t, cfg, got)
 }
@@ -48,7 +47,7 @@ http_port = 3000
 	t.Run("returns requested section with its keys", func(t *testing.T) {
 		provider := newProvider(t, raw)
 
-		result, err := provider.GetSections(context.Background(), "auth")
+		result, err := provider.GetSections(t.Context(), "auth")
 		require.NoError(t, err)
 
 		require.True(t, result.HasSection("auth"))
@@ -60,7 +59,7 @@ http_port = 3000
 	t.Run("returns multiple requested sections", func(t *testing.T) {
 		provider := newProvider(t, raw)
 
-		result, err := provider.GetSections(context.Background(), "auth", "server")
+		result, err := provider.GetSections(t.Context(), "auth", "server")
 		require.NoError(t, err)
 
 		require.True(t, result.HasSection("auth"))
@@ -71,7 +70,7 @@ http_port = 3000
 	t.Run("skips sections that do not exist", func(t *testing.T) {
 		provider := newProvider(t, raw)
 
-		result, err := provider.GetSections(context.Background(), "auth", "does_not_exist")
+		result, err := provider.GetSections(t.Context(), "auth", "does_not_exist")
 		require.NoError(t, err)
 
 		require.True(t, result.HasSection("auth"))
@@ -81,7 +80,7 @@ http_port = 3000
 	t.Run("returns empty file when no sections requested", func(t *testing.T) {
 		provider := newProvider(t, raw)
 
-		result, err := provider.GetSections(context.Background())
+		result, err := provider.GetSections(t.Context())
 		require.NoError(t, err)
 
 		// ini always carries the implicit DEFAULT section.
@@ -91,7 +90,7 @@ http_port = 3000
 	t.Run("does not mutate the source config", func(t *testing.T) {
 		provider := newProvider(t, raw)
 
-		result, err := provider.GetSections(context.Background(), "auth")
+		result, err := provider.GetSections(t.Context(), "auth")
 		require.NoError(t, err)
 
 		result.Section("auth").Key("disable_login_form").SetValue("false")
@@ -107,7 +106,7 @@ disable_login_form = true
 `)
 		provider := newProvider(t, withDefaults)
 
-		result, err := provider.GetSections(context.Background(), "")
+		result, err := provider.GetSections(t.Context(), "")
 		require.NoError(t, err)
 
 		require.Equal(t, "global_val", result.Section(ini.DefaultSection).Key("global_key").String())

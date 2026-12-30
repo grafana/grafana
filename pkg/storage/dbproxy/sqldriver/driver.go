@@ -37,6 +37,19 @@ func WithQueryName(ctx context.Context, queryName string) context.Context {
 	return context.WithValue(ctx, queryContextKey{}, identity)
 }
 
+// ValidateQuery reports whether every statement would accept the stack namespace
+// and query name. A transaction checks only the namespace when it begins, so
+// callers can use this to reject a bad name before opening one.
+func ValidateQuery(namespace, queryName string) error {
+	if !validNamespace(namespace) {
+		return errors.New("single-tenant database proxy: invalid stack namespace: must identify a stack with a positive ID")
+	}
+	if !queryNamePattern.MatchString(queryName) {
+		return errors.New("single-tenant database proxy: invalid query name: must match " + queryNamePattern.String())
+	}
+	return nil
+}
+
 // QueryName returns the name supplied by WithQuery or WithQueryName.
 func QueryName(ctx context.Context) string {
 	identity, _ := ctx.Value(queryContextKey{}).(queryIdentity)
@@ -133,11 +146,8 @@ func statementArgs(ctx context.Context, query string, args []driver.NamedValue) 
 	if !ok {
 		return identity, nil, errors.New("single-tenant database proxy: stack namespace and query name missing from context")
 	}
-	if !validNamespace(identity.namespace) {
-		return identity, nil, errors.New("single-tenant database proxy: invalid stack namespace: must identify a stack with a positive ID")
-	}
-	if !queryNamePattern.MatchString(identity.name) {
-		return identity, nil, errors.New("single-tenant database proxy: invalid query name: must match " + queryNamePattern.String())
+	if err := ValidateQuery(identity.namespace, identity.name); err != nil {
+		return identity, nil, err
 	}
 	if query == "" {
 		return identity, nil, errors.New("single-tenant database proxy: empty SQL")

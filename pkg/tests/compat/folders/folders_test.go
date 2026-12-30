@@ -5,7 +5,6 @@
 package folders
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -108,7 +107,7 @@ var (
 func TestCompatSetup(t *testing.T) {
 	h := compat.NewHelper(t)
 	res := folderResource(t, h)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	create := func(version, name, title, parent string, labels map[string]string) {
 		obj := &unstructured.Unstructured{Object: map[string]any{
@@ -156,7 +155,7 @@ func TestCompatUpdate(t *testing.T) {
 	h := compat.NewHelper(t)
 	res := folderResource(t, h)
 	folders := client(h, h.Org1.Admin, res.Versions[0])
-	ctx := context.Background()
+	ctx := t.Context()
 
 	checkTree(t, h, res, beforeMove)
 	checkList(t, folders, allFolders(pages))
@@ -195,7 +194,7 @@ func TestCompatVerify(t *testing.T) {
 	h := compat.NewHelper(t)
 	res := folderResource(t, h)
 	folders := client(h, h.Org1.Admin, res.Versions[0])
-	ctx := context.Background()
+	ctx := t.Context()
 
 	checkTree(t, h, res, afterMove)
 	_, err := folders.Get(ctx, deletedPage, metav1.GetOptions{})
@@ -264,7 +263,7 @@ func checkTree(t *testing.T, h *apis.K8sTestHelper, res compat.Resource, tr tree
 
 // checkChild reads child and its status through one version.
 func checkChild(t *testing.T, h *apis.K8sTestHelper, version string, tr tree) {
-	obj, err := client(h, h.Org1.Admin, version).Get(context.Background(), child, metav1.GetOptions{})
+	obj, err := client(h, h.Org1.Admin, version).Get(t.Context(), child, metav1.GetOptions{})
 	require.NoError(t, err, "child through %s", version)
 	require.Equal(t, folderGR.WithVersion(version).GroupVersion().String(), obj.GetAPIVersion())
 	require.Equal(t, tr.childTitle, title(t, obj))
@@ -282,7 +281,7 @@ func checkChild(t *testing.T, h *apis.K8sTestHelper, version string, tr tree) {
 // every served version.
 func checkHierarchy(t *testing.T, h *apis.K8sTestHelper, res compat.Resource, tr tree) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	type folder struct{ parent, title, label string }
 	want := map[string]folder{
 		parentA:    {"", titles[parentA], ""},
@@ -489,7 +488,7 @@ func checkLegacy(t *testing.T, h *apis.K8sTestHelper, tr tree) {
 // checkList pages through all folders two at a time and selects the labeled ones.
 func checkList(t *testing.T, folders dynamic.ResourceInterface, want []string) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var names []string
 	opts := metav1.ListOptions{Limit: 2}

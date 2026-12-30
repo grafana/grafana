@@ -1,7 +1,6 @@
 package tests
 
 import (
-	"context"
 	"crypto/tls"
 	"net/url"
 	"os"
@@ -33,7 +32,7 @@ func CreateUser(t *testing.T, db db.DB, cfg *setting.Cfg, cmd user.CreateUserCom
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(db), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(db), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(db), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(
@@ -42,7 +41,7 @@ func CreateUser(t *testing.T, db db.DB, cfg *setting.Cfg, cmd user.CreateUserCom
 	)
 	require.NoError(t, err)
 
-	u, err := usrSvc.Create(context.Background(), &cmd)
+	u, err := usrSvc.Create(t.Context(), &cmd)
 	require.NoError(t, err)
 	return u.ID
 }
@@ -81,7 +80,7 @@ func RemoveFolderPermission(t *testing.T, store resourcepermissions.Store, orgID
 	t.Helper()
 
 	// remove org role permissions from folder
-	_, _ = store.SetBuiltInResourcePermission(context.Background(), orgID, string(role), resourcepermissions.SetResourcePermissionCommand{
+	_, _ = store.SetBuiltInResourcePermission(t.Context(), orgID, string(role), resourcepermissions.SetResourcePermissionCommand{
 		Resource:          "folders",
 		ResourceID:        uid,
 		ResourceAttribute: "uid",
@@ -89,7 +88,7 @@ func RemoveFolderPermission(t *testing.T, store resourcepermissions.Store, orgID
 
 	// remove org role children permissions from folder
 	for _, c := range role.Children() {
-		_, _ = store.SetBuiltInResourcePermission(context.Background(), orgID, string(c), resourcepermissions.SetResourcePermissionCommand{
+		_, _ = store.SetBuiltInResourcePermission(t.Context(), orgID, string(c), resourcepermissions.SetResourcePermissionCommand{
 			Resource:          "folders",
 			ResourceID:        uid,
 			ResourceAttribute: "uid",

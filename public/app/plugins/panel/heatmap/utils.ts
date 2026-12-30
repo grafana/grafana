@@ -38,6 +38,8 @@ interface PathbuilderOpts {
   xAlign?: -1 | 0 | 1;
   yAlign?: -1 | 0 | 1;
   ySizeDivisor?: number;
+  /** Bucket width along x (e.g. the query step), used by sparse heatmaps to size cells */
+  getXInterval?: () => number | null | undefined;
   disp: {
     fill: {
       values: (u: uPlot, seriesIndex: number) => number[];
@@ -51,6 +53,7 @@ interface PointsBuilderOpts {
 }
 
 interface PrepConfigOpts {
+  initialData: HeatmapData;
   dataRef: RefObject<HeatmapData>;
   theme: GrafanaTheme2;
   timeZone: string;
@@ -68,6 +71,7 @@ interface PrepConfigOpts {
 
 export function prepConfig(opts: PrepConfigOpts) {
   const {
+    initialData,
     dataRef,
     theme,
     timeZone,
@@ -82,17 +86,19 @@ export function prepConfig(opts: PrepConfigOpts) {
     rowsFrame,
   } = opts;
 
+  const data = initialData;
   const yBucketScale = rowsFrame?.yBucketScale;
 
   const xScaleKey = 'x';
   let isTime = true;
 
-  if (dataRef.current?.heatmap?.fields[0].type !== FieldType.time) {
+  if (data?.heatmap?.fields[0].type !== FieldType.time) {
     isTime = false;
   }
 
-  let heatmapType = dataRef.current?.heatmap?.meta?.type;
-  let fillValues = dataRef.current?.heatmapColors?.values;
+  let heatmapType = data?.heatmap?.meta?.type;
+  let fillValues = data?.heatmapColors?.values;
+  let xInterval = data?.heatmap?.fields[0]?.config.interval;
   const exemplarFillColor = theme.visualization.getColorByName(opts.exemplarColor);
 
   let qt: Quadtree;
@@ -111,8 +117,9 @@ export function prepConfig(opts: PrepConfigOpts) {
   });
 
   builder.addHook('setData', (u) => {
-    // Keep fills aligned with the data committed to uPlot; dataRef may advance before a deferred draw runs.
+    // Keep fills and the x interval aligned with the data committed to uPlot; dataRef may advance before a deferred draw runs.
     fillValues = dataRef.current?.heatmapColors?.values;
+    xInterval = dataRef.current?.heatmap?.fields[0]?.config.interval;
 
     if (!isTime) {
       return;
@@ -179,11 +186,11 @@ export function prepConfig(opts: PrepConfigOpts) {
     incrs = [];
 
     for (let i = 0; i < 10; i++) {
-      incrs.push(i * dataRef.current?.xBucketSize!);
+      incrs.push(i * data?.xBucketSize!);
     }
   }
 
-  let xField = dataRef.current?.heatmap?.fields[0]!;
+  let xField = data?.heatmap?.fields[0]!;
   xField.display ??= getDisplayProcessor({
     field: xField,
     theme,
@@ -204,7 +211,7 @@ export function prepConfig(opts: PrepConfigOpts) {
     ...xAxisConfig,
   });
 
-  const yField = dataRef.current?.heatmap?.fields[1]!;
+  const yField = data?.heatmap?.fields[1]!;
   if (!yField) {
     return builder; // early abort (avoids error)
   }
@@ -212,7 +219,7 @@ export function prepConfig(opts: PrepConfigOpts) {
   const yFieldConfig: FieldConfig | undefined = yField.config?.custom;
   const yScale = yFieldConfig?.scaleDistribution ?? { type: ScaleDistribution.Linear };
   const yAxisReverse = Boolean(yAxisConfig.reverse);
-  const isSparseHeatmap = heatmapType === DataFrameType.HeatmapCells && !isHeatmapCellsDense(dataRef.current?.heatmap!);
+  const isSparseHeatmap = heatmapType === DataFrameType.HeatmapCells && !isHeatmapCellsDense(data?.heatmap!);
 
   const scaleDistribution = (() => {
     if (yBucketScale) {
@@ -227,7 +234,7 @@ export function prepConfig(opts: PrepConfigOpts) {
   const scaleLog = toLogBase(yBucketScale?.log ?? yScale.log);
   const scaleLinearThreshold = yBucketScale?.linearThreshold;
 
-  const isOrdinalY = readHeatmapRowsCustomMeta(dataRef.current?.heatmap).yOrdinalDisplay != null;
+  const isOrdinalY = readHeatmapRowsCustomMeta(data?.heatmap).yOrdinalDisplay != null;
 
   // random to prevent syncing y in other heatmaps
   // TODO: try to match TimeSeries y keygen algo to sync with TimeSeries panels (when not isOrdinalY)
@@ -482,26 +489,17 @@ export function prepConfig(opts: PrepConfigOpts) {
       gap: cellGap,
       hideLE,
       hideGE,
-      xAlign:
-        dataRef.current?.xLayout === HeatmapCellLayout.le
-          ? -1
-          : dataRef.current?.xLayout === HeatmapCellLayout.ge
-            ? 1
-            : 0,
+      xAlign: data?.xLayout === HeatmapCellLayout.le ? -1 : data?.xLayout === HeatmapCellLayout.ge ? 1 : 0,
       yAlign: (() => {
-        const yAlign =
-          dataRef.current?.yLayout === HeatmapCellLayout.le
-            ? -1
-            : dataRef.current?.yLayout === HeatmapCellLayout.ge
-              ? 1
-              : 0;
+        const yAlign = data?.yLayout === HeatmapCellLayout.le ? -1 : data?.yLayout === HeatmapCellLayout.ge ? 1 : 0;
         return yAxisReverse ? (yAlign === -1 ? 1 : yAlign === 1 ? -1 : 0) : yAlign;
       })(),
       ySizeDivisor,
+      getXInterval: () => xInterval,
       disp: {
         fill: {
           values: () => fillValues!,
-          index: dataRef.current?.heatmapColors?.palette!,
+          index: data?.heatmapColors?.palette!,
         },
       },
     }),
@@ -536,7 +534,7 @@ export function prepConfig(opts: PrepConfigOpts) {
         },
       },
       exemplarFillColor,
-      isOrdinalY ? dataRef.current.yLayout : undefined
+      isOrdinalY ? data.yLayout : undefined
     ),
     theme,
     scaleKey: '', // facets' scales used (above)
@@ -779,15 +777,17 @@ export function heatmapPathsPoints(opts: PointsBuilderOpts, exemplarColor: strin
     return null;
   };
 }
+
 // accepts xMax, yMin, yMax, count
 // xbinsize? x tile sizes are uniform?
 export function heatmapPathsSparse(opts: PathbuilderOpts) {
-  const { disp, each, gap = 1, hideLE = -Infinity, hideGE = Infinity } = opts;
+  const { disp, each, gap = 1, hideLE = -Infinity, hideGE = Infinity, getXInterval } = opts;
 
   const round = gap! >= CRISP_EDGES_GAP_MIN ? Math.round : (v: number) => v;
 
   return (u: uPlot, seriesIdx: number) => {
     const cellGap = Math.round(gap! * uPlot.pxRatio);
+    const xInterval = getXInterval?.();
 
     uPlot.orient(
       u,
@@ -828,6 +828,7 @@ export function heatmapPathsSparse(opts: PathbuilderOpts) {
         // cache all tile bounds
         let xOffs = new Map();
         let yOffs = new Map();
+        let minGap = Infinity;
 
         for (let i = 0; i < xMaxs.length; i++) {
           let xMax = xMaxs[i];
@@ -835,6 +836,10 @@ export function heatmapPathsSparse(opts: PathbuilderOpts) {
           let yMax = yMaxs[i];
 
           if (!xOffs.has(xMax)) {
+            if (i > 0) {
+              minGap = Math.min(minGap, xMax - xMaxs[i - 1]);
+            }
+
             xOffs.set(xMax, round(valToPosX(xMax, scaleX, xDim, xOff)));
           }
 
@@ -847,8 +852,21 @@ export function heatmapPathsSparse(opts: PathbuilderOpts) {
           }
         }
 
-        // uniform x size (interval, step)
-        let xSizeUniform = xOffs.get(xMaxs.find((v) => v !== xMaxs[0])) - xOffs.get(xMaxs[0]);
+        // uniform x size (interval, step). Use the smallest gap between distinct x values rather
+        // than the first gap, which is too wide when the series starts with an isolated point and
+        // would make every cell overlap its neighbors. The interval is a lower bound: when points
+        // are sparser than the interval (e.g. a query step below the scrape interval), cells
+        // widen to the smallest gap instead of shrinking to slivers.
+        let xStep =
+          xInterval != null && xInterval > 0
+            ? Number.isFinite(minGap)
+              ? Math.max(xInterval, minGap)
+              : xInterval
+            : minGap;
+        let xSizeUniform =
+          xStep > 0 && Number.isFinite(xStep)
+            ? xOffs.get(xMaxs[0]) - round(valToPosX(xMaxs[0] - xStep, scaleX, xDim, xOff))
+            : xOffs.get(xMaxs.find((v) => v !== xMaxs[0])) - xOffs.get(xMaxs[0]);
 
         for (let i = 0; i < dlen; i++) {
           if (counts[i] <= hideLE || counts[i] >= hideGE) {

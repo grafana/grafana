@@ -1,6 +1,7 @@
 package ml
 
 import (
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"time"
@@ -44,7 +45,7 @@ func (c OutlierCommand) Execute(from, to time.Time, sendRequest func(method stri
 			},
 		},
 	}
-	requestBody, err := json.Marshal(payload)
+	requestBody, err := json.Marshal(payload, jsonOptions)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +62,7 @@ func (c OutlierCommand) Execute(from, to time.Time, sendRequest func(method stri
 	var respData outlierResponse
 
 	respBody := resp.Body()
-	err = json.Unmarshal(respBody, &respData)
+	err = json.Unmarshal(respBody, &respData, jsonOptions)
 	if err != nil {
 		return nil, fmt.Errorf("unexpected format of the response from ML API, status: %d, response: %s", resp.Status(), respBody)
 	}
@@ -84,7 +85,7 @@ func (c OutlierCommand) Execute(from, to time.Time, sendRequest func(method stri
 // unmarshalOutlierCommand parses the CommandConfiguration.Config, validates data and produces OutlierCommand.
 func unmarshalOutlierCommand(expr CommandConfiguration, appURL string) (*OutlierCommand, error) {
 	var cfg OutlierCommandConfiguration
-	err := json.Unmarshal(expr.Config, &cfg)
+	err := json.Unmarshal(expr.Config, &cfg, jsonOptions)
 	if err != nil {
 		return nil, fmt.Errorf("failed to unmarshal outlier command: %w", err)
 	}

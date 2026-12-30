@@ -1,15 +1,40 @@
 import { HttpResponse, http } from 'msw';
+import { type Props as AutoSizerProps } from 'react-virtualized-auto-sizer';
 import { render, screen, userEvent } from 'test/test-utils';
 
 import { API_GROUP, API_VERSION, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+import { type PluginExtensionLink, PluginExtensionTypes } from '@grafana/data';
+import { setPluginLinksHook } from '@grafana/runtime';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
+// Monaco is painful in jsdom; the export drawer uses AutoSizer which needs a measured container.
+jest.mock('@grafana/ui', () => ({
+  ...jest.requireActual('@grafana/ui'),
+  CodeEditor: ({ value }: { value: string }) => <textarea data-testid="code-editor" value={value} readOnly />,
+}));
+jest.mock(
+  'react-virtualized-auto-sizer',
+  () =>
+    ({ children }: AutoSizerProps) =>
+      children({ height: 600, width: 800, scaledHeight: 600, scaledWidth: 800 })
+);
+
 import { setupMswServer } from '../../mockApi';
 import { setFolderResponse } from '../../mocks/server/configure';
+import { getRecordingRuleHandlerV1Beta1 } from '../../mocks/server/handlers/k8s/recordingrules.k8s';
 import { grantPermissionsHelper } from '../../test/test-utils';
 
 import { RecordingRuleActions } from './RecordingRuleActions';
+
+function pluginLink(pluginId: string, title: string): PluginExtensionLink {
+  return { id: title, pluginId, title, description: title, type: PluginExtensionTypes.link, onClick: jest.fn() };
+}
+
+setPluginLinksHook(() => ({
+  links: [pluginLink('grafana-slo-app', 'Edit this SLO'), pluginLink('other-app', 'Other plugin action')],
+  isLoading: false,
+}));
 
 const server = setupMswServer();
 
@@ -128,6 +153,20 @@ describe('RecordingRuleActions', () => {
     );
   });
 
+  it('opens the Export drawer with a sanitized YAML manifest when the Export menu item is clicked', async () => {
+    const rule = ruleWithPerms();
+    server.use(getRecordingRuleHandlerV1Beta1([rule]));
+    renderActions(rule);
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+
+    expect(await screen.findByRole('dialog', { name: /Export/i })).toBeInTheDocument();
+    const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
+    expect(editor.value).toContain('kind: RecordingRule');
+    expect(editor.value).toContain('name: rule-1');
+    expect(editor.value).not.toContain('resourceVersion');
+  });
+
   it('calls DELETE after confirmation', async () => {
     let deleteCalled = false;
     server.use(
@@ -143,5 +182,22 @@ describe('RecordingRuleActions', () => {
     await userEvent.click(await screen.findByRole('button', { name: /Delete/i }));
 
     expect(deleteCalled).toBe(true);
+  });
+
+  it('shows the actions of the plugin that created the rule', async () => {
+    const rule = ruleWithPerms();
+    rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+    renderActions(rule);
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit this SLO' })).toBeInTheDocument();
+  });
+
+  it('shows no plugin actions for a rule no plugin created', async () => {
+    renderActions(ruleWithPerms());
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: /Copy link/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit this SLO' })).not.toBeInTheDocument();
   });
 });

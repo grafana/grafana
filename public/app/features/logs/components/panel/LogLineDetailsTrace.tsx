@@ -34,6 +34,7 @@ interface Props {
 
 export const LogLineDetailsTrace = ({ timeRange, timeZone, traceRef }: Props) => {
   const [dataSource, setDataSource] = useState<DataSourceApi | null>(null);
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [dataFrames, setDataFrames] = useState<DataFrame[] | null | undefined>(undefined);
   const { app } = useLogListContext();
   const styles = useStyles2(getStyles);
@@ -100,7 +101,17 @@ export const LogLineDetailsTrace = ({ timeRange, timeZone, traceRef }: Props) =>
   return (
     <div>
       {dataSource && Array.isArray(dataFrames) && traceProp && (
-        <TraceView dataFrames={dataFrames} traceProp={traceProp} datasource={dataSource} timeRange={timeRange} />
+        <div className={styles.traceContainer} ref={setScrollElement}>
+          {scrollElement && (
+            <TraceView
+              dataFrames={dataFrames}
+              traceProp={traceProp}
+              datasource={dataSource}
+              timeRange={timeRange}
+              scrollElement={scrollElement}
+            />
+          )}
+        </div>
       )}
       {dataFrames === null && (
         <div className={styles.message}>
@@ -126,6 +137,10 @@ export const LogLineDetailsTrace = ({ timeRange, timeZone, traceRef }: Props) =>
 };
 
 const getStyles = (theme: GrafanaTheme2) => ({
+  traceContainer: css({
+    maxHeight: '70vh',
+    overflowY: 'auto',
+  }),
   message: css({
     display: 'flex',
     gap: theme.spacing(1),

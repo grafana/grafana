@@ -1,3 +1,5 @@
+import { omit } from 'lodash';
+
 import { locationUtil, type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type Dashboard } from '@grafana/schema';
@@ -14,12 +16,15 @@ import {
   AnnoKeySourcePath,
   AnnoReloadOnParamsChange,
   DeprecatedInternalId,
+  LabelKeyLifecycle,
   ManagerKind,
   type Resource,
   type ResourceClient,
   type ResourceForCreate,
   type ResourceList,
 } from 'app/features/apiserver/types';
+import { getDraftDashboardExtension } from 'app/features/dashboard-scene/saving/enterprise-components/DraftDashboardExtension';
+import { trackDashboardCreate } from 'app/features/dashboard-scene/saving/trackDashboardCreate';
 import { getDashboardUrl } from 'app/features/dashboard-scene/utils/getDashboardUrl';
 import { type DeleteDashboardResponse } from 'app/features/manage-dashboards/types';
 import { removeExistingSourceLinks } from 'app/features/provisioning/utils/sourceLink';
@@ -53,7 +58,7 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     this.client = new ScopedResourceClient<DashboardDataDTO>(getK8sV1DashboardApiConfig());
   }
 
-  saveDashboard(options: SaveDashboardCommand<Dashboard>): Promise<SaveDashboardResponseDTO> {
+  async saveDashboard(options: SaveDashboardCommand<Dashboard>): Promise<SaveDashboardResponseDTO> {
     const dashboard = options.dashboard;
     const obj: ResourceForCreate<DashboardDataDTO> = {
       metadata: {
@@ -93,9 +98,15 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
 
     // for v1 in g12, we will ignore the schema version validation from all default clients,
     // as we implement the necessary backend conversions, we will drop this query param
+    // An update can also create the dashboard, for example an import that keeps the uid from its JSON. Such a create
+    // gets no draft labels and reports no create event: the update response does not say whether it was new.
     if (dashboard.uid) {
       obj.metadata.name = dashboard.uid;
       delete obj.metadata.labels?.[DeprecatedInternalId];
+      if (options.publish) {
+        // Copy instead of deleting: the labels object is the open dashboard's, and a failed save must not change it
+        obj.metadata.labels = omit(obj.metadata.labels, LabelKeyLifecycle);
+      }
 
       return this.client.update(obj, { fieldValidation: 'Ignore' }).then((v) => this.asSaveDashboardResponseDTO(v));
     }
@@ -105,7 +116,22 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
     // on create, always clear the id to prevent duplicate ids
     delete obj.spec.id;
     delete obj.metadata.labels?.[DeprecatedInternalId];
-    return this.client.create(obj, { fieldValidation: 'Ignore' }).then((v) => this.asSaveDashboardResponseDTO(v));
+
+    // Not gated on isEnabled(): that value is cached and can be stale, so the extension decides on a fresh read
+    const createLabels = options.publish ? undefined : await getDraftDashboardExtension()?.getCreateLabels();
+    if (createLabels && Object.keys(createLabels).length > 0) {
+      obj.metadata.labels = { ...obj.metadata.labels, ...createLabels };
+    }
+    return this.client.create(obj, { fieldValidation: 'Ignore' }).then((v) => {
+      trackDashboardCreate({
+        dashboardUid: v.metadata.name,
+        storedLabels: v.metadata.labels,
+        requestedLabels: createLabels,
+        createdFrom: options.createdFrom,
+        published: options.publish,
+      });
+      return this.asSaveDashboardResponseDTO(v);
+    });
   }
 
   asSaveDashboardResponseDTO(v: Resource<DashboardDataDTO>): SaveDashboardResponseDTO {

@@ -15,20 +15,20 @@ func TestFakeInspector(t *testing.T) {
 			called = true
 			return false, nil
 		}}
-		r, err := inspector.Inspect(context.Background(), &plugins.Plugin{})
+		r, err := inspector.Inspect(t.Context(), &plugins.Plugin{})
 		require.True(t, called)
 		require.NoError(t, err)
 		require.False(t, r)
 	})
 
 	t.Run("AlwaysAngularFakeInspector", func(t *testing.T) {
-		r, err := AlwaysAngularFakeInspector.Inspect(context.Background(), &plugins.Plugin{})
+		r, err := AlwaysAngularFakeInspector.Inspect(t.Context(), &plugins.Plugin{})
 		require.NoError(t, err)
 		require.True(t, r)
 	})
 
 	t.Run("NeverAngularFakeInspector", func(t *testing.T) {
-		r, err := NeverAngularFakeInspector.Inspect(context.Background(), &plugins.Plugin{})
+		r, err := NeverAngularFakeInspector.Inspect(t.Context(), &plugins.Plugin{})
 		require.NoError(t, err)
 		require.False(t, r)
 	})

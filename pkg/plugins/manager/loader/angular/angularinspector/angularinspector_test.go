@@ -1,7 +1,6 @@
 package angularinspector
 
 import (
-	"context"
 	"regexp"
 	"strconv"
 	"testing"
@@ -104,7 +103,7 @@ func TestPatternsListInspector(t *testing.T) {
 				detectors = append(detectors, angulardetector.AngularDetector(d))
 			}
 			inspector := NewPatternListInspector(&angulardetector.StaticDetectorsProvider{Detectors: detectors})
-			r, err := inspector.Inspect(context.Background(), tc.plugin)
+			r, err := inspector.Inspect(t.Context(), tc.plugin)
 			tc.exp(t, r, err, tc.fakeDetectors)
 		})
 	}
@@ -161,7 +160,7 @@ func TestDefaultStaticDetectorsInspector(t *testing.T) {
 	inspector := NewPatternListInspector(NewDefaultStaticDetectorsProvider())
 	for _, tc := range tcs {
 		t.Run(tc.name, func(t *testing.T) {
-			isAngular, err := inspector.Inspect(context.Background(), tc.plugin)
+			isAngular, err := inspector.Inspect(t.Context(), tc.plugin)
 			require.NoError(t, err)
 			require.Equal(t, tc.exp, isAngular)
 		})
@@ -169,7 +168,7 @@ func TestDefaultStaticDetectorsInspector(t *testing.T) {
 
 	t.Run("no module.js", func(t *testing.T) {
 		p := &plugins.Plugin{FS: plugins.NewInMemoryFS(map[string][]byte{})}
-		_, err := inspector.Inspect(context.Background(), p)
+		_, err := inspector.Inspect(t.Context(), p)
 		require.NoError(t, err)
 	})
 }

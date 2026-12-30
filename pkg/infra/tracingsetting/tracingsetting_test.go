@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/grafana/grafana/pkg/configprovider"
+	"github.com/grafana/grafana/pkg/infra/log/logtest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -277,6 +278,90 @@ func TestTracingConfig(t *testing.T) {
 				assert.Equal(t, test.ExpectedSamplerParam, tracingConfig.SamplerParam)
 				assert.Equal(t, test.ExpectedSamplingServerURL, tracingConfig.SamplerRemoteURL)
 			}
+		})
+	}
+}
+
+func TestTracingConfig_JaegerDeprecationWarning(t *testing.T) {
+	for _, test := range []struct {
+		name               string
+		cfg                string
+		env                map[string]string
+		expectedConfigured string
+	}{
+		{
+			name: "tracing.opentelemetry.jaeger address",
+			cfg: `
+			[tracing.opentelemetry.jaeger]
+			address = http://jaeger.example.com:14268/api/traces
+			`,
+			expectedConfigured: "tracing.opentelemetry.jaeger.address",
+		},
+		{
+			name: "legacy tracing.jaeger address",
+			cfg: `
+			[tracing.jaeger]
+			address = jaeger.example.com:6831
+			`,
+			expectedConfigured: "tracing.jaeger.address",
+		},
+		{
+			name: "legacy env variables",
+			cfg:  `[tracing.jaeger]`,
+			env: map[string]string{
+				"JAEGER_AGENT_HOST": "example.com",
+				"JAEGER_AGENT_PORT": "12345",
+			},
+			expectedConfigured: "JAEGER_AGENT_HOST/JAEGER_AGENT_PORT",
+		},
+		{
+			name: "tracing.opentelemetry.jaeger is reported over legacy config",
+			cfg: `
+			[tracing.jaeger]
+			address = foo.com:6831
+			[tracing.opentelemetry.jaeger]
+			address = bar.com:6831
+			`,
+			expectedConfigured: "tracing.opentelemetry.jaeger.address",
+		},
+		{
+			name: "no warning for OTLP",
+			cfg: `
+			[tracing.opentelemetry.otlp]
+			address = otlp.example.com:4317
+			`,
+		},
+		{
+			name: "no warning for jaeger propagation without a jaeger address",
+			cfg: `
+			[tracing.opentelemetry.jaeger]
+			propagation = jaeger
+			[tracing.opentelemetry.otlp]
+			address = otlp.example.com:4317
+			`,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for k, v := range test.env {
+				t.Setenv(k, v)
+			}
+			logger := &logtest.Fake{}
+			cfg := setting.NewCfg()
+			cfg.Logger = logger
+			require.NoError(t, cfg.Raw.Append([]byte(test.cfg)))
+
+			_, err := ParseTracingConfig(cfg)
+			require.NoError(t, err)
+
+			if test.expectedConfigured == "" {
+				assert.Zero(t, logger.WarnLogs.Calls)
+				return
+			}
+			assert.Equal(t, 1, logger.WarnLogs.Calls)
+			assert.Contains(t, logger.WarnLogs.Message, "[Deprecated]")
+			assert.Contains(t, logger.WarnLogs.Message, "Grafana 14")
+			assert.Contains(t, logger.WarnLogs.Message, "[tracing.opentelemetry.otlp]")
+			assert.Equal(t, []any{"configuredBy", test.expectedConfigured}, logger.WarnLogs.Ctx)
 		})
 	}
 }

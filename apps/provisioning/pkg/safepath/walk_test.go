@@ -58,7 +58,7 @@ func TestWalk(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var paths []string
-			err := Walk(context.Background(), tt.path, func(ctx context.Context, p string) error {
+			err := Walk(t.Context(), tt.path, func(ctx context.Context, p string) error {
 				paths = append(paths, p)
 				return nil
 			})
@@ -224,7 +224,7 @@ func TestSplit(t *testing.T) {
 
 func TestWalkError(t *testing.T) {
 	expectedErr := errors.New("test error")
-	err := Walk(context.Background(), "a/b/c", func(ctx context.Context, p string) error {
+	err := Walk(t.Context(), "a/b/c", func(ctx context.Context, p string) error {
 		if p == "a/b" {
 			return expectedErr
 		}

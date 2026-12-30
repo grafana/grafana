@@ -3,9 +3,19 @@ import { type SilenceFormFields } from 'app/features/alerting/unified/types/sile
 import { matcherToMatcherField } from 'app/features/alerting/unified/utils/alertmanager';
 import { MATCHER_ALERT_RULE_UID } from 'app/features/alerting/unified/utils/constants';
 import { parseQueryParamMatchers } from 'app/features/alerting/unified/utils/matchers';
-import { MatcherOperator, type Silence } from 'app/plugins/datasource/alertmanager/types';
+import { MatcherOperator, type Silence, SilenceState } from 'app/plugins/datasource/alertmanager/types';
 
 import { contextSrv } from '../../../../../core/services/context_srv';
+import { isSupported } from '../../hooks/abilities/abilityUtils';
+import { type AsyncAbility } from '../../hooks/abilities/types';
+
+export function canUpdateSilence(silence: Silence, updateAbility: AsyncAbility, isGrafanaAlertmanager: boolean) {
+  return (
+    silence.status.state !== SilenceState.Expired &&
+    isSupported(updateAbility) &&
+    (isGrafanaAlertmanager ? silence.accessControl?.write === true : updateAbility.granted)
+  );
+}
 
 /**
  * Parse query params and return default silence form values

@@ -42,29 +42,29 @@ func TestValidateServedVersions(t *testing.T) {
 
 	t.Run("legacy mode never validates", func(t *testing.T) {
 		svc := newSvc(&versionedStatusReader{mode: unifiedmigrations.StorageModeLegacy, floorVersion: "v1", hasFloor: true})
-		require.NoError(t, svc.ValidateServedVersions(context.Background(), gr, onlyV1alpha1))
+		require.NoError(t, svc.ValidateServedVersions(t.Context(), gr, onlyV1alpha1))
 	})
 
 	t.Run("floor version served in unified mode", func(t *testing.T) {
 		svc := newSvc(&versionedStatusReader{mode: unifiedmigrations.StorageModeUnified, floorVersion: "v1", hasFloor: true})
-		require.NoError(t, svc.ValidateServedVersions(context.Background(), gr, v1))
+		require.NoError(t, svc.ValidateServedVersions(t.Context(), gr, v1))
 	})
 
 	t.Run("floor version not served in unified mode returns error", func(t *testing.T) {
 		svc := newSvc(&versionedStatusReader{mode: unifiedmigrations.StorageModeUnified, floorVersion: "v1", hasFloor: true})
-		err := svc.ValidateServedVersions(context.Background(), gr, onlyV1alpha1)
+		err := svc.ValidateServedVersions(t.Context(), gr, onlyV1alpha1)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "v1")
 	})
 
 	t.Run("floor version not served in dual-write mode also returns error", func(t *testing.T) {
 		svc := newSvc(&versionedStatusReader{mode: unifiedmigrations.StorageModeDualWrite, floorVersion: "v1", hasFloor: true})
-		require.Error(t, svc.ValidateServedVersions(context.Background(), gr, onlyV1alpha1))
+		require.Error(t, svc.ValidateServedVersions(t.Context(), gr, onlyV1alpha1))
 	})
 
 	t.Run("undeclared floor version is skipped", func(t *testing.T) {
 		svc := newSvc(&versionedStatusReader{mode: unifiedmigrations.StorageModeUnified, hasFloor: false})
-		require.NoError(t, svc.ValidateServedVersions(context.Background(), gr, onlyV1alpha1))
+		require.NoError(t, svc.ValidateServedVersions(t.Context(), gr, onlyV1alpha1))
 	})
 
 	t.Run("nil status reader is skipped even when unified via config", func(t *testing.T) {
@@ -76,6 +76,6 @@ func TestValidateServedVersions(t *testing.T) {
 			}},
 			metrics: provideDualWriterMetrics(prometheus.NewRegistry()),
 		}
-		require.NoError(t, svc.ValidateServedVersions(context.Background(), gr, onlyV1alpha1))
+		require.NoError(t, svc.ValidateServedVersions(t.Context(), gr, onlyV1alpha1))
 	})
 }

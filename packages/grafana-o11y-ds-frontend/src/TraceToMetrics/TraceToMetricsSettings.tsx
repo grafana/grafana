@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 
 import {
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   type DataSourceJsonData,
   type DataSourcePluginOptionsEditorProps,
   type GrafanaTheme2,
@@ -55,7 +55,7 @@ export function TraceToMetricsSettings({ options, onOptionsChange }: Props) {
             noDefault={true}
             width={40}
             filter={(ds) => supportedDataSourceTypes.includes(ds.type)}
-            onChange={(ds: DataSourceInstanceSettings) =>
+            onChange={(ds: DataSourceInstanceListItem) =>
               updateDatasourcePluginJsonDataOption({ onOptionsChange, options }, 'tracesToMetrics', {
                 ...options.jsonData.tracesToMetrics,
                 datasourceUid: ds.uid,

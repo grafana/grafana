@@ -67,7 +67,11 @@ export function RelativeTimeRangePicker(props: RelativeTimeRangePickerProps) {
   // see https://floating-ui.com/docs/arrow#order
   const middleware = getPositioningMiddleware(placement);
 
-  const { context, refs, floatingStyles } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: isOpen,
     placement,
     onOpenChange: setIsOpen,
@@ -128,13 +132,7 @@ export function RelativeTimeRangePicker(props: RelativeTimeRangePickerProps) {
 
   return (
     <div className={styles.container}>
-      <button
-        ref={refs.setReference}
-        className={styles.pickerInput}
-        type="button"
-        onClick={onOpen}
-        {...getReferenceProps()}
-      >
+      <button ref={setReference} className={styles.pickerInput} type="button" onClick={onOpen} {...getReferenceProps()}>
         <span className={styles.clockIcon}>
           <Icon name="clock-nine" />
         </span>
@@ -152,7 +150,7 @@ export function RelativeTimeRangePicker(props: RelativeTimeRangePickerProps) {
           <div role="presentation" className={styles.backdrop} {...underlayProps} />
           <FocusScope contain autoFocus restoreFocus>
             <div ref={ref} {...overlayProps} {...dialogProps}>
-              <div className={styles.content} ref={refs.setFloating} style={floatingStyles} {...getFloatingProps()}>
+              <div className={styles.content} ref={setFloating} style={floatingStyles} {...getFloatingProps()}>
                 <div className={styles.body}>
                   <div className={styles.leftSide}>
                     <ScrollContainer showScrollIndicators>

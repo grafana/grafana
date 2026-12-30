@@ -113,7 +113,10 @@ export const SuggestionsInput = ({
   // the order of middleware is important!
   const middleware = floatingUtils.getPositioningMiddleware(placement);
 
-  const { refs, floatingStyles } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+  } = useFloating({
     open: showingSuggestions,
     placement,
     onOpenChange: setShowingSuggestions,
@@ -124,11 +127,11 @@ export const SuggestionsInput = ({
 
   const handleRef = useCallback(
     (ref: HTMLInputElement | HTMLTextAreaElement | null) => {
-      refs.setReference(ref);
+      setReference(ref);
 
       inputRef.current = ref;
     },
-    [refs]
+    [setReference]
   );
 
   useImperativeHandle<HTMLInputElement | null, HTMLInputElement | null>(externalInputRef, () =>
@@ -262,7 +265,7 @@ export const SuggestionsInput = ({
               half-typed text first */}
           {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
           <div
-            ref={refs.setFloating}
+            ref={setFloating}
             style={floatingStyles}
             className={styles.suggestionsWrapper}
             onMouseDown={(event) => event.preventDefault()}

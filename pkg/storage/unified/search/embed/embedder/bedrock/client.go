@@ -125,9 +125,12 @@ func inputTokensFromMetadata(md smithymiddleware.Metadata) int {
 func retryableError(err error) error {
 	var netErr net.Error
 	retryable := errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
+	throttled := false
 	if apiErr, ok := errors.AsType[smithy.APIError](err); ok {
 		switch apiErr.(type) {
-		case *types.ThrottlingException, *types.ServiceQuotaExceededException, *types.ServiceUnavailableException, *types.InternalServerException, *types.ModelTimeoutException, *types.ModelNotReadyException:
+		case *types.ThrottlingException, *types.ServiceQuotaExceededException:
+			retryable, throttled = true, true
+		case *types.ServiceUnavailableException, *types.InternalServerException, *types.ModelTimeoutException, *types.ModelNotReadyException:
 			retryable = true
 		}
 	}
@@ -142,5 +145,5 @@ func retryableError(err error) error {
 			delay = time.Duration(ms) * time.Millisecond
 		}
 	}
-	return &embedder.RetryableError{Err: err, RetryAfter: delay}
+	return &embedder.RetryableError{Err: err, RetryAfter: delay, Throttled: throttled}
 }

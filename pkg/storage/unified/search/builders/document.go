@@ -21,26 +21,15 @@ import (
 func All(registry *resource.SearchFieldsRegistry, sql db.DB, sprinkles DashboardStats) ([]resource.DocumentBuilderInfo, error) {
 	dashboards, err := DashboardBuilder(func(ctx context.Context, namespace string, blob resource.BlobSupport) (resource.DocumentBuilder, error) {
 		logger := log.New("dashboard_builder", "namespace", namespace)
-		dsinfo := []*dashboard.DatasourceQueryResult{{}}
+		var lookup dashboard.DatasourceLookup
 		ns, err := claims.ParseNamespace(namespace)
-		if err != nil && sql != nil {
-			rows, err := sql.GetSqlxSession().Query(ctx, "SELECT uid,type,name,is_default FROM data_source WHERE org_id=?", ns.OrgID)
+		if err == nil && ns.OrgID > 0 && sql != nil {
+			lookup, err = dashboard.LoadDatasourceLookup(ctx, ns.OrgID, sql)
 			if err != nil {
 				return nil, err
 			}
-
-			defer func() {
-				_ = rows.Close()
-			}()
-
-			for rows.Next() {
-				info := &dashboard.DatasourceQueryResult{}
-				err = rows.Scan(&info.UID, &info.Type, &info.Name, &info.IsDefault)
-				if err != nil {
-					return nil, err
-				}
-				dsinfo = append(dsinfo, info)
-			}
+		} else {
+			lookup = dashboard.CreateDatasourceLookup(nil)
 		}
 
 		var stats map[string]map[string]int64
@@ -55,7 +44,7 @@ func All(registry *resource.SearchFieldsRegistry, sql db.DB, sprinkles Dashboard
 			Namespace:        namespace,
 			Blob:             blob,
 			Stats:            stats,
-			DatasourceLookup: dashboard.CreateDatasourceLookup(dsinfo),
+			DatasourceLookup: lookup,
 		}, nil
 	})
 
@@ -137,7 +126,7 @@ func BuildSelectableFields(obj sdkResource.Object, kind sdkResource.Kind) (map[s
 			return nil, err
 		}
 		if val != "" {
-			result[sf.FieldSelector] = val
+			result[resource.SelectableFieldPath(sf.FieldSelector)] = val
 		}
 	}
 	return result, nil

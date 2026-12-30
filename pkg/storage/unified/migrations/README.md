@@ -1,7 +1,6 @@
 # Unified storage data migrations
 
-Automated migration of Grafana resources from legacy SQL tables to unified storage. Migrations run
-once at startup, per organization, and are validated before being recorded as complete.
+At startup, Grafana checks the migration log and runs enabled migrations that haven't completed. Each migration copies and validates one organization at a time, then records one success for the whole migration.
 
 ## Resources
 
@@ -11,9 +10,11 @@ once at startup, per organization, and are validated before being recorded as co
 | Dashboards | `dashboard.grafana.app` | `dashboard`, `dashboard_version`, `dashboard_provisioning` | yes |
 | Playlists | `playlist.grafana.app` | `playlist`, `playlist_item` | yes |
 | Snapshots | `dashboard.grafana.app` | `dashboard_snapshot` | no |
-| Short URLs | `shorturl.grafana.app` | `short_url` | no |
-| Stars | `collections.grafana.app` | `star`, `user` | no |
-| Preferences | `preferences.grafana.app` | `preferences`, `user`, `team` | no |
+| Short URLs | `shorturl.grafana.app` | `short_url` | yes |
+| Stars | `collections.grafana.app` | `star`, `user` | yes |
+| Preferences | `preferences.grafana.app` | `preferences`, `user`, `team` | yes |
+| Library panels | `dashboard.grafana.app` | `library_element`, `user` | no |
+| App plugin settings | `plugins.grafana.app` | `plugin_setting` | no |
 | Datasources | `datasource.grafana.app` | `data_source` | no |
 | Query cache configs | `querycaching.grafana.app` | `data_source_cache`, `data_source` | no |
 
@@ -66,12 +67,11 @@ flowchart TD
 
 ### Registrars
 
-Each team owns a `migration_registrar.go` in its root package exposing an `Xxx…Migration` factory,
-plus a `MigratorFunc` implementation in a `migrator/` (or existing `legacy/`) subpackage.
+Each resource team owns its migration definition and the function that reads its legacy data.
 
 | Package | Factory |
 |---|---|
-| [pkg/registry/apis/dashboard](../../../registry/apis/dashboard/migration_registrar.go) | `FoldersDashboardsMigration` |
+| [pkg/registry/apis/dashboard](../../../registry/apis/dashboard/migration_registrar.go) | `FoldersDashboardsMigration`, `LibraryPanelsMigration` |
 | [pkg/registry/apis/dashboard/snapshot](../../../registry/apis/dashboard/snapshot/migration_registrar.go) | `SnapshotMigration` |
 | [pkg/registry/apis/datasource](../../../registry/apis/datasource/migration_registrar.go) | `DataSourceMigration` |
 | [pkg/registry/apis/collections](../../../registry/apis/collections/migration_registrar.go) | `StarsMigration` |
@@ -79,6 +79,7 @@ plus a `MigratorFunc` implementation in a `migrator/` (or existing `legacy/`) su
 | [pkg/registry/apps/playlist](../../../registry/apps/playlist/migration_registrar.go) | `PlaylistMigration` |
 | [pkg/registry/apps/shorturl](../../../registry/apps/shorturl/migration_registrar.go) | `ShortURLMigration` |
 | [pkg/registry/apps/querycaching](../../../registry/apps/querycaching/migration_registrar.go) | `QueryCacheConfigMigration` |
+| [pkg/services/pluginsintegration/pluginroute/appsettings](../../../services/pluginsintegration/pluginroute/appsettings/migration.go) | `SettingsMigration` |
 
 All definitions are assembled in `ProvideMigrationRegistry` in [pkg/server/wire_helpers.go](../../../server/wire_helpers.go).
 
@@ -94,9 +95,9 @@ flowchart TD
     ENABLED -- yes --> LOGGED{"Successful row in<br/>unifiedstorage_migration_log?"}
     LOGGED -- yes --> DONE
     LOGGED -- no --> GUARD{"Legacy dual-write marker<br/>says already on unified?"}
-    GUARD -- yes --> DONE
+    GUARD -- yes --> RECORD
     GUARD -- no --> EXISTS{"SkipWhenMissing and<br/>legacy table absent?"}
-    EXISTS -- yes --> DONE
+    EXISTS -- yes --> RECORD
     EXISTS -- no --> LOCK["Lock legacy tables"]
 
     LOCK --> ORG["For each organization"]
@@ -108,7 +109,7 @@ flowchart TD
         INDEX --> VER["Run validators"]
     end
 
-    VER --> RENAME["Rename legacy tables<br/>with _legacy suffix"]
+    VER --> RENAME["Rename tables listed in RenameTables<br/>if renaming is enabled"]
     RENAME --> RECORD["Record row in<br/>unifiedstorage_migration_log"]
     RECORD --> DONE
 ```
@@ -124,32 +125,51 @@ Notes on the guards:
   storage, the migration is skipped rather than wiping unified storage and repopulating it from SQL.
 - **Namespace** — comes from `types.OrgNamespaceFormatter` (`default` for org 1, `org-{orgId}` otherwise)
   and reaches the migrator as `opts.Namespace`. Never build it by hand.
-- **Pre-migration delete** — BulkProcess deletes the whole collection before writing, in the same
-  transaction, so a failed migration rolls back and a re-run cannot duplicate data.
+- **Bulk import** — the import replaces each target collection in the organization's namespace. With chunked writes, the import can span multiple transactions.
 - **SQLite fallback** — if the in-memory bulk write fails, the run is retried once with a parquet buffer.
 
 ## Storage mode
 
 `MigrationStatusReader` is what consumers ask to decide where a resource lives. Resolution order:
 
-1. Successful migration log entry → `unified`
+1. Successful log entry for the resource's registered `MigrationID` → `unified`
 2. Config `dualWriterMode` 1–3 → `dual-write`
 3. Config `dualWriterMode` 4–5 → `unified`
 4. Otherwise → `legacy`
 
-Results are cached (`storage_mode_cache_ttl`); a resolved `unified` is cached permanently. If the log table
-cannot be created at startup the reader falls back to config-only resolution and retries later.
+For registered resources, the reader caches the configured mode for `storage_mode_cache_ttl` (default `5s`). The next lookup after expiry checks the log again. A successful migration selects `unified` for the life of the process. A replica that doesn't know the resource's migration ID uses config only.
+
+If the reader can't create the log table at startup, lock errors fail startup. For other errors, it uses config until the table becomes available.
+
+The [dual-write builder](../../legacysql/dualwrite/storage_service.go) checks the initial mode when it installs storage. Only `dual-write` installs a writer that asks the reader again on each request. `legacy` and `unified` install their respective stores directly.
 
 `ResourceInfo.FloorVersion` declares the oldest apiVersion that may exist in unified storage for a resource.
 The served-version guard uses it to prevent unregistering a version that migrated data still carries, which
 would make that data unservable. Datasources register one floor for `datasource.grafana.app`; it also covers
 the per-plugin subgroups.
 
+### Multi-tenant callers
+
+Use `migrations.TenantStorageResolver` once per operation, with a concrete request namespace and a `GroupResource`.
+Supply the existing `legacysql.LegacyDatabaseProvider`, the migration writer's log ID for each resource,
+and a `ConfiguredMode(ctx, resource)` function. The resolver is read-only: it neither creates the log nor caches a stack's result.
+
+- A successful record selects unified. A missing table, absent record, or failed migration uses the configured mode.
+- A tenant, SQL, or configuration lookup error stops the operation. Never treat an unavailable stack as unmigrated.
+- `Resolve` returns the mode and the tenant helper. Use `helper.Table` for subsequent legacy SQL; it works with both qualified shard tables and proxy-selected schemas. `Resolve` rejects contexts carrying an open SQL transaction because the session may belong to a different tenant. If you already have the correct tenant session and helper, call `ResolveInSession` on the **same resolver**. It uses the same migration IDs and tenant-specific `ConfiguredMode` without opening another session. `NewSessionStatusReader` is for callers that explicitly want a `setting.Cfg` fallback.
+- Read-only selectors can use `ReadFromUnified`. Writers must preserve the difference between legacy and dual-write. The folder cascade, for example, removes the unified mirror before deleting a legacy panel in dual-write mode.
+
+Use the process configuration only when it represents the deployment's intended pending mode. A stack-specific source belongs in `ConfiguredMode`; do not infer it from a missing migration record or trust a client-supplied header. Keep API version validation at installation, not inside a tenant query.
+
 ## Legacy table rename
+
+`LockTables` blocks writes to whole tables during copying and validation, not just to the rows or JSON fields being migrated. A lock doesn't redirect a write that is already waiting.
 
 After a successful migration, legacy tables listed in `RenameTables` get a `_legacy` suffix so old pods
 cannot write to them during a rolling upgrade. Renaming is skipped when `disable_legacy_table_rename = true`
 or when `migration_locking = false` — the MySQL path needs the read lock to order the rename.
+
+For a shared table such as [`data_source`](../../../registry/apis/datasource/migration_registrar.go), leave `RenameTables` empty. Once the lock is released, queued writes and old replicas can still update the table. Before a rolling upgrade, check all legacy write paths, including fallbacks. If they can still change the migrated data, pause and drain those writes before the first new replica starts. Resume them only when no replica can write the migrated data to the old store.
 
 | Database | Lock | Rename |
 |---|---|---|
@@ -175,15 +195,14 @@ API rejected are accounted for and do not fail validation on their own.
 
 ## Configuration
 
-Per resource, in `conf/defaults.ini` or custom config:
+To enable a resource migration in custom config:
 
 ```ini
-[unified_storage.playlists.playlist.grafana.app]
-dualWriterMode = 0
+[unified_storage.librarypanels.dashboard.grafana.app]
 enableMigration = true
 ```
 
-Equivalent env vars are supported: `GF_UNIFIED_STORAGE_PLAYLISTS_PLAYLIST_GRAFANA_APP_ENABLEMIGRATION`.
+The equivalent environment variable is `GF_UNIFIED_STORAGE_LIBRARYPANELS_DASHBOARD_GRAFANA_APP_ENABLEMIGRATION=true`. On targets that run migrations, Grafana sets `dualWriterMode` to `5` for resources with migration enabled.
 
 Global keys in `[unified_storage]`:
 
@@ -194,7 +213,7 @@ Global keys in `[unified_storage]`:
 | `rename_wait_deadline` | `1m` | How long MySQL waits for renames to queue behind the read lock |
 | `migration_cache_size_kb` | `1000000` | SQLite page cache during bulk inserts; prevents a cache spill deadlocking with the legacy read cursor |
 | `migration_parquet_buffer` | `false` | Buffer bulk writes through parquet |
-| `migration_chunked_writes` | `false` | Commit bulk writes in multiple transactions. Needs `migration_locking` for HA read isolation. |
+| `migration_chunked_writes` | `false` | Commit bulk writes in multiple transactions. The `[database] migration_locking` advisory lock serializes migrations, not reads. Replicas already reading unified storage can see a partial import. |
 | `migration_chunk_max_bytes` | `256MiB` | Soft byte budget per chunk |
 | `migration_statement_timeout` | unset | Postgres only. Overrides `statement_timeout` for the migration's own transactions (for example `15m`). |
 
@@ -262,10 +281,11 @@ create the legacy table, so a missing table skips the migration instead of faili
 empty while other code paths still read the legacy table. List the stored group for each resource
 in `Resources`; datasources use the shared `datasource.grafana.app` group rather than per-plugin groups.
 
+If the migrator sends inline blobs, set `RequiresInlineBlobs: true`, as the [snapshot migration](../../../registry/apis/dashboard/snapshot/migration_registrar.go) does. The migrator then checks server support before sending data.
+
 ### 3. Wire it up
 
-Add the migrator provider to your `wire.go`, register the definition in `ProvideMigrationRegistry`
-in [pkg/server/wire_helpers.go](../../../server/wire_helpers.go), then run `make gen-go`.
+Register the definition in [`ProvideMigrationRegistry`](../../../server/wire_helpers.go) and update its [registry test](../../../server/wire_helpers_test.go). Add the migrator provider to both [the server Wire set](../../../server/wire_core.go) and [the bootstrap Wire set](../../../server/bootstrap/wire/sets.go), then run `make gen-go`.
 
 ### 4. Declare the resource in settings
 
@@ -286,11 +306,12 @@ var MigratedUnifiedResources = map[string]bool{
 
 - [ ] `MigratorFunc` implemented and tested, exposed through a `migrator/` interface
 - [ ] `migration_registrar.go` created with `LockTables`, `FloorVersion`, and at least a `CountValidation`
-- [ ] Migrator provider added to `wire.go` and registered in `ProvideMigrationRegistry`
+- [ ] Migrator provider added to both Wire sets and definition registered in `ProvideMigrationRegistry`
 - [ ] `wire_gen.go` regenerated with `make gen-go`
-- [ ] `RenameTables` decided, and code audited for legacy table reads not behind the status reader
+- [ ] `RenameTables` decided after checking legacy reads and writes, including those from older replicas
 - [ ] Resource added to `MigratedUnifiedResources`
-- [ ] Test case added to [testcases/](testcases/) and registered in `defaultMigrationTestCases()`
+- [ ] Test case added to [testcases/](testcases/) and registered in `defaultMigrationTestCases()` or `enterpriseMigrationTestCases()`
+- [ ] Add `MigrationID` and its default `enableMigration` value to [`migrationIDsToDefault`](migrator_test.go) or, for Enterprise-only cases, [`enterpriseMigrationIDs`](enterprise_testcases_test.go). `verifyRegisteredMigrations` checks the migration log against these maps.
 
 ### Adding a validator
 
@@ -309,9 +330,7 @@ func MyValidation(resource schema.GroupResource) ValidatorFactory {
 
 ### Test cases
 
-Every resource owner maintains a test case in [testcases/](testcases/) implementing
-`ResourceMigratorTestCase`: it seeds representative legacy data in `Setup` and asserts the result in
-`Verify`.
+The [shared test cases](testcases/) implement `ResourceMigratorTestCase`. Seed representative legacy data in `Setup` and check the result in `Verify`.
 
 ```go
 type ResourceMigratorTestCase interface {
@@ -328,6 +347,7 @@ type ResourceMigratorTestCase interface {
 | Test case | File | Coverage |
 |---|---|---|
 | `NewFoldersAndDashboardsTestCase` | [folders_dashboards.go](testcases/folders_dashboards.go) | Nested folders, dashboards with library panels |
+| `NewLibraryPanelsTestCase` | [librarypanels.go](testcases/librarypanels.go) | Library panel name and model |
 | `NewPlaylistsTestCase` | [playlists.go](testcases/playlists.go) | Dashboard UID, tag, and mixed items |
 | `NewSnapshotsTestCase` | [snapshots.go](testcases/snapshots.go) | Dashboard snapshots |
 | `NewShortURLsTestCase` | [shorturls.go](testcases/shorturls.go) | Short URL entries |
@@ -336,12 +356,11 @@ type ResourceMigratorTestCase interface {
 | `NewDataSourceTestCase` | [datasources.go](testcases/datasources.go) | Secure JSON data. Skipped on SQLite. |
 | `NewQueryCacheConfigsTestCase` | [querycacheconfigs.go](testcases/querycacheconfigs.go) | Query cache config entries |
 
-They are shared by the suites in [migrator_test.go](migrator_test.go), which cover the default path, chunked
-writes, and the KV backend.
+The [default suites](migrator_test.go) cover the default path, chunked writes, and the KV backend. The [Enterprise suites](enterprise_testcases_test.go) also cover query cache configs. App plugin settings have [package-specific migration tests](../../../services/pluginsintegration/pluginroute/appsettings/migration_test.go).
 
 ### Re-running a migration
 
-Delete the log row and restart Grafana. Re-running is safe: the bulk write deletes the collection first.
+Only rerun a migration if legacy SQL is still the source of truth. A rerun replaces the target collections and can discard changes made only in unified storage. With writers stopped and a backup in place, delete the migration's log row and restart Grafana. For example:
 
 ```sql
 SELECT * FROM unifiedstorage_migration_log;
@@ -351,5 +370,5 @@ DELETE FROM unifiedstorage_migration_log WHERE migration_id = 'playlists migrati
 ### Logs
 
 Migration progress is logged under `storage.unified.migration_runner.{id}`, and the bulk stream under
-`storage.unified.migrator`. `migration_status_reader_bootstrap_failures_total` counts failures to create the
+`storage.unified.migrator`. `grafana_migration_status_reader_bootstrap_failures_total` counts failures to create the
 migration log table at startup.

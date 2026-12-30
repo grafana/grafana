@@ -5,12 +5,6 @@ import { expectPreviewOfValuesToBe } from './helpers/assertions';
 import { addNewCustomVariable, importVariableTestDashboard, saveAndGotoDashboardUrl } from './helpers/flows';
 
 test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
-test.use({
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -182,7 +176,7 @@ test.describe(
       await expect(panelBodies.nth(1).locator('.markdown-html')).toContainText(`${variable.name}Text: Development`);
 
       // Retitle the first panel to verify the aws property can be interpolated via ${var.property}
-      await panels.selectByTitle('Panel Title');
+      await panels.editActions('Panel Title').openSettings();
       await sidebar.panelOptions.setTitle(`Panel Title - aws: \${${variable.name}.aws}`);
       await expect(panels.getHeader(`Panel Title - aws: ${options[0].aws}`)).toBeVisible();
     });

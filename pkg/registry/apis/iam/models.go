@@ -86,11 +86,14 @@ type IdentityAccessManagementAPIBuilder struct {
 	reg    prometheus.Registerer
 	logger log.Logger
 
+	standalone                        bool
 	dual                              dualwrite.Service
 	unified                           resource.ResourceClient
 	userSearchClient                  *dualwrite.Selector[user.SearchBackend]
 	teamSearchClient                  *dualwrite.Selector[team.SearchBackend]
 	userSearchHandler                 *user.SearchHandler
+	standaloneUserSearchLegacy        user.SearchBackend
+	standaloneAuthLabels              user.AuthLabelProvider
 	teamSearchHandler                 *team.SearchHandler
 	resourcePermissionsSearchHandler  *resourcepermission.ResourcePermissionsSearchHandler
 	externalGroupMappingSearchHandler externalgroupmapping.SearchHandler

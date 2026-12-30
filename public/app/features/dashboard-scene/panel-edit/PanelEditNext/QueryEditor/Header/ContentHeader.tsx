@@ -1,7 +1,12 @@
 import { css, cx } from '@emotion/css';
 import { type RefObject, useCallback, useId, useMemo, useRef } from 'react';
 
-import { type DataSourceInstanceSettings, type GrafanaTheme2, type ScopedVars } from '@grafana/data';
+import {
+  type DataSourceInstanceListItem,
+  type DataSourceInstanceSettings,
+  type GrafanaTheme2,
+  type ScopedVars,
+} from '@grafana/data';
 import { Trans } from '@grafana/i18n';
 import { type DataQuery } from '@grafana/schema';
 import { Button, Icon, Text, useStyles2, useTheme2 } from '@grafana/ui';
@@ -29,7 +34,7 @@ import { type HeaderActionTarget } from './headerActionTarget';
 
 interface DatasourceSectionProps {
   selectedQuery: DataQuery;
-  onChange: (ds: DataSourceInstanceSettings) => void;
+  onChange: (ds: DataSourceInstanceListItem) => void;
   currentDatasource?: DataSourceInstanceSettings;
   scopedVars?: ScopedVars;
 }
@@ -99,7 +104,7 @@ interface ContentHeaderProps {
   onCancelPendingExpression?: () => void;
   pendingTransformation?: boolean;
   onCancelPendingTransformation?: () => void;
-  onChangeDataSource: (ds: DataSourceInstanceSettings, refId: string) => void;
+  onChangeDataSource: (ds: DataSourceInstanceListItem, refId: string) => void;
   onUpdateQuery: (updatedQuery: DataQuery, originalRefId: string) => void;
   currentDatasource?: DataSourceInstanceSettings;
   scopedVars?: ScopedVars;
@@ -308,7 +313,7 @@ export function ContentHeaderSceneWrapper({
   const uiState = useQueryEditorUIContext();
   const { pendingExpression, setPendingExpression, pendingTransformation, setPendingTransformation } = uiState;
   const { queries, data } = useQueryRunnerContext();
-  const { transformations } = usePanelContext();
+  const { transformations, systemTransformations } = usePanelContext();
   const { changeDataSource, updateSelectedQuery, updateTransformation } = useActionsContext();
   const typeConfig = useQueryEditorTypeConfig();
   const scopedVars = usePanelScopedVars();
@@ -318,12 +323,13 @@ export function ContentHeaderSceneWrapper({
       <TransformationIdentifier
         transformation={transformation}
         transformations={transformations}
+        systemTransformations={systemTransformations.prepend}
         data={data}
         fallbackName={transformation.registryItem?.name || transformation.transformConfig.id}
         onUpdate={updateTransformation}
       />
     ),
-    [transformations, data, updateTransformation]
+    [transformations, systemTransformations, data, updateTransformation]
   );
 
   // A targeted header describes one existing card, so the selection's alert and pending pickers don't apply.

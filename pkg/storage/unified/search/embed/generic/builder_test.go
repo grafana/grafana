@@ -1,7 +1,6 @@
 package generic_test
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -58,7 +57,7 @@ func TestBuilderExtract(t *testing.T) {
 			map[string]any{"name": nil}, map[string]any{"name": "last"},
 		},
 	})
-	items, err := b.Extract(context.Background(), testKey(), value, "Do not add this folder title")
+	items, err := b.Extract(t.Context(), testKey(), value, "Do not add this folder title")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Equal(t, embed.Item{
@@ -83,7 +82,7 @@ func TestBuilderExactVersionsAndConstructorCopies(t *testing.T) {
 	for _, version := range []string{"v1", "v2"} {
 		t.Run(version, func(t *testing.T) {
 			value := testValue(t, testGR.Group+"/"+version, map[string]any{"old": "v1", "current": "v2", "changed": "wrong"})
-			items, err := b.Extract(context.Background(), testKey(), value, "")
+			items, err := b.Extract(t.Context(), testKey(), value, "")
 			require.NoError(t, err)
 			require.Len(t, items, 1)
 			assert.Equal(t, "body: "+version, items[0].Content)
@@ -92,7 +91,7 @@ func TestBuilderExactVersionsAndConstructorCopies(t *testing.T) {
 			assert.Equal(t, 9, b.Version())
 		})
 	}
-	_, err := b.Extract(context.Background(), testKey(), testValue(t, testGR.Group+"/v3", map[string]any{"changed": "wrong"}), "")
+	_, err := b.Extract(t.Context(), testKey(), testValue(t, testGR.Group+"/v3", map[string]any{"changed": "wrong"}), "")
 	require.ErrorIs(t, err, embed.ErrSkip)
 }
 
@@ -132,7 +131,7 @@ func TestBuilderOmitsMalformedFields(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := testBuilder(app.ManifestVersionKindEmbedField{Name: "bad", Path: tc.path}, app.ManifestVersionKindEmbedField{Name: "good", Path: "spec.good"})
-			items, err := b.Extract(context.Background(), testKey(), testValue(t, testGR.Group+"/v1", map[string]any{"bad": tc.bad, "good": "kept"}), "")
+			items, err := b.Extract(t.Context(), testKey(), testValue(t, testGR.Group+"/v1", map[string]any{"bad": tc.bad, "good": "kept"}), "")
 			require.NoError(t, err)
 			require.Len(t, items, 1)
 			assert.Equal(t, "good: kept", items[0].Content)
@@ -155,7 +154,7 @@ func TestBuilderEmptyContent(t *testing.T) {
 		{"blank array", []app.ManifestVersionKindEmbedField{{Name: "body", Path: "spec.body"}}, map[string]any{"body": []any{nil, "", " \n "}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			items, err := testBuilder(tc.fields...).Extract(context.Background(), testKey(), testValue(t, testGR.Group+"/v1", tc.spec), "Folder title alone is not content")
+			items, err := testBuilder(tc.fields...).Extract(t.Context(), testKey(), testValue(t, testGR.Group+"/v1", tc.spec), "Folder title alone is not content")
 			require.NoError(t, err)
 			assert.Nil(t, items)
 		})
@@ -176,7 +175,7 @@ func TestBuilderSkipVersions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			skipped := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "test_generic_skipped_versions_total", Help: "Skipped versions."}, []string{"group", "resource", "version"})
 			b := generic.New(testGR, app.ManifestResourceEmbed{ReembedVersion: 1}, map[string][]app.ManifestVersionKindEmbedField{"v1": nil}, skipped)
-			items, err := b.Extract(context.Background(), testKey(), []byte(tc.value), "")
+			items, err := b.Extract(t.Context(), testKey(), []byte(tc.value), "")
 			require.ErrorIs(t, err, embed.ErrSkip)
 			assert.Empty(t, items)
 			assert.Equal(t, 1.0, testutil.ToFloat64(skipped.WithLabelValues(testGR.Group, testGR.Resource, tc.label)))
@@ -203,7 +202,7 @@ func TestBuilderDisplayTitle(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := tc.spec
 			spec["body"] = "text"
-			items, err := testBuilder(app.ManifestVersionKindEmbedField{Name: "body", Path: "spec.body"}).Extract(context.Background(), testKey(), testValue(t, testGR.Group+"/v1", spec), "")
+			items, err := testBuilder(app.ManifestVersionKindEmbedField{Name: "body", Path: "spec.body"}).Extract(t.Context(), testKey(), testValue(t, testGR.Group+"/v1", spec), "")
 			require.NoError(t, err)
 			require.Len(t, items, 1)
 			assert.Equal(t, tc.want, items[0].Title)
@@ -226,7 +225,7 @@ func TestBuilderErrors(t *testing.T) {
 		{"wrong resource", &resourcepb.ResourceKey{Group: testGR.Group, Resource: "other", Name: "name"}, valid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			items, err := b.Extract(context.Background(), tc.key, tc.value, "")
+			items, err := b.Extract(t.Context(), tc.key, tc.value, "")
 			require.Error(t, err)
 			assert.NotErrorIs(t, err, embed.ErrSkip)
 			assert.Empty(t, items)
@@ -241,7 +240,7 @@ func TestBuilderContentLimit(t *testing.T) {
 		{"rune crosses limit", strings.Repeat("a", 4088) + "🌟suffix", "body: " + strings.Repeat("a", 4088)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			items, err := testBuilder(app.ManifestVersionKindEmbedField{Name: "body", Path: "spec.body"}).Extract(context.Background(), testKey(), testValue(t, testGR.Group+"/v1", map[string]any{"body": tc.body}), "")
+			items, err := testBuilder(app.ManifestVersionKindEmbedField{Name: "body", Path: "spec.body"}).Extract(t.Context(), testKey(), testValue(t, testGR.Group+"/v1", map[string]any{"body": tc.body}), "")
 			require.NoError(t, err)
 			require.Len(t, items, 1)
 			assert.Equal(t, tc.want, items[0].Content)

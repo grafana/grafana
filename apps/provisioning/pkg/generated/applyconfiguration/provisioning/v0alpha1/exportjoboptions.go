@@ -22,7 +22,9 @@ type ExportJobOptionsApplyConfiguration struct {
 	// Resources to export. When empty, every unmanaged resource in the namespace
 	// is exported (legacy behavior). When non-empty, only the listed resources
 	// are exported — the folder hierarchy is still emitted so parent paths resolve.
-	// Currently only unmanaged Dashboards are supported.
+	// A Folder ref includes its subfolders at any depth and the supported resources in them,
+	// skipping anything owned by another manager. The root folder cannot be selected; select
+	// its subfolders instead.
 	Resources []ResourceRefApplyConfiguration `json:"resources,omitempty"`
 	// GenerateNewFolderIDs writes a freshly generated identifier into each
 	// exported folder's metadata (_folder.json) instead of preserving the

@@ -60,7 +60,7 @@ func TestIntegrationPermissionStoreTenantIsolation(t *testing.T) {
 		}
 		_, err := session.Exec(t.Context(), create)
 		require.NoError(t, err)
-		t.Cleanup(func() { _, err := session.Exec(context.Background(), drop); require.NoError(t, err) })
+		t.Cleanup(func() { _, err := session.Exec(context.WithoutCancel(t.Context()), drop); require.NoError(t, err) })
 	}
 	seed := func(schema, scope string, roleID int) {
 		for table, columns := range map[string]string{
@@ -134,7 +134,7 @@ func TestIntegrationPermissionStoreTenantIsolation(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	errors := make(chan error, 20)
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		for namespace := range schemas {
 			wg.Go(func() { errors <- check(namespace) })
 		}

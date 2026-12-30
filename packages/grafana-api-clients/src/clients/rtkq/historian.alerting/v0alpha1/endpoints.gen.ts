@@ -208,10 +208,8 @@ export type ListDummyApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateDummyApiResponse = /** status 200 OK */
-  | Dummy
-  | /** status 201 Created */ Dummy
-  | /** status 202 Accepted */ Dummy;
+export type CreateDummyApiResponse =
+  /** status 200 OK */ Dummy | /** status 201 Created */ Dummy | /** status 202 Accepted */ Dummy;
 export type CreateDummyApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;

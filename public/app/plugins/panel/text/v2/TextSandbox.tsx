@@ -1,3 +1,4 @@
+/* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { textUtil } from '@grafana/data';
@@ -12,14 +13,15 @@ import {
 } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
 
 import { SandboxFrame } from './SandboxFrame';
+import { MAX_CSS_CHARS } from './renderContent';
 import { getPreparedSandboxFonts, inlineSandboxFonts } from './sandboxFonts';
 import { textSandboxPolicy, type TextSandboxState } from './sandboxPolicy';
 import { getSandboxCss } from './sandboxStyles';
-import { isTextNewFeaturesEnabled } from './utils';
 
 export interface TextSandboxProps {
   html: string;
-  /** Any dataframe, even with zero rows, enables protection; omit restrictions only for no-data legacy content. */
+  css?: string;
+  /** Any dataframe, even with zero rows, enables protection; custom CSS also enables protection. */
   hasData?: boolean;
   testId?: string;
   className?: string;
@@ -28,35 +30,42 @@ export interface TextSandboxProps {
   consent?: { panelId?: number; panelTitle: string; dashboardUid?: string };
 }
 
-export function TextSandbox({ html, hasData = true, testId, className, minHeight, consent }: TextSandboxProps) {
+export function TextSandbox({ html, css, hasData = true, testId, className, minHeight, consent }: TextSandboxProps) {
+  const protectedContent = hasData || css !== undefined;
   const theme = useTheme2();
   const host = useRef<HTMLDivElement>(null);
   const consentKey = useId();
   const { dashboardUid, panelId, panelTitle } = consent ?? {};
   const origins = useAllowedOrigins(dashboardUid, panelId);
-  const [globalCss, setGlobalCss] = useState<string>();
+  const [inlinedFonts, setInlinedFonts] = useState<{ source: string; root: string; css: string }>();
+  const sandboxCss = useMemo(() => getSandboxCss(theme), [theme]);
   // Height and consent updates must not repeat HTML sanitization when content is unchanged.
-  const sanitizedHtml = useMemo(() => (hasData ? textUtil.sanitizeTextPanelContent(html) : html), [html, hasData]);
-  const mermaid = useMemo(() => (isTextNewFeaturesEnabled() ? getMermaidConfig(theme) : undefined), [theme]);
+  const sanitizedHtml = useMemo(
+    () => (protectedContent ? textUtil.sanitizeTextPanelContent(html) : html),
+    [html, protectedContent]
+  );
+  const mermaid = useMemo(() => getMermaidConfig(theme), [theme]);
   const fontRoot = `${window.__grafana_public_path__ || 'public/'}fonts/`;
 
   useLayoutEffect(() => {
     let disposed = false;
-    const css = getSandboxCss(theme);
-    const preparedCss = getPreparedSandboxFonts(css, fontRoot);
-    // Render with fallback fonts immediately; slow font downloads must not hold content back.
-    setGlobalCss(preparedCss ?? css.replace(/@font-face\s*\{[^}]*\}/g, ''));
-    if (preparedCss === undefined && css.includes('@font-face')) {
-      void inlineSandboxFonts(css, fontRoot).then((css) => {
+    const preparedCss = getPreparedSandboxFonts(sandboxCss, fontRoot);
+    if (preparedCss === undefined && sandboxCss.includes('@font-face')) {
+      void inlineSandboxFonts(sandboxCss, fontRoot).then((inlinedCss) => {
         if (!disposed) {
-          setGlobalCss(css);
+          setInlinedFonts({ source: sandboxCss, root: fontRoot, css: inlinedCss });
         }
       });
     }
     return () => {
       disposed = true;
     };
-  }, [theme, fontRoot]);
+  }, [sandboxCss, fontRoot]);
+  const globalCss =
+    inlinedFonts?.source === sandboxCss && inlinedFonts.root === fontRoot
+      ? inlinedFonts.css
+      : (getPreparedSandboxFonts(sandboxCss, fontRoot) ?? sandboxCss.replace(/@font-face\s*\{[^}]*\}/g, ''));
+
   const onHeight = useCallback(() => {
     host.current?.dispatchEvent(new Event('text-content-resized', { bubbles: true }));
   }, []);
@@ -79,7 +88,8 @@ export function TextSandbox({ html, hasData = true, testId, className, minHeight
           <SandboxFrame
             html={sanitizedHtml}
             globalCss={globalCss}
-            policy={hasData ? textSandboxPolicy(origins, fontRoot) : undefined}
+            css={css?.slice(0, MAX_CSS_CHARS)}
+            policy={protectedContent ? textSandboxPolicy(origins, fontRoot) : undefined}
             mermaid={mermaid}
             diagramError={t('textng.sandbox.diagram-error', 'Diagram could not be rendered')}
             title={t('textng.sandbox.title', 'Text panel content')}

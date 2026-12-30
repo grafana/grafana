@@ -201,7 +201,7 @@ func testIntegrationDataSourceGetByUID(t *testing.T) {
 				EnableFeatureToggles: mode.featureToggles,
 			})
 			grafanaListeningAddr, testEnv := testinfra.StartGrafanaEnv(t, dir, path)
-			ctx := context.Background()
+			ctx := t.Context()
 			store := testEnv.SQLStore
 			cfg := testEnv.Cfg
 
@@ -454,7 +454,7 @@ func testIntegrationDataSourcePutByUID(t *testing.T) {
 		DisableAnonymous: true,
 	})
 	grafanaListeningAddr, testEnv := testinfra.StartGrafanaEnv(t, dir, path)
-	ctx := context.Background()
+	ctx := t.Context()
 	store := testEnv.SQLStore
 	cfg := testEnv.Cfg
 
@@ -851,7 +851,7 @@ func testIntegrationDataSourceDeleteByUID(t *testing.T) {
 		DisableAnonymous: true,
 	})
 	grafanaListeningAddr, testEnv := testinfra.StartGrafanaEnv(t, dir, path)
-	ctx := context.Background()
+	ctx := t.Context()
 	store := testEnv.SQLStore
 	cfg := testEnv.Cfg
 
@@ -1201,7 +1201,7 @@ func datasourceReadGrant(uid string) []resourcepermissions.SetResourcePermission
 func createResolverDataSource(t *testing.T, env *server.TestEnv, uid, name string, orgID int64) *datasources.DataSource {
 	t.Helper()
 
-	ds, err := env.Server.HTTPServer.DataSourcesService.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+	ds, err := env.Server.HTTPServer.DataSourcesService.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 		OrgID:  orgID,
 		UID:    uid,
 		Name:   name,

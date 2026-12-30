@@ -6,18 +6,13 @@ import { type NavEntryBuilder, buildEntries } from 'app/core/navtree/utils';
 import {
   activeNotificationsAccess,
   alertActivityAccess,
-  alertRulesNavId,
   alertingAdminAccess,
   alertingEnabled,
-  contactPointsAccess,
   gmaRuleListAccess,
   historyAccess,
-  legacyAlertActivityAccess,
   legacyAlertRulesListAccess,
   newAlertRuleAccess,
   notificationConfigAccess,
-  notificationPoliciesAccess,
-  recentlyDeletedAccess,
   silencesAccess,
 } from '../utils/pageAccess';
 
@@ -33,21 +28,11 @@ const ALERTING_CHILDREN: NavEntryBuilder[] = [
     }),
   },
   {
-    when: legacyAlertActivityAccess,
-    build: () => ({
-      text: 'Alert activity',
-      subTitle: 'Visualize active and pending alerts',
-      id: 'alert-alerts',
-      url: '/alerting/alerts',
-      icon: 'bell',
-    }),
-  },
-  {
     when: legacyAlertRulesListAccess,
     build: () => ({
       text: 'Alert rules',
       subTitle: 'Rules that determine whether an alert will fire',
-      id: alertRulesNavId(),
+      id: 'alert-rules',
       url: '/alerting/list',
       icon: 'list-ul',
     }),
@@ -83,26 +68,6 @@ const ALERTING_CHILDREN: NavEntryBuilder[] = [
     }),
   },
   {
-    when: contactPointsAccess,
-    build: () => ({
-      text: 'Contact points',
-      subTitle: 'Choose how to notify your contact points when an alert instance fires',
-      id: 'receivers',
-      url: '/alerting/notifications',
-      icon: 'comment-alt-share',
-    }),
-  },
-  {
-    when: notificationPoliciesAccess,
-    build: () => ({
-      text: 'Notification policies',
-      subTitle: 'Determine how alerts are routed to contact points',
-      id: 'am-routes',
-      url: '/alerting/routes',
-      icon: 'sitemap',
-    }),
-  },
-  {
     when: silencesAccess,
     build: () => ({
       text: 'Silences',
@@ -129,15 +94,6 @@ const ALERTING_CHILDREN: NavEntryBuilder[] = [
       id: 'alerts-history',
       url: '/alerting/history',
       icon: 'history',
-    }),
-  },
-  {
-    when: recentlyDeletedAccess,
-    build: () => ({
-      text: 'Recently deleted',
-      subTitle: 'See recently deleted alert rules',
-      id: 'alerts/recently-deleted',
-      url: '/alerting/recently-deleted',
     }),
   },
   {

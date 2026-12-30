@@ -127,8 +127,11 @@ func (c *httpClient) Close() error {
 func retryableError(err error) error {
 	var netErr net.Error
 	retryable := errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
+	throttled := false
 	switch status.Code(err) {
-	case codes.ResourceExhausted, codes.Unavailable, codes.DeadlineExceeded:
+	case codes.ResourceExhausted:
+		retryable, throttled = true, true
+	case codes.Unavailable, codes.DeadlineExceeded:
 		retryable = true
 	default:
 	}
@@ -143,5 +146,5 @@ func retryableError(err error) error {
 			}
 		}
 	}
-	return &embedder.RetryableError{Err: err, RetryAfter: delay}
+	return &embedder.RetryableError{Err: err, RetryAfter: delay, Throttled: throttled}
 }

@@ -1,4 +1,4 @@
-import { isEqual } from 'lodash';
+import { isEqual, omit } from 'lodash';
 
 import {
   type DataFrame,
@@ -8,11 +8,12 @@ import {
   DataTransformerID,
 } from '@grafana/data';
 import {
+  getFieldUniqueId,
   getRowIdentity,
   FilterByValueType,
   FilterByValueMatch,
   type FilterByValueConfig,
-} from '@grafana/data/internal';
+} from '@grafana/data/unstable';
 
 export interface RowFilterContext {
   source: DataFrame;
@@ -22,11 +23,12 @@ export interface RowFilterContext {
   parentIndex?: number;
 }
 
-export function tableFilterKey(field: Pick<Field, 'name' | 'labels'>, parentIndex?: number) {
+export function tableFilterKey(field: Pick<Field, 'name' | 'labels' | 'state'>, parentIndex?: number) {
   return JSON.stringify([
     field.name,
     Object.entries(field.labels ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     parentIndex,
+    field.state?.uniqueId,
   ]);
 }
 
@@ -35,7 +37,9 @@ export function matchesTableFilter(config: FilterByValueConfig, field: Field, pa
     config.options.target?.parentIndex === parentIndex &&
     config.options.filters.some((predicate) =>
       predicate.field
-        ? predicate.field.name === field.name && isEqual(predicate.field.labels, field.labels)
+        ? predicate.field.name === field.name &&
+          isEqual(predicate.field.labels, field.labels) &&
+          (predicate.fieldId === undefined || predicate.fieldId === field.state?.uniqueId)
         : predicate.fieldName === (field.state?.displayName ?? field.name)
     )
   );
@@ -51,7 +55,7 @@ export function activeFilters(
   source: DataFrame
 ): FilterByValueConfig[] {
   const parentKeys = new Map<number, string>();
-  return configs.filter((config): config is FilterByValueConfig => {
+  const active = configs.filter((config): config is FilterByValueConfig => {
     if (!isTableFilter(config, frameKey) || config.disabled) {
       return false;
     }
@@ -66,6 +70,25 @@ export function activeFilters(
     }
     return true;
   });
+  return active.map((config) => withFirstFieldIds(config, source));
+}
+
+// A filter saved without an id applies to the first field with its name and labels, as in the
+// transformer. Giving it that field's id keeps the other fields that share them from claiming it.
+function withFirstFieldIds(config: FilterByValueConfig, source: DataFrame): FilterByValueConfig {
+  if (config.options.target?.parentIndex != null) {
+    return config;
+  }
+  let changed = false;
+  const filters = config.options.filters.map((filter) => {
+    const shared = filter.field && filter.fieldId === undefined ? withIdentity(source, filter.field) : [];
+    if (shared.length < 2) {
+      return filter;
+    }
+    changed = true;
+    return { ...filter, fieldId: getFieldUniqueId(shared[0], source) };
+  });
+  return changed ? { ...config, options: { ...config.options, filters } } : config;
 }
 
 function readFieldFilters(configs: readonly DataTransformerConfig[], context: RowFilterContext) {
@@ -73,7 +96,7 @@ function readFieldFilters(configs: readonly DataTransformerConfig[], context: Ro
     (config): config is FilterByValueConfig =>
       isTableFilter(config, context.frameKey) &&
       !config.disabled &&
-      matchesTableFilter(config, context.field, context.parentIndex)
+      matchesTableFilter(withFirstFieldIds(config, context.source), context.field, context.parentIndex)
   );
 }
 
@@ -88,13 +111,19 @@ export function writeTableFilter(
     (config) => config.options.target?.parentKey == null || config.options.target.parentKey === parentKey
   );
   const target = { frameKey, frameIndex, refId: source.refId, parentIndex, parentKey };
+  // Only fields that share a name and labels need the id. The others keep resolving by name and
+  // labels, which hold when field overrides change display names.
+  const fieldId =
+    parentIndex == null && withIdentity(source, field).length > 1 ? getFieldUniqueId(field, source) : undefined;
+  const withFieldId = fieldId === undefined ? {} : { fieldId };
   const next: FilterByValueConfig = previous
     ? {
         ...previous,
         options: {
           ...previous.options,
           target: { ...previous.options.target, ...target },
-          filters: [{ ...previous.options.filters[0], config: predicate }],
+          // A filter saved before its field shared a name and labels gets the id when edited.
+          filters: [{ ...omit(previous.options.filters[0], 'fieldId'), ...withFieldId, config: predicate }],
         },
       }
     : {
@@ -108,6 +137,7 @@ export function writeTableFilter(
             {
               fieldName: field.state?.displayName ?? field.name,
               field: { name: field.name, labels: field.labels },
+              ...withFieldId,
               config: predicate,
             },
           ],
@@ -126,6 +156,10 @@ export function writeTableFilter(
   );
   const index = insertion < 0 ? current.length : insertion;
   return [...current.slice(0, index), next, ...current.slice(index)];
+}
+
+function withIdentity(frame: DataFrame, identity: Pick<Field, 'name' | 'labels'>) {
+  return frame.fields.filter((field) => field.name === identity.name && isEqual(field.labels, identity.labels));
 }
 
 export function clearFieldFilter(current: readonly DataTransformerConfig[], context: RowFilterContext) {

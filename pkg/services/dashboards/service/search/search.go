@@ -14,14 +14,15 @@ import (
 var (
 	// These fields exist at the top-level of DashboardHit
 	standardFields = map[string]string{
-		resource.SEARCH_FIELD_SCORE:            "",
-		resource.SEARCH_FIELD_TITLE:            "",
-		resource.SEARCH_FIELD_FOLDER:           "",
-		resource.SEARCH_FIELD_TAGS:             "",
-		resource.SEARCH_FIELD_DESCRIPTION:      "",
-		resource.SEARCH_FIELD_MANAGER_ID:       "",
-		resource.SEARCH_FIELD_MANAGER_KIND:     "",
-		resource.SEARCH_FIELD_OWNER_REFERENCES: "",
+		resource.SEARCH_FIELD_SCORE:               "",
+		resource.SEARCH_FIELD_TITLE:               "",
+		resource.SEARCH_FIELD_FOLDER:              "",
+		resource.SEARCH_FIELD_TAGS:                "",
+		resource.SEARCH_FIELD_DESCRIPTION:         "",
+		resource.SEARCH_FIELD_MANAGER_ID:          "",
+		resource.SEARCH_FIELD_MANAGER_KIND:        "",
+		resource.SEARCH_FIELD_MANAGER_ALLOW_EDITS: "",
+		resource.SEARCH_FIELD_OWNER_REFERENCES:    "",
 	}
 
 	APISearchIncludeFields = []string{
@@ -156,6 +157,9 @@ func ParseResults(result *resourcepb.ResourceSearchResponse, offset int64) (v0al
 		hit.ManagedBy.ID, _ = values[resource.SEARCH_FIELD_MANAGER_ID].(string)
 		if managerKind, ok := values[resource.SEARCH_FIELD_MANAGER_KIND].(string); ok {
 			hit.ManagedBy.Kind = utils.ManagerKind(managerKind)
+		}
+		if allowEdits, ok := values[resource.SEARCH_FIELD_MANAGER_ALLOW_EDITS].(bool); ok {
+			hit.ManagedBy.AllowEdits = &allowEdits
 		}
 		hit.OwnerReferences, _ = values[resource.SEARCH_FIELD_OWNER_REFERENCES].([]string)
 		if row.Score != nil {

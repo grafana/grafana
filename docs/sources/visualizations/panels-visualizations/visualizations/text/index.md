@@ -26,7 +26,7 @@ weight: 100
 The new text panel is currently in public preview.
 Grafana Labs offers limited support, and breaking changes might occur prior to the feature being made generally available.
 
-To use this feature, enable the `grafana.newTextPanel` and `text.newFeatures` feature toggles in your Grafana configuration file or contact Support.
+To use this feature, enable the `grafana.newTextPanel` feature toggle in your Grafana configuration file or contact Support.
 
 For information about the generally available experience, refer to the [latest OSS documentation](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/text/).
 {{< /admonition >}}
@@ -182,6 +182,72 @@ For example, the following HTML shows a card with the theme's background, border
 The variable works in Markdown and HTML modes, and in the output of Handlebars templates.
 For example, use `{{#if}}` to choose a success or error color for each row.
 
+## Style content with custom CSS
+
+In HTML mode, you can write a stylesheet for the visualization instead of repeating inline `style` attributes.
+Use CSS classes to keep the content short and to style repeated markup, such as the rows of a **Per row** render, in one place.
+
+To add CSS to a text visualization, complete the following steps:
+
+1. Set the mode to **HTML**.
+1. In the editor, switch from the template file to the **CSS** file.
+1. Enter your CSS.
+1. Add matching `class` attributes to the HTML content.
+
+The preview applies your CSS as you type, and the saved visualization applies it in the same way.
+
+For example, the following HTML uses two classes:
+
+```html
+<div class="status-card">
+  <strong>checkout</strong>
+  <span class="status-card__value">182 ms</span>
+</div>
+```
+
+The following CSS styles those classes with the colors of the current Grafana theme:
+
+```css
+.status-card {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  background: ${__theme.colors.background.secondary};
+  border: 1px solid ${__theme.colors.border.weak};
+  border-radius: ${__theme.shape.radius.default};
+}
+
+.status-card__value {
+  color: ${__theme.colors.text.secondary};
+}
+```
+
+Grafana saves the stylesheet in the `css` option of the panel.
+
+### CSS behavior
+
+Keep the following in mind when you write CSS for a text visualization:
+
+- **HTML mode only**: Grafana ignores the stylesheet in Markdown and Code modes.
+- **Isolated frame**: Grafana applies the stylesheet inside the [protected frame](#security-and-external-content) that renders the content. Your CSS styles the panel content and can't change the rest of the dashboard. Adding CSS also renders the content in the frame when the visualization has no query data.
+- **Theme variables**: Use `${__theme.<PATH>}` to read a value from the current Grafana theme, such as `${__theme.colors.text.primary}`. Grafana replaces the variable before it applies the CSS, and updates it when a user switches themes. The editor suggests available paths as you type. If a path doesn't resolve to a value, Grafana leaves it unchanged.
+- **Dashboard variables**: Dashboard variables stay literal in the stylesheet. To use a variable or a query value in a style, put it in an inline `style` attribute in the HTML content.
+- **External resources**: Stylesheets that load fonts, images, or other CSS from a URL follow the same [blocking and approval rules](#review-blocked-resources) as other content in the frame.
+- **Size limit**: Grafana applies only the first 100,000 characters of CSS. The limit includes the characters that theme variables add, and the editor shows a warning when you go over it.
+
+## Content size limits
+
+To keep dashboards responsive, a text visualization renders at most 100,000 characters and 1,000 rows of query data.
+The character limit applies to Markdown and HTML modes, after Grafana replaces variables and runs Handlebars templates.
+When content goes over a limit, Grafana cuts off the rest and shows a **Content truncated** notice in the panel footer.
+To show more rows, set **Render mode** to **Per row** and use [pagination](#page-size).
+
+The character limit includes base64-encoded `data:` images, so a large embedded image can push the content over the limit and fail to display.
+To show a larger image, either:
+
+- **Compress it**: Convert it to JPEG or WebP, or reduce its dimensions.
+- **Host it**: Reference the image by URL. When the visualization has query data, you must [allow the image source](#review-blocked-resources) before it loads.
+
 ## Security and external content
 
 When a text visualization has query data, Grafana renders its content in an isolated frame.
@@ -243,7 +309,7 @@ Only allow websites that you trust with the data on the dashboard.
 
 ### Panel options
 
-{{< docs/shared lookup="visualizations/panel-options.md" source="grafana" version="<GRAFANA_VERSION>" >}}
+{{< docs/shared lookup="visualizations/panel-options-2.md" source="grafana" version="<GRAFANA_VERSION>" >}}
 
 ### Data options
 

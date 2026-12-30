@@ -1,7 +1,6 @@
 package acimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -19,7 +18,7 @@ import (
 // trusted requester context rather than reconstructing it from the user table.
 func addContractUserGrant(t *testing.T, sql db.DB, name string, orgID, userID int64, permission accesscontrol.Permission) {
 	t.Helper()
-	require.NoError(t, sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		now := time.Now()
 		role := accesscontrol.Role{Name: name, UID: name, OrgID: orgID, Created: now, Updated: now}
 		if _, err := sess.Insert(&role); err != nil {
@@ -60,7 +59,7 @@ func TestIntegrationGetUserPermissions_ContractSources(t *testing.T) {
 			for _, role := range []org.RoleType{org.RoleViewer, org.RoleEditor, org.RoleAdmin, org.RoleNone} {
 				t.Run(string(role), func(t *testing.T) {
 					requester := &user.SignedInUser{UserID: 7, UserUID: "8", OrgID: 1, OrgRole: role}
-					got, err := s.GetUserPermissions(context.Background(), requester, accesscontrol.Options{})
+					got, err := s.GetUserPermissions(t.Context(), requester, accesscontrol.Options{})
 					require.NoError(t, err)
 					require.ElementsMatch(t, []accesscontrol.Permission{
 						{Action: "dashboards:read", Scope: "dashboards:uid:direct"},
@@ -70,7 +69,7 @@ func TestIntegrationGetUserPermissions_ContractSources(t *testing.T) {
 					}, got)
 				})
 			}
-			got, err := s.GetUserPermissions(context.Background(), &user.SignedInUser{
+			got, err := s.GetUserPermissions(t.Context(), &user.SignedInUser{
 				UserID: 9, UserUID: "unassigned", OrgID: 1, OrgRole: org.RoleNone,
 			}, accesscontrol.Options{})
 			require.NoError(t, err)

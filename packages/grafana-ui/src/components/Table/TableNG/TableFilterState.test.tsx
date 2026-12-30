@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import {
   applyFieldOverrides,
+  cacheFieldDisplayNames,
   createTheme,
   DataTransformerID,
   FieldType,
@@ -10,13 +11,19 @@ import {
   toDataFrame,
   type DataTransformerConfig,
 } from '@grafana/data';
-import { FilterByValueMatch, FilterByValueType, type FilterByValueConfig } from '@grafana/data/internal';
+import {
+  cacheFieldUniqueIds,
+  FilterByValueMatch,
+  FilterByValueType,
+  type FilterByValueConfig,
+} from '@grafana/data/internal';
 import { selectors } from '@grafana/e2e-selectors';
 import { faro, LogLevel } from '@grafana/faro-web-sdk';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { type PanelRuntimeTransformations } from '../../PanelChrome/PanelContext';
 
+import { useFilterPopupState } from './Filter/useFilterPopupState';
 import { TableFilterProvider, useTableFilters } from './TableFilterContext';
 import { TableNG } from './TableNG';
 
@@ -533,9 +540,8 @@ it('uses local filter state without row transformations enabled', async () => {
   expect(screen.getByRole('gridcell', { name: 'alpha' })).toBeInTheDocument();
 });
 
-it('hides local filters for fields with duplicate identities', () => {
-  const { props } = setup();
-  props.data = applyFieldOverrides({
+function sharedNames(displayNames: [string, string], unique = 'Unique') {
+  return applyFieldOverrides({
     data: [
       toDataFrame({
         fields: [
@@ -543,19 +549,19 @@ it('hides local filters for fields with duplicate identities', () => {
             name: 'x',
             type: FieldType.string,
             values: ['a1', 'a2', 'a3'],
-            config: { displayName: 'First', custom: { filterable: true } },
+            config: { displayName: displayNames[0], custom: { filterable: true } },
           },
           {
             name: 'x',
             type: FieldType.string,
             values: ['b1', 'b2', 'b3'],
-            config: { displayName: 'Second', custom: { filterable: true } },
+            config: { displayName: displayNames[1], custom: { filterable: true } },
           },
           {
             name: 'y',
             type: FieldType.string,
             values: ['c1', 'c2', 'c3'],
-            config: { displayName: 'Unique', custom: { filterable: true } },
+            config: { displayName: unique, custom: { filterable: true } },
           },
         ],
       }),
@@ -564,13 +570,152 @@ it('hides local filters for fields with duplicate identities', () => {
     theme: createTheme(),
     replaceVariables: (value) => value,
   })[0];
+}
+
+it('shows filters for fields that share a name but not a display name', () => {
+  const { props } = setup();
+  props.data = sharedNames(['First', 'Second']);
 
   render(<TableNG {...props} rowTransformationsEnabled={false} rowTransformations={undefined} />);
 
-  expect(screen.getByRole('gridcell', { name: 'b2' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Filter Unique' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Filter First' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Filter Second' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Filter First' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Filter Second' })).toBeInTheDocument();
+});
+
+it('writes, reads and clears the filter of each field that shares a name', () => {
+  const { props, api } = setup();
+  props.data = sharedNames(['First', 'Second']);
+  // As TableNG does before any header can filter.
+  cacheFieldDisplayNames([props.data]);
+  cacheFieldUniqueIds([props.data]);
+  const [first, second, unique] = props.data.fields;
+  const { result } = renderHook(useTableFilters, {
+    wrapper: ({ children }) => <TableFilterProvider props={props}>{children}</TableFilterProvider>,
+  });
+
+  act(() => result.current!.applyFilter(second, { id: 'inSet', options: { mode: 'display', values: ['b2'] } }));
+  expect(api.get('table')[0].options.filters[0]).toMatchObject({
+    fieldName: 'Second',
+    field: { name: 'x' },
+    fieldId: 'Second',
+  });
+  expect(result.current!.getFilters(first)).toEqual([]);
+  expect(result.current!.getFilters(second)).toHaveLength(1);
+
+  act(() => result.current!.applyFilter(first, { id: 'inSet', options: { mode: 'display', values: ['a3'] } }));
+  expect(api.get('table')).toHaveLength(2);
+  expect(result.current!.getFilters(first)[0].options.filters[0].fieldName).toBe('First');
+
+  act(() => result.current!.clearFilter(first));
+  expect(api.get('table')).toHaveLength(1);
+  expect(result.current!.getFilters(second)).toHaveLength(1);
+
+  // A field with its own name and labels needs no id.
+  act(() => result.current!.applyFilter(unique, { id: 'inSet', options: { mode: 'display', values: ['c1'] } }));
+  expect(result.current!.getFilters(unique)[0].options.filters[0]).not.toHaveProperty('fieldId');
+});
+
+it('filters rows by the one field that a unique id picks out', () => {
+  const { props, api, filter } = setup();
+  props.data = sharedNames(['First', 'Second']);
+  const pick = (displayName: string, values: string[]) => {
+    const config = filter(displayName, values);
+    config.options.filters[0].field = { name: 'x' };
+    config.options.filters[0].fieldId = displayName;
+    return config;
+  };
+
+  api.set('table', [pick('Second', ['b2'])]);
+  const { unmount } = render(<TableNG {...props} />);
+  expect(screen.getByRole('gridcell', { name: 'a2' })).toBeInTheDocument();
+  expect(screen.queryByRole('gridcell', { name: 'a1' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('gridcell', { name: 'a3' })).not.toBeInTheDocument();
+  unmount();
+
+  api.set('table', [pick('First', ['a3']), pick('Second', ['b2'])]);
+  render(<TableNG {...props} />);
+  expect(screen.queryByRole('gridcell', { name: 'a2' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('gridcell', { name: 'a3' })).not.toBeInTheDocument();
+});
+
+const inSet = (values: string[]) => ({ id: 'inSet', options: { mode: 'display', values } });
+const firstColumn = () =>
+  screen
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('gridcell')[0].textContent);
+
+it('keeps a saved filter on the first field when a refresh adds one with the same name and labels', () => {
+  const { props, api } = setup();
+  const before = sharedNames(['First', 'Second']);
+  props.data = { ...before, fields: [before.fields[0], before.fields[2]] };
+  const { result, rerender } = renderHook(useTableFilters, {
+    wrapper: ({ children }) => <TableFilterProvider props={props}>{children}</TableFilterProvider>,
+  });
+  act(() => result.current!.applyFilter(props.data.fields[0], inSet(['a2'])));
+  const saved = api.get('table')[0];
+  expect(saved.options.filters[0]).not.toHaveProperty('fieldId');
+
+  props.data = sharedNames(['First', 'Second']);
+  cacheFieldUniqueIds([props.data]);
+  rerender();
+  const [first, second] = props.data.fields;
+  expect(result.current!.getFilters(first)).toHaveLength(1);
+  expect(result.current!.getFilters(second)).toEqual([]);
+
+  act(() => result.current!.applyFilter(second, inSet(['b3'])));
+  expect(api.get('table')[0]).toBe(saved);
+  expect(api.get('table')[1].options.filters[0]).toMatchObject({ field: { name: 'x' }, fieldId: 'Second' });
+
+  // Editing the field the saved filter applies to gives it that field's id.
+  act(() => result.current!.applyFilter(first, inSet(['a3'])));
+  expect(api.get('table')[0].options.filters[0]).toMatchObject({ fieldId: 'First', config: inSet(['a3']) });
+
+  act(() => result.current!.clearFilter(second));
+  expect(api.get('table')).toHaveLength(1);
+  expect(result.current!.getFilters(first)).toHaveLength(1);
+});
+
+it('filters each field that shares a name from its header after a refresh, in local mode', async () => {
+  const { props } = setup();
+  const local = { ...props, rowTransformationsEnabled: false, rowTransformations: undefined, localFilterScope: 'A' };
+  const user = userEvent.setup();
+  const before = sharedNames(['First', 'Second']);
+  const { rerender } = render(
+    <TableNG {...local} data={{ ...before, fields: [before.fields[0], before.fields[2]] }} />
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Filter First' }));
+  await user.click(screen.getByRole('checkbox', { name: 'a2' }));
+  await user.click(screen.getByRole('checkbox', { name: 'a3' }));
+  await user.click(screen.getByRole('button', { name: 'Ok' }));
+  expect(firstColumn()).toEqual(['a2', 'a3']);
+
+  rerender(<TableNG {...local} data={sharedNames(['First', 'Second'])} />);
+  expect(firstColumn()).toEqual(['a2', 'a3']);
+  await user.click(screen.getByRole('button', { name: 'Filter Second' }));
+  expect(screen.queryByRole('button', { name: 'Clear filter' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('checkbox', { name: 'b3' }));
+  await user.click(screen.getByRole('button', { name: 'Ok' }));
+  expect(firstColumn()).toEqual(['a3']);
+});
+
+it('keeps filters through display name overrides, except one whose saved id the override changes', () => {
+  const { props, api, filter } = setup();
+  props.data = sharedNames(['First', 'Second']);
+  const byName = filter('Unique', ['c2', 'c3']);
+  byName.options.filters[0].field = { name: 'y' };
+  const byId = filter('Second', ['b2']);
+  byId.options.filters[0].field = { name: 'x' };
+  byId.options.filters[0].fieldId = 'Second';
+  api.set('table', [byName, byId]);
+  const { rerender } = render(<TableNG {...props} />);
+  expect(firstColumn()).toEqual(['a2']);
+
+  // The id named the old display name, so that filter stops applying rather than move to First.
+  rerender(<TableNG {...props} data={sharedNames(['First', 'Later'], 'Renamed')} />);
+  expect(firstColumn()).toEqual(['a2', 'a3']);
+  expect(api.get('table')).toEqual([byName, byId]);
 });
 
 it('clears an active filter when its field stops being filterable', () => {
@@ -595,4 +740,34 @@ it('does not clear an opaque filter when its field is not filterable', () => {
 
   expect(api.get('table')).toEqual([opaque]);
   expect(screen.queryByRole('button', { name: 'Filter Name' })).not.toBeInTheDocument();
+});
+
+it('keeps an unsupported filter popup closed until the user reopens the editable filter', () => {
+  const { props, api, filter } = setup();
+  const editable = filter('Name', ['alpha']);
+  const opaque = filter('Name', ['alpha']);
+  opaque.options.filters[0].config = { id: 'isNotNull', options: {} };
+  api.set('table', [editable]);
+  const { result } = renderHook(
+    () =>
+      useFilterPopupState({
+        name: 'Name',
+        field: props.data.fields[0],
+        crossFilterRows: {},
+        crossFilterTailRows: [],
+      }),
+    { wrapper: ({ children }) => <TableFilterProvider props={props}>{children}</TableFilterProvider> }
+  );
+
+  act(() => result.current.setPopoverVisible(true));
+  expect(result.current.isPopoverVisible).toBe(true);
+  act(() => api.set('table', [opaque]));
+  expect(result.current.unsupportedReason).toBe('uneditable');
+  expect(result.current.isPopoverVisible).toBe(false);
+
+  act(() => api.set('table', [editable]));
+  expect(result.current.filterEnabled).toBe(true);
+  expect(result.current.isPopoverVisible).toBe(false);
+  act(() => result.current.setPopoverVisible((visible) => !visible));
+  expect(result.current.isPopoverVisible).toBe(true);
 });

@@ -131,7 +131,7 @@ func createTestPlaylist(t *testing.T, playlistSvc *legacyPlaylistService, orgID 
 		OrgId:    orgID,
 	}
 
-	result, err := playlistSvc.Create(context.Background(), cmd)
+	result, err := playlistSvc.Create(t.Context(), cmd)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotEmpty(t, result.UID)

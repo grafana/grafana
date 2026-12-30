@@ -42,6 +42,7 @@ export function ElementEditPaneRenderer({ model }: SceneComponentProps<ElementEd
             {categories.map((cat) => cat.renderElement())}
           </div>
         </ScrollContainer>
+        {element.renderFooter?.()}
       </div>
     </OptionsPaneReadOnlyProvider>
   );

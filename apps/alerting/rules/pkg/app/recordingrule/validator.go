@@ -40,18 +40,18 @@ func validateFolderAndSequenceMembership(ctx context.Context, r *model.Recording
 		}
 	}
 
-	if action == resource.AdmissionActionUpdate && oldRule != nil && cfg.MembershipResolver != nil {
+	if action == resource.AdmissionActionUpdate && oldRule != nil && cfg.ResolveSequenceMemberships != nil {
 		oldFolderUID := ""
 		if oldRule.Annotations != nil {
 			oldFolderUID = oldRule.Annotations[model.FolderAnnotationKey]
 		}
 		if oldFolderUID != folderUID {
-			memberships, err := cfg.MembershipResolver.Resolve(ctx, []string{r.Name})
+			memberships, _, err := cfg.ResolveSequenceMemberships(ctx, r.Namespace, []string{r.Name}, nil)
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", r.Name, err)
 			}
-			if memberships[r.Name].Found {
-				return fmt.Errorf("cannot move rule %q to folder %q because it belongs to rule sequence %q", r.Name, folderUID, memberships[r.Name].SequenceUID)
+			if seq, ok := memberships[r.Name]; ok {
+				return fmt.Errorf("cannot move rule %q to folder %q because it belongs to rule sequence %q", r.Name, folderUID, seq)
 			}
 		}
 	}
@@ -81,13 +81,13 @@ func ValidateDelete(cfg config.RuntimeConfig) validation.ValidateFunc[*model.Rec
 			}
 		}
 		oldRule := req.OldObject
-		if cfg.MembershipResolver != nil {
-			memberships, err := cfg.MembershipResolver.Resolve(ctx, []string{oldRule.Name})
+		if cfg.ResolveSequenceMemberships != nil {
+			memberships, _, err := cfg.ResolveSequenceMemberships(ctx, oldRule.Namespace, []string{oldRule.Name}, nil)
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", oldRule.Name, err)
 			}
-			if memberships[oldRule.Name].Found {
-				return fmt.Errorf("cannot delete rule %q because it belongs to rule sequence %q", oldRule.Name, memberships[oldRule.Name].SequenceUID)
+			if seq, ok := memberships[oldRule.Name]; ok {
+				return fmt.Errorf("cannot delete rule %q because it belongs to rule sequence %q", oldRule.Name, seq)
 			}
 		}
 		return nil

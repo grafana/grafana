@@ -153,12 +153,12 @@ func TestIntegrationProvideServiceAccount_DeleteServiceAccount(t *testing.T) {
 			Role:       string(serviceAccountRole),
 			IsDisabled: isDisabled,
 		}
-		_, err := svc.CreateServiceAccount(context.Background(), int64(testOrgId), saForm)
+		_, err := svc.CreateServiceAccount(t.Context(), int64(testOrgId), saForm)
 		require.NoError(t, err)
 	})
 
 	t.Run("should delete service account", func(t *testing.T) {
-		err := svc.DeleteServiceAccount(context.Background(), int64(testOrgId), 1)
+		err := svc.DeleteServiceAccount(t.Context(), int64(testOrgId), 1)
 		require.NoError(t, err)
 	})
 }

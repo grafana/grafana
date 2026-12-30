@@ -196,6 +196,8 @@ export { VizLegend } from './components/VizLegend/VizLegend';
 export { VizLegendListItem } from './components/VizLegend/VizLegendListItem';
 
 export { Alert, type AlertVariant } from './components/Alert/Alert';
+export { Banner, type BannerProps, type BannerThemeColor, type BannerVariant } from './components/Banner/Banner';
+export { BannerActionButton, type BannerActionButtonProps } from './components/BannerActionButton/BannerActionButton';
 export { Collapse, ControlledCollapse } from './components/Collapse/Collapse';
 export { CollapsableSection } from './components/Collapse/CollapsableSection';
 export { DataLinkButton } from './components/DataLinks/DataLinkButton';
@@ -266,6 +268,11 @@ export { InputControl } from './components/InputControl';
 export { Button, type ButtonVariant, type ButtonProps } from './components/Button/Button';
 export { clearButtonStyles } from './components/Button/StyledButton.styles';
 export { LinkButton } from './components/LinkButton/LinkButton';
+export {
+  GradientButton,
+  type GradientButtonProps,
+  type GradientButtonFill,
+} from './components/GradientButton/GradientButton';
 export { ButtonGroup } from './components/Button/ButtonGroup';
 export { InlineButton, type InlineButtonProps } from './components/Button/InlineButton';
 export { ToolbarButton } from './components/ToolbarButton/ToolbarButton';
@@ -396,10 +403,10 @@ export { VariablesInputModal } from './components/Actions/VariablesInputModal';
 // These will be removed in the future
 // -----------------------------------------------------
 
+export { buildScaleKey, preparePlotFrame } from './graveyard/GraphNG/exports';
 export { GraphNG, type GraphNGProps } from './graveyard/GraphNG/GraphNG';
 export { TimeSeries } from './graveyard/TimeSeries/TimeSeries';
 export { useGraphNGContext } from './graveyard/GraphNG/hooks';
-export { preparePlotFrame, buildScaleKey } from './graveyard/GraphNG/utils';
 export { type GraphNGLegendEvent } from './graveyard/GraphNG/types';
 
 export { ZoomPlugin } from './graveyard/uPlot/plugins/ZoomPlugin';

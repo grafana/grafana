@@ -10,6 +10,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	iamv0 "github.com/grafana/grafana/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/configprovider"
+	"github.com/grafana/grafana/pkg/login/social"
 	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/database"
 	"github.com/grafana/grafana/pkg/services/ssosettings/models"
@@ -21,26 +22,43 @@ import (
 // to Method Not Allowed instead of a generic 500.
 var errReadOnly = apierrors.NewMethodNotSupported(iamv0.SSOSettingResourceInfo.GroupResource(), "write")
 
+type oauthFallbackStrategy interface {
+	ssosettings.FallbackStrategy
+	GetAllProviderConfigs(context.Context) (map[string]map[string]any, error)
+}
+
 // readOnlyDBService serves the SSOSetting kind read-only for a standalone
 // apiserver: it redacts by field name without decrypting (so it needs no secrets
 // service) and rejects writes. Stored rows are served unfiltered; the
 // in-process configurable-providers filter needs per-instance config unavailable here.
 type readOnlyDBService struct {
-	store    ssosettings.Store
-	fallback ssosettings.FallbackStrategy
+	store         ssosettings.Store
+	oauthFallback oauthFallbackStrategy
+	samlFallback  ssosettings.FallbackStrategy
 }
 
 var _ ssosettings.Service = (*readOnlyDBService)(nil)
 
 // ProvideReadOnlyDBService provides a read-only service. With a ConfigProvider,
-// OAuth reads merge stored rows over the tenant's config. A nil cfgProvider serves
-// stored DB rows only.
+// OAuth and SAML reads merge stored rows over the tenant's config. A nil cfgProvider
+// serves stored DB rows only.
 func ProvideReadOnlyDBService(sql legacysql.LegacyDatabaseProvider, cfgProvider configprovider.ConfigProvider) *readOnlyDBService {
 	s := &readOnlyDBService{store: database.ProvideStore(sql)}
 	if cfgProvider != nil {
-		s.fallback = strategies.NewOAuthStrategy(cfgProvider)
+		s.oauthFallback = strategies.NewOAuthStrategy(cfgProvider)
+		s.samlFallback = strategies.NewConfigProviderSAMLStrategy(cfgProvider)
 	}
 	return s
+}
+
+func (s *readOnlyDBService) fallbackFor(provider string) ssosettings.FallbackStrategy {
+	switch {
+	case provider == social.SAMLProviderName:
+		return s.samlFallback
+	case slices.Contains(ssosettings.AllOAuthProviders, provider):
+		return s.oauthFallback
+	}
+	return nil
 }
 
 func (s *readOnlyDBService) List(ctx context.Context) ([]*models.SSOSettings, error) {
@@ -50,7 +68,7 @@ func (s *readOnlyDBService) List(ctx context.Context) ([]*models.SSOSettings, er
 	}
 
 	result := stored
-	if s.fallback != nil {
+	if s.oauthFallback != nil || s.samlFallback != nil {
 		result, err = s.listWithFallback(ctx, stored)
 		if err != nil {
 			return nil, err
@@ -64,20 +82,29 @@ func (s *readOnlyDBService) List(ctx context.Context) ([]*models.SSOSettings, er
 }
 
 func (s *readOnlyDBService) listWithFallback(ctx context.Context, stored []*models.SSOSettings) ([]*models.SSOSettings, error) {
-	result := make([]*models.SSOSettings, 0, len(ssosettings.AllOAuthProviders)+len(stored))
-	// GetProviderConfig reloads every OAuth section on each call.
-	// The settings service caches by namespace and selector.
-	for _, provider := range ssosettings.AllOAuthProviders {
-		system, err := s.fallback.GetProviderConfig(ctx, provider)
+	result := make([]*models.SSOSettings, 0, len(ssosettings.AllOAuthProviders)+1+len(stored))
+	if s.oauthFallback != nil {
+		configs, err := s.oauthFallback.GetAllProviderConfigs(ctx)
 		if err != nil {
 			return nil, err
 		}
-		db := getSettingByProvider(provider, stored)
-		result = append(result, withFallback(db, provider, system))
+		for _, provider := range ssosettings.AllOAuthProviders {
+			db := getSettingByProvider(provider, stored)
+			result = append(result, withFallback(db, provider, configs[provider]))
+		}
+	}
+
+	if s.samlFallback != nil {
+		config, err := s.samlFallback.GetProviderConfig(ctx, social.SAMLProviderName)
+		if err != nil {
+			return nil, err
+		}
+		db := getSettingByProvider(social.SAMLProviderName, stored)
+		result = append(result, withFallback(db, social.SAMLProviderName, config))
 	}
 
 	for _, setting := range stored {
-		if !slices.Contains(ssosettings.AllOAuthProviders, setting.Provider) {
+		if s.fallbackFor(setting.Provider) == nil {
 			result = append(result, setting)
 		}
 	}
@@ -98,7 +125,8 @@ func (s *readOnlyDBService) ListWithRedactedSecrets(ctx context.Context) ([]*mod
 }
 
 func (s *readOnlyDBService) GetForProviderWithRedactedSecrets(ctx context.Context, provider string) (*models.SSOSettings, error) {
-	if s.fallback == nil || !slices.Contains(ssosettings.AllOAuthProviders, provider) {
+	fb := s.fallbackFor(provider)
+	if fb == nil {
 		setting, err := s.store.Get(ctx, provider)
 		if err != nil {
 			return nil, err
@@ -111,7 +139,7 @@ func (s *readOnlyDBService) GetForProviderWithRedactedSecrets(ctx context.Contex
 	if err != nil && !errors.Is(err, ssosettings.ErrNotFound) {
 		return nil, err
 	}
-	system, err := s.fallback.GetProviderConfig(ctx, provider)
+	system, err := fb.GetProviderConfig(ctx, provider)
 	if err != nil {
 		return nil, err
 	}

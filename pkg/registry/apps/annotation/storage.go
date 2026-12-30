@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 )
 
 var (
@@ -18,10 +18,10 @@ var (
 )
 
 type Store interface {
-	Get(ctx context.Context, namespace, name string) (*annotationV0.Annotation, error)
+	Get(ctx context.Context, namespace, name string) (*annotationv1beta1.Annotation, error)
 	List(ctx context.Context, namespace string, opts ListOptions) (*AnnotationList, error)
-	Create(ctx context.Context, annotation *annotationV0.Annotation) (*annotationV0.Annotation, error)
-	Update(ctx context.Context, annotation *annotationV0.Annotation) (*annotationV0.Annotation, error)
+	Create(ctx context.Context, annotation *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error)
+	Update(ctx context.Context, annotation *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error)
 	Delete(ctx context.Context, namespace, name string) error
 	Close() error
 }
@@ -58,7 +58,7 @@ const (
 )
 
 type AnnotationList struct {
-	Items    []annotationV0.Annotation
+	Items    []annotationv1beta1.Annotation
 	Continue string
 }
 

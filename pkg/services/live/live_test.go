@@ -23,6 +23,28 @@ func TestMain(m *testing.M) {
 	testsuite.Run(m)
 }
 
+func TestShutdownStopsNode(t *testing.T) {
+	service, err := setupLiveService(nil, t)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, service.node.Shutdown(context.WithoutCancel(t.Context())))
+	})
+
+	select {
+	case <-service.node.NotifyShutdown():
+		t.Fatal("node stopped before shutdown")
+	default:
+	}
+
+	require.NoError(t, service.Shutdown(t.Context()))
+	select {
+	case <-service.node.NotifyShutdown():
+	default:
+		t.Fatal("shutdown left the node running")
+	}
+	require.NoError(t, service.Shutdown(t.Context()))
+}
+
 func TestIntegration_provideLiveService_RedisUnavailable(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
@@ -86,11 +108,11 @@ func TestProvideService_RegistersScopes(t *testing.T) {
 	// The plugin and datasource scopes need the plugin store, which this setup
 	// leaves nil, so only the scopes that run without it are resolved here.
 	for _, scope := range []string{live.ScopeGrafana, live.ScopeWatch, live.ScopeStream} {
-		_, err := g.GetChannelHandlerFactory(context.Background(), user, scope, "x")
+		_, err := g.GetChannelHandlerFactory(t.Context(), user, scope, "x")
 		require.NotErrorIs(t, err, liveserver.ErrScopeNotAvailable, "scope %s", scope)
 	}
 
-	factory, err := g.GetChannelHandlerFactory(context.Background(), user, live.ScopeGrafana, "dashboard")
+	factory, err := g.GetChannelHandlerFactory(t.Context(), user, live.ScopeGrafana, "dashboard")
 	require.NoError(t, err)
 	require.Same(t, g.GrafanaScope.Dashboards, factory)
 }

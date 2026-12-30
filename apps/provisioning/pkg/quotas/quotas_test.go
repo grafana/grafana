@@ -1,7 +1,6 @@
 package quotas
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -166,7 +165,7 @@ func TestFixedQuotaGetter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			getter := NewFixedQuotaGetter(provisioning.QuotaStatus{
 				MaxResourcesPerRepository: tt.limits.MaxResourcesPerRepository,
 				MaxRepositories:           tt.limits.MaxRepositories,
@@ -560,7 +559,7 @@ func TestQuotaExceededError(t *testing.T) {
 }
 
 func TestFixedQuotaGetter_SetQuotaStatus(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	getter := NewFixedQuotaGetter(provisioning.QuotaStatus{
 		MaxResourcesPerRepository: 100,
 		MaxRepositories:           10,
@@ -583,7 +582,7 @@ func TestFixedQuotaGetter_SetQuotaStatus(t *testing.T) {
 }
 
 func TestFixedQuotaGetter_SetError(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	getter := NewFixedQuotaGetter(provisioning.QuotaStatus{MaxRepositories: 10})
 	lookupErr := errors.New("quota service failed")
 
@@ -608,7 +607,7 @@ func TestFixedQuotaGetter_ImplementsInterface(t *testing.T) {
 		MaxRepositories:           5,
 	})
 
-	ctx := context.Background()
+	ctx := t.Context()
 	status, _ := getter.GetQuotaStatus(ctx, "test-namespace")
 	assert.Equal(t, int64(5), status.MaxRepositories)
 	assert.Equal(t, int64(25), status.MaxResourcesPerRepository)

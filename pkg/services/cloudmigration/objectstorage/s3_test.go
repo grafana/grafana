@@ -2,7 +2,6 @@ package objectstorage
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"math"
 	"mime/multipart"
@@ -22,7 +21,7 @@ func TestPresignedURLUpload(t *testing.T) {
 	t.Run("successfully send data to the server", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		key := "snapshot/uuid/key"
 		data := "sending-some-data"
@@ -77,7 +76,7 @@ func TestPresignedURLUpload(t *testing.T) {
 	t.Run("when the request to the server returns an error, it is propagated", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		key := "snapshot/uuid/key"
 		data := "sending-some-data"

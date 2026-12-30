@@ -1,3 +1,4 @@
+/* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 
@@ -369,8 +370,8 @@ it.each([{ policy: undefined }, { mermaid: { securityLevel: 'strict' as const } 
     const { rerender } = render(<SandboxFrame {...options} />);
     const previous = await frame();
     const staleWindow = previous.contentWindow;
-    const staleChannel = new DOMParser().parseFromString(previous.srcdoc, 'text/html').querySelector('script')!.dataset
-      .channel;
+    const staleChannel = new DOMParser().parseFromString(previous.srcdoc, 'text/html').querySelector('script')!
+      .dataset.channel;
     notify(previous, 'ready');
     rerender(<SandboxFrame {...options} {...change} />);
     const current = await frame();
@@ -396,6 +397,29 @@ it('fails closed if bootstrap or rendering never completes', async () => {
   act(() => jest.advanceTimersByTime(WATCHDOG_TIMEOUT_MS));
   expect(options.onState).toHaveBeenLastCalledWith({ status: 'error', resources: [] });
   expect(element).toBeInTheDocument();
+});
+
+it.each([
+  { name: 'protected', policy: textSandboxPolicy([], '/public/fonts/') },
+  { name: 'legacy', policy: undefined },
+])('sends content to a $name frame whose runtime becomes ready after the watchdog expired', async ({ policy }) => {
+  const options = props({ policy });
+  render(<SandboxFrame {...options} />);
+  const element = await frame();
+  const postMessage = jest.spyOn(element.contentWindow!, 'postMessage').mockImplementation(() => {});
+
+  // A busy main thread (e.g. a large dashboard mounting during a report render) delays the
+  // frame's ready notification until after the watchdog has already fired.
+  act(() => jest.advanceTimersByTime(WATCHDOG_TIMEOUT_MS));
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'error', resources: [] });
+
+  notify(element, 'ready');
+  expect(postMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'render', html: '<p>Private content</p>' }),
+    policy === undefined ? window.location.origin : '*'
+  );
+  notify(element, 'rendered');
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'ready', resources: [] });
 });
 
 it.each([
@@ -809,6 +833,27 @@ it('reuses protected documents for content updates and rejects replies from earl
   );
 });
 
+it('sends panel CSS edits and removal without advancing the content revision', async () => {
+  const options = props();
+  const { rerender } = render(<SandboxFrame {...options} />);
+  const element = await frame();
+  const postMessage = jest.spyOn(element.contentWindow!, 'postMessage').mockImplementation(() => {});
+  notify(element, 'ready');
+  for (const [index, css] of ['p{color:blue}', undefined].entries()) {
+    rerender(<SandboxFrame {...options} css={css} />);
+    expect(postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'styles',
+        revision: 0,
+        styleRevision: index + 1,
+        css,
+        globalCss: undefined,
+      }),
+      '*'
+    );
+  }
+});
+
 it('preserves blocked reports and pending Mermaid loading when styles change', async () => {
   let finish!: (source: string) => void;
   jest.mocked(loadSandboxMermaid).mockReturnValueOnce(
@@ -862,6 +907,36 @@ it('recreates legacy documents on content changes to discard script side effects
   const element = await frame();
   rerender(<SandboxFrame {...options} html="<p>Updated</p>" />);
   expect(await frame()).not.toBe(element);
+});
+
+it('rechecks late blocked reports against the latest panel stylesheet and HTML', async () => {
+  const options = props();
+  const css = 'p { background: url(https://old.test/bg); }';
+  const { rerender } = render(<SandboxFrame {...options} css={css} />);
+  const old = await frame();
+  notify(old, 'ready');
+  rerender(<SandboxFrame {...options} />);
+  expect(await frame()).toBe(old);
+  notify(old, 'blocked', { resources: [{ directive: 'img-src', origin: 'https://old.test' }] });
+  const fresh = await frame();
+  expect(fresh).not.toBe(old);
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'loading', resources: [] });
+  notify(fresh, 'ready');
+  const resources = [{ directive: 'font-src', origin: 'https://current.test' }];
+  notify(fresh, 'blocked', { resources });
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'loading', resources });
+});
+
+it('clears stale consent reports when a panel stylesheet is removed', async () => {
+  const options = props();
+  const css = 'p { background: url(https://blocked.test/bg); }';
+  const { rerender } = render(<SandboxFrame {...options} css={css} />);
+  const element = await frame();
+  notify(element, 'ready');
+  notify(element, 'blocked', { resources: [{ directive: 'img-src', origin: 'https://blocked.test' }] });
+  rerender(<SandboxFrame {...options} />);
+  expect(await frame()).not.toBe(element);
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'loading', resources: [] });
 });
 
 it('recreates blocked documents so unchanged stylesheet violations are reported again', async () => {

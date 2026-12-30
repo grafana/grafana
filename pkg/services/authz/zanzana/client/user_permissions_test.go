@@ -61,7 +61,7 @@ func TestUserPermissionsUncachedAndComplete(t *testing.T) {
 	require.Equal(t, 2, server.calls)
 	require.NotEqual(t, first, second, "an unchanged caller must still observe revoked grants")
 	require.Equal(t, []string{"team-a"}, server.requests[1].GetTeams())
-	require.NoError(t, client.InvalidateUserPermissions(context.Background(), userPermissionsCaller(nil), request))
+	require.NoError(t, client.InvalidateUserPermissions(t.Context(), userPermissionsCaller(nil), request))
 	server.fail = true
 	result, err := client.GetUserPermissions(t.Context(), userPermissionsCaller([]string{"team-b"}), request)
 	require.Equal(t, codes.Unavailable, status.Code(err))
@@ -121,7 +121,7 @@ func newUserPermissionsDeadlineClient(t *testing.T, server *userPermissionsDeadl
 func TestUserPermissionsDeadlineCoversStreamConsumption(t *testing.T) {
 	server := &userPermissionsDeadlineServer{stall: true, firstSent: make(chan struct{})}
 	client := newUserPermissionsDeadlineClient(t, server, 200*time.Millisecond)
-	result, err := client.GetUserPermissions(context.Background(), userPermissionsCaller(nil), types.GetUserPermissionsRequest{Namespace: "default"})
+	result, err := client.GetUserPermissions(t.Context(), userPermissionsCaller(nil), types.GetUserPermissionsRequest{Namespace: "default"})
 	require.Equal(t, codes.DeadlineExceeded, status.Code(err))
 	require.Empty(t, result.Permissions, "deadline must discard the received partial response")
 	select {

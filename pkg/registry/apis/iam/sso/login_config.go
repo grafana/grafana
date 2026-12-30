@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"k8s.io/kube-openapi/pkg/common"
@@ -71,7 +72,7 @@ func (h *LoginConfigHandler) GetAPIRoutes(_ map[string]common.OpenAPIDefinition)
 func (h *LoginConfigHandler) handle(w http.ResponseWriter, req *http.Request) {
 	dto, err := h.build(req.Context())
 	if err != nil {
-		errhttp.Write(req.Context(), err, w)
+		errhttp.Write(req.Context(), backendError(req.Context(), err), w)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -98,13 +99,14 @@ func (h *LoginConfigHandler) build(ctx context.Context) (LoginConfigDTO, error) 
 		OAuth:             map[string]LoginOAuthProvider{},
 	}
 
-	oauth := map[string]struct{}{}
-	for _, p := range ssosettings.AllOAuthProviders {
-		oauth[p] = struct{}{}
-	}
-
 	for _, s := range settings {
 		st := s.Settings
+		if s.Provider == social.LDAPProviderName {
+			if enabled, ok := st["enabled"]; ok {
+				dto.LdapEnabled = truthy(enabled)
+			}
+			continue
+		}
 		if !truthy(st["enabled"]) {
 			continue
 		}
@@ -113,8 +115,8 @@ func (h *LoginConfigHandler) build(ctx context.Context) (LoginConfigDTO, error) 
 			dto.SamlName, _ = st["name"].(string)
 			continue
 		}
-		if _, ok := oauth[s.Provider]; !ok {
-			continue // LDAP and anything non-OAuth are handled via cfg, not the oauth map.
+		if !slices.Contains(ssosettings.AllOAuthProviders, s.Provider) {
+			continue
 		}
 		name, _ := st["name"].(string)
 		icon, _ := st["icon"].(string)

@@ -17,6 +17,8 @@ export interface FolderDTO extends WithAccessControlMetadata {
   managedBy?: ManagerKind;
   /** Identity of the managing system (`grafana.app/managerId`), e.g. the repository name. Only set by the app platform API. */
   managerId?: string;
+  /** Whether the manager lets the folder be edited outside it (`grafana.app/managerAllowsEdits`). Only set by the app platform API. */
+  managerAllowsEdits?: boolean;
 
   // The API does actually return a full FolderDTO here, but we want to restrict it to just a few properties
   parents?: FolderParent[];

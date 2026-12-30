@@ -2,6 +2,7 @@ package informer
 
 import (
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -261,4 +262,26 @@ func (r RelistRecorder) Projection(keysOnly bool) {
 	if counter != nil {
 		counter.Inc()
 	}
+}
+
+// ControllerMetrics are the relist and freshness metrics shared by every
+// controller's delta source in a process. They register on first Get, so a
+// process that runs no controller registers nothing.
+type ControllerMetrics struct {
+	reg       prometheus.Registerer
+	once      sync.Once
+	relist    *RelistProjectionMetrics
+	freshness *FreshnessMetrics
+}
+
+func NewControllerMetrics(reg prometheus.Registerer) *ControllerMetrics {
+	return &ControllerMetrics{reg: reg}
+}
+
+func (m *ControllerMetrics) Get() (*RelistProjectionMetrics, *FreshnessMetrics) {
+	m.once.Do(func() {
+		m.relist = NewRelistProjectionMetrics(m.reg)
+		m.freshness = NewFreshnessMetrics(m.reg)
+	})
+	return m.relist, m.freshness
 }

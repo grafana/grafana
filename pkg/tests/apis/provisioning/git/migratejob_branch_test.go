@@ -1,7 +1,6 @@
 package git
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,7 +20,7 @@ import (
 // a regular sync runs on the configured branch.
 func TestIntegrationProvisioning_MigrateToBranch(t *testing.T) {
 	helper := sharedGitHelper(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Two unmanaged dashboards created directly via the API.
 	dash1 := helper.LoadYAMLOrJSONFile("../exportunifiedtorepository/dashboard-test-v1.yaml")
@@ -90,7 +89,7 @@ func TestIntegrationProvisioning_MigrateToBranch(t *testing.T) {
 // instance and leaves the other unmanaged resources untouched.
 func TestIntegrationProvisioning_SelectiveMigrateToBranch(t *testing.T) {
 	helper := sharedGitHelper(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Two unmanaged dashboards; only the first is migrated.
 	dash1 := helper.LoadYAMLOrJSONFile("../exportunifiedtorepository/dashboard-test-v1.yaml")

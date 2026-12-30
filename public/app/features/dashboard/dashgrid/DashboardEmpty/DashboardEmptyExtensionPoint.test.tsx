@@ -2,7 +2,7 @@ import { render, screen } from 'test/test-utils';
 
 import { PluginExtensionPoints } from '@grafana/data';
 import { setPluginComponentsHook } from '@grafana/runtime';
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { createComponentWithMeta } from 'app/features/plugins/extensions/usePluginComponents';
 
 import { DashboardEmptyExtensionPoint } from './DashboardEmptyExtensionPoint';
@@ -26,7 +26,7 @@ function registerEmptyStateComponent(pluginId: string) {
 }
 
 it('renders the setup guide extension instead of the default UI', () => {
-  registerEmptyStateComponent(SETUPGUIDE_PLUGIN_ID);
+  registerEmptyStateComponent(SETUPGUIDE_APP_ID);
 
   render(<DashboardEmptyExtensionPoint renderDefaultUI={renderDefaultUI} />);
 

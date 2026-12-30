@@ -229,6 +229,14 @@ func TestIdentityQueries(t *testing.T) {
 					}),
 				},
 				{
+					Name: "teams_name",
+					Data: listTeams(&ListTeamQuery{
+						OrgID:      42,
+						Name:       "Operations",
+						Pagination: common.Pagination{Limit: 2},
+					}),
+				},
+				{
 					Name: "teams_page_1",
 					Data: listTeams(&ListTeamQuery{
 						Pagination: common.Pagination{Limit: 5},
@@ -293,6 +301,22 @@ func TestIdentityQueries(t *testing.T) {
 					Data: listUsers(&ListUserQuery{
 						Login:      "testuser",
 						Pagination: common.Pagination{Limit: 5},
+					}),
+				},
+				{
+					Name: "users_email_fold_case",
+					Data: listUsers(&ListUserQuery{
+						Email:      "Test@Example.com",
+						FoldCase:   true,
+						Pagination: common.Pagination{Limit: 2},
+					}),
+				},
+				{
+					Name: "users_login_fold_case",
+					Data: listUsers(&ListUserQuery{
+						Login:      "TestUser",
+						FoldCase:   true,
+						Pagination: common.Pagination{Limit: 2},
 					}),
 				},
 			},

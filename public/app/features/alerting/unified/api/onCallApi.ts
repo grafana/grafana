@@ -19,7 +19,9 @@ interface OnCallPaginatedResult<T> {
   total_pages: number;
 }
 
-export const SHIFTS_LOOKAHEAD_DAYS = 30;
+// Matches the IRM app's "Your schedule" window. A 14-person weekly rotation puts a user's shift 98 days out,
+// so a month-long window hides it; the engine caps a schedule's events, so the wider window stays cheap.
+export const SHIFTS_LOOKAHEAD_DAYS = 183;
 export const SCHEDULE_PAGE_SIZE = 100;
 // Org-wide teams can own hundreds of schedules; the homepage stops the team list after this many pages.
 const SCHEDULE_MAX_PAGES = 5;

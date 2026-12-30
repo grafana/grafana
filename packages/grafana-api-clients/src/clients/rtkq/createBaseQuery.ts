@@ -29,9 +29,9 @@ export function createBaseQuery(options: CreateBaseQueryOptions): BaseQueryFn<Re
           headers['Content-Type'] = 'application/json-patch+json';
         }
 
-        // Add Content-Type header if not already set
+        // Router-served unstructured resources do not support strategic merge patches.
         if (!headers['Content-Type']) {
-          headers['Content-Type'] = 'application/strategic-merge-patch+json';
+          headers['Content-Type'] = 'application/merge-patch+json';
         }
       }
 

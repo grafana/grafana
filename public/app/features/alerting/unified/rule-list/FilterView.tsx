@@ -1,13 +1,17 @@
+import { removeListener } from '@reduxjs/toolkit';
 import { bufferCountOrTime, tap } from 'ix/asynciterable/operators';
-import { useCallback, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useUnmount } from 'react-use';
 
 import { Trans, t } from '@grafana/i18n';
 import { EmptyState, Stack } from '@grafana/ui';
+import { addListener, useDispatch } from 'app/types/store';
 
 import { withPerformanceLogging } from '../Analytics';
+import { ruleDeleted } from '../components/rule-viewer/DeleteModal';
 import { isLoading, useAsync } from '../hooks/useAsync';
-import { type RulesFilter } from '../search/rulesSearchParser';
+import { useRouteProxyActive } from '../plugin-proxy/withRouteProxy';
+import { RuleSource, type RulesFilter } from '../search/rulesSearchParser';
 import { hashRule } from '../utils/rule-id';
 
 import { DataSourceRuleLoader } from './DataSourceRuleLoader';
@@ -20,6 +24,7 @@ import {
   DataSourceManagedRulesBanner,
   SearchDataSourceManagedRulesButton,
 } from './components/DataSourceManagedRulesNotice';
+import { RulesSourcesErrorNotice } from './components/RulesSourcesErrorNotice';
 import {
   type GrafanaRuleWithOrigin,
   type PromRuleWithOrigin,
@@ -33,10 +38,33 @@ interface FilterViewProps {
 }
 
 export function FilterView({ filterState }: FilterViewProps) {
+  const searchInvalidationKey = useSearchInvalidationKey();
+
   // ⚠️ We use a key to force the component to unmount and remount when the filter state changes
   // filterState is a complex object including arrays and is constructed from URL params
   // so even for the same params we get a new object or new properties in it
-  return <FilterViewResults filterState={filterState} key={JSON.stringify(filterState)} />;
+  return (
+    <FilterViewResults filterState={filterState} key={`${JSON.stringify(filterState)}-${searchInvalidationKey}`} />
+  );
+}
+
+/**
+ * Changes whenever a rule is deleted, to run the search again: its results don't update themselves.
+ */
+function useSearchInvalidationKey() {
+  const dispatch = useDispatch();
+  const [invalidationKey, setInvalidationKey] = useState(0);
+
+  useEffect(() => {
+    const listener = { actionCreator: ruleDeleted, effect: () => setInvalidationKey((key) => key + 1) };
+    dispatch(addListener(listener));
+    // removeListener finds the listener by its action and effect, so it gets the same object.
+    return () => {
+      dispatch(removeListener(listener));
+    };
+  }, [dispatch]);
+
+  return invalidationKey;
 }
 
 type KeyedRuleWithOrigin = RuleWithOrigin & {
@@ -58,7 +86,12 @@ function FilterViewResults({ filterState }: FilterViewProps) {
   const [transitionPending, startTransition] = useTransition();
 
   /* this hook returns a function that creates an AsyncIterable<RuleWithOrigin> which we will use to populate the front-end */
-  const getFilteredRulesIterator = useFilteredRulesIteratorProvider();
+  const {
+    getFilteredRulesIterator,
+    isLoading: isLoadingRulesSources,
+    error: rulesSourcesError,
+  } = useFilteredRulesIteratorProvider();
+  const routeProxyActive = useRouteProxyActive();
 
   const iteration = useRef<{
     rulesBatchIterator: AsyncIterator<RuleWithOrigin[]>;
@@ -67,6 +100,9 @@ function FilterViewResults({ filterState }: FilterViewProps) {
 
   const [rules, setRules] = useState<KeyedRuleWithOrigin[]>([]);
   const [doneSearching, setDoneSearching] = useState(false);
+  // The search keeps the rules sources that it starts with. So its warning stays when a later retry of the list
+  // succeeds, until the search runs again.
+  const [searchRulesSourcesError, setSearchRulesSourcesError] = useState<Error>();
 
   // Lazy initialization of useRef
   // https://18.react.dev/reference/react/useRef#how-to-avoid-null-checks-when-initializing-use-ref-later
@@ -81,7 +117,11 @@ function FilterViewResults({ filterState }: FilterViewProps) {
        * ⚠️ Make sure we are returning / using a "iterator" and not an "iterable" since the iterable is only a blueprint
        * and the iterator will allow us to exhaust the iterable in a stateful way
        */
-      const { iterable, abortController } = getFilteredRulesIterator(filterState, getFilteredRulesLimits(filterState));
+      const { iterable, abortController, rulesSourcesError } = getFilteredRulesIterator(
+        filterState,
+        getFilteredRulesLimits(filterState)
+      );
+      setSearchRulesSourcesError(rulesSourcesError);
       const rulesBatchIterator = iterable
         .pipe(
           bufferCountOrTime(FRONTEND_LIST_PAGE_SIZE, 1000),
@@ -138,23 +178,44 @@ function FilterViewResults({ filterState }: FilterViewProps) {
     return 'searching';
   }, [doneSearching, loadingAborted]);
 
+  // The first page load builds the iterator, and the iterator keeps its rules sources. So a search that uses the
+  // data source-managed rules sources waits for their list before the first page load.
+  const usesExternalRulesSources = !routeProxyActive && filterState.ruleSource !== RuleSource.Grafana;
+  if (usesExternalRulesSources && isLoadingRulesSources && state.status === 'not-executed') {
+    return (
+      <ul aria-label={t('alerting.filter-view-results.aria-label-filteredrulelist', 'filtered-rule-list')}>
+        <AlertRuleListItemSkeleton />
+        <AlertRuleListItemSkeleton />
+      </ul>
+    );
+  }
+
+  const nextSearchRulesSourcesError = usesExternalRulesSources ? rulesSourcesError : undefined;
+  const shownRulesSourcesError =
+    state.status === 'not-executed' ? nextSearchRulesSourcesError : searchRulesSourcesError;
+  const rulesSourcesErrorNotice = <RulesSourcesErrorNotice error={shownRulesSourcesError} />;
+
   /* If we don't have any rules and have exhausted all sources, show a EmptyState */
   if (noRulesFound && doneSearching) {
     return (
-      <EmptyState variant="not-found" message="No matching rules found">
-        <Stack direction="column" alignItems="center" gap={2}>
-          <Trans i18nKey="alerting.rule-list.filter-view.no-rules-found">
-            No alert or recording rules matched your current set of filters.
-          </Trans>
-          <SearchDataSourceManagedRulesButton />
-        </Stack>
-      </EmptyState>
+      <>
+        {rulesSourcesErrorNotice}
+        <EmptyState variant="not-found" message="No matching rules found">
+          <Stack direction="column" alignItems="center" gap={2}>
+            <Trans i18nKey="alerting.rule-list.filter-view.no-rules-found">
+              No alert or recording rules matched your current set of filters.
+            </Trans>
+            <SearchDataSourceManagedRulesButton />
+          </Stack>
+        </EmptyState>
+      </>
     );
   }
 
   return (
     <Stack direction="column" gap={0}>
       <DataSourceManagedRulesBanner />
+      {rulesSourcesErrorNotice}
       <ul aria-label={t('alerting.filter-view-results.aria-label-filteredrulelist', 'filtered-rule-list')}>
         {rules.map((ruleWithOrigin) => {
           const { key, rule, groupIdentifier, origin } = ruleWithOrigin;
@@ -163,6 +224,7 @@ function FilterViewResults({ filterState }: FilterViewProps) {
             case 'grafana':
               return (
                 <GrafanaRuleListItem
+                  key={key}
                   rule={rule}
                   groupIdentifier={groupIdentifier}
                   namespaceName={ruleWithOrigin.namespaceName}

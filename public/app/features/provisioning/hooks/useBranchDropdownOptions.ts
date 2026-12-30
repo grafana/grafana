@@ -100,7 +100,8 @@ export const useBranchDropdownOptions = ({
     options.push({
       label: selectedBranch,
       value: selectedBranch,
-      description: descriptions.newBranch,
+      // Until the refs load, it is unknown whether the branch exists.
+      description: branchData ? descriptions.newBranch : undefined,
     });
     addedBranches.add(selectedBranch);
   }

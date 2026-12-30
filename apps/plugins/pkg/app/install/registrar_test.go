@@ -298,7 +298,7 @@ func TestInstallRegistrar_Register(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			createCalls := 0
 			updateCalls := 0
 			var receivedResourceVersions []string
@@ -866,7 +866,7 @@ func TestInstallRegistrar_Register_ErrorCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			fakeClient := &fakePluginInstallClient{}
 			tt.setupClient(fakeClient)
 
@@ -1164,7 +1164,7 @@ func TestInstallRegistrar_Unregister(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			deleteCalls := 0
 			updateCalls := 0
 			var updatedPlugins []*pluginsv0alpha1.Plugin
@@ -1284,7 +1284,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		registerSkips := testutil.ToFloat64(metrics.RegistrationOperationsTotal.WithLabelValues("register", "skipped"))
 		unregisterSkips := testutil.ToFloat64(metrics.RegistrationOperationsTotal.WithLabelValues("unregister", "skipped"))
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 			{ID: "plugin-2", Version: "2.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
@@ -1305,7 +1305,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 
 		registerSkips := testutil.ToFloat64(metrics.RegistrationOperationsTotal.WithLabelValues("register", "skipped"))
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "2.0.0", Source: SourcePluginStore},
 		}, nil, since)
 		require.NoError(t, err)
@@ -1323,7 +1323,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "2.0.0", Source: SourcePluginStore},
 		}, nil, since)
 		require.NoError(t, err)
@@ -1345,7 +1345,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		}
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "2.0.0", Source: SourcePluginStore},
 		}, nil, since)
 		require.NoError(t, err)
@@ -1362,7 +1362,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "2.0.0", Source: SourcePluginStore},
 		}, nil, since)
 		require.NoError(t, err)
@@ -1389,7 +1389,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 
 		registerSkips := testutil.ToFloat64(metrics.RegistrationOperationsTotal.WithLabelValues("register", "skipped"))
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 			{ID: "plugin-2", Version: "2.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
@@ -1421,7 +1421,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 			{ID: "plugin-2", Version: "2.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
@@ -1446,7 +1446,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, time.Now())
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, time.Now())
 		require.NoError(t, err)
 		require.Equal(t, []string{"plugin-gone", "child-plugin"}, c.gets)
 		require.Equal(t, 3, c.lists)
@@ -1474,7 +1474,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "panel-b", Version: "1.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
 		require.NoError(t, err)
@@ -1492,7 +1492,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		})
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, time.Now())
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, time.Now())
 		require.ErrorIs(t, err, ErrSyncDidNotConverge)
 		require.ErrorContains(t, err, "did not converge")
 		require.ErrorContains(t, err, "plugin-gone")
@@ -1517,7 +1517,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, []string{"plugin-failed", "plugin-unannotated"}, time.Now())
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, []string{"plugin-failed", "plugin-unannotated"}, time.Now())
 		require.NoError(t, err)
 		require.Equal(t, []string{"plugin-gone"}, c.gets)
 		require.Equal(t, 2, c.lists)
@@ -1545,7 +1545,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 
 		recent := testutil.ToFloat64(metrics.RegistrationOperationsTotal.WithLabelValues("unregister", "recent"))
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, since)
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, since)
 		require.NoError(t, err)
 		require.Equal(t, []string{"plugin-gone"}, c.gets)
 		require.Equal(t, 2, c.lists)
@@ -1566,7 +1566,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		recent := testutil.ToFloat64(metrics.RegistrationOperationsTotal.WithLabelValues("unregister", "recent"))
 		skipped := testutil.ToFloat64(metrics.RegistrationOperationsTotal.WithLabelValues("unregister", "skipped"))
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, since)
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, since)
 		require.NoError(t, err)
 		require.Empty(t, c.gets)
 		require.Zero(t, c.deletes)
@@ -1582,7 +1582,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, since)
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, since)
 		require.NoError(t, err)
 		require.Equal(t, []string{"plugin-old"}, c.gets)
 		require.Equal(t, 2, c.lists)
@@ -1596,7 +1596,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		})
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 		}, []string{"plugin-1"}, time.Now())
 		require.NoError(t, err)
@@ -1616,7 +1616,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, time.Now())
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, time.Now())
 		require.NoError(t, err)
 		require.Equal(t, []string{"dep-panel"}, c.gets)
 		require.Equal(t, 2, c.lists)
@@ -1634,7 +1634,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
 		require.NoError(t, err)
@@ -1655,7 +1655,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		}
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
 		require.NoError(t, err)
@@ -1671,7 +1671,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		}})
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, time.Now())
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, time.Now())
 		require.NoError(t, err)
 		require.Equal(t, 1, c.lists)
 		require.Empty(t, c.gets)
@@ -1692,7 +1692,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		}
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
 		require.NoError(t, err)
@@ -1726,7 +1726,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		}
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "2.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
 		require.NoError(t, err)
@@ -1748,7 +1748,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		}
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
 		require.NoError(t, err)
@@ -1767,7 +1767,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, []PluginInstall{
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, []PluginInstall{
 			{ID: "plugin-1", Version: "1.0.0", Source: SourcePluginStore},
 		}, nil, time.Now())
 		require.NoError(t, err)
@@ -1783,7 +1783,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		})
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, time.Now())
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, time.Now())
 		require.NoError(t, err)
 		// Unregister reads by the id, finds nothing, and writes nothing
 		require.Equal(t, []string{"plugin-x"}, c.gets)
@@ -1802,7 +1802,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, time.Now())
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, time.Now())
 		require.NoError(t, err)
 		require.Equal(t, []string{"plugin-1"}, c.gets)
 		require.Equal(t, 2, c.lists)
@@ -1817,7 +1817,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		)
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, since)
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, since)
 		require.NoError(t, err)
 		require.Equal(t, []string{"plugin-1"}, c.gets)
 		require.Equal(t, 2, c.lists)
@@ -1832,7 +1832,7 @@ func TestInstallRegistrar_SyncNamespace(t *testing.T) {
 		}
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
-		err := registrar.SyncNamespace(context.Background(), "org-1", SourcePluginStore, nil, nil, time.Now())
+		err := registrar.SyncNamespace(t.Context(), "org-1", SourcePluginStore, nil, nil, time.Now())
 		require.Error(t, err)
 	})
 }
@@ -1895,7 +1895,7 @@ func TestInstallRegistrar_UnregisterIsNoOpImpliesNoWrite(t *testing.T) {
 			registrar := NewInstallRegistrar(&logging.NoOpLogger{}, &fakeClientGenerator{client: fakeClient})
 
 			require.True(t, registrar.unregisterIsNoOp(record, SourcePluginStore))
-			require.NoError(t, registrar.Unregister(context.Background(), "org-1", record.Spec.Id, SourcePluginStore))
+			require.NoError(t, registrar.Unregister(t.Context(), "org-1", record.Spec.Id, SourcePluginStore))
 			require.Zero(t, writes)
 		})
 	}
@@ -1903,7 +1903,7 @@ func TestInstallRegistrar_UnregisterIsNoOpImpliesNoWrite(t *testing.T) {
 
 func TestInstallRegistrar_GetClientError(t *testing.T) {
 	t.Run("Register returns error with nil client", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		generator := &fakeClientGenerator{client: nil, shouldError: true}
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, generator)
 
@@ -1918,7 +1918,7 @@ func TestInstallRegistrar_GetClientError(t *testing.T) {
 	})
 
 	t.Run("Unregister returns error with nil client", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		generator := &fakeClientGenerator{client: nil, shouldError: true}
 		registrar := NewInstallRegistrar(&logging.NoOpLogger{}, generator)
 

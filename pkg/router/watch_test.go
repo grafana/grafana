@@ -113,15 +113,8 @@ func newWatchRig(t *testing.T, kind string, middleware bool) *watchRig {
 			b, err := newAggregateBackend("target", metav1.APIGroup{Name: watchGroup}, upstreamURL, &http.Transport{})
 			require.NoError(t, err)
 			backends = append(backends, b)
-		case "single-tenant":
-			st, err := newSingleTenantFallback(singleTenantFallbackOptions{
-				cacheSize: 1,
-				resolveHost: func(context.Context, int64) (singleTenantStack, error) {
-					return singleTenantStack{URL: upstream.URL}, nil
-				},
-			})
-			require.NoError(t, err)
-			fallback = st
+		case "fallback":
+			fallback = newPerDestinationProxy(upstreamURL, &http.Transport{})
 		default:
 			t.Fatalf("unknown backend kind %q", kind)
 		}
@@ -186,14 +179,14 @@ func requireCleanEnd(t *testing.T, events *bufio.Reader) {
 }
 
 func TestWatchThroughEveryBackendAndMode(t *testing.T) {
-	for _, kind := range []string{"aggregate", "single-tenant", "in-process"} {
+	for _, kind := range []string{"aggregate", "fallback", "in-process"} {
 		for _, middleware := range []bool{false, true} {
 			mode := "standalone"
 			if middleware {
 				mode = "middleware"
 			}
-			if middleware && kind == "single-tenant" {
-				continue // only the standalone router has the single-tenant fallback
+			if middleware && kind == "fallback" {
+				continue // only the standalone router has a fallback
 			}
 			t.Run(kind+"/"+mode, func(t *testing.T) {
 				t.Parallel()
@@ -317,14 +310,14 @@ func TestWatchMetricsAreSeparate(t *testing.T) {
 
 		require.Zero(t, testutil.ToFloat64(metrics.longRunning.WithLabelValues(watchGroup)))
 		require.Zero(t, testutil.CollectAndCount(metrics.duration), "a watch is not observed as a request duration")
-		require.Equal(t, 1.0, testutil.ToFloat64(metrics.requests.WithLabelValues(watchGroup, "watch", routeBackend, "200")), "a watch is counted when it ends")
+		require.Equal(t, 1.0, testutil.ToFloat64(metrics.requests.WithLabelValues(watchGroup, "watch", routeBackend, "200", "user")), "a watch is counted when it ends")
 
 		resp, err := client.Get(server.URL + watchPath)
 		require.NoError(t, err)
 		_ = resp.Body.Close()
 		require.Equal(t, 1, testutil.CollectAndCount(metrics.duration))
 		require.Equal(t, uint64(1), histogramCount(t, metrics.duration.WithLabelValues(watchGroup, "list", routeBackend)))
-		require.Equal(t, 1.0, testutil.ToFloat64(metrics.requests.WithLabelValues(watchGroup, "list", routeBackend, "204")))
+		require.Equal(t, 1.0, testutil.ToFloat64(metrics.requests.WithLabelValues(watchGroup, "list", routeBackend, "204", "user")))
 	})
 }
 
@@ -362,7 +355,7 @@ func TestWatchEndsWhenItsBackendChanges(t *testing.T) {
 }
 
 func TestWatchEndsWhenTheServiceStops(t *testing.T) {
-	for _, kind := range []string{"aggregate", "single-tenant", "in-process"} {
+	for _, kind := range []string{"aggregate", "fallback", "in-process"} {
 		t.Run(kind, func(t *testing.T) {
 			rig := newWatchRig(t, kind, false)
 			events := openWatch(t.Context(), t, rig.url+watchPath+"?watch=true")
@@ -374,7 +367,7 @@ func TestWatchEndsWhenTheServiceStops(t *testing.T) {
 }
 
 func TestUpgradeRequestsAreRejected(t *testing.T) {
-	for _, kind := range []string{"aggregate", "single-tenant", "in-process"} {
+	for _, kind := range []string{"aggregate", "fallback", "in-process"} {
 		t.Run(kind, func(t *testing.T) {
 			rig := newWatchRig(t, kind, false)
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

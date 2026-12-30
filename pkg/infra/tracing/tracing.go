@@ -79,11 +79,7 @@ type Tracer interface {
 	Inject(context.Context, http.Header, trace.Span)
 }
 
-func ProvideService(tracingCfg *TracingConfig) (*TracingService, error) {
-	if tracingCfg == nil {
-		return nil, fmt.Errorf("tracingCfg cannot be nil")
-	}
-
+var registerTraceLogProvider = sync.OnceFunc(func() {
 	log.RegisterContextualLogProvider(func(ctx context.Context) ([]any, bool) {
 		if traceID := TraceIDFromContext(ctx, false); traceID != "" {
 			return []any{"traceID", traceID}, true
@@ -91,6 +87,14 @@ func ProvideService(tracingCfg *TracingConfig) (*TracingService, error) {
 
 		return nil, false
 	})
+})
+
+func ProvideService(tracingCfg *TracingConfig) (*TracingService, error) {
+	if tracingCfg == nil {
+		return nil, fmt.Errorf("tracingCfg cannot be nil")
+	}
+
+	registerTraceLogProvider()
 
 	ots := &TracingService{
 		cfg: tracingCfg,
@@ -337,6 +341,7 @@ func (ots *TracingService) initOpentelemetryTracer() error {
 		case w3cPropagator:
 			propagators = append(propagators, propagation.TraceContext{}, propagation.Baggage{})
 		case jaegerPropagator:
+			ots.log.Warn("[Deprecated] The 'jaeger' tracing propagation format (uber-trace-id) is deprecated and will be removed in Grafana 14. Use 'w3c' instead.")
 			propagators = append(propagators, jaegerpropagator.Jaeger{})
 		case "":
 		default:

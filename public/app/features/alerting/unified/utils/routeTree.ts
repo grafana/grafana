@@ -7,11 +7,11 @@ import { omit } from 'lodash';
 
 import { type RoutingTree, type RoutingTreeRoute } from '@grafana/api-clients/rtkq/notifications.alerting/v1beta1';
 import { arrayUtils } from '@grafana/data';
-import { ROUTES_META_SYMBOL, type Route, type RouteWithID } from 'app/plugins/datasource/alertmanager/types';
+import { type Route, type RouteWithID } from 'app/plugins/datasource/alertmanager/types';
 
 import { type FormAmRoute } from '../types/amroutes';
 
-import { formAmRouteToAmRoute } from './amroutes';
+import { findExistingRoute, formAmRouteToAmRoute } from './amroutes';
 import { ERROR_NEWER_CONFIGURATION } from './k8s/errors';
 
 // add a form submission to the route tree
@@ -166,68 +166,8 @@ export function cleanKubernetesRouteIDs(routingTree: RoutingTree): RoutingTree {
   });
 }
 
-export function findExistingRoute(id: string, routeTree: RouteWithID): RouteWithID | undefined {
-  return routeTree.id === id ? routeTree : routeTree.routes?.find((route) => findExistingRoute(id, route));
-}
-
 // counts every route nested under this one, so callers can warn before removing a route with children
 export function countChildRoutes(route: RouteWithID): number {
   const children = route.routes ?? [];
   return children.reduce((total, child) => total + 1 + countChildRoutes(child), 0);
-}
-
-/**
- * This function converts an object into a unique hash by sorting the keys and applying a simple integer hash
- */
-export function hashRoute(route: Route): string {
-  const jsonString = JSON.stringify(stabilizeRoute(route));
-
-  // Simple hash function - convert to a number-based hash
-  let hash = 0;
-  for (let i = 0; i < jsonString.length; i++) {
-    const char = jsonString.charCodeAt(i);
-    hash = (hash << 5) - hash + char;
-    hash = hash & hash; // Convert to 32-bit integer
-  }
-
-  return hash.toString(36);
-}
-
-/**
- * This function will sort the route's values and set the keys in a deterministic order
- */
-export function stabilizeRoute(route: Route): Required<Route> {
-  const result: Required<Route> = {
-    name: route.name ?? '',
-    receiver: route.receiver ?? '',
-    group_by: route.group_by ? [...route.group_by].sort() : [],
-    continue: route.continue ?? false,
-    object_matchers: route.object_matchers ? [...route.object_matchers].sort() : [],
-    matchers: route.matchers ? [...route.matchers].sort() : [],
-    match: route.match ? sortRecord(route.match) : {},
-    match_re: route.match_re ? sortRecord(route.match_re) : {},
-    group_wait: route.group_wait ?? '',
-    group_interval: route.group_interval ?? '',
-    repeat_interval: route.repeat_interval ?? '',
-    routes: route.routes ?? [], // routes are not sorted as if the order of the routes has changed, the hash should be different
-    mute_time_intervals: route.mute_time_intervals ? [...route.mute_time_intervals].sort() : [],
-    active_time_intervals: route.active_time_intervals ? [...route.active_time_intervals].sort() : [],
-    provenance: route.provenance ?? '',
-    [ROUTES_META_SYMBOL]: {},
-  };
-
-  return result;
-}
-
-// function to sort the keys of a record
-function sortRecord(record: Record<string, string>): Record<string, string> {
-  const sorted: Record<string, string> = {};
-
-  Object.keys(record)
-    .sort()
-    .forEach((key) => {
-      sorted[key] = record[key];
-    });
-
-  return sorted;
 }

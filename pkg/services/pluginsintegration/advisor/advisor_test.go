@@ -126,7 +126,7 @@ func TestService_ReportSummary(t *testing.T) {
 			}
 
 			// Execute
-			report, err := service.ReportSummary(context.Background())
+			report, err := service.ReportSummary(t.Context())
 
 			// Verify
 			if tt.expectedErr != nil {
@@ -149,7 +149,7 @@ func TestService_ReportSummary_SetsServiceIdentity(t *testing.T) {
 		clientGenerator: func(ctx context.Context) (resource.Client, error) { return client, nil },
 	}
 
-	_, err := service.ReportSummary(context.Background())
+	_, err := service.ReportSummary(t.Context())
 	assert.NoError(t, err)
 
 	requester, err := identity.GetRequester(client.listCtx)

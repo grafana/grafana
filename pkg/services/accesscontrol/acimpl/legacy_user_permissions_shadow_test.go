@@ -77,7 +77,7 @@ func TestPermissionShadowDoesNotBlockAndSnapshotsInput(t *testing.T) {
 	registry := prometheus.NewRegistry()
 	s := newPermissionShadow(t, registry, 32)
 	type requestKey struct{}
-	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), requestKey{}, "request state"))
+	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), requestKey{}, "request state"))
 	defer cancel()
 	spanContext := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{1}})
 	ctx = trace.ContextWithSpanContext(ctx, spanContext)
@@ -175,7 +175,8 @@ func TestPermissionShadowRouting(t *testing.T) {
 				})))
 				t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
 				s := &Service{
-					cfg: setting.NewCfg(), features: featuremgmt.WithFeatures(),
+					openFeatureClient: openfeature.NewDefaultClient(),
+					cfg:               setting.NewCfg(), features: featuremgmt.WithFeatures(),
 					store:          actest.FakeStore{},
 					actionResolver: resourcepermissions.NewActionSetService(),
 					legacyShadow:   newPermissionShadow(t, nil, 32),

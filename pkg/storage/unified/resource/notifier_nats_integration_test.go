@@ -237,7 +237,7 @@ func (a natsSubscriberAdapter) Subscribe(ctx context.Context, subject string, ha
 // subscriber, returning a context cancelled at test end.
 func startNatsRoundTrip(t *testing.T) (context.Context, *nats.PublisherService, *nats.SubscriberService) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	cfg := setting.NewCfg()
@@ -301,7 +301,7 @@ func startNatsService(t *testing.T, ctx context.Context, svc services.Service) {
 	require.NoError(t, svc.AwaitRunning(ctx))
 	t.Cleanup(func() {
 		svc.StopAsync()
-		_ = svc.AwaitTerminated(context.Background())
+		_ = svc.AwaitTerminated(context.WithoutCancel(t.Context()))
 	})
 }
 

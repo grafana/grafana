@@ -80,7 +80,7 @@ func TestPublishWatchNotification(t *testing.T) {
 		pub := &fakeEventPublisher{enabled: true}
 		backend := newTestKVStorageBackend(pub)
 
-		backend.publishWatchNotification(context.Background(), event)
+		backend.publishWatchNotification(t.Context(), event)
 
 		require.Len(t, pub.subjects, 1)
 		assert.Equal(t, "us.watch.v1.provisioning.grafana.app.default.repositories", pub.subjects[0])
@@ -113,7 +113,7 @@ func TestPublishWatchNotification(t *testing.T) {
 
 		withMeta := event
 		withMeta.Metadata = meta
-		backend.publishWatchNotification(context.Background(), withMeta)
+		backend.publishWatchNotification(t.Context(), withMeta)
 
 		var got resourcepb.WatchNotification
 		require.NoError(t, proto.Unmarshal(pub.payloads[0], &got))
@@ -130,7 +130,7 @@ func TestPublishWatchNotification(t *testing.T) {
 
 		withMeta := event
 		withMeta.Metadata = meta
-		backend.publishWatchNotification(context.Background(), withMeta)
+		backend.publishWatchNotification(t.Context(), withMeta)
 
 		require.Len(t, pub.payloads, 1)
 		assert.LessOrEqual(t, len(pub.payloads[0]), 1024)
@@ -148,7 +148,7 @@ func TestPublishWatchNotification(t *testing.T) {
 
 		withMeta := event
 		withMeta.Metadata = &resourcepb.NotificationMetadata{Generation: 3}
-		backend.publishWatchNotification(context.Background(), withMeta)
+		backend.publishWatchNotification(t.Context(), withMeta)
 
 		var got resourcepb.WatchNotification
 		require.NoError(t, proto.Unmarshal(pub.payloads[0], &got))
@@ -165,7 +165,7 @@ func TestPublishWatchNotification(t *testing.T) {
 		backend := newTestKVStorageBackend(pub)
 		metrics := backend.watchPublisher.metrics
 
-		backend.publishWatchNotification(context.Background(), event)
+		backend.publishWatchNotification(t.Context(), event)
 
 		assert.Equal(t, 1.0, testutil.ToFloat64(metrics.Published.WithLabelValues(event.Group, event.Resource, string(event.Action))))
 		assert.Equal(t, 0.0, testutil.ToFloat64(metrics.PublishFailures.WithLabelValues(event.Group, event.Resource, string(event.Action))))
@@ -176,7 +176,7 @@ func TestPublishWatchNotification(t *testing.T) {
 		backend := newTestKVStorageBackend(pub)
 		metrics := backend.watchPublisher.metrics
 
-		backend.publishWatchNotification(context.Background(), event)
+		backend.publishWatchNotification(t.Context(), event)
 
 		assert.Equal(t, 0.0, testutil.ToFloat64(metrics.Published.WithLabelValues(event.Group, event.Resource, string(event.Action))))
 		assert.Equal(t, 1.0, testutil.ToFloat64(metrics.PublishFailures.WithLabelValues(event.Group, event.Resource, string(event.Action))))
@@ -186,7 +186,7 @@ func TestPublishWatchNotification(t *testing.T) {
 		pub := &fakeEventPublisher{enabled: false}
 		backend := newTestKVStorageBackend(pub)
 
-		backend.publishWatchNotification(context.Background(), event)
+		backend.publishWatchNotification(t.Context(), event)
 
 		assert.Empty(t, pub.subjects)
 	})
@@ -194,7 +194,7 @@ func TestPublishWatchNotification(t *testing.T) {
 	t.Run("does nothing when no publisher is configured", func(t *testing.T) {
 		backend := newTestKVStorageBackend(nil)
 		// Must not panic on a nil publisher.
-		backend.publishWatchNotification(context.Background(), event)
+		backend.publishWatchNotification(t.Context(), event)
 	})
 }
 

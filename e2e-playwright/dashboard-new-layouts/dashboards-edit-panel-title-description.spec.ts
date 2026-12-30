@@ -5,12 +5,6 @@ import { type Components, type DashboardPage, type E2ESelectorGroups } from '@gr
 import { expect, test } from './fixtures';
 import { Controls, Panels, Sidebar } from './page-objects';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
 const PAGE_UNDER_TEST = '5SdHCadmz/panel-tests-graph';
 
 test.describe(
@@ -24,7 +18,7 @@ test.describe(
       await controls.enterEditMode();
 
       const oldTitle = /^No Data Points Warning$/;
-      await panels.selectByTitle(oldTitle);
+      await panels.editActions(oldTitle).openSettings();
 
       const titleInput = sidebar.panelOptions.getTitleInput();
       await expect(titleInput).toHaveValue(oldTitle);
@@ -49,6 +43,7 @@ test.describe(
       await controls.enterEditMode();
 
       await panel.selectByTitle(/^No Data Points Warning$/);
+      await panel.editActions(/^No Data Points Warning$/).openSettings();
 
       const newDescription = `New panel description (${Date.now()})`;
       await sidebar.panelOptions.getDescriptionTextarea().fill(newDescription);
@@ -69,6 +64,7 @@ test.describe(
       await controls.enterEditMode();
 
       await panel.selectByTitle(/^No Data Points Warning$/);
+      await panel.editActions(/^No Data Points Warning$/).openSettings();
 
       await sidebar.panelOptions.getDescriptionTextarea().fill('test description');
       await sidebar.panelOptions.getSubtitleSwitch().click();

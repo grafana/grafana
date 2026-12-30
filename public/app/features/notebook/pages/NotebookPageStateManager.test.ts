@@ -555,10 +555,11 @@ describe('NotebookPageStateManager', () => {
       server.use(
         notebookHandler((name) => HttpResponse.json(notebookResource(name))),
         http.put(NOTEBOOK_URL, async ({ request }) => {
-          puts += 1;
+          // Read the count before awaiting: both PUTs can be in flight at once, so `puts` may move during the await.
+          const put = ++puts;
           const body = (await request.json()) as Resource<NotebookSpec>;
           // The second write is a conflict, as it would be at the server: the first already moved the revision.
-          return puts === 1
+          return put === 1
             ? HttpResponse.json(withId(body))
             : HttpResponse.json({ message: 'the object has been modified' }, { status: 409 });
         })
@@ -825,6 +826,26 @@ describe('NotebookPageStateManager', () => {
     expect(manager.state.scene).toBeUndefined();
     expect(manager.state.isLoading).toBe(false);
     expect(manager.state.loadError?.message).toBe('Notebook not found');
+  });
+
+  // A notebook whose delete has started is still served until its comments are cleaned up.
+  it('treats a notebook being deleted as not found', async () => {
+    server.use(
+      notebookHandler((name) => {
+        const notebook = notebookResource(name);
+        return HttpResponse.json({
+          ...notebook,
+          metadata: { ...notebook.metadata, deletionTimestamp: '2026-12-16T10:00:00Z' },
+        });
+      })
+    );
+    const manager = new NotebookPageStateManager({ isLoading: false });
+
+    await manager.loadNotebook('nb-1');
+
+    expect(manager.state.scene).toBeUndefined();
+    expect(manager.state.isLoading).toBe(false);
+    expect(manager.state.loadError?.status).toBe(404);
   });
 
   // RTK rejects with { status, data } rather than an Error. Both fields have to survive: the status

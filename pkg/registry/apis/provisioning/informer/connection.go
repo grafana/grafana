@@ -77,7 +77,11 @@ type cachedConnectionGetter struct {
 }
 
 func (g cachedConnectionGetter) Get(_ context.Context, namespace, name string) (*provisioningapis.Connection, error) {
-	return g.lister.Connections(namespace).Get(name)
+	conn, err := g.lister.Connections(namespace).Get(name)
+	if err != nil {
+		return nil, err
+	}
+	return conn.DeepCopy(), nil
 }
 
 // NewClientConnectionGetter backs a ConnectionGetter with the API client, for

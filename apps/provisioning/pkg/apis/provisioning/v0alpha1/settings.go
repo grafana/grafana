@@ -15,6 +15,10 @@ type RepositoryViewList struct {
 	// Whether image rendering is allowed for dashboard previews
 	AllowImageRendering bool `json:"allowImageRendering"`
 
+	// FolderCountsEnabled reports whether the migration tool may call the folder /counts API.
+	// Not every environment serves that API yet.
+	FolderCountsEnabled bool `json:"folderCountsEnabled,omitempty"`
+
 	// MaxRepositories is the maximum number of repositories allowed per namespace (0 = unlimited)
 	MaxRepositories int64 `json:"maxRepositories"`
 

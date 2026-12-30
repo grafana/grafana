@@ -14,6 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/annotations"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -99,7 +100,7 @@ func TestIntegrationAnnotationCleanUp(t *testing.T) {
 			assertAnnotationTagCount(t, fakeSQL, 2*int64(test.createAnnotationsNum))
 
 			t.Cleanup(func() {
-				err := fakeSQL.WithDbSession(context.Background(), func(session *db.Session) error {
+				err := fakeSQL.WithDbSession(context.WithoutCancel(t.Context()), func(session *db.Session) error {
 					_, deleteAnnotationErr := session.Exec("DELETE FROM annotation WHERE true")
 					_, deleteAnnotationTagErr := session.Exec("DELETE FROM annotation_tag WHERE true")
 					return errors.Join(deleteAnnotationErr, deleteAnnotationTagErr)
@@ -110,7 +111,7 @@ func TestIntegrationAnnotationCleanUp(t *testing.T) {
 			cfg := setting.NewCfg()
 			cfg.AnnotationCleanupJobBatchSize = int64(test.annotationCleanupJobBatchSize)
 			cleaner := ProvideCleanupService(fakeSQL, cfg)
-			affectedAnnotations, affectedAnnotationTags, err := cleaner.Run(context.Background(), test.cleanupSettings)
+			affectedAnnotations, affectedAnnotationTags, err := cleaner.Run(t.Context(), test.cleanupSettings)
 			require.NoError(t, err)
 
 			assert.Equal(t, test.affectedAnnotations, affectedAnnotations)
@@ -135,7 +136,7 @@ func TestIntegrationOldAnnotationsAreDeletedFirst(t *testing.T) {
 	fakeSQL := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	t.Cleanup(func() {
-		err := fakeSQL.WithDbSession(context.Background(), func(session *db.Session) error {
+		err := fakeSQL.WithDbSession(context.WithoutCancel(t.Context()), func(session *db.Session) error {
 			_, err := session.Exec("DELETE FROM annotation WHERE true")
 			return err
 		})
@@ -153,7 +154,7 @@ func TestIntegrationOldAnnotationsAreDeletedFirst(t *testing.T) {
 		Created:     time.Now().AddDate(-10, 0, -10).UnixNano() / int64(time.Millisecond),
 	}
 
-	err := fakeSQL.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := fakeSQL.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Insert(a)
 		require.NoError(t, err, "cannot insert annotation")
 		_, err = sess.Insert(a)
@@ -167,7 +168,7 @@ func TestIntegrationOldAnnotationsAreDeletedFirst(t *testing.T) {
 		cfg := setting.NewCfg()
 		cfg.AnnotationCleanupJobBatchSize = 1
 		cleaner := NewXormStore(cfg, log.New("annotation.test"), fakeSQL, nil, nil, prometheus.NewRegistry())
-		_, err = cleaner.CleanAnnotations(context.Background(), setting.AnnotationCleanupSettings{MaxCount: 1}, alertAnnotationType)
+		_, err = cleaner.CleanAnnotations(t.Context(), setting.AnnotationCleanupSettings{MaxCount: 1}, alertAnnotationType)
 		require.NoError(t, err)
 
 		// assert that the last annotations were kept
@@ -184,10 +185,116 @@ func TestIntegrationOldAnnotationsAreDeletedFirst(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestIntegrationMaxAgeCleanup(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const day = 24 * time.Hour
+	settings := annotations.CleanupSettings{
+		Alerting: setting.AnnotationCleanupSettings{MaxAge: 2 * day},
+		API:      setting.AnnotationCleanupSettings{MaxAge: 15 * day},
+		// Dashboard has no max age, so its annotations are kept.
+	}
+
+	for _, batchSize := range []int64{1, 2, 100} {
+		t.Run("batch size "+strconv.FormatInt(batchSize, 10), func(t *testing.T) {
+			store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+			// IDs and ages are deliberately not in the same order.
+			insertAnnotations(t, store,
+				annotations.Item{ID: 1, DashboardID: 1, Created: createdAgo(10 * day)}, //nolint:staticcheck // Exercise legacy field compatibility.
+				annotations.Item{ID: 2, AlertID: 10, Created: createdAgo(10 * day)},
+				annotations.Item{ID: 3, AlertID: 10, Created: createdAgo(time.Hour)},
+				annotations.Item{ID: 4, AlertID: 10, Created: createdAgo(20 * day)},
+				annotations.Item{ID: 5, Created: createdAgo(10 * day)},
+				annotations.Item{ID: 6, Created: createdAgo(20 * day)},
+				annotations.Item{ID: 7, AlertID: 10, Created: createdAgo(3 * day)},
+			)
+
+			cfg := setting.NewCfg()
+			cfg.AnnotationCleanupJobBatchSize = batchSize
+			affected, _, err := ProvideCleanupService(store, cfg).Run(t.Context(), settings)
+			require.NoError(t, err)
+			assert.Equal(t, int64(4), affected)
+			assert.Equal(t, []int64{1, 3, 5}, annotationIDs(t, store))
+		})
+	}
+}
+
+func TestIntegrationMaxAgeCleanupContinuesAfterLastID(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	old := createdAgo(10 * 24 * time.Hour)
+	store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	insertAnnotations(t, store,
+		annotations.Item{ID: 2, AlertID: 10, Created: old},
+		annotations.Item{ID: 3, AlertID: 10, Created: old},
+	)
+
+	cfg := setting.NewCfg()
+	cfg.AnnotationCleanupJobBatchSize = 1
+	maxAge := setting.AnnotationCleanupSettings{MaxAge: 24 * time.Hour}
+	cleaner := NewXormStore(cfg, log.NewNopLogger(), &afterFirstBatchDB{DB: store, fn: func() {
+		insertAnnotations(t, store, annotations.Item{ID: 1, AlertID: 10, Created: old})
+	}}, nil, nil, nil)
+
+	_, err := cleaner.CleanAnnotations(t.Context(), maxAge, alertAnnotationType)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1}, annotationIDs(t, store), "a run must not read IDs it has already passed")
+
+	_, err = cleaner.CleanAnnotations(t.Context(), maxAge, alertAnnotationType)
+	require.NoError(t, err)
+	assert.Empty(t, annotationIDs(t, store), "the next run starts from the beginning")
+}
+
+// afterFirstBatchDB calls fn once, after the first batch. A batch is two sessions: select, then delete.
+type afterFirstBatchDB struct {
+	db.DB
+	sessions int
+	fn       func()
+}
+
+func (d *afterFirstBatchDB) WithDbSession(ctx context.Context, callback sqlstore.DBTransactionFunc) error {
+	err := d.DB.WithDbSession(ctx, callback)
+	d.sessions++
+	if d.sessions == 2 {
+		d.fn()
+	}
+	return err
+}
+
+func createdAgo(age time.Duration) int64 {
+	return time.Now().Add(-age).UnixMilli()
+}
+
+func insertAnnotations(t *testing.T, store db.DB, items ...annotations.Item) {
+	t.Helper()
+
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		for _, item := range items {
+			item.OrgID = 1
+			if _, err := sess.Insert(&item); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	require.NoError(t, err)
+}
+
+func annotationIDs(t *testing.T, store db.DB) []int64 {
+	t.Helper()
+
+	ids := make([]int64, 0)
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		return sess.SQL("SELECT id FROM annotation ORDER BY id").Find(&ids)
+	})
+	require.NoError(t, err)
+	return ids
+}
+
 func assertAnnotationCount(t *testing.T, fakeSQL db.DB, sql string, expectedCount int64) {
 	t.Helper()
 
-	err := fakeSQL.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := fakeSQL.WithDbSession(t.Context(), func(sess *db.Session) error {
 		count, err := sess.Where(sql).Count(&annotations.Item{})
 		require.NoError(t, err)
 		require.Equal(t, expectedCount, count)
@@ -199,7 +306,7 @@ func assertAnnotationCount(t *testing.T, fakeSQL db.DB, sql string, expectedCoun
 func assertAnnotationTagCount(t *testing.T, fakeSQL db.DB, expectedCount int64) {
 	t.Helper()
 
-	err := fakeSQL.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := fakeSQL.WithDbSession(t.Context(), func(sess *db.Session) error {
 		count, err := sess.SQL("select count(*) from annotation_tag").Count()
 		require.NoError(t, err)
 		require.Equal(t, expectedCount, count)
@@ -252,7 +359,7 @@ func createTestAnnotations(t *testing.T, store db.DB, expectedCount int, oldAnno
 		newAnnotationTags = append(newAnnotationTags, &annotationTag{AnnotationID: a.ID, TagID: 1}, &annotationTag{AnnotationID: a.ID, TagID: 2})
 	}
 
-	err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 		batchsize := 500
 		for i := 0; i < len(newAnnotations); i += batchsize {
 			_, err := sess.InsertMulti(newAnnotations[i:min(i+batchsize, len(newAnnotations))])
@@ -262,7 +369,7 @@ func createTestAnnotations(t *testing.T, store db.DB, expectedCount int, oldAnno
 	})
 	require.NoError(t, err)
 
-	err = store.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err = store.WithDbSession(t.Context(), func(sess *db.Session) error {
 		batchsize := 500
 		for i := 0; i < len(newAnnotationTags); i += batchsize {
 			_, err := sess.InsertMulti(newAnnotationTags[i:min(i+batchsize, len(newAnnotationTags))])

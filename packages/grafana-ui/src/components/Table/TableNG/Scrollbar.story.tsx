@@ -84,6 +84,8 @@ export const ScrollbarBoundary: StoryFn<Args> = ({
           structureRev={1}
           enablePagination={enablePagination}
           tableRefreshEnabled={tableRefreshEnabled}
+          // Keep column sizing independent of content changes when exercising scrollbar geometry.
+          contentAwareWidthsEnabled={false}
         />
       </div>
     </>

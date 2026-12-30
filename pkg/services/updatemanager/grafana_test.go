@@ -13,7 +13,7 @@ import (
 func TestGrafanaService(t *testing.T) {
 	t.Parallel()
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("when the Grafana version is stable", func(t *testing.T) {
 		t.Parallel()
@@ -111,7 +111,7 @@ func TestGrafanaService_Run(t *testing.T) {
 		tracer: tracing.NewNoopTracerService(),
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 
 	// Initially there won't be any data.
 	require.False(t, service.UpdateAvailable())

@@ -107,6 +107,19 @@ var (
 		[]string{"provider", "plugin_id"},
 	)
 
+	// StorageHookStepDurationSeconds times each storage call the plugin storage
+	// hooks make while reconciling child and dependency plugins. Child and
+	// dependency writes go back through the plugin store, so their duration
+	// includes any hooks those writes trigger.
+	StorageHookStepDurationSeconds = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name:    "plugins_app_storage_hook_step_duration_seconds",
+			Help:    "Duration of storage calls made by plugin storage hooks, by reconcile step",
+			Buckets: prometheus.DefBuckets,
+		},
+		[]string{"step"},
+	)
+
 	MetaResolutionFailuresTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Namespace: namespace,
@@ -130,6 +143,7 @@ func MustRegister(registerer prometheus.Registerer) {
 		MetaResolutionsTotal,
 		MetaResolutionFailuresTotal,
 		APIRequestsTotal,
+		StorageHookStepDurationSeconds,
 	}
 
 	for _, metric := range metricsToRegister {

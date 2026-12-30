@@ -2,15 +2,11 @@ package server
 
 import (
 	"fmt"
-	"net"
-	"slices"
 
 	"github.com/grafana/authlib/types"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/modules"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	secretinline "github.com/grafana/grafana/pkg/registry/apis/secret/inline"
 	"github.com/grafana/grafana/pkg/router"
@@ -22,8 +18,6 @@ import (
 )
 
 func (s *ModuleServer) provideRoutesLoader() (router.RoutesLoader, error) {
-	defaultRouterCoreURL(s.cfg, s.log)
-
 	authzClients, err := authz.ProvideStandaloneAuthZClients(s.cfg, s.features, s.tracer, s.registerer)
 	if err != nil {
 		return nil, fmt.Errorf("creating router authorization client: %w", err)
@@ -45,7 +39,8 @@ func (s *ModuleServer) provideRoutesLoader() (router.RoutesLoader, error) {
 		return nil, fmt.Errorf("creating router secure value client: %w", err)
 	}
 
-	// Only the local plugin loader needs the SQL database, which
+	// Enterprise builds return the cloud loader when it has a source to
+	// serve. Only the local plugin loader needs the SQL database, which
 	// InitializeRoutesLoader opens and migrates.
 	if cloud, err := InitializeCloudRoutesLoader(s.cfg, clients, s.tracer, s.features, s.registerer); err != nil || cloud != nil {
 		return cloud, err
@@ -62,32 +57,6 @@ func routerSecureValues(cfg *setting.Cfg, tracer trace.Tracer, accessClient type
 		return nil, nil
 	}
 	return secretinline.ProvideInlineSecureValueService(cfg, tracer, nil, accessClient)
-}
-
-// defaultRouterCoreURL points core_url at cloud-core-apps-server on this process's
-// own HTTP server when both run in the process and core_url isn't set.
-func defaultRouterCoreURL(cfg *setting.Cfg, logger log.Logger) {
-	if !slices.Contains(cfg.Target, modules.CloudCoreAppsServer) {
-		return
-	}
-	// cloud-core-apps-server can serve only its operator, which leaves nothing at the path.
-	if !cfg.SectionWithEnvOverrides("cloud_core_apps_server").Key("manifests").MustBool(true) {
-		return
-	}
-	// The router's manifests client doesn't trust the instrumentation server's
-	// certificate.
-	if cfg.Protocol == setting.HTTPSScheme {
-		logger.Warn("The router cannot default core_url to cloud-core-apps-server in this process over HTTPS. Set [cloud_router] core_url to serve its apps.")
-		return
-	}
-	host := cfg.HTTPAddr
-	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
-		host = "127.0.0.1"
-	}
-	url := "http://" + net.JoinHostPort(host, cfg.HTTPPort) + modules.CloudCoreAppsServerPath
-	if router.SetDefaultCoreURL(cfg, url) {
-		logger.Info("The router has not been configured with core_url. Because cloud-core-apps-server runs in this process, the router is serving its apps from this process's HTTP server.", "core_url", url)
-	}
 }
 
 func (s *ModuleServer) routerStorageClient(accessClient types.AccessClient) (resource.ResourceClient, error) {

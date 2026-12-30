@@ -291,7 +291,7 @@ func TestAdmissionValidator_Validate(t *testing.T) {
 			v := NewAdmissionValidator(factory, nil)
 			attr := newValidatorTestAttributes(tt.obj, tt.old, tt.operation)
 
-			err := v.Validate(context.Background(), attr, nil)
+			err := v.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -333,7 +333,7 @@ func TestAdmissionValidator_Validate_SkipsSubresourcePatches(t *testing.T) {
 	v := NewAdmissionValidator(factory, nil)
 	attr := newValidatorTestAttributesWithSubresource(conn, old, admission.Update, false, "status")
 
-	require.NoError(t, v.Validate(context.Background(), attr, nil))
+	require.NoError(t, v.Validate(t.Context(), attr, nil))
 }
 
 func TestAdmissionValidator_Validate_RunsForBundledSpecChange(t *testing.T) {
@@ -354,7 +354,7 @@ func TestAdmissionValidator_Validate_RunsForBundledSpecChange(t *testing.T) {
 	v := NewAdmissionValidator(factory, nil)
 	attr := newValidatorTestAttributesWithSubresource(conn, old, admission.Update, false, "status")
 
-	err := v.Validate(context.Background(), attr, nil)
+	err := v.Validate(t.Context(), attr, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "title is required")
 }
@@ -435,7 +435,7 @@ func TestAdmissionValidator_Validate_PrivateEndpoints(t *testing.T) {
 				ObjectMeta: metav1.ObjectMeta{Name: "test"},
 				Spec:       tt.spec,
 			}
-			err := NewAdmissionValidator(factory, urlValidator).Validate(context.Background(), newValidatorTestAttributes(conn, nil, admission.Create), nil)
+			err := NewAdmissionValidator(factory, urlValidator).Validate(t.Context(), newValidatorTestAttributes(conn, nil, admission.Create), nil)
 
 			if tt.wantField == "" {
 				require.NoError(t, err)
@@ -457,7 +457,7 @@ func TestAdmissionValidator_Validate_PrivateEndpoints(t *testing.T) {
 				GitHubEnterprise: &provisioning.GitHubEnterpriseConnectionConfig{ServerURL: "http://127.0.0.1:3000"},
 			},
 		}
-		err := NewAdmissionValidator(factory, nil).Validate(context.Background(), newValidatorTestAttributes(conn, nil, admission.Create), nil)
+		err := NewAdmissionValidator(factory, nil).Validate(t.Context(), newValidatorTestAttributes(conn, nil, admission.Create), nil)
 		require.NoError(t, err)
 	})
 }
@@ -492,7 +492,7 @@ func TestAdmissionValidator_CopiesSecureValuesOnUpdate(t *testing.T) {
 
 	attr := newValidatorTestAttributes(newConn, oldConn, admission.Update)
 
-	err := v.Validate(context.Background(), attr, nil)
+	err := v.Validate(t.Context(), attr, nil)
 	require.NoError(t, err)
 
 	// Verify all secure values were copied
@@ -764,7 +764,7 @@ func TestAdmissionValidator_Validate_DryRun(t *testing.T) {
 			v := NewAdmissionValidator(factory, nil)
 			attr := newValidatorTestAttributesWithDryRun(tt.obj, nil, tt.operation, tt.dryRun)
 
-			err := v.Validate(context.Background(), attr, nil)
+			err := v.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err)

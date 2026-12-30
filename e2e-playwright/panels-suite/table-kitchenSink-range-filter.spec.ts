@@ -5,7 +5,7 @@ import { getCell, getColumnIdx, getRangeFilterValueCount, waitForTableLoad } fro
 const DASHBOARD_UID = 'dcb9f5e9-8066-4397-889e-864b99555dbb';
 
 test.use({
-  openFeature: { flags: { 'table.refresh': true, 'table.refreshNewFeatures': true } },
+  openFeature: { flags: { 'table.refresh': true } },
   viewport: { width: 2000, height: 1080 },
 });
 

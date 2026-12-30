@@ -134,7 +134,7 @@ func createTeamWithMembers(t *testing.T, client *apis.K8sResourceClient, name st
 		Spec:       iamv0alpha1.TeamSpec{Title: name, Members: members},
 	})
 	require.NoError(t, err)
-	created, err := client.Resource.Create(context.Background(), &unstructured.Unstructured{Object: obj}, metav1.CreateOptions{})
+	created, err := client.Resource.Create(t.Context(), &unstructured.Unstructured{Object: obj}, metav1.CreateOptions{})
 	require.NoError(t, err)
 	meta, err := utils.MetaAccessor(created)
 	require.NoError(t, err)

@@ -21,7 +21,6 @@ import { buildBreadcrumbs } from '../../Breadcrumbs/utils';
 import { AssistantToolbarButtons } from '../AssistantWorkspace/AssistantToolbarButtons';
 import { ExtensionToolbarItem } from '../ExtensionSidebar/ExtensionToolbarItem';
 import { LazyFeatureControlButton } from '../FeatureControl/LazyFeatureControl';
-import { MegaMenuToggleIcon } from '../MegaMenu/MegaMenuToggleIcon';
 import { focusMegaMenuOverlay } from '../MegaMenu/utils';
 import { NavToolbarSeparator } from '../NavToolbar/NavToolbarSeparator';
 import { QuickAdd } from '../QuickAdd/QuickAdd';
@@ -110,9 +109,9 @@ export const SingleTopBar = memo(function SingleTopBar({
                     tooltip={canDockMenu ? t('navigation.megamenu.click-to-dock', 'Click to dock') : undefined}
                     aria-expanded={state.megaMenuOpen}
                     className={cx(state.megaMenuOpen && styles.menuToggleActive)}
-                  >
-                    <MegaMenuToggleIcon />
-                  </ToolbarButton>
+                    icon="sidebar"
+                    iconSize="xl"
+                  />
                 </span>
               ) : (
                 <ToolbarButton

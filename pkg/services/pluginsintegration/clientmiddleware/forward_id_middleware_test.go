@@ -36,7 +36,7 @@ func (f *fakeIDTokenDeriver) DeriveIDToken(ctx context.Context, subjectToken, na
 func TestForwardIDMiddleware(t *testing.T) {
 	t.Run("When not signed in", func(t *testing.T) {
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
-		ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+		ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 			Context: &web.Context{Req: &http.Request{}},
 		})
 
@@ -98,7 +98,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 	t.Run("When signed in", func(t *testing.T) {
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-		ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+		ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 			Context:      &web.Context{Req: &http.Request{}},
 			SignedInUser: &user.SignedInUser{IDToken: "some-token"},
 		})
@@ -173,7 +173,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			t.Run("Should set forwarded id header to app plugin if present for QueryData", func(t *testing.T) {
 				cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-				ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+				ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 					Context:      &web.Context{Req: &http.Request{}},
 					SignedInUser: &user.SignedInUser{IDToken: "some-token"},
 				})
@@ -188,7 +188,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			t.Run("Should set forwarded id header to app plugin if present for CallResource", func(t *testing.T) {
 				cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-				ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+				ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 					Context:      &web.Context{Req: &http.Request{}},
 					SignedInUser: &user.SignedInUser{IDToken: "some-token"},
 				})
@@ -203,7 +203,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			t.Run("Should set forwarded id header to app plugin if present for CheckHealth", func(t *testing.T) {
 				cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-				ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+				ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 					Context:      &web.Context{Req: &http.Request{}},
 					SignedInUser: &user.SignedInUser{IDToken: "some-token"},
 				})
@@ -218,7 +218,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			t.Run("Should set forwarded id header to app plugin if present for SubscribeStream", func(t *testing.T) {
 				cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-				ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+				ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 					Context:      &web.Context{Req: &http.Request{}},
 					SignedInUser: &user.SignedInUser{IDToken: "some-token"},
 				})
@@ -233,7 +233,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			t.Run("Should set forwarded id header to app plugin if present for PublishStream", func(t *testing.T) {
 				cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-				ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+				ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 					Context:      &web.Context{Req: &http.Request{}},
 					SignedInUser: &user.SignedInUser{IDToken: "some-token"},
 				})
@@ -248,7 +248,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			t.Run("Should set forwarded id header to app plugin if present for RunStream", func(t *testing.T) {
 				cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-				ctx := context.WithValue(context.Background(), ctxkey.Key{}, &contextmodel.ReqContext{
+				ctx := context.WithValue(t.Context(), ctxkey.Key{}, &contextmodel.ReqContext{
 					Context:      &web.Context{Req: &http.Request{}},
 					SignedInUser: &user.SignedInUser{IDToken: "some-token"},
 				})
@@ -265,7 +265,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 	t.Run("When signed in with Requester in context", func(t *testing.T) {
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-		ctx := context.Background()
+		ctx := t.Context()
 		requester := &identity.StaticRequester{
 			IDToken: "requester-token",
 		}
@@ -329,7 +329,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 	t.Run("When signed in with both Requester and SignedInUser", func(t *testing.T) {
 		cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-		ctx := context.Background()
+		ctx := t.Context()
 		requester := &identity.StaticRequester{
 			IDToken: "requester-token",
 		}
@@ -361,7 +361,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			deriver := &fakeIDTokenDeriver{}
 			cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(deriver)))
 
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:        claims.TypeUser,
 				AccessToken: "obo-access-token",
 				Namespace:   "stacks-1",
@@ -379,7 +379,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			deriver := &fakeIDTokenDeriver{}
 			cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(deriver)))
 
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:        claims.TypeServiceAccount,
 				AccessToken: "obo-access-token",
 				Namespace:   "stacks-1",
@@ -397,7 +397,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			deriver := &fakeIDTokenDeriver{}
 			cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(deriver)))
 
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:        claims.TypeAccessPolicy,
 				AccessToken: "obo-access-token",
 				Namespace:   "stacks-1",
@@ -415,7 +415,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			deriver := &fakeIDTokenDeriver{}
 			cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(deriver)))
 
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:      claims.TypeUser,
 				Namespace: "stacks-1",
 			})
@@ -432,7 +432,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			deriver := &fakeIDTokenDeriver{err: errors.New("auth-api unreachable")}
 			cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(deriver)))
 
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:        claims.TypeUser,
 				AccessToken: "obo-access-token",
 				Namespace:   "stacks-1",
@@ -450,7 +450,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 			deriver := &fakeIDTokenDeriver{err: errors.New("auth-api unreachable")}
 			cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(deriver)))
 
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:        claims.TypeUser,
 				AccessToken: "obo-access-token",
 				Namespace:   "stacks-1",
@@ -467,7 +467,7 @@ func TestForwardIDMiddleware(t *testing.T) {
 		t.Run("Should not derive when a nil deriver is configured", func(t *testing.T) {
 			cdt := handlertest.NewHandlerMiddlewareTest(t, handlertest.WithMiddlewares(NewForwardIDMiddleware(nil)))
 
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type:        claims.TypeUser,
 				AccessToken: "obo-access-token",
 				Namespace:   "stacks-1",

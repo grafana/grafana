@@ -75,7 +75,7 @@ func TestServerLockUsesProviderTable(t *testing.T) {
 	legacyDB := &serverLockSQLMockDB{engine: engine}
 	providerCalls := 0
 	type contextKey struct{}
-	ctx := context.WithValue(context.Background(), contextKey{}, "request-context")
+	ctx := context.WithValue(t.Context(), contextKey{}, "request-context")
 	svc := &ServerLockService{
 		sql: func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 			require.Equal(t, "request-context", ctx.Value(contextKey{}))

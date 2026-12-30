@@ -211,6 +211,7 @@ type FakePluginRepo struct {
 	GetPluginArchiveByURLFunc func(_ context.Context, archiveURL string, _ repo.CompatOpts) (*repo.PluginArchive, error)
 	GetPluginArchiveInfoFunc  func(_ context.Context, pluginID, version string, _ repo.CompatOpts) (*repo.PluginArchiveInfo, error)
 	PluginVersionFunc         func(_ context.Context, pluginID, version string, compatOpts repo.CompatOpts) (repo.VersionData, error)
+	GetLatestVersionsFunc     func(_ context.Context, pluginIDs []string, compatOpts repo.CompatOpts) (map[string]string, error)
 }
 
 // GetPluginArchive fetches the requested plugin archive.
@@ -252,6 +253,13 @@ func (r *FakePluginRepo) PluginInfo(ctx context.Context, pluginID string, compat
 
 func (r *FakePluginRepo) GetPluginsInfo(ctx context.Context, options repo.GetPluginsInfoOptions, compatOpts repo.CompatOpts) ([]repo.PluginInfo, error) {
 	return []repo.PluginInfo{}, nil
+}
+
+func (r *FakePluginRepo) GetLatestVersions(ctx context.Context, pluginIDs []string, compatOpts repo.CompatOpts) (map[string]string, error) {
+	if r.GetLatestVersionsFunc != nil {
+		return r.GetLatestVersionsFunc(ctx, pluginIDs, compatOpts)
+	}
+	return map[string]string{}, nil
 }
 
 type fakeTracerProvider struct {

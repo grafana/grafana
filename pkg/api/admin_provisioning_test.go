@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"testing"
@@ -140,7 +139,7 @@ func TestAPI_AdminProvisioningReload_AccessControl(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			pService := provisioning.NewProvisioningServiceMock(context.Background())
+			pService := provisioning.NewProvisioningServiceMock(t.Context())
 			server := SetupAPITestServer(t, func(hs *HTTPServer) {
 				hs.Cfg = setting.NewCfg()
 				hs.ProvisioningService = pService

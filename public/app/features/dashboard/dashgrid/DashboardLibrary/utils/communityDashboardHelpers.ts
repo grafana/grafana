@@ -135,6 +135,11 @@ interface UseCommunityDashboardParams {
   eventLocation: EventLocation;
   onShowMapping?: (context: MappingContext) => void;
   assistantSource?: AssistantSource;
+  /**
+   * Called once the template page opens: after the fetch and, when needed, after the user confirms the mapping.
+   * Never called when the fetch fails or the user cancels the mapping.
+   */
+  onTemplateOpened?: () => void;
 }
 
 /**
@@ -249,6 +254,7 @@ export async function onUseCommunityDashboard({
   eventLocation,
   onShowMapping,
   assistantSource,
+  onTemplateOpened,
 }: UseCommunityDashboardParams): Promise<void> {
   // Note: item_clicked tracking is done by the caller (CommunityDashboardSection or SuggestedDashboards)
   // with the correct discoveryMethod before calling this function
@@ -294,6 +300,7 @@ export async function onUseCommunityDashboard({
         datasourceTypes,
         assistantSource
       );
+      onTemplateOpened?.();
     } else {
       // Show mapping form for unmapped datasources and/or constants
       if (onShowMapping) {
@@ -304,7 +311,7 @@ export async function onUseCommunityDashboard({
           constantInputs,
           existingMappings: mappingResult.mappings,
           contentKind: CONTENT_KINDS.COMMUNITY_DASHBOARD,
-          onInterpolateAndNavigate: (mappings) =>
+          onInterpolateAndNavigate: (mappings) => {
             navigateToTemplate(
               dashboard.name,
               dashboard.id,
@@ -315,7 +322,9 @@ export async function onUseCommunityDashboard({
               CONTENT_KINDS.COMMUNITY_DASHBOARD,
               datasourceTypes,
               assistantSource
-            ),
+            );
+            onTemplateOpened?.();
+          },
         });
       }
     }

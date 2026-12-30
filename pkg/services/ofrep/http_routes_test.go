@@ -2,7 +2,6 @@ package ofrep
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -120,10 +119,10 @@ func TestAPIBuilder_ValidateNamespace(t *testing.T) {
 				ctx := types.WithAuthInfo(req.Context(), requester)
 				req = req.WithContext(ctx)
 			} else {
-				req = req.WithContext(context.Background())
+				req = req.WithContext(t.Context())
 			}
 
-			evalCtx, err := b.readEvalContext(context.Background(), httptest.NewRecorder(), req)
+			evalCtx, err := b.readEvalContext(t.Context(), httptest.NewRecorder(), req)
 			require.NoError(t, err)
 
 			namespace, valid := b.validateNamespace(req, evalCtx)
@@ -171,7 +170,7 @@ func TestValidateNamespace_UnauthPathNamespace(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := newReq(tt.body, tt.pathNS)
-			evalCtx, err := b.readEvalContext(context.Background(), httptest.NewRecorder(), req)
+			evalCtx, err := b.readEvalContext(t.Context(), httptest.NewRecorder(), req)
 			require.NoError(t, err)
 
 			ns, valid := b.validateNamespace(req, evalCtx)

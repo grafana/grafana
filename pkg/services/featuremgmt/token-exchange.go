@@ -16,6 +16,8 @@ type signerSettings struct {
 
 // setupTokenExchange reads token exchange configuration from Grafana settings
 // and returns the token exchanger and namespace.
+//
+// Deprecated: only used by the MTFF (features.grafana.app) provider, which will be removed.
 func setupTokenExchange(cfg *setting.Cfg) (authlib.TokenExchanger, string, error) {
 	clientCfg, err := readSignerSettings(cfg)
 	if err != nil {

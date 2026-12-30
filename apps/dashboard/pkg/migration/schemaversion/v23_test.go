@@ -1,7 +1,6 @@
 package schemaversion
 
 import (
-	"context"
 	"testing"
 )
 
@@ -120,7 +119,7 @@ func TestV23TemplateVariableMigration(t *testing.T) {
 				dashboard["templating"] = templating
 			}
 
-			err := V23(context.Background(), dashboard)
+			err := V23(t.Context(), dashboard)
 			if err != nil {
 				t.Fatalf("V23 migration failed: %v", err)
 			}

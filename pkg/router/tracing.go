@@ -22,7 +22,7 @@ import (
 type backendCall struct {
 	span trace.SpanContext
 	// breaker is set only for handlers that break on client calls.
-	breaker *groupBreaker
+	breaker *GroupBreaker
 	// proxyErr is recorded by proxyErrorHandler, so the breaker classifies
 	// the failure itself rather than inferring it from a 502.
 	proxyErr error
@@ -78,7 +78,7 @@ func routerTraceContext(req *http.Request) context.Context {
 	return ctx
 }
 
-func newBackendTransport(base http.RoundTripper) http.RoundTripper {
+func NewBackendTransport(base http.RoundTripper) http.RoundTripper {
 	return otelhttp.NewTransport(base, otelhttp.WithPropagators(currentPropagator{}), otelhttp.WithSpanNameFormatter(func(_ string, req *http.Request) string {
 		return traceHTTPMethod(req.Method)
 	}))

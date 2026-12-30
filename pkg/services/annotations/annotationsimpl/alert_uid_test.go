@@ -69,14 +69,14 @@ func addAnnotation(t *testing.T, store *xormRepositoryImpl, item annotations.Ite
 		item.OrgID = 1
 	}
 	item.Epoch = 10
-	require.NoError(t, store.Add(context.Background(), &item))
+	require.NoError(t, store.Add(t.Context(), &item))
 	return item.ID
 }
 
 func storedAlertUID(t *testing.T, sqlStore db.DB, id int64) string {
 	t.Helper()
 	var uid string
-	require.NoError(t, sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	require.NoError(t, sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.SQL("SELECT alert_uid FROM annotation WHERE id = ?", id).Get(&uid)
 		return err
 	}))
@@ -86,7 +86,7 @@ func storedAlertUID(t *testing.T, sqlStore db.DB, id int64) string {
 func TestIntegrationAnnotationsAlertUIDWrites(t *testing.T) {
 	tutil.SkipIntegrationTestInShortMode(t)
 	sqlStore, store := newAlertUIDTestStore(t, &fakeRuleGetter{})
-	ctx := context.Background()
+	ctx := t.Context()
 
 	alert := annotations.Item{OrgID: 1, AlertUID: "rule-a", Epoch: 10}
 	plain := annotations.Item{OrgID: 1, Text: "plain", Epoch: 10}
@@ -121,7 +121,7 @@ func TestIntegrationAnnotationsByAlertUID(t *testing.T) {
 		"rule-a": {UID: "rule-a", OrgID: 1, Title: "Rule A"},
 	}}
 	_, store := newAlertUIDTestStore(t, getter)
-	ctx := context.Background()
+	ctx := t.Context()
 	accRes := &annotation_ac.AccessResources{SkipAccessControlFilter: true}
 
 	addAnnotation(t, store, annotations.Item{Text: "rule a 1", AlertUID: "rule-a"})
@@ -182,7 +182,7 @@ func TestIntegrationAnnotationsByAlertUID(t *testing.T) {
 func TestIntegrationAnnotationsAlertDiscriminator(t *testing.T) {
 	tutil.SkipIntegrationTestInShortMode(t)
 	_, store := newAlertUIDTestStore(t, &fakeRuleGetter{})
-	ctx := context.Background()
+	ctx := t.Context()
 
 	alertIDs := []int64{
 		addAnnotation(t, store, annotations.Item{Text: "alert id, not backfilled", AlertID: 1}),
@@ -230,7 +230,7 @@ func TestIntegrationAnnotationsAlertDiscriminator(t *testing.T) {
 func TestIntegrationBackfillAlertUIDs(t *testing.T) {
 	tutil.SkipIntegrationTestInShortMode(t)
 	sqlStore, store := newAlertUIDTestStore(t, &fakeRuleGetter{})
-	ctx := context.Background()
+	ctx := t.Context()
 	lister := &fakeRuleLister{rules: ngmodels.RulesGroup{
 		{ID: 1, UID: "rule-1", OrgID: 1},
 		{ID: 2, UID: "rule-2", OrgID: 1},

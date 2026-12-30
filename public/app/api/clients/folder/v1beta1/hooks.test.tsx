@@ -185,6 +185,25 @@ describe('useGetCombinedFolderQuery', () => {
     });
   });
 
+  it.each([
+    { allowsEdits: undefined, want: false },
+    { allowsEdits: 'false', want: false },
+    { allowsEdits: 'true', want: true },
+  ])('reads managerAllowsEdits $allowsEdits as $want', async ({ allowsEdits, want }) => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: expectedUid,
+      title: expectedTitle,
+      managedBy: 'plugin',
+      managerId: 'my-app',
+      managerAllowsEdits: allowsEdits,
+    });
+    server.use(http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)));
+
+    const result = await renderFolderHook();
+
+    expect(result.current.data).toMatchObject({ managedBy: 'plugin', managerId: 'my-app', managerAllowsEdits: want });
+  });
+
   it('returns the folder with anonymous users when the user names cannot be looked up', async () => {
     server.use(
       http.get('/apis/iam.grafana.app/v0alpha1/namespaces/:namespace/display', () =>

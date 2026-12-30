@@ -8,7 +8,7 @@ import { IconButton } from '../../../components/IconButton/IconButton';
 import { useStyles2 } from '../../../themes/ThemeContext';
 
 type Props = {
-  onClick: () => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   'aria-label'?: string;
   style?: React.CSSProperties;
 };

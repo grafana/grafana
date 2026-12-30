@@ -36,13 +36,17 @@ var ErrLoaderPanic = errors.New("swrcache: loader panicked")
 
 var errLoaderExited = fmt.Errorf("%w: loader exited without returning", ErrLoaderPanic)
 
+const defaultSweepInterval = 10 * time.Second
+
 var metricNamePattern = regexp.MustCompile("^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 type Options struct {
 	// MetricsPrefix starts every metric name and span name, e.g. "settings_store_cache" gives
-	// "settings_store_cache_requests_total". It must be unique among caches registered with one
-	// registry.
+	// "settings_store_cache_hit_total". Caches can share a prefix in one registry only when their
+	// ConstLabels have the same label names with different values.
 	MetricsPrefix string
+	// ConstLabels is optional. The cache adds these labels to every metric.
+	ConstLabels prometheus.Labels
 	// TTL is the maximum age of an entry since its last successful load. The cache checks the age
 	// when a read starts, so a read that then waits for a refresh can return a value up to
 	// StaleWait older than TTL.
@@ -56,6 +60,9 @@ type Options struct {
 	// StaleWait bounds how long a read of a stale entry waits for its refresh. Zero means the read
 	// returns the old value at once and the refresh runs on.
 	StaleWait time.Duration
+	// SweepInterval is the minimum time between two sweeps of expired entries. Reads run the
+	// sweep, so a cache with no reads does not sweep. Zero means 10 seconds.
+	SweepInterval time.Duration
 	// LoadTimeout bounds each loader call.
 	LoadTimeout time.Duration
 	// MaxEntries is the LRU capacity.
@@ -68,8 +75,9 @@ type Options struct {
 }
 
 // Validate requires MetricsPrefix to match ^[a-zA-Z_][a-zA-Z0-9_]*$, TTL, RefreshInterval,
-// LoadTimeout and MaxEntries to be greater than zero, StaleWait and MinRefreshInterval not to be
-// negative, and MinRefreshInterval <= RefreshInterval <= TTL. Errors name the offending field.
+// LoadTimeout and MaxEntries to be greater than zero, StaleWait, MinRefreshInterval and
+// SweepInterval not to be negative, and MinRefreshInterval <= RefreshInterval <= TTL. Errors name
+// the offending field.
 func (o Options) Validate() error {
 	if !metricNamePattern.MatchString(o.MetricsPrefix) {
 		return fmt.Errorf("swrcache: MetricsPrefix %q is not a valid metric name", o.MetricsPrefix)
@@ -94,6 +102,7 @@ func (o Options) Validate() error {
 	}{
 		{"MinRefreshInterval", o.MinRefreshInterval},
 		{"StaleWait", o.StaleWait},
+		{"SweepInterval", o.SweepInterval},
 	}
 	for _, item := range nonNegative {
 		if item.value < 0 {
@@ -128,20 +137,22 @@ type entry[V any] struct {
 // RefreshInterval, or marked stale, refreshes it: the read waits up to StaleWait for the new value
 // and otherwise returns the old one. When a refresh fails, reads keep getting the old value until
 // TTL. Each key has at most one load running, and the cache refreshes only on reads; it starts no
-// background work. Loads of different keys run concurrently without a limit, and a load keeps
-// running for up to LoadTimeout after its callers stop waiting. Values are shared between callers
-// and must be treated as read only.
+// background work. Reads also remove expired entries, at most once per SweepInterval, so a cache
+// with no reads does not sweep. Loads of different keys run concurrently without a limit, and a
+// load keeps running for up to LoadTimeout after its callers stop waiting. Values are shared
+// between callers and must be treated as read only.
 //
 // Cache is a prometheus.Collector for its own metrics; the caller registers it.
 type Cache[K comparable, V any] struct {
-	mu      sync.Mutex // guards entries and flights
-	entries *simplelru.LRU[K, *entry[V]]
-	flights map[K]*flight[V]
-	load    Loader[K, V]
-	opts    Options
-	metrics metrics
-	logger  log.Logger
-	tracer  trace.Tracer
+	mu        sync.Mutex // guards entries, flights and lastSweep
+	entries   *simplelru.LRU[K, *entry[V]]
+	flights   map[K]*flight[V]
+	lastSweep time.Time
+	load      Loader[K, V]
+	opts      Options
+	metrics   metrics
+	logger    log.Logger
+	tracer    trace.Tracer
 }
 
 var _ prometheus.Collector = (*Cache[string, int])(nil)
@@ -159,12 +170,16 @@ func New[K comparable, V any](load Loader[K, V], opts Options) (*Cache[K, V], er
 		return nil, err
 	}
 	cache := &Cache[K, V]{
-		entries: entries,
-		flights: make(map[K]*flight[V]),
-		load:    load,
-		opts:    opts,
-		logger:  opts.Logger,
-		tracer:  opts.Tracer,
+		entries:   entries,
+		flights:   make(map[K]*flight[V]),
+		lastSweep: time.Now(),
+		load:      load,
+		opts:      opts,
+		logger:    opts.Logger,
+		tracer:    opts.Tracer,
+	}
+	if cache.opts.SweepInterval == 0 {
+		cache.opts.SweepInterval = defaultSweepInterval
 	}
 	if cache.logger == nil {
 		cache.logger = nopLogger{}
@@ -172,7 +187,7 @@ func New[K comparable, V any](load Loader[K, V], opts Options) (*Cache[K, V], er
 	if cache.tracer == nil {
 		cache.tracer = noop.NewTracerProvider().Tracer("")
 	}
-	cache.metrics = newMetrics(opts.MetricsPrefix, cache.Len)
+	cache.metrics = newMetrics(opts.MetricsPrefix, opts.ConstLabels, cache.Len)
 	return cache, nil
 }
 
@@ -197,46 +212,60 @@ const (
 )
 
 type metrics struct {
-	requests     *prometheus.CounterVec
+	hits         *prometheus.CounterVec
+	misses       *prometheus.CounterVec
 	loadDuration *prometheus.HistogramVec
 	entries      prometheus.GaugeFunc
+	evictions    prometheus.Counter
 }
 
-func newMetrics(prefix string, entries func() int) metrics {
+func newMetrics(prefix string, constLabels prometheus.Labels, entries func() int) metrics {
 	created := metrics{
-		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: prefix + "_requests_total",
-			Help: "Cache reads, by the path they took.",
+		hits: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name:        prefix + "_hit_total",
+			Help:        "Number of Get calls served from the cache, by result.",
+			ConstLabels: constLabels,
+		}, []string{"result"}),
+		misses: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name:        prefix + "_miss_total",
+			Help:        "Number of Get calls that returned a newly loaded value or no value, by result.",
+			ConstLabels: constLabels,
 		}, []string{"result"}),
 		loadDuration: metricutil.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    prefix + "_load_duration_seconds",
-			Help:    "Duration of loader calls, by result.",
-			Buckets: prometheus.DefBuckets,
+			Name:        prefix + "_load_duration_seconds",
+			Help:        "Duration of loader calls, by result.",
+			Buckets:     prometheus.DefBuckets,
+			ConstLabels: constLabels,
 		}, []string{"result"}),
 		entries: prometheus.NewGaugeFunc(prometheus.GaugeOpts{
-			Name: prefix + "_entries",
-			Help: "Number of entries in the cache.",
+			Name:        prefix + "_entries",
+			Help:        "Number of entries in the cache.",
+			ConstLabels: constLabels,
 		}, func() float64 { return float64(entries()) }),
+		evictions: prometheus.NewCounter(prometheus.CounterOpts{
+			Name:        prefix + "_eviction_total",
+			Help:        "Entries evicted because the cache reached MaxEntries.",
+			ConstLabels: constLabels,
+		}),
 	}
-	for _, result := range []string{resultFresh, resultRefreshed, resultStaleTimeout, resultStaleError, resultStaleThrottled, resultStaleCancelled, resultMiss, resultCancelled} {
-		created.requests.WithLabelValues(result)
-	}
-	for _, result := range []string{loadSuccess, loadError} {
-		created.loadDuration.WithLabelValues(result)
-	}
+	created.initSeries()
 	return created
 }
 
 func (c *Cache[K, V]) Describe(descs chan<- *prometheus.Desc) {
-	c.metrics.requests.Describe(descs)
+	c.metrics.hits.Describe(descs)
+	c.metrics.misses.Describe(descs)
 	c.metrics.loadDuration.Describe(descs)
 	c.metrics.entries.Describe(descs)
+	c.metrics.evictions.Describe(descs)
 }
 
 func (c *Cache[K, V]) Collect(metrics chan<- prometheus.Metric) {
-	c.metrics.requests.Collect(metrics)
+	c.metrics.hits.Collect(metrics)
+	c.metrics.misses.Collect(metrics)
 	c.metrics.loadDuration.Collect(metrics)
 	c.metrics.entries.Collect(metrics)
+	c.metrics.evictions.Collect(metrics)
 }
 
 const (
@@ -248,6 +277,7 @@ const (
 	resultMiss           = "miss"
 	resultCancelled      = "cancelled"
 	resultStaleCancelled = "stale_cancelled"
+	resultUnknown        = "unknown"
 )
 
 type entryState int
@@ -264,7 +294,7 @@ const (
 // ctx ends while it waits for a refresh gets the old value.
 func (c *Cache[K, V]) Get(ctx context.Context, key K) (V, error) {
 	value, result, err := c.get(ctx, key)
-	c.metrics.requests.WithLabelValues(result).Inc()
+	c.record(result)
 	return value, err
 }
 
@@ -290,13 +320,15 @@ func (c *Cache[K, V]) begin(ctx context.Context, key K) (entryState, V, *flight[
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	now := time.Now()
+	c.sweep(now)
+
 	e, _ := c.entries.Get(key)
 	state := c.classify(e)
 	switch state {
 	case stateFresh:
 		return state, e.value, nil
 	case stateStale:
-		now := time.Now()
 		if !e.lastRefreshStart.IsZero() && now.Sub(e.lastRefreshStart) < c.opts.MinRefreshInterval {
 			return state, e.value, nil
 		}
@@ -305,6 +337,24 @@ func (c *Cache[K, V]) begin(ctx context.Context, key K) (entryState, V, *flight[
 	default:
 		var zero V
 		return state, zero, c.joinOrStartFlight(ctx, key, e)
+	}
+}
+
+// sweep removes expired entries, at most once per SweepInterval. It skips keys with a running
+// load, because run stores its result only into the entry that is still current, and it uses Peek
+// so that it does not change recency. Swept entries do not count as evictions. c.mu must be held.
+func (c *Cache[K, V]) sweep(now time.Time) {
+	if now.Sub(c.lastSweep) < c.opts.SweepInterval {
+		return
+	}
+	c.lastSweep = now
+	for _, key := range c.entries.Keys() {
+		if _, running := c.flights[key]; running {
+			continue
+		}
+		if e, ok := c.entries.Peek(key); ok && now.Sub(e.loadedAt) >= c.opts.TTL {
+			c.entries.Remove(key)
+		}
 	}
 }
 
@@ -337,7 +387,9 @@ func (c *Cache[K, V]) joinOrStartFlight(ctx context.Context, key K, e *entry[V])
 	}
 	if e == nil {
 		e = &entry[V]{}
-		c.entries.Add(key, e)
+		if c.entries.Add(key, e) {
+			c.metrics.evictions.Inc()
+		}
 	}
 	flt := &flight[V]{done: make(chan struct{})}
 	c.flights[key] = flt
@@ -485,10 +537,53 @@ func markStale[V any](e *entry[V]) {
 	e.lastRefreshStart = time.Time{}
 }
 
-// Len returns the number of entries. It includes entries whose first load is still running and
-// expired entries that no read has touched since they expired.
+// Len returns the number of entries. It includes entries whose load is running and expired
+// entries not yet swept.
 func (c *Cache[K, V]) Len() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.entries.Len()
+}
+
+// resultIsHit classifies every result: true when the caller got the cached value, false when the
+// caller got a newly loaded value or no value.
+var resultIsHit = map[string]bool{
+	resultFresh:          true,
+	resultStaleThrottled: true,
+	resultStaleTimeout:   true,
+	resultStaleError:     true,
+	resultStaleCancelled: true,
+	resultMiss:           false,
+	resultCancelled:      false,
+	resultRefreshed:      false,
+}
+
+// record counts one Get under its result. A result missing from resultIsHit counts as a miss with
+// result "unknown" and logs a warning, so a new result that was not classified shows up in metrics
+// and logs.
+func (c *Cache[K, V]) record(result string) {
+	hit, known := resultIsHit[result]
+	switch {
+	case !known:
+		c.logger.Warn("swrcache result has no hit or miss classification", "cache", c.opts.MetricsPrefix, "result", result)
+		c.metrics.misses.WithLabelValues(resultUnknown).Inc()
+	case hit:
+		c.metrics.hits.WithLabelValues(result).Inc()
+	default:
+		c.metrics.misses.WithLabelValues(result).Inc()
+	}
+}
+
+// initSeries creates every series at zero, so the first scrape has them.
+func (m metrics) initSeries() {
+	m.hits.WithLabelValues(resultFresh)
+	m.hits.WithLabelValues(resultStaleThrottled)
+	m.hits.WithLabelValues(resultStaleTimeout)
+	m.hits.WithLabelValues(resultStaleError)
+	m.hits.WithLabelValues(resultStaleCancelled)
+	m.misses.WithLabelValues(resultMiss)
+	m.misses.WithLabelValues(resultCancelled)
+	m.misses.WithLabelValues(resultRefreshed)
+	m.loadDuration.WithLabelValues(loadSuccess)
+	m.loadDuration.WithLabelValues(loadError)
 }

@@ -21,7 +21,7 @@ const Name = "bootstrap"
 const SyncTarget = provisioning.SyncTargetTypeFolderless
 
 // updateAttempts bounds the re-read when another replica writes between our read and update.
-// The hook runs once per boot, so a dropped conflict stays stale until the next restart.
+// Reconcile runs once per boot, so a dropped conflict stays stale until the next restart.
 const updateAttempts = 3
 
 const (
@@ -75,7 +75,7 @@ func Reconcile(ctx context.Context, repos Repositories, cfg Config) error {
 	}
 
 	var err error
-	for attempt := 0; attempt < updateAttempts; attempt++ {
+	for range updateAttempts {
 		if err = step(ctx, repos, cfg); !apierrors.IsConflict(err) {
 			return err
 		}

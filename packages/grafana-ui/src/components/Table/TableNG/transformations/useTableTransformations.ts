@@ -6,7 +6,7 @@ import { type PanelRuntimeTransformations } from '../../../PanelChrome/PanelCont
 
 const EMPTY_TRANSFORMATIONS: readonly DataTransformerConfig[] = [];
 
-export type UpdateTransformations = (
+type UpdateTransformations = (
   change: (current: readonly DataTransformerConfig[]) => readonly DataTransformerConfig[],
   onChanged?: () => void
 ) => void;

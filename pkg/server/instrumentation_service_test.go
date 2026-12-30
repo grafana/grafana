@@ -26,7 +26,7 @@ func TestRunInstrumentationService(t *testing.T) {
 	s, err := ms.initInstrumentationServer()
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Second)
 	defer cancel()
 
 	err = services.StartAndAwaitRunning(ctx, s)

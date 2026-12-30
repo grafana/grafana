@@ -1,7 +1,6 @@
 package actest
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
@@ -69,7 +68,7 @@ func ConcurrentBatch(workers, count, size int, eachFn func(start, end int) error
 // creates a role, connected it to user and store all permission from the user in database
 func AddUserPermissionToDB(t testing.TB, db db.DB, user *user.SignedInUser) {
 	t.Helper()
-	err := db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err := db.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 		var oldRole accesscontrol.Role
 		hadOldRole, err := sess.SQL("SELECT * FROM role where uid = 'test_role'").Get(&oldRole)
 		if err != nil {

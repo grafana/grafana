@@ -1,7 +1,6 @@
 package expr
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -17,7 +16,7 @@ func BenchmarkThreshold(b *testing.B) {
 		n := newNumber(data.Labels{"test": fmt.Sprintf("series-%d", i)}, new(float64(i)))
 		results = append(results, n)
 	}
-	ctx := context.Background()
+	ctx := b.Context()
 	timeNow := time.Now()
 	vars := mathexp.Vars{
 		"A": newResults(results...),

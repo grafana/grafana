@@ -1,7 +1,6 @@
 package v0alpha1
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -16,7 +15,7 @@ func TestTeamLBACRuleClientGetTeamLBACRulesForSubject(t *testing.T) {
 	client := NewTeamLBACRuleClient(transport)
 
 	response, err := client.GetTeamLBACRulesForSubject(
-		context.Background(),
+		t.Context(),
 		resource.Identifier{Namespace: "org-1", Name: "prometheus.datasource-a"},
 		GetTeamLBACRulesForSubjectRequest{
 			SubjectType: "user",

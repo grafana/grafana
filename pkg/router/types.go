@@ -4,10 +4,9 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	"github.com/grafana/grafana-app-sdk/app"
 )
 
 type Backend interface {
@@ -35,15 +34,18 @@ type DiscoveryProvider interface {
 	Discovery() (apidiscoveryv2.APIGroupDiscovery, bool)
 }
 
-// ManifestProvider is an optional Backend interface for a backend defined by an
-// app manifest. The router publishes the manifest under /discovery. The result
-// must change only when Key does, and callers must not modify it.
-type ManifestProvider interface {
-	Manifest() (*app.ManifestData, bool)
+// GroupDefinitionProvider is an optional Backend interface for a backend that
+// serves a plugin SDK API group definition. The router publishes the group
+// under /apis/discovery, as an app manifest. The result must change only when
+// Key does, and callers must not modify it.
+type GroupDefinitionProvider interface {
+	GroupDefinition() (manifest.GroupDefinition, bool)
 }
 
 // PluginStatusProvider is an optional Backend interface for a backend that
-// serves a plugin's APIs, so the router's status page can show the plugin.
+// serves a plugin's APIs, so the router's status page can show the plugin
+// and discovery can publish its ID as the group's appName, by which clients
+// find the plugin's pages and translations.
 // The result must change only when Key does.
 type PluginStatusProvider interface {
 	PluginStatus() (PluginStatus, bool)
@@ -78,6 +80,35 @@ type CallerScopedDiscovery interface {
 // and returns an error only when it has none; the router then hides the group.
 type NamespaceGroups interface {
 	Allowed(ctx context.Context, namespace, group string) (bool, error)
+}
+
+// CustomAPIs supplies groups that each belong to a single namespace and are
+// found per request, rather than loaded by reconcile: there may be too many,
+// across every namespace, to hold. Such a group is served only to callers in
+// its namespace, and listed in root discovery only for them. They are not a
+// filter: NamespaceGroups decides which groups a namespace sees, these
+// included.
+type CustomAPIs interface {
+	// Namespace returns the namespace group belongs to, and false when group
+	// is not one of these groups. A source that owns a whole space of names
+	// returns true with an empty namespace for a name in that space that no
+	// group can have, so it gets the same 404 as an unknown group and never
+	// reaches another backend or fallback. It is called on every request, so
+	// it must be cheap and do no I/O.
+	Namespace(group string) (namespace string, ok bool)
+
+	// Backends returns the backends of the groups in namespace, which may be
+	// none. It is called on requests for these groups and on root discovery
+	// for callers in namespace, so an implementation caches what it needs.
+	// When it cannot refresh, it answers from its last known state, and
+	// returns an error only when it has none. A backend's Key changes
+	// whenever its group does, and a DiscoveryProvider or GroupDefinitionProvider
+	// backend is listed without being loaded.
+	Backends(ctx context.Context, namespace string) ([]Backend, error)
+
+	// MetricGroup is the group label these groups' requests are recorded
+	// under, so the label stays bounded however many groups there are.
+	MetricGroup() string
 }
 
 type RoutesLoader interface {

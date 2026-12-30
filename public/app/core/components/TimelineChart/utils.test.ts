@@ -64,6 +64,47 @@ describe('prepare timeline graph', () => {
     expect(info.warn).toEqual('No graphable fields');
   });
 
+  it('warns "No graphable fields" when every value field is hidden from the viz', () => {
+    const hideFrom = { legend: false, tooltip: false, viz: true };
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          { name: 'a', type: FieldType.number, values: [1, 2, 3], config: { custom: { hideFrom } } },
+        ],
+      }),
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          { name: 'b', type: FieldType.string, values: ['x', 'y', 'z'], config: { custom: { hideFrom } } },
+        ],
+      }),
+    ];
+    const info = prepareTimelineFields(frames, true, timeRange, theme);
+    expect(info.warn).toEqual('No graphable fields');
+    expect(info.frames).toBeUndefined();
+  });
+
+  it('keeps frames when at least one value field is visible in the viz', () => {
+    const frames = [
+      toDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [1, 2, 3] },
+          {
+            name: 'hidden',
+            type: FieldType.number,
+            values: [1, 2, 3],
+            config: { custom: { hideFrom: { legend: false, tooltip: false, viz: true } } },
+          },
+          { name: 'visible', type: FieldType.number, values: [4, 5, 6] },
+        ],
+      }),
+    ];
+    const info = prepareTimelineFields(frames, true, timeRange, theme);
+    expect(info.warn).toBeUndefined();
+    expect(info.frames![0].fields.map((f) => f.name)).toEqual(['time', 'hidden', 'visible']);
+  });
+
   it('errors with no frame', () => {
     const info = prepareTimelineFields(undefined, true, timeRange, theme);
     expect(info.frames).toBeUndefined();
@@ -446,6 +487,35 @@ describe('findNextStateIndex', () => {
     test('inside', () => {
       const result = findNextStateIndex(field, 1);
       expect(result).toEqual(2);
+    });
+  });
+
+  describe('equal consecutive values', () => {
+    // start/end time frame after the join: the last row is the null from the end time field
+    const field = {
+      name: 'value',
+      type: FieldType.number,
+      values: [0, 0, 1, null],
+      config: {},
+    };
+
+    it('skips equal values when merging', () => {
+      expect(findNextStateIndex(field, 0)).toEqual(2);
+      expect(findNextStateIndex(field, 0, true)).toEqual(2);
+    });
+
+    it('stops at the next value when not merging', () => {
+      expect(findNextStateIndex(field, 0, false)).toEqual(1);
+      expect(findNextStateIndex(field, 1, false)).toEqual(2);
+    });
+
+    it('ends at the null from the end time field', () => {
+      expect(findNextStateIndex(field, 2, false)).toEqual(3);
+    });
+
+    it('still skips undefined when not merging', () => {
+      const sparse = { ...field, values: [0, undefined, 0, 1] };
+      expect(findNextStateIndex(sparse, 0, false)).toEqual(2);
     });
   });
 });

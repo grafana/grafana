@@ -437,7 +437,7 @@ func Test_getTeamMembershipUpdates(t *testing.T) {
 			)
 
 			user := &user.SignedInUser{UserID: 1, OrgID: 1, OrgRole: org.RoleAdmin, Permissions: map[int64]map[string][]string{1: {accesscontrol.ActionOrgUsersRead: {"users:id:*"}}}}
-			updates, err := tapi.getTeamMembershipUpdates(context.Background(), 1, 1, tc.input, user)
+			updates, err := tapi.getTeamMembershipUpdates(t.Context(), 1, 1, tc.input, user)
 			if tc.expectErr {
 				require.Error(t, err)
 				return

@@ -5,6 +5,7 @@ import { useAsync } from 'react-use';
 import {
   CoreApp,
   type DataQuery,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type EventBusExtended,
   type HistoryItem,
@@ -17,8 +18,8 @@ import {
 import { getDataSourceInstance, getDataSourceInstanceSettings } from '@grafana/runtime';
 import { SafeSerializableSceneObject, type SceneObjectRef, type VizPanel } from '@grafana/scenes';
 import { type DataSourceRef } from '@grafana/schema';
-import { getTimeSrv } from 'app/features/dashboard/services/TimeSrv';
 import { isPanelEditorApp, trackReorder } from 'app/features/dashboard-scene/panel-edit/PanelEditNext/tracking';
+import { getTimeSrv } from 'app/features/dashboard/services/TimeSrv';
 import { type QueryEditorInsertionRegistrationV1 } from 'app/features/explore/SignalExplorer/internalInsertionContract';
 import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSource';
 
@@ -158,7 +159,7 @@ export function QueryEditorRows({
     onRunQueries();
   };
 
-  const onDataSourceChange = (dataSource: DataSourceInstanceSettings, index: number) => {
+  const onDataSourceChange = (dataSource: DataSourceInstanceListItem, index: number) => {
     Promise.all(
       queries.map(async (item, itemIndex) => {
         if (itemIndex !== index) {
@@ -254,7 +255,7 @@ export function QueryEditorRows({
             <div data-testid="query-editor-rows" ref={provided.innerRef} {...provided.droppableProps}>
               {queries.map((query, index) => {
                 const onChangeDataSourceSettings = dsSettings.meta.mixed
-                  ? (settings: DataSourceInstanceSettings) => onDataSourceChange(settings, index)
+                  ? (settings: DataSourceInstanceListItem) => onDataSourceChange(settings, index)
                   : undefined;
 
                 const queryEditorRow = (

@@ -1,7 +1,6 @@
 package reconciler
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,7 +21,7 @@ import (
 )
 
 func TestGlobalRoleSnapshot_EmptySnapshotSurvivesRestart(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	state := newFakeStateStore()
 	seed := newReconcilerWithState(&stubServer{}, fakeAnonClientFactory{dyn: newGlobalRoleTestClient()}, state)
 	seed.queueAllNamespaces(ctx)
@@ -82,7 +81,7 @@ func TestGlobalRoleSnapshot_InvalidSnapshotDoesNotMutateStore(t *testing.T) {
 			r := newReconcilerWithState(srv.stubServer, fakeAnonClientFactory{dyn: dyn}, state)
 			r.server = srv
 			r.cfg.CRDs = nil
-			require.ErrorIs(t, r.EnsureNamespace(context.Background(), "test-ns"), fetchErr)
+			require.ErrorIs(t, r.EnsureNamespace(t.Context(), "test-ns"), fetchErr)
 			require.Zero(t, srv.writes)
 			require.Zero(t, srv.deleteStoreCalls.Load())
 			require.False(t, state.has("test-ns"))
@@ -91,7 +90,7 @@ func TestGlobalRoleSnapshot_InvalidSnapshotDoesNotMutateStore(t *testing.T) {
 }
 
 func TestGlobalRoleSnapshot_RefreshAndVersionIsolation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	state := newFakeStateStore()
 	otherKey := fmt.Sprintf("snapshot-v%d-state%d", globalRoleSnapshotVersion, stateVersion+1)
 	state.snapshots[otherKey] = "another version's snapshot"
@@ -126,7 +125,7 @@ func TestGlobalRoleSnapshot_WriteFailureDoesNotBlockLivePermissions(t *testing.T
 	state.setErr = errors.New("database unavailable")
 	r := newReconcilerWithState(&stubServer{listAllStoresResults: []zanzana.StoreInfo{{Name: "test-ns"}}}, fakeAnonClientFactory{dyn: newGlobalRoleTestClient(snapshotGlobalRole())}, state)
 	r.workQueue = make(chan string, 1)
-	r.queueAllNamespaces(context.Background())
+	r.queueAllNamespaces(t.Context())
 	require.Len(t, r.workQueue, 1)
 	require.NotEmpty(t, r.getGlobalRolePerms())
 	require.Empty(t, state.snapshots)
@@ -147,7 +146,7 @@ func TestGlobalRoleSnapshot_RestartPreservesPermissionsAndAppliesRevocations(t *
 			name = "inline with mismatched completion record"
 		}
 		t.Run(name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			state := newFakeStateStore()
 			seed := newReconcilerWithState(&stubServer{}, fakeAnonClientFactory{dyn: newGlobalRoleTestClient(snapshotGlobalRole())}, state)
 			seed.queueAllNamespaces(ctx)

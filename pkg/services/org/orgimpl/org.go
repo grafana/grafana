@@ -67,6 +67,21 @@ func ProvideServiceWithPreferencesCleanup(sql legacysql.LegacyDatabaseProvider, 
 	return s, nil
 }
 
+// OrgUserSearcher searches org users from the legacy database, for servers that cannot
+// build the full Service. It has no config: set SearchOrgUsersQuery.HiddenUsers to
+// exclude hidden users.
+type OrgUserSearcher struct {
+	store *sqlStore
+}
+
+func NewOrgUserSearcher(sql legacysql.LegacyDatabaseProvider) *OrgUserSearcher {
+	return &OrgUserSearcher{store: &sqlStore{sql: sql, log: log.New("org user searcher")}}
+}
+
+func (s *OrgUserSearcher) SearchOrgUsers(ctx context.Context, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error) {
+	return s.store.SearchOrgUsers(ctx, query)
+}
+
 func (s *Service) Usage(ctx context.Context, scopeParams *quota.ScopeParameters) (*quota.Map, error) {
 	return s.store.Count(ctx, scopeParams)
 }

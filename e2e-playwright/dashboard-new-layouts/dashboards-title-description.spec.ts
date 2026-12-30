@@ -1,11 +1,5 @@
 import { expect, test } from './fixtures';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
 test.describe(
   'Dashboard',
   {

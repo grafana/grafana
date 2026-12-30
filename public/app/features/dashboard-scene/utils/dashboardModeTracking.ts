@@ -4,6 +4,7 @@ export type DashboardModeTrigger =
   | 'picker'
   | 'shortcut'
   | 'panel_menu'
+  | 'panel_actions_popover'
   | 'manual_change'
   | 'assistant'
   | 'navigation'

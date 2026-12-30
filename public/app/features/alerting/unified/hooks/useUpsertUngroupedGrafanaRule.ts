@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 
 import { generatedAPI as rulesAPIv0alpha1 } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { generatedAPI as rulesAPIv1beta1 } from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
+import { useDispatch } from 'app/types/store';
 
 import { resolveRulesAPIVersion } from '../api/rulesApiVersion';
 import {
@@ -17,6 +18,7 @@ type SaveArgs = {
 };
 
 export function useUpsertUngroupedGrafanaRule() {
+  const dispatch = useDispatch();
   // The served version is only known after discovery and hooks can't be called conditionally,
   // so both versions' mutations are set up. The rule types are identical across the versions.
   const [createAlertRule] = rulesAPIv1beta1.useCreateAlertRuleMutation();
@@ -33,41 +35,53 @@ export function useUpsertUngroupedGrafanaRule() {
       const version = await resolveRulesAPIVersion();
       const isV1beta1 = version === 'v1beta1';
       const isRecordingRule = isGrafanaRecordingRuleByType(values.type);
+      const mutations = isV1beta1
+        ? { createAlertRule, replaceAlertRule, createRecordingRule, replaceRecordingRule }
+        : {
+            createAlertRule: createAlertRuleV0alpha1,
+            replaceAlertRule: replaceAlertRuleV0alpha1,
+            createRecordingRule: createRecordingRuleV0alpha1,
+            replaceRecordingRule: replaceRecordingRuleV0alpha1,
+          };
 
-      if (existingUid) {
-        if (isRecordingRule) {
-          const replace = isV1beta1 ? replaceRecordingRule : replaceRecordingRuleV0alpha1;
-          await replace({
-            name: existingUid,
-            recordingRule: buildRecordingRuleResource(values, existingUid, version),
-          }).unwrap();
-        } else {
-          const replace = isV1beta1 ? replaceAlertRule : replaceAlertRuleV0alpha1;
-          await replace({
-            name: existingUid,
-            alertRule: buildAlertRuleResource(values, existingUid, version),
-          }).unwrap();
+      const saveAlertRule = async () => {
+        const alertRule = buildAlertRuleResource(values, existingUid, version);
+        if (existingUid) {
+          await mutations.replaceAlertRule({ name: existingUid, alertRule }).unwrap();
+          return existingUid;
         }
-        return existingUid;
-      }
+        const created = await mutations.createAlertRule({ alertRule }).unwrap();
+        return created.metadata.name;
+      };
 
-      const created = isRecordingRule
-        ? await (isV1beta1 ? createRecordingRule : createRecordingRuleV0alpha1)({
-            recordingRule: buildRecordingRuleResource(values, undefined, version),
-          }).unwrap()
-        : await (isV1beta1 ? createAlertRule : createAlertRuleV0alpha1)({
-            alertRule: buildAlertRuleResource(values, undefined, version),
-          }).unwrap();
+      const saveRecordingRule = async () => {
+        const recordingRule = buildRecordingRuleResource(values, existingUid, version);
+        if (existingUid) {
+          await mutations.replaceRecordingRule({ name: existingUid, recordingRule }).unwrap();
+          return existingUid;
+        }
+        const created = await mutations.createRecordingRule({ recordingRule }).unwrap();
+        return created.metadata.name;
+      };
 
+      const uid = await (isRecordingRule ? saveRecordingRule() : saveAlertRule());
       // Codegen reuses K8s ObjectMeta for both request bodies and responses, so `name` is
       // typed as optional. The server always sets it on a successful create — this guard
       // is a TS narrowing safety net, not a real runtime case.
-      if (!created.metadata.name) {
+      if (!uid) {
         throw new Error('Server response missing rule UID');
       }
-      return created.metadata.name;
+
+      // The GMA list caches rules from v0alpha1, since v1beta1 has no rule search endpoints yet. RTK Query tags only
+      // invalidate within their own API slice, so a v1beta1 save would leave the list showing the old rule.
+      // Remove once the list reads rules through v1beta1.
+      if (isV1beta1) {
+        dispatch(rulesAPIv0alpha1.util.invalidateTags([isRecordingRule ? 'RecordingRule' : 'AlertRule']));
+      }
+      return uid;
     },
     [
+      dispatch,
       createAlertRule,
       replaceAlertRule,
       createRecordingRule,

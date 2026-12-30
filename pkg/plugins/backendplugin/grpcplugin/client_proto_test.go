@@ -1,7 +1,6 @@
 package grpcplugin
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -19,7 +18,7 @@ func protoClientWith(data fakeDataClient) *protoClient {
 
 func TestProtoClientQueryDataRecordsResponseSizePerRefID(t *testing.T) {
 	protoResp, want := encodedResponse(t)
-	ctx, recorder := responsesize.WithRecorder(context.Background())
+	ctx, recorder := responsesize.WithRecorder(t.Context())
 
 	resp, err := protoClientWith(fakeDataClient{resp: protoResp}).QueryData(ctx, &pluginv2.QueryDataRequest{})
 
@@ -30,7 +29,7 @@ func TestProtoClientQueryDataRecordsResponseSizePerRefID(t *testing.T) {
 
 func TestProtoClientQueryDataRecordsNothingWhenTheCallFails(t *testing.T) {
 	protoResp, _ := encodedResponse(t)
-	ctx, recorder := responsesize.WithRecorder(context.Background())
+	ctx, recorder := responsesize.WithRecorder(t.Context())
 
 	_, err := protoClientWith(fakeDataClient{resp: protoResp, err: errors.New("unavailable")}).QueryData(ctx, &pluginv2.QueryDataRequest{})
 

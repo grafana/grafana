@@ -1,7 +1,5 @@
-import { css } from '@emotion/css';
-
-import { type ActionModel, type GrafanaTheme2, type LinkModel } from '@grafana/data';
-import { usePanelContext, useStyles2, VizTooltipFooter } from '@grafana/ui';
+import { type ActionModel, type LinkModel } from '@grafana/data';
+import { usePanelContext, VizTooltipFooter, VizTooltipWrapper } from '@grafana/ui';
 
 import { AnnotationTooltipBody } from './AnnotationTooltipBody';
 import { AnnotationTooltipHeader } from './AnnotationTooltipHeader';
@@ -31,7 +29,6 @@ export const AnnotationTooltip = ({
   links = [],
   actions = [],
 }: AnnotationTooltipProps) => {
-  const styles = useStyles2(getStyles);
   const { canEditAnnotations = retFalse, canDeleteAnnotations = retFalse, onAnnotationDelete } = usePanelContext();
   const { onDelete, canEdit, canDelete, time, text, alertText, alertState, avatarImgSrc, title } = getAnnotationTooltip(
     annoVals,
@@ -43,7 +40,7 @@ export const AnnotationTooltip = ({
   );
 
   return (
-    <div className={styles.wrapper}>
+    <VizTooltipWrapper>
       <AnnotationTooltipHeader
         avatarImg={avatarImgSrc}
         alertState={alertState}
@@ -63,18 +60,6 @@ export const AnnotationTooltip = ({
       <AnnotationTooltipBody title={title} text={text} alertText={alertText} tags={annoVals.tags?.[annoIdx] ?? []} />
 
       {(links.length > 0 || actions.length > 0) && <VizTooltipFooter dataLinks={links} actions={actions} />}
-    </div>
+    </VizTooltipWrapper>
   );
 };
-
-const getStyles = (theme: GrafanaTheme2) => ({
-  wrapper: css({
-    zIndex: theme.zIndex.tooltip,
-    whiteSpace: 'initial',
-    borderRadius: theme.shape.radius.default,
-    background: theme.colors.background.elevated,
-    border: `1px solid ${theme.colors.border.weak}`,
-    boxShadow: theme.flags.visualDesignRefresh ? theme.shadows.z2 : theme.shadows.z3,
-    userSelect: 'text',
-  }),
-});

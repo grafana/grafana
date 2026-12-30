@@ -36,7 +36,7 @@ func writeTestWebAssets(tb testing.TB, publicDir string, dir string) {
 
 	// Create build directory
 	buildDir := filepath.Join(publicDir, dir)
-	err := os.MkdirAll(buildDir, 0750)
+	err := os.MkdirAll(buildDir, 0o750)
 	require.NoError(tb, err)
 
 	// Create test assets manifest
@@ -81,10 +81,10 @@ func writeTestWebAssets(tb testing.TB, publicDir string, dir string) {
 		}
 	}`, urlPrefix)
 
-	err = os.WriteFile(filepath.Join(buildDir, "assets-manifest.json"), []byte(manifest), 0644)
+	err = os.WriteFile(filepath.Join(buildDir, "assets-manifest.json"), []byte(manifest), 0o644)
 	require.NoError(tb, err)
 
-	err = os.WriteFile(filepath.Join(buildDir, "boot.js"), []byte("// test boot stub for "+dir), 0644)
+	err = os.WriteFile(filepath.Join(buildDir, "boot.js"), []byte("// test boot stub for "+dir), 0o644)
 	require.NoError(tb, err)
 }
 

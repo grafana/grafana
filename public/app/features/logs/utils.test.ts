@@ -31,6 +31,7 @@ import {
   calculateLogsLabelStats,
   calculateStats,
   checkLogsError,
+  copyText,
   escapeUnescapedString,
   createLogRowsMap,
   getLogLevel,
@@ -42,6 +43,7 @@ import {
   mergeLogsVolumeDataFrames,
   sortLogsResult,
   checkLogsSampled,
+  checkLogsFromTimeMachine,
   downloadLogs,
   DownloadFormat,
 } from './utils';
@@ -365,6 +367,23 @@ describe('checkLogsSampled()', () => {
   });
   test('should return undefined otherwise', () => {
     expect(checkLogsSampled({ ...log, labels: {} })).toStrictEqual(undefined);
+  });
+});
+
+describe('checkLogsFromTimeMachine()', () => {
+  const log = {
+    labels: {
+      __time_machine__: 'true',
+      foo: 'boo',
+    } as Labels,
+  } as LogRowModel;
+  test('should return a message if retrieved from Time Machine', () => {
+    expect(checkLogsFromTimeMachine(log)).toStrictEqual(
+      'This log line was dropped by Adaptive Logs but remains available for a limited time'
+    );
+  });
+  test('should return undefined otherwise', () => {
+    expect(checkLogsFromTimeMachine({ ...log, labels: {} })).toStrictEqual(undefined);
   });
 });
 
@@ -718,6 +737,31 @@ describe('downloadLogs', () => {
 
       expect(text).toContain('test entry');
     });
+
+    it('Downloads selected fields that come from data frame fields instead of labels', async () => {
+      // Shaped like an Elasticsearch logs response with `_source` as the log message field
+      const frame = toDataFrame({
+        refId: 'A',
+        meta: { preferredVisualisationType: 'logs' },
+        fields: [
+          { name: '@timestamp', type: FieldType.time, values: [100] },
+          { name: '_source', type: FieldType.string, values: ['{"host":"a","message":"disk full"}'] },
+          { name: '_id', type: FieldType.string, values: ['abc'] },
+          { name: 'host', type: FieldType.string, values: ['a'] },
+          { name: 'id', type: FieldType.string, values: ['logs#abc'] },
+          { name: 'message', type: FieldType.string, values: ['disk full'] },
+        ],
+      });
+      const rows = logSeriesToLogsModel([frame])!.rows;
+      expect(rows[0].labels.message).toBeUndefined();
+
+      downloadLogs(DownloadFormat.Text, rows, [], ['host', 'message']);
+
+      const blob = jest.mocked(saveAs).mock.calls[0][0];
+      const text = typeof blob === 'string' ? blob : await blob.text();
+
+      expect(text).toMatch(/\ta disk full\n$/);
+    });
   });
 
   describe('JSON format', () => {
@@ -907,5 +951,36 @@ describe('isMissingStringField', () => {
       fields: [{ name: 'timestamp', type: FieldType.time, values: [1, 2] }],
     });
     expect(isMissingStringField([frame])).toBe(true);
+  });
+});
+
+// A Document Picture-in-Picture window (the Grafana Assistant pop-out) is another window: while the user works there,
+// only that window has focus, and the browser refuses clipboard writes from this one ("Document is not focused").
+describe('copyText in another window', () => {
+  function defineClipboard(target: Window) {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(target.navigator, 'clipboard', { value: { writeText }, configurable: true });
+    Object.defineProperty(target, 'isSecureContext', { value: true, configurable: true });
+    return writeText;
+  }
+
+  it("writes through the clipboard of the button's window", async () => {
+    const iframe = document.createElement('iframe');
+    document.body.appendChild(iframe);
+    const otherWindow = iframe.contentDocument!.defaultView!;
+    const tabWriteText = defineClipboard(window);
+    const otherWriteText = defineClipboard(otherWindow);
+    const button = otherWindow.document.body.appendChild(otherWindow.document.createElement('button'));
+
+    try {
+      await copyText('log line', { current: button });
+
+      expect(otherWriteText).toHaveBeenCalledWith('log line');
+      expect(tabWriteText).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(window.navigator, 'clipboard');
+      Reflect.deleteProperty(window, 'isSecureContext');
+      iframe.remove();
+    }
   });
 });

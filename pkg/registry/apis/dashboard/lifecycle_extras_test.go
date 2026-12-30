@@ -53,7 +53,7 @@ func dashboardAttrs(op admission.Operation) admission.Attributes {
 }
 
 func TestLifecycleExtrasAdmission(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	boom := errors.New("lifecycle rejected")
 
 	t.Run("Mutate calls the lifecycle on dashboard create and update", func(t *testing.T) {
@@ -214,7 +214,7 @@ func TestDraftSearchRequirement(t *testing.T) {
 func TestNewAPIServiceWiresLifecycleExtras(t *testing.T) {
 	extras := hideDraftsExtras{}
 	search := &SearchHandler{}
-	b := NewAPIService(authlib.FixedAccessClient(true), nil, testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), nil, search, nil, nil, extras)
+	b := NewAPIService(authlib.FixedAccessClient(true), nil, testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), nil, search, nil, nil, extras, NoopNotebookDeleteExtras{})
 
 	require.Equal(t, extras, b.lifecycleExtras)
 	require.Equal(t, extras, search.lifecycleExtras)

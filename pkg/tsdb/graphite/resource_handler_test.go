@@ -133,7 +133,7 @@ func TestHandleEvents(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &Service{logger: log.NewNullLogger()}
 
-			respBody, status, err := svc.handleEvents(context.Background(), tt.dsInfo, &tt.request)
+			respBody, status, err := svc.handleEvents(t.Context(), tt.dsInfo, &tt.request)
 
 			assert.Equal(t, tt.expectedStatus, status)
 
@@ -238,7 +238,7 @@ func TestHandleMetricsFind(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &Service{logger: log.NewNullLogger()}
 
-			respBody, status, err := svc.handleMetricsFind(context.Background(), tt.dsInfo, &tt.request)
+			respBody, status, err := svc.handleMetricsFind(t.Context(), tt.dsInfo, &tt.request)
 
 			assert.Equal(t, tt.expectedStatus, status)
 
@@ -372,7 +372,7 @@ func TestHandleMetricsExpand(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &Service{logger: log.NewNullLogger()}
 
-			respBody, status, err := svc.handleMetricsExpand(context.Background(), tt.dsInfo, &tt.request)
+			respBody, status, err := svc.handleMetricsExpand(t.Context(), tt.dsInfo, &tt.request)
 
 			assert.Equal(t, tt.expectedStatus, status)
 
@@ -462,7 +462,7 @@ func TestHandleTagsAutocomplete(t *testing.T) {
 				logger: log.NewNullLogger(),
 			}
 
-			result, statusCode, err := service.handleTagsAutocomplete(context.Background(), dsInfo, &tt.request)
+			result, statusCode, err := service.handleTagsAutocomplete(t.Context(), dsInfo, &tt.request)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -578,7 +578,7 @@ func TestHandleTagValuesAutocomplete(t *testing.T) {
 				logger: log.NewNullLogger(),
 			}
 
-			result, statusCode, err := service.handleTagValuesAutocomplete(context.Background(), dsInfo, &tt.request)
+			result, statusCode, err := service.handleTagValuesAutocomplete(t.Context(), dsInfo, &tt.request)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -674,7 +674,7 @@ func TestHandleVersion(t *testing.T) {
 				logger: log.NewNullLogger(),
 			}
 
-			result, statusCode, err := service.handleVersion(context.Background(), dsInfo, nil)
+			result, statusCode, err := service.handleVersion(t.Context(), dsInfo, nil)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -797,7 +797,7 @@ func TestHandleFunctions(t *testing.T) {
 				logger: log.NewNullLogger(),
 			}
 
-			result, statusCode, err := service.handleFunctions(context.Background(), dsInfo, nil)
+			result, statusCode, err := service.handleFunctions(t.Context(), dsInfo, nil)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -839,7 +839,7 @@ func TestHandleResourceReq_Success(t *testing.T) {
 	requestBody, _ := json.Marshal(request)
 
 	req := httptest.NewRequest("POST", "/events", bytes.NewBuffer(requestBody))
-	req = req.WithContext(backend.WithPluginContext(context.Background(), backend.PluginContext{}))
+	req = req.WithContext(backend.WithPluginContext(t.Context(), backend.PluginContext{}))
 	rr := httptest.NewRecorder()
 
 	handler := handleResourceReq(svc.handleEvents, svc)
@@ -859,7 +859,7 @@ func TestHandleResourceReq_GetDSInfoError(t *testing.T) {
 	}
 
 	req := httptest.NewRequest("POST", "/events", bytes.NewBufferString("{}"))
-	req = req.WithContext(backend.WithPluginContext(context.Background(), backend.PluginContext{}))
+	req = req.WithContext(backend.WithPluginContext(t.Context(), backend.PluginContext{}))
 	rr := httptest.NewRecorder()
 
 	handler := handleResourceReq(svc.handleEvents, svc)
@@ -881,7 +881,7 @@ func TestHandleResourceReq_NilHandler(t *testing.T) {
 	}
 
 	req := httptest.NewRequest("POST", "/events", bytes.NewBufferString("{}"))
-	req = req.WithContext(backend.WithPluginContext(context.Background(), backend.PluginContext{}))
+	req = req.WithContext(backend.WithPluginContext(t.Context(), backend.PluginContext{}))
 	rr := httptest.NewRecorder()
 
 	handler := handleResourceReq[any](nil, svc)
@@ -995,7 +995,7 @@ func TestDoGraphiteRequest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			// Create a service instance for the test
 			svc := &Service{logger: log.NewNullLogger()}
@@ -1068,7 +1068,7 @@ func TestDoGraphiteRequestGenericTypes(t *testing.T) {
 					URL:        "http://graphite.grafana",
 					HTTPClient: &http.Client{Transport: &mockRoundTripper{respBody: mockMetricsResp, status: 200}},
 				}
-				ctx := context.Background()
+				ctx := t.Context()
 
 				// Create a service instance for the test
 				svc := &Service{logger: log.NewNullLogger()}
@@ -1096,7 +1096,7 @@ func TestDoGraphiteRequestGenericTypes(t *testing.T) {
 					URL:        "http://graphite.grafana",
 					HTTPClient: &http.Client{Transport: &mockRoundTripper{respBody: mockExpandResp, status: 200}},
 				}
-				ctx := context.Background()
+				ctx := t.Context()
 
 				// Create a service instance for the test
 				svc := &Service{logger: log.NewNullLogger()}

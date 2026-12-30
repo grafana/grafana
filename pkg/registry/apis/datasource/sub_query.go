@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
@@ -18,6 +20,7 @@ import (
 	dsV0 "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
+	"github.com/grafana/grafana/pkg/registry/apis/datasource/querystatus"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/web"
 )
@@ -134,13 +137,42 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 				return
 			}
 
-			if err = r.builder.client.QueryChunkedData(callCtx, &backend.QueryChunkedDataRequest{
+			chunkCtx, cancelChunk := withChunkedTimeoutMargin(callCtx)
+			defer cancelChunk()
+
+			cw := chunked.NewChunkedHTTPWriter(w)
+			if err = r.builder.client.QueryChunkedData(chunkCtx, &backend.QueryChunkedDataRequest{
 				Queries:       queries,
 				PluginContext: pluginCtx,
 				Headers:       map[string]string{},
 				Format:        backend.DataFrameFormat_JSON, // encode directly in the plugin
-			}, chunked.NewChunkedHTTPWriter(w)); err != nil {
-				responder.Error(fmt.Errorf("error running chunked query %w", err))
+			}, cw); err != nil {
+				_ = tracing.Error(reqSpan, err)
+				m.SetError()
+
+				if cw.Started() {
+					// HTTP 200 and text/jsonl headers have already been committed; write a compact
+					// single-line Kubernetes Status record so readers always discard partial frames.
+					_ = cw.WriteJSONLine(querystatus.ErrorStatus(chunkCtx, err))
+					return
+				}
+
+				// Unify chunked request timeouts to 504 Timeout both pre-stream and mid-stream.
+				if querystatus.IsDeadlineExceeded(chunkCtx, err) {
+					w.Header().Del("Content-Type")
+					responder.Error(&k8serrors.StatusError{ErrStatus: *querystatus.ErrorStatus(chunkCtx, err)})
+					return
+				}
+
+				// Before any chunk is written, mirror the unary path's downstream attribution
+				// or hand the unwrapped error to responder.Error so errutil status/public message survive.
+				if dataResponse, ok := downstreamDataResponse(err); ok {
+					writeChunkedDownstreamErrors(callCtx, cw, queries, dataResponse)
+					return
+				}
+
+				w.Header().Del("Content-Type")
+				responder.Error(&k8serrors.StatusError{ErrStatus: *querystatus.ErrorStatus(chunkCtx, err)})
 			}
 			return
 		}
@@ -163,16 +195,10 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 			// responder.Error converts errors into Kubernetes Status responses, which do not
 			// preserve the datasource error source. Return downstream errors as QDR instead.
 			if dataResponse, ok := downstreamDataResponse(err); ok {
-				responses := make(map[string]backend.DataResponse, len(queries))
-				for _, query := range queries {
-					refID := query.RefID
-					if refID == "" {
-						refID = "A"
-					}
+				refIDs := uniqueRefIDs(queries)
+				responses := make(map[string]backend.DataResponse, len(refIDs))
+				for _, refID := range refIDs {
 					responses[refID] = dataResponse
-				}
-				if len(responses) == 0 {
-					responses["A"] = dataResponse
 				}
 
 				responder.Object(int(dataResponse.Status), &dsV0.QueryDataResponse{
@@ -218,4 +244,53 @@ func downstreamDataResponse(err error) (backend.DataResponse, bool) {
 		backend.ErrorSourceDownstream,
 		message,
 	), true
+}
+
+func uniqueRefIDs(queries []backend.DataQuery) []string {
+	if len(queries) == 0 {
+		return []string{"A"}
+	}
+	seen := make(map[string]struct{}, len(queries))
+	refIDs := make([]string, 0, len(queries))
+	for _, query := range queries {
+		refID := query.RefID
+		if refID == "" {
+			refID = "A"
+		}
+		if _, dup := seen[refID]; dup {
+			continue
+		}
+		seen[refID] = struct{}{}
+		refIDs = append(refIDs, refID)
+	}
+	return refIDs
+}
+
+func writeChunkedDownstreamErrors(ctx context.Context, w backend.ChunkedDataWriter, queries []backend.DataQuery, dataResponse backend.DataResponse) {
+	queryErr := dataResponse.Error
+	if queryErr != nil && dataResponse.ErrorSource.IsValid() {
+		queryErr = backend.NewErrorWithSource(queryErr, dataResponse.ErrorSource)
+	}
+	for _, refID := range uniqueRefIDs(queries) {
+		_ = w.WriteError(ctx, refID, dataResponse.Status, queryErr)
+	}
+}
+
+// chunkedTimeoutMargin is the most time that a chunked query stops before the request deadline.
+const chunkedTimeoutMargin = 500 * time.Millisecond
+
+// withChunkedTimeoutMargin ends the plugin query a little before the request deadline. At the
+// deadline, the apiserver timeout filter drops all later writes and aborts the stream, so the
+// trailing 504 Status line must be written before then. The margin is at most a tenth of the
+// remaining time, so a short deadline keeps most of its time.
+func withChunkedTimeoutMargin(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return ctx, func() {}
+	}
+	margin := min(chunkedTimeoutMargin, time.Until(deadline)/10)
+	if margin <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithDeadline(ctx, deadline.Add(-margin))
 }

@@ -2,10 +2,12 @@ package resource
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -22,6 +24,21 @@ import (
 type DocumentBuilder interface {
 	// Convert raw bytes into an document that can be written
 	BuildDocument(ctx context.Context, key *resourcepb.ResourceKey, rv int64, value []byte) (*IndexableDocument, error)
+}
+
+// ReadBlobForIndex bounds a read even when shared indexing work has no caller deadline.
+func ReadBlobForIndex(ctx context.Context, blob BlobSupport, key *resourcepb.ResourceKey, info *utils.BlobInfo) ([]byte, error) {
+	readCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	rsp, err := blob.GetResourceBlob(readCtx, key, info, true)
+	if readErr := readCtx.Err(); readErr != nil && !errors.Is(err, readErr) {
+		err = errors.Join(err, readErr)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("error reading blob: %w", err)
+	}
+	return rsp.GetValue(), nil
 }
 
 // Registry of the searchable document fields
@@ -384,7 +401,7 @@ func (s *standardDocumentBuilder) BuildDocument(ctx context.Context, key *resour
 
 	sfKey := NewLowerGroupResource(key.GetGroup(), key.GetResource())
 	selectable, _, provider := s.registry.For(sfKey)
-	doc.SelectableFields = getSelectableFieldsFromObject(tmp, selectable)
+	doc.SelectableFields = SelectableFieldValues(tmp, selectable)
 
 	if provider != nil {
 		s.extractDeclaredFields(provider, tmp, key, doc)
@@ -503,13 +520,19 @@ func apiVersionOf(tmp *unstructured.Unstructured) string {
 	return av
 }
 
-func getSelectableFieldsFromObject(tmp *unstructured.Unstructured, fields []string) map[string]string {
+// SelectableFieldValues returns obj's value for each of the selectable fields,
+// keyed by SelectableFieldPath, as the search index stores it. A field obj
+// doesn't set is left out. An API server filtering by field selectors in
+// memory uses it too, so both agree on every value.
+func SelectableFieldValues(tmp *unstructured.Unstructured, fields []string) map[string]string {
 	result := map[string]string{}
 
-	for _, field := range fields {
+	for _, declared := range fields {
+		field := SelectableFieldPath(declared)
 		path := strings.Split(field, ".")
 		val, ok, err := unstructured.NestedFieldNoCopy(tmp.Object, path...)
-		if err != nil || !ok {
+		// An explicit null is the same as an absent value.
+		if err != nil || !ok || val == nil {
 			continue
 		}
 

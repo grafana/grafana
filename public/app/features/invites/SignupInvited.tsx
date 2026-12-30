@@ -6,7 +6,7 @@ import { useAsync } from 'react-use';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { getBackendSrv } from '@grafana/runtime';
-import { Button, Field, Input, useStyles2 } from '@grafana/ui';
+import { Box, Button, Field, Input, useStyles2 } from '@grafana/ui';
 import { Form } from 'app/core/components/Form/Form';
 import { Page } from 'app/core/components/Page/Page';
 import { getConfig } from 'app/core/config';
@@ -98,54 +98,60 @@ export const SignupInvitedPage = () => {
         <Form defaultValues={initFormModel} onSubmit={onSubmit}>
           {({ register, errors }) => (
             <>
-              <Field
-                invalid={!!errors.email}
-                error={errors.email && errors.email.message}
-                label={t('invites.signup-invited-page.label-email', 'Email')}
-              >
-                <Input
-                  // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
-                  placeholder="email@example.com"
-                  {...register('email', {
-                    required: 'Email is required',
-                    pattern: {
-                      value: w3cStandardEmailValidator,
-                      message: t('invites.signup-invited-page.message.email-is-invalid', 'Email is invalid'),
-                    },
-                  })}
-                />
-              </Field>
-              <Field
-                invalid={!!errors.name}
-                error={errors.name && errors.name.message}
-                label={t('invites.signup-invited-page.label-name', 'Name')}
-              >
-                <Input
-                  placeholder={t('invites.signup-invited-page.placeholder-name-optional', 'Name (optional)')}
-                  {...register('name')}
-                />
-              </Field>
-              <Field
-                invalid={!!errors.username}
-                error={errors.username && errors.username.message}
-                label={t('invites.signup-invited-page.label-username', 'Username')}
-              >
-                <Input
-                  {...register('username', { required: 'Username is required' })}
-                  placeholder={t('invites.signup-invited-page.placeholder-username', 'Username')}
-                />
-              </Field>
-              <Field
-                invalid={!!errors.password}
-                error={errors.password && errors.password.message}
-                label={t('invites.signup-invited-page.label-password', 'Password')}
-              >
-                <Input
-                  {...register('password', { required: 'Password is required' })}
-                  type="password"
-                  placeholder={t('invites.signup-invited-page.placeholder-password', 'Password')}
-                />
-              </Field>
+              <Box display="flex" direction="column" gap={2} marginBottom={2}>
+                <Field
+                  invalid={!!errors.email}
+                  error={errors.email && errors.email.message}
+                  label={t('invites.signup-invited-page.label-email', 'Email')}
+                  noMargin
+                >
+                  <Input
+                    // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
+                    placeholder="email@example.com"
+                    {...register('email', {
+                      required: 'Email is required',
+                      pattern: {
+                        value: w3cStandardEmailValidator,
+                        message: t('invites.signup-invited-page.message.email-is-invalid', 'Email is invalid'),
+                      },
+                    })}
+                  />
+                </Field>
+                <Field
+                  invalid={!!errors.name}
+                  error={errors.name && errors.name.message}
+                  label={t('invites.signup-invited-page.label-name', 'Name')}
+                  noMargin
+                >
+                  <Input
+                    placeholder={t('invites.signup-invited-page.placeholder-name-optional', 'Name (optional)')}
+                    {...register('name')}
+                  />
+                </Field>
+                <Field
+                  invalid={!!errors.username}
+                  error={errors.username && errors.username.message}
+                  label={t('invites.signup-invited-page.label-username', 'Username')}
+                  noMargin
+                >
+                  <Input
+                    {...register('username', { required: 'Username is required' })}
+                    placeholder={t('invites.signup-invited-page.placeholder-username', 'Username')}
+                  />
+                </Field>
+                <Field
+                  invalid={!!errors.password}
+                  error={errors.password && errors.password.message}
+                  label={t('invites.signup-invited-page.label-password', 'Password')}
+                  noMargin
+                >
+                  <Input
+                    {...register('password', { required: 'Password is required' })}
+                    type="password"
+                    placeholder={t('invites.signup-invited-page.placeholder-password', 'Password')}
+                  />
+                </Field>
+              </Box>
 
               <Button type="submit">
                 <Trans i18nKey="invites.signup-invited-page.sign-up">Sign up</Trans>

@@ -23,12 +23,60 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
 	"github.com/grafana/grafana/pkg/storage/unified/search/rerank"
 	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
 )
 
 func hybridKey() *resourcepb.ResourceKey {
 	return &resourcepb.ResourceKey{Namespace: "ns", Group: "g", Resource: "r"}
+}
+
+func TestHybridSearch_DashboardLifecycleFiltersBothLegs(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		filters  []*resourcepb.Requirement
+		want     vector.DashboardLifecycle
+		operator string
+	}{
+		{name: "omitted", want: vector.DashboardPublished, operator: "notin"},
+		{name: "draft", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"draft"}}}, want: vector.DashboardDraft, operator: "in"},
+		{name: "all", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"all"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := &fakeVectorBackend{}
+			s, index, _ := newHybridTestServer(lexFieldValueResponse(), backend)
+			s.collectionAllowlist = vector.NewCollectionAllowlist([]string{"dashboard.grafana.app/dashboards"}, nil)
+			_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Namespace: "ns", Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: "dashboard.grafana.app", Resource: "dashboards"}}, Query: "cpu", Filters: tc.filters})
+			require.NoError(t, err)
+			if tc.want == "" {
+				require.Empty(t, backend.gotFilters)
+				require.Empty(t, index.gotReq.Options.Labels)
+			} else {
+				require.Equal(t, []vector.SearchFilter{{DashboardLifecycle: tc.want}}, backend.gotFilters)
+				require.Len(t, index.gotReq.Options.Labels, 1)
+				require.Equal(t, "grafana.app/lifecycle", index.gotReq.Options.Labels[0].Key)
+				require.Equal(t, tc.operator, index.gotReq.Options.Labels[0].Operator)
+			}
+		})
+	}
+}
+
+func TestHybridSearch_RejectsInvalidDashboardLifecycle(t *testing.T) {
+	for _, filters := range [][]*resourcepb.Requirement{
+		{{Key: "lifecycle", Values: []string{"published"}}},
+		{{Key: "lifecycle", Values: []string{"draft", "all"}}},
+		{{Key: "lifecycle", Operator: "notin", Values: []string{"draft"}}},
+		{{Key: "lifecycle", Values: []string{"draft"}}, {Key: "lifecycle", Values: []string{"all"}}},
+	} {
+		backend := &fakeVectorBackend{}
+		s, _, provider := newHybridTestServer(lexFieldValueResponse(), backend)
+		s.collectionAllowlist = vector.NewCollectionAllowlist([]string{"dashboard.grafana.app/dashboards"}, nil)
+		_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Namespace: "ns", Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: "dashboard.grafana.app", Resource: "dashboards"}}, Query: "cpu", Filters: filters})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		require.Empty(t, backend.gotFilters)
+		require.Empty(t, provider.gotIn.Texts)
+	}
 }
 
 func TestFuseRRF_OverlapRanksHighest(t *testing.T) {
@@ -392,8 +440,11 @@ func TestLexicalHitsFromResponseRejectsMalformedFieldValues(t *testing.T) {
 
 func TestValidateHybridSearchRequest(t *testing.T) {
 	validate := func(req *resourcepb.HybridSearchRequest) error {
-		_, err := parseHybridSearchRequest(req)
-		return err
+		keys, err := hybridSearchKeys(req)
+		if err != nil {
+			return err
+		}
+		return validateHybridSearchQuery(req, len(keys))
 	}
 	valid := func() *resourcepb.HybridSearchRequest {
 		return &resourcepb.HybridSearchRequest{Key: hybridKey(), Query: "q"}
@@ -892,8 +943,8 @@ func TestHybridSearch_LexicalOnlyErrors(t *testing.T) {
 		{name: "empty query", ctx: authedCtx(), want: codes.InvalidArgument},
 		{name: "unsupported filter", ctx: authedCtx(), query: "q",
 			filters: []*resourcepb.Requirement{{Key: "tags", Values: []string{"x"}}}, want: codes.InvalidArgument},
-		{name: "unauthenticated", ctx: context.Background(), query: "q", want: codes.Unauthenticated},
-		{name: "namespace mismatch", ctx: authlib.WithAuthInfo(context.Background(),
+		{name: "unauthenticated", ctx: t.Context(), query: "q", want: codes.Unauthenticated},
+		{name: "namespace mismatch", ctx: authlib.WithAuthInfo(t.Context(),
 			&identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: "other-tenant", Type: authlib.TypeUser}),
 			query: "q", want: codes.PermissionDenied},
 		{name: "lexical failure", ctx: authedCtx(), query: "q", lexErr: errors.New("index unavailable"), want: codes.Internal},
@@ -969,6 +1020,16 @@ func TestHybridSearch_LexicalLegFailureFailsRequest(t *testing.T) {
 			assert.Equal(t, codes.Internal, status.Code(err))
 		})
 	}
+}
+
+func TestHybridSearch_ThrottledEmbedIsResourceExhausted(t *testing.T) {
+	s, _, emb := newHybridTestServer(lexFieldValueResponse(), &fakeVectorBackend{})
+	emb.wantErr = &embedder.RetryableError{Err: errors.New("throttled"), RetryAfter: 30 * time.Second, Throttled: true}
+
+	_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "q"})
+	st := status.Convert(err)
+	assert.Equal(t, codes.ResourceExhausted, st.Code())
+	assertRetryDelay(t, st, 30*time.Second)
 }
 
 func TestHybridSearch_LexicalErrorCodes(t *testing.T) {

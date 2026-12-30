@@ -1,36 +1,52 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { type DataSourceInstanceSettings } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
+import { getTemplateSrv, setTemplateSrv, type TemplateSrv } from '@grafana/runtime';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { mockDataSource } from 'app/features/alerting/unified/testSetup/mockDataSource';
 import { DataSourceType } from 'app/features/alerting/unified/utils/datasource';
 
 import { type Props, QueryEditorRowHeader } from './QueryEditorRowHeader';
 
-const mockDS = mockDataSource({
-  name: 'CloudManager',
-  type: DataSourceType.Alertmanager,
-});
-
-const mockVariable = mockDataSource({
-  name: '${dsVariable}',
-  type: 'datasource',
-});
+const mockDS = mockDataSource(
+  {
+    name: 'CloudManager',
+    type: DataSourceType.Alertmanager,
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getDataSourceSrv: () => ({
     get: () => Promise.resolve(mockDS),
-    getList: ({ variables }: { variables: boolean }) => (variables ? [mockDS, mockVariable] : [mockDS]),
     getInstanceSettings: () => mockDS,
   }),
 }));
 
 describe('QueryEditorRowHeader', () => {
+  const originalTemplateSrv = getTemplateSrv();
+
   beforeAll(() => {
     mockBoundingClientRect();
+  });
+
+  beforeEach(() => {
+    // The picker lists data sources from the async cache, and lists data source variables from the template service
+    seedDataSources([mockDS], { legacySrv: 'none' });
+    setTemplateSrv({
+      getVariables: () => [
+        { id: 'dsVariable', name: 'dsVariable', type: 'datasource', current: { value: mockDS.uid } },
+      ],
+    } as unknown as TemplateSrv);
+  });
+
+  afterEach(() => {
+    setTemplateSrv(originalTemplateSrv);
   });
 
   it('Can edit title', async () => {
@@ -72,6 +88,8 @@ describe('QueryEditorRowHeader', () => {
 
   it('should show data source picker when callback is passed', async () => {
     renderScenario({ onChangeDataSource: () => {} });
+    // Let the picker's async data source list load, so its state update lands inside the test
+    await act(async () => {});
 
     expect(screen.queryByTestId(selectors.components.DataSourcePicker.container)).not.toBeNull();
   });

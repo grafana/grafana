@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 
-import { config } from '@grafana/runtime';
+import { useFlagAlertEnrichment } from '@grafana/runtime/internal';
 import { contextSrv as ctx } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { isAdmin } from '../../utils/misc';
+import { isAdmin } from '../../utils/environment';
 
 import {
   type Abilities,
@@ -21,7 +21,6 @@ import {
 
 /**
  * This hooks fetches all computed folder abilities for the logged in user
- * @lintignore
  */
 export function useFolderAbilities(): Abilities<FolderAction> {
   const canCreate = ctx.hasPermission(AccessControlAction.FoldersCreate);
@@ -65,7 +64,7 @@ export function useEnrichmentAbilities(): Abilities<EnrichmentAction> {
   const userIsAdmin = isAdmin();
   const hasReadPermission = ctx.hasPermission(AccessControlAction.AlertingEnrichmentsRead);
   const hasWritePermission = ctx.hasPermission(AccessControlAction.AlertingEnrichmentsWrite);
-  const supported = Boolean(config.featureToggles.alertEnrichment);
+  const supported = useFlagAlertEnrichment();
 
   return useMemo(() => {
     const readAllowed = userIsAdmin || hasReadPermission;

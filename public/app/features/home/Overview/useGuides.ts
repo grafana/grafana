@@ -3,7 +3,7 @@ import { useAsync } from 'react-use';
 
 import { t } from '@grafana/i18n';
 import { useTheme2 } from '@grafana/ui';
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { isPluginEnabled, probePlugin } from 'app/features/alerting/unified/hooks/pluginBridgeProbe';
 import { canAccessPluginPage } from 'app/features/alerting/unified/hooks/usePluginBridge';
@@ -194,7 +194,7 @@ export function useGuides() {
       }
 
       // TODO: setupguide does not define includes in its plugin.json, so check for Admin role here
-      if (id === SETUPGUIDE_PLUGIN_ID && !contextSrv.hasRole('Admin') && !contextSrv.isGrafanaAdmin) {
+      if (id === SETUPGUIDE_APP_ID && !contextSrv.hasRole('Admin') && !contextSrv.isGrafanaAdmin) {
         return false;
       }
 

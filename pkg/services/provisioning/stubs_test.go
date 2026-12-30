@@ -88,12 +88,12 @@ func TestNewStubProvisioning(t *testing.T) {
 		// Create a temporary directory with invalid YAML
 		tmpDir := t.TempDir()
 		dashboardsDir := filepath.Join(tmpDir, "dashboards")
-		err := os.MkdirAll(dashboardsDir, 0750)
+		err := os.MkdirAll(dashboardsDir, 0o750)
 		require.NoError(t, err)
 
 		// Write invalid YAML
 		invalidYAML := `this is not valid yaml: [[[`
-		err = os.WriteFile(filepath.Join(dashboardsDir, "invalid.yaml"), []byte(invalidYAML), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "invalid.yaml"), []byte(invalidYAML), 0o644)
 		require.NoError(t, err)
 
 		// Should handle gracefully by returning empty stub
@@ -174,12 +174,12 @@ func TestGetDashboardProvisionerResolvedPath(t *testing.T) {
 		// Create a temporary directory with a config that has a relative path
 		tmpDir := t.TempDir()
 		dashboardsDir := filepath.Join(tmpDir, "dashboards")
-		err := os.MkdirAll(dashboardsDir, 0750)
+		err := os.MkdirAll(dashboardsDir, 0o750)
 		require.NoError(t, err)
 
 		// Create a subdirectory for the dashboard path
 		dashPath := filepath.Join(tmpDir, "my-dashboards")
-		err = os.MkdirAll(dashPath, 0750)
+		err = os.MkdirAll(dashPath, 0o750)
 		require.NoError(t, err)
 
 		// Write config with absolute path (relative paths in options are not resolved correctly by the stub)
@@ -191,7 +191,7 @@ providers:
   options:
     path: ` + dashPath + `
 `
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0o644)
 		require.NoError(t, err)
 
 		stub, err := NewStubProvisioning(tmpDir)
@@ -207,12 +207,12 @@ providers:
 		// Create a temporary directory structure with symlink
 		tmpDir := t.TempDir()
 		dashboardsDir := filepath.Join(tmpDir, "dashboards")
-		err := os.MkdirAll(dashboardsDir, 0750)
+		err := os.MkdirAll(dashboardsDir, 0o750)
 		require.NoError(t, err)
 
 		// Create actual directory
 		actualDir := filepath.Join(tmpDir, "actual-dashboards")
-		err = os.MkdirAll(actualDir, 0750)
+		err = os.MkdirAll(actualDir, 0o750)
 		require.NoError(t, err)
 
 		// Create symlink
@@ -231,7 +231,7 @@ providers:
   options:
     path: ` + symlinkPath + `
 `
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0o644)
 		require.NoError(t, err)
 
 		stub, err := NewStubProvisioning(tmpDir)
@@ -251,7 +251,7 @@ providers:
 		// by checking that even with a broken symlink, we get a path back
 		tmpDir := t.TempDir()
 		dashboardsDir := filepath.Join(tmpDir, "dashboards")
-		err := os.MkdirAll(dashboardsDir, 0750)
+		err := os.MkdirAll(dashboardsDir, 0o750)
 		require.NoError(t, err)
 
 		// Create config with a path that will fail EvalSymlinks
@@ -263,7 +263,7 @@ providers:
   options:
     path: /tmp/test-stub-dashboards
 `
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0o644)
 		require.NoError(t, err)
 
 		stub, err := NewStubProvisioning(tmpDir)
@@ -317,7 +317,7 @@ func TestStubProvisioningEdgeCases(t *testing.T) {
 	t.Run("should handle special characters in config name", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		dashboardsDir := filepath.Join(tmpDir, "dashboards")
-		err := os.MkdirAll(dashboardsDir, 0750)
+		err := os.MkdirAll(dashboardsDir, 0o750)
 		require.NoError(t, err)
 
 		configContent := `apiVersion: 1
@@ -329,7 +329,7 @@ providers:
   options:
     path: /tmp/test
 `
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0o644)
 		require.NoError(t, err)
 
 		stub, err := NewStubProvisioning(tmpDir)
@@ -342,12 +342,12 @@ providers:
 	t.Run("should handle paths with spaces", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		dashboardsDir := filepath.Join(tmpDir, "dashboards")
-		err := os.MkdirAll(dashboardsDir, 0750)
+		err := os.MkdirAll(dashboardsDir, 0o750)
 		require.NoError(t, err)
 
 		// Create directory with spaces
 		pathWithSpaces := filepath.Join(tmpDir, "my dashboard folder")
-		err = os.MkdirAll(pathWithSpaces, 0750)
+		err = os.MkdirAll(pathWithSpaces, 0o750)
 		require.NoError(t, err)
 
 		configContent := `apiVersion: 1
@@ -358,7 +358,7 @@ providers:
   options:
     path: "` + pathWithSpaces + `"
 `
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(configContent), 0o644)
 		require.NoError(t, err)
 
 		stub, err := NewStubProvisioning(tmpDir)
@@ -372,7 +372,7 @@ providers:
 	t.Run("should handle multiple YAML files in directory", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		dashboardsDir := filepath.Join(tmpDir, "dashboards")
-		err := os.MkdirAll(dashboardsDir, 0750)
+		err := os.MkdirAll(dashboardsDir, 0o750)
 		require.NoError(t, err)
 
 		// Create first config file
@@ -385,7 +385,7 @@ providers:
   options:
     path: /tmp/config1
 `
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config1.yaml"), []byte(config1), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config1.yaml"), []byte(config1), 0o644)
 		require.NoError(t, err)
 
 		// Create second config file
@@ -398,7 +398,7 @@ providers:
   options:
     path: /tmp/config2
 `
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config2.yaml"), []byte(config2), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config2.yaml"), []byte(config2), 0o644)
 		require.NoError(t, err)
 
 		stub, err := NewStubProvisioning(tmpDir)
@@ -418,7 +418,7 @@ providers:
 	t.Run("should ignore non-YAML files", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		dashboardsDir := filepath.Join(tmpDir, "dashboards")
-		err := os.MkdirAll(dashboardsDir, 0750)
+		err := os.MkdirAll(dashboardsDir, 0o750)
 		require.NoError(t, err)
 
 		// Create YAML config
@@ -430,13 +430,13 @@ providers:
   options:
     path: /tmp/test
 `
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(yamlConfig), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config.yaml"), []byte(yamlConfig), 0o644)
 		require.NoError(t, err)
 
 		// Create non-YAML files
-		err = os.WriteFile(filepath.Join(dashboardsDir, "readme.txt"), []byte("test"), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "readme.txt"), []byte("test"), 0o644)
 		require.NoError(t, err)
-		err = os.WriteFile(filepath.Join(dashboardsDir, "config.json"), []byte("{}"), 0644)
+		err = os.WriteFile(filepath.Join(dashboardsDir, "config.json"), []byte("{}"), 0o644)
 		require.NoError(t, err)
 
 		stub, err := NewStubProvisioning(tmpDir)

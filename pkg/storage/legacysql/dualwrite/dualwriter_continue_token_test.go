@@ -1,7 +1,6 @@
 package dualwrite
 
 import (
-	"context"
 	"encoding/base64"
 	"testing"
 
@@ -113,7 +112,7 @@ func TestListRejectsMalformedContinueToken(t *testing.T) {
 		legacy, unified := &fakeStorage{}, &fakeStorage{}
 		store, err := newStorage(kind, rest.Mode1, legacy, unified)
 		require.NoError(t, err)
-		_, err = store.List(context.Background(), &metainternalversion.ListOptions{Continue: token})
+		_, err = store.List(t.Context(), &metainternalversion.ListOptions{Continue: token})
 		require.True(t, apierrors.IsBadRequest(err), "got %v", err)
 		require.Empty(t, legacy.listCalls)
 		require.Empty(t, unified.listCalls)

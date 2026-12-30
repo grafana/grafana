@@ -1,7 +1,6 @@
 package resource
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,7 +25,7 @@ func TestAuthzLimitedClient_BatchCheck(t *testing.T) {
 			},
 		}
 
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.Len(t, resp.Results, 2)
 		assert.False(t, resp.Results["check1"].Allowed)
@@ -45,7 +44,7 @@ func TestAuthzLimitedClient_BatchCheck(t *testing.T) {
 			},
 		}
 
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.Len(t, resp.Results, 2)
 		assert.True(t, resp.Results["check1"].Allowed)
@@ -65,7 +64,7 @@ func TestAuthzLimitedClient_BatchCheck(t *testing.T) {
 			},
 		}
 
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.Len(t, resp.Results, 3)
 		// RBAC compatible - should be denied (mockClient returns false)
@@ -87,7 +86,7 @@ func TestAuthzLimitedClient_BatchCheck(t *testing.T) {
 			},
 		}
 
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.Len(t, resp.Results, 1)
 		assert.True(t, resp.Results["check1"].Allowed)
@@ -116,7 +115,7 @@ func TestAuthzLimitedClient_Check(t *testing.T) {
 			Verb:      utils.VerbGet,
 			Namespace: "stacks-1",
 		}
-		resp, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
+		resp, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
 		assert.NoError(t, err)
 		assert.Equal(t, test.expected, resp.Allowed)
 	}
@@ -145,7 +144,7 @@ func TestAuthzLimitedClient_Compile(t *testing.T) {
 			Namespace: "stacks-1",
 		}
 		//nolint:staticcheck // SA1019: Compile is deprecated but BatchCheck is not yet fully implemented
-		checker, _, err := client.Compile(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		checker, _, err := client.Compile(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		assert.NoError(t, err)
 		assert.NotNil(t, checker)
 
@@ -161,7 +160,7 @@ func TestNamespaceMatching(t *testing.T) {
 	client := NewAuthzLimitedClient(mockClient, AuthzOptions{})
 
 	// Create a context with fallback disabled
-	ctx := context.Background()
+	ctx := t.Context()
 
 	tests := []struct {
 		name          string
@@ -319,7 +318,7 @@ func TestAuthzLimitedClientExemptionGate(t *testing.T) {
 			client := NewAuthzLimitedClient(authlib.FixedAccessClient(false), tt.opts)
 
 			// The underlying client denies everything, so an allowed response means the check was bypassed.
-			check, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, authlib.CheckRequest{
+			check, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, authlib.CheckRequest{
 				Group: tt.group, Resource: tt.resource, Verb: utils.VerbGet, Namespace: "stacks-1", Name: "one",
 			}, "")
 			require.NoError(t, err)

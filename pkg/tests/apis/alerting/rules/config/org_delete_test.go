@@ -32,7 +32,7 @@ func TestIntegrationOrgDeletionCleansRulesAndConfigInTargetOrg(t *testing.T) {
 		},
 		UnifiedAlertingDisableExecuteAlerts: true,
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	seedSingleton(t, ctx, helper)
 	targetNamespace := helper.Namespacer(helper.OrgB.OrgID)

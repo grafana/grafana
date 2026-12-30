@@ -195,6 +195,7 @@ describe('communityDashboardHelpers', () => {
       };
       constantInputs?: DashboardInput[];
       onShowMapping?: jest.Mock;
+      onTemplateOpened?: jest.Mock;
     }) {
       const dashboard = createMockGnetDashboard(options?.dashboard);
       const dashboardJson = createMockDashboardJson(options?.dashboardJson);
@@ -217,6 +218,7 @@ describe('communityDashboardHelpers', () => {
         sourceEntryPoint: SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
         eventLocation: EVENT_LOCATIONS.MODAL_VIEW,
         onShowMapping: options?.onShowMapping,
+        onTemplateOpened: options?.onTemplateOpened,
       });
     }
 
@@ -331,6 +333,65 @@ describe('communityDashboardHelpers', () => {
       expect(locationServicePushSpy).not.toHaveBeenCalled();
 
       consoleErrorSpy.mockRestore();
+    });
+
+    describe('onTemplateOpened', () => {
+      const unmappedPrometheus: DataSourceInput = {
+        name: 'DS_PROM',
+        pluginId: 'prometheus',
+        type: InputType.DataSource,
+        info: 'prometheus',
+        value: '',
+        label: 'Prometheus',
+      };
+
+      it('is called after the template page opens, when nothing needs mapping', async () => {
+        const onTemplateOpened = jest.fn();
+
+        await setup({ onTemplateOpened });
+
+        expect(onTemplateOpened).toHaveBeenCalledTimes(1);
+        expect(locationServicePushSpy.mock.invocationCallOrder[0]).toBeLessThan(
+          onTemplateOpened.mock.invocationCallOrder[0]
+        );
+      });
+
+      it('waits for the user to confirm the mapping, and is never called if they do not', async () => {
+        const onTemplateOpened = jest.fn();
+        const onShowMapping = jest.fn();
+
+        await setup({
+          autoMapResult: { allMapped: false, mappings: [], unmappedDsInputs: [unmappedPrometheus] },
+          onShowMapping,
+          onTemplateOpened,
+        });
+
+        expect(onTemplateOpened).not.toHaveBeenCalled();
+
+        onShowMapping.mock.calls[0][0].onInterpolateAndNavigate([]);
+
+        expect(onTemplateOpened).toHaveBeenCalledTimes(1);
+        expect(locationServicePushSpy.mock.invocationCallOrder[0]).toBeLessThan(
+          onTemplateOpened.mock.invocationCallOrder[0]
+        );
+      });
+
+      it('is never called when the dashboard fails to load', async () => {
+        const onTemplateOpened = jest.fn();
+        mockFetchCommunityDashboard.mockRejectedValue(new Error('API failed'));
+
+        await expect(
+          onUseCommunityDashboard({
+            dashboard: createMockGnetDashboard(),
+            datasourceUid: 'test-ds-uid',
+            sourceEntryPoint: SOURCE_ENTRY_POINTS.DATASOURCE_PAGE_BUILD_BUTTON,
+            eventLocation: EVENT_LOCATIONS.MODAL_VIEW,
+            onTemplateOpened,
+          })
+        ).rejects.toThrow('API failed');
+
+        expect(onTemplateOpened).not.toHaveBeenCalled();
+      });
     });
 
     describe('when the dashboard contains JavaScript code', () => {

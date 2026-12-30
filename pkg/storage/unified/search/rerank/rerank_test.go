@@ -31,7 +31,7 @@ func TestInstrument_PassThroughAndMetrics(t *testing.T) {
 	inner := &fakeScorer{scores: []float64{0.9, 0.1}}
 	s := Instrument(inner, "vertex/m", hist)
 
-	out, err := s.Score(context.Background(), "q", []string{"a", "b"})
+	out, err := s.Score(t.Context(), "q", []string{"a", "b"})
 	require.NoError(t, err)
 	assert.Equal(t, []float64{0.9, 0.1}, out)
 	assert.Equal(t, "q", inner.gotQ)
@@ -39,7 +39,7 @@ func TestInstrument_PassThroughAndMetrics(t *testing.T) {
 	assert.Equal(t, 1, testutil.CollectAndCount(hist))
 
 	inner.err = errors.New("boom")
-	_, err = s.Score(context.Background(), "q", []string{"a"})
+	_, err = s.Score(t.Context(), "q", []string{"a"})
 	require.Error(t, err)
 	// ok + error series both present now
 	assert.Equal(t, 2, testutil.CollectAndCount(hist))
@@ -51,7 +51,7 @@ func TestInstrument_TimeoutStatus(t *testing.T) {
 	}, []string{"model", "status"})
 	inner := &fakeScorer{err: ErrCallTimeout}
 	s := Instrument(inner, "m", hist)
-	_, err := s.Score(context.Background(), "q", []string{"a"})
+	_, err := s.Score(t.Context(), "q", []string{"a"})
 	require.ErrorIs(t, err, ErrCallTimeout)
 	// exactly the timeout series exists
 	assert.Equal(t, 1, testutil.CollectAndCount(hist))
@@ -59,7 +59,7 @@ func TestInstrument_TimeoutStatus(t *testing.T) {
 
 func TestInstrument_NilHistogram(t *testing.T) {
 	s := Instrument(&fakeScorer{scores: []float64{1}}, "m", nil)
-	out, err := s.Score(context.Background(), "q", []string{"a"})
+	out, err := s.Score(t.Context(), "q", []string{"a"})
 	require.NoError(t, err)
 	assert.Equal(t, []float64{1}, out)
 }

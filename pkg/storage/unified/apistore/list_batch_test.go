@@ -24,9 +24,13 @@ import (
 type batchListClient struct {
 	resourceclient.ResourceClient
 	response *resourcepb.ListResponse
+	list     func(context.Context, *resourcepb.ListRequest) (*resourcepb.ListResponse, error)
 }
 
-func (c batchListClient) List(context.Context, *resourcepb.ListRequest, ...grpc.CallOption) (*resourcepb.ListResponse, error) {
+func (c batchListClient) List(ctx context.Context, req *resourcepb.ListRequest, _ ...grpc.CallOption) (*resourcepb.ListResponse, error) {
+	if c.list != nil {
+		return c.list(ctx, req)
+	}
 	return c.response, nil
 }
 
@@ -118,6 +122,60 @@ func TestGetListBatchDecodingFilters(t *testing.T) {
 			require.NoError(t, s.GetList(t.Context(), "ignored", storage.ListOptions{Predicate: predicate, ResourceVersion: "3", ResourceVersionMatch: metav1.ResourceVersionMatchExact}, list))
 			require.Len(t, list.Items, 1)
 			require.Equal(t, "item-2", list.Items[0].GetName())
+		})
+	}
+}
+
+func TestGetListFieldSelectorsAfterConversion(t *testing.T) {
+	for _, batch := range []bool{false, true} {
+		t.Run(fmt.Sprintf("batch=%t", batch), func(t *testing.T) {
+			response := listBatchResponse(t, 3, 0)
+			s := testStorage(t, batchListClient{list: func(_ context.Context, req *resourcepb.ListRequest) (*resourcepb.ListResponse, error) {
+				require.Empty(t, req.Options.Fields, "stored values cannot answer a selector on converted values")
+				return response, nil
+			}})
+			s.opts.FieldSelectorsAfterDecode = true
+			serializer := &testSerializer{decode: func(ctx context.Context, data []byte, into runtime.Object) (runtime.Object, error) {
+				obj, err := JSONSerializer().Decode(ctx, data, into)
+				if err != nil {
+					return nil, err
+				}
+				u := obj.(*unstructured.Unstructured)
+				if err := unstructured.SetNestedField(u.Object, "converted:"+u.GetName(), "spec", "padding"); err != nil {
+					return nil, err
+				}
+				return u, nil
+			}}
+			s.serializer = serializer
+			if batch {
+				s.serializer = batchListSerializer{batch: func(ctx context.Context, data [][]byte) ([]runtime.Object, error) {
+					objects := make([]runtime.Object, 0, len(data))
+					for _, raw := range data {
+						obj, err := serializer.Decode(ctx, raw, nil)
+						if err != nil {
+							return nil, err
+						}
+						objects = append(objects, obj)
+					}
+					return objects, nil
+				}}
+			}
+			predicate := storage.SelectionPredicate{
+				Label: labels.Everything(),
+				Field: fields.OneTermEqualSelector("spec.padding", "converted:item-1"),
+				GetAttrs: func(obj runtime.Object) (labels.Set, fields.Set, error) {
+					u := obj.(*unstructured.Unstructured)
+					value, _, err := unstructured.NestedString(u.Object, "spec", "padding")
+					return u.GetLabels(), fields.Set{"spec.padding": value}, err
+				},
+			}
+			list := &unstructured.UnstructuredList{}
+			require.NoError(t, s.GetList(t.Context(), "ignored", storage.ListOptions{Predicate: predicate}, list))
+			require.Len(t, list.Items, 1)
+			require.Equal(t, "item-1", list.Items[0].GetName())
+			require.Equal(t, "1000", list.GetResourceVersion())
+			require.Equal(t, "next", list.GetContinue())
+			require.Nil(t, list.GetRemainingItemCount(), "the stored count includes objects the converted selector may exclude")
 		})
 	}
 }

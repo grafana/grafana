@@ -66,7 +66,7 @@ func TestSendEmailSync(t *testing.T) {
 				Template:    "welcome_on_signup",
 			},
 		}
-		err := ns.SendEmailCommandHandlerSync(context.Background(), cmd)
+		err := ns.SendEmailCommandHandlerSync(t.Context(), cmd)
 		require.NoError(t, err)
 
 		require.NotEmpty(t, mailer.Sent)
@@ -86,7 +86,7 @@ func TestSendEmailSync(t *testing.T) {
 			},
 		}
 
-		err := ns.SendEmailCommandHandlerSync(context.Background(), cmd)
+		err := ns.SendEmailCommandHandlerSync(t.Context(), cmd)
 		require.NoError(t, err)
 
 		require.Len(t, mailer.Sent, 1)
@@ -103,7 +103,7 @@ func TestSendEmailSync(t *testing.T) {
 			},
 		}
 
-		err := ns.SendEmailCommandHandlerSync(context.Background(), cmd)
+		err := ns.SendEmailCommandHandlerSync(t.Context(), cmd)
 		require.NoError(t, err)
 
 		require.Len(t, mailer.Sent, 3)
@@ -126,7 +126,7 @@ func TestSendEmailSync(t *testing.T) {
 			},
 		}
 
-		err := ns.SendEmailCommandHandlerSync(context.Background(), cmd)
+		err := ns.SendEmailCommandHandlerSync(t.Context(), cmd)
 		require.NoError(t, err)
 
 		require.NotEmpty(t, mailer.Sent)
@@ -151,7 +151,7 @@ func TestSendEmailSync(t *testing.T) {
 			},
 		}
 
-		err := ns.SendEmailCommandHandlerSync(context.Background(), cmd)
+		err := ns.SendEmailCommandHandlerSync(t.Context(), cmd)
 		require.NoError(t, err)
 
 		require.NotEmpty(t, mailer.Sent)
@@ -176,7 +176,7 @@ func TestSendEmailSync(t *testing.T) {
 			},
 		}
 
-		err = ns.SendEmailCommandHandlerSync(context.Background(), cmd)
+		err = ns.SendEmailCommandHandlerSync(t.Context(), cmd)
 
 		require.ErrorIs(t, err, ErrSmtpNotEnabled)
 		require.Empty(t, mailer.Sent)
@@ -196,7 +196,7 @@ func TestSendEmailSync(t *testing.T) {
 			},
 		}
 
-		err = ns.SendEmailCommandHandlerSync(context.Background(), cmd)
+		err = ns.SendEmailCommandHandlerSync(t.Context(), cmd)
 
 		require.Error(t, err)
 		require.Empty(t, mailer.Sent)
@@ -213,7 +213,7 @@ func TestSendEmailSync(t *testing.T) {
 			},
 		}
 
-		err := ns.SendEmailCommandHandlerSync(context.Background(), cmd)
+		err := ns.SendEmailCommandHandlerSync(t.Context(), cmd)
 
 		require.Error(t, err)
 	})
@@ -225,7 +225,7 @@ func TestSendEmailAsync(t *testing.T) {
 	t.Run("When sending reset email password", func(t *testing.T) {
 		sut, _ := createSut(t, bus)
 		testuser := user.User{Email: "asd@asd.com", Login: "asd@asd.com"}
-		err := sut.SendResetPasswordEmail(context.Background(), &SendResetPasswordEmailCommand{User: &testuser})
+		err := sut.SendResetPasswordEmail(t.Context(), &SendResetPasswordEmailCommand{User: &testuser})
 
 		require.NoError(t, err)
 
@@ -246,7 +246,7 @@ func TestSendEmailAsync(t *testing.T) {
 		getUserByLogin := func(ctx context.Context, login string) (*user.User, error) {
 			return &testuser, nil
 		}
-		_, err = sut.ValidateResetPasswordCode(context.Background(), &query, getUserByLogin)
+		_, err = sut.ValidateResetPasswordCode(t.Context(), &query, getUserByLogin)
 		require.NoError(t, err)
 	})
 
@@ -262,7 +262,7 @@ func TestSendEmailAsync(t *testing.T) {
 			Template:    "welcome_on_signup",
 		}
 
-		err = ns.SendEmailCommandHandler(context.Background(), cmd)
+		err = ns.SendEmailCommandHandler(t.Context(), cmd)
 
 		require.ErrorIs(t, err, ErrSmtpNotEnabled)
 		require.Empty(t, mailer.Sent)
@@ -280,7 +280,7 @@ func TestSendEmailAsync(t *testing.T) {
 			Template:    "welcome_on_signup",
 		}
 
-		err = ns.SendEmailCommandHandler(context.Background(), cmd)
+		err = ns.SendEmailCommandHandler(t.Context(), cmd)
 
 		require.Error(t, err)
 		require.Empty(t, mailer.Sent)
@@ -295,7 +295,7 @@ func TestSendEmailAsync(t *testing.T) {
 			Template:    "welcome_on_signup",
 		}
 
-		err := ns.SendEmailCommandHandler(context.Background(), cmd)
+		err := ns.SendEmailCommandHandler(t.Context(), cmd)
 
 		// The async version should not surface connection errors via Bus. It should only log them.
 		require.NoError(t, err)
@@ -320,10 +320,10 @@ func TestSendEmailFollowsLiveSettings(t *testing.T) {
 		ns, mailer, err := createSutWithConfig(t, bus, cfg)
 		require.NoError(t, err)
 
-		require.ErrorIs(t, ns.SendEmailCommandHandlerSync(context.Background(), newCmd()), ErrSmtpNotEnabled)
+		require.ErrorIs(t, ns.SendEmailCommandHandlerSync(t.Context(), newCmd()), ErrSmtpNotEnabled)
 
 		setRawKeys(t, cfg, "smtp", map[string]string{"enabled": "true"})
-		require.NoError(t, ns.SendEmailCommandHandlerSync(context.Background(), newCmd()))
+		require.NoError(t, ns.SendEmailCommandHandlerSync(t.Context(), newCmd()))
 		assert.Len(t, mailer.Sent, 1)
 	})
 
@@ -332,10 +332,10 @@ func TestSendEmailFollowsLiveSettings(t *testing.T) {
 		ns, mailer, err := createSutWithConfig(t, bus, cfg)
 		require.NoError(t, err)
 
-		require.NoError(t, ns.SendEmailCommandHandlerSync(context.Background(), newCmd()))
+		require.NoError(t, ns.SendEmailCommandHandlerSync(t.Context(), newCmd()))
 
 		setRawKeys(t, cfg, "smtp", map[string]string{"enabled": "false"})
-		require.ErrorIs(t, ns.SendEmailCommandHandlerSync(context.Background(), newCmd()), ErrSmtpNotEnabled)
+		require.ErrorIs(t, ns.SendEmailCommandHandlerSync(t.Context(), newCmd()), ErrSmtpNotEnabled)
 		assert.Len(t, mailer.Sent, 1)
 	})
 
@@ -345,7 +345,7 @@ func TestSendEmailFollowsLiveSettings(t *testing.T) {
 		require.NoError(t, err)
 
 		setRawKeys(t, cfg, "smtp", map[string]string{"from_address": "new@address.com", "from_name": "New Sender"})
-		require.NoError(t, ns.SendEmailCommandHandlerSync(context.Background(), newCmd()))
+		require.NoError(t, ns.SendEmailCommandHandlerSync(t.Context(), newCmd()))
 
 		require.Len(t, mailer.Sent, 1)
 		assert.Equal(t, `"New Sender" <new@address.com>`, mailer.Sent[0].From)
@@ -358,7 +358,7 @@ func TestSendEmailFollowsLiveSettings(t *testing.T) {
 
 		setRawKeys(t, cfg, "smtp", map[string]string{"from_address": "@notanemail@"})
 
-		require.ErrorIs(t, ns.SendEmailCommandHandlerSync(context.Background(), newCmd()), errInvalidFromAddress)
+		require.ErrorIs(t, ns.SendEmailCommandHandlerSync(t.Context(), newCmd()), errInvalidFromAddress)
 		assert.Empty(t, mailer.Sent)
 	})
 
@@ -368,7 +368,7 @@ func TestSendEmailFollowsLiveSettings(t *testing.T) {
 		require.NoError(t, err)
 
 		setRawKeys(t, cfg, "emails", map[string]string{"content_types": "text/plain"})
-		require.NoError(t, ns.SendEmailCommandHandlerSync(context.Background(), newCmd()))
+		require.NoError(t, ns.SendEmailCommandHandlerSync(t.Context(), newCmd()))
 
 		require.Len(t, mailer.Sent, 1)
 		assert.Equal(t, []string{"text/plain"}, mailer.Sent[0].ContentTypes)
@@ -381,7 +381,7 @@ func TestSendEmailFollowsLiveSettings(t *testing.T) {
 		ns, err := ProvideService(bus, cfg, failingConfigProvider{err: providerErr}, NewFakeMailer(), nil)
 		require.NoError(t, err)
 
-		require.ErrorIs(t, ns.SendEmailCommandHandlerSync(context.Background(), newCmd()), providerErr)
+		require.ErrorIs(t, ns.SendEmailCommandHandlerSync(t.Context(), newCmd()), providerErr)
 	})
 }
 
@@ -394,11 +394,11 @@ func TestSignUpCompletedFollowsLiveWelcomeSetting(t *testing.T) {
 		ns, _, err := createSutWithConfig(t, bus, cfg)
 		require.NoError(t, err)
 
-		require.NoError(t, ns.signUpCompletedHandler(context.Background(), evt))
+		require.NoError(t, ns.signUpCompletedHandler(t.Context(), evt))
 		require.Empty(t, ns.mailQueue)
 
 		setRawKeys(t, cfg, "emails", map[string]string{"welcome_email_on_sign_up": "true"})
-		require.NoError(t, ns.signUpCompletedHandler(context.Background(), evt))
+		require.NoError(t, ns.signUpCompletedHandler(t.Context(), evt))
 		require.Len(t, ns.mailQueue, 1)
 		assert.Equal(t, []string{"new@user.com"}, (<-ns.mailQueue).To)
 	})
@@ -410,7 +410,7 @@ func TestSignUpCompletedFollowsLiveWelcomeSetting(t *testing.T) {
 		require.NoError(t, err)
 
 		setRawKeys(t, cfg, "emails", map[string]string{"welcome_email_on_sign_up": "false"})
-		require.NoError(t, ns.signUpCompletedHandler(context.Background(), evt))
+		require.NoError(t, ns.signUpCompletedHandler(t.Context(), evt))
 		require.Empty(t, ns.mailQueue)
 	})
 
@@ -419,7 +419,7 @@ func TestSignUpCompletedFollowsLiveWelcomeSetting(t *testing.T) {
 		ns, err := ProvideService(bus, cfg, failingConfigProvider{err: errors.New("settings unavailable")}, NewFakeMailer(), nil)
 		require.NoError(t, err)
 
-		require.NoError(t, ns.signUpCompletedHandler(context.Background(), evt))
+		require.NoError(t, ns.signUpCompletedHandler(t.Context(), evt))
 		require.Empty(t, ns.mailQueue)
 	})
 }

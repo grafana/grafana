@@ -78,11 +78,63 @@ type LibraryPanelSpec struct {
 
 	// The datasource queries
 	// +listType=atomic
-	Targets []data.DataQuery `json:"targets,omitempty"`
+	Targets []LibraryPanelQuery `json:"targets,omitempty"`
+
+	// Panel settings not represented by the typed fields above.
+	AdditionalProperties *common.Unstructured `json:"additionalProperties,omitempty"`
 }
 
 func (LibraryPanelSpec) OpenAPIModelName() string {
 	return OpenAPIPrefix + "LibraryPanelSpec"
+}
+
+// LibraryPanelQuery validates known fields with the SDK but stores the original
+// query. Re-encoding the typed SDK value drops unknown nested fields and adds defaults.
+// +k8s:openapi-gen=false
+// +k8s:deepcopy-gen=true
+type LibraryPanelQuery struct {
+	Fields common.Unstructured `json:"-"`
+}
+
+func (LibraryPanelQuery) OpenAPIModelName() string { return data.DataQuery{}.OpenAPIModelName() }
+
+func (q *LibraryPanelQuery) UnmarshalJSON(b []byte) error {
+	var fields common.Unstructured
+	if err := fields.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	// Older alpha servers reject null query limits. Omit them like dashboards
+	// do on save, without stripping nulls from plugin data.
+	if limit, ok := fields.Object["maxDataPoints"]; ok && limit == nil {
+		delete(fields.Object, "maxDataPoints")
+		var err error
+		b, err = fields.MarshalJSON()
+		if err != nil {
+			return err
+		}
+	}
+	var typed data.DataQuery
+	if err := typed.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	// Alpha clients expect an object and an integer even when a legacy
+	// model uses strings. Leave already structured values untouched.
+	if uid, ok := fields.Object["datasource"].(string); ok {
+		ref := map[string]any{"type": ""}
+		if uid != "" {
+			ref["uid"] = uid
+		}
+		fields.Object["datasource"] = ref
+	}
+	if _, ok := fields.Object["maxDataPoints"].(string); ok {
+		fields.Object["maxDataPoints"] = typed.MaxDataPoints
+	}
+	q.Fields = fields
+	return nil
+}
+
+func (q LibraryPanelQuery) MarshalJSON() ([]byte, error) {
+	return q.Fields.MarshalJSON()
 }
 
 // +k8s:deepcopy-gen=true

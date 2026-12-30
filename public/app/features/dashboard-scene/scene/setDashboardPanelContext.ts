@@ -52,7 +52,7 @@ export function setDashboardPanelContext(vizPanel: VizPanel, context: PanelConte
 
   context.adHocTransformations = vizPanel.getRuntimeTransformations();
 
-  if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, false)) {
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, true)) {
     // Keeps the series limit control from @grafana/scenes visible on untitled panels, instead of moving it into the popover
     context.forceVisibleHeader = () => isSeriesLimitShown(vizPanel);
   }
@@ -267,6 +267,11 @@ export function setDashboardPanelContext(vizPanel: VizPanel, context: PanelConte
 
     // We subscribe because the assistant plugin may still be loading. The timeout prevents a memory leak
     // if the assistant is never installed, since there's no cleanup hook when the panel is removed.
+    //
+    // A value that arrives during subscribe is already on the context when the caller reads it, and a re-render here
+    // could update panel state mid-render, so only later values re-render. The jest mock of isAssistantAvailable()
+    // emits synchronously; the app's path emits from a promise.
+    let isSubscribed = false;
     isAssistantAvailable()
       .pipe(
         distinctUntilChanged(),
@@ -275,8 +280,11 @@ export function setDashboardPanelContext(vizPanel: VizPanel, context: PanelConte
       )
       .subscribe((available) => {
         context.onInvestigateErrors = available ? () => investigatePanelErrorsWithAssistant(vizPanel) : undefined;
-        vizPanel.forceRender();
+        if (isSubscribed) {
+          vizPanel.forceRender();
+        }
       });
+    isSubscribed = true;
   }
 }
 

@@ -1,13 +1,17 @@
 import { HttpResponse, http } from 'msw';
+import { type Props as AutoSizerProps } from 'react-virtualized-auto-sizer';
 import { render, screen, userEvent } from 'test/test-utils';
 
 import { API_GROUP, API_VERSION, type AlertRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { useAssistant } from '@grafana/assistant';
+import { type GrafanaConfig, type PluginExtensionLink, PluginExtensionTypes, locationUtil } from '@grafana/data';
+import { setPluginLinksHook } from '@grafana/runtime';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { setupMswServer } from '../../mockApi';
 import { setFolderResponse } from '../../mocks/server/configure';
+import { getAlertRuleHandlerV1Beta1 } from '../../mocks/server/handlers/k8s/alertRules.k8s';
 import { grantPermissionsHelper } from '../../test/test-utils';
 import { mockK8sAlertRule } from '../mocks/handlers';
 
@@ -15,7 +19,40 @@ jest.mock('@grafana/assistant', () => ({
   ...jest.requireActual('@grafana/assistant'),
   useAssistant: jest.fn(),
 }));
+
+// Monaco is painful in jsdom; the export drawer uses AutoSizer which needs a measured container.
+jest.mock('@grafana/ui', () => ({
+  ...jest.requireActual('@grafana/ui'),
+  CodeEditor: ({ value }: { value: string }) => <textarea data-testid="code-editor" value={value} readOnly />,
+}));
+jest.mock(
+  'react-virtualized-auto-sizer',
+  () =>
+    ({ children }: AutoSizerProps) =>
+      children({ height: 600, width: 800, scaledHeight: 600, scaledWidth: 800 })
+);
 const mockUseAssistant = jest.mocked(useAssistant);
+
+function pluginLink(pluginId: string, title: string): PluginExtensionLink {
+  return { id: title, pluginId, title, description: title, type: PluginExtensionTypes.link, onClick: jest.fn() };
+}
+
+setPluginLinksHook(() => ({
+  links: [
+    pluginLink('grafana-slo-app', 'Edit this SLO'),
+    { ...pluginLink('grafana-slo-app', 'SLO Dashboard'), onClick: undefined, path: '/d/slo', openInNewTab: true },
+    pluginLink('other-app', 'Other plugin action'),
+  ],
+  isLoading: false,
+}));
+
+function setAppSubUrl(appSubUrl: string) {
+  locationUtil.initialize({
+    config: { appSubUrl } as GrafanaConfig,
+    getVariablesUrlParams: jest.fn(),
+    getTimeRangeForUrl: jest.fn(),
+  });
+}
 
 function setAssistantAvailable(isAvailable: boolean) {
   mockUseAssistant.mockReturnValue({
@@ -83,6 +120,7 @@ describe('AlertRuleActions', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    setAppSubUrl('');
   });
 
   it('shows Edit, Pause and Duplicate with write access to the rule folder and the create permission', async () => {
@@ -161,6 +199,36 @@ describe('AlertRuleActions', () => {
     expect(deleteCalled).toBe(true);
   });
 
+  it('opens the Export drawer with a sanitized YAML manifest when the Export menu item is clicked', async () => {
+    const rule = ruleWithPerms();
+    server.use(getAlertRuleHandlerV1Beta1([rule]));
+    renderActions(rule);
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+
+    expect(await screen.findByRole('dialog', { name: /Export/i })).toBeInTheDocument();
+    const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
+    // Shows the sanitized manifest: keeps apiVersion, kind, metadata.name, spec; drops server-populated fields.
+    expect(editor.value).toContain('apiVersion: rules.alerting.grafana.app/v1beta1');
+    expect(editor.value).toContain('kind: AlertRule');
+    expect(editor.value).toContain('name: rule-1');
+    expect(editor.value).not.toContain('resourceVersion');
+    expect(editor.value).not.toContain('namespace:');
+  });
+
+  it('does not show the legacy File Provisioning banner in the Export drawer', async () => {
+    const rule = ruleWithPerms();
+    server.use(getAlertRuleHandlerV1Beta1([rule]));
+    renderActions(rule);
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+    await screen.findByTestId('code-editor');
+
+    // The k8s manifest is not a File-Provisioning payload; the inherited banner would mislead users.
+    expect(screen.queryByText(/File Provisioning/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/File-provisioning format/i)).not.toBeInTheDocument();
+  });
+
   it('shows and opens the Silence drawer when user has AlertingInstanceCreate permission', async () => {
     grantPermissionsHelper([AccessControlAction.AlertingInstanceCreate]);
     renderActions(ruleWithPerms());
@@ -169,5 +237,38 @@ describe('AlertRuleActions', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /Silence notifications/i }));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it("shows only the actions of the plugin that created the rule, not other plugins' actions", async () => {
+    const rule = ruleWithPerms();
+    rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+    renderActions(rule);
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit this SLO' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Other plugin action' })).not.toBeInTheDocument();
+  });
+
+  it.each(['', '/grafana'])(
+    'links a plugin action that only has a path to that path under app subpath "%s", in a new tab',
+    async (appSubUrl) => {
+      setAppSubUrl(appSubUrl);
+      const rule = ruleWithPerms();
+      rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+      renderActions(rule);
+
+      await userEvent.click(screen.getByRole('button', { name: 'More' }));
+      const dashboardLink = await screen.findByRole('menuitem', { name: 'SLO Dashboard' });
+      expect(dashboardLink).toHaveAttribute('href', `${appSubUrl}/d/slo`);
+      expect(dashboardLink).toHaveAttribute('target', '_blank');
+    }
+  );
+
+  it('shows no plugin actions for a rule no plugin created', async () => {
+    renderActions(ruleWithPerms());
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: /Copy link/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit this SLO' })).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import { type SceneObject, SceneQueryRunner, VizPanel, sceneGraph } from '@grafana/scenes';
-import { sendRenderComplete } from 'app/features/dashboard/services/sendRenderComplete';
 import { LibraryPanelBehavior } from 'app/features/dashboard-scene/scene/LibraryPanelBehavior';
+import { sendRenderComplete } from 'app/features/dashboard/services/sendRenderComplete';
 
 // Below grafana-image-renderer's 30s readiness timeout, so a notebook whose queries never settle
 // still prints, partially, instead of failing the whole export.

@@ -15,6 +15,7 @@ import { abandonOnRouteChange, collectUnsubs, str } from './utils';
  * End conditions:
  *   - success: grafana_dashboard_saved — dashboard saved (update of existing)
  *   - success: grafana_dashboard_created — dashboard saved (new dashboard created)
+ *   - success: grafana_dashboard_copied — dashboard saved as a copy (Save As)
  *   - discarded: dashboards_edit_discarded — user discards all changes and exits edit mode
  *   - discarded: dashboards_edit_exited — user exits edit mode (no-changes path; idempotent
  *     with edit_discarded which fires earlier on the dirty path)
@@ -62,7 +63,7 @@ onJourneyInstance('dashboard_edit', (handle) => {
   // creates a new dashboard — either first save from /dashboard/new, or Save As
   // from an existing /d/<uid> — the app navigates to /d/<new-uid>. That route
   // change can race with the async `grafana_dashboard_created` /
-  // `grafana_dashboard_saved` interaction, so allow transitions onto /d/.
+  // `grafana_dashboard_copied` interaction, so allow transitions onto /d/.
   const editingPath = window.location.pathname;
   const allowSaveTransition = editingPath === '/dashboard/new' || editingPath.startsWith('/d/');
   add(
@@ -82,6 +83,12 @@ onJourneyInstance('dashboard_edit', (handle) => {
 
   add(
     onInteraction('grafana_dashboard_created', () => {
+      handle.end('success');
+    })
+  );
+
+  add(
+    onInteraction('grafana_dashboard_copied', () => {
       handle.end('success');
     })
   );

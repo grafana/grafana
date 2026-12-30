@@ -11,6 +11,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
@@ -32,7 +33,7 @@ func TestIntegrationEmbeddedPermissionRPCsShareLoader(t *testing.T) {
 	grant := ac.Permission{Action: "contract:read", Scope: "contract:*"}
 	catalog.Replace(map[string][]ac.Permission{"Viewer": {grant, grant}})
 	loader := legacypermissions.NewLoader(sql, catalog, resourcepermissions.NewActionSetService(), localcache.New(0, 0),
-		cfg, features, &licensing.OSSLicensingService{}, nil)
+		cfg, &licensing.OSSLicensingService{}, nil)
 	// This service deliberately has no local evaluator. Enumeration must no longer
 	// call back into Access Control, even when using the pre-existing AuthZ client.
 	service := &recordingAccessControlService{}
@@ -51,6 +52,7 @@ func TestIntegrationEmbeddedPermissionRPCsShareLoader(t *testing.T) {
 		loader,
 		ac.NewScopeResolverRegistry(),
 		acimpl.ProvideAccessControlTest(),
+		permreg.ProvidePermissionRegistry(),
 	)
 	require.NoError(t, err)
 	previousClient := newUserPermissionsClient(ProvideAuthZUserPermissionsClient(clients), false)

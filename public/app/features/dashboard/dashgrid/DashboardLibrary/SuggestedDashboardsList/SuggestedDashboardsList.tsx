@@ -3,9 +3,11 @@ import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAsyncFn, useDebounce } from 'react-use';
 
+import { openAssistant, type OpenAssistantProps } from '@grafana/assistant';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config, isFetchError, locationService, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { isFetchError, locationService, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { useFlagDashboardValidatorApp } from '@grafana/runtime/internal';
 import { FilterInput, Grid, Pagination, Stack, useStyles2 } from '@grafana/ui';
 import { type PluginDashboard } from 'app/types/plugins';
 
@@ -75,7 +77,7 @@ export const SuggestedDashboardsList = ({
   const [isCommunityLoading, setIsCommunityLoading] = useState(false);
   const hasTrackedLoaded = useRef(false);
   const hasAutoCheckedRef = useRef(false);
-  const isCompatibilityAppEnabled = config.featureToggles.dashboardValidatorApp;
+  const isCompatibilityAppEnabled = useFlagDashboardValidatorApp();
 
   const [compatibilityMap, setCompatibilityMap] = useState<Map<number, CompatibilityState>>(new Map());
 
@@ -342,9 +344,10 @@ export const SuggestedDashboardsList = ({
     locationService.push(templateUrl);
   };
 
-  // Community dashboard click handler
+  // Community dashboard click handler. With `request` (Customize with Assistant), the Assistant opens once the
+  // dashboard is fetched and its data sources mapped, so it never starts on a dashboard that didn't open.
   const [{ error: isPreviewDashboardError }, onClickCommunityDashboard] = useAsyncFn(
-    async (dashboard: GnetDashboard, customizeWithAssistant?: boolean) => {
+    async (dashboard: GnetDashboard, customizeWithAssistant?: boolean, request?: OpenAssistantProps) => {
       SuggestedDashboardInteractions.itemClicked({
         contentKind: CONTENT_KINDS.COMMUNITY_DASHBOARD,
         datasourceTypes: [datasourceType],
@@ -363,6 +366,7 @@ export const SuggestedDashboardsList = ({
         eventLocation,
         onShowMapping,
         assistantSource: customizeWithAssistant ? 'assistant_button' : undefined,
+        onTemplateOpened: request ? () => openAssistant(request) : undefined,
       });
     },
     [datasourceType, datasourceUid, debouncedSearchQuery, onShowMapping, sourceEntryPoint, eventLocation]
@@ -512,6 +516,7 @@ export const SuggestedDashboardsList = ({
             showAssistantButton={isSuggestedDashboardsAssistantButtonEnabled}
             onClickProvisionedDashboard={onClickProvisionedDashboard}
             onClickCommunityDashboard={onClickCommunityDashboard}
+            onCustomizeCommunityDashboard={(dashboard, request) => onClickCommunityDashboard(dashboard, true, request)}
             onCheckCompatibility={onCheckCompatibility}
           />
         )}

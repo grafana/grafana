@@ -45,7 +45,7 @@ import { getServiceDisplayName } from '../../utils/service-name';
 import { getSummaryCountBadgeStyle, getSummaryDurationStats, partitionAggregationTags } from '../../utils/summary-span';
 
 import AccordionCategorizedKeyValues from './AccordionCategorizedKeyValues';
-import AccordionKeyValues from './AccordionKeyValues';
+import AccordionKeyValues, { alignIcon } from './AccordionKeyValues';
 import AccordionLogs from './AccordionLogs';
 import AccordionReferences from './AccordionReferences';
 import type DetailState from './DetailState';
@@ -261,10 +261,6 @@ const getStyles = (theme: GrafanaTheme2) => {
     }),
   };
 };
-
-export const alignIcon = css({
-  margin: '-0.2rem 0.25rem 0 0',
-});
 
 export type TraceFlameGraphs = {
   [spanID: string]: DataFrame;

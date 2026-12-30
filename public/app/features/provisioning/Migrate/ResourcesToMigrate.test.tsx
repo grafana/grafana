@@ -1,9 +1,10 @@
 import { render, screen } from 'test/test-utils';
 
-import { resourceKindInfos } from '../utils/resourceKinds';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { ResourcesToMigrate } from './ResourcesToMigrate';
 import { type FolderRow } from './hooks/useMigrationData';
+import { type FolderWarning, attachUnsupported } from './unsupported';
 
 const folders: FolderRow[] = [
   {
@@ -12,8 +13,8 @@ const folders: FolderRow[] = [
     path: [],
     resourceCount: 2,
     directResources: [
-      { uid: 'd1', title: 'Dashboard One', kind: resourceKindInfos.dashboard },
-      { uid: 'd2', title: 'Dashboard Two', kind: resourceKindInfos.dashboard },
+      { uid: 'd1', title: 'Dashboard One', kind: CORE_KINDS.dashboard },
+      { uid: 'd2', title: 'Dashboard Two', kind: CORE_KINDS.dashboard },
     ],
   },
 ];
@@ -22,9 +23,6 @@ function setup(overrides: Partial<React.ComponentProps<typeof ResourcesToMigrate
   const props = {
     folders,
     selectedFolderUids: new Set<string>(),
-    selectedResourceKeys: new Set<string>(),
-    onToggleResource: jest.fn(),
-    onSetResourcesSelected: jest.fn(),
     selectedCount: 0,
     allSelected: false,
     onSetFoldersSelected: jest.fn(),
@@ -100,7 +98,7 @@ describe('ResourcesToMigrate', () => {
         path: ['Users'],
         parentUid: 'users',
         resourceCount: 1,
-        directResources: [{ uid: 'f1', title: 'SomeUser Board', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'f1', title: 'SomeUser Board', kind: CORE_KINDS.dashboard }],
       },
       {
         uid: 'someuser-sub',
@@ -108,7 +106,7 @@ describe('ResourcesToMigrate', () => {
         path: ['Users', 'SomeUser'],
         parentUid: 'someuser',
         resourceCount: 1,
-        directResources: [{ uid: 'fs1', title: 'Sub Board', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'fs1', title: 'Sub Board', kind: CORE_KINDS.dashboard }],
       },
     ];
     const containers: FolderRow[] = [{ uid: 'users', title: 'Users', path: [], resourceCount: 0, directResources: [] }];
@@ -342,8 +340,8 @@ describe('ResourcesToMigrate', () => {
         path: [],
         resourceCount: 2,
         directResources: [
-          { uid: 'p1', title: 'Morning rotation', kind: resourceKindInfos.playlist },
-          { uid: 'p2', title: 'Ops wall', kind: resourceKindInfos.playlist },
+          { uid: 'p1', title: 'Morning rotation', kind: CORE_KINDS.playlist },
+          { uid: 'p2', title: 'Ops wall', kind: CORE_KINDS.playlist },
         ],
       },
     ];
@@ -357,14 +355,13 @@ describe('ResourcesToMigrate', () => {
       expect(screen.getByText('Ops wall')).toBeInTheDocument();
     });
 
-    it('toggles an individual resource inside the synthetic folder', async () => {
-      const { props, user } = setup({ folders: withPlaylists });
+    it('shows a resource inside the synthetic folder without a checkbox of its own', async () => {
+      const { user } = setup({ folders: withPlaylists });
 
       await user.click(screen.getByRole('button', { name: /expand playlists/i }));
-      await user.click(screen.getByRole('checkbox', { name: 'Morning rotation' }));
 
-      // Selection is keyed by group/kind/name, not the bare uid.
-      expect(props.onToggleResource).toHaveBeenCalledWith('playlist.grafana.app/Playlist/p1');
+      expect(screen.getByText('Morning rotation')).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'Morning rotation' })).not.toBeInTheDocument();
     });
 
     it('select-all spans every visible folder, synthetic included', async () => {
@@ -387,7 +384,7 @@ describe('ResourcesToMigrate', () => {
       title: `Folder ${i}`,
       path: [],
       resourceCount: 25 - i,
-      directResources: [{ uid: `r-${i}`, title: `Resource ${i}`, kind: resourceKindInfos.dashboard }],
+      directResources: [{ uid: `r-${i}`, title: `Resource ${i}`, kind: CORE_KINDS.dashboard }],
     }));
 
     it('paginates when there are more folders than a page holds', () => {
@@ -475,8 +472,8 @@ describe('ResourcesToMigrate', () => {
         path: [],
         resourceCount: 2,
         directResources: [
-          { uid: 'a1', title: 'Alpha One', kind: resourceKindInfos.dashboard },
-          { uid: 'a2', title: 'Alpha Two', kind: resourceKindInfos.dashboard },
+          { uid: 'a1', title: 'Alpha One', kind: CORE_KINDS.dashboard },
+          { uid: 'a2', title: 'Alpha Two', kind: CORE_KINDS.dashboard },
         ],
       },
       {
@@ -484,7 +481,7 @@ describe('ResourcesToMigrate', () => {
         title: 'Beta',
         path: [],
         resourceCount: 5,
-        directResources: [{ uid: 'b1', title: 'Beta One', kind: resourceKindInfos.dashboard }],
+        directResources: [{ uid: 'b1', title: 'Beta One', kind: CORE_KINDS.dashboard }],
       },
     ];
 
@@ -511,7 +508,7 @@ describe('ResourcesToMigrate', () => {
           title: 'grace',
           path: [],
           resourceCount: 1,
-          directResources: [{ uid: 'g1', title: 'grace-1', kind: resourceKindInfos.dashboard }],
+          directResources: [{ uid: 'g1', title: 'grace-1', kind: CORE_KINDS.dashboard }],
         },
       ];
       const { user } = setup({ folders: hyphenated });
@@ -574,14 +571,116 @@ describe('ResourcesToMigrate', () => {
       expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['alpha'], true);
     });
 
-    it('locks a folder’s resources as checked when the folder itself is selected', async () => {
+    it('shows a folder’s resources without checkboxes, so only the folder can be selected', async () => {
       const { user } = setup({ selectedFolderUids: new Set(['team-a']) });
 
       await user.click(screen.getByRole('button', { name: /expand team a/i }));
 
-      const dashboard = screen.getByRole('checkbox', { name: 'Dashboard One' });
-      expect(dashboard).toBeChecked();
-      expect(dashboard).toBeDisabled();
+      expect(screen.getByText('Dashboard One')).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'Dashboard One' })).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: /select folder team a/i })).toBeChecked();
+    });
+  });
+
+  describe('folders with unsupported resources', () => {
+    // Parent (1) > Child A (1, holds an alert rule), Child B (1)
+    const tree: FolderRow[] = [
+      {
+        uid: 'parent',
+        title: 'Parent',
+        path: [],
+        resourceCount: 1,
+        directResources: [{ uid: 'p1', title: 'Parent Board', kind: CORE_KINDS.dashboard }],
+      },
+      {
+        uid: 'child-a',
+        title: 'Child A',
+        path: ['Parent'],
+        parentUid: 'parent',
+        resourceCount: 1,
+        directResources: [{ uid: 'a1', title: 'A Board', kind: CORE_KINDS.dashboard }],
+      },
+      {
+        uid: 'child-b',
+        title: 'Child B',
+        path: ['Parent'],
+        parentUid: 'parent',
+        resourceCount: 1,
+        directResources: [{ uid: 'b1', title: 'B Board', kind: CORE_KINDS.dashboard }],
+      },
+      {
+        uid: 'other',
+        title: 'Other',
+        path: [],
+        resourceCount: 1,
+        directResources: [{ uid: 'o1', title: 'Other Board', kind: CORE_KINDS.dashboard }],
+      },
+    ];
+    const warnings = new Map<string, FolderWarning>([
+      ['child-a', 'unsupported'],
+      ['parent', 'unsupported'],
+      ['child-b', 'parent'],
+    ]);
+    // Only Child A holds an alert rule itself. Parent is flagged because of it.
+    const ownUnsupported = new Map([['child-a', { total: 1, byKind: [{ key: 'alertrules' as const, count: 1 }] }]]);
+
+    // The warning and the folder's own unsupported resources are properties of each folder row.
+    const warnedTree = attachUnsupported(tree, warnings, ownUnsupported);
+
+    async function setupWarned(overrides: Partial<React.ComponentProps<typeof ResourcesToMigrate>> = {}) {
+      const result = setup({ folders: warnedTree, ...overrides });
+      await result.user.click(screen.getByRole('button', { name: /expand parent$/i }));
+      return result;
+    }
+
+    it('labels a folder that holds unsupported resources, and its parent', async () => {
+      await setupWarned();
+
+      expect(screen.getAllByText('Contains unsupported resources')).toHaveLength(2);
+    });
+
+    it('labels a clean subfolder under a folder that holds unsupported resources', async () => {
+      await setupWarned();
+
+      expect(screen.getByText('Parent contains unsupported resources')).toBeInTheDocument();
+    });
+
+    it('keeps every folder selectable, warning or not', async () => {
+      const { props, user } = await setupWarned();
+
+      for (const name of [/select folder parent$/i, /select folder child a/i, /select folder child b/i]) {
+        expect(screen.getByRole('checkbox', { name })).toBeEnabled();
+      }
+
+      await user.click(screen.getByRole('checkbox', { name: /select folder child a/i }));
+      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['child-a'], true);
+    });
+
+    it('ticking a folder with a warning selects everything beneath it', async () => {
+      const { props, user } = await setupWarned();
+
+      await user.click(screen.getByRole('checkbox', { name: /select folder parent$/i }));
+
+      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(['parent', 'child-a', 'child-b'], true);
+    });
+
+    it('lists the unsupported resources only next to the folder that holds them', async () => {
+      const { user } = await setupWarned();
+      await user.click(screen.getByRole('button', { name: /expand child a/i }));
+
+      expect(screen.getByText('1 alert rule')).toBeInTheDocument();
+      expect(screen.getByText('Not supported')).toBeInTheDocument();
+    });
+
+    it('select-all includes the folders with warnings', async () => {
+      const { props, user } = await setupWarned();
+
+      await user.click(screen.getByRole('checkbox', { name: /select all/i }));
+
+      expect(props.onSetFoldersSelected).toHaveBeenCalledWith(
+        expect.arrayContaining(['parent', 'child-a', 'child-b', 'other']),
+        true
+      );
     });
   });
 });

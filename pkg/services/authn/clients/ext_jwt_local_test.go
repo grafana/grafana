@@ -1,7 +1,6 @@
 package clients
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"testing"
@@ -38,7 +37,7 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 	}
 	sign := func(t *testing.T, req authlib.TokenExchangeRequest) string {
 		t.Helper()
-		token, err := v3.SignLocalAccessToken(context.Background(), policy, req)
+		token, err := v3.SignLocalAccessToken(t.Context(), policy, req)
 		require.NoError(t, err)
 		return token
 	}
@@ -48,11 +47,11 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 
 	t.Run("enabled without configuration, and authenticates the plugin", func(t *testing.T) {
 		client := localExtendedJWT(t, cfgWith(""))
-		require.True(t, client.IsEnabled(context.Background()))
+		require.True(t, client.IsEnabled(t.Context()))
 
 		token := sign(t, authlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana"}})
-		require.True(t, client.Test(context.Background(), request(token)))
-		identity, err := client.Authenticate(context.Background(), request(token))
+		require.True(t, client.Test(t.Context(), request(token)))
+		identity, err := client.Authenticate(t.Context(), request(token))
 		require.NoError(t, err)
 		require.Equal(t, claims.TypeAccessPolicy, identity.Type)
 		require.Equal(t, "example-app", identity.ID)
@@ -65,15 +64,15 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 		// The token Grafana sends the plugin with a request from user u1. The
 		// local exchanger takes the caller from Grafana's own ID token.
 		idToken := generateIDToken(t, idTokenClaims{Claims: jwt.Claims{Subject: "user:u1", Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour))}, Rest: authlib.IDTokenClaims{Identifier: "u1", Type: claims.TypeUser, Namespace: "default"}}, pk, jose.ES256)
-		inbound, err := exchanger.Exchange(context.Background(), authlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: idToken})
+		inbound, err := exchanger.Exchange(t.Context(), authlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: idToken})
 		require.NoError(t, err)
 
 		client := localExtendedJWT(t, cfgWith(""))
-		_, err = client.Authenticate(context.Background(), request(inbound.Token))
+		_, err = client.Authenticate(t.Context(), request(inbound.Token))
 		require.Error(t, err, "tokens for plugins are not valid for Grafana")
 
 		token := sign(t, authlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"grafana"}, SubjectToken: inbound.Token})
-		identity, err := client.Authenticate(context.Background(), request(token))
+		identity, err := client.Authenticate(t.Context(), request(token))
 		require.NoError(t, err)
 		require.Equal(t, claims.TypeUser, identity.Type)
 		require.Equal(t, "u1", identity.UID)
@@ -92,13 +91,13 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 			return r
 		}
 
-		identity, err := client.Authenticate(context.Background(), at("/apis/iam.grafana.app/v0alpha1/whoami"))
+		identity, err := client.Authenticate(t.Context(), at("/apis/iam.grafana.app/v0alpha1/whoami"))
 		require.NoError(t, err)
 		require.Equal(t, claims.TypeAccessPolicy, identity.Type)
 		require.Equal(t, "example-app", identity.ID)
 
 		for _, path := range []string{"/apis/folder.grafana.app/v1/namespaces/default/folders", "/api/user", "/apis"} {
-			_, err := client.Authenticate(context.Background(), at(path))
+			_, err := client.Authenticate(t.Context(), at(path))
 			require.ErrorIs(t, err, authlib.ErrInvalidAudience, "a token for iam.grafana.app is not valid for %s", path)
 		}
 	})
@@ -107,7 +106,7 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 		exchanger, err := v3.LocalTokenExchanger()
 		require.NoError(t, err)
 		idToken := generateIDToken(t, idTokenClaims{Claims: jwt.Claims{Subject: "user:u1", Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour))}, Rest: authlib.IDTokenClaims{Identifier: "u1", Type: claims.TypeUser, Namespace: "default"}}, pk, jose.ES256)
-		inbound, err := exchanger.Exchange(context.Background(), authlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: idToken})
+		inbound, err := exchanger.Exchange(t.Context(), authlib.TokenExchangeRequest{Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: idToken})
 		require.NoError(t, err)
 
 		client := localExtendedJWT(t, cfgWith(""))
@@ -120,7 +119,7 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 		// /apis/<plugin-id>/... is the plugin's own API, so the plugin may call it
 		// as its caller. The token delegates no permissions, so the caller keeps
 		// none of their RBAC permissions there.
-		identity, err := client.Authenticate(context.Background(), at("/apis/example-app/v0alpha1/namespaces/default/settings/example-app"))
+		identity, err := client.Authenticate(t.Context(), at("/apis/example-app/v0alpha1/namespaces/default/settings/example-app"))
 		require.NoError(t, err)
 		require.Equal(t, claims.TypeUser, identity.Type)
 		require.Equal(t, "u1", identity.UID)
@@ -130,7 +129,7 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 		require.Empty(t, identity.ClientParams.FetchPermissionsParams.K8sRestrictedActions)
 
 		for _, path := range []string{"/apis/other-app/v0alpha1/namespaces/default/settings/other-app", "/apis/iam.grafana.app/v0alpha1/whoami", "/api/plugins/example-app/settings", "/apis", "/apis/example-app/../other-app/v0alpha1"} {
-			_, err := client.Authenticate(context.Background(), at(path))
+			_, err := client.Authenticate(t.Context(), at(path))
 			require.ErrorIs(t, err, authlib.ErrInvalidAudience, "a token for the example-app plugin is not valid for %s", path)
 		}
 	})
@@ -142,7 +141,7 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 		for _, path := range []string{"/apis/iam.grafana.app/v0alpha1/whoami", "/apis/folder.grafana.app/v1/namespaces/default/folders", "/api/user", "/apis"} {
 			r := request(token)
 			r.HTTPRequest.URL = &url.URL{Path: path}
-			identity, err := client.Authenticate(context.Background(), r)
+			identity, err := client.Authenticate(t.Context(), r)
 			require.NoError(t, err, "a token for grafana is valid for %s", path)
 			require.Equal(t, claims.TypeAccessPolicy, identity.Type)
 			require.Equal(t, "example-app", identity.ID)
@@ -152,29 +151,29 @@ func TestExtendedJWT_localPluginTokens(t *testing.T) {
 	t.Run("leaves other ES256 tokens to other clients", func(t *testing.T) {
 		client := localExtendedJWT(t, cfgWith(""))
 		local := sign(t, authlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana"}})
-		require.True(t, client.Test(context.Background(), request(local)))
+		require.True(t, client.Test(t.Context(), request(local)))
 
 		other := generateToken(t, accessTokenClaims{Claims: jwt.Claims{Subject: "access-policy:other", Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour))}}, pk, jose.ES256)
-		require.False(t, client.Test(context.Background(), request(other)), "a token the local key cannot verify must not stop a session from authenticating")
+		require.False(t, client.Test(t.Context(), request(other)), "a token the local key cannot verify must not stop a session from authenticating")
 	})
 
 	t.Run("not trusted when local plugin auth is disabled", func(t *testing.T) {
 		cfg := cfgWith("")
 		cfg.Raw.Section("plugins").Key("enable_local_plugin_auth").SetValue("false")
 		client := localExtendedJWT(t, cfg)
-		require.False(t, client.IsEnabled(context.Background()))
+		require.False(t, client.IsEnabled(t.Context()))
 	})
 
 	t.Run("not trusted without audiences", func(t *testing.T) {
 		cfg := cfgWith("")
 		cfg.ExtJWTAuth.Audiences = nil
 		client := localExtendedJWT(t, cfg)
-		require.False(t, client.IsEnabled(context.Background()))
+		require.False(t, client.IsEnabled(t.Context()))
 	})
 
 	t.Run("not trusted with a real signer", func(t *testing.T) {
 		client := localExtendedJWT(t, cfgWith("https://auth.example.com/jwks"))
-		require.False(t, client.IsEnabled(context.Background()))
+		require.False(t, client.IsEnabled(t.Context()))
 	})
 }
 
@@ -223,14 +222,14 @@ func TestExtendedJWT_localPluginOrganizations(t *testing.T) {
 			req := authlib.TokenExchangeRequest{Namespace: tc.namespace, Audiences: []string{"grafana"}}
 			if tc.obo {
 				id := generateIDToken(t, idTokenClaims{Claims: jwt.Claims{Subject: "user:42", Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour))}, Rest: authlib.IDTokenClaims{Identifier: "u42", Type: claims.TypeUser, Namespace: tc.namespace}}, pk, jose.ES256)
-				inbound, err := exchanger.Exchange(context.Background(), authlib.TokenExchangeRequest{Namespace: tc.namespace, Audiences: []string{"example-app"}, SubjectToken: id})
+				inbound, err := exchanger.Exchange(t.Context(), authlib.TokenExchangeRequest{Namespace: tc.namespace, Audiences: []string{"example-app"}, SubjectToken: id})
 				require.NoError(t, err)
 				req.SubjectToken = inbound.Token
 			}
-			token, err := v3.SignLocalAccessToken(context.Background(), policy, req)
+			token, err := v3.SignLocalAccessToken(t.Context(), policy, req)
 			require.NoError(t, err)
 			r := &authn.Request{OrgID: tc.requestOrg, HTTPRequest: &http.Request{Header: http.Header{"X-Access-Token": {token}}}}
-			identity, err := client.Authenticate(context.Background(), r)
+			identity, err := client.Authenticate(t.Context(), r)
 			if tc.denied {
 				require.Error(t, err)
 				return

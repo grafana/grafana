@@ -15,6 +15,9 @@ import { getComponentIdFromComponentMeta } from 'app/core/components/AppChrome/E
 import { AssistantToolbarButtons } from './AssistantToolbarButtons';
 
 const FULLSCREEN_WORKSPACE_FLAG = 'assistant.fullscreenWorkspace';
+const PAGE_CANVAS_FLAG = 'grafana.assistantPageCanvas';
+const UNSAVED_PAGE_URL = '/a/grafana-assistant-app/pages/new/chat-1?page=page-1';
+const REMIX_URL = '/a/grafana-assistant-app/pages/new/chat-1?remix=published-1';
 const ASSISTANT_PLUGIN_ID = 'grafana-assistant-app';
 
 jest.mock('@grafana/data', () => ({
@@ -96,7 +99,7 @@ function navigate(url: string) {
 describe('AssistantToolbarButtons', () => {
   const useAsyncMock = jest.mocked(useAsync);
 
-  beforeEach(async () => {
+  beforeEach(() => {
     jest.clearAllMocks();
     mockMatchMedia(true); // large screen by default
     useAsyncMock.mockReturnValue({ loading: false, value: new Map([[mockPluginMeta.pluginId, mockPluginMeta]]) });
@@ -109,23 +112,11 @@ describe('AssistantToolbarButtons', () => {
     (store.delete as jest.Mock).mockClear();
     window.sessionStorage.clear();
     setAppEvents(new EventBusSrv());
-    // setTestFlags fires OpenFeature events that update React state; wrap in act() since the
-    // component may still be mounted when this runs (RTL cleanup is a separate afterEach).
-    await act(async () => {
-      setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true });
-    });
+    setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true });
   });
 
-  afterEach(async () => {
-    await act(async () => {
-      setTestFlags({});
-    });
-  });
-
-  it('renders nothing when the fullscreen workspace flag is off', async () => {
-    await act(async () => {
-      setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: false });
-    });
+  it('renders nothing when the fullscreen workspace flag is off', () => {
+    setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: false });
 
     renderButtons();
 
@@ -157,6 +148,24 @@ describe('AssistantToolbarButtons', () => {
     expect(pill).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('Chat')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Workspace' })).toBeInTheDocument();
+  });
+
+  it('shows the Chat pill without a Workspace button while the page canvas is on', () => {
+    setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true, [PAGE_CANVAS_FLAG]: true });
+
+    renderButtons();
+
+    expect(screen.getByTestId('extension-toolbar-button-open')).toHaveAttribute('aria-label', 'Open Grafana Assistant');
+    expect(screen.getByText('Chat')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Workspace' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Exit Workspace on the workspace while the page canvas is on', () => {
+    setTestFlags({ [FULLSCREEN_WORKSPACE_FLAG]: true, [PAGE_CANVAS_FLAG]: true });
+
+    renderButtons('/a/grafana-assistant-app/workspace');
+
+    expect(screen.getByRole('button', { name: 'Exit Workspace' })).toBeInTheDocument();
   });
 
   it('toggles the docked component when the Chat pill is clicked', () => {
@@ -194,11 +203,42 @@ describe('AssistantToolbarButtons', () => {
 
   it('shows only Exit Workspace on the workspace, even while the plugin hides its sidebar entry there', () => {
     useAsyncMock.mockReturnValue({ loading: false, value: new Map() });
-    renderButtons('/a/grafana-assistant-app/pages/new');
+    renderButtons('/a/grafana-assistant-app/workspace');
 
     expect(screen.getByRole('button', { name: 'Exit Workspace' })).toBeInTheDocument();
     expect(screen.queryByText('Chat')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Workspace' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['an unsaved page', UNSAVED_PAGE_URL],
+    ['a remix', REMIX_URL],
+  ])('opens the assistant sidebar from the Chat pill on %s', (_name, url) => {
+    renderButtons(url);
+
+    fireEvent.click(screen.getByTestId('extension-toolbar-button-open'));
+
+    expect(screen.getByRole('status', { name: 'docked' })).toHaveTextContent(assistantComponentId);
+  });
+
+  it('exits the workspace to the unsaved page visited before it', () => {
+    renderButtons(UNSAVED_PAGE_URL);
+    navigate('/a/grafana-assistant-app/workspace');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Workspace' }));
+
+    const { pathname, search } = locationService.getLocation();
+    expect(pathname + search).toBe(UNSAVED_PAGE_URL);
+  });
+
+  it('keeps the docked mega menu open on an unsaved page', () => {
+    const chrome = new AppChromeService();
+    chrome.update({ megaMenuDocked: true, megaMenuOpen: true });
+    renderButtons('/explore?left=1', chrome);
+
+    navigate(UNSAVED_PAGE_URL);
+
+    expect(chrome.state.getValue().megaMenuOpen).toBe(true);
   });
 
   it('returns to the page visited before the workspace, past conversations opened in it', () => {

@@ -214,7 +214,7 @@ func TestEventStore_ParseEventKey(t *testing.T) {
 
 func runEventStoreTestWith(t *testing.T, storeName string, newStoreFn func(*testing.T) *eventStore, testFn func(*testing.T, context.Context, *eventStore)) {
 	t.Run(storeName, func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		store := newStoreFn(t)
 		testFn(t, ctx, store)
 	})

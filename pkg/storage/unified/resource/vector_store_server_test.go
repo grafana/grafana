@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -17,6 +19,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
 	"github.com/grafana/grafana/pkg/storage/unified/search/vector"
@@ -209,14 +212,14 @@ func validUpsertReq() *resourcepb.VectorUpsertRequest {
 
 func TestVectorStore_NoIdentityIsUnauthenticated(t *testing.T) {
 	s := newTestVectorStoreServer(&fakeWriteStore{})
-	_, err := s.Upsert(context.Background(), validUpsertReq())
+	_, err := s.Upsert(t.Context(), validUpsertReq())
 	require.Error(t, err)
 	assert.Equal(t, codes.Unauthenticated, status.Code(err))
 }
 
 func TestVectorStore_NamespaceMismatchIsPermissionDenied(t *testing.T) {
 	s := newTestVectorStoreServer(&fakeWriteStore{})
-	ctx := authlib.WithAuthInfo(context.Background(),
+	ctx := authlib.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: "other", Type: authlib.TypeUser})
 	_, err := s.Upsert(ctx, validUpsertReq())
 	require.Error(t, err)
@@ -824,9 +827,74 @@ func TestVectorStore_UpsertEmbedQuotaErrorKeepsRetryableCode(t *testing.T) {
 func TestWriteStatusError_NilErrorIsInternal(t *testing.T) {
 	// The embed count-mismatch path passes a nil error; must not panic and
 	// must map to Internal.
-	err := writeStatusError(context.Background(), nil, "boom")
+	err := writeStatusError(t.Context(), nil, "boom")
 	require.Error(t, err)
 	assert.Equal(t, codes.Internal, status.Code(err))
+}
+
+func TestWriteStatusError_RetryableEmbedError(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	expired, cancelExpired := context.WithTimeout(t.Context(), 0)
+	defer cancelExpired()
+	throttled := fmt.Errorf("embed batch: %w", &embedder.RetryableError{Err: errors.New("provider throttled"), RetryAfter: 2 * time.Second, Throttled: true})
+	for _, tt := range []struct {
+		name       string
+		ctx        context.Context
+		err        error
+		wantCode   codes.Code
+		wantDelay  time.Duration
+		wantReason string
+	}{
+		{name: "throttled", ctx: t.Context(), err: throttled, wantCode: codes.ResourceExhausted, wantDelay: 2 * time.Second, wantReason: embeddingThrottledReason},
+		{name: "throttled without hint", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("quota"), Throttled: true}, wantCode: codes.ResourceExhausted, wantReason: embeddingThrottledReason},
+		{name: "transient", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("provider unavailable")}, wantCode: codes.Unavailable, wantReason: embeddingUnavailableReason},
+		{name: "transient with hint", ctx: t.Context(), err: &embedder.RetryableError{Err: errors.New("provider unavailable"), RetryAfter: time.Second}, wantCode: codes.Unavailable, wantDelay: time.Second, wantReason: embeddingUnavailableReason},
+		{name: "other", ctx: t.Context(), err: errors.New("provider rejected input"), wantCode: codes.Internal},
+		{name: "nil", ctx: t.Context(), wantCode: codes.Internal},
+		{name: "canceled wins", ctx: canceled, err: throttled, wantCode: codes.Canceled},
+		{name: "deadline wins", ctx: expired, err: throttled, wantCode: codes.DeadlineExceeded},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := writeStatusError(tt.ctx, tt.err, "embed batch")
+			st := status.Convert(err)
+			assert.Equal(t, tt.wantCode, st.Code())
+			assert.Equal(t, "embed batch", st.Message(), "provider text must not reach the client")
+			assertRetryDelay(t, st, tt.wantDelay)
+			assert.Equal(t, tt.wantReason, resourceutil.ErrorResultFromGRPCDetails(err).GetReason())
+		})
+	}
+}
+
+func TestVectorStore_UpsertThrottledEmbedIsResourceExhausted(t *testing.T) {
+	store := &fakeWriteStore{}
+	s := NewVectorStoreServer(nil, newTestEmbedder(&fakeTextEmbedder{
+		dim: 4, wantErr: fmt.Errorf("bedrock: invoke: %w", &embedder.RetryableError{Err: errors.New("throttled"), RetryAfter: time.Minute, Throttled: true}),
+	}), []string{"g/r"}, nil, nil, nil)
+	s.store = store
+
+	_, err := s.Upsert(vsAuthedCtx(), validUpsertReq())
+	st := status.Convert(err)
+	assert.Equal(t, codes.ResourceExhausted, st.Code())
+	assertRetryDelay(t, st, time.Minute)
+	assert.Empty(t, store.upserts)
+}
+
+// assertRetryDelay checks the status's RetryInfo; zero means none is attached.
+func assertRetryDelay(t *testing.T, st *status.Status, want time.Duration) {
+	t.Helper()
+	var infos []*errdetails.RetryInfo
+	for _, detail := range st.Details() {
+		if info, ok := detail.(*errdetails.RetryInfo); ok {
+			infos = append(infos, info)
+		}
+	}
+	if want == 0 {
+		assert.Empty(t, infos)
+		return
+	}
+	require.Len(t, infos, 1)
+	assert.Equal(t, want, infos[0].GetRetryDelay().AsDuration())
 }
 
 func TestVectorStore_InternalCollectionMismatchIsNotFound(t *testing.T) {
@@ -989,7 +1057,7 @@ func TestSharedVectorStoreFailsClosedOnPolicyDisagreement(t *testing.T) {
 func TestSharedVectorStoreMarkerNamedTenantHasNoAuthority(t *testing.T) {
 	store := &fakeWriteStore{}
 	s := sharedWriteServer(store)
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: vector.SharedNamespace, Type: authlib.TypeUser})
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{UserID: 1, UserUID: "u", Namespace: vector.SharedNamespace, Type: authlib.TypeUser})
 	req := validUpsertReq()
 	req.Namespace = vector.SharedNamespace
 	_, err := s.Upsert(ctx, req)
@@ -998,6 +1066,38 @@ func TestSharedVectorStoreMarkerNamedTenantHasNoAuthority(t *testing.T) {
 	_, err = s.Upsert(ctx, req)
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 	require.Empty(t, store.ensured)
+}
+
+func TestVectorStoreRejectsClusterNamespaceBeforePublisherMutations(t *testing.T) {
+	store := &fakeWriteStore{resolveFound: true, collection: vector.Collection{
+		Group: "g", Resource: "r", PartitionKey: "r_external", IsExternal: true, Scope: vector.ScopeShared,
+	}}
+	s := sharedWriteServer(store)
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
+		Type: authlib.TypeAccessPolicy, Namespace: "*",
+		AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{ServiceIdentity: "publisher"}},
+	})
+
+	upsert := validUpsertReq()
+	upsert.Namespace = ClusterNamespace
+	_, err := s.Upsert(ctx, upsert)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	_, err = s.Delete(ctx, &resourcepb.VectorDeleteRequest{
+		Namespace: ClusterNamespace, Group: "g", Resource: "r", Selector: &resourcepb.VectorDeleteRequest_DeleteAll{DeleteAll: true},
+	})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	_, err = s.UpdateMetadata(ctx, &resourcepb.VectorUpdateMetadataRequest{
+		Namespace: ClusterNamespace, Group: "g", Resource: "r", Filter: []byte(`{"x":1}`), Set: []byte(`{"x":2}`),
+	})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	require.ErrorContains(t, err, "reserved search namespace")
+	require.Zero(t, store.resolveCalls)
+	require.Empty(t, store.ensured)
+	require.Empty(t, store.upserts)
+	require.Empty(t, store.deleteCalls)
+	require.Empty(t, store.updateCalls)
 }
 
 func TestSharedVectorStoreDeleteAndMetadataDoNotProvisionOnMissingOrFailedLookup(t *testing.T) {
@@ -1037,4 +1137,88 @@ func TestSharedVectorStoreUnchangedSubresourcesSkipEmbedding(t *testing.T) {
 	require.Len(t, store.replaceCalls, 1)
 	require.Equal(t, vector.SharedNamespace, store.replaceCalls[0].Namespace)
 	require.Len(t, store.replaceCalls[0].MetadataOnly, 1)
+}
+
+func TestStripContentNUL(t *testing.T) {
+	inputs := []*resourcepb.EmbeddingInput{
+		nil,
+		{Content: "a\x00b\x00", Title: "t\x00", Subresource: "s\x00", Folder: "f\x00", Metadata: []byte("{\"k\\u0000\":1}")},
+		{Content: "clean"},
+	}
+	require.NoError(t, stripContentNUL(inputs))
+	assert.Equal(t, "ab", inputs[1].Content)
+	assert.Equal(t, "clean", inputs[2].Content)
+	assert.Equal(t, "t\x00", inputs[1].Title, "only content is rewritten")
+	assert.Equal(t, "s\x00", inputs[1].Subresource)
+	assert.Equal(t, "f\x00", inputs[1].Folder)
+	assert.Equal(t, "{\"k\\u0000\":1}", string(inputs[1].Metadata))
+}
+
+func TestVectorStore_NULContent(t *testing.T) {
+	t.Run("upsert stores stripped content", func(t *testing.T) {
+		store := &fakeWriteStore{}
+		s := newTestVectorStoreServer(store)
+		req := validUpsertReq()
+		req.Inputs[0].Content = "he\x00llo"
+		_, err := s.Upsert(vsAuthedCtx(), req)
+		require.NoError(t, err)
+		require.Len(t, store.upserts, 1)
+		assert.Equal(t, "hello", store.upserts[0][0].Content)
+	})
+	t.Run("all-NUL content is rejected as empty", func(t *testing.T) {
+		s := newTestVectorStoreServer(&fakeWriteStore{})
+		req := validUpsertReq()
+		req.Inputs[0].Content = "\x00\x00"
+		_, err := s.Upsert(vsAuthedCtx(), req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	})
+	t.Run("identical replay is unchanged", func(t *testing.T) {
+		store := &fakeWriteStore{stored: map[string]string{"chunk/0": "ab"}}
+		s := newTestVectorStoreServer(store)
+		resp, err := s.UpsertSubresources(vsAuthedCtx(), &resourcepb.VectorUpsertSubresourcesRequest{
+			Namespace: "ns", Group: "g", Resource: "r", Uid: "ent-1",
+			Inputs: []*resourcepb.EmbeddingInput{{Subresource: "chunk/0", Content: "a\x00b", Title: "T"}},
+		})
+		require.NoError(t, err)
+		assert.EqualValues(t, 0, resp.Created)
+		assert.EqualValues(t, 0, resp.Updated)
+		require.Len(t, store.replaceCalls, 1)
+		assert.Empty(t, store.replaceCalls[0].Changed)
+		assert.Len(t, store.replaceCalls[0].MetadataOnly, 1)
+	})
+}
+
+func TestVectorStore_NULContentSizeLimit(t *testing.T) {
+	atLimit := strings.Repeat("a", maxContentBytes)
+	t.Run("max size plus NUL is rejected on both RPCs", func(t *testing.T) {
+		store := &fakeWriteStore{}
+		s := newTestVectorStoreServer(store)
+		req := validUpsertReq()
+		req.Inputs[0].Content = atLimit + "\x00"
+		_, err := s.Upsert(vsAuthedCtx(), req)
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+
+		_, err = s.UpsertSubresources(vsAuthedCtx(), &resourcepb.VectorUpsertSubresourcesRequest{
+			Namespace: "ns", Group: "g", Resource: "r", Uid: "ent-1",
+			Inputs: []*resourcepb.EmbeddingInput{{Subresource: "chunk/0", Content: atLimit + "\x00", Title: "T"}},
+		})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		assert.Empty(t, store.upserts)
+		assert.Empty(t, store.replaceCalls)
+	})
+	t.Run("exactly max size is accepted", func(t *testing.T) {
+		s := newTestVectorStoreServer(&fakeWriteStore{})
+		req := validUpsertReq()
+		req.Inputs[0].Content = atLimit
+		_, err := s.Upsert(vsAuthedCtx(), req)
+		require.NoError(t, err)
+	})
+	t.Run("all-NUL rejected on UpsertSubresources", func(t *testing.T) {
+		s := newTestVectorStoreServer(&fakeWriteStore{})
+		_, err := s.UpsertSubresources(vsAuthedCtx(), &resourcepb.VectorUpsertSubresourcesRequest{
+			Namespace: "ns", Group: "g", Resource: "r", Uid: "ent-1",
+			Inputs: []*resourcepb.EmbeddingInput{{Subresource: "chunk/0", Content: "\x00", Title: "T"}},
+		})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+	})
 }

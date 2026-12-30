@@ -1,0 +1,20 @@
+apiVersion: dashboard.grafana.app/v2
+kind: Variable
+metadata:
+  annotations:
+    # The server derives the name from spec.spec.name and the folder.
+    compat.grafana.app/server-named: "true"
+spec:
+  kind: CustomVariable
+  spec:
+    name: compatSmokeVariable
+    query: prod,staging
+    current:
+      text: prod
+      value: prod
+    options: []
+    multi: false
+    includeAll: false
+    hide: dontHide
+    skipUrlSync: false
+    allowCustomValue: true

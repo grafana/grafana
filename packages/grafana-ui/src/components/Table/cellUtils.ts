@@ -1,4 +1,5 @@
 import { type Property } from 'csstype';
+import { parse as losslessParse, stringify as losslessStringify } from 'lossless-json';
 
 import {
   type ActionModel,
@@ -8,6 +9,8 @@ import {
   FieldType,
   formattedValueToString,
   type GrafanaTheme2,
+  isDataFrame,
+  isTimeSeriesFrame,
   type LinkModel,
 } from '@grafana/data';
 import {
@@ -18,6 +21,7 @@ import {
 } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../utils/colors';
+import { type MenuAnchor } from '../ContextMenu/useMenuAnchor';
 
 import { type CellColors, type TableCellOptions, type TableFieldOptions } from './types';
 
@@ -107,6 +111,54 @@ export function migrateTableDisplayModeToCellOptions(displayMode: TableCellDispl
         type: displayMode,
       };
   }
+}
+
+/**
+ * A time-series frame renders as a sparkline in auto mode, and an explicit sparkline cell always does.
+ * Any other configured cell type wins, so inspection matches what the cell actually draws.
+ */
+export function isSparklineValue(field: Field, value: unknown): boolean {
+  const cellType = getCellOptions(field).type;
+  if (cellType === TableCellDisplayMode.Sparkline) {
+    return true;
+  }
+
+  if (cellType !== TableCellDisplayMode.Auto) {
+    return false;
+  }
+
+  return field.type === FieldType.frame && isDataFrame(value) && isTimeSeriesFrame(value);
+}
+
+/**
+ * True when the string is a JSON object or array. The brace check skips ordinary text;
+ * JSON.parse decides whether the value is actually structured JSON.
+ */
+export function isJsonObjectOrArrayString(value: string): boolean {
+  const text = value.trim();
+  const startsLikeJson = text.startsWith('{') || text.startsWith('[');
+  const endsLikeJson = text.endsWith('}') || text.endsWith(']');
+  if (!startsLikeJson || !endsLikeJson) {
+    return false;
+  }
+
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pretty-prints a valid JSON string without converting numbers to IEEE 754 doubles,
+ * preserving full precision for 64-bit integers and other large numbers.
+ * Duplicate keys keep the last value, matching JSON.parse.
+ * Throws a SyntaxError if the input is not valid JSON.
+ */
+export function formatJsonString(value: string, indent: string | number): string {
+  const parsed = losslessParse(value, null, { onDuplicateKey: ({ newValue }) => newValue });
+  return losslessStringify(parsed, null, indent) ?? value;
 }
 
 /**
@@ -202,10 +254,7 @@ export interface DataLinksActionsTooltipState {
   actions?: ActionModel[];
 }
 
-export interface DataLinksActionsTooltipCoords {
-  clientX: number;
-  clientY: number;
-}
+export type DataLinksActionsTooltipCoords = MenuAnchor;
 
 export const getDataLinksActionsTooltipUtils = (links: LinkModel[], actions?: ActionModel[]) => {
   const hasMultipleLinksOrActions = links.length > 1 || Boolean(actions?.length);
@@ -227,7 +276,7 @@ export const tooltipOnClickHandler = (setTooltipCoords: (coords: DataLinksAction
   return (event: React.MouseEvent<HTMLElement>) => {
     if (shouldTriggerTooltip(event)) {
       const { clientX, clientY } = event;
-      setTooltipCoords({ clientX, clientY });
+      setTooltipCoords({ clientX, clientY, contextElement: event.currentTarget });
     }
   };
 };

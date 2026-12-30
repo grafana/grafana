@@ -3,6 +3,7 @@ import { createTheme, type Field, FieldType, type LinkModel } from '@grafana/dat
 import { TableCellDisplayMode } from '../types';
 
 import { buildCellHeightMeasurers } from './cellHeightMeasurers';
+import { computeContentAwareColWidths, getPillMetrics, getTypographyContext } from './utils';
 
 describe('buildCellHeightMeasurers', () => {
   const theme = createTheme();
@@ -62,6 +63,31 @@ describe('buildCellHeightMeasurers', () => {
     expect(measurers![0].measure).toEqual(expect.any(Function));
     expect(measurers![0].measure('tag1,tag2', 100, fields[0], 0, 22)).toEqual(expect.any(Number));
     expect(measurers![0].fieldIdxs).toEqual([0]);
+  });
+
+  it.each([
+    [false, 22, 48],
+    [true, 24, 52],
+  ])('measures pill height with visual refresh %s', (visualDesignRefresh, singleHeight, wrappedHeight) => {
+    const pillTheme = createTheme();
+    pillTheme.flags.visualDesignRefresh = visualDesignRefresh;
+    expect(getPillMetrics(pillTheme).fontSize).toBe(12);
+    const field: Field = {
+      name: 'Tags',
+      type: FieldType.string,
+      values: ['tag1,tag2'],
+      config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+    };
+    const measurers = buildCellHeightMeasurers([field], ctx, pillTheme)!;
+    expect(measurers[0].measure('tag1', 1000, field, 0, 22)).toBe(singleHeight);
+    expect(measurers[0].measure('tag1,tag2', 1, field, 0, 22)).toBe(wrappedHeight);
+  });
+
+  it('uses theme tag typography for refreshed pill measurements', () => {
+    const pillTheme = createTheme();
+    pillTheme.flags.visualDesignRefresh = true;
+    pillTheme.typography.size.sm = '16px';
+    expect(getPillMetrics(pillTheme)).toEqual({ fontSize: 16, height: 30, spacing: 16, gap: 4 });
   });
 
   it('sets up line counting for datalinks if present and wrapping is on', () => {
@@ -141,6 +167,42 @@ describe('buildCellHeightMeasurers', () => {
 
     const measurers = buildCellHeightMeasurers(fields, ctx, theme);
     expect(measurers).toBeUndefined();
+  });
+
+  it('reuses the pill typography context between width and height measurement', () => {
+    const theme = createTheme();
+    const headerCtx = getTypographyContext(theme, {
+      fontSize: theme.typography.fontSize,
+      fontFamily: theme.typography.fontFamily,
+      letterSpacing: 0.15,
+      fontWeight: theme.typography.fontWeightMedium,
+    });
+    const field: Field = {
+      name: 'Tags',
+      type: FieldType.string,
+      values: ['tag1,tag2'],
+      config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+    };
+    const createElement = jest.spyOn(document, 'createElement');
+
+    try {
+      computeContentAwareColWidths([field], 500, {
+        typographyCtx: ctx,
+        headerTypographyCtx: headerCtx,
+        theme,
+      });
+      computeContentAwareColWidths([field], 600, {
+        typographyCtx: ctx,
+        headerTypographyCtx: headerCtx,
+        theme,
+      });
+      const measurers = buildCellHeightMeasurers([field], ctx, theme);
+      measurers![0].measure!('tag1,tag2', 500, field, 0, 20);
+
+      expect(createElement.mock.calls.filter(([tagName]) => tagName === 'canvas')).toHaveLength(1);
+    } finally {
+      createElement.mockRestore();
+    }
   });
 
   it('clamps by maxHeight if set', () => {

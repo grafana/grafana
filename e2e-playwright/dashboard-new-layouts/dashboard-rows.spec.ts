@@ -28,6 +28,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     canvas,
   }) => {
     await importDashboardWithRow(page, selectors, controls, canvas, 'Row presentation');
+    await rows.editActions('New row').openSettings();
 
     const rowTitle = 'New row';
     const row = rows.getContainer(rowTitle);
@@ -87,7 +88,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     await expect.poll(async () => (await row.boundingBox())!.height).toBeGreaterThan(initialHeight);
 
     await controls.enterEditMode();
-    await rows.select(rowTitle);
+    await rows.editActions(rowTitle).openSettings();
     await expect(fillScreen).toBeChecked();
     await expect(hideHeader).toBeChecked();
     await expectRowHeaderToBeMarkedAsHidden(title);
@@ -104,6 +105,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
   }) => {
     await test.step('Prepare a dashboard with two rows', async () => {
       await importDashboardWithRow(page, selectors, controls, canvas, 'Row collapse state');
+      await rows.editActions('New row').openSettings();
       await sidebar.rowOptions.setTitle('Overview');
       await addRow(canvas, rows, sidebar, 'Details');
       await flows.dashboards.saveDashboard(page, controls, { reloadPageAfterSave: false });
@@ -177,6 +179,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     }) => {
       await test.step('Prepare a dashboard with a row below the initial viewport', async () => {
         await importDashboardWithRow(page, selectors, controls, canvas, 'Row links');
+        await rows.editActions('New row').openSettings();
         await sidebar.rowOptions.setTitle('Overview');
         await addRow(canvas, rows, sidebar, 'Details');
         await flows.dashboards.saveDashboard(page, controls, { reloadPageAfterSave: false });
@@ -255,7 +258,74 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
       });
     });
   });
+  test('selects a panel, not its row, when its subtitle is clicked', async ({
+    request,
+    selectors,
+    page,
+    controls,
+    panels,
+    sidebar,
+  }) => {
+    const { url } = await createDashboardViaAPI(request, selectors, buildSubtitledPanelSpec());
+    await page.goto(url);
+    await controls.enterEditMode();
+    await sidebar.toolbar.clickButton('Options');
+
+    await panels.getPanel(SUBTITLED_PANEL_TITLE).getByText(SUBTITLE, { exact: true }).click();
+
+    // The sidebar shows the options of what is selected, and the panel's title is only among a panel's
+    await expect(sidebar.panelOptions.getTitleInput()).toHaveValue(SUBTITLED_PANEL_TITLE);
+  });
 });
+
+const SUBTITLED_PANEL_TITLE = 'Panel with subtitle';
+const SUBTITLE = 'Subtitle of the panel';
+
+function buildSubtitledPanelSpec(): DashboardV2Spec {
+  const spec: DashboardV2Spec = { ...defaultSpec(), title: 'Panel subtitle selection' };
+  spec.elements['panel-1'] = {
+    kind: 'Panel',
+    spec: {
+      id: 1,
+      title: SUBTITLED_PANEL_TITLE,
+      subtitle: SUBTITLE,
+      links: [],
+      data: { kind: 'QueryGroup', spec: { queries: [], queryOptions: {}, transformations: [] } },
+      vizConfig: {
+        kind: 'VizConfig',
+        group: 'text',
+        version: '',
+        spec: { options: { mode: 'markdown', content: 'Panel content' }, fieldConfig: { defaults: {}, overrides: [] } },
+      },
+    },
+  };
+  spec.layout = {
+    kind: 'RowsLayout',
+    spec: {
+      rows: [
+        {
+          kind: 'RowsLayoutRow',
+          spec: {
+            title: 'Row with a subtitled panel',
+            collapse: false,
+            layout: {
+              kind: 'GridLayout',
+              spec: {
+                items: [
+                  {
+                    kind: 'GridLayoutItem',
+                    spec: { x: 0, y: 0, width: 12, height: 8, element: { kind: 'ElementReference', name: 'panel-1' } },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      ],
+    },
+  };
+  return spec;
+}
 
 function buildManyRowsSpec(rowCount: number): DashboardV2Spec {
   const panelsPerRow = 3;

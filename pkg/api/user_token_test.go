@@ -404,7 +404,7 @@ func logoutUserFromAllDevicesInternalScenario(t *testing.T, desc string, userId 
 			sc.context.OrgID = testOrgID
 			sc.context.OrgRole = org.RoleAdmin
 
-			return hs.logoutUserFromAllDevicesInternal(context.Background(), userId)
+			return hs.logoutUserFromAllDevicesInternal(t.Context(), userId)
 		})
 
 		sc.m.Post("/", sc.defaultHandler)

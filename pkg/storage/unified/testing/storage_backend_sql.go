@@ -48,7 +48,7 @@ func NewTestSqlKvBackendWithKV(t *testing.T, ctx context.Context, wrap func(reso
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		require.NoError(t, backend.Stop(context.Background()))
+		require.NoError(t, backend.Stop(context.WithoutCancel(t.Context())))
 	})
 	return backend, dbConn
 }

@@ -1,7 +1,6 @@
 package correlations
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,7 +21,7 @@ func TestMain(m *testing.M) {
 func TestIntegrationCorrelationsServiceHandleDatasourceDeletion(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	const orgID int64 = 1
 
 	sqlStore := db.NewTestStore(t)

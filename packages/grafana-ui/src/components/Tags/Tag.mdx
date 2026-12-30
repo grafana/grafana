@@ -18,6 +18,8 @@ Provide both callbacks only when the label action and removal are independently 
 
 ## Never use for
 
+Use [Badge](?path=/docs/information-badge--docs) for status labels, such as "Firing" or "Healthy".
+
 Use `TagsInput` when users need an input to add and remove tags. A collection of removable `Tag` components
 does not provide text entry, validation, or input keyboard behavior.
 Use `TextLink` for navigation and `Button` for standalone actions.
@@ -31,7 +33,7 @@ Don't rely on color alone to communicate meaning; include that meaning in the la
 Name-based colors do not imply a status such as success or failure.
 
 Keep the shared theme styling and always visible close action. Don't hide removal until hover or replace it
-with a custom icon control. Don't wrap an interactive tag in another button or link.
+with a custom icon control. Don't put a `Tag` inside a `Button`, a link, or another interactive control.
 
 The consumer owns the selected values and focus after removal. See [Removal](#removal) for an example that keeps
 focus on a remaining control, including a fallback when no tags remain.

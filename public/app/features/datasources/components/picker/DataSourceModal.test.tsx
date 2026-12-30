@@ -1,5 +1,6 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { seedDataSources, watchDataSourceFallbacks } from 'test/helpers/seedDataSources';
 
 import {
   type DataSourceInstanceSettings,
@@ -9,6 +10,8 @@ import {
   PluginType,
   locationUtil,
 } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
+import { type useDataSourceInstanceList } from '@grafana/runtime';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { DataSourceModal, type DataSourceModalProps } from './DataSourceModal';
@@ -24,7 +27,17 @@ const pluginMetaInfo: PluginMetaInfo = {
 };
 
 function createPluginMeta(name: string, builtIn: boolean): DataSourcePluginMeta {
-  return { builtIn, name, id: name, type: PluginType.datasource, baseUrl: '', info: pluginMetaInfo, module: '' };
+  return {
+    builtIn,
+    name,
+    id: name,
+    type: PluginType.datasource,
+    baseUrl: '',
+    info: pluginMetaInfo,
+    module: '',
+    // The data source list only holds plugins with at least one capability
+    metrics: true,
+  };
 }
 
 function createDS(name: string, id: number, builtIn: boolean): DataSourceInstanceSettings {
@@ -69,10 +82,11 @@ jest.mock('@grafana/runtime', () => ({
       getVariables: () => [],
     };
   },
-  getDataSourceSrv: () => ({
-    getList: getListMock,
-    getInstanceSettings: getInstanceSettingsMock,
-  }),
+  // Lets a test make the data source list fail to load. The real hook still runs, to keep the hook order.
+  useDataSourceInstanceList: (...args: Parameters<typeof useDataSourceInstanceList>) => {
+    const result = jest.requireActual('@grafana/runtime').useDataSourceInstanceList(...args);
+    return mockListError ? { isLoading: false, error: mockListError, items: [] } : result;
+  },
 }));
 
 locationUtil.initialize({
@@ -81,11 +95,16 @@ locationUtil.initialize({
   getVariablesUrlParams: jest.fn(),
 });
 
-const getListMock = jest.fn();
-const getInstanceSettingsMock = jest.fn();
+let mockListError: Error | undefined;
+let fallbacks: ReturnType<typeof watchDataSourceFallbacks>;
 beforeEach(() => {
-  getListMock.mockReturnValue(mockDSList);
-  getInstanceSettingsMock.mockReturnValue(mockDS1);
+  mockListError = undefined;
+  seedDataSources(mockDSList, { legacySrv: 'none' });
+  fallbacks = watchDataSourceFallbacks();
+});
+
+afterEach(() => {
+  fallbacks.expectNoFallbacks(['list']);
 });
 
 function createMockDSList(count: number) {
@@ -115,40 +134,51 @@ describe('DataSourceDropdown', () => {
       });
     });
 
-    it('should fetch the DS applying the correct filters consistently across lists', async () => {
-      const filters = {
-        mixed: true,
-        tracing: true,
-        dashboard: true,
-        metrics: true,
-        type: 'foo',
-        annotations: true,
-        variables: true,
-        alerting: true,
-        pluginId: 'pluginid',
-        logs: true,
-      };
+    it('fetches the data sources that match the filter flags when no list is given', async () => {
+      const logsDS = createDS('mock.logs', 4, false);
+      logsDS.meta = { ...logsDS.meta, metrics: false, logs: true };
+      seedDataSources([mockDS1, logsDS], { legacySrv: 'none' });
 
-      const props = {
-        onChange: () => {},
-        onDismiss: () => {},
-        current: mockDS1.name,
-        ...filters,
-        dataSources: mockDSList,
-      };
+      render(<DataSourceModal onChange={() => {}} onDismiss={() => {}} current={logsDS.name} logs />);
 
-      getListMock.mockClear();
-      render(<DataSourceModal {...props}></DataSourceModal>);
-      // Each DataSourceCard resolves its default-datasource status asynchronously; flush that before the test ends.
+      expect(await screen.findByText(logsDS.name, { selector: 'span' })).toBeInTheDocument();
+      expect(screen.queryByText(mockDS1.name, { selector: 'span' })).not.toBeInTheDocument();
+    });
+
+    it('lists the given data sources instead of fetching them', async () => {
+      render(
+        <DataSourceModal
+          onChange={() => {}}
+          onDismiss={() => {}}
+          current={mockDS1.name}
+          metrics
+          dataSources={[mockDS2]}
+        />
+      );
       await act(async () => {});
 
-      // Every call to the service must contain same filters
-      expect(getListMock).toHaveBeenCalled();
-      getListMock.mock.calls.forEach((call) =>
-        expect(call[0]).toMatchObject({
-          ...filters,
-        })
-      );
+      expect(screen.getByText(mockDS2.name, { selector: 'span' })).toBeInTheDocument();
+      expect(screen.queryByText(mockDS1.name, { selector: 'span' })).not.toBeInTheDocument();
+    });
+
+    it('shows an error instead of the empty state when the list fails to load', async () => {
+      mockListError = new Error('boom');
+      setup();
+
+      const list = screen.getByTestId(selectors.components.DataSourcePicker.dataSourceList);
+      expect(await within(list).findByRole('alert')).toHaveTextContent("Couldn't load data sources");
+      expect(within(list).queryByText('Configure a new data source')).not.toBeInTheDocument();
+    });
+
+    it('shows a spinner instead of the empty state while it fetches the list', async () => {
+      setup();
+
+      const list = screen.getByTestId(selectors.components.DataSourcePicker.dataSourceList);
+      expect(within(list).getByTestId('Spinner')).toBeInTheDocument();
+      expect(within(list).queryByText('No data sources found')).not.toBeInTheDocument();
+
+      expect(await screen.findByText(mockDS2.name, { selector: 'span' })).toBeInTheDocument();
+      expect(within(list).queryByTestId('Spinner')).not.toBeInTheDocument();
     });
   });
 
@@ -184,8 +214,7 @@ describe('DataSourceDropdown with virtualized list', () => {
   const largeMockDSList = createMockDSList(100);
 
   beforeEach(() => {
-    getListMock.mockReturnValue(largeMockDSList);
-    getInstanceSettingsMock.mockReturnValue(largeMockDSList[0]);
+    seedDataSources(largeMockDSList, { legacySrv: 'none' });
   });
 
   it('should render without errors', async () => {

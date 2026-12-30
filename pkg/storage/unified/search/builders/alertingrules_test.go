@@ -1,7 +1,6 @@
 package builders
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -77,7 +76,7 @@ func buildAlertRuleDoc(t *testing.T, value string) *resource.IndexableDocument {
 	t.Helper()
 	info, err := GetAlertRuleSearchBuilder(rulesTestRegistry(t))
 	require.NoError(t, err)
-	doc, err := info.Builder.BuildDocument(context.Background(), alertRuleKey("r1"), 1, []byte(value))
+	doc, err := info.Builder.BuildDocument(t.Context(), alertRuleKey("r1"), 1, []byte(value))
 	require.NoError(t, err)
 	return doc
 }
@@ -86,7 +85,7 @@ func buildRecordingRuleDoc(t *testing.T, value string) *resource.IndexableDocume
 	t.Helper()
 	info, err := GetRecordingRuleSearchBuilder(rulesTestRegistry(t))
 	require.NoError(t, err)
-	doc, err := info.Builder.BuildDocument(context.Background(), recordingRuleKey("r1"), 1, []byte(value))
+	doc, err := info.Builder.BuildDocument(t.Context(), recordingRuleKey("r1"), 1, []byte(value))
 	require.NoError(t, err)
 	return doc
 }

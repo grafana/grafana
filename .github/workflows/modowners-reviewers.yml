@@ -55,25 +55,20 @@ jobs:
             exit 0
           fi
           echo "Requesting: $slugs"
-          # One team per call so a 422 names the team. requested_teams is the
-          # PR's full current set, so check the slug we asked for.
+          # One team per call so a 422 names the team. Team auto-assignment can
+          # replace a successful team request with individual reviewers.
           failed=0
           while IFS= read -r slug; do
             [ -z "$slug" ] && continue
             err=$(mktemp)
-            if ! assigned=$(jq -n --arg slug "$slug" '{reviewers: [], team_reviewers: [$slug]}' |
-              gh api --method POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/requested_reviewers" --input - 2>"$err" |
-              jq -r '.requested_teams[].slug'); then
+            if ! jq -n --arg slug "$slug" '{reviewers: [], team_reviewers: [$slug]}' |
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/requested_reviewers" --input - > /dev/null 2>"$err"; then
               echo "::error::Request @grafana/${slug} failed: $(cat "$err")"
               failed=1
               rm -f "$err"
               continue
             fi
             rm -f "$err"
-            echo "Assigned after @grafana/${slug}: $assigned"
-            if ! grep -Fxq "$slug" <<< "$assigned"; then
-              echo "::error::Did not assign @grafana/${slug}"
-              failed=1
-            fi
+            echo "Requested review from @grafana/${slug}"
           done <<< "$slugs"
           exit "$failed"

@@ -18,6 +18,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
 )
@@ -28,12 +29,12 @@ func TestGraphiteHandler(t *testing.T) {
 
 	// run drives the handler against the given adapter and decodes the response body
 	// (the created Annotation) when the call succeeds.
-	run := func(t *testing.T, adapter *k8sRESTAdapter, body string) (annotationV0.Annotation, error) {
+	run := func(t *testing.T, adapter *k8sRESTAdapter, body string) (annotationv1beta1.Annotation, error) {
 		t.Helper()
 		handler := newGraphiteHandler(adapter, testTracer, ProvideMetrics(nil), log.NewNopLogger())
 		writer := &mockResponseWriter{header: make(http.Header), body: &bytes.Buffer{}}
 		err := handler(ctx, writer, newGraphiteRequest(body))
-		var resp annotationV0.Annotation
+		var resp annotationv1beta1.Annotation
 		if err == nil {
 			require.NoError(t, json.Unmarshal(writer.body.Bytes(), &resp))
 		}
@@ -49,7 +50,21 @@ func TestGraphiteHandler(t *testing.T) {
 		assert.Equal(t, metav1.NamespaceDefault, resp.GetNamespace())
 		assert.NotEmpty(t, resp.GetName())
 		assert.Equal(t, "Annotation", resp.Kind)
+		assert.Equal(t, "annotation.grafana.app/v1beta1", resp.APIVersion)
+	})
+
+	t.Run("responds in the requested version", func(t *testing.T) {
+		handler := newGraphiteHandler(newTestAdapter(NewMemoryStore(), allowAll), testTracer, ProvideMetrics(nil), log.NewNopLogger())
+		writer := &mockResponseWriter{header: make(http.Header), body: &bytes.Buffer{}}
+		req := newGraphiteRequest(`{"what":"deploy","tags":[]}`)
+		req.ResourceIdentifier.Version = annotationV0.APIVersion
+		require.NoError(t, handler(ctx, writer, req))
+
+		var resp annotationV0.Annotation
+		require.NoError(t, json.Unmarshal(writer.body.Bytes(), &resp))
 		assert.Equal(t, "annotation.grafana.app/v0alpha1", resp.APIVersion)
+		assert.Equal(t, "Annotation", resp.Kind)
+		assert.Equal(t, "deploy", resp.Spec.Text)
 	})
 
 	t.Run("text is just what when data is empty", func(t *testing.T) {

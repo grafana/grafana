@@ -31,6 +31,11 @@ const KEYBOARD_STATE_CHANGE_TYPES: UseComboboxStateChangeTypes[] = [
 
 export const isKeyboardEvent = (type: UseComboboxStateChangeTypes) => KEYBOARD_STATE_CHANGE_TYPES.includes(type);
 
+// Downshift renders options with these IDs and points the input's aria-activedescendant at them. Tests look options
+// up by this format, so keep it.
+export const getComboboxOptionId = <T extends string | number>(option: ComboboxOption<T> | undefined) =>
+  `combobox-option-${option?.value}`;
+
 /**
  * returns a ComboboxOption from a SelectableValue, or undefined if it could not be converted.
  * @param v - The SelectableValue to convert.

@@ -30,7 +30,7 @@ type fakeEmbeddedAPIServer struct {
 }
 
 func (f *fakeEmbeddedAPIServer) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	if req.URL.Path != apisPrefix {
+	if req.URL.Path != APIsPrefix {
 		f.served.Add(1)
 		w.WriteHeader(f.status)
 		return
@@ -201,7 +201,7 @@ func TestMiddlewareServesEmbeddedGroups(t *testing.T) {
 	require.Equal(t, int32(1), server.served.Load())
 
 	var list apidiscoveryv2.APIGroupDiscoveryList
-	require.NoError(t, json.Unmarshal(serve(apisPrefix, aggregatedDiscoveryJSON).Body.Bytes(), &list))
+	require.NoError(t, json.Unmarshal(serve(APIsPrefix, aggregatedDiscoveryJSON).Body.Bytes(), &list))
 	names := make([]string, len(list.Items))
 	for i, item := range list.Items {
 		names[i] = item.Name
@@ -216,7 +216,7 @@ func TestMiddlewareServesEmbeddedGroups(t *testing.T) {
 func TestEmbeddedGroupsBypassTheBreaker(t *testing.T) {
 	server := &fakeEmbeddedAPIServer{groups: []string{"dashboard.grafana.app"}, status: http.StatusServiceUnavailable}
 	router := NewGrafanaRouter(newEmbeddedLoader(&mutableLoader{}, embeddedUpstreamFor(server)), nil)
-	require.NoError(t, router.reconcile(context.Background()))
+	require.NoError(t, router.reconcile(t.Context()))
 	for range 10 {
 		rec := httptest.NewRecorder()
 		router.HandleFunc(rec, newAuthenticatedRequest(http.MethodGet, "/apis/dashboard.grafana.app/v1/namespaces/default/things", nil))
@@ -302,7 +302,7 @@ func TestMiddlewareWatchesEmbeddedGroups(t *testing.T) {
 	svc.middleware = true
 	svc.router.loader = newEmbeddedLoader(svc.router.loader, &svc.upstream)
 	svc.SetUpstream(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == apisPrefix {
+		if req.URL.Path == APIsPrefix {
 			discovery.ServeHTTP(w, req)
 			return
 		}

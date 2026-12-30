@@ -2,11 +2,11 @@ package storage
 
 import (
 	"archive/zip"
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -27,7 +27,7 @@ func TestAdd(t *testing.T) {
 	pluginID := "test-app"
 
 	fs := FileSystem(log.NewTestPrettyLogger(), testDir)
-	archive, err := fs.Extract(context.Background(), pluginID, SimpleDirNameGeneratorFunc, zipFile(t, filepath.Join("testdata", "plugin-with-symlinks.zip")))
+	archive, err := fs.Extract(t.Context(), pluginID, SimpleDirNameGeneratorFunc, zipFile(t, filepath.Join("testdata", "plugin-with-symlinks.zip")))
 	require.NotNil(t, archive)
 	require.NoError(t, err)
 
@@ -65,7 +65,7 @@ func TestExtractFiles(t *testing.T) {
 		skipWindows(t)
 
 		pluginID := "grafana-simple-json-datasource"
-		path, err := fs.extractFiles(context.Background(), zipFile(t, filepath.Join("testdata", "grafana-simple-json-datasource-ec18fa4da8096a952608a7e4c7782b4260b41bcf.zip")), pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), zipFile(t, filepath.Join("testdata", "grafana-simple-json-datasource-ec18fa4da8096a952608a7e4c7782b4260b41bcf.zip")), pluginID, SimpleDirNameGeneratorFunc)
 		require.Equal(t, filepath.Join(testDir, pluginID), path)
 		require.NoError(t, err)
 
@@ -94,7 +94,7 @@ func TestExtractFiles(t *testing.T) {
 		skipWindows(t)
 
 		pluginID := "plugin-with-symlink"
-		path, err := fs.extractFiles(context.Background(), zipFile(t, filepath.Join("testdata", "plugin-with-symlink.zip")), pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), zipFile(t, filepath.Join("testdata", "plugin-with-symlink.zip")), pluginID, SimpleDirNameGeneratorFunc)
 		require.Equal(t, filepath.Join(testDir, pluginID), path)
 		require.NoError(t, err)
 
@@ -110,7 +110,7 @@ func TestExtractFiles(t *testing.T) {
 		skipWindows(t)
 
 		pluginID := "plugin-with-symlink-dir"
-		path, err := fs.extractFiles(context.Background(), zipFile(t, filepath.Join("testdata", "plugin-with-symlink-dir.zip")), pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), zipFile(t, filepath.Join("testdata", "plugin-with-symlink-dir.zip")), pluginID, SimpleDirNameGeneratorFunc)
 		require.Equal(t, filepath.Join(testDir, pluginID), path)
 		require.NoError(t, err)
 
@@ -126,7 +126,7 @@ func TestExtractFiles(t *testing.T) {
 		skipWindows(t)
 
 		pluginID := "plugin-with-absolute-symlink"
-		path, err := fs.extractFiles(context.Background(), zipFile(t, filepath.Join("testdata", "plugin-with-absolute-symlink.zip")), pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), zipFile(t, filepath.Join("testdata", "plugin-with-absolute-symlink.zip")), pluginID, SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.ErrorContains(t, err, `symlink "test.txt" pointing outside plugin directory is not allowed`)
 
@@ -138,7 +138,7 @@ func TestExtractFiles(t *testing.T) {
 		skipWindows(t)
 
 		pluginID := "plugin-with-absolute-symlink-dir"
-		path, err := fs.extractFiles(context.Background(), zipFile(t, filepath.Join("testdata", "plugin-with-absolute-symlink-dir.zip")), pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), zipFile(t, filepath.Join("testdata", "plugin-with-absolute-symlink-dir.zip")), pluginID, SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.ErrorContains(t, err, `symlink "target" pointing outside plugin directory is not allowed`)
 
@@ -147,7 +147,7 @@ func TestExtractFiles(t *testing.T) {
 	})
 
 	t.Run("Should detect if archive members point outside of the destination directory", func(t *testing.T) {
-		path, err := fs.extractFiles(context.Background(), zipFile(t, filepath.Join("testdata", "plugin-with-parent-member.zip")), "plugin-with-parent-member", SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), zipFile(t, filepath.Join("testdata", "plugin-with-parent-member.zip")), "plugin-with-parent-member", SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.EqualError(t, err, fmt.Sprintf(
 			`archive member "../member.txt" tries to write outside of plugin directory: %q, this can be a security risk`,
@@ -156,7 +156,7 @@ func TestExtractFiles(t *testing.T) {
 	})
 
 	t.Run("Should detect if archive members are absolute", func(t *testing.T) {
-		path, err := fs.extractFiles(context.Background(), zipFile(t, filepath.Join("testdata", "plugin-with-absolute-member.zip")), "plugin-with-absolute-member", SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), zipFile(t, filepath.Join("testdata", "plugin-with-absolute-member.zip")), "plugin-with-absolute-member", SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.EqualError(t, err, fmt.Sprintf(
 			`archive member "/member.txt" tries to write outside of plugin directory: %q, this can be a security risk`,
@@ -218,7 +218,7 @@ func TestExtractFilesSymlinkEscape(t *testing.T) {
 			{name: pluginID + "/p/link", body: "PWNED", mode: 0o644},
 		})
 
-		path, err := fs.extractFiles(context.Background(), archive, pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), archive, pluginID, SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.ErrorContains(t, err, "pointing outside plugin directory is not allowed")
 
@@ -245,7 +245,7 @@ func TestExtractFilesSymlinkEscape(t *testing.T) {
 			{name: pluginID + "/p/drop_linux_amd64", body: "#!/bin/sh\n", mode: 0o644},
 		})
 
-		path, err := fs.extractFiles(context.Background(), archive, pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), archive, pluginID, SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.ErrorContains(t, err, "pointing outside plugin directory is not allowed")
 
@@ -274,7 +274,7 @@ func TestExtractFilesSymlinkEscape(t *testing.T) {
 			{name: pluginID + "/p/f2", body: ".", mode: os.ModeSymlink | 0o777},
 		})
 
-		path, err := fs.extractFiles(context.Background(), archive, pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), archive, pluginID, SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.ErrorContains(t, err, "pointing outside plugin directory is not allowed")
 
@@ -294,7 +294,7 @@ func TestExtractFilesSymlinkEscape(t *testing.T) {
 			{name: pluginID + "/b", body: "a", mode: os.ModeSymlink | 0o777},
 		})
 
-		path, err := fs.extractFiles(context.Background(), archive, pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), archive, pluginID, SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.ErrorContains(t, err, "exceeds the maximum symlink depth")
 
@@ -313,7 +313,7 @@ func TestExtractFilesSymlinkEscape(t *testing.T) {
 			{name: pluginID + "/../evil.txt", body: "PWNED", mode: 0o644},
 		})
 
-		path, err := fs.extractFiles(context.Background(), archive, pluginID, SimpleDirNameGeneratorFunc)
+		path, err := fs.extractFiles(t.Context(), archive, pluginID, SimpleDirNameGeneratorFunc)
 		require.Empty(t, path)
 		require.ErrorContains(t, err, "tries to write outside of plugin directory")
 
@@ -445,7 +445,7 @@ func TestExtractFilesArchiveIntegrity(t *testing.T) {
 	require.NoError(t, f.Close())
 
 	fs := FileSystem(log.NewTestPrettyLogger(), pluginsDir)
-	path, err := fs.extractFiles(context.Background(), zipFile(t, zipPath), pluginID, SimpleDirNameGeneratorFunc)
+	path, err := fs.extractFiles(t.Context(), zipFile(t, zipPath), pluginID, SimpleDirNameGeneratorFunc)
 	require.Empty(t, path)
 	require.ErrorContains(t, err, "checksum error")
 
@@ -469,7 +469,8 @@ func TestExtractFilesSymlinkDepth(t *testing.T) {
 			{name: pluginID + "/plugin.json", body: `{"id":"depth-test","type":"panel","name":"Depth","info":{"version":"1.0.0"}}`, mode: 0o644},
 			{name: pluginID + "/target.txt", body: "END", mode: 0o644},
 		}
-		for i := 0; i < links; i++ {
+		entries = slices.Grow(entries, links) // prealloc linter
+		for i := range links {
 			target := "target.txt"
 			if i < links-1 {
 				target = fmt.Sprintf("link-%02d", i+1)
@@ -482,7 +483,7 @@ func TestExtractFilesSymlinkDepth(t *testing.T) {
 		}
 
 		fs := FileSystem(log.NewTestPrettyLogger(), pluginsDir)
-		return fs.extractFiles(context.Background(), writeZip(t, filepath.Join(root, "chain.zip"), entries), pluginID, SimpleDirNameGeneratorFunc)
+		return fs.extractFiles(t.Context(), writeZip(t, filepath.Join(root, "chain.zip"), entries), pluginID, SimpleDirNameGeneratorFunc)
 	}
 
 	t.Run("Should extract a chain at the depth limit and leave it resolvable", func(t *testing.T) {
@@ -523,7 +524,7 @@ func TestExtractFilesReplacesExistingInstall(t *testing.T) {
 		{name: pluginID + "/plugin.json", body: `{"id":"dangling-test","type":"panel","name":"Dangling","info":{"version":"1.0.0"}}`, mode: 0o644},
 	})
 
-	path, err := fs.extractFiles(context.Background(), archive, pluginID, SimpleDirNameGeneratorFunc)
+	path, err := fs.extractFiles(t.Context(), archive, pluginID, SimpleDirNameGeneratorFunc)
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(pluginsDir, pluginID), path)
 

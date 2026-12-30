@@ -1,7 +1,8 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Point } from 'ol/geom';
 import { fromLonLat } from 'ol/proj';
+import { createRef, useState } from 'react';
 import * as uwrap from 'uwrap';
 
 import {
@@ -26,6 +27,7 @@ import { TableCellDisplayMode } from '../types';
 
 import { TableNG } from './TableNG';
 import { FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS, NESTED_LAST_ROW_CLASS, OVERFLOW_CELL_CLASS, TABLE } from './constants';
+import { type TableNGApi, type TableSortByFieldState } from './types';
 
 jest.mock('uwrap', () => ({
   varPreLine: jest.fn(),
@@ -113,7 +115,7 @@ it.each([false, true])('adds the entire field from its header after sorting (fil
     await userEvent.click(menu);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(screen.getByText('A2')).toBeInTheDocument();
     expect(screen.queryByText('A1')).not.toBeInTheDocument();
   }
@@ -147,7 +149,7 @@ it.each([false, true])('adds the original cell to Assistant after sorting (filte
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   }
   const firstRow = screen.getAllByRole('row')[1];
   expect(within(firstRow).getByText(filtered ? 'A2' : 'A3')).toBeInTheDocument();
@@ -205,7 +207,13 @@ it.each([false, true])('highlights Auto JSON independently of table.refresh=%s',
     { normalizeWhitespace: false }
   );
   rerender(
-    <TableNG data={createJsonDataFrame(true)} width={800} height={400} tableRefreshEnabled={tableRefreshEnabled} />
+    <TableNG
+      data={createJsonDataFrame(true)}
+      width={800}
+      height={400}
+      tableRefreshEnabled={tableRefreshEnabled}
+      jsonSyntaxHighlightingEnabled={false}
+    />
   );
   expect(screen.getByRole('gridcell', { name: /us-east-1/ })).toHaveTextContent(
     '{\n "region": "us-east-1",\n "replicas": 3\n}',
@@ -682,6 +690,162 @@ describe('TableNG', () => {
     );
   });
 
+  describe('scroll API', () => {
+    let gridRows: string[];
+
+    beforeEach(() => {
+      gridRows = [];
+      window.HTMLElement.prototype.scrollIntoView = function scrollIntoView(this: HTMLElement) {
+        if (this.style.gridRow) {
+          gridRows.push(this.style.gridRow);
+        }
+      };
+    });
+
+    function lastTarget() {
+      const target = gridRows.at(-1);
+      if (target == null) {
+        throw new Error('scroll did not target a row');
+      }
+      return target;
+    }
+
+    function bodyRows(container: HTMLElement, role: 'grid' | 'treegrid') {
+      const grid = container.querySelector(`[role="${role}"]`);
+      if (!grid) {
+        throw new Error(`missing ${role}`);
+      }
+      // Direct children only. Nested sub-tables are their own grids inside a row.
+      return Array.from(grid.children).filter(
+        (row): row is HTMLElement =>
+          row instanceof HTMLElement &&
+          row.getAttribute('role') === 'row' &&
+          !row.className.includes('rdg-header-row') &&
+          !row.className.includes('rdg-summary-row')
+      );
+    }
+
+    it('scrolls to the first and last displayed rows without selecting a cell', () => {
+      const ref = createRef<TableNGApi>();
+      const { container } = render(<TableNG ref={ref} data={createBasicDataFrame()} width={800} height={100} />);
+
+      act(() => {
+        ref.current?.scrollToTop();
+      });
+      const top = lastTarget();
+      act(() => {
+        ref.current?.scrollToBottom();
+      });
+      const bottom = lastTarget();
+
+      expect(Number(bottom)).toBeGreaterThan(Number(top));
+      expect(Number(bottom) - Number(top)).toBe(bodyRows(container, 'grid').length - 1);
+      expect(container.querySelector('[aria-selected="true"][role="row"]')).not.toBeInTheDocument();
+
+      const calls = gridRows.length;
+      act(() => {
+        ref.current?.scrollToRow(-1);
+        ref.current?.scrollToRow(99);
+      });
+      expect(gridRows).toHaveLength(calls);
+    });
+
+    it('scrolls to displayed indexes after sorting, not raw data frame indexes', () => {
+      const ref = createRef<TableNGApi>();
+      render(
+        <TableNG
+          ref={ref}
+          sortBy={[{ displayName: 'Column B', desc: true }]}
+          data={createBasicDataFrame()}
+          width={800}
+          height={100}
+        />
+      );
+
+      act(() => {
+        ref.current?.scrollToTop();
+      });
+      const top = lastTarget();
+      act(() => {
+        ref.current?.scrollToBottom();
+      });
+      const bottom = lastTarget();
+      act(() => {
+        ref.current?.scrollToRow(0);
+      });
+
+      // Descending Column B puts data frame index 0 on the last displayed row.
+      expect(lastTarget()).toBe(top);
+      expect(top).not.toBe(bottom);
+    });
+
+    it('scrolls within the rows that remain after filtering', async () => {
+      const frame = createBasicDataFrame();
+      frame.fields[0].config.custom = { ...frame.fields[0].config.custom, filterable: true };
+      const ref = createRef<TableNGApi>();
+      render(<TableNG ref={ref} data={frame} width={800} height={600} tableRefreshEnabled />);
+
+      await user.click(screen.getByRole('button', { name: 'Column options for Column A' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Filter values' }));
+      await user.click(screen.getByRole('checkbox', { name: 'A2' }));
+      await user.click(screen.getByRole('button', { name: 'Apply' }));
+      expect(screen.getByText('A2')).toBeInTheDocument();
+      expect(screen.queryByText('A1')).not.toBeInTheDocument();
+
+      act(() => {
+        ref.current?.scrollToTop();
+      });
+      const top = lastTarget();
+      act(() => {
+        ref.current?.scrollToBottom();
+      });
+      expect(lastTarget()).toBe(top);
+    });
+
+    it('scrolls to the bottom of an expanded nested sub-table', () => {
+      const ref = createRef<TableNGApi>();
+      const { container } = render(
+        <TableNG ref={ref} data={createNestedDataFrame({ custom: { expandAllRows: true } })} width={800} height={200} />
+      );
+      const rows = bodyRows(container, 'treegrid');
+      expect(rows.length).toBeGreaterThan(2);
+      expect(rows[rows.length - 1]).toHaveTextContent('N2');
+
+      act(() => {
+        ref.current?.scrollToRow(0);
+      });
+      const first = Number(lastTarget());
+      act(() => {
+        ref.current?.scrollToBottom();
+      });
+      expect(Number(lastTarget()) - first).toBe(rows.length - 1);
+    });
+
+    it('scrolls a variable-height table to its last displayed row', () => {
+      const frame = createBasicDataFrame();
+      frame.fields[0].values[0] = 'short';
+      frame.fields[0].values[2] = 'wrapped '.repeat(30);
+      frame.fields[0].config.custom = {
+        ...frame.fields[0].config.custom,
+        wrapText: true,
+        cellOptions: { type: TableCellDisplayMode.Auto, wrapText: true, dynamicHeight: true },
+      };
+      const ref = createRef<TableNGApi>();
+      const { container } = render(<TableNG ref={ref} data={frame} width={120} height={80} />);
+      const rows = bodyRows(container, 'grid');
+      expect(rows.length).toBe(3);
+
+      act(() => {
+        ref.current?.scrollToBottom();
+      });
+      act(() => {
+        ref.current?.scrollToRow(0);
+      });
+      const top = Number(lastTarget());
+      expect(Number(gridRows[gridRows.length - 2]) - top).toBe(rows.length - 1);
+    });
+  });
+
   describe('TableNG::sortBy', () => {
     it.each([true, false])('should set initial sort', async (desc) => {
       render(
@@ -772,6 +936,117 @@ describe('TableNG', () => {
 
       expect(screen.getByTitle('Column B')).toBeVisible();
       expect(screen.getByTestId('icon-arrow-up')).toBeVisible();
+    });
+
+    describe('legacy initialSortBy', () => {
+      const nameDesc: TableSortByFieldState[] = [{ displayName: 'Name', desc: true }];
+      const namesDesc = ['John', 'Jane', 'Charlie', 'Bob', 'Alice'];
+      const namesByCategory = ['John', 'Bob', 'Charlie', 'Jane', 'Alice'];
+
+      const renderedNames = () =>
+        screen
+          .getAllByRole('row')
+          .slice(1)
+          .map((row) => within(row).getAllByRole('gridcell')[2].textContent);
+
+      it.each([
+        { desc: true, expected: namesDesc },
+        { desc: false, expected: ['Alice', 'Bob', 'Charlie', 'Jane', 'John'] },
+      ])('sorts rows by initialSortBy on mount (desc=$desc)', ({ desc, expected }) => {
+        render(
+          <TableNG
+            data={createSortingTestDataFrame()}
+            width={800}
+            height={600}
+            initialSortBy={[{ displayName: 'Name', desc }]}
+          />
+        );
+
+        expect(renderedNames()).toEqual(expected);
+      });
+
+      it('sorts nested table parent rows by initialSortBy', () => {
+        render(
+          <TableNG
+            data={createNestedDataFrame()}
+            width={800}
+            height={600}
+            initialSortBy={[{ displayName: 'Column B', desc: true }]}
+          />
+        );
+
+        expect(screen.getAllByText(/^A[12]$/).map((cell) => cell.textContent)).toEqual(['A2', 'A1']);
+      });
+
+      it.each(['initial', 'managed'] as const)(
+        'uses sortBy instead of initialSortBy when both are set (sortByBehavior=%s)',
+        (sortByBehavior) => {
+          render(
+            <TableNG
+              data={createSortingTestDataFrame()}
+              width={800}
+              height={600}
+              initialSortBy={nameDesc}
+              sortBy={[{ displayName: 'Category' }]}
+              sortByBehavior={sortByBehavior}
+            />
+          );
+
+          expect(renderedNames()).toEqual(namesByCategory);
+        }
+      );
+
+      it.each([undefined, 'managed'] as const)(
+        'keeps the mount sort when initialSortBy changes later (sortByBehavior=%s)',
+        (sortByBehavior) => {
+          const data = createSortingTestDataFrame();
+          const { rerender } = render(
+            <TableNG data={data} width={800} height={600} initialSortBy={nameDesc} sortByBehavior={sortByBehavior} />
+          );
+
+          rerender(
+            <TableNG
+              data={data}
+              width={800}
+              height={600}
+              initialSortBy={[{ displayName: 'Category' }]}
+              sortByBehavior={sortByBehavior}
+            />
+          );
+
+          expect(renderedNames()).toEqual(namesDesc);
+        }
+      );
+
+      it('keeps a header sort that the consumer stores and passes back as initialSortBy across data refreshes', async () => {
+        const onSortByChange = jest.fn();
+        const LegacyConsumer = ({ data }: { data: DataFrame }) => {
+          const [sortBy, setSortBy] = useState(nameDesc);
+          return (
+            <TableNG
+              data={data}
+              width={800}
+              height={600}
+              initialSortBy={sortBy}
+              onSortByChange={(next) => {
+                onSortByChange(next);
+                setSortBy(next);
+              }}
+            />
+          );
+        };
+        const { rerender } = render(<LegacyConsumer data={createSortingTestDataFrame()} />);
+        expect(renderedNames()).toEqual(namesDesc);
+
+        await user.click(screen.getByTitle('Category'));
+
+        expect(onSortByChange).toHaveBeenCalledWith([{ displayName: 'Category', desc: false }]);
+        expect(renderedNames()).toEqual(namesByCategory);
+
+        rerender(<LegacyConsumer data={createSortingTestDataFrame()} />);
+
+        expect(renderedNames()).toEqual(namesByCategory);
+      });
     });
   });
 
@@ -2786,7 +3061,13 @@ describe('TableNG', () => {
       const values = ['one\ntwo\nthree', 'four\nfive', 'six\nseven'];
       values[index] = 'stack trace\n'.repeat(2_500);
       const data = wrappedFrame(values);
-      const { container } = render(<TableNG data={data} width={800} height={600} structureRev={1} />);
+      // Use a fresh theme so this test's uwrap override gets its own cached typography context.
+      const theme = createTheme();
+      const { container } = render(
+        <ThemeContext.Provider value={theme}>
+          <TableNG data={data} width={800} height={600} structureRev={1} />
+        </ThemeContext.Provider>
+      );
 
       expect(getComputedStyle(screen.getByRole('grid')).gridTemplateRows).toBe('repeat(1, 34px) repeat(3, 34px)');
       expect(screen.getAllByTestId(inspectButton)).toHaveLength(3);
@@ -2982,7 +3263,13 @@ describe('TableNG', () => {
         test: () => false,
       });
 
-      const { container } = render(<TableNG data={createJsonDataFrame(true)} width={800} height={600} />);
+      // Use a fresh theme so this test's uwrap override gets its own cached typography context.
+      const theme = createTheme();
+      const { container } = render(
+        <ThemeContext.Provider value={theme}>
+          <TableNG data={createJsonDataFrame(true)} width={800} height={600} />
+        </ThemeContext.Provider>
+      );
 
       // metadata's value ({ region: 'us-east-1', replicas: 3 }) pretty-prints to 4 lines:
       // `{\n "region": "us-east-1",\n "replicas": 3\n}`.
@@ -3642,44 +3929,27 @@ describe('TableNG', () => {
       };
     }
 
-    it('shows multiple datalinks in the tooltip', async () => {
-      const dataFrame = createBasicDataFrame();
-      const links: DataLink[] = [
-        { url: 'http://asdasd.com', title: 'Test Title' },
-        { url: 'http://asdasd2.com', title: 'Test Title2' },
-      ];
+    it.each([undefined, true, false])(
+      'renders data links as menu items and focuses the first with tableRefreshEnabled=%s',
+      async (tableRefreshEnabled) => {
+        const dataFrame = createBasicDataFrame();
+        const links: DataLink[] = [
+          { url: 'http://asdasd.com', title: 'Test Title' },
+          { url: 'http://asdasd2.com', title: 'Test Title2' },
+        ];
 
-      dataFrame.fields[0].config.links = links;
-      dataFrame.fields[0].getLinks = () => links.map(toLinkModel);
+        dataFrame.fields[0].config.links = links;
+        dataFrame.fields[0].getLinks = () => links.map(toLinkModel);
 
-      render(<TableNG data={dataFrame} width={800} height={600} />);
+        render(<TableNG data={dataFrame} width={800} height={600} tableRefreshEnabled={tableRefreshEnabled} />);
 
-      const cell = screen.getByText('A1');
-      await userEvent.click(cell);
+        await userEvent.click(screen.getByText('A1'));
 
-      const tooltip = screen.getByTestId(selectors.components.DataLinksActionsTooltip.tooltipWrapper);
-      expect(tooltip).toBeInTheDocument();
-
-      expect(screen.getByText('Test Title')).toBeInTheDocument();
-      expect(screen.getByText('Test Title2')).toBeInTheDocument();
-    });
-
-    it('shows data links as menu items with the table refresh enabled', async () => {
-      const dataFrame = createBasicDataFrame();
-      const links: DataLink[] = [
-        { url: 'http://asdasd.com', title: 'Test Title' },
-        { url: 'http://asdasd2.com', title: 'Test Title2' },
-      ];
-
-      dataFrame.fields[0].config.links = links;
-      dataFrame.fields[0].getLinks = () => links.map(toLinkModel);
-
-      render(<TableNG data={dataFrame} width={800} height={600} tableRefreshEnabled />);
-
-      await userEvent.click(screen.getByText('A1'));
-
-      expect(screen.getByRole('menuitem', { name: 'Test Title' })).toHaveAttribute('href', 'http://asdasd.com');
-    });
+        expect(screen.getByRole('menuitem', { name: 'Test Title' })).toHaveAttribute('href', 'http://asdasd.com');
+        expect(screen.getByRole('menuitem', { name: 'Test Title2' })).toHaveAttribute('href', 'http://asdasd2.com');
+        expect(screen.getByRole('menuitem', { name: 'Test Title' })).toHaveFocus();
+      }
+    );
 
     it('does not show tooltip for a single link', async () => {
       const dataFrame = createBasicDataFrame();
@@ -3697,6 +3967,27 @@ describe('TableNG', () => {
       await userEvent.click(cell.parentElement!);
 
       expect(screen.queryByTestId(selectors.components.DataLinksActionsTooltip.tooltipWrapper)).not.toBeInTheDocument();
+    });
+
+    it('dismisses a data-link menu opened from a nested-table parent cell on scroll', async () => {
+      const data = createBasicDataFrame();
+      data.fields[0].config.links = [
+        { url: 'http://example.com/first', title: 'First' },
+        { url: 'http://example.com/second', title: 'Second' },
+      ];
+      data.fields[0].getLinks = () => data.fields[0].config.links!.map(toLinkModel);
+      data.fields.push({
+        name: '__nestedFrames',
+        type: FieldType.nestedFrames,
+        values: Array.from({ length: data.length }, () => [createBasicDataFrame()]),
+        config: {},
+      });
+      render(<TableNG data={data} width={800} height={600} />);
+      const link = screen.getByText('A1');
+      await user.pointer({ target: link, keys: '[MouseLeft]', coords: { clientX: 125, clientY: 210 } });
+      expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument();
+      fireEvent.scroll(window);
+      expect(screen.queryByRole('menuitem', { name: 'First' })).not.toBeInTheDocument();
     });
 
     it('uses the correct row nested frame fields for data links', async () => {
@@ -3832,11 +4123,22 @@ describe('TableNG', () => {
         { name: 'Name', type: FieldType.string, values: ['a', 'b'], config: {} },
         valueField,
       ]);
-      const { container, rerender } = render(<TableNG data={data} width={400} height={300} tableRefreshEnabled />);
+      const { container, rerender } = render(
+        <TableNG data={data} width={400} height={300} tableRefreshEnabled contentAwareWidthsEnabled={false} />
+      );
 
       expect(columnTemplate(container)).toBe('199px 199px');
 
-      rerender(<TableNG data={data} width={400} height={300} tableRefreshEnabled noPanelPadding />);
+      rerender(
+        <TableNG
+          data={data}
+          width={400}
+          height={300}
+          tableRefreshEnabled
+          contentAwareWidthsEnabled={false}
+          noPanelPadding
+        />
+      );
 
       expect(columnTemplate(container)).toBe('200px 200px');
     });
@@ -4155,7 +4457,7 @@ describe('generated gutter regression coverage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Column options for Column A' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Filter values' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'A2' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Ok' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
     expect(values()).toEqual(['1', 'A2', '2']);
     expect(frame.fields).toBe(originalFields);
