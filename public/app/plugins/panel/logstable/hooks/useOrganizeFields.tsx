@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import useMountedState from 'react-use/lib/useMountedState';
 import { lastValueFrom } from 'rxjs';
 
-import { type DataFrame, type FieldConfigSource, transformDataFrame } from '@grafana/data';
+import { type DataFrame, type FieldConfigSource, getFieldDisplayName, transformDataFrame } from '@grafana/data';
 import { type CustomCellRendererProps, TableCellDisplayMode } from '@grafana/ui';
 import { type LogsFrame } from 'app/features/logs/logsFrame';
 
@@ -108,14 +108,18 @@ const organizeFields = async (
 
   const displayedFields = getDisplayedFields(options, timeFieldName, levelFieldName);
 
-  let indexByName: Record<string, number> = {};
-  let includeByName: Record<string, boolean> = {};
+  const fieldsByName = new Map(extractedFrame.fields.map((field) => [field.name, field]));
+  const indexByName: Record<string, number> = {};
+  const includeByName: Record<string, boolean> = {};
   for (let [idx, field] of displayedFields.entries()) {
     // interop with logs panel
     if (field === LOG_LINE_BODY_FIELD_NAME) {
       field = bodyFieldName;
     }
-    indexByName[field] = idx;
+    // The selector stores field names, but the organize transform sorts by display name.
+    const source = fieldsByName.get(field);
+    const displayName = source ? getFieldDisplayName(source, extractedFrame) : field;
+    indexByName[displayName] = idx;
     includeByName[field] = true;
   }
 
