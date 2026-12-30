@@ -47,6 +47,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/grafana/grafana/pkg/web"
 )
@@ -74,26 +75,18 @@ type Environment struct {
 // Run installs feature evaluation for packages using isolated environments.
 // Each environment selects its own immutable flags through request contexts.
 func Run(m *testing.M) {
-	RestoreFeatureProvider()
+	provider, err := featuremgmt.CreateStaticProviderWithStandardFlags(nil)
+	if err != nil {
+		panic(err)
+	}
+	if err := testsuite.SetSuiteFeatureProvider(&environmentFeatureProvider{FeatureProvider: provider}); err != nil {
+		panic(err)
+	}
 	db.SetupTestDB()
 	code := m.Run()
 	db.CleanupTestDB()
 	openfeature.Shutdown()
 	os.Exit(code)
-}
-
-// RestoreFeatureProvider is a cleanup for serial full-server tests in a mixed
-// package. Register it before starting Grafana, which replaces OpenFeature's
-// process-wide provider, so it runs after shutdown and before parallel tests.
-func RestoreFeatureProvider() {
-	provider, err := featuremgmt.CreateStaticProviderWithStandardFlags(nil)
-	if err != nil {
-		panic(err)
-	}
-	if err := openfeature.SetProviderAndWait(&environmentFeatureProvider{FeatureProvider: provider}); err != nil {
-		panic(err)
-	}
-	openfeature.SetEvaluationContext(openfeature.EvaluationContext{})
 }
 
 const environmentFeatureProviderName = "grafana-api-integration"

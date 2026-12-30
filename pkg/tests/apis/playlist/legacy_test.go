@@ -9,7 +9,6 @@ import (
 
 	playlist "github.com/grafana/grafana/pkg/registry/apps/playlist"
 	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -18,7 +17,6 @@ import (
 // org, and answer with the API's errors.
 func TestIntegrationPlaylistLegacyAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	t.Cleanup(apiserver.RestoreFeatureProvider)
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,

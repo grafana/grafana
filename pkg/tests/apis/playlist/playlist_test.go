@@ -154,7 +154,6 @@ func TestIntegrationPlaylist(t *testing.T) {
 
 func TestIntegrationPlaylistRouted(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	t.Cleanup(apiserver.RestoreFeatureProvider)
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction: false,

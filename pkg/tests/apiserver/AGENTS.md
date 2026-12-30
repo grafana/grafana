@@ -18,8 +18,8 @@ by legacy and unified storage.
    `TestIntegration` prefix and `testutil.SkipIntegrationTestInShortMode(t)`.
 3. Use `apiserver.Run(m)` in the package's single `TestMain` to manage the test
    database and feature provider. In a mixed package, keep full-server cases
-   serial and register `t.Cleanup(apiserver.RestoreFeatureProvider)` before
-   starting Grafana so the provider is restored after Grafana stops.
+   serial. The shared `testinfra` launcher restores the suite provider when
+   Grafana stops.
 4. Create the environment with `apiserver.New(t, apiserver.Options{...})`.
    Set per-instance flags with `FeatureFlags` and storage modes or other config
    with `Configure`. Use `cfg.UnifiedStorage` to select a dual-write mode for a
