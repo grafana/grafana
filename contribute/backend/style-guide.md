@@ -60,9 +60,11 @@ You only need to define `TestMain` in one `_test.go` file within each package.
 
 CI runs `TestIntegration*` tests separately for SQLite, MySQL, and PostgreSQL. Draft PRs run only SQLite. Marking a PR ready for review triggers the full database matrix. Reserve this prefix for tests that need coverage across these SQL databases, not simply tests that combine several components or happen to use a database.
 
-SQLite, MySQL, and PostgreSQL CI assign the longest packages to the least-loaded shard using shared [package weights](../../scripts/ci/backend-tests/sql-integration-weights.txt). Within Enterprise jobs, the same assignment accounts for both modules. Update a weight using the package runtime from a representative MySQL CI run. Unlisted packages receive an 8-second weight.
+SQLite, MySQL, and PostgreSQL CI assign the longest packages to the least-loaded shard using shared [package weights](../../scripts/ci/backend-tests/sql-integration-weights.txt). Within Enterprise jobs, the same assignment accounts for both modules.
 
 Integration jobs use `go test` to build and run each shard. SQLite runs packages concurrently. MySQL and PostgreSQL build packages in parallel and use `flock -F` to let one test binary at a time access the job's database. Systems without `flock -F` build and run these packages serially.
+
+To refresh the weights, measure MySQL and PostgreSQL Enterprise packages with `go test -p=1` without `-exec`. Normal CI package durations include time spent waiting for the database lock. Average each package's two durations and round to the nearest second. List weights of 15 seconds or more. Unlisted packages receive an 8-second weight.
 
 Tests using only in-memory storage (including Badger), embedded services, local files, or test doubles should use ordinary `Test*` names and run once in the normal `-short` suite. Do not use integration short-mode skips for these tests. When converting an existing test, remove skips from nested subtests too and verify that all cases actually execute with `-short`.
 
