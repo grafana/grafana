@@ -473,11 +473,12 @@ You can color sparklines using thresholds by setting the field's color scheme to
 
 The sparkline cell type options are described in the following table.
 
-For more detailed information about all of the sparkline styling options (except **Hide value**), refer to the [time series graph styles documentation](ref:graph-styles).
+For more detailed information about all of the sparkline styling options (except **Hide value** and **Shared range**), refer to the [time series graph styles documentation](ref:graph-styles).
 
 <!-- prettier-ignore-start -->
 | Option              | Description                                                                |
 | ------------------- | --------------------------------------------------------------------------------------------- |
+| Shared range        | Choose which sparklines share a y-axis range. Refer to [Shared range](#shared-range). |
 | Hide value          | Toggle the switch on or off to display or hide the cell value on the sparkline. |
 | Show hover tooltip  | Toggle the switch on or off to display or hide the cell value in a tooltip when you hover your cursor over the line. |
 | Enable time range selection  | Toggle the switch on and you can set the dashboard time range by dragging across a sparkline to select an interval. This option requires time-based data and is disabled for fields with data links or actions. |
@@ -494,6 +495,24 @@ For more detailed information about all of the sparkline styling options (except
 | Tooltip from field | Toggle on the **Tooltip from field** switch to use the values from another field (or column) in a tooltip. For more information, refer to [Tooltip from field](#tooltip-from-field). |
 | Styling from field | Toggle on the **Styling from field** switch to apply the styling from another field (or column). The referenced field must contain CSS properties formatted in JSON object syntax (for example, `{"name":"John"}`). For more information, refer to the [Styling from field](#styling-from-field). |
 <!-- prettier-ignore-end -->
+
+##### Shared range
+
+Use **Shared range** to compare sparklines on the same y-axis scale.
+
+- **Cell** scales each sparkline independently.
+- **Column** uses one range for all rows in the same sparkline column.
+- **Row** uses one range for all visible sparkline columns in the same row.
+- **Table** uses one range for all rows across all visible sparkline columns.
+
+If you leave **Shared range** unset, Grafana uses **Column** when **Field min/max** is on and **Cell** when it's off.
+
+You can set a different range for each column using field overrides.
+For consistent comparisons, use the same setting for every sparkline column.
+
+**Row** and **Table** include all visible sparkline columns regardless of their units and exclude hidden columns.
+For example, if requests per second greatly outnumber errors per second, the error sparkline can look almost flat.
+Values in other columns can also extend the shared range beyond a column's fixed **Min** or **Max**.
 
 #### JSON View
 
