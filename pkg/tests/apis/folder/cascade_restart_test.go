@@ -1,17 +1,13 @@
 package folder
 
 import (
-	"fmt"
-	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -21,19 +17,13 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite, the restart reuses the database file")
 	}
-	// A name per run, so a repeated run does not start on the previous one's data.
-	t.Setenv("SQLITE_TEST_DB", filepath.Join(restartDBDir, fmt.Sprintf("cascade-restart-%d.db", time.Now().UnixNano())))
+	t.Parallel()
 
-	opts := testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		DisableDBCleanup:     true,
-		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-		// The first server only starts the delete, so the folder is left terminating.
-		DisableControllers: true,
+	opts := apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 	}
-	first := apis.NewK8sTestHelper(t, opts)
+	// The first server leaves the folder terminating without a controller.
+	first := newFolderEnvironment(t, opts)
 	e := newCascadeEnv(t, first)
 	e.createFolder("restart-a", "")
 	e.createFolder("restart-b", "restart-a")
@@ -47,16 +37,13 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 	e.waitVariablesIndexed("restart-a", 1)
 	e.waitVariablesIndexed("restart-b", 1)
 	e.forceDelete("restart-a")
-	first.Shutdown()
+	first.Stop()
 
-	// Keep the first server's data, and start the controller.
-	t.Setenv("SKIP_DB_TRUNCATE", "true")
-	opts.DisableControllers = false
-	second := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{
-		GrafanaOpts: opts,
-		Org1Users:   &first.Org1,
-		OrgBUsers:   &first.OrgB,
-	})
+	// Keep the database and credentials while starting a fresh API server and controller.
+	opts.Database = first.DB
+	second := startFolderEnvironment(t, opts)
+	second.Org1 = first.Org1
+	second.StartFolderController(t)
 	e = newCascadeEnv(t, second)
 	// Recovery may finish before this point, so the folder itself cannot prove the data survived. An
 	// unrelated folder can: nothing deletes it.

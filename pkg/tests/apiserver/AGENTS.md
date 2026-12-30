@@ -45,7 +45,9 @@ by legacy and unified storage. The database uses the build edition's migrations.
 | Generated SDK clients | `env.ClientRegistry(caller)`. |
 | Kubernetes REST client | `env.RESTClient(t, caller, &groupVersion)`. |
 | Legacy HTTP clients | `env.HTTPClient(t, caller)` provides the client and base URL. |
-| IAM and Zanzana | Register the production IAM API with `env.RegisterIAM(t)`. Environments with the Zanzana flag start their configured reconciler and stop it before closing storage. |
+| IAM and Zanzana | Use `apiserver.WithZanzana` to configure the embedded authorizer and reconciliation mode. Register the production IAM API with `env.RegisterIAM(t)`. |
+| Runtime feature toggles | Use `env.SetFeatureFlag(t, flag, enabled)` for future requests to this environment. Startup settings are resolved when `New` runs. |
+| Restarting an API server | Call `env.Stop()` and pass `env.DB` as `Options.Database` to the next server. The original test owns the database and its cleanup. |
 | Kubernetes resource operations | `env.GetResourceClient(t, apiserver.ResourceClientArgs{User: caller, GVR: gvr})`. An omitted namespace uses the caller's namespace. |
 | List or raw HTTP | `env.List(t, caller, namespace, gvr)` or `apiserver.DoRequest(t, env, params, result)`. |
 | Fixture data and discovery | `apiserver.LoadYAMLOrJSONFile`, `apiserver.SanitizeJSON`, and `env.GroupVersionInfoJSON`. |

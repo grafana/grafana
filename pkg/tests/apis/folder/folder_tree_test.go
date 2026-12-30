@@ -26,9 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/search/model"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apiserver"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -65,24 +63,15 @@ func TestIntegrationFolderTreeZanzana(t *testing.T) {
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:                   true,
-		DisableAnonymous:                    true,
-		DisableAuthZClientCache:             true,
-		DisableZanzanaServerCheckQueryCache: true,
-		APIServerStorageType:                "unified",
-		RBACSingleOrganization:              true,
-		ZanzanaReconcilerMode:               setting.ZanzanaReconcilerModeMT,
-		EnableFeatureToggles:                apis.ZanzanaMTReconcilerFeatureToggles,
-		ZanzanaReconciliationInterval:       100 * time.Millisecond,
-		DisableZanzanaCache:                 true,
-	})
-	defer helper.Shutdown()
-	caller := func(user apis.User) treeCaller {
-		return treeCaller{Identity: user.Identity, config: user.NewRestConfig}
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.WithZanzana(apiserver.Options{
+		Register: func(env *apiserver.Environment) { env.RegisterIAM(t) },
+	}, setting.ZanzanaReconcilerModeMT, 100*time.Millisecond, true))
+	caller := func(user apiserver.User) treeCaller {
+		return treeCaller{Identity: user.Identity, config: func() *rest.Config { return helper.ClientConfig(user) }}
 	}
 	runIntegrationFolderTree(t, caller(helper.Org1.Admin), caller(helper.Org1.Viewer), caller(helper.Org1.None), func(t *testing.T) {
-		apis.AwaitZanzanaReconcileNext(t, helper)
+		helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 	})
 }
 
@@ -280,7 +269,7 @@ func (f *FolderDefinition) CreateWithLegacyAPI(t *testing.T, awaitReconcile func
 	}
 }
 
-func (f *FolderDefinition) CreateWithAPIServer(t *testing.T, h *apis.K8sTestHelper, parent string) {
+func (f *FolderDefinition) CreateWithAPIServer(t *testing.T, parent string) {
 	if f.Name == "" {
 		require.Empty(t, parent, "only the root should be empty")
 	} else {
@@ -310,7 +299,7 @@ func (f *FolderDefinition) CreateWithAPIServer(t *testing.T, h *apis.K8sTestHelp
 	}
 
 	for _, child := range f.Children {
-		child.CreateWithAPIServer(t, h, parent)
+		child.CreateWithAPIServer(t, parent)
 	}
 }
 

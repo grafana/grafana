@@ -12,12 +12,15 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/grafana/dskit/services"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/ini.v1"
@@ -39,6 +42,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry"
 	dashboardapi "github.com/grafana/grafana/pkg/registry/apis/dashboard"
 	folderapi "github.com/grafana/grafana/pkg/registry/apis/folders"
+	"github.com/grafana/grafana/pkg/registry/apis/folders/foldercontroller"
 	iamapi "github.com/grafana/grafana/pkg/registry/apis/iam"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/resourcepermission"
 	"github.com/grafana/grafana/pkg/router"
@@ -70,6 +74,8 @@ type Options struct {
 	Configure    func(*setting.Cfg)
 	FeatureFlags []string
 	Register     func(*Environment)
+	// Database lets a restarted server reuse a database owned by the same test.
+	Database *sqlstore.SQLStore
 }
 
 // Environment owns one API server and its database. Register APIs using their
@@ -82,11 +88,15 @@ type Environment struct {
 	Registry        *prometheus.Registry
 	Registrar       builder.APIRegistrar
 	handler         http.Handler
-	featureProvider openfeature.FeatureProvider
+	featureProvider atomic.Pointer[openfeature.FeatureProvider]
+	featureMu       sync.Mutex
+	featureFlags    map[string]memprovider.InMemoryFlag
+	folderAPI       *folderapi.FolderAPIBuilder
+	stop            func()
 }
 
 // Run installs feature evaluation for packages using isolated environments.
-// Each environment selects its own immutable flags through request contexts.
+// Each environment selects its own flags through request contexts.
 func Run(m *testing.M) {
 	provider, err := featuremgmt.CreateStaticProviderWithStandardFlags(nil)
 	if err != nil {
@@ -152,8 +162,8 @@ func (e *Environment) configureFeatureFlags(t *testing.T, enabled []string) []st
 		flags[flag] = setting.NewInMemoryFlag(flag, true)
 		e.Cfg.Raw.Section("feature_toggles").Key(flag).SetValue("true")
 	}
-	e.featureProvider, err = featuremgmt.CreateStaticProviderWithStandardFlags(flags)
-	require.NoError(t, err)
+	e.featureFlags = flags
+	e.refreshFeatureProvider(t)
 	var legacyFlags []string
 	for name, flag := range flags {
 		if value, ok := flag.Variants[flag.DefaultVariant].(bool); ok && value {
@@ -166,7 +176,23 @@ func (e *Environment) configureFeatureFlags(t *testing.T, enabled []string) []st
 
 // Context selects this environment's flags for direct service calls.
 func (e *Environment) Context(ctx context.Context) context.Context {
-	return context.WithValue(ctx, featureProviderKey{}, e.featureProvider)
+	return context.WithValue(ctx, featureProviderKey{}, *e.featureProvider.Load())
+}
+
+// SetFeatureFlag changes OpenFeature evaluation for this environment's future requests.
+func (e *Environment) SetFeatureFlag(t *testing.T, flag string, enabled bool) {
+	t.Helper()
+	e.featureMu.Lock()
+	defer e.featureMu.Unlock()
+	e.featureFlags[flag] = setting.NewInMemoryFlag(flag, enabled)
+	e.refreshFeatureProvider(t)
+}
+
+func (e *Environment) refreshFeatureProvider(t *testing.T) {
+	t.Helper()
+	provider, err := featuremgmt.CreateStaticProviderWithStandardFlags(e.featureFlags)
+	require.NoError(t, err)
+	e.featureProvider.Store(&provider)
 }
 
 func (e *Environment) withFeatureFlags(next http.Handler) http.Handler {
@@ -210,15 +236,21 @@ func New(t *testing.T, opts Options) *Environment {
 		Registry: prometheus.NewRegistry(),
 	}
 	flags := env.configureFeatureFlags(t, opts.FeatureFlags)
-	storeDB := db.NewTestStore(t,
-		db.WithCfg(cfg),
-		db.WithFeatureFlags(flags...),
-		db.WithMigratorFactory(func(features featuremgmt.FeatureToggles) registry.DatabaseMigrator {
-			return grafanaserver.InitializeAPITestMigrator(cfg, features)
-		}),
-		db.WithSQLiteImmediateTransactions(),
-	)
-	env.DB = storeDB
+	env.DB = opts.Database
+	if env.DB == nil {
+		env.DB = db.NewTestStore(t,
+			db.WithCfg(cfg),
+			db.WithFeatureFlags(flags...),
+			db.WithMigratorFactory(func(features featuremgmt.FeatureToggles) registry.DatabaseMigrator {
+				return grafanaserver.InitializeAPITestMigrator(cfg, features)
+			}),
+			db.WithSQLiteImmediateTransactions(),
+		)
+	} else {
+		database := cfg.Raw.Section("database")
+		database.Key("type").SetValue(env.DB.GetEngine().DriverName())
+		database.Key("connection_string").SetValue(env.DB.GetEngine().DataSourceName())
+	}
 	zanzanaEnabled := slices.Contains(flags, featuremgmt.FlagZanzana)
 	if zanzanaEnabled && cfg.InProcessZanzanaReconcilerMode() == setting.ZanzanaReconcilerModeMT && extensions.IsEnterprise && cfg.EnterpriseLicensePath == defaultLicensePath {
 		if licensePath := testsuite.FindTestLicense(homePath); licensePath != "" {
@@ -230,7 +262,7 @@ func New(t *testing.T, opts Options) *Environment {
 		cfg.Raw.Section("database").Key("type").SetValue("")
 	}
 	env.ctx = env.Context(t.Context())
-	env.APIServices, err = grafanaserver.InitializeAPIServices(env.ctx, cfg, storeDB, env.Registry)
+	env.APIServices, err = grafanaserver.InitializeAPIServices(env.ctx, cfg, env.DB, env.Registry)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		env.ZanzanaServer.Close()
@@ -268,20 +300,19 @@ func New(t *testing.T, opts Options) *Environment {
 		opts.Register(env)
 	}
 	require.NoError(t, env.RoleRegistry.RegisterFixedRoles(env.Context(t.Context())))
-	t.Cleanup(func() {
+	env.stop = sync.OnceFunc(func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
-		require.NoError(t, services.StopAndAwaitTerminated(ctx, server))
+		require.NoError(t, errors.Join(
+			services.StopAndAwaitTerminated(ctx, requestRouter),
+			services.StopAndAwaitTerminated(ctx, server),
+		))
 	})
+	t.Cleanup(env.Stop)
 	ctx, cancel := context.WithTimeout(env.Context(t.Context()), 30*time.Second)
 	defer cancel()
 	require.NoError(t, server.StartAsync(env.Context(t.Context())))
 	require.NoError(t, server.AwaitRunning(ctx))
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
-		defer cancel()
-		require.NoError(t, services.StopAndAwaitTerminated(ctx, requestRouter))
-	})
 	require.NoError(t, requestRouter.StartAsync(env.Context(t.Context())))
 	require.NoError(t, requestRouter.AwaitRunning(ctx))
 	loopback, err := server.GetRestConfig(ctx)
@@ -309,6 +340,11 @@ func New(t *testing.T, opts Options) *Environment {
 		env.startZanzanaReconciler(t)
 	}
 	return env
+}
+
+// Stop drains this environment's API server. The test still owns and can reuse its database.
+func (e *Environment) Stop() {
+	e.stop()
 }
 
 // ClientConfig authenticates with the fixture's credentials through Grafana's
@@ -357,6 +393,43 @@ func (e *Environment) RegisterIAM(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// WithZanzana configures the embedded authorizer and its reconciler for a test environment.
+func WithZanzana(opts Options, mode setting.ZanzanaReconcilerMode, interval time.Duration, disableCache bool) Options {
+	opts.FeatureFlags = append(slices.Clone(opts.FeatureFlags),
+		featuremgmt.FlagZanzana, featuremgmt.FlagZanzanaNoLegacyClient, featuremgmt.FlagKubernetesAuthzZanzanaSync)
+	if mode == setting.ZanzanaReconcilerModeMT {
+		opts.FeatureFlags = append(opts.FeatureFlags,
+			featuremgmt.FlagKubernetesUsersApi, featuremgmt.FlagKubernetesUsersRedirect,
+			featuremgmt.FlagKubernetesTeamsApi, featuremgmt.FlagKubernetesTeamsRedirect,
+			featuremgmt.FlagKubernetesServiceAccountsApi, featuremgmt.FlagKubernetesAuthzGlobalRolesApi,
+			featuremgmt.FlagKubernetesAuthzRolesApi, featuremgmt.FlagKubernetesAuthzRoleBindingsApi,
+			featuremgmt.FlagKubernetesAuthzResourcePermissionApis)
+	}
+	configure := opts.Configure
+	opts.Configure = func(cfg *setting.Cfg) {
+		cfg.ZanzanaReconciler.Mode = mode
+		cfg.ZanzanaReconciler.Interval = interval
+		if disableCache {
+			cfg.Raw.Section("authorization").Key("cache_ttl").SetValue("0")
+			cfg.Raw.Section("rbac").Key("disable_zanzana_cache").SetValue("true")
+			cfg.ZanzanaServer.CacheSettings = setting.OpenFgaCacheSettings{}
+		}
+		iam := cfg.Raw.Section("iam")
+		iam.Key("zanzana_sync_enabled").SetValue("true")
+		if mode == setting.ZanzanaReconcilerModeMT {
+			cfg.RBAC.SingleOrganization = true
+			cfg.ZanzanaServer.AllowInsecure = true
+			iam.Key("api").SetValue("users,teams,serviceaccounts,globalroles,roles,rolebindings,resourcepermissions")
+		} else {
+			iam.Key("api").SetValue("none")
+		}
+		if configure != nil {
+			configure(cfg)
+		}
+	}
+	return opts
+}
+
 func (e *Environment) startZanzanaReconciler(t *testing.T) {
 	t.Helper()
 	run := e.ZanzanaReconciler.Run
@@ -378,9 +451,24 @@ func (e *Environment) startZanzanaReconciler(t *testing.T) {
 
 // RegisterFolders installs the production folders API before the environment starts.
 func (e *Environment) RegisterFolders() {
-	folderapi.RegisterAPIService(e.ctx, e.Cfg, e.Features, e.IAMFeatures, e.Registrar,
+	e.folderAPI = folderapi.RegisterAPIService(e.ctx, e.Cfg, e.Features, e.IAMFeatures, e.Registrar,
 		e.FolderPermissions, e.Permissions, e.DB, e.AccessClient, e.Registry,
 		e.ResourceClient, e.Zanzana, e.RestConfigProvider, e.FolderContents)
+}
+
+// StartFolderController runs the production in-process controller against the registered APIs.
+func (e *Environment) StartFolderController(t *testing.T) {
+	t.Helper()
+	require.NotNil(t, e.folderAPI)
+	controller := foldercontroller.ProvideService(e.Cfg, e.folderAPI, e.RestConfigProvider, nil,
+		e.Registry, e.Tracer, e.ResourceClient, e.DB)
+	require.False(t, controller.IsDisabled())
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
+		defer cancel()
+		require.NoError(t, services.StopAndAwaitTerminated(ctx, controller))
+	})
+	require.NoError(t, controller.StartAsync(e.Context(t.Context())))
 }
 
 // HTTPClient sends legacy HTTP requests as the test caller through the in-process server.

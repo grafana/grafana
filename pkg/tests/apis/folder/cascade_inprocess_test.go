@@ -8,7 +8,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/client-go/dynamic"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -21,8 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -31,17 +29,18 @@ import (
 func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	newEnvWithHelper := func(t *testing.T, opts testinfra.GrafanaOpts) (*cascadeEnv, *apis.K8sTestHelper) {
+	t.Parallel()
+
+	newEnvWithHelper := func(t *testing.T, opts apiserver.Options) (*cascadeEnv, *folderEnvironment) {
 		t.Helper()
-		opts.AppModeProduction = true
-		opts.DisableAnonymous = true
-		opts.APIServerStorageType = "unified"
-		helper := apis.NewK8sTestHelper(t, opts)
+		opts.FeatureFlags = append(opts.FeatureFlags, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController)
+		helper := newFolderEnvironment(t, opts)
+		helper.StartFolderController(t)
 		return newCascadeEnv(t, helper), helper
 	}
-	newEnv := func(t *testing.T, opts testinfra.GrafanaOpts) *cascadeEnv {
+	newEnv := func(t *testing.T) *cascadeEnv {
 		t.Helper()
-		e, _ := newEnvWithHelper(t, opts)
+		e, _ := newEnvWithHelper(t, apiserver.Options{})
 		return e
 	}
 	// seed creates a small tree and waits for the search index, which the controller reads.
@@ -57,9 +56,8 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 	}
 
 	t.Run("a forced delete cascades without a standalone controller", func(t *testing.T) {
-		e := newEnv(t, testinfra.GrafanaOpts{
-			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-		})
+		t.Parallel()
+		e := newEnv(t)
 		seed(e, "inproc")
 
 		zero := int64(0)
@@ -75,15 +73,16 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 	})
 
 	t.Run("alert rules and library panels are deleted with the folder", func(t *testing.T) {
-		e, helper := newEnvWithHelper(t, testinfra.GrafanaOpts{
-			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}},
-		})
+		t.Parallel()
+		e, helper := newEnvWithHelper(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}}
+		}})
 		orgID := helper.Org1.Admin.Identity.GetOrgID()
-		rf := newRuleFixture(e.ctx, helper.GetEnv().SQLStore, orgID)
-		dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
-		require.NoError(t, err)
-		panels := dyn.Resource(dashv0.LibraryPanelResourceInfo.GroupVersionResource()).Namespace(e.ns)
+		rf := newRuleFixture(e.ctx, helper.DB, orgID)
+		panels := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
+			User: helper.Org1.Admin,
+			GVR:  dashv0.LibraryPanelResourceInfo.GroupVersionResource(),
+		})
 		createPanel := func(folderUID, name string) {
 			t.Helper()
 			_, err := panels.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
@@ -123,9 +122,8 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 	})
 
 	t.Run("deletes do not wait for a re-list at any level", func(t *testing.T) {
-		e := newEnv(t, testinfra.GrafanaOpts{
-			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-		})
+		t.Parallel()
+		e := newEnv(t)
 		// The folders API wakes the controller for each root and the controller wakes it for each
 		// subfolder, so nothing waits for the 10s re-list. One delete could finish in time by landing just
 		// before a re-list. Two cannot when both must finish within one budget shorter than the re-list
@@ -167,26 +165,26 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		{"dashboards", accesscontrol.ActionAlertingRuleDelete},
 	} {
 		t.Run("a delete without delete access to "+tc.name+" is rejected and the controller leaves the contents alone", func(t *testing.T) {
-			e, helper := newEnvWithHelper(t, testinfra.GrafanaOpts{
-				EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-			})
+			t.Parallel()
+			e, helper := newEnvWithHelper(t, apiserver.Options{})
 			e.createFolder("denied-top", "")
 			e.createFolder("denied-a", "denied-top")
 			e.createFolder("denied-b", "denied-a")
 			e.createDashboards("denied-b", "denied-b1")
 			e.waitIndexed("denied-a", 1)
 
-			u := helper.CreateUser("denied", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
+			u := helper.createUser(t, "denied", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
 				Actions: []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete,
 					dashboards.ActionDashboardsRead, tc.granted},
 				Resource: "folders", ResourceAttribute: "uid", ResourceID: "denied-top",
 			}})
-			user, err := dynamic.NewForConfig(u.NewRestConfig())
-			require.NoError(t, err)
+			client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
+				User: u,
+				GVR:  folders.FolderResourceInfo.GroupVersionResource(),
+			})
 
 			zero := int64(0)
-			err = user.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(e.ns).
-				Delete(t.Context(), "denied-a", metav1.DeleteOptions{GracePeriodSeconds: &zero})
+			err := client.Delete(t.Context(), "denied-a", metav1.DeleteOptions{GracePeriodSeconds: &zero})
 			require.True(t, apierrors.IsForbidden(err), "expected 403: %v", err)
 
 			// Longer than the controller's re-list, so a folder it would pick up is picked up. A loop,
