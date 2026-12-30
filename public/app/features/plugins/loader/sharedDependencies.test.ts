@@ -10,6 +10,7 @@ import { sandboxPluginDependencies } from '../sandbox/pluginDependencies';
 // oxfmt-ignore
 import { SystemJS } from './systemjs';
 import { PluginTable } from './PluginTable';
+import { echartsDependencies, registerEChartsForPanel } from './echartsDependencies';
 import { sharedDependenciesMap } from './sharedDependencies';
 import { buildImportMap } from './utils';
 
@@ -162,8 +163,31 @@ describe('shared ECharts', () => {
     }
   });
 
+  it('registers ECharts only once when a listed external panel loads', () => {
+    const { internal, valid } = grafanaData.PluginSignatureStatus;
+    const addImportMap = jest.spyOn(SystemJS, 'addImportMap');
+    try {
+      for (const path of paths) {
+        expect(sharedDependenciesMap).not.toHaveProperty(path);
+      }
+      registerEChartsForPanel({ id: 'piechart', signature: internal });
+      registerEChartsForPanel({ id: 'canvas', signature: valid });
+      registerEChartsForPanel({ id: 'piechart' });
+      expect(addImportMap).not.toHaveBeenCalled();
+
+      registerEChartsForPanel({ id: 'piechart', signature: valid });
+      expect(addImportMap).toHaveBeenCalledWith({
+        imports: Object.fromEntries(paths.map((path) => [path, `package:${path}`])),
+      });
+      registerEChartsForPanel({ id: 'grafana-relations-panel', signature: valid });
+      expect(addImportMap).toHaveBeenCalledTimes(1);
+    } finally {
+      addImportMap.mockRestore();
+    }
+  });
+
   it('defers factories until import and resolves concurrent imports once', async () => {
-    const factories = Object.fromEntries(paths.map((path) => [path, jest.fn(() => sharedDependenciesMap[path]())]));
+    const factories = Object.fromEntries(paths.map((path) => [path, jest.fn(() => echartsDependencies[path]())]));
     const imports = buildImportMap(factories);
     expect(imports).toEqual({
       'echarts/core': 'package:echarts/core',
@@ -196,7 +220,7 @@ describe('shared ECharts', () => {
 
   it('installs new modules from a separately loaded renderer without reinstalling host hooks', async () => {
     SystemJS.addImportMap({
-      imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
+      imports: buildImportMap(echartsDependencies),
     });
     const core = await SystemJS.import<typeof EChartsCore>('echarts/core');
     const install = jest.fn();
@@ -212,7 +236,7 @@ describe('shared ECharts', () => {
 
   it('renders a consumer-registered pie through concurrent subpath imports', async () => {
     SystemJS.addImportMap({
-      imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
+      imports: buildImportMap(echartsDependencies),
     });
     const [charts, renderers, core] = await Promise.all([
       SystemJS.import('echarts/charts'),

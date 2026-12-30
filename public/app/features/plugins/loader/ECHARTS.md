@@ -1,5 +1,7 @@
 # Shared ECharts runtime (draft)
 
+When a listed external panel first loads, Grafana registers the experimental imports for the rest of the page session. Core panels with the same IDs do not trigger registration.
+
 The host exposes ECharts 6.1.0 through `echarts/core`, `echarts/charts`,
 `echarts/components`, `echarts/features`, and `echarts/renderers`. Its transitive
 zrender dependency is 6.1.0. The full `echarts` barrel and internal package paths
