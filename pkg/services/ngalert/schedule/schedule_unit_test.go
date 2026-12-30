@@ -123,11 +123,18 @@ func TestProcessTicks(t *testing.T) {
 	evalAppliedCh := make(chan evalAppliedInfo, 1)
 	stopAppliedCh := make(chan models.AlertRuleKey, 1)
 
+	// the hooks must not block once the test is over, or the rule goroutines that call them never exit
 	sched.evalAppliedFunc = func(alertDefKey models.AlertRuleKey, now time.Time) {
-		evalAppliedCh <- evalAppliedInfo{alertDefKey: alertDefKey, now: now}
+		select {
+		case evalAppliedCh <- evalAppliedInfo{alertDefKey: alertDefKey, now: now}:
+		case <-ctx.Done():
+		}
 	}
 	sched.stopAppliedFunc = func(alertDefKey models.AlertRuleKey) {
-		stopAppliedCh <- alertDefKey
+		select {
+		case stopAppliedCh <- alertDefKey:
+		case <-ctx.Done():
+		}
 	}
 
 	tick := time.Time{}
