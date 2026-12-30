@@ -3,7 +3,6 @@ import { useMedia } from 'react-use';
 import { AppEvents } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, locationService } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient, useFlagGrafanaMobileEditDeprecation } from '@grafana/runtime/internal';
 import { appEvents } from 'app/core/app_events';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
@@ -20,21 +19,16 @@ export const TOUCH_PRIMARY_QUERY = '(hover: none) and (pointer: coarse)';
  * mutation-api permission checks).
  */
 export function isMobileEditDeprecated(): boolean {
-  return (
-    getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaMobileEditDeprecation, false) &&
-    window.innerWidth < config.theme2.breakpoints.values.sm &&
-    window.matchMedia(TOUCH_PRIMARY_QUERY).matches
-  );
+  return window.innerWidth < config.theme2.breakpoints.values.sm && window.matchMedia(TOUCH_PRIMARY_QUERY).matches;
 }
 
 /**
  * Reactive hook for use in React components deciding whether to render edit-mode UI.
  */
 export function useIsMobileEditDeprecated(): boolean {
-  const isEnabled = useFlagGrafanaMobileEditDeprecation();
   const isNarrow = !useMediaQueryMinWidth('sm');
   const isTouchPrimary = useMedia(TOUCH_PRIMARY_QUERY);
-  return isEnabled && isNarrow && isTouchPrimary;
+  return isNarrow && isTouchPrimary;
 }
 
 /**

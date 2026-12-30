@@ -53,7 +53,7 @@ export function NotebookCommentButton({ anchorId }: Props) {
           variant="secondary"
           fill={isActive ? 'solid' : 'text'}
           size="sm"
-          icon="comment-alt"
+          icon="comment-alt-message"
           aria-expanded={isActive}
           aria-label={label}
           tooltip={tooltip}

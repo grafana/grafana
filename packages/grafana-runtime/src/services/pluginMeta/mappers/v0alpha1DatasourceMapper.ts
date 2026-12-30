@@ -5,7 +5,6 @@ import type { DatasourcePluginMetas, DatasourcePluginMetasMapper, PluginMetasRes
 import type { Spec as v0alpha1Spec } from '../types/meta/types.spec.gen';
 
 import {
-  angularMapper,
   infoMapper,
   loadingStrategyMapper,
   signatureStatusMapper,
@@ -42,7 +41,6 @@ function specMapper(spec: v0alpha1Spec): DataSourcePluginMeta {
   const module = spec.module.path;
   const baseUrl = spec.baseURL;
   const signature = signatureStatusMapper(spec, logPluginMetaWarning);
-  const angular = angularMapper(spec);
   const translations = spec.translations;
   const moduleHash = spec.module.hash;
   const aliasIDs = spec.aliasIds;
@@ -55,7 +53,6 @@ function specMapper(spec: v0alpha1Spec): DataSourcePluginMeta {
     baseUrl,
     signature,
     module,
-    angular,
     loadingStrategy,
     type,
     translations,

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	lru "github.com/hashicorp/golang-lru/v2"
-	"github.com/jonboulle/clockwork"
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
 	"golang.org/x/sync/singleflight"
 
@@ -27,7 +26,6 @@ type permissionPrincipalEntry struct {
 }
 
 type permissionPrincipalCache struct {
-	clock      clockwork.Clock
 	mu         sync.Mutex
 	entries    *lru.Cache[permissionPrincipalKey, permissionPrincipalEntry]
 	flights    singleflight.Group
@@ -40,7 +38,7 @@ func (s *Server) principalCache() *permissionPrincipalCache {
 	}
 	s.permissionCacheOnce.Do(func() {
 		entries, _ := lru.New[permissionPrincipalKey, permissionPrincipalEntry](permissionPrincipalCacheLimit)
-		s.permissionCache = &permissionPrincipalCache{entries: entries, clock: clockwork.NewRealClock()}
+		s.permissionCache = &permissionPrincipalCache{entries: entries}
 	})
 	return s.permissionCache
 }
@@ -54,7 +52,7 @@ func (s *Server) cachedPrincipalGrants(ctx context.Context, key permissionPrinci
 		return load(ctx)
 	}
 	cache.mu.Lock()
-	if entry, ok := cache.entries.Get(key); ok && cache.clock.Now().Before(entry.expires) {
+	if entry, ok := cache.entries.Get(key); ok && time.Now().Before(entry.expires) {
 		cache.mu.Unlock()
 		return entry.grants, nil
 	}
@@ -63,7 +61,7 @@ func (s *Server) cachedPrincipalGrants(ctx context.Context, key permissionPrinci
 	flight := fmt.Sprintf("%q/%q/%q/%d", key.store, key.model, key.principal, generation)
 	result := cache.flights.DoChan(flight, func() (any, error) {
 		cache.mu.Lock()
-		if entry, ok := cache.entries.Get(key); ok && cache.clock.Now().Before(entry.expires) {
+		if entry, ok := cache.entries.Get(key); ok && time.Now().Before(entry.expires) {
 			cache.mu.Unlock()
 			return entry.grants, nil
 		}
@@ -71,14 +69,14 @@ func (s *Server) cachedPrincipalGrants(ctx context.Context, key permissionPrinci
 		// A canceled waiter must not cancel a load shared by another user's request.
 		shared, cancel := context.WithTimeout(context.WithoutCancel(ctx), permissionPrincipalLoadTimeout)
 		defer cancel()
-		expires := cache.clock.Now().Add(accesscontrol.PermissionCacheTTL)
+		expires := time.Now().Add(accesscontrol.PermissionCacheTTL)
 		grants, err := load(shared)
 		if err != nil {
 			return nil, err
 		}
 		cache.mu.Lock()
 		// Large grants still resolve completely; only cache admission is bounded.
-		if grants.tupleCount <= permissionPrincipalCacheMaxTuples && cache.generation == generation && cache.clock.Now().Before(expires) {
+		if grants.tupleCount <= permissionPrincipalCacheMaxTuples && cache.generation == generation && time.Now().Before(expires) {
 			cache.entries.Add(key, permissionPrincipalEntry{grants: grants, expires: expires})
 		}
 		cache.mu.Unlock()

@@ -2,7 +2,8 @@ package plugins
 
 config: {
 	codegen: {
-		goGenPath: "./pkg/apis"
+		goGenPath:                      "./pkg/apis"
+		enableOperatorStatusGeneration: false
 	}
 	definitions: {
 		genManifest: false

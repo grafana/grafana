@@ -175,6 +175,7 @@ export const availableIconsIndex = {
   'gf-pin-filled': true,
   'gf-pin-unfilled': true,
   'gf-prometheus': true,
+  'gf-resources': true,
   'gf-traces': true,
   'gf-variable': true,
   globe: true,

@@ -589,12 +589,12 @@ describe('backendSrv', () => {
 
     describe('when fallback is configured', () => {
       const loadingMessage = 'Your instance is loading, and will be ready shortly.';
-      const showError = (backendSrv: BackendSrv, status: number, message = loadingMessage) =>
+      const showError = (backendSrv: BackendSrv, status: number, code?: string, message = loadingMessage) =>
         backendSrv.showErrorAlert(
           { url: 'api/do/something' } as BackendSrvRequest,
           {
             status,
-            data: { message },
+            data: { code, message },
           } as FetchError
         );
       const enableMtFallback = () => setTestFlags({ [FlagKeys.GrafanaMtFallback]: { allowList: ['/dashboards'] } });
@@ -603,40 +603,61 @@ describe('backendSrv', () => {
         setTestFlags({});
       });
 
-      it('does not emit an alert for a 503 with the instance loading message', () => {
+      it.each(['Loading', 'Restoring'])('does not emit an alert for a 503 with the %s code', (code) => {
         enableMtFallback();
         const { backendSrv, appEventsMock } = getTestContext({});
 
-        showError(backendSrv, 503);
+        showError(backendSrv, 503, code);
 
         expect(appEventsMock.emit).not.toHaveBeenCalled();
       });
 
-      it('still emits an alert for a 503 with a different message', () => {
+      it('does not emit an alert for the click on the checkbox response (Loading code)', () => {
         enableMtFallback();
         const { backendSrv, appEventsMock } = getTestContext({});
 
-        showError(backendSrv, 503, 'Service unavailable');
+        showError(backendSrv, 503, 'Loading', 'Click on the checkbox to continue loading your instance');
+
+        expect(appEventsMock.emit).not.toHaveBeenCalled();
+      });
+
+      it('still emits an alert for a 503 with a different code', () => {
+        enableMtFallback();
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 503, 'Other', 'Service unavailable');
 
         expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, ['Service unavailable', '', undefined]);
       });
 
-      it('still emits an alert for a non-503 error with the instance loading message', () => {
+      it('still emits an alert for a 503 with the loading message but no code', () => {
         enableMtFallback();
-        const { backendSrv, appEventsMock } = getTestContext({});
-
-        showError(backendSrv, 500);
-
-        expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, [loadingMessage, '', undefined]);
-      });
-
-      it('still emits an alert for the instance loading 503 when MT fallback is not configured', () => {
         const { backendSrv, appEventsMock } = getTestContext({});
 
         showError(backendSrv, 503);
 
         expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, [loadingMessage, '', undefined]);
       });
+
+      it.each(['Loading', 'Restoring'])('still emits an alert for a non-503 error with the %s code', (code) => {
+        enableMtFallback();
+        const { backendSrv, appEventsMock } = getTestContext({});
+
+        showError(backendSrv, 500, code);
+
+        expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, [loadingMessage, '', undefined]);
+      });
+
+      it.each(['Loading', 'Restoring'])(
+        'still emits an alert for a 503 with the %s code when MT fallback is not configured',
+        (code) => {
+          const { backendSrv, appEventsMock } = getTestContext({});
+
+          showError(backendSrv, 503, code);
+
+          expect(appEventsMock.emit).toHaveBeenCalledWith(AppEvents.alertError, [loadingMessage, '', undefined]);
+        }
+      );
     });
 
     describe('when error response body is HTML', () => {
@@ -1359,6 +1380,56 @@ describe('backendSrv', () => {
         jest.advanceTimersByTime(100);
 
         expect(mockReader.cancel).toHaveBeenCalled();
+      });
+    });
+
+    describe('when request is cancelled by requestId', () => {
+      const setup = () => {
+        const url = '/api/chunked-data';
+        const { backendSrv, fromFetchMock } = getTestContext({ url });
+        const mockReader = { read: jest.fn(() => new Promise(() => {})), cancel: jest.fn() };
+        fromFetchMock.mockReturnValue(
+          of({
+            ok: true,
+            status: 200,
+            statusText: 'OK',
+            headers: [],
+            body: { getReader: jest.fn().mockReturnValue(mockReader) },
+            url,
+            type: 'basic',
+            redirected: false,
+          })
+        );
+        const errors: unknown[] = [];
+        backendSrv.chunked({ url, method: 'GET', requestId: 'A' }).subscribe({ error: (e) => errors.push(e) });
+        return { backendSrv, mockReader, errors };
+      };
+
+      it('then a new request with the same requestId cancels it', () => {
+        const { backendSrv, mockReader, errors } = setup();
+
+        backendSrv.resolveCancelerIfExists('A');
+
+        expect(mockReader.cancel).toHaveBeenCalled();
+        expect(errors).toEqual([expect.objectContaining({ cancelled: true, type: DataQueryErrorType.Cancelled })]);
+      });
+
+      it('then cancelAllInFlightRequests cancels it', () => {
+        const { backendSrv, mockReader, errors } = setup();
+
+        backendSrv.cancelAllInFlightRequests();
+
+        expect(mockReader.cancel).toHaveBeenCalled();
+        expect(errors).toEqual([expect.objectContaining({ cancelled: true })]);
+      });
+
+      it('then another requestId does not cancel it', () => {
+        const { backendSrv, mockReader, errors } = setup();
+
+        backendSrv.resolveCancelerIfExists('B');
+
+        expect(mockReader.cancel).not.toHaveBeenCalled();
+        expect(errors).toEqual([]);
       });
     });
 

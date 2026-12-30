@@ -25,6 +25,9 @@
     }
   },
   "release": {
+    "conventionalCommits": {
+      "useCommitScope": false
+    },
     "groups": {
       "grafana": {
         "projects": ["tag:release:grafana", "public/app/plugins/*/*"],

@@ -213,15 +213,16 @@ func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey
 }
 
 // authorizeClusterSearch checks the collection-wide read grant before fetching
-// any candidates. CRDs may be exempt from the tenant result-level RBAC path.
+// any candidates. ResourceKey identifies a stored collection, not an API subresource.
+// CRDs may be exempt from the tenant result-level RBAC path.
 func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
 	if key.Namespace != "" {
 		return nil
 	}
-	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "get")
+	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "", "get")
 	if permission.ServiceCall && !permission.Allowed && !isTokenlessCaller(user) {
-		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "get")
-		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "get", err, false)
+		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "", "get")
+		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "", "get", err, false)
 	}
 	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
 		return status.Error(codes.PermissionDenied, "cluster resource read grant required")
@@ -730,6 +731,9 @@ func (s *searchServer) grpcStatusError(ctx context.Context, op string, err error
 	if ctx.Err() != nil {
 		return status.FromContextError(ctx.Err()).Err()
 	}
+	if isServicePermissionError(err) {
+		return GRPCStatusError(AsErrorResult(err))
+	}
 	switch status.Code(err) {
 	case codes.Unknown, codes.Canceled, codes.DeadlineExceeded:
 		s.log.Error(op, "err", err)
@@ -751,6 +755,9 @@ func grpcErrorFromErrorResult(e *resourcepb.ErrorResult) error {
 		return status.Error(codes.ResourceExhausted, e.Message)
 	case http.StatusServiceUnavailable:
 		return status.Error(codes.Unavailable, e.Message)
+	case http.StatusForbidden:
+		// Keep the details: a missing service permission must not become Internal.
+		return GRPCStatusError(e)
 	default:
 		return fmt.Errorf("%s (code %d)", e.Message, e.Code)
 	}

@@ -9,7 +9,15 @@ function isLegacyWrite(method: string, url: string, pluginId: string): boolean {
 }
 
 function isMtWrite(method: string, url: string, pluginId: string): boolean {
-  return method === 'PATCH' && url.includes(`/apis/${pluginId}/`) && url.includes('/app/instance');
+  const path = new URL(url).pathname;
+  if (!path.startsWith(`/apis/${pluginId}/`)) {
+    return false;
+  }
+  // Wrapped settings toggle via PATCH; flat settings use existence for enablement.
+  return (
+    (method === 'POST' && path.endsWith('/app')) ||
+    ((method === 'PATCH' || method === 'DELETE') && path.endsWith('/app/instance'))
+  );
 }
 
 // Clicks Enable/Disable and asserts the write succeeded via `expected`. Waits for either path (so a

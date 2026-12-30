@@ -48,7 +48,6 @@ export function SortPicker({
   const isDesc = Boolean(value?.includes('desc') || value?.startsWith('-')); // bluge syntax starts with "-"
   return (
     <Select
-      key={value}
       width={width}
       onChange={onChange}
       value={options.value?.find((opt) => opt.value === value) ?? null}

@@ -185,6 +185,11 @@ func verifyFlagName(flag FeatureFlag) error {
 
 	// Flags should be in the format `component.flagName`, except legacy feature toggles
 	isLegacy := flag.Generate.LegacyFrontend || flag.Generate.LegacyGo
+	// Released Canvas plugins evaluate these existing OpenFeature keys by name.
+	switch name {
+	case "canvasPanelNesting", "canvasPanelPanZoom", "vizActionsAuth":
+		isLegacy = true
+	}
 	if !isLegacy && !strings.Contains(name, ".") {
 		return fmt.Errorf("flag name %q must be in the format of component.flagName", name)
 	}

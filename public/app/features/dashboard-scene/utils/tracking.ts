@@ -117,20 +117,30 @@ export async function trackDashboardSceneCreatedOrSaved(
   trackPanelOptionVariableUsage(dashboard, 'save');
   trackQuestionsUsage(dashboard, 'save');
 
-  if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCustomDashboardTemplates, false) && isNew) {
-    const params = new URLSearchParams(search);
-    const isOnTemplateRoute = pathname === DASHBOARD_LIBRARY_ROUTES.Template;
-    // A template the Assistant made a conversation's draft is saved from the draft's page, which keeps the
-    // template's params.
-    const isDraftOfTemplate = pathname.startsWith('/d/') && params.has(PENDING_CHANGES_QUERY_PARAM);
-    const templateUid = params.get('dashboardTemplateUid');
-    if ((isOnTemplateRoute || isDraftOfTemplate) && templateUid) {
-      CustomDashboardTemplateInteractions.dashboardSavedFromTemplate({
-        dashboardUid: dashboard.state.uid ?? '',
-        templateUid,
-      });
-    }
+  const templateUid = getSavedFromTemplateUid(isNew, { pathname, search });
+  if (templateUid) {
+    CustomDashboardTemplateInteractions.dashboardSavedFromTemplate({
+      dashboardUid: dashboard.state.uid ?? '',
+      templateUid,
+    });
   }
+}
+
+/** The uid of the custom dashboard template a first save at this location creates a dashboard from, if any. */
+export function getSavedFromTemplateUid(
+  isNew: boolean,
+  { pathname, search }: { pathname: string; search: string }
+): string | undefined {
+  if (!isNew || !getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCustomDashboardTemplates, false)) {
+    return undefined;
+  }
+  const params = new URLSearchParams(search);
+  const isOnTemplateRoute = pathname === DASHBOARD_LIBRARY_ROUTES.Template;
+  // A template the Assistant made a conversation's draft is saved from the draft's page, which keeps the
+  // template's params.
+  const isDraftOfTemplate = pathname.startsWith('/d/') && params.has(PENDING_CHANGES_QUERY_PARAM);
+  const templateUid = params.get('dashboardTemplateUid');
+  return (isOnTemplateRoute || isDraftOfTemplate) && templateUid ? templateUid : undefined;
 }
 
 export function trackDashboardSceneCopied(

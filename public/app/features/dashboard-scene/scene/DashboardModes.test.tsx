@@ -258,10 +258,9 @@ it('opens the mode picker and switches the editing policy', async () => {
   expect(isFullDashboardEditing(scene.state)).toBe(true);
 });
 
-it('disables the mode picker in Viewing on mobile when mobileEditDeprecation is enabled', async () => {
+it('disables the mode picker in Viewing on mobile', async () => {
   setTestFlags({
     'grafana.dashboardPreviewMode': true,
-    'grafana.mobileEditDeprecation': true,
   });
   setMobileViewport();
   const dashboard = setup();

@@ -5,11 +5,11 @@ import { BigValueColorMode, BigValueTextMode } from '@grafana/schema';
 import { calculationQuickEdit } from './common';
 import { type Options } from './panelcfg.gen';
 
-/** The stat options people change most, most changed first. */
+/** The stat options people change most, in the order the built-in panels share; see `setQuickEdits`. */
 export function getStatQuickEdits(): Array<PanelQuickEdit<Options>> {
   return [
-    thresholdsQuickEdit(),
     presetsQuickEdit(),
+    thresholdsQuickEdit(),
     unitQuickEdit(),
     calculationQuickEdit(),
     {

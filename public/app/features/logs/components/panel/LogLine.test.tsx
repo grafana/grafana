@@ -9,12 +9,13 @@ import { createLogLine } from '../mocks/logRow';
 import { getDisplayedFieldsForLogs, OTEL_PROBE_FIELD } from '../otel/formats';
 
 import { emptyContextData, LogDetailsContext } from './LogDetailsContext';
-import { getGridTemplateColumns, getStyles, LogLine, type Props } from './LogLine';
+import { getGridTemplateColumns, LogLine, type Props } from './LogLine';
 import { type LogListFontSize } from './LogList';
 import { LogListContextProvider, LogListContext } from './LogListContext';
 import { LogListSearchContext } from './LogListSearchContext';
 import { defaultProps, defaultValue } from './__mocks__/LogListContext';
 import { createTempoDatasource } from './__mocks__/createTempoDatasource';
+import { getStyles } from './logLineStyles';
 import { type LogListModel } from './processing';
 import { LogLineVirtualization } from './virtualization';
 

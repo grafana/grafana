@@ -2,11 +2,12 @@ package apiserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -171,6 +172,7 @@ func ProvideService(
 		log:                               log.New(modules.GrafanaAPIServer),
 		cfg:                               cfg,
 		features:                          features,
+		stoppedCh:                         make(chan error, 1),
 		rr:                                rr,
 		builders:                          []builder.APIGroupBuilder{},
 		authorizer:                        authorizer.NewGrafanaBuiltInSTAuthorizer(),
@@ -301,16 +303,6 @@ func (s *service) RegisterAppInstaller(i appsdkapiserver.AppInstaller) {
 	s.appInstallers = append(s.appInstallers, i)
 }
 
-// applyOpenAPIV2Setting disables unused v2 generation by default. Keep v3
-// enabled for Grafana clients and structural schemas; v2 requires an explicit
-// deployment opt-in for compatibility and must not become the default again.
-func applyOpenAPIV2Setting(serverConfig *genericapiserver.RecommendedConfig, apiserverSection *setting.DynamicSection) {
-	if apiserverSection.Key("openapi_v2_enabled").MustBool(false) {
-		return
-	}
-	serverConfig.OpenAPIConfig = nil
-}
-
 // nolint:gocyclo
 func (s *service) start(ctx context.Context) error {
 	// Get the list of groups the server will support
@@ -376,6 +368,10 @@ func (s *service) start(ctx context.Context) error {
 	serverConfig := genericapiserver.NewRecommendedConfig(s.codecs)
 	if err := o.ApplyTo(serverConfig); err != nil {
 		return err
+	}
+	if serverConfig.SecureServing == nil && serverConfig.ShutdownWatchTerminationGracePeriod == 0 {
+		// In-process watches have no HTTP connection for net/http to cancel.
+		serverConfig.ShutdownWatchTerminationGracePeriod = serverConfig.RequestTimeout
 	}
 	serverConfig.EffectiveVersion = builder.GetEffectiveVersion(
 		s.cfg.BuildStamp,
@@ -506,7 +502,8 @@ func (s *service) start(ctx context.Context) error {
 		return err
 	}
 
-	applyOpenAPIV2Setting(serverConfig, apiserverSection)
+	// OpenAPI v2 is unsupported; keep v3 enabled for clients and structural schemas.
+	serverConfig.OpenAPIConfig = nil
 
 	serverConfig.AdmissionControl, err = appinstaller.RegisterAdmission(
 		serverConfig.AdmissionControl,
@@ -518,7 +515,8 @@ func (s *service) start(ctx context.Context) error {
 
 	notFoundHandler := notfoundhandler.New(s.codecs, genericapifilters.NoMuxAndDiscoveryIncompleteKey)
 
-	if err := appinstaller.RegisterPostStartHooks(s.appInstallers, serverConfig); err != nil {
+	initializeApps, err := appinstaller.RegisterPostStartHooks(s.appInstallers, serverConfig)
+	if err != nil {
 		return fmt.Errorf("failed to register post start hooks for app installers: %w", err)
 	}
 
@@ -689,14 +687,7 @@ func (s *service) start(ctx context.Context) error {
 		Fn: grafanaresponsewriter.WrapHandler(http.HandlerFunc(s.serveRouted)),
 	}
 
-	for _, installer := range s.appInstallers {
-		err := installer.InitializeApp(*s.restConfig)
-		if err != nil && !errors.Is(err, appsdkapiserver.ErrAppAlreadyInitialized) {
-			return err
-		}
-	}
-
-	return nil
+	return initializeApps()
 }
 
 func (s *service) startCoreServer(
@@ -711,12 +702,38 @@ func (s *service) startCoreServer(
 	transport.Fn = grafanaresponsewriter.WrapHandler(server.Handler)
 	close(transport.Ready)
 
+	if server.SecureServingInfo == nil {
+		// The upstream lifecycle requires listener shutdown signals even when
+		// Grafana owns the HTTP transport. No socket or connections are needed.
+		server.SecureServingInfo = &genericapiserver.SecureServingInfo{
+			Listener: &inProcessListener{closed: make(chan struct{})},
+		}
+	}
 	prepared := server.PrepareRun()
 	go func() {
 		s.stoppedCh <- prepared.RunWithContext(ctx)
 	}()
 
 	return server, nil
+}
+
+type inProcessListener struct {
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (l *inProcessListener) Accept() (net.Conn, error) {
+	<-l.closed
+	return nil, net.ErrClosed
+}
+
+func (l *inProcessListener) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+func (l *inProcessListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)}
 }
 
 func (s *service) GetDirectRestConfig(c *contextmodel.ReqContext) *clientrest.Config {
@@ -775,6 +792,7 @@ func (s *service) running(ctx context.Context) error {
 			return err
 		}
 	case <-ctx.Done():
+		return <-s.stoppedCh
 	}
 	return nil
 }

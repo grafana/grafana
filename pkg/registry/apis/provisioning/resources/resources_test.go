@@ -60,9 +60,9 @@ func newWritableParsedResource(name string) (*ParsedResource, *MockDynamicResour
 	client := &MockDynamicResourceInterface{}
 	client.On("Get", mock.Anything, name, metav1.GetOptions{}, mock.Anything).
 		Return(nil, apierrors.NewNotFound(schema.GroupResource{}, name))
-	client.On("Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	client.On("Update", mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, apierrors.NewNotFound(schema.GroupResource{}, name))
-	client.On("Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+	client.On("Create", mock.Anything, mock.Anything, mock.Anything).
 		Return(&unstructured.Unstructured{Object: map[string]any{
 			"metadata": map[string]any{"name": name},
 		}}, nil)
@@ -267,7 +267,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 		require.ErrorAs(t, err, &invalid)
 		require.Equal(t, 1, invalid.count)
 		require.Equal(t, "same-uid", name)
-		client.AssertCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		client.AssertCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	for _, tt := range []struct {
@@ -672,7 +672,7 @@ func TestDeleteOldResource(t *testing.T) {
 		var managedByOtherErr *ResourceManagedByOtherFileError
 		require.ErrorAs(t, err, &managedByOtherErr)
 		require.ErrorIs(t, err, ErrResourceManagedByOtherFile)
-		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockClient.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("proceeds with delete when sourcePath is empty", func(t *testing.T) {
@@ -867,5 +867,5 @@ func TestWriteResourceFromFile_SecureValueRejectionIsMatchable(t *testing.T) {
 		"the sync quota release matches on this; wrapping that breaks errors.Is would silently strand the reservation")
 	require.Contains(t, err.Error(), "cannot be created or removed from a github repository")
 	require.NotContains(t, err.Error(), "super-secret")
-	client.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	client.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 }

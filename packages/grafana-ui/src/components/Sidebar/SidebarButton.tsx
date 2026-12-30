@@ -12,7 +12,8 @@ import { Tooltip } from '../Tooltip/Tooltip';
 import { useSidebarContext } from './useSidebar';
 
 export interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
-  icon: IconName;
+  /** An icon name, or a node for an icon that needs more than the single theme colour, such as a gradient. */
+  icon: IconName | React.ReactNode;
   active?: boolean;
   tooltip?: string;
   title: string;

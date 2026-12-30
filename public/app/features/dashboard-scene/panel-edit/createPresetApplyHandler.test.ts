@@ -15,9 +15,12 @@ jest.mock('@grafana/scenes', () => ({
 
 const mockEdit = jest.mocked(edit);
 
-function buildPanel(fieldConfig: FieldConfigSource = { defaults: { custom: {} }, overrides: [] }) {
+function buildPanel(
+  fieldConfig: FieldConfigSource = { defaults: { custom: {} }, overrides: [] },
+  options: Record<string, unknown> = {}
+) {
   return {
-    state: { fieldConfig, options: {} },
+    state: { fieldConfig, options },
     onFieldConfigChange: jest.fn(),
     onOptionsChange: jest.fn(),
   } as unknown as VizPanel;
@@ -48,6 +51,42 @@ describe('createPresetApplyHandler', () => {
     createPresetApplyHandler(panel)(buildPreset(), panel.state.fieldConfig);
 
     expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({ description: expect.any(String) }));
+  });
+
+  it('skips a partial preset that matches the current options and field defaults', () => {
+    const panel = buildPanel(
+      {
+        defaults: { unit: 'bytes', custom: { lineWidth: 1, axisPlacement: 'right' } },
+        overrides: [{ matcher: { id: 'byName', options: 'A' }, properties: [{ id: 'decimals', value: 2 }] }],
+      },
+      { orientation: 'horizontal', reduceOptions: { values: false, limit: 10 } }
+    );
+    const apply = createPresetApplyHandler(panel);
+    apply(buildPreset({ options: { orientation: 'horizontal', maxVizHeight: undefined } }), panel.state.fieldConfig);
+    expect(mockEdit).not.toHaveBeenCalled();
+  });
+
+  it('replaces nested options and clears explicit resets while keeping unrelated options', () => {
+    const panel = buildPanel(undefined, {
+      orientation: 'horizontal',
+      reduceOptions: { values: false, limit: 10 },
+      maxVizHeight: 300,
+    });
+    const preset = buildPreset({
+      options: { reduceOptions: { values: false }, maxVizHeight: undefined },
+      fieldConfig: undefined,
+    });
+    createPresetApplyHandler(panel)(preset, panel.state.fieldConfig);
+    expect(mockEdit).toHaveBeenCalledTimes(1);
+    const [action] = mockEdit.mock.calls[0];
+    action.perform();
+    expect(panel.onOptionsChange).toHaveBeenCalledWith(
+      { orientation: 'horizontal', reduceOptions: { values: false }, maxVizHeight: undefined },
+      true
+    );
+    action.undo();
+    expect(panel.onOptionsChange).toHaveBeenLastCalledWith(panel.state.options, true);
+    expect(panel.onFieldConfigChange).not.toHaveBeenCalled();
   });
 
   describe('perform - merges preset on top of current panel config', () => {

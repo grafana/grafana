@@ -39,8 +39,13 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 	e.createFolder("restart-b", "restart-a")
 	e.createFolder("restart-keep", "")
 	e.createDashboards("restart-b", "restart-b1")
+	rootVar := e.createVariable("restart-a", "rootvar")
+	childVar := e.createVariable("restart-b", "childvar")
+	keptVar := e.createVariable("restart-keep", "keptvar")
 	e.waitIndexed("restart-a", 1)
 	e.waitIndexed("restart-b", 1)
+	e.waitVariablesIndexed("restart-a", 1)
+	e.waitVariablesIndexed("restart-b", 1)
 	e.forceDelete("restart-a")
 	first.Shutdown()
 
@@ -61,4 +66,7 @@ func TestIntegrationFolderCascadeRecoversAfterRestart(t *testing.T) {
 	poll(t, func() bool { return e.getFolder("restart-a") == nil })
 	require.Nil(t, e.getFolder("restart-b"), "the child folder should be gone")
 	require.False(t, e.dashboardExists("restart-b1"), "the dashboard should be gone")
+	require.False(t, e.variableExists(rootVar), "the deleted folder's variable should be gone")
+	require.False(t, e.variableExists(childVar), "the subfolder's variable should be gone")
+	require.True(t, e.variableExists(keptVar), "a variable outside the deleted tree must stay")
 }

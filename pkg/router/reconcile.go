@@ -9,10 +9,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/sony/gobreaker/v2"
-
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/sony/gobreaker/v2"
 )
 
 // handlerEntry is reconcile's record for one served group. backend is the one
@@ -381,7 +380,7 @@ func (r *GrafanaRouter) publish(ctx context.Context) {
 					entry.plugin = &plugin
 				}
 			}
-			_, entry.hasManifest = backendManifest(e.backend)
+			_, entry.hasManifest = backendGroupDefinition(e.backend)
 			_, entry.callerScoped = e.backend.(CallerScopedDiscovery)
 		}
 		snap[group] = entry

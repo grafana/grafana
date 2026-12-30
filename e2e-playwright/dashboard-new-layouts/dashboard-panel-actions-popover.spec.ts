@@ -9,7 +9,7 @@ test.use({
   },
   openFeature: {
     flags: {
-      'grafana.panelActionsPopover': true,
+      'grafana.panelQuickEdits': true,
       'grafana.viewPanelPane': true,
     },
   },
@@ -68,6 +68,29 @@ test.describe('Panel actions popover', { tag: ['@dashboards'] }, () => {
     await panels.getActionsPopover().getByRole('button', { name: 'Restore size (v)' }).click();
 
     await expect(page).toHaveURL((url) => !url.searchParams.has('viewPanel'));
+  });
+
+  test('keeps the last quick edit accessible at the right edge', async ({
+    gotoDashboardPage,
+    panels,
+    page,
+    sidebar,
+  }) => {
+    await gotoDashboardPage({ uid: 'WFlOM-jM1' });
+    await sidebar.toolbar.getVisibilityToggle().click();
+    await expect(sidebar.getContainer()).toBeHidden();
+    await panels.openActionsPopover('Fixed value sizing');
+    const popover = panels.getActionsPopover();
+    const quickEdits = popover.getByRole('button', { name: 'Quick edits' });
+    await quickEdits.click();
+
+    const color = popover.getByRole('button', { name: 'Color' });
+    await expect(color).toBeInViewport({ ratio: 1 });
+    await color.click();
+    await expect(page.getByRole('dialog', { name: 'Color' })).toBeVisible();
+
+    await popover.getByRole('button', { name: 'Back to panel actions' }).click();
+    await expect(quickEdits).toBeFocused();
   });
 
   test.describe('on a touch screen', () => {

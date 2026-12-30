@@ -166,7 +166,8 @@ const SECTION_CATEGORY_PRIORITY = [
 
 export interface OTelAttributeCategory {
   id: string;
-  labelKey: string;
+  /** Missing for categories named after a registry namespace, whose label is not translated */
+  labelKey?: string;
   defaultLabel: string;
   icon: AttributeCategoryIcon;
 }
@@ -312,29 +313,76 @@ export function classifyErrorAttributes<T>(
   return { messages, stacktraces, other };
 }
 
-export function groupOTelAttributes<T>(items: T[], getKey: (item: T) => string): Array<GroupedOTelAttributes<T>> {
+const OTHER_CATEGORY_ID = 'other';
+const OTHER_CATEGORY = ATTRIBUTE_CATEGORY_CONFIG.find((category) => category.id === OTHER_CATEGORY_ID)!;
+
+function humanizeNamespace(namespace: string): string {
+  const words = namespace.replace(/[_.]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * Registry categories are named after the semantic convention namespace. Only their icon is curated: it is borrowed
+ * from the matching built-in category, if there is one.
+ */
+function toRegistryCategory(namespace: string): OTelAttributeCategory {
+  const builtIn = findCategory(`${namespace}.`);
+  return {
+    id: namespace,
+    defaultLabel: humanizeNamespace(namespace),
+    icon: builtIn.prefixes ? builtIn.icon : 'tag-alt',
+  };
+}
+
+/**
+ * Groups attributes by category.
+ *
+ * `getNamespace` gives the semantic convention namespace the OTel Schema Registry has for an attribute: a namespace
+ * names its category, null means the registry does not know the attribute so it goes to "Other", and undefined means
+ * the registry is unavailable for it. In that case the built-in categories, guessed from the name prefix, are used.
+ */
+export function groupOTelAttributes<T>(
+  items: T[],
+  getKey: (item: T) => string,
+  getNamespace?: (key: string) => string | null | undefined
+): Array<GroupedOTelAttributes<T>> {
   if (!items.length) {
     return [];
   }
 
-  const categories = getOrderedCategories();
   const grouped = new Map<string, GroupedOTelAttributes<T>>();
+  const registryIds = new Set<string>();
 
   for (const item of items) {
-    const category = findCategory(getKey(item));
+    const key = getKey(item);
+    const namespace = getNamespace?.(key);
+    const category =
+      namespace === undefined
+        ? toPublicCategory(findCategory(key))
+        : namespace === null
+          ? toPublicCategory(OTHER_CATEGORY)
+          : toRegistryCategory(namespace);
     const existingGroup = grouped.get(category.id);
 
     if (existingGroup) {
       existingGroup.items.push(item);
     } else {
-      grouped.set(category.id, {
-        category: toPublicCategory(category),
-        items: [item],
-      });
+      grouped.set(category.id, { category, items: [item] });
+      if (namespace) {
+        registryIds.add(category.id);
+      }
     }
   }
 
-  return categories
+  const builtIn = getOrderedCategories()
+    .filter((category) => category.id !== OTHER_CATEGORY_ID && !registryIds.has(category.id))
     .map((category) => grouped.get(category.id))
     .filter((group): group is GroupedOTelAttributes<T> => group !== undefined);
+  const fromRegistry = [...registryIds]
+    .map((id) => grouped.get(id))
+    .filter((group): group is GroupedOTelAttributes<T> => group !== undefined)
+    .sort((a, b) => categoryLabelCollator.compare(a.category.defaultLabel, b.category.defaultLabel));
+  const other = grouped.get(OTHER_CATEGORY_ID);
+
+  return [...builtIn, ...fromRegistry, ...(other ? [other] : [])];
 }

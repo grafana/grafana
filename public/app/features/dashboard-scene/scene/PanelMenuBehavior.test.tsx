@@ -36,6 +36,7 @@ import * as storeModule from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { type ComposerSession } from '../composer/ComposerSession';
 import { buildPanelEditScene } from '../panel-edit/PanelEditor';
 import { DashboardInteractions } from '../utils/interactions';
 
@@ -107,9 +108,15 @@ describe('onRemovePanel', () => {
   });
 });
 
+const panelActionsPopoverOff = { [FlagKeys.GrafanaPanelActionsPopover]: false };
+
 describe('panelMenuBehavior', () => {
   beforeAll(() => {
     locationService.push('/d/dash-1?from=now-5m&to=now');
+  });
+
+  beforeEach(() => {
+    setTestFlags(panelActionsPopoverOff);
   });
 
   afterEach(() => {
@@ -153,7 +160,7 @@ describe('panelMenuBehavior', () => {
   });
 
   it.each(['view', 'agent'] as const)('opens panel editing from the %s menu and enters Editing', async (mode) => {
-    setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+    setTestFlags({ ...panelActionsPopoverOff, dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
     const { scene, panel, menu } = await buildTestScene({});
     let deactivateMenu = () => {};
     try {
@@ -202,7 +209,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it.each(['view', 'composer'] as const)('offers the legend toggle and Time settings in %s mode', async (mode) => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+      setTestFlags({ ...panelActionsPopoverOff, dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
       const { scene, menu, panel } = await buildTestScene({});
       panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
       panel.setState({ options: { legend: legend({}) } });
@@ -312,6 +319,16 @@ describe('panelMenuBehavior', () => {
       expect(moreItemTexts).toContain('Copy');
       expect(moreItemTexts).not.toContain('Duplicate');
       expect(moreItemTexts).toContain('New library panel');
+    });
+
+    it('in composer mode over Editing, leaves out Duplicate and Remove, which the popover offers', async () => {
+      const { itemTexts, moreItemTexts } = await getMenuItems((scene) =>
+        scene.setState({ mode: 'composer', isEditing: true, composerEditing: true })
+      );
+
+      expect(moreItemTexts).toContain('Copy');
+      expect(moreItemTexts).not.toContain('Duplicate');
+      expect(itemTexts).not.toContain('Remove');
     });
 
     it.each([false, true])(
@@ -898,6 +915,29 @@ describe('panelMenuBehavior', () => {
       expect(moreMenu?.find((i) => i.text === 'Duplicate')).toBeDefined();
       expect(moreMenu?.find((i) => i.text === 'New library panel')).toBeDefined();
     });
+
+    it.each([
+      { when: 'over Editing', composerEditing: true, assistantWorking: false, offered: ['Duplicate', 'Remove'] },
+      { when: 'over Viewing', composerEditing: false, assistantWorking: false, offered: [] },
+      { when: 'over Editing during an Assistant turn', composerEditing: true, assistantWorking: true, offered: [] },
+    ])(
+      'in composer mode $when, offers $offered of Duplicate and Remove',
+      async ({ composerEditing, assistantWorking, offered }) => {
+        const { scene, menu, panel } = await buildTestScene({});
+        scene.setState({ mode: 'composer', isEditing: true, composerEditing });
+        jest.spyOn(scene, 'getComposerSession').mockReturnValue(composerSession({ assistantWorking }));
+        panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
+
+        menu.activate();
+        await waitFor(() => expect(menu.state.items?.length).toBeGreaterThan(0));
+
+        const items = menu.state.items ?? [];
+        const moreItems = items.find((i) => i.text === 'More...')?.subMenu ?? [];
+        const texts = [...moreItems, ...items].map((i) => i.text);
+        expect(texts).toContain('Copy');
+        expect(texts.filter((text) => text === 'Duplicate' || text === 'Remove')).toEqual(offered);
+      }
+    );
 
     it.each([
       { itemText: 'Duplicate', reportedItem: 'duplicate' },
@@ -1494,7 +1534,7 @@ describe('panelMenuBehavior', () => {
     });
 
     async function itemsWith({ notebooks, permission }: { notebooks: boolean; permission: boolean }) {
-      setTestFlags({ [FlagKeys.DashboardNotebooks]: notebooks });
+      setTestFlags({ ...panelActionsPopoverOff, [FlagKeys.DashboardNotebooks]: notebooks });
       mocks.contextSrv.hasPermission.mockReturnValue(permission);
 
       const { menu, panel } = await buildTestScene({});
@@ -1530,7 +1570,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('sits in its own section immediately above Remove while editing', async () => {
-      setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
+      setTestFlags({ ...panelActionsPopoverOff, [FlagKeys.DashboardNotebooks]: true });
       mocks.contextSrv.hasPermission.mockReturnValue(true);
 
       const { scene, menu, panel } = await buildTestScene({});
@@ -1564,7 +1604,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('drops Copy from the More... submenu when blocked on mobile', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { menu, panel } = await buildTestScene({});
       panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
@@ -1594,7 +1634,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('drops Edit from the menu when blocked on mobile', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true });
@@ -1607,7 +1647,7 @@ describe('panelMenuBehavior', () => {
     });
 
     it('still offers Edit for a session already in full editing', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setTestFlags(panelActionsPopoverOff);
       setMobileViewport();
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true, isEditing: true });
@@ -1623,6 +1663,10 @@ describe('panelMenuBehavior', () => {
 
 interface SceneOptions {
   isEmbedded?: boolean;
+}
+
+function composerSession(state: Pick<ComposerSession, 'assistantWorking'>): ComposerSession {
+  return { ...state, subscribe: () => () => {} } as unknown as ComposerSession;
 }
 
 async function buildTestScene(options: SceneOptions) {

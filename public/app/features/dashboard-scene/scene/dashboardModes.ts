@@ -7,7 +7,8 @@ import { type DashboardSceneState } from './types/dashboard';
  * `agent` is a presentation over the edit session: Assistant edits are unsaved changes with native undo,
  * but manual edit surfaces are hidden. It is entered by Assistant edits from Viewing.
  * `composer` hides manual edit surfaces too, over Viewing or Editing (`composerEditing`): over Viewing it
- * has no edit session and nothing writes; over Editing only the bound Composer session writes.
+ * has no edit session and nothing writes; over Editing the bound Composer session writes, and panels can be
+ * duplicated and removed by hand.
  */
 export type DashboardMode = 'view' | 'edit' | 'agent' | 'composer';
 

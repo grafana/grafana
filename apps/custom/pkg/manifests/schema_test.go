@@ -41,6 +41,12 @@ func TestValidateSchemaRejectsWhatServingDrops(t *testing.T) {
 			"schema: $ref is not supported"},
 		{"other extensions", map[string]any{"type": "object", "x-kubernetes-int-or-string": true},
 			"schema: x-kubernetes-int-or-string is not supported"},
+		{"Kubernetes validation", map[string]any{"x-kubernetes-validations": []any{map[string]any{"rule": "false"}}},
+			"schema: x-kubernetes-validations is not supported"},
+		{"Grafana extension", map[string]any{"x-grafana-unknown": true},
+			"schema: x-grafana-unknown is not supported"},
+		{"empty extension name", map[string]any{"x-": true},
+			"schema: x- is not supported"},
 		{"nested in items", map[string]any{"type": "array", "items": map[string]any{"type": "string", "readOnly": true}},
 			"schema.items: readOnly is not supported"},
 		{"nested in a junction", map[string]any{"oneOf": []any{map[string]any{"type": "string", "example": "x"}}},
@@ -54,6 +60,35 @@ func TestValidateSchemaRejectsWhatServingDrops(t *testing.T) {
 			err := ValidateSchema("schema", tc.schema)
 			require.Error(t, err)
 			require.Contains(t, err.Error(), tc.want)
+		})
+	}
+}
+
+func TestValidateSchemaAcceptsVendorExtensions(t *testing.T) {
+	extensions := map[string]any{
+		"type":           "string",
+		"x-catalog-type": "relationship",
+		"x-catalog-ref": map[string]any{
+			"kind": "Team", "verb": "ownedBy", "direction": "outgoing",
+			"properties": "metadata, not a subschema", "const": "metadata, not a constraint",
+		},
+		"x-catalog-options": []any{"one", map[string]any{"two": 2}},
+		"x-catalog-enabled": true,
+		"x-catalog-order":   3,
+		"x-catalog-empty":   nil,
+	}
+	for name, schema := range map[string]map[string]any{
+		"root":                 extensions,
+		"properties":           {"properties": map[string]any{"owner": extensions}},
+		"items":                {"items": extensions},
+		"additionalProperties": {"additionalProperties": extensions},
+		"allOf":                {"allOf": []any{extensions}},
+		"anyOf":                {"anyOf": []any{extensions}},
+		"oneOf":                {"oneOf": []any{extensions}},
+		"not":                  {"not": extensions},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, ValidateSchema("schema", schema))
 		})
 	}
 }

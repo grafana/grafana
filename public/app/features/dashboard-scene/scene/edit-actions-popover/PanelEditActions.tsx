@@ -62,7 +62,8 @@ export function PanelEditActionsWrapper({ panel, children }: { panel: VizPanel; 
 export function PanelEditActionsSingle({ panel }: { panel: VizPanel }) {
   const styles = useStyles2(getActionStyles);
   const isRepeated = isRepeatCloneOrChildOf(panel);
-  const offersQuickEdits = useOffersQuickEdits(panel);
+  const dashboard = getDashboardSceneLike(panel);
+  const offersQuickEdits = useOffersQuickEdits(panel, dashboard.useState());
 
   const onClickEdit = () => {
     DashboardInteractions.panelActionClicked(
@@ -71,7 +72,7 @@ export function PanelEditActionsSingle({ panel }: { panel: VizPanel }) {
       'edit_popover',
       panel.state.pluginId
     );
-    getDashboardSceneLike(panel).state.sidebar.openElementSettings(panel);
+    dashboard.state.sidebar.openElementSettings(panel);
   };
 
   const onClickEditVisualization = () => {
@@ -83,7 +84,7 @@ export function PanelEditActionsSingle({ panel }: { panel: VizPanel }) {
   const onClickCopy = () => {
     const panelId = getPanelIdForVizPanel(panel);
     DashboardInteractions.panelActionClicked('copy', panelId, 'edit_popover', panel.state.pluginId);
-    getDashboardSceneLike(panel).copyPanel(panel);
+    dashboard.copyPanel(panel);
   };
 
   const onClickDuplicate = () => {

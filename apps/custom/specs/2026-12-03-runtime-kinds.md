@@ -162,6 +162,12 @@ function with no I/O, so the router can feed it from an informer.
     collisions such as `Widget` plus `WidgetList`. The check includes the other definitions in the
     API and replaces the old definition when validating an update.
   - Exactly one version, `v0alpha1`.
+  - Vendor `x-*` keywords are opaque metadata, preserved in the stored CustomKind, discovery
+    manifest and served OpenAPI, including on nested schema nodes. Their values may be any JSON
+    value and do not affect Grafana's validation, defaulting, pruning or authorization. No
+    declaration on the CustomAPI is needed; the definition's existing write permissions apply.
+    The `x-kubernetes-*` and `x-grafana-*` namespaces remain reserved for individually supported
+    platform extensions, including the existing `x-kubernetes-preserve-unknown-fields` behavior.
   - The schema uses only keywords serving keeps (`manifests.ValidateSchema`), checked first so the
     error names the keyword. The app-sdk's conversion drops the others, such as `const` and
     `exclusiveMinimum`, so they'd be accepted and then not enforced. `$ref` and `$defs` are refused

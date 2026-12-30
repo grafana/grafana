@@ -88,6 +88,11 @@ func (s *Service) withLegacyCheckInstrumentation(
 }
 
 func (s *Service) legacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+	service := s.withLegacyCheckCaches()
+	return service.evaluateLegacyCheck(ctx, req)
+}
+
+func (s *Service) evaluateLegacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
 	span := trace.SpanFromContext(ctx)
 
 	// TODO: Complete in subsequent PRs:

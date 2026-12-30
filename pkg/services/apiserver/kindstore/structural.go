@@ -76,6 +76,7 @@ func (s *Store) pruneAndDefault(u *unstructured.Unstructured) {
 	// isResourceRoot, so apiVersion, kind and metadata survive a schema that
 	// does not describe them -- which a manifest schema never does.
 	structuralpruning.Prune(u.Object, s.structural, true)
+	structuraldefaulting.PruneNonNullableNullsWithoutDefaults(u.Object, s.structural)
 	structuraldefaulting.Default(u.Object, s.structural)
 }
 

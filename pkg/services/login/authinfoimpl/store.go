@@ -43,6 +43,12 @@ func ProvideLegacyStore(ctx context.Context, sql legacysql.LegacyDatabaseProvide
 	return legacyStore, nil
 }
 
+// NewLabelStore returns a Store without a secrets service, for reading auth modules only.
+// Methods that decrypt OAuth tokens must not be called on it.
+func NewLabelStore(sql legacysql.LegacyDatabaseProvider) *Store {
+	return &Store{sql: sql, logger: log.New("login.authinfo.store")}
+}
+
 func ProvideStore(legacyStore *Store,
 	cfg *setting.Cfg,
 	configProvider apiserver.DirectRestConfigProvider,

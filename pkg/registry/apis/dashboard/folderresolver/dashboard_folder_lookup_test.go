@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -133,6 +134,15 @@ func TestDashboardFolderResolver_ResolveFolder(t *testing.T) {
 		folder, err := resolver.ResolveFolder(ctx, ns, "missing-uid")
 		require.NoError(t, err)
 		assert.Equal(t, "", folder)
+	})
+
+	t.Run("opt-in preserves missing dashboard error", func(t *testing.T) {
+		fakeResolver, _ := newTestDashboardFolderResolver(false)
+		resolver := New(nil, fakeResolver.tracer, nil, false, 0, WithNotFoundError())
+		resolver.client = fakeResolver.client
+
+		_, err := resolver.ResolveFolder(ctx, ns, "missing-uid")
+		require.True(t, apierrors.IsNotFound(err), "expected NotFound, got %v", err)
 	})
 
 	t.Run("concurrent calls for the same dashboard groups into one fetch", func(t *testing.T) {

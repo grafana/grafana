@@ -1,9 +1,14 @@
-import { getTypeSpec, resolveLayout, resolveSize } from './typeSpec';
+import { DEFAULT_SIZE, getTypeSpec, LEGACY_SIZE, resolveLayout, resolveSize } from './typeSpec';
 
 describe('typeSpec', () => {
+  it('defaults new panels to medium and saved panels to small', () => {
+    expect(DEFAULT_SIZE).toBe('medium');
+    expect(LEGACY_SIZE).toBe('small');
+  });
+
   it.each([
-    ['small', 28, 400, 13, 12, 16],
-    ['medium', 44, 200, 20, 12, 16],
+    ['small', 44, 400, 20, 12, 16],
+    ['medium', 56, 200, 24, 12, 16],
     ['large', 56, 200, 24, 14, 22],
   ] as const)('%s matches the type table', (size, stat, weight, unit, label, lineHeight) => {
     expect(getTypeSpec(size)).toMatchObject({

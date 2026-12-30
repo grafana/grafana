@@ -11,7 +11,6 @@ import { OpenExtensionSidebarEvent, CloseExtensionSidebarEvent, ToggleExtensionS
 import { ExtensionSidebarContextProvider, useExtensionSidebarContext } from './ExtensionSidebarProvider';
 import {
   type FloatingExtensionSidebarHeightOptions,
-  holdFloatingExtensionSidebar,
   onExtensionSidebarClosed,
   resetExtensionSidebarPresentationForTests,
   setExtensionSidebarFloatingOverride,
@@ -681,93 +680,21 @@ describe('ExtensionSidebarProvider', () => {
       });
     });
 
-    describe('held hidden by a page', () => {
-      const componentId = () => getComponentIdFromComponentMeta(mockPluginMeta.pluginId, mockComponent.title);
-      const HiddenComponent = () => {
-        const context = useExtensionSidebarContext();
-        return (
-          <>
-            <div data-testid="is-open">{context.isOpen.toString()}</div>
-            <div data-testid="floating-hidden">{context.floatingHidden.toString()}</div>
-          </>
-        );
-      };
-      const renderOpen = async () => {
-        await act(async () => {
-          setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
-        });
-        (store.get as jest.Mock).mockReturnValue(componentId());
-        render(
-          <ExtensionSidebarContextProvider>
-            <HiddenComponent />
-          </ExtensionSidebarContextProvider>
-        );
-      };
-      const latestSubscriber = (eventType: unknown) =>
-        subscribeSpy.mock.calls.filter(([type]) => type === eventType).at(-1)![1];
-      const payload = { pluginId: mockPluginMeta.pluginId, componentTitle: mockComponent.title };
-
-      it('hides an open floating sidebar while held, and shows it again when released', async () => {
-        await renderOpen();
-        expect(screen.getByTestId('floating-hidden')).toHaveTextContent('false');
-
-        let release = () => {};
-        act(() => {
-          release = holdFloatingExtensionSidebar();
-        });
-        expect(screen.getByTestId('floating-hidden')).toHaveTextContent('true');
-        expect(screen.getByTestId('is-open')).toHaveTextContent('true');
-
-        act(() => release());
-        expect(screen.getByTestId('floating-hidden')).toHaveTextContent('false');
+    it('reports the layout an open happens in, and no open or close for a layout switch alone', async () => {
+      await act(async () => {
+        setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true });
       });
+      renderPresentation();
+      const changes = () =>
+        jest
+          .mocked(reportInteraction)
+          .mock.calls.filter(([name]) => name === 'grafana_extension_sidebar_changed')
+          .map(([, properties]) => properties);
+      expect(changes()).toEqual([expect.objectContaining({ opened: true, presentation: 'floating' })]);
 
-      it('shows it on any request to open it', async () => {
-        await renderOpen();
-        act(() => {
-          holdFloatingExtensionSidebar();
-        });
+      act(() => setExtensionSidebarPresentation('docked'));
 
-        act(() => latestSubscriber(OpenExtensionSidebarEvent)(new OpenExtensionSidebarEvent(payload)));
-
-        expect(screen.getByTestId('floating-hidden')).toHaveTextContent('false');
-      });
-
-      it('shows it on a toggle, instead of closing it unseen', async () => {
-        await renderOpen();
-        act(() => {
-          holdFloatingExtensionSidebar();
-        });
-
-        act(() => latestSubscriber(ToggleExtensionSidebarEvent)(new ToggleExtensionSidebarEvent(payload)));
-
-        expect(screen.getByTestId('is-open')).toHaveTextContent('true');
-        expect(screen.getByTestId('floating-hidden')).toHaveTextContent('false');
-      });
-
-      it('reports the layout an open happens in, and no open or close for a layout switch alone', async () => {
-        await renderOpen();
-        const changes = () =>
-          jest
-            .mocked(reportInteraction)
-            .mock.calls.filter(([name]) => name === 'grafana_extension_sidebar_changed')
-            .map(([, properties]) => properties);
-        expect(changes()).toEqual([expect.objectContaining({ opened: true, presentation: 'floating' })]);
-
-        act(() => setExtensionSidebarPresentation('docked'));
-
-        expect(changes()).toHaveLength(1);
-      });
-
-      it('never hides a docked sidebar', async () => {
-        await renderOpen();
-        act(() => setExtensionSidebarPresentation('docked'));
-        act(() => {
-          holdFloatingExtensionSidebar();
-        });
-
-        expect(screen.getByTestId('floating-hidden')).toHaveTextContent('false');
-      });
+      expect(changes()).toHaveLength(1);
     });
 
     it('starts floating and follows setExtensionSidebarPresentation while floating is allowed', async () => {

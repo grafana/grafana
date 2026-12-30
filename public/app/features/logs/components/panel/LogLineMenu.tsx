@@ -10,9 +10,9 @@ import { Dropdown, IconButton, Menu } from '@grafana/ui';
 import { copyText, handleOpenLogsContextClick } from '../../utils';
 
 import { useLogDetailsContext } from './LogDetailsContext';
-import { type LogLineStyles } from './LogLine';
 import { useLogIsPinned, useLogListContext } from './LogListContext';
 import { getLogAsJSON } from './export';
+import { type LogLineStyles } from './logLineStyles';
 import { type LogListModel } from './processing';
 
 export type GetRowContextQueryFn = (

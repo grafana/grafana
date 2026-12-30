@@ -158,8 +158,8 @@ func (f fakeNamespaceStore) GetNamespaceByUID(_ context.Context, uid string, _ i
 			return &folder.Folder{UID: fr.UID, Title: fr.Title, ParentUID: fr.ParentUID}, nil
 		}
 	}
-	if strings.HasPrefix(uid, "folder-") {
-		return &folder.Folder{UID: uid, Title: strings.TrimPrefix(uid, "folder-")}, nil
+	if after, ok := strings.CutPrefix(uid, "folder-"); ok {
+		return &folder.Folder{UID: uid, Title: after}, nil
 	}
 	return nil, folder.ErrAccessDenied
 }

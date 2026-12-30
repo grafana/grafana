@@ -238,7 +238,7 @@ func (hs *HTTPServer) GetPluginSettingByID(c *contextmodel.ReqContext) response.
 		dto.Enabled = ps.Enabled
 		dto.JsonData = ps.JSONData
 
-		for k, v := range hs.PluginSettings.DecryptedValues(ps) {
+		for k, v := range hs.PluginSettings.DecryptedValues(c.Req.Context(), ps) {
 			if len(v) > 0 {
 				dto.SecureJsonFields[k] = true
 			}

@@ -13,13 +13,14 @@ import { framesForTopic } from './hooks/useTransformedFrames';
 export function TransformationDebugDisplay() {
   const { selectedTransformation, transformToggles } = useQueryEditorUIContext();
   const { data } = useQueryRunnerContext();
-  const { transformations } = usePanelContext();
+  const { transformations, systemTransformations } = usePanelContext();
 
   const styles = useStyles2(getStyles);
 
   const { input, output } = useTransformationDebugData({
     selectedTransformation,
     transformations,
+    systemTransformations: systemTransformations.prepend,
     data: framesForTopic(data, selectedTransformation),
     isActive: transformToggles.showDebug,
   });

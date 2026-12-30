@@ -207,6 +207,48 @@ func aggregateBackendKey(targetName string, discovered DiscoveredGroup) (string,
 	return "aggregate:" + targetName + ":" + key, nil
 }
 
+// AggregateBackendOptions configure NewAggregateBackend.
+type AggregateBackendOptions struct {
+	// Name names the backend's source aggregate:<Name>, as an aggregate
+	// source's name does.
+	Name string
+	// URL is the API server's absolute base URL.
+	URL string
+	// Group is the group the backend serves, with every version it serves and
+	// its preferred one.
+	Group metav1.APIGroup
+	// ProxyTransport carries the proxied requests, with the caller's own
+	// credentials unless it signs them. NewAggregateTransport builds its base.
+	ProxyTransport http.RoundTripper
+}
+
+// NewAggregateBackend returns a backend that proxies opts.Group to opts.URL,
+// for a group whose versions are known without asking the API server. Nothing
+// polls it: the router reads the group's resources from the server only when
+// a client asks for discovery, and caches them (discovery_cache.go).
+func NewAggregateBackend(opts AggregateBackendOptions) (Backend, error) {
+	base, err := parseAggregateURL(opts.Name, opts.URL)
+	if err != nil {
+		return nil, err
+	}
+	group := opts.Group
+	if group.Name == "" || strings.Contains(group.Name, "/") {
+		return nil, fmt.Errorf("router: %s: invalid group name %q", opts.Name, group.Name)
+	}
+	if len(group.Versions) == 0 {
+		return nil, fmt.Errorf("router: %s: group %s lists no versions", opts.Name, group.Name)
+	}
+	if !slices.ContainsFunc(group.Versions, func(v metav1.GroupVersionForDiscovery) bool { return v == group.PreferredVersion }) {
+		return nil, fmt.Errorf("router: %s: group %s: preferred version %q is not one of its versions", opts.Name, group.Name, group.PreferredVersion.Version)
+	}
+	discovered := DiscoveredGroup{Group: group}
+	key, err := aggregateBackendKey(opts.Name, discovered)
+	if err != nil {
+		return nil, err
+	}
+	return buildAggregateBackend(key, opts.Name, discovered, base, opts.ProxyTransport), nil
+}
+
 func buildAggregateBackend(key, targetName string, discovered DiscoveredGroup, base *url.URL, transport http.RoundTripper) Backend {
 	group := discovered.Group
 	// Copy base, since every group on the target shares it, and drop any

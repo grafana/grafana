@@ -30,7 +30,6 @@ export function GetStartedWithApp({ plugin }: Props): React.ReactElement | null 
   const enable = () => {
     updatePluginSettingsAndReload(plugin.id, {
       enabled: true,
-      pinned: true,
       jsonData,
     });
   };
@@ -38,7 +37,6 @@ export function GetStartedWithApp({ plugin }: Props): React.ReactElement | null 
   const disable = () => {
     updatePluginSettingsAndReload(plugin.id, {
       enabled: false,
-      pinned: false,
       jsonData,
     });
   };

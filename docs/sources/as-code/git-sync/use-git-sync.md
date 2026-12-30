@@ -105,27 +105,9 @@ It may take a few minutes for your changes to reflect on your screen. If they do
 
 ## Manage folder permissions
 
-By default, users keep their roles in folders provisioned with Git Sync.
+By default, users keep their roles in folders provisioned with Git Sync. Folder permissions attach to the folder's UID, which Git Sync stores in the folder's `_folder.json` metadata file.
 
-| Grafana Role | Folder Permission |
-| ------------ | ----------------- |
-| Admin        | Admin             |
-| Editor       | Editor            |
-| Viewer       | Viewer            |
-
-Refer to [Git Sync permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana) to understand and set up permissions in Git Sync.
-
-### Modify folder permissions
-
-{{< admonition type="note" >}}
-To modify permissions, each provisioned folder must include the `_folder.json` metadata file, which gives the folder a stable UID. Without it, the folder's permissions are lost if you move or rename that folder in the Git repository. Refer to [The Git Sync folder metadata file](#the-git-sync-folder-metadata-file) for details about this file and why it exists.
-{{< /admonition >}}
-
-Folder permissions attach to the folder's UID (stored in `_folder.json`), not to its repository path, so you can only set them after Git Sync has created the folder. To add or modify folder permissions:
-
-- From the UI, select **Folder actions > Manage permissions** on the top right corner.
-- Using the API, refer to [Dashboard Permissions API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/api-legacy/dashboard_permissions/).
-- As code with Terraform, using the folder UID from `_folder.json`. Refer to [Modify folder-level permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana/#modify-folder-level-permissions) for manual and Terraform examples.
+To learn about the default folder permissions and how to modify them from the UI, the API, or with Terraform, refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/). To understand and set up permissions in Git Sync, refer to [Git Sync access control and security](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/).
 
 ### The Git Sync folder metadata file
 

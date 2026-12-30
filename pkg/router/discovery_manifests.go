@@ -14,6 +14,14 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/grafana/grafana-app-sdk/app"
+	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
+	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/util/errhttp"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -23,20 +31,14 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/apiserver/pkg/endpoints"
 	"k8s.io/apiserver/pkg/endpoints/request"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
-	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
-	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
 // The discovery group publishes the app manifests of the served groups as its
 // "manifests" resource, alongside a markdown index. Its version is the version
 // of the AppManifest kind the documents use, so a new manifest format gets a
-// new version rather than changing this one. The router serves the group
-// itself; "discovery" has no dot, so no plugin group can claim it.
+// new version rather than changing this one. Its "groups" are the v3 definitions
+// of the same groups; see definitionDiscoveryGroups. The router serves the
+// group itself; "discovery" has no dot, so no plugin group can claim it.
 const (
 	discoveryGroup           = "discovery"
 	discoveryPrefix          = APIsPrefix + "/" + discoveryGroup
@@ -69,6 +71,9 @@ type manifestDocs struct {
 	internal      map[string]struct{}
 	publicIndex   indexDocSet
 	internalIndex indexDocSet
+
+	// definitions renders each group's definition documents, once.
+	definitions map[string]func() *definitionDocs
 }
 
 // indexDocSet is one view's index, rendered on its first request.
@@ -154,24 +159,29 @@ var manifestsResource = schema.GroupResource{Group: discoveryGroup, Resource: "m
 func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.Request, info *request.RequestInfo) {
 	v := r.viewFor(req.Context(), info)
 	path := strings.TrimSuffix(req.URL.Path, "/")
-	// A hidden group's manifest gets the same 404 as a group without one; only
+	// A hidden group's documents get the same 404 as a group without any; only
 	// the route label tells them apart. The first route set is the one kept.
 	group, isManifest := strings.CutPrefix(path, manifestDiscoveryGroups)
 	isManifest = isManifest && group != "" && !strings.Contains(group, "/")
-	hidden := isManifest && !r.visible(req.Context(), v, group)
+	definition, isDefinition := parseDefinitionPath(path)
+	resource := manifestsResource
+	if isDefinition {
+		group, resource = definition.group, groupsResource
+	}
+	hidden := (isManifest || isDefinition) && !r.visible(req.Context(), v, group)
 	if hidden {
 		setRoute(req, routeHidden)
 	}
 	setRoute(req, routeDiscovery)
 	if req.Method != http.MethodGet && req.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(manifestsResource, utils.LowerMethod(req.Method)), w)
+		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(resource, utils.LowerMethod(req.Method)), w)
 		return
 	}
 	// The documents are static, so there is nothing to watch; a list body
 	// would be misread as a stream of events.
 	if info.Verb == "watch" {
-		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(manifestsResource, "watch"), w)
+		_ = errhttp.Write(req.Context(), apierrors.NewMethodNotSupported(resource, "watch"), w)
 		return
 	}
 	// Only the list and a manifest need the namespace's manifests merged with
@@ -199,6 +209,10 @@ func (r *GrafanaRouter) serveManifestDiscovery(w http.ResponseWriter, req *http.
 		_, page := r.indexDocsFor(req.Context(), v)
 		serveCachedDoc(w, req, page)
 	default:
+		if isDefinition {
+			r.serveDefinition(w, req, v, definition, hidden)
+			return
+		}
 		if !isManifest {
 			_ = errhttp.Write(req.Context(), apierrors.NewGenericServerResponse(http.StatusNotFound, req.Method, schema.GroupResource{}, "", "", 0, false), w)
 			return
@@ -327,6 +341,7 @@ func (r *GrafanaRouter) publishManifestDocs(ctx context.Context, backends []Back
 	}
 	docs, cache := buildManifestDocsFrom(ctx, sorted, r.builtinManifests, r.manifestCache)
 	docs.internal = r.internalGroups
+	docs.definitions = lazyDefinitionDocs(context.WithoutCancel(ctx), docs.backends, docs.sources)
 	r.manifestDocs.Store(docs)
 	r.manifestCache = cache
 	r.manifestFingerprint = fingerprint.String()
@@ -410,7 +425,7 @@ func (r *GrafanaRouter) GetManifest(ctx context.Context, group string) (*appmani
 }
 
 // publishedManifests returns the manifest published for each backend's group.
-// The backend's own manifest (ManifestProvider) is the source of truth. Only
+// The backend's own group (GroupDefinitionProvider) is the source of truth. Only
 // when a backend advertises none, so the router does not know what it serves,
 // does it fall back to the manifest compiled into this binary for the group
 // (resource.AppManifests). That manifest is a best guess: the backend may run
@@ -490,24 +505,75 @@ func manifestsByGroup(manifests []*app.ManifestData) map[string]*app.ManifestDat
 	return out
 }
 
+func backendGroupDefinition(b Backend) (manifest.GroupDefinition, bool) {
+	provider, ok := b.(GroupDefinitionProvider)
+	if !ok {
+		return manifest.GroupDefinition{}, false
+	}
+	return provider.GroupDefinition()
+}
+
+// backendManifest is the backend's group as an app manifest, which discovery
+// still publishes. The app is named by the plugin's ID, by which clients find
+// its pages and translations, or by the group when no plugin serves it. It is
+// false when the backend has no group, or it does not convert.
 func backendManifest(b Backend) (*app.ManifestData, bool) {
-	provider, ok := b.(ManifestProvider)
+	group, ok := backendGroupDefinition(b)
 	if !ok {
 		return nil, false
 	}
-	manifest, ok := provider.Manifest()
-	return manifest, ok && manifest != nil
+	m, err := manifestcompat.AppManifest(publishedGroup(group))
+	if err != nil {
+		return nil, false
+	}
+	m.AppName, m.AppDisplayName = group.Group, group.Group
+	if p, ok := b.(PluginStatusProvider); ok {
+		if plugin, ok := p.PluginStatus(); ok && plugin.ID != "" {
+			m.AppName = plugin.ID
+		}
+	}
+	return m, true
+}
+
+// publishedGroup is group with every hook run by the plugin, which is how an
+// app manifest says a kind has one. An app manifest can't name a script or a
+// version-specific conversion, and discovery only says which hooks a kind has.
+func publishedGroup(group manifest.GroupDefinition) manifest.GroupDefinition {
+	out := group.DeepCopy()
+	asPlugin := func(hook *manifest.AdmissionHook) {
+		if hook.Default != nil {
+			hook.Default = &manifest.HookHandler{Engine: "plugin"}
+		}
+		for version := range hook.Versions {
+			hook.Versions[version] = manifest.HookHandler{Engine: "plugin"}
+		}
+	}
+	for name, kind := range out.Kinds {
+		if kind.Hooks.Mutation != nil {
+			asPlugin(kind.Hooks.Mutation)
+		}
+		for i := range kind.Hooks.Validation {
+			asPlugin(&kind.Hooks.Validation[i])
+		}
+		if len(kind.Hooks.Conversions) > 0 {
+			kind.Hooks.Conversions = []manifest.ObjectConversion{{Engine: "plugin"}}
+		}
+		out.Kinds[name] = kind
+	}
+	return out
 }
 
 // appManifestJSON renders a manifest as an apps.grafana.app/v1alpha2
 // AppManifest named by its group, which is unique among the served manifests
 // while app names need not be. Operator is left out: its webhook URLs are
 // addresses inside the app's deployment, not part of the API clients call.
-// ExtraPermissions are kept, so whoever deploys the app's backend can read the
-// access it needs from the same document clients read.
+// Access (extra permissions, roles and role bindings) is left out of every
+// document, compiled-in ones too, so none has it: nothing grants access from
+// discovery, and a backend's group holds none.
 func appManifestJSON(manifest *app.ManifestData) ([]byte, error) {
 	data := *manifest
 	data.Operator = nil
+	data.ExtraPermissions, data.Roles, data.RoleBindings = nil, nil, nil
 	spec, err := appmanifestv1alpha2.SpecFromManifestData(data)
 	if err != nil {
 		return nil, err

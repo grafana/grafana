@@ -25,3 +25,7 @@ func (f *FakeFallbackStrategy) IsMatch(_ context.Context, provider string) bool 
 func (f *FakeFallbackStrategy) GetProviderConfig(ctx context.Context, provider string) (map[string]any, error) {
 	return f.ExpectedConfigs[provider], f.ExpectedError
 }
+
+func (f *FakeFallbackStrategy) GetAllProviderConfigs(context.Context) (map[string]map[string]any, error) {
+	return f.ExpectedConfigs, f.ExpectedError
+}

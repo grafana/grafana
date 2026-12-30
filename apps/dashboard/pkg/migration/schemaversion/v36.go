@@ -2,6 +2,7 @@ package schemaversion
 
 import (
 	"context"
+	"maps"
 )
 
 // V36 migrates dashboard datasource references from legacy string format to structured UID-based objects.
@@ -267,9 +268,7 @@ func migratePanelDatasourcesInternal(panelMap map[string]interface{}, index *Dat
 				if !isMixed {
 					// Spread the panel datasource properties (mimics frontend: { ...panel.datasource })
 					result := make(map[string]interface{})
-					for k, v := range panelDS {
-						result[k] = v
-					}
+					maps.Copy(result, panelDS)
 					targetMap["datasource"] = result
 				} else {
 					// Frontend: target.datasource = migrateDatasourceNameToRef(target.datasource, { returnDefaultAsNull: false });

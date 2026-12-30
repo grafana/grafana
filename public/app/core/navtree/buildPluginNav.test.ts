@@ -427,7 +427,7 @@ describe('applyPluginNav', () => {
 
       expect(findById(merged, 'plugin-page-grafana-unifiedresourceview-app')).toMatchObject({
         text: 'Resources',
-        icon: 'layers',
+        icon: 'gf-resources',
         url: '/a/grafana-unifiedresourceview-app/resources',
         children: [],
       });

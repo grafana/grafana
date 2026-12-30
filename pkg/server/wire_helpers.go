@@ -20,6 +20,7 @@ import (
 	querycachingmigrator "github.com/grafana/grafana/pkg/registry/apps/querycaching/migrator"
 	shorturlmigration "github.com/grafana/grafana/pkg/registry/apps/shorturl"
 	shorturlmigrator "github.com/grafana/grafana/pkg/registry/apps/shorturl/migrator"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
 	unifiedmigrations "github.com/grafana/grafana/pkg/storage/unified/migrations"
 )
 
@@ -39,6 +40,7 @@ func ProvideMigrationRegistry(
 	starsMigrator legacystars.StarsMigrator,
 	preferencesMigrator legacypreferences.PreferencesMigrator,
 	queryCacheConfigMigrator querycachingmigrator.QueryCacheConfigMigrator,
+	appSettingsMigrator appsettings.SettingsMigrator,
 ) *unifiedmigrations.MigrationRegistry {
 	r := unifiedmigrations.NewMigrationRegistry()
 	r.Register(dashboardmigration.FoldersDashboardsMigration(dashMigrator))
@@ -50,5 +52,6 @@ func ProvideMigrationRegistry(
 	r.Register(collectionsmigration.StarsMigration(starsMigrator))
 	r.Register(preferencesmigration.PreferencesMigration(preferencesMigrator))
 	r.Register(querycachingmigration.QueryCacheConfigMigration(queryCacheConfigMigrator))
+	r.Register(appsettings.SettingsMigration(appSettingsMigrator))
 	return r
 }

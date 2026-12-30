@@ -14,7 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
-// TestServiceIdentityTokenPermissionsCoverMapper ensures that every (group, resource, verb)
+// TestServiceIdentityTokenPermissionsCoverMapper ensures that every (group, resource, subresource, verb)
 // combination defined in the rbac mapper is also covered by the service identity's
 // delegated permissions in pkg/apimachinery/identity/context.go.
 //
@@ -40,7 +40,7 @@ func TestServiceIdentityTokenPermissionsCoverMapper(t *testing.T) {
 
 	// Sanity-check the test setup: a non-TypeAccessPolicy caller should be evaluated
 	// against DelegatedPermissions, and the token must be non-empty.
-	probe := authzlib.CheckServicePermissions(caller, "dashboard.grafana.app", "dashboards", utils.VerbGet)
+	probe := authzlib.CheckServicePermissions(caller, "dashboard.grafana.app", "dashboards", "", utils.VerbGet)
 	assert.False(t, probe.ServiceCall, "test caller must not be a service call so DelegatedPermissions are evaluated")
 	assert.NotEmpty(t, probe.Permissions, "service identity delegated permissions must be populated")
 
@@ -49,33 +49,32 @@ func TestServiceIdentityTokenPermissionsCoverMapper(t *testing.T) {
 		t.Fatal("NewMapperRegistry did not return the expected mapper type")
 	}
 
-	// Subresources share their base resource for token permission checks.
-	type triple struct{ group, resource, verb string }
-	checks := map[triple]struct{}{}
+	type permissionCheck struct{ group, resource, subresource, verb string }
+	checks := map[permissionCheck]struct{}{}
 
 	for group, resources := range registry {
 		for apiResource, tr := range resources {
-			resource, _, _ := strings.Cut(apiResource, "/")
+			resource, subresource, _ := strings.Cut(apiResource, "/")
 			for verb := range tr.verbMapping {
-				checks[triple{group, resource, verb}] = struct{}{}
+				checks[permissionCheck{group, resource, subresource, verb}] = struct{}{}
 			}
 		}
 	}
 
-	// Sanity: the mapper should contribute a non-trivial number of triples; if it
+	// Sanity: the mapper should contribute a non-trivial number of checks; if it
 	// drops to zero the iteration above is broken and the rest of the test would
 	// silently pass.
-	assert.GreaterOrEqual(t, len(checks), 50, "expected the mapper to yield many (group,resource,verb) triples")
+	assert.GreaterOrEqual(t, len(checks), 50, "expected the mapper to yield many permission checks")
 
 	for c := range checks {
-		t.Run(fmt.Sprintf("%s/%s:%s", c.group, c.resource, c.verb), func(t *testing.T) {
-			res := authzlib.CheckServicePermissions(caller, c.group, c.resource, c.verb)
+		t.Run(fmt.Sprintf("%s/%s/%s:%s", c.group, c.resource, c.subresource, c.verb), func(t *testing.T) {
+			res := authzlib.CheckServicePermissions(caller, c.group, c.resource, c.subresource, c.verb)
 			assert.True(t, res.Allowed,
-				"service identity must allow group=%q resource=%q verb=%q; "+
+				"service identity must allow group=%q resource=%q subresource=%q verb=%q; "+
 					"add %q (or a covering wildcard) to serviceIdentityTokenPermissions in "+
 					"pkg/apimachinery/identity/context.go",
-				c.group, c.resource, c.verb,
-				fmt.Sprintf("%s/%s:*", c.group, c.resource),
+				c.group, c.resource, c.subresource, c.verb,
+				fmt.Sprintf("%s:*", c.group),
 			)
 		})
 	}

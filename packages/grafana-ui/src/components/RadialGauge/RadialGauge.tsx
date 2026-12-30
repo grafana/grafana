@@ -10,6 +10,7 @@ import {
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 
+import { useRemovalUsage } from '../../graveyard/removalUsage';
 import { useTheme2 } from '../../themes/ThemeContext';
 import { Box } from '../Layout/Box/Box';
 
@@ -83,8 +84,11 @@ export interface RadialGaugeProps {
 
 /**
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/plugins-radialgauge--docs
+ *
+ * @deprecated Use `PanelRenderer` from `@grafana/runtime` with `pluginId="gauge"` to render a gauge.
  */
 export function RadialGauge(props: RadialGaugeProps) {
+  useRemovalUsage('RadialGauge');
   const {
     width = 256,
     height = 256,

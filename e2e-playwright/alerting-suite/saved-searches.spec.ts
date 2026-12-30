@@ -7,7 +7,6 @@ import { test, expect } from '@grafana/plugin-e2e';
 test.use({
   featureToggles: {
     alertingListViewV2: true,
-    alertingFilterV2: true,
   },
 });
 

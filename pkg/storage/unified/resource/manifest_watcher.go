@@ -531,11 +531,11 @@ func (w *ManifestWatcher) list(ctx context.Context, src manifestSource, prev map
 
 // searchManifest drops what the discovery endpoint leaves out, so both sources
 // publish the same data and switching between them does not force a reindex.
-// Search reads neither field.
+// Search reads none of these fields.
 func searchManifest(m *app.ManifestData) *app.ManifestData {
 	out := *m
 	out.Operator = nil
-	out.ExtraPermissions = nil
+	out.ExtraPermissions, out.Roles, out.RoleBindings = nil, nil, nil
 	return &out
 }
 

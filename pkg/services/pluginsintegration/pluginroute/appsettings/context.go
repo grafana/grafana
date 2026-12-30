@@ -23,6 +23,9 @@ func (b *Builder) getSettings(ctx context.Context) (*apppluginV0.Settings, plugi
 		Version:  apppluginV0.VERSION,
 		Resource: apppluginV0.APP_RESOURCE_NAME,
 	}, apppluginV0.INSTANCE_NAME)
+	if k8serrors.IsNotFound(err) {
+		return nil, nil, k8serrors.NewBadRequest("plugin is not enabled")
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -30,10 +33,6 @@ func (b *Builder) getSettings(ctx context.Context) (*apppluginV0.Settings, plugi
 	if !ok {
 		return nil, nil, fmt.Errorf("unexpected type %T when getting plugin settings", raw)
 	}
-	if !settings.Spec.Enabled {
-		return nil, nil, k8serrors.NewBadRequest("plugin is not enabled")
-	}
-
 	if len(settings.Secure) < 1 {
 		return settings, pluginsettings.EmptyDecryptedSecureJSONLoader, nil
 	}
@@ -127,7 +126,7 @@ func (b *Builder) getPluginContext(ctx context.Context) (context.Context, backen
 		return ctx, backend.PluginContext{}, err
 	}
 	instance := &backend.AppInstanceSettings{APIVersion: apppluginV0.VERSION}
-	instance.JSONData, err = json.Marshal(settings.Spec.JsonData)
+	instance.JSONData, err = json.Marshal(settings.Spec)
 	if err != nil {
 		return ctx, backend.PluginContext{}, fmt.Errorf("error marshalling JsonData: %w", err)
 	}
@@ -135,5 +134,19 @@ func (b *Builder) getPluginContext(ctx context.Context) (context.Context, backen
 	if err != nil {
 		return ctx, backend.PluginContext{}, fmt.Errorf("error decrypting secure values: %w", err)
 	}
+	instance.Updated = settingsUpdated(settings)
 	return b.contextProvider.PluginContextForApp(ctx, b.pluginJSON.ID, instance)
+}
+
+// settingsUpdated tells when the settings last changed. The SDK only replaces a
+// cached app instance when Updated changes, so it must move on every update.
+// Unified storage records updates in an annotation, while the legacy store puts
+// the last update in the creation timestamp.
+func settingsUpdated(settings *apppluginV0.Settings) time.Time {
+	if obj, err := utils.MetaAccessor(settings); err == nil {
+		if updated, err := obj.GetUpdatedTimestamp(); err == nil && updated != nil {
+			return *updated
+		}
+	}
+	return settings.CreationTimestamp.Time
 }
