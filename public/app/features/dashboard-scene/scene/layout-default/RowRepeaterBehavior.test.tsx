@@ -37,6 +37,7 @@ describe('RowRepeaterBehavior', () => {
   describe('Given scene with variable with 5 values', () => {
     let scene: DashboardScene, grid: SceneGridLayout, repeatBehavior: RowRepeaterBehavior;
     let gridStateUpdates: unknown[];
+    let deactivateScene: () => void;
 
     beforeEach(async () => {
       ({ scene, grid, repeatBehavior } = buildScene({ variableQueryTime: 0 }));
@@ -44,8 +45,12 @@ describe('RowRepeaterBehavior', () => {
       gridStateUpdates = [];
       grid.subscribeToState((state) => gridStateUpdates.push(state));
 
-      activateFullSceneTree(scene);
+      deactivateScene = activateFullSceneTree(scene);
       await new Promise((r) => setTimeout(r, 1));
+    });
+
+    afterEach(() => {
+      deactivateScene();
     });
 
     it('Should repeat row', () => {
@@ -95,7 +100,9 @@ describe('RowRepeaterBehavior', () => {
           return [child.state.key];
         });
 
-      const deactivate = activateFullSceneTree(movedRow);
+      // Simulate React unmounting the original row after the drag, before undo.
+      deactivateScene();
+      deactivateScene = activateFullSceneTree(scene);
       const after = grid.state.children;
       grid.setState({ children: before });
       expect(grid.state.children[1] === row).toBe(true);
@@ -111,7 +118,6 @@ describe('RowRepeaterBehavior', () => {
           ? ['grid-item-1', 'griditem-no-row', 'grid-item-2', 'grid-item-3']
           : ['griditem-no-row', 'grid-item-1', 'grid-item-2', 'grid-item-3']
       );
-      deactivate();
     });
 
     it('Repeated rows should be read only', () => {
