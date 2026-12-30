@@ -49,6 +49,8 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	defer span.End()
 
 	start := time.Now()
+	var rerankDuration time.Duration
+	coreOutcome := "failed"
 	// Labels captured before validation so the missing-key early returns
 	// still observe a labeled sample, mirroring VectorSearch.
 	legacyKey := req.GetKey() //nolint:staticcheck // Continue accepting requests from older clients.
@@ -59,9 +61,16 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		if clusterScoped {
 			metricGroup, metricResource = GlobalSearchGroup, "cluster_search"
 		}
+		elapsed := time.Since(start)
+		statusCode := status.Code(retErr).String()
+		source := hybridSearchSource(ctx)
 		metricutil.ObserveWithExemplar(ctx,
-			s.vectorMetrics.HybridSearchDuration.WithLabelValues(metricGroup, metricResource, status.Code(retErr).String(), hybridSearchSource(ctx)),
-			time.Since(start).Seconds(),
+			s.vectorMetrics.HybridSearchDuration.WithLabelValues(metricGroup, metricResource, statusCode, source),
+			elapsed.Seconds(),
+		)
+		metricutil.ObserveWithExemplar(ctx,
+			s.vectorMetrics.HybridSearchCoreDuration.WithLabelValues(metricGroup, metricResource, statusCode, source, coreOutcome),
+			(elapsed - rerankDuration).Seconds(),
 		)
 	}()
 
@@ -135,7 +144,9 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		results = interleaveHybridCandidates(candidates)
 	}
 	if !req.SkipRerank {
+		rerankStart := time.Now()
 		results, err = s.rerankHybridResults(phaseCtx, semanticQuery, results, req.MinRelevance)
+		rerankDuration = time.Since(rerankStart)
 		if err != nil {
 			return nil, err
 		}
@@ -152,6 +163,10 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 		if target.kind != "" {
 			kinds[target.key.Group+"/"+target.key.Resource] = target.kind
 		}
+	}
+	coreOutcome = "degraded"
+	if semanticEnabled {
+		coreOutcome = "full"
 	}
 	return &resourcepb.HybridSearchResponse{Results: results, Kinds: kinds}, nil
 }
