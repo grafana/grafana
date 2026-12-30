@@ -31,6 +31,15 @@ func (grw *gzipResponseWriter) Write(p []byte) (int, error) {
 	return grw.w.Write(p)
 }
 
+func (grw *gzipResponseWriter) Flush() {
+	// Flush pending records before flushing HTTP. A flush before the first write
+	// must not start a gzip body, especially for 204 and 304 responses.
+	if grw.Size() > 0 {
+		_ = grw.w.Flush() // Close reports any compressor error.
+	}
+	grw.ResponseWriter.Flush()
+}
+
 func (grw *gzipResponseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	return hijack(grw.ResponseWriter)
 }

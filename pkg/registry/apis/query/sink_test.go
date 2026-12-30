@@ -2,9 +2,12 @@ package query
 
 import (
 	"bufio"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -195,6 +198,130 @@ func TestStreamSinkFail(t *testing.T) {
 				assert.Equal(t, tt.wantReason, status["reason"])
 			}
 			assert.True(t, rec.Flushed)
+		})
+	}
+}
+
+func gunzip(t *testing.T, body []byte) string {
+	t.Helper()
+	r, err := gzip.NewReader(bytes.NewReader(body))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, r.Close()) })
+	out, err := io.ReadAll(r)
+	require.NoError(t, err, "the compressed stream must be complete")
+	return string(out)
+}
+
+func assertFirstRecordFlushed(t *testing.T, body []byte) {
+	t.Helper()
+	r, err := gzip.NewReader(bytes.NewReader(body))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, r.Close()) })
+	// The stream has no trailer yet, but the first line must already be readable.
+	line, err := bufio.NewReader(r).ReadString('\n')
+	require.NoError(t, err)
+	assert.Contains(t, line, `"refId":"A"`)
+}
+
+func TestStreamSinkGzip(t *testing.T) {
+	t.Run("compresses the stream and sends every record as it is written", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		sink := newStreamSink(rec)
+		sink.gzip = true
+
+		require.NoError(t, sink.OnChunk(frameChunk("A", "0")))
+		assertFirstRecordFlushed(t, rec.Body.Bytes())
+		require.NoError(t, sink.OnChunk(frameChunk("B", "0")))
+		assert.Equal(t, http.StatusOK, sink.finish())
+
+		assert.Equal(t, "gzip", rec.Header().Get("Content-Encoding"))
+		assert.Equal(t, "Accept-Encoding", rec.Header().Get("Vary"))
+		assert.Equal(t, "text/jsonl", rec.Header().Get("Content-Type"))
+		lines := readLines(t, gunzip(t, rec.Body.Bytes()))
+		require.Len(t, lines, 2)
+		assert.Equal(t, "A", lines[0]["refId"])
+		assert.Equal(t, "B", lines[1]["refId"])
+	})
+
+	t.Run("a failure is the last line of the compressed stream", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		sink := newStreamSink(rec)
+		sink.gzip = true
+
+		require.NoError(t, sink.OnChunk(frameChunk("A", "0")))
+		sink.fail(canceledContext(), context.Canceled)
+
+		lines := readLines(t, gunzip(t, rec.Body.Bytes()))
+		require.Len(t, lines, 2)
+		assert.Equal(t, "Status", lines[1]["kind"])
+	})
+
+	t.Run("an empty stream is a valid compressed response", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		sink := newStreamSink(rec)
+		sink.gzip = true
+
+		assert.Equal(t, http.StatusOK, sink.finish())
+
+		assert.Equal(t, "gzip", rec.Header().Get("Content-Encoding"))
+		assert.Empty(t, gunzip(t, rec.Body.Bytes()))
+	})
+
+	t.Run("a stream that wrote nothing answers with a regular, uncompressed error", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		sink := newStreamSink(rec)
+		sink.gzip = true
+		bad := &pluginv2.QueryChunkedDataResponse{RefId: "A", FrameId: "0", Format: pluginv2.DataFrameFormat_ARROW, Frame: []byte("not arrow")}
+
+		require.Error(t, sink.OnChunk(bad))
+		require.False(t, sink.committed())
+		sink.abort()
+
+		assert.Empty(t, rec.Body.Bytes())
+		assert.Empty(t, rec.Header().Get("Content-Encoding"))
+		assert.Empty(t, rec.Header().Get("Vary"))
+	})
+
+	t.Run("compresses only when the client accepts gzip", func(t *testing.T) {
+		req := func(acceptEncoding string) *http.Request {
+			r := httptest.NewRequest(http.MethodPost, "/query", nil)
+			if acceptEncoding != "" {
+				r.Header.Set("Accept-Encoding", acceptEncoding)
+			}
+			return r
+		}
+		assert.True(t, useGzip(req("gzip, deflate, br, zstd")))
+		assert.False(t, useGzip(req("br, zstd")))
+		assert.False(t, useGzip(req("")))
+	})
+}
+
+// Fail the next write after the first record has been flushed.
+type failingGzipWriter struct {
+	*httptest.ResponseRecorder
+	err error
+}
+
+func (w failingGzipWriter) Write(b []byte) (int, error) {
+	if w.Flushed {
+		return 0, w.err
+	}
+	return w.ResponseRecorder.Write(b)
+}
+
+func TestStreamSinkGzipErrors(t *testing.T) {
+	for _, stage := range []string{"flush", "close"} {
+		t.Run(stage, func(t *testing.T) {
+			sink := newStreamSink(failingGzipWriter{httptest.NewRecorder(), io.ErrClosedPipe})
+			sink.gzip = true
+			require.NoError(t, sink.OnChunk(frameChunk("A", "0")))
+			if stage == "flush" {
+				require.ErrorIs(t, sink.OnChunk(frameChunk("B", "0")), io.ErrClosedPipe)
+			}
+			sink.finish()
+			require.ErrorIs(t, sink.w.gzipErr, io.ErrClosedPipe)
+			require.ErrorContains(t, sink.w.gzipErr, stage+" gzip stream")
+			require.Nil(t, sink.gz)
 		})
 	}
 }
