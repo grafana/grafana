@@ -12,6 +12,7 @@ import { RuleAction } from '../../hooks/abilities/types';
 import { useAlertRulesNav } from '../../navigation/useAlertRulesNav';
 import { grafanaRulesNav } from '../../utils/navigation';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
+import { ExportNewRuleButton } from '../components/ExportNewRuleButton';
 import { FilterSidebarLayout } from '../rule-search/FilterSidebar';
 import { RuleListModeToggle } from '../rule-search/RuleListModeToggle';
 import { RuleSearchInput } from '../rule-search/RuleSearchInput';
@@ -99,6 +100,7 @@ function AlertRulesPageHeader() {
           <Trans i18nKey="alerting.gma-rule-list.header.new-alert-rule">New alert rule</Trans>
         </LinkButton>
       )}
+      <ExportNewRuleButton kind="AlertRule" />
       <Dropdown overlay={moreMenu}>
         <MoreButton />
       </Dropdown>

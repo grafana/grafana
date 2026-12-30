@@ -11,6 +11,7 @@ import { RuleAction } from '../../hooks/abilities/types';
 import { useRecordingRulesNav } from '../../navigation/useAlertRulesNav';
 import { grafanaRulesNav } from '../../utils/navigation';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
+import { ExportNewRuleButton } from '../components/ExportNewRuleButton';
 import { FilterSidebarLayout } from '../rule-search/FilterSidebar';
 import { RuleListModeToggle } from '../rule-search/RuleListModeToggle';
 import { RuleSearchInput } from '../rule-search/RuleSearchInput';
@@ -83,14 +84,15 @@ function RecordingRulesPageHeader() {
   const { granted: createAllowed } = useGlobalRuleAbility(RuleAction.Create);
   const canCreate = createAllowed && config.unifiedAlerting.recordingRulesEnabled;
 
-  if (!canCreate) {
-    return null;
-  }
-
   return (
-    <LinkButton href={grafanaRulesNav.newRecordingRuleLink()} icon="plus" variant="primary">
-      <Trans i18nKey="alerting.gma-rule-list.recording-rules.header.new-rule">New recording rule</Trans>
-    </LinkButton>
+    <Stack direction="row" gap={1} alignItems="center">
+      {canCreate && (
+        <LinkButton href={grafanaRulesNav.newRecordingRuleLink()} icon="plus" variant="primary">
+          <Trans i18nKey="alerting.gma-rule-list.recording-rules.header.new-rule">New recording rule</Trans>
+        </LinkButton>
+      )}
+      <ExportNewRuleButton kind="RecordingRule" />
+    </Stack>
   );
 }
 
