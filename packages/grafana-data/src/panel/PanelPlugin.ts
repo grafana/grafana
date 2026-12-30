@@ -491,7 +491,7 @@ export class PanelPlugin<
    * without consulting the supplier. See {@link SystemTransformationsSupplier} for what it may
    * return and {@link SystemTransformations} for the two positions.
    *
-   * The transformations editor shows them as read-only rows under "Panel transformations".
+   * The query editor shows them as locked cards in its Transformations section.
    *
    * @example
    * ```typescript

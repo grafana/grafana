@@ -62,14 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Přidat",
-      "aria-label-delete": "Odstranit",
+      "aria-label-delete-entry": "",
       "label-content-type": "",
-      "placeholder-key": "Klíč",
-      "placeholder-name": "Název",
-      "placeholder-value": "Hodnota"
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Typ"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1314,10 +1314,12 @@
         "title": {
           "apiprovisioning-format": "Formát zajišťování API",
           "fileprovisioning-format": "Formát zajišťování souborů",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Formát zajišťování Terraform"
         }
       },
       "file-provisioning": "Formát {{name}} je platný pouze pro zajištění souboru. <3>Další informace najdete v dokumentaci.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "Formát {{name}} je platný pouze pro zajištění Terraformu. <3>Další informace najdete v dokumentaci.</3>"
     },
     "file-export-preview": {
@@ -1491,6 +1493,7 @@
         "delete-confirm-title": "Odstranit pravidlo výstrahy",
         "delete-error": "Pravidlo se nepodařilo odstranit",
         "duplicate": "Duplikovat",
+        "export": "",
         "manage-enrichments": "Spravovat rozšiřující moduly",
         "pause": "Pozastavit",
         "pause-action": "pozastavit",
@@ -1621,6 +1624,7 @@
         "delete-confirm-title": "Odstranit pravidlo nahrávání",
         "delete-error": "Pravidlo se nepodařilo odstranit",
         "duplicate": "Duplikovat",
+        "export": "",
         "pause": "Pozastavit",
         "pause-action": "pozastavit",
         "pause-error": "Pravidlo se nepodařilo {{action}}",
@@ -2078,6 +2082,11 @@
         "description": "Zadejte a vyhledejte existující jmenný prostor",
         "label": "Jmenný prostor"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Importovat pravidla výstrah",
       "pause": {
         "label": "Pozastavit importovaná pravidla pro upozorňování"
@@ -2389,6 +2398,11 @@
       "new-integration-description": "Automaticky se vytvoří nová integrace IRM bez eskalačních řetězců",
       "recommended": "Doporučeno",
       "validation-failed": "Název integrace IRM se nepodařilo ověřit. Je k dispozici OnCall API?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Název",
@@ -17191,6 +17205,12 @@
       "heading": "{{type}} {{name}}",
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Kumulované položky editoru"
+    },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
     },
     "transformation-debug": {
       "copy-input-data": "Kopírovat vstupní data do schránky",

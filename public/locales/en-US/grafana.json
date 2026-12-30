@@ -16888,6 +16888,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Stacked editor items"
     },
+    "system-transformations": {
+      "custom-name": "Custom transformation (code defined)",
+      "group-label-append": "Panel transformations, applied after your transformations",
+      "group-label-prepend": "Panel transformations, applied before your transformations",
+      "tooltip": "Added automatically by the panel. Read-only."
+    },
     "transformation-debug": {
       "copy-input-data": "Copy input data to clipboard",
       "copy-output-data": "Copy output data to clipboard",

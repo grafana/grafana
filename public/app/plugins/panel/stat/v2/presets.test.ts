@@ -1,4 +1,5 @@
 import { createDataFrame, FieldType, getPanelDataSummary } from '@grafana/data';
+import { BigValueColorMode } from '@grafana/schema';
 
 import { statV2PresetsSupplier } from './presets';
 
@@ -68,6 +69,16 @@ describe('statV2PresetsSupplier', () => {
     for (const preset of [...presetsFor(1), ...presetsFor(3), ...presetsFor(6)]) {
       expect(preset.options).not.toHaveProperty('textMode');
       expect(preset.options).not.toHaveProperty('showPercentChange');
+    }
+  });
+
+  it.each([1, 3, 6])('preserves the saved v1 solid background when applying presets for %i frames', (count) => {
+    const savedOptions = { colorMode: BigValueColorMode.BackgroundSolid };
+
+    for (const preset of presetsFor(count)) {
+      const options = { ...savedOptions, ...preset.options };
+
+      expect(options.colorMode).toBe(BigValueColorMode.BackgroundSolid);
     }
   });
 

@@ -62,14 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Adicionar",
-      "aria-label-delete": "Excluir",
+      "aria-label-delete-entry": "",
       "label-content-type": "",
-      "placeholder-key": "Chave",
-      "placeholder-name": "Nome",
-      "placeholder-value": "Valor"
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Tipo"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1300,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "Formato de provisionamento de API",
           "fileprovisioning-format": "Formato de provisionamento de arquivos",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Formato de provisionamento de Terraform"
         }
       },
       "file-provisioning": "O formato {{name}} só é válido para o provisionamento de arquivos. <3>Leia mais na documentação.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "O formato {{name}} só é válido para o provisionamento do Terraform. <3>Leia mais na documentação.</3>"
     },
     "file-export-preview": {
@@ -1477,6 +1479,7 @@
         "delete-confirm-title": "Excluir regra de alerta",
         "delete-error": "Falha ao excluir a regra",
         "duplicate": "Duplicar",
+        "export": "",
         "manage-enrichments": "Gerenciar aprimoramentos",
         "pause": "Pausar",
         "pause-action": "pausar",
@@ -1595,6 +1598,7 @@
         "delete-confirm-title": "Excluir regra de registro",
         "delete-error": "Falha ao excluir a regra",
         "duplicate": "Duplicar",
+        "export": "",
         "pause": "Pausar",
         "pause-action": "pausar",
         "pause-error": "Falha ao {{action}} regra",
@@ -2046,6 +2050,11 @@
         "description": "Digite para pesquisar uma nomenclatura existente",
         "label": "Nomenclatura"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Importar regras de alerta",
       "pause": {
         "label": "Pausar regras de alerta importadas"
@@ -2347,6 +2356,11 @@
       "new-integration-description": "Uma nova integração de IRM sem cadeias de encaminhamento será criada automaticamente",
       "recommended": "Recomendado",
       "validation-failed": "Falha ao validar o nome da integração de IRM. A API OnCall está disponível?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Nome",
@@ -16871,6 +16885,12 @@
       "heading": "{{type}} {{name}}",
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Itens do editor empilhados"
+    },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
     },
     "transformation-debug": {
       "copy-input-data": "Copiar dados de entrada para a área de transferência",
