@@ -982,6 +982,85 @@ func (h *hangingRepository) Test(ctx context.Context) (*provisioning.TestResults
 	return nil, ctx.Err()
 }
 
+type maskedTimeoutRepository struct {
+	mockRepository
+}
+
+func (m *maskedTimeoutRepository) Test(ctx context.Context) (*provisioning.TestResults, error) {
+	<-ctx.Done()
+	return &provisioning.TestResults{
+		Code:   401,
+		Errors: []provisioning.ErrorDetails{{Detail: "unauthorized"}},
+	}, nil
+}
+
+func TestRefreshHealthWithPatchOps_MaskedTimeoutPreservesStatus(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		metrics := NewMockHealthMetricsRecorder(t)
+		metrics.EXPECT().RecordHealthCheck("repository", mock.Anything, mock.Anything, mock.Anything).Return().Once()
+		hc := NewRepositoryHealthChecker(nil, repository.NewTester(), metrics)
+		status := provisioning.RepositoryHealthStatus{Healthy: true, Checked: time.Now().UnixMilli()}
+		config := &provisioning.Repository{Status: provisioning.RepositoryStatus{Health: status}}
+
+		start := time.Now()
+		result, err := hc.RefreshHealthWithPatchOps(t.Context(), &maskedTimeoutRepository{mockRepository{config: config}})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorContains(t, err, "timed out after 30s")
+		assert.Equal(t, healthCheckTimeout, time.Since(start))
+		assert.Empty(t, result.PatchOps)
+		assert.Equal(t, status, config.Status.Health)
+	})
+}
+
+func TestRefreshHealthWithPatchOps_MaskedParentCancellationPreservesStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		ctx               func(context.Context) (context.Context, context.CancelFunc)
+		err               error
+		cancelImmediately bool
+	}{
+		{name: "canceled", ctx: context.WithCancel, err: context.Canceled, cancelImmediately: true},
+		{name: "deadline", ctx: func(parent context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(parent, time.Second)
+		}, err: context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				metrics := NewMockHealthMetricsRecorder(t)
+				metrics.EXPECT().RecordHealthCheck("repository", "error", mock.Anything, mock.Anything).Return().Once()
+				hc := NewRepositoryHealthChecker(nil, repository.NewTester(), metrics)
+				status := provisioning.RepositoryHealthStatus{Healthy: true, Checked: time.Now().UnixMilli()}
+				config := &provisioning.Repository{Status: provisioning.RepositoryStatus{Health: status}}
+				ctx, cancel := tc.ctx(t.Context())
+				defer cancel()
+				if tc.cancelImmediately {
+					cancel()
+				}
+
+				result, err := hc.RefreshHealthWithPatchOps(ctx, &maskedTimeoutRepository{mockRepository{config: config}})
+				require.ErrorIs(t, err, tc.err)
+				assert.NotErrorIs(t, err, repository.ErrServerUnavailable)
+				assert.NotContains(t, err.Error(), "timed out after 30s")
+				assert.Empty(t, result.PatchOps)
+				assert.Equal(t, status, config.Status.Health)
+			})
+		})
+	}
+}
+
+func TestRefreshHealthWithPatchOps_ProviderDeadlineDoesNotBecomeHealthTimeout(t *testing.T) {
+	metrics := NewMockHealthMetricsRecorder(t)
+	metrics.EXPECT().RecordHealthCheck("repository", "error", mock.Anything, mock.Anything).Return().Once()
+	hc := NewRepositoryHealthChecker(nil, repository.NewTester(), metrics)
+	config := &provisioning.Repository{}
+
+	result, err := hc.RefreshHealthWithPatchOps(t.Context(), &mockRepository{config: config, testError: context.DeadlineExceeded})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.NotErrorIs(t, err, repository.ErrServerUnavailable)
+	assert.NotContains(t, err.Error(), "timed out after 30s")
+	assert.Empty(t, result.PatchOps)
+}
+
 func TestRefreshHealthWithPatchOps_HangingRepositoryTimesOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		mockFactory := repository.NewMockFactory(t)

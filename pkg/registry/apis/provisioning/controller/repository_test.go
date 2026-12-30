@@ -5670,12 +5670,21 @@ func TestRepositoryController_ServiceUnavailableRetriesUpToMaxAttempts(t *testin
 	previousHandlers := utilruntime.ErrorHandlers
 	utilruntime.ErrorHandlers = previousHandlers[:1]
 	t.Cleanup(func() { utilruntime.ErrorHandlers = previousHandlers })
+	var healthErr error
+	synctest.Test(t, func(t *testing.T) {
+		metrics := NewMockHealthMetricsRecorder(t)
+		metrics.EXPECT().RecordHealthCheck("repository", "error", mock.Anything, mock.Anything).Return().Once()
+		hc := NewRepositoryHealthChecker(nil, repository.NewTester(), metrics)
+		_, healthErr = hc.RefreshHealthWithPatchOps(t.Context(), &hangingRepository{mockRepository{config: &provisioning.Repository{}}})
+		require.ErrorIs(t, healthErr, context.DeadlineExceeded)
+	})
 
 	for name, processErr := range map[string]error{
 		"service unavailable":    apierrors.NewServiceUnavailable("test"),
 		"repository unavailable": repository.ErrServerUnavailable,
 		"wrapped timeout":        fmt.Errorf("get default branch: %w: %w", repository.ErrServerUnavailable, context.DeadlineExceeded),
 		"status write failure":   errors.Join(fmt.Errorf("build: %w", repository.ErrServerUnavailable), errors.New("status write failed")),
+		"health check timeout":   fmt.Errorf("update health status: %w", healthErr),
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -5770,43 +5779,37 @@ func TestRepositoryController_DecryptFailureRetriesUpToMaxAttempts(t *testing.T)
 	assert.Equal(t, int32(maxAttempts), processCount.Load(), "a decrypt outage should retry exactly maxAttempts times then give up")
 }
 
-// TestRepositoryController_NonRetryableErrorIsNotRetried verifies that errors other
-// than ServiceUnavailable are dropped after a single attempt with no re-queue.
+// TestRepositoryController_NonRetryableErrorIsNotRetried verifies that terminal
+// errors leave the worker queue without scheduling a rate-limited retry.
 func TestRepositoryController_NonRetryableErrorIsNotRetried(t *testing.T) {
-	var processCount atomic.Int32
-	processingDone := make(chan struct{})
-
-	rc := &RepositoryController{
-		queue: workqueue.NewTypedRateLimitingQueueWithConfig(
-			workqueue.DefaultTypedControllerRateLimiter[string](),
-			workqueue.TypedRateLimitingQueueConfig[string]{
-				Name: "test-no-retry",
-			},
-		),
-		logger:       logging.DefaultLogger.With("logger", "test"),
-		drainTimeout: 5 * time.Second,
+	for name, processErr := range map[string]error{
+		"ordinary error":  errors.New("some non-retryable error"),
+		"caller deadline": context.DeadlineExceeded,
+		"caller canceled": context.Canceled,
+		"authentication":  apierrors.NewUnauthorized("invalid credentials"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			const key = "test/repo"
+			processCount := 0
+			rc := &RepositoryController{
+				queue: workqueue.NewTypedRateLimitingQueueWithConfig(
+					workqueue.DefaultTypedControllerRateLimiter[string](),
+					workqueue.TypedRateLimitingQueueConfig[string]{Name: "test-no-retry"},
+				),
+				logger: logging.DefaultLogger.With("logger", "test"),
+			}
+			t.Cleanup(rc.queue.ShutDown)
+			rc.processFn = func(string) (string, error) {
+				processCount++
+				return "", processErr
+			}
+			rc.queue.Add(key)
+			require.True(t, rc.processNextWorkItem(t.Context()))
+			assert.Equal(t, 1, processCount)
+			assert.Zero(t, rc.queue.NumRequeues(key), "terminal errors must not schedule a retry")
+			assert.Zero(t, rc.queue.Len(), "terminal errors must leave no ready work")
+		})
 	}
-
-	rc.processFn = func(key string) (string, error) {
-		processCount.Add(1)
-		close(processingDone)
-		return "", errors.New("some non-retryable error")
-	}
-
-	rc.queue.Add("test/repo")
-
-	ctx, cancel := context.WithCancel(t.Context())
-	runDone := make(chan struct{})
-	go func() {
-		rc.Run(ctx, 1, func() {}, func() {})
-		close(runDone)
-	}()
-
-	// Wait for the one expected attempt, then shut down. Once Run returns the count is final.
-	<-processingDone
-	cancel()
-	<-runDone
-	assert.Equal(t, int32(1), processCount.Load(), "non-retryable errors must not be retried")
 }
 
 func TestRepositoryController_Run_DrainWaitsForInFlight(t *testing.T) {

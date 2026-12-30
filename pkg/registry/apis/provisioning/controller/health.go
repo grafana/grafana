@@ -25,6 +25,8 @@ const (
 	healthCheckTimeout = 30 * time.Second
 )
 
+var errRepositoryHealthTimeout = errors.New("repository health check timeout")
+
 // StatusPatcher defines the interface for updating repository status
 //
 //go:generate mockery --name=StatusPatcher
@@ -278,14 +280,16 @@ func (hc *RepositoryHealthChecker) refreshHealth(ctx context.Context, repo repos
 		hc.healthMetricsRecorder.RecordHealthCheck("repository", outcome, cause, time.Since(start).Seconds())
 	}()
 
-	testCtx, cancel := context.WithTimeout(ctx, hc.timeout)
+	testCtx, cancel := context.WithTimeoutCause(ctx, hc.timeout, errRepositoryHealthTimeout)
 	defer cancel()
 
 	res, err := hc.tester.Test(testCtx, repo)
+	if errors.Is(context.Cause(testCtx), errRepositoryHealthTimeout) {
+		err = fmt.Errorf("repository health check timed out after %s: %w: %w", hc.timeout, repository.ErrServerUnavailable, context.DeadlineExceeded)
+	} else if testCtx.Err() != nil && !errors.Is(err, testCtx.Err()) {
+		err = errors.Join(err, testCtx.Err())
+	}
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-			err = fmt.Errorf("repository health check timed out after %s: %w", hc.timeout, err)
-		}
 		outcome = utils.ErrorOutcome
 		cause = classifyHealthCheckErrorCause(err)
 		logger.Error("failed to test repository", "error", err)
