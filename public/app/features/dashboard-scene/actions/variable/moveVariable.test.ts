@@ -3,6 +3,8 @@ import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
 import { AdHocFiltersVariable, CustomVariable, SceneVariableSet, TextBoxVariable, VizPanel } from '@grafana/scenes';
 
+import { ConditionalRenderingVariable } from '../../conditional-rendering/conditions/ConditionalRenderingVariable';
+import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../../scene/layout-auto-grid/AutoGridLayout';
@@ -339,6 +341,44 @@ describe('moveVariable', () => {
       layout.setState({ rows: [...layout.state.rows, rowC] });
 
       expect(validateVariableMove(local, rowC).warnings).toEqual([]);
+    });
+
+    function showWhen(variable: string) {
+      return new ConditionalRenderingGroup({
+        condition: 'and',
+        visibility: 'show',
+        renderHidden: false,
+        result: true,
+        conditions: [new ConditionalRenderingVariable({ variable, operator: '=', value: 'a', result: undefined })],
+      });
+    }
+
+    it('warns when show/hide rules outside the target use the variable', () => {
+      const env = new CustomVariable({ name: 'env', query: 'a,b' });
+      const panel = new AutoGridItem({
+        body: new VizPanel({ title: 'Panel', pluginId: 'table' }),
+        conditionalRendering: showWhen('env'),
+      });
+      const { rowA, rowB } = setup({ dashboardVars: [env], rowAPanels: [panel] });
+      rowA.setState({ conditionalRendering: showWhen('env') });
+
+      expect(validateVariableMove(env, rowB).warnings).toEqual([
+        'Moving $env to Row B breaks references outside it in: show/hide rule of "Panel", show/hide rule of "Row A".',
+      ]);
+      expect(validateVariableMove(env, rowA).warnings).toEqual([]);
+    });
+
+    it('names a panel that repeats by the variable', () => {
+      const env = new CustomVariable({ name: 'env', query: 'a,b' });
+      const repeated = new AutoGridItem({
+        variableName: 'env',
+        body: new VizPanel({ title: 'Repeated', pluginId: 'table' }),
+      });
+      const { rowB } = setup({ dashboardVars: [env], rowAPanels: [repeated] });
+
+      expect(validateVariableMove(env, rowB).warnings).toEqual([
+        'Moving $env to Row B breaks references outside it in: panel "Repeated".',
+      ]);
     });
 
     it('does not report data source macros as missing dependencies', () => {

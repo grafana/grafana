@@ -9,8 +9,9 @@ import {
   isRepeatCloneOrChildOf,
 } from '@grafana/scenes';
 
-import { RowItem } from '../../scene/layout-rows/RowItem';
-import { TabItem } from '../../scene/layout-tabs/TabItem';
+import { type RowItem } from '../../scene/layout-rows/RowItem';
+import { type TabItem } from '../../scene/layout-tabs/TabItem';
+import { isRowItem, isTabItem } from '../../scene/types/LayoutItemTypeGuards';
 import {
   dropPredefinedVariableNamed,
   isVariableEditable,
@@ -29,7 +30,7 @@ import { edit } from '../utils/edit';
 export type VariableMoveTarget = SceneObject;
 
 export function isSectionOwner(obj: SceneObject): obj is RowItem | TabItem {
-  return obj instanceof RowItem || obj instanceof TabItem;
+  return isRowItem(obj) || isTabItem(obj);
 }
 
 /** Edits on repeat clones are discarded, so moves always land on the repeat source. */

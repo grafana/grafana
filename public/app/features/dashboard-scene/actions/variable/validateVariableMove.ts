@@ -10,8 +10,9 @@ import {
   sceneUtils,
 } from '@grafana/scenes';
 
-import { RowItem } from '../../scene/layout-rows/RowItem';
-import { TabItem } from '../../scene/layout-tabs/TabItem';
+import { type RowItem } from '../../scene/layout-rows/RowItem';
+import { type TabItem } from '../../scene/layout-tabs/TabItem';
+import { isTabItem } from '../../scene/types/LayoutItemTypeGuards';
 import { isSceneVariable } from '../../settings/variables/utils';
 import { getRepeatSourceObject } from '../../utils/clone';
 import { isPredefinedOrigin } from '../../utils/predefinedVariables';
@@ -174,7 +175,36 @@ function findReferencesLostByMove(variable: SceneVariable, target: SceneObject) 
       lost.add(describeDependent(obj));
     }
   }
+  for (const owner of findShowHideRuleOwners(dashboard, name)) {
+    if (losesVariable(owner, variable, target)) {
+      lost.add(
+        t('dashboard-scene.move-variable.dependent-rule', 'show/hide rule of {{title}}', {
+          title: quoteTitle(isSectionOwner(owner) ? owner.state.title : findPanel(owner)?.state.title),
+          interpolation: { escapeValue: false },
+        })
+      );
+    }
+  }
   return [...lost];
+}
+
+/**
+ * Rows, tabs and grid items with a show/hide rule on the variable. Rules don't list the variable as a
+ * dependency, and they look it up from the object they belong to.
+ */
+function findShowHideRuleOwners(dashboard: SceneObject, name: string): SceneObject[] {
+  const owners: SceneObject[] = [];
+  sceneGraph.findAllObjects(dashboard, (obj) => {
+    // Matches the state shape, because importing the condition class creates circular dependencies.
+    if ('variable' in obj.state && obj.state.variable === name && 'operator' in obj.state) {
+      const owner = obj.parent?.parent;
+      if (owner) {
+        owners.push(owner);
+      }
+    }
+    return false;
+  });
+  return owners;
 }
 
 const MAX_LISTED_ITEMS = 5;
@@ -198,24 +228,18 @@ function quoteTitle(title: string | undefined): string {
 }
 
 function describeDependent(obj: SceneObject): string {
-  const panel = findClosestPanel(obj);
+  const panel = findPanel(obj);
   if (panel) {
     return t('dashboard-scene.move-variable.dependent-panel', 'panel {{title}}', {
       title: quoteTitle(panel.state.title),
       interpolation: { escapeValue: false },
     });
   }
-  if (obj instanceof TabItem) {
-    return t('dashboard-scene.move-variable.dependent-tab', 'tab title {{title}}', {
-      title: quoteTitle(obj.state.title),
-      interpolation: { escapeValue: false },
-    });
-  }
-  if (obj instanceof RowItem) {
-    return t('dashboard-scene.move-variable.dependent-row', 'row title {{title}}', {
-      title: quoteTitle(obj.state.title),
-      interpolation: { escapeValue: false },
-    });
+  if (isSectionOwner(obj)) {
+    const options = { title: quoteTitle(obj.state.title), interpolation: { escapeValue: false } };
+    return isTabItem(obj)
+      ? t('dashboard-scene.move-variable.dependent-tab', 'tab title {{title}}', options)
+      : t('dashboard-scene.move-variable.dependent-row', 'row title {{title}}', options);
   }
   if (isSceneVariable(obj)) {
     return t('dashboard-scene.move-variable.dependent-variable', 'variable ${{name}}', {
@@ -226,7 +250,11 @@ function describeDependent(obj: SceneObject): string {
   return t('dashboard-scene.move-variable.dependent-other', 'another dashboard item');
 }
 
-function findClosestPanel(obj: SceneObject): VizPanel | undefined {
+/** The panel `obj` belongs to, or the panel inside it when `obj` is a grid item. */
+function findPanel(obj: SceneObject): VizPanel | undefined {
+  if ('body' in obj.state && obj.state.body instanceof VizPanel) {
+    return obj.state.body;
+  }
   return getClosest(obj, (o) => (o instanceof VizPanel ? o : undefined));
 }
 

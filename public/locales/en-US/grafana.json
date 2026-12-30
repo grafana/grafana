@@ -8182,6 +8182,7 @@
       "dependent-other": "another dashboard item",
       "dependent-panel": "panel {{title}}",
       "dependent-row": "row title {{title}}",
+      "dependent-rule": "show/hide rule of {{title}}",
       "dependent-tab": "tab title {{title}}",
       "dependent-variable": "variable ${{name}}",
       "items-and-more": "{{listed}} and {{remaining}} more",

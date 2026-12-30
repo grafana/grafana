@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { logWarning } from '@grafana/runtime';
 import {
+  getClosest,
   sceneGraph,
   type SceneComponentProps,
   SceneObjectBase,
@@ -28,7 +29,6 @@ import { requestVariableMove } from '../actions/variable/requestVariableMove';
 import { getVariableMoveTargetLabel } from '../actions/variable/validateVariableMove';
 import { isSceneVariable } from '../settings/variables/utils';
 import { ObjectsReorderedOnCanvasEvent, DashboardStateChangedEvent } from '../sidebar/events';
-import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { DashboardInteractions } from '../utils/interactions';
 import { getDefaultVizPanel, getLayoutForObject } from '../utils/utils';
 
@@ -476,7 +476,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
           continue;
         }
         const obj = sceneGraph.findObject(dashboard, (o) => o.state.key === key);
-        const owner = dashboardSceneGraph.findSectionOwner(obj ?? undefined);
+        const owner = obj && getClosest(obj, (o) => (isSectionOwner(o) ? o : undefined));
         if (owner) {
           return { target: resolveVariableMoveTarget(owner), hovered: owner };
         }
