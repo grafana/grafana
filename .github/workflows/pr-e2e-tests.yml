@@ -346,3 +346,5 @@ jobs:
         run: ./scripts/ci-frontend-metrics.sh | node .github/workflows/scripts/publish-frontend-metrics.mts
         env:
           GRAFANA_MISC_STATS_API_KEY: ${{ fromJSON(steps.vault-secrets.outputs.secrets).GRAFANA_MISC_STATS_API_KEY }}
+      - name: Audit shared ECharts chunks
+        run: node scripts/echarts/audit.mjs
