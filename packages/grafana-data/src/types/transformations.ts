@@ -74,7 +74,7 @@ export type CustomTransformOperator = (context: DataTransformContext) => MonoTyp
 /**
  * Data handed to a {@link SystemTransformationsSupplier}.
  *
- * @alpha
+ * @beta
  */
 export interface SystemTransformationsContext {
   /** Query result frames, before user transformations and before field overrides */
@@ -85,7 +85,7 @@ export interface SystemTransformationsContext {
  * Read-only transformations a panel requires, grouped by where each runs relative to the
  * transformations the user configured.
  *
- * @alpha
+ * @beta
  */
 export interface SystemTransformations {
   /**
@@ -105,7 +105,7 @@ export interface SystemTransformations {
  * `PanelPlugin.getSystemTransformations` returns, so callers handle neither the array shorthand nor a
  * missing group.
  *
- * @alpha
+ * @beta
  */
 export type ResolvedSystemTransformations = Required<SystemTransformations>;
 
@@ -133,7 +133,7 @@ export type ResolvedSystemTransformations = Required<SystemTransformations>;
  * alerting rule previews and visualization suggestion cards render the untransformed query
  * result — as do scenes built outside dashboards, which construct their own transformer.
  *
- * @alpha
+ * @beta
  */
 export type SystemTransformationsSupplier = (
   ctx: SystemTransformationsContext
