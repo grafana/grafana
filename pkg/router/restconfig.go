@@ -4,12 +4,23 @@ import (
 	"context"
 	"net/http"
 
+	authnlib "github.com/grafana/authlib/authn"
 	clientrest "k8s.io/client-go/rest"
+	"k8s.io/client-go/transport"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apiserver/endpoints/responsewriter"
+	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/services/apiserver/restcfg"
 )
+
+func NewClientTransportWrapper(exchanger authnlib.TokenExchanger) transport.WrapperFunc {
+	return clientauth.NewTokenExchangeTransportWrapper(
+		exchanger,
+		clientauth.NewRequestGroupAudienceProvider(DiscoveryGroup),
+		clientauth.NewStaticNamespaceProvider(clientauth.WildcardNamespace),
+	)
+}
 
 // NewLoopbackRestConfigProvider lets standalone storage look up folders through
 // the router without waiting for an embedded API server to start.

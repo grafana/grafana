@@ -41,10 +41,9 @@ func WithRepositoryFactory(factory repository.Factory) Option {
 }
 
 // WithResourceClients supplies the clients for the resources repositories
-// manage. A host that serves every API group through one config, such as one
-// that routes kinds the router alone serves, passes its factory; the operator
-// then neither builds per-group clients nor watches manifests, which is the
-// host's job.
+// manage, such as the factory of a host that serves every API group through
+// one config. The operator then neither builds router clients nor watches
+// manifests, which is the host's job.
 func WithResourceClients(clients resources.ClientFactory) Option {
 	return func(r *ProvisioningRunner) { r.clients = clients }
 }

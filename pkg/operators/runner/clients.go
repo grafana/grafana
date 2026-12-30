@@ -15,6 +15,7 @@ import (
 	"k8s.io/client-go/util/flowcontrol"
 
 	"github.com/grafana/grafana/pkg/clientauth"
+	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -192,6 +193,37 @@ func (c *RemoteClients) RESTConfig(serverURLKey, audience string) (*rest.Config,
 		return otelhttp.NewTransport(rt)
 	})
 	return config, nil
+}
+
+func (c *RemoteClients) RouterRESTConfig(serverURLKey string) (*rest.Config, error) {
+	routerURL := c.cfg.SectionWithEnvOverrides("operator").Key(serverURLKey).String()
+	if routerURL == "" {
+		return nil, fmt.Errorf("%s is required in [operator] section", serverURLKey)
+	}
+	tlsConfig, err := c.TLSConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get TLS configuration: %w", err)
+	}
+	tlsConfigForTransport, err := rest.TLSConfigFor(&rest.Config{TLSClientConfig: tlsConfig})
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert TLS config for transport: %w", err)
+	}
+	tokenExchangeClient, err := c.TokenExchangeClient()
+	if err != nil {
+		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
+	}
+	return &rest.Config{
+		APIPath:       "/apis",
+		Host:          routerURL,
+		WrapTransport: router.NewClientTransportWrapper(tokenExchangeClient),
+		Transport: &http.Transport{
+			MaxConnsPerHost:     100,
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 100,
+			TLSClientConfig:     tlsConfigForTransport,
+		},
+		RateLimiter: flowcontrol.NewFakeAlwaysRateLimiter(),
+	}, nil
 }
 
 // NewLoopbackClients serves every apiserver from the Grafana server's loopback

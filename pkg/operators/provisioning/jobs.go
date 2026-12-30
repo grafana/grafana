@@ -20,7 +20,7 @@ func buildJobQueue(r *ProvisioningRunner) (*jobqueue.Queue, error) {
 		return nil, err
 	}
 
-	clients, err := r.ResourceClients()
+	clients, err := r.ClientFactory()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get clients: %w", err)
 	}
