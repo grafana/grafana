@@ -2,6 +2,7 @@ package schemaversion
 
 import (
 	"context"
+	"maps"
 	"testing"
 )
 
@@ -16,9 +17,7 @@ func runMigrationTests(t *testing.T, tests []migrationTestCase, migrationFunc fu
 		t.Run(tt.name, func(t *testing.T) {
 			// Create a copy of the input
 			dashboard := make(map[string]interface{})
-			for k, v := range tt.input {
-				dashboard[k] = v
-			}
+			maps.Copy(dashboard, tt.input)
 
 			err := migrationFunc(t.Context(), dashboard)
 			if err != nil {

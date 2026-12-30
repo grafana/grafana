@@ -1,6 +1,11 @@
 import { type ActionModel, type DisplayValue, type Field, FieldType, type LinkModel } from '@grafana/data';
 
-import { getAlignmentFactor, getDataLinksActionsTooltipUtils, tooltipOnClickHandler } from './cellUtils';
+import {
+  formatJsonString,
+  getAlignmentFactor,
+  getDataLinksActionsTooltipUtils,
+  tooltipOnClickHandler,
+} from './cellUtils';
 
 function makeField(values: unknown[]): Field {
   return {
@@ -115,5 +120,26 @@ describe('tooltipOnClickHandler', () => {
     const child = document.createElement('span');
     handler(makeMouseEvent(child, parent, 50, 60));
     expect(setCoords).not.toHaveBeenCalled();
+  });
+});
+
+describe('formatJsonString', () => {
+  it('preserves 64-bit integers', () => {
+    expect(formatJsonString('{"id": 1443013704198389760}', '  ')).toBe('{\n  "id": 1443013704198389760\n}');
+  });
+
+  it('keeps the last value for duplicate keys without rounding other numbers', () => {
+    expect(formatJsonString('{"a": 1, "a": 2, "id": 10000000000000001}', '  ')).toBe(
+      '{\n  "a": 2,\n  "id": 10000000000000001\n}'
+    );
+  });
+
+  it('matches JSON.stringify output for ordinary JSON', () => {
+    const text = '{"s": "x\\ny", "n": null, "b": true, "arr": [1, 2.5, {}], "o": {"k": []}}';
+    expect(formatJsonString(text, '  ')).toBe(JSON.stringify(JSON.parse(text), null, 2));
+  });
+
+  it('throws on invalid JSON', () => {
+    expect(() => formatJsonString('{"invalid": "json', '  ')).toThrow(SyntaxError);
   });
 });

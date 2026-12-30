@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/metrics/metricutil"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/infra/tracing/httpmiddleware"
 	"github.com/grafana/grafana/pkg/services/validations"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -34,7 +35,7 @@ func NewForConfig(cfg *setting.Cfg, validator validations.DataSourceRequestURLVa
 	logger := log.New("httpclient")
 
 	middlewares := []sdkhttpclient.Middleware{
-		TracingMiddleware(logger, tracer),
+		httpmiddleware.TracingMiddleware(logger, tracer),
 		DataSourceMetricsMiddleware(),
 		sdkhttpclient.ContextualMiddleware(),
 		SetUserAgentMiddleware(cfg.DataProxyUserAgent),

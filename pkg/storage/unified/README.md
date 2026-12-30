@@ -120,9 +120,9 @@ The additive `BlobStoreStreaming` service in `proto/blob.proto` supports remote
 uploads and downloads against the existing `resource_blob` SQL table, including
 SQL-backed KV. The unary `BlobStore` service remains unchanged. Streaming uses
 64 KiB chunks, a 64 MiB total-blob limit, two active transfers per tenant per
-server, and a two-minute deadline. Interrupted uploads roll back. CDK and
-file-backed KV do not support streaming yet; snapshot clients still use unary
-calls until a separately deployed client change switches them over.
+server, and a two-minute deadline. Interrupted uploads roll back. In Grafana
+Cloud, Grafana uses the same streaming RPCs to access blobs through
+`unified-storage-kv` rather than connecting to a bucket directly.
 
 Uploaded chunks are committed to `resource_blob_upload_chunk` as they arrive. On
 completion the database concatenates them into the `resource_blob` row in one

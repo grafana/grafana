@@ -21,8 +21,8 @@ func (KeeperAWSConfig) OpenAPIModelName() string {
 
 // +k8s:openapi-gen=true
 type KeeperAWSAssumeRole struct {
-	AssumeRoleArn string `json:"assumeRoleArn"`
-	ExternalID    string `json:"externalID"`
+	AssumeRoleArn string  `json:"assumeRoleArn"`
+	ExternalID    *string `json:"externalID,omitempty"`
 }
 
 // NewKeeperAWSAssumeRole creates a new KeeperAWSAssumeRole object.

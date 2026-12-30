@@ -714,11 +714,18 @@ func (r *xormRepositoryImpl) CleanAnnotations(ctx context.Context, cfg setting.A
 		// This may under-delete when concurrent inserts happen, but any such annotations will simply be cleaned on the next cycle.
 		//
 		// We execute the following batched operation repeatedly until either we run out of objects, the context is cancelled, or there is an error.
+		//
+		// Go from the lowest ID up, because expired annotations usually have the lowest IDs.
+		// Each batch continues after the last seen ID, so that kept annotations are not read again for every batch.
+		var lastID int64
 		affected, err := untilDoneOrCancelled(ctx, func() (int64, error) {
-			cond := fmt.Sprintf(`%s AND created < %v ORDER BY id DESC %s`, annotationType, cutoffDate, r.db.GetDialect().Limit(r.cfg.AnnotationCleanupJobBatchSize))
+			cond := fmt.Sprintf(`%s AND created < %v AND id > %d ORDER BY id %s`, annotationType, cutoffDate, lastID, r.db.GetDialect().Limit(r.cfg.AnnotationCleanupJobBatchSize))
 			ids, err := r.fetchIDs(ctx, "annotation", cond)
 			if err != nil {
 				return 0, err
+			}
+			if len(ids) > 0 {
+				lastID = ids[len(ids)-1]
 			}
 
 			return r.deleteByIDs(ctx, "annotation", ids)

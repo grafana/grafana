@@ -367,6 +367,21 @@ describe('UPlotConfigBuilder', () => {
     });
   });
 
+  it('removes only the given hook', () => {
+    const builder = new UPlotConfigBuilder();
+    const first = jest.fn();
+    const second = jest.fn();
+    builder.addHook('init', first);
+    builder.addHook('init', second);
+
+    builder.removeHook('init', first);
+    // removing a hook that isn't there, or from a type with no hooks, is a no-op
+    builder.removeHook('init', first);
+    builder.removeHook('ready', first);
+
+    expect(builder.getConfig().hooks?.init).toEqual([second]);
+  });
+
   it('disables autoscaling when both (and only) hardMin and hardMax are specified', () => {
     const builder = new UPlotConfigBuilder();
 

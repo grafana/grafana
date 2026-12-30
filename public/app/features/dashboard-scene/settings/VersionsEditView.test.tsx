@@ -1,4 +1,5 @@
 import { render as RTLRender, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 import { TestProvider } from 'test/helpers/TestProvider';
 
@@ -153,6 +154,121 @@ describe('VersionsEditView', () => {
       expect(versionsView.versions.length).toBeLessThan(VERSIONS_FETCH_LIMIT);
       expect(versionsView.versions.find((rev) => rev.version === 1)).toBeUndefined();
       expect(versionsView.continueToken).toBe('');
+    });
+  });
+
+  describe('Version history pagination', () => {
+    const showMore = { name: 'Show more versions' };
+    const versionCheckbox = (version: number) => ({ name: `Toggle selection of version ${version}` });
+
+    type Page = Array<ReturnType<typeof createTestResource>>;
+
+    async function renderHistory(pages: Page[]) {
+      const user = userEvent.setup();
+      mockUseGetDisplayMappingQuery.mockReturnValue({ data: { display: [] } });
+      mockListDashboardHistory.mockImplementation(async (_, { continueToken }) => {
+        const index = Number(continueToken ?? 0);
+        return {
+          metadata: { continue: index + 1 < pages.length ? String(index + 1) : '' },
+          items: pages[index],
+        };
+      });
+      const { versionsView } = await buildTestScene();
+      render(<versionsView.Component model={versionsView} />);
+
+      return user;
+    }
+
+    it('keeps only the newest row and its selection when a version repeats across pages', async () => {
+      const latest = createTestResource(4, '2024-01-04T00:00:00Z');
+      latest.metadata.annotations['grafana.app/message'] = 'Latest note';
+      const earlier = createTestResource(4, '2024-01-04T00:00:00Z');
+      const user = await renderHistory([
+        [latest, earlier],
+        [earlier, createTestResource(3, '2024-01-03T00:00:00Z')],
+      ]);
+
+      await user.click(await screen.findByRole('checkbox', versionCheckbox(4)));
+      await user.click(screen.getByRole('button', showMore));
+
+      expect(await screen.findByRole('checkbox', versionCheckbox(3))).not.toBeChecked();
+      expect(screen.getByRole('checkbox', versionCheckbox(4))).toBeChecked();
+      expect(screen.getByRole('cell', { name: 'Latest note' })).toBeInTheDocument();
+    });
+
+    it('keeps the save note of a version when a metadata-only write drops it', async () => {
+      const withNote = (version: number, note: string) => {
+        const resource = createTestResource(version, '2024-01-01T00:00:00Z');
+        resource.metadata.annotations['grafana.app/message'] = note;
+        return resource;
+      };
+      const user = await renderHistory([
+        [withNote(4, ''), withNote(4, 'Note 4'), withNote(3, '')],
+        [withNote(3, 'Note 3')],
+        [withNote(2, 'Note 2')],
+      ]);
+
+      expect(await screen.findByRole('cell', { name: 'Note 4' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', showMore));
+
+      expect(await screen.findByRole('cell', { name: 'Note 3' })).toBeInTheDocument();
+      expect(screen.getByRole('cell', { name: 'Note 2' })).toBeInTheDocument();
+    });
+
+    it('skips duplicate-only pages in one click and stops at the first page with a new version', async () => {
+      const latest = createTestResource(4, '2024-01-04T00:00:00Z');
+      const user = await renderHistory([
+        [latest],
+        [latest, latest],
+        [createTestResource(3, '2024-01-03T00:00:00Z')],
+        [createTestResource(2, '2024-01-02T00:00:00Z')],
+      ]);
+
+      await user.click(await screen.findByRole('button', showMore));
+
+      expect(await screen.findByRole('checkbox', versionCheckbox(3))).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', versionCheckbox(2))).not.toBeInTheDocument();
+      expect(screen.getByRole('button', showMore)).toBeEnabled();
+    });
+
+    it('hides Show more after one click when all remaining pages contain only duplicates', async () => {
+      const latest = createTestResource(4, '2024-01-04T00:00:00Z');
+      const user = await renderHistory([[latest], [latest], [latest]]);
+
+      await user.click(await screen.findByRole('checkbox', versionCheckbox(4)));
+      await user.click(screen.getByRole('button', showMore));
+
+      expect(screen.getByRole('checkbox', versionCheckbox(4))).toBeChecked();
+      expect(screen.queryByRole('button', showMore)).not.toBeInTheDocument();
+    });
+
+    it('allows loading more versions after returning from Compare', async () => {
+      const user = await renderHistory([
+        [createTestResource(4, '2024-01-04T00:00:00Z'), createTestResource(3, '2024-01-03T00:00:00Z')],
+        [createTestResource(2, '2024-01-02T00:00:00Z')],
+      ]);
+
+      await user.click(await screen.findByRole('checkbox', versionCheckbox(4)));
+      await user.click(screen.getByRole('checkbox', versionCheckbox(3)));
+      await user.click(screen.getByRole('button', { name: 'Compare versions' }));
+      await user.click(screen.getByRole('button', { name: 'Reset version' }));
+      await user.click(screen.getByRole('button', showMore));
+
+      expect(await screen.findByRole('checkbox', versionCheckbox(2))).toBeInTheDocument();
+      expect(screen.queryByRole('button', showMore)).not.toBeInTheDocument();
+    });
+
+    it('keeps versions newest first when a later page returns newer versions', async () => {
+      const user = await renderHistory([
+        [createTestResource(4, '2024-01-04T00:00:00Z'), createTestResource(1, '2024-01-01T00:00:00Z')],
+        [createTestResource(3, '2024-01-03T00:00:00Z'), createTestResource(2, '2024-01-02T00:00:00Z')],
+      ]);
+
+      await user.click(await screen.findByRole('button', showMore));
+      await screen.findByRole('checkbox', versionCheckbox(2));
+
+      const rows = screen.getAllByRole('checkbox');
+      [4, 3, 2, 1].forEach((version, index) => expect(rows[index]).toHaveAccessibleName(versionCheckbox(version).name));
     });
   });
 

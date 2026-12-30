@@ -75,7 +75,7 @@ test.describe(
 
     test('can delete a custom variable', async ({ gotoDashboardPage, page, controls, sidebar }) => {
       await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
-      await expect(page.getByText(DASHBOARD_NAME)).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: DASHBOARD_NAME })).toBeVisible();
       const variable = { name: 'VariableUnderTest', label: 'VariableUnderTestLabel' };
 
       await addNewCustomVariable(sidebar, controls, variable, { format: 'CSV', values: 'first value, second value' });
@@ -89,7 +89,7 @@ test.describe(
 
     test('can edit a custom variable', async ({ gotoDashboardPage, page, controls, sidebar, panels }) => {
       await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
-      await expect(page.getByText(DASHBOARD_NAME)).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: DASHBOARD_NAME })).toBeVisible();
       const variable = { name: 'VariableUnderTest', label: 'VariableUnderTest' };
 
       await addNewCustomVariable(sidebar, controls, variable, {
@@ -135,7 +135,7 @@ test.describe(
       panels,
     }) => {
       await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
-      await expect(page.getByText(DASHBOARD_NAME)).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: DASHBOARD_NAME })).toBeVisible();
       const variable: Variable & { label: string } = {
         type: 'custom',
         name: 'VariableUnderTest',
@@ -176,7 +176,7 @@ test.describe(
       await expect(panelBodies.nth(1).locator('.markdown-html')).toContainText(`${variable.name}Text: Development`);
 
       // Retitle the first panel to verify the aws property can be interpolated via ${var.property}
-      await panels.selectByTitle('Panel Title');
+      await panels.editActions('Panel Title').openSettings();
       await sidebar.panelOptions.setTitle(`Panel Title - aws: \${${variable.name}.aws}`);
       await expect(panels.getHeader(`Panel Title - aws: ${options[0].aws}`)).toBeVisible();
     });

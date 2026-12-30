@@ -2,12 +2,13 @@
  * Shared validation utilities for import-to-gma steps
  */
 import { skipToken } from '@reduxjs/toolkit/query/react';
+import { pick } from 'lodash';
 
 import { type ComboboxOption } from '@grafana/ui';
 
 import { type ValidateAlertmanagerConfigImportArgs } from '../../../api/convertToGMAApi';
 import { isAutoSyncSelected } from '../Wizard/steps';
-import { type ImportFormValues, type RulesImportSpec, type Step1Values } from '../types';
+import { type ImportFormValues, type RulesImportSpec } from '../types';
 
 /** RFC 1123 subdomain pattern — must match the backend's identifier validation */
 const POLICY_TREE_NAME_PATTERN = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/;
@@ -67,7 +68,7 @@ export interface Step1ValidationParams {
   policyTreeName: string | null;
   notificationsSource: 'yaml' | 'datasource';
   notificationsYamlFile: File | null;
-  notificationsDatasourceUID: string | null | undefined;
+  notificationsDatasourceUID?: string | null;
   notificationsTemplateFiles: File[];
   autoSyncNotificationsEnabled: boolean;
 }
@@ -98,6 +99,20 @@ export function isStep1Valid(params: Step1ValidationParams): boolean {
   }
   return hasValidSourceSelection(notificationsSource, notificationsYamlFile, notificationsDatasourceUID);
 }
+
+/** What Step 1 imports, without the policy tree name: changing only the name must not rerun the dry run. */
+export const STEP1_CONFIG_FIELDS = [
+  'notificationsSource',
+  'notificationsDatasourceUID',
+  'notificationsDatasourceName',
+  'notificationsYamlFile',
+  'notificationsTemplateFiles',
+  'autoSyncNotificationsEnabled',
+] satisfies Array<keyof ImportFormValues>;
+
+export const STEP1_FIELDS = ['policyTreeName', ...STEP1_CONFIG_FIELDS] satisfies Array<keyof ImportFormValues>;
+
+export type Step1Values = Pick<ImportFormValues, (typeof STEP1_FIELDS)[number]>;
 
 /** The form fields `buildRulesImportSpec` reads. */
 export const RULES_SPEC_FIELDS = [
@@ -152,15 +167,7 @@ export function buildRulesImportSpec(values: RulesSpecValues): RulesImportSpec |
 }
 
 export function pickStep1Values(values: ImportFormValues): Step1Values {
-  return {
-    policyTreeName: values.policyTreeName,
-    notificationsSource: values.notificationsSource,
-    notificationsDatasourceUID: values.notificationsDatasourceUID,
-    notificationsDatasourceName: values.notificationsDatasourceName,
-    notificationsYamlFile: values.notificationsYamlFile,
-    notificationsTemplateFiles: values.notificationsTemplateFiles,
-    autoSyncNotificationsEnabled: values.autoSyncNotificationsEnabled,
-  };
+  return pick(values, STEP1_FIELDS);
 }
 
 /**
