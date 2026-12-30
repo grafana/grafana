@@ -708,25 +708,6 @@ policies:
     #        a very low alert volume or your upstream notification system performs
     #        its own grouping.
     group_by: ['...']
-    # <list> a list of prometheus-like matchers that an alert rule has to fulfill to match the node (allowed chars
-    #        [a-zA-Z_:])
-    matchers:
-      - alertname = Watchdog
-      - service_id_X = serviceX
-      - severity =~ "warning|critical"
-    # <list> a list of grafana-like matchers that an alert rule has to fulfill to match the node
-    object_matchers:
-      - ['alertname', '=', 'CPUUsage']
-      - ['service_id-X', '=', 'serviceX']
-      - ['severity', '=~', 'warning|critical']
-    # <list> Times when the route should be muted. These must match the name of a
-    #        mute time interval.
-    #        Additionally, the root node cannot have any mute times.
-    #        When a route is muted it will not send any notifications, but
-    #        otherwise acts normally (including ending the route-matching process
-    #        if the `continue` option is not set)
-    mute_time_intervals:
-      - abc
     # <duration> How long to initially wait to send a notification for a group
     #            of alerts. Allows to collect more initial alerts for the same group.
     #            (Usually ~0s to few minutes), default = 30s
@@ -738,13 +719,19 @@ policies:
     # <duration>  How long to wait before sending a notification again if it has already
     #             been sent successfully for an alert. (Usually ~3h or more), default = 4h
     repeat_interval: 4h
-    # <list> Zero or more child policies. The schema is the same as the root policy.
-    # routes:
-    #   # Another recursively nested policy...
-    #   - receiver: another-receiver
-    #     matchers:
-    #       - ...
-    #     ...
+    # The root policy matches all alerts. Define matchers and mute timings
+    # on child policies. Create the cp_1 contact point before using this example.
+    routes:
+      - receiver: cp_1
+        matchers:
+          - alertname = Watchdog
+      - receiver: cp_1
+        object_matchers:
+          - ['alertname', '=', 'CPUUsage']
+          - ['service_id-X', '=', 'serviceX']
+          - ['severity', '=~', 'warning|critical']
+        # To mute this route, first create the mti_1 mute timing, then uncomment:
+        # mute_time_intervals: [mti_1]
 ```
 
 Here is an example of a configuration file for resetting the policy tree back to its default value:
