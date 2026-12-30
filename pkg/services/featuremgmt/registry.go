@@ -3388,7 +3388,7 @@ var (
 		{
 			Name:        "grafana.panelPluginTransformations",
 			Description: "Let panel plugins register system transformations",
-			Stage:       FeatureStagePublicPreview,
+			Stage:       FeatureStageExperimental,
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},
