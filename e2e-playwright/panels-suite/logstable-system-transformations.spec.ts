@@ -11,7 +11,8 @@ test.describe('Panels test: LogsTable - system transformations', { tag: ['@panel
   test('A transformation can rename and hide label columns', async ({ page, gotoDashboardPage }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: new URLSearchParams({ viewPanel: '5' }) });
 
-    await expect(page.getByRole('columnheader', { name: 'Response size' }), 'bytes is renamed').toBeVisible();
+    // The panel option puts bytes first, and the rename must not change that.
+    await expect(page.getByRole('columnheader')).toHaveText([/Response size/, /timestamp/]);
     await expect(page.getByRole('checkbox', { name: 'referer', exact: true }), 'referer is offered').toBeAttached();
     await expect(page.getByRole('checkbox', { name: 'cluster', exact: true }), 'cluster is hidden').toHaveCount(0);
   });

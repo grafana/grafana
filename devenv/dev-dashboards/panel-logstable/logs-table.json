@@ -313,7 +313,7 @@
             "version": "12.4.0-pre",
             "spec": {
               "options": {
-                "displayedFields": ["timestamp", "bytes"],
+                "displayedFields": ["bytes", "timestamp"],
                 "showHeader": true
               },
               "fieldConfig": {

@@ -126,6 +126,36 @@ describe('useOrganizeFields', () => {
         expect(organizedFields.current.organizedFrame?.fields[1].name).toBe('level');
       });
     });
+    test('keeps the position of a field that has a display name', async () => {
+      const renamedFrame = {
+        ...extractedFrame,
+        fields: extractedFrame.fields.map((field) =>
+          field.name === 'service'
+            ? { ...field, config: { ...field.config, displayName: 'Renamed' }, state: undefined }
+            : field
+        ),
+      };
+      const { result: organizedFields } = renderHook(() =>
+        useOrganizeFields({
+          extractedFrame: renamedFrame,
+          bodyFieldName: LOGS_DATAPLANE_BODY_NAME,
+          levelFieldName: 'level',
+          logsFrame: testLogsFrame,
+          onPermalinkClick: () => null,
+          options: { displayedFields: ['service', LOGS_DATAPLANE_TIMESTAMP_NAME, 'level'] },
+          supportsPermalink: false,
+          timeFieldName: LOGS_DATAPLANE_TIMESTAMP_NAME,
+          fieldConfig: { defaults: {}, overrides: [] },
+        })
+      );
+
+      await waitFor(() => expect(organizedFields.current.organizedFrame).not.toBeNull());
+      expect(organizedFields.current.organizedFrame?.fields.map((field) => field.name)).toEqual([
+        'service',
+        LOGS_DATAPLANE_TIMESTAMP_NAME,
+        'level',
+      ]);
+    });
   });
   describe('custom cell renderer', () => {
     test('only used on first column - enableLogDetails', async () => {

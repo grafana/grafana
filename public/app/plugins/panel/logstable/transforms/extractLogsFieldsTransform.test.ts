@@ -1,6 +1,14 @@
 import { lastValueFrom } from 'rxjs';
 
-import { type DataFrame, DataFrameType, FieldType, toDataFrame, transformDataFrame } from '@grafana/data';
+import {
+  type DataFrame,
+  DataFrameType,
+  FieldType,
+  standardTransformers,
+  toDataFrame,
+  transformDataFrame,
+} from '@grafana/data';
+import { mockTransformationsRegistry } from '@grafana/data/internal';
 import { LOGS_DATAPLANE_BODY_NAME, LOGS_DATAPLANE_TIMESTAMP_NAME } from 'app/features/logs/logsFrame';
 
 import { getLogsSystemTransformations, hasExtractedLabels, omitExtractedLabels } from './extractLogsFieldsTransform';
@@ -32,12 +40,20 @@ const applySystemTransformations = (series: DataFrame[]) =>
 const fieldNames = (frame: DataFrame) => frame.fields.map((field) => field.name);
 
 describe('getLogsSystemTransformations', () => {
-  it('appends a column for each label and keeps the custom metadata of the frame', async () => {
+  beforeAll(() => {
+    mockTransformationsRegistry([
+      standardTransformers.mergeTransformer,
+      standardTransformers.joinByFieldTransformer,
+      standardTransformers.concatenateTransformer,
+    ]);
+  });
+
+  it('appends a column for each label and keeps the metadata of the frame', async () => {
     const [extracted] = await applySystemTransformations([logsFrame]);
 
     expect(fieldNames(extracted)).toEqual(['timestamp', 'body', 'labels', 'service', 'level']);
     expect(extracted.fields[3].values).toEqual(['frontend', 'backend']);
-    expect(extracted.meta?.custom).toEqual(expect.objectContaining({ limit: 100 }));
+    expect(extracted.meta).toEqual(logsFrame.meta);
     expect(hasExtractedLabels(extracted)).toBe(true);
   });
 
@@ -53,6 +69,35 @@ describe('getLogsSystemTransformations', () => {
     const extracted = await applySystemTransformations([logsFrame]);
 
     expect(getLogsSystemTransformations({ series: extracted })).toEqual([]);
+  });
+
+  it.each([
+    { id: 'merge', options: {} },
+    { id: 'joinByField', options: { byField: 'Time' } },
+    { id: 'concatenate', options: {} },
+  ])('does not extract again after $id builds a new frame', async (transformation) => {
+    const lokiFrame = (refId: string, time: number, app: string) => {
+      const frame = toDataFrame({
+        refId,
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [time] },
+          { name: 'Line', type: FieldType.string, values: [`log from ${app}`] },
+          { name: 'labels', type: FieldType.other, values: [{ level: 'info', app }] },
+        ],
+      });
+      Object.assign(frame.fields[2], { typeInfo: { frame: 'json.RawMessage' } });
+      return frame;
+    };
+    const extracted = await applySystemTransformations([lokiFrame('A', 1, 'web'), lokiFrame('B', 2, 'db')]);
+    expect(fieldNames(extracted[0])).toEqual(['Time', 'Line', 'labels', 'level', 'app']);
+
+    const combined = await lastValueFrom(transformDataFrame([transformation], extracted));
+
+    expect(combined).toHaveLength(1);
+    expect(hasExtractedLabels(combined[0])).toBe(true);
+    expect(getLogsSystemTransformations({ series: combined })).toEqual([]);
+    expect(fieldNames(omitExtractedLabels(combined[0]))).not.toContain('level');
+    expect(fieldNames(omitExtractedLabels(combined[0]))).toContain('labels');
   });
 
   it('registers nothing when no frame has log labels', () => {

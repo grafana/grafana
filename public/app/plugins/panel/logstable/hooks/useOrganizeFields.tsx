@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import useMountedState from 'react-use/lib/useMountedState';
 import { lastValueFrom } from 'rxjs';
 
-import { type DataFrame, type FieldConfigSource, transformDataFrame } from '@grafana/data';
+import { type DataFrame, type FieldConfigSource, getFieldDisplayName, transformDataFrame } from '@grafana/data';
 import { type CustomCellRendererProps, TableCellDisplayMode } from '@grafana/ui';
 import { type LogsFrame } from 'app/features/logs/logsFrame';
 
@@ -115,8 +115,11 @@ const organizeFields = async (
     if (field === LOG_LINE_BODY_FIELD_NAME) {
       field = bodyFieldName;
     }
-    indexByName[field] = idx;
     includeByName[field] = true;
+    // Unlike includeByName, the order is matched on the display name only.
+    for (const match of extractedFrame.fields.filter(({ name }) => name === field)) {
+      indexByName[getFieldDisplayName(match, extractedFrame, [extractedFrame])] = idx;
+    }
   }
 
   const organizedFrame = await lastValueFrom(

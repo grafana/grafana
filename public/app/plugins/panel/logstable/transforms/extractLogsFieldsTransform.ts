@@ -11,12 +11,18 @@ import {
 import { addExtractedFields } from 'app/features/transformers/extractFields/extractFields';
 import { FieldExtractorID } from 'app/features/transformers/extractFields/types';
 
-/** `meta.custom` key that lists the columns extracted before the frame reached the panel. */
-const EXTRACTED_LABELS_META_KEY = 'logsTableExtractedLabels';
+type LogsField = Field & {
+  typeInfo?: { frame: string };
+  /**
+   * Set when labels were extracted before the frame reached the panel: on the labels field and on each column that came
+   * from it. It is on the fields because Merge, Join and Concatenate build a new frame, without the original `meta`.
+   */
+  labelExtraction?: 'source' | 'column';
+};
 
 export function extractLogsFieldsTransform(dataFrame: DataFrame) {
   return dataFrame?.fields
-    .filter((field: Field & { typeInfo?: { frame: string } }) => {
+    .filter((field: LogsField) => {
       const isFieldLokiLabels =
         field.typeInfo?.frame === 'json.RawMessage' &&
         field.name === 'labels' &&
@@ -59,25 +65,23 @@ function needsLabelExtraction(frame: DataFrame): boolean {
 }
 
 function extractLabels(frame: DataFrame): DataFrame {
-  const extracted = extractLogsFieldsTransform(frame).reduce(
-    (current, { options }) => addExtractedFields(current, options),
-    frame
-  );
+  const configs = extractLogsFieldsTransform(frame);
+  const sources = new Set(configs.map(({ options }) => options.source));
+  const extracted = configs.reduce((current, { options }) => addExtractedFields(current, options), frame);
 
   return {
     ...extracted,
-    meta: {
-      ...extracted.meta,
-      custom: {
-        ...extracted.meta?.custom,
-        [EXTRACTED_LABELS_META_KEY]: extracted.fields.slice(frame.fields.length).map((field) => field.name),
-      },
-    },
+    fields: extracted.fields.map((field, index): LogsField => {
+      if (index >= frame.fields.length) {
+        return { ...field, labelExtraction: 'column' };
+      }
+      return sources.has(field.name) ? { ...field, labelExtraction: 'source' } : field;
+    }),
   };
 }
 
 export function hasExtractedLabels(frame: DataFrame): boolean {
-  return frame.meta?.custom?.[EXTRACTED_LABELS_META_KEY] !== undefined;
+  return frame.fields.some((field: LogsField) => field.labelExtraction !== undefined);
 }
 
 /** The frame without the extracted columns, for readers that expect the query result. */
@@ -86,6 +90,5 @@ export function omitExtractedLabels(frame: DataFrame): DataFrame {
     return frame;
   }
 
-  const extracted = new Set<string>(frame.meta?.custom?.[EXTRACTED_LABELS_META_KEY]);
-  return { ...frame, fields: frame.fields.filter((field) => !extracted.has(field.name)) };
+  return { ...frame, fields: frame.fields.filter((field: LogsField) => field.labelExtraction !== 'column') };
 }
