@@ -718,7 +718,6 @@ import (
 	_ "google.golang.org/protobuf/types/known/timestamppb"
 	_ "google.golang.org/protobuf/types/known/wrapperspb"
 	_ "gopkg.in/ini.v1"
-	_ "gopkg.in/yaml.v2"
 	_ "k8s.io/api/admissionregistration/v1"
 	_ "k8s.io/api/apidiscovery/v2"
 	_ "k8s.io/api/apps/v1"
