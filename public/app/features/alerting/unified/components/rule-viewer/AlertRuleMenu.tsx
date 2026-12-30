@@ -22,19 +22,13 @@ import { isGranted } from '../../hooks/abilities/abilityUtils';
 import { useEnrichmentAbility } from '../../hooks/abilities/otherAbilities';
 import {
   usePromRuleAdministrationAbility,
-  usePromRuleExportAbility,
   usePromRuleSilenceAbility,
 } from '../../hooks/abilities/rules/promRuleAbilities';
 import { skipToken } from '../../hooks/abilities/rules/ruleAbilities.utils';
-import {
-  useRuleAdministrationAbility,
-  useRuleExportAbility,
-  useRuleSilenceAbility,
-} from '../../hooks/abilities/rules/rulerRuleAbilities';
+import { useRuleAdministrationAbility, useRuleSilenceAbility } from '../../hooks/abilities/rules/rulerRuleAbilities';
 import { EnrichmentAction } from '../../hooks/abilities/types';
 import { isLocalDevEnv, isOpenSourceEdition } from '../../utils/environment';
 import { createShareLink } from '../../utils/misc';
-import * as ruleId from '../../utils/rule-id';
 import {
   getRuleUID,
   isEditableRuleIdentifier,
@@ -42,7 +36,6 @@ import {
   prometheusRuleType,
   rulerRuleType,
 } from '../../utils/rules';
-import { createRelativeUrl } from '../../utils/url';
 import { AnalyzeRuleButton } from '../assistant/AnalizeRuleButton';
 import { DeclareIncidentMenuItem } from '../bridges/DeclareIncidentButton';
 
@@ -67,20 +60,17 @@ function useMenuAbilities({ promRule, rulerRule, groupIdentifier }: AbilityProps
   // check all abilities and permissions using rulerRule
   const rulerAbilities = useRuleAdministrationAbility(rulerRule, groupIdentifier);
   const rulerSilenceAbility = useRuleSilenceAbility(rulerRule);
-  const rulerExportAbility = useRuleExportAbility(rulerRule);
 
   // check all abilities and permissions using promRule (for list view without ruler)
   const grafanaPromRule = prometheusRuleType.grafana.rule(promRule) ? promRule : skipToken;
   const grafanaAbilities = usePromRuleAdministrationAbility(grafanaPromRule);
   const grafanaSilenceAbility = usePromRuleSilenceAbility(grafanaPromRule);
-  const grafanaExportAbility = usePromRuleExportAbility(grafanaPromRule);
 
   return {
     canPause: isGranted(rulerAbilities.pause) || isGranted(grafanaAbilities.pause),
     canDelete: isGranted(rulerAbilities.delete) || isGranted(grafanaAbilities.delete),
     canDuplicate: isGranted(rulerAbilities.duplicate) || isGranted(grafanaAbilities.duplicate),
     canSilence: isGranted(rulerSilenceAbility) || isGranted(grafanaSilenceAbility),
-    canExport: isGranted(rulerExportAbility) || isGranted(grafanaExportAbility),
   };
 }
 
@@ -101,7 +91,7 @@ const AlertRuleMenuItems = ({
   handleDuplicateRule,
   onPauseChange,
 }: MenuItemsProps) => {
-  const { canPause, canDelete, canDuplicate, canSilence, canExport } = useMenuAbilities({
+  const { canPause, canDelete, canDuplicate, canSilence } = useMenuAbilities({
     promRule,
     rulerRule,
     groupIdentifier,
@@ -129,7 +119,7 @@ const AlertRuleMenuItems = ({
   const shareUrl = createShareLink(identifier);
 
   const showDivider =
-    [canPause, canSilence, shouldShowDeclareIncidentButton, canDuplicate].some(Boolean) && [canExport].some(Boolean);
+    [canPause, canSilence, shouldShowDeclareIncidentButton, canDuplicate].some(Boolean) && [shareUrl].some(Boolean);
 
   // grab the UID from either rulerRule or promRule
   const ruleUid = getRuleUID(rulerRule ?? promRule);
@@ -185,13 +175,6 @@ const AlertRuleMenuItems = ({
           label={t('alerting.alert-menu.copy-link', 'Copy link')}
           icon="share-alt"
           onClick={() => copyToClipboard(shareUrl)}
-        />
-      )}
-      {canExport && (
-        <Menu.Item
-          label={t('alerting.alert-menu.export', 'Export')}
-          icon="download-alt"
-          childItems={[<ExportMenuItem key="export-with-modifications" identifier={identifier} />]}
         />
       )}
       {extensionsAvailable && (
@@ -256,29 +239,6 @@ const AlertRuleMenu = ({ buttonSize, fill, ...menuItemsProps }: Props) => {
         <MoreButton size={buttonSize} fill={fill} onMouseEnter={startWarming} onFocus={startWarming} />
       </Dropdown>
     </>
-  );
-};
-
-interface ExportMenuItemProps {
-  identifier: RuleIdentifier;
-}
-
-const ExportMenuItem = ({ identifier }: ExportMenuItemProps) => {
-  const returnTo = window.location.pathname + window.location.search;
-  const url = createRelativeUrl(
-    `/alerting/${encodeURIComponent(ruleId.stringifyIdentifier(identifier))}/modify-export`,
-    {
-      returnTo,
-    }
-  );
-
-  return (
-    <Menu.Item
-      key="with-modifications"
-      label={t('alerting.alert-menu.with-modifications', 'With modifications')}
-      icon="file-edit-alt"
-      url={url}
-    />
   );
 };
 

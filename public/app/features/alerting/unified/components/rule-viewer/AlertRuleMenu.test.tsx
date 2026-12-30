@@ -31,14 +31,9 @@ import { PromAlertingRuleState, PromRuleType } from 'app/types/unified-alerting-
 import { useEnrichmentAbility } from '../../hooks/abilities/otherAbilities';
 import {
   usePromRuleAdministrationAbility,
-  usePromRuleExportAbility,
   usePromRuleSilenceAbility,
 } from '../../hooks/abilities/rules/promRuleAbilities';
-import {
-  useRuleAdministrationAbility,
-  useRuleExportAbility,
-  useRuleSilenceAbility,
-} from '../../hooks/abilities/rules/rulerRuleAbilities';
+import { useRuleAdministrationAbility, useRuleSilenceAbility } from '../../hooks/abilities/rules/rulerRuleAbilities';
 import { RuleAction } from '../../hooks/abilities/types';
 
 // Call-through spies: the real hooks still run, we only record whether they were invoked.
@@ -51,7 +46,6 @@ jest.mock('../../hooks/abilities/rules/promRuleAbilities', () => {
   return {
     ...actual,
     usePromRuleAdministrationAbility: jest.fn(actual.usePromRuleAdministrationAbility),
-    usePromRuleExportAbility: jest.fn(actual.usePromRuleExportAbility),
     usePromRuleSilenceAbility: jest.fn(actual.usePromRuleSilenceAbility),
   };
 });
@@ -60,7 +54,6 @@ jest.mock('../../hooks/abilities/rules/rulerRuleAbilities', () => {
   return {
     ...actual,
     useRuleAdministrationAbility: jest.fn(actual.useRuleAdministrationAbility),
-    useRuleExportAbility: jest.fn(actual.useRuleExportAbility),
     useRuleSilenceAbility: jest.fn(actual.useRuleSilenceAbility),
   };
 });
@@ -114,7 +107,6 @@ const ui = {
     silence: byRole('menuitem', { name: /Silence notifications/i }),
     duplicate: byRole('menuitem', { name: /Duplicate/i }),
     copyLink: byRole('menuitem', { name: /Copy link/i }),
-    export: byRole('menuitem', { name: /Export/i }),
     delete: byRole('menuitem', { name: /Delete/i }),
     manageEnrichments: byRole('menuitem', { name: /Manage enrichments/i }),
     declareIncident: byRole('menuitem', { name: /Declare incident/i }),
@@ -322,10 +314,8 @@ describe('AlertRuleMenu', () => {
       usePluginLinks: mockPluginLinksHook,
       useEnrichmentAbility: jest.mocked(useEnrichmentAbility),
       usePromRuleAdministrationAbility: jest.mocked(usePromRuleAdministrationAbility),
-      usePromRuleExportAbility: jest.mocked(usePromRuleExportAbility),
       usePromRuleSilenceAbility: jest.mocked(usePromRuleSilenceAbility),
       useRuleAdministrationAbility: jest.mocked(useRuleAdministrationAbility),
-      useRuleExportAbility: jest.mocked(useRuleExportAbility),
       useRuleSilenceAbility: jest.mocked(useRuleSilenceAbility),
     };
     const hooksCalledSoFar = () =>
@@ -517,9 +507,6 @@ describe('AlertRuleMenu', () => {
             case RuleAction.Silence:
               permissions.push(AccessControlAction.AlertingInstanceCreate, AccessControlAction.AlertingSilenceCreate);
               break;
-            case RuleAction.ModifyExport:
-              permissions.push(AccessControlAction.AlertingRuleRead);
-              break;
           }
         }
 
@@ -624,24 +611,6 @@ describe('AlertRuleMenu', () => {
         description: 'hides Silence when silence permission is denied',
         action: RuleAction.Silence,
         menuItem: 'silence',
-        granted: false,
-        shouldShow: false,
-      });
-    });
-
-    describe('Export visibility', () => {
-      testMenuItemVisibility({
-        description: 'shows Export when export permission is granted',
-        action: RuleAction.ModifyExport,
-        menuItem: 'export',
-        granted: true,
-        shouldShow: true,
-      });
-
-      testMenuItemVisibility({
-        description: 'hides Export when export permission is denied',
-        action: RuleAction.ModifyExport,
-        menuItem: 'export',
         granted: false,
         shouldShow: false,
       });
@@ -1812,7 +1781,6 @@ describe('AlertRuleMenu', () => {
         expect(ui.menuItems.pause.query()).not.toBeInTheDocument();
         expect(ui.menuItems.silence.query()).not.toBeInTheDocument();
         expect(ui.menuItems.duplicate.query()).not.toBeInTheDocument();
-        expect(ui.menuItems.export.query()).not.toBeInTheDocument();
         expect(ui.menuItems.delete.query()).not.toBeInTheDocument();
         expect(ui.menuItems.manageEnrichments.query()).not.toBeInTheDocument();
         expect(ui.menuItems.declareIncident.query()).not.toBeInTheDocument();
