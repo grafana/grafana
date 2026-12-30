@@ -30,6 +30,11 @@ type JobProgressRecorder interface {
 	// anything.
 	RecordDryRun(ctx context.Context, result JobResourceResult)
 	ResetResults(keepWarnings bool)
+	// WarningSummaries returns a copy of the warnings recorded so far, without the counts.
+	WarningSummaries() []provisioning.JobResourceSummary
+	// RestoreWarnings adds warnings from WarningSummaries to the summaries. It does not
+	// change the other counts.
+	RestoreWarnings(warnings []provisioning.JobResourceSummary)
 	SetFinalMessage(ctx context.Context, msg string)
 	SetMessage(ctx context.Context, msg string)
 	SetTotal(ctx context.Context, total int)

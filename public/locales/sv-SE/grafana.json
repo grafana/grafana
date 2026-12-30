@@ -15,6 +15,11 @@
     "add-permissions": {
       "save": "Spara"
     },
+    "edit-roles": {
+      "done": "",
+      "edit": "",
+      "options-error": ""
+    },
     "permission-list": {
       "permission": "Behörighet"
     },
@@ -33,6 +38,9 @@
       "serviceaccount": "Servicekonto",
       "team": "Team",
       "user": "Användare"
+    },
+    "role-column": {
+      "role": ""
     }
   },
   "action-editor": {
@@ -54,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Lägg till",
-      "aria-label-delete": "Ta bort",
-      "placeholder-key": "Nyckel",
-      "placeholder-name": "Namn",
-      "placeholder-value": "Värde"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Typ"
+      "label-type": ""
     }
   },
   "admin": {
@@ -276,19 +285,14 @@
       "cancel-button": "Avbryt"
     },
     "user-overview": {
-      "action-error": "",
       "assignment": "",
       "authentication": "",
       "basic": "",
-      "cancel": "",
       "created": "",
       "default": "",
       "details": "",
       "direct": "",
       "disabled": "",
-      "done": "",
-      "edit-field": "",
-      "edit-roles": "",
       "email": "",
       "enabled": "",
       "external-group-mapping": "",
@@ -296,8 +300,6 @@
       "grafana-admin": "",
       "inherited": "",
       "last-active": "",
-      "load-error": "",
-      "loading": "",
       "local": "",
       "login": "",
       "managed-externally": "",
@@ -312,10 +314,7 @@
       "organizations": "",
       "origin": "",
       "provisioned": "",
-      "role": "",
-      "role-options-error": "",
       "roles": "",
-      "save": "",
       "sessions": "",
       "source": "",
       "status": "",
@@ -331,7 +330,6 @@
       "confirmText-disable-user": "Inaktivera användare",
       "delete-button": "Radera användare",
       "disable-button": "Inaktivera användare",
-      "edit-button": "Redigera",
       "enable-button": "Aktivera användare",
       "label-numerical-identifier": "Numerisk identifierare",
       "label-password": "Lösenord",
@@ -1302,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "API-provisioneringsformat",
           "fileprovisioning-format": "Filprovisioneringsformat",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraform-provisioneringsformat"
         }
       },
       "file-provisioning": "{{name}} formatet är endast giltigt för filprovisionering. <3>Läs mer i dokumenten.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}} formatet är endast giltigt för Terraform-provisionering. <3>Läs mer i dokumenten.</3>"
     },
     "file-export-preview": {
@@ -1479,6 +1479,7 @@
         "delete-confirm-title": "Radera larmregel",
         "delete-error": "Kunde inte ta bort regel",
         "duplicate": "Dubblett",
+        "export": "",
         "manage-enrichments": "Hantera berikningar",
         "pause": "Pausa",
         "pause-action": "pausa",
@@ -1597,6 +1598,7 @@
         "delete-confirm-title": "Radera inspelningsregel",
         "delete-error": "Kunde inte ta bort regel",
         "duplicate": "Dubblett",
+        "export": "",
         "pause": "Pausa",
         "pause-action": "pausa",
         "pause-error": "Det gick inte att {{action}} regeln",
@@ -2048,6 +2050,11 @@
         "description": "Skriv för att söka efter ett befintligt namnområde",
         "label": "Namnområde"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Importera varningsregler",
       "pause": {
         "label": "Pausa importerade larmregler"
@@ -2349,6 +2356,11 @@
       "new-integration-description": "En ny IRM-integration utan eskaleringskedjor skapas automatiskt",
       "recommended": "Rekommenderas",
       "validation-failed": "Misslyckades med att validera IRM-integrationens namn. Är OnCall API tillgängligt?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Namn",
@@ -3471,6 +3483,15 @@
       "title-grafanamanaged-alert": "Denna regel är inte en Grafana-hanterad larmregel",
       "title-unknown-error": "Okänt fel"
     },
+    "rule-quality-rejection": {
+      "field-required": "",
+      "field-required-by": "",
+      "folder-link": "",
+      "group": "",
+      "required-by": "",
+      "settings-link": "",
+      "title": ""
+    },
     "rule-state": {
       "creating": "Skapar",
       "deleting": "Raderar",
@@ -3524,6 +3545,8 @@
         "success": "Regeln lades till korrekt"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Regeln har raderats"
       },
       "health": {
@@ -4990,6 +5013,22 @@
       "success-multiple": "Instrumentpaneler har raderats",
       "success-single": "Instrumentpanelen har raderats",
       "view-recently-deleted": "Visa raderade instrumentpaneler"
+    },
+    "delete-counts": {
+      "caption": "",
+      "caption-with-subfolders": "",
+      "alert-rules_one": "",
+      "alert-rules_other": "",
+      "dashboards_one": "",
+      "dashboards_other": "",
+      "library-panels_one": "",
+      "library-panels_other": "",
+      "recording-rules_one": "",
+      "recording-rules_other": "",
+      "subfolders_one": "",
+      "subfolders_other": "",
+      "variables_one": "",
+      "variables_other": ""
     },
     "delete-folder": {
       "read-only-message": "Om du vill radera den här mappen tar du bort mappen från din lagringsplats."
@@ -9178,6 +9217,14 @@
       "current-value": "Nuvarande värde: {{currentValue}} ",
       "label-state-name": "Regionens namn"
     }
+  },
+  "detail-rows": {
+    "cancel": "",
+    "edit": "",
+    "edit-field": "",
+    "no": "",
+    "save": "",
+    "yes": ""
   },
   "dimensions": {
     "background-size-editor": {
@@ -14389,6 +14436,9 @@
       "count_one": "{{count}} anteckningsbok",
       "count_other": "{{count}} anteckningsböcker"
     },
+    "load": {
+      "being-deleted": ""
+    },
     "new": {
       "default-title-with-date": "Anteckningsbok {{date}}"
     },
@@ -14520,6 +14570,53 @@
     }
   },
   "org": {
+    "dashboard-preferences": {
+      "auto-refresh": {
+        "description": "",
+        "label": "",
+        "off": ""
+      },
+      "chain": "",
+      "cursor-sync": {
+        "crosshair": "",
+        "description": "",
+        "label": "",
+        "off": "",
+        "tooltip": ""
+      },
+      "discard": "",
+      "group": {
+        "loading": "",
+        "panels": "",
+        "refresh": "",
+        "time": ""
+      },
+      "intervals": {
+        "description": "",
+        "invalid": "",
+        "label": ""
+      },
+      "intro": "",
+      "load-error": "",
+      "preload": {
+        "description": "",
+        "label": ""
+      },
+      "row": {
+        "default": "",
+        "revert": "",
+        "set-for": "",
+        "unsaved": ""
+      },
+      "save": "",
+      "time-range": {
+        "description": "",
+        "label": ""
+      },
+      "title": "",
+      "unsaved_one": "",
+      "unsaved_other": ""
+    },
     "new-org-page": {
       "create": "Skapa",
       "description": "Varje organisation innehåller deras egna instrumentpaneler, datakällor och konfigurationer som inte kan delas mellan organisationer. Även om användare kan tillhöra fler än en organisation, används flera organisationer oftast i implementeringar med flera klienter.",
@@ -14538,6 +14635,10 @@
     },
     "select-org-page": {
       "description": "Du har bjudits in till en annan organisation! Välj vilken organisation du vill använda just nu. Du kan ändra det senare när du vill."
+    },
+    "settings-tabs": {
+      "dashboards": "",
+      "general": ""
     },
     "user-invite-form": {
       "back": "Tillbaka",
@@ -16785,6 +16886,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Staplade redigerarobjekt"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "Kopiera inmatningsdata till urklippet",
       "copy-output-data": "Kopiera utmatningsdata till urklippet",
@@ -16944,6 +17051,13 @@
       "interval-selected": "Ställ in intervall för automatisk uppdatering",
       "turned-off": "Automatisk uppdatering av"
     }
+  },
+  "request-state": {
+    "action-error": "",
+    "forbidden": "",
+    "load-error": "",
+    "loading": "",
+    "not-found": ""
   },
   "return-to-previous": {
     "button": {
@@ -17657,6 +17771,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Visa procentuell förändring",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Text justering",
     "name-text-mode": "Textläge",
@@ -18020,7 +18135,7 @@
           "manage-members-and-settings": "Hantera medlemmar och inställningar"
         },
         "text": {
-          "settings": "Inställningar"
+          "team-details": ""
         }
       },
       "team-folders": {
@@ -18034,7 +18149,9 @@
         }
       },
       "text": {
-        "members": "Medlemmar"
+        "members": "Medlemmar",
+        "preferences": "",
+        "roles": ""
       }
     },
     "create-team": {
@@ -18066,12 +18183,25 @@
       "pro-tip": "Tilldela mapp- och instrumentpanelbehörigheter till team istället för användare för att underlätta administrationen. <2>Läs mer</2>",
       "title": "Du har inte skapat några team ännu"
     },
+    "team-details": {
+      "delete-button": "",
+      "email": "",
+      "external-uid": "",
+      "managed-externally": "",
+      "members": "",
+      "name": "",
+      "no": "",
+      "numerical-identifier": "",
+      "provisioned": "",
+      "provisioned-scim": "",
+      "uid": ""
+    },
     "team-group-sync": {
       "add-group": "Skapa grupp",
       "add-group-button": "Skapa grupp",
       "aria-label-remove": "Ta bort grupp {{groupName}}",
+      "description": "",
       "external-group-id": "Externt grupp-ID",
-      "external-group-sync": "Extern gruppsynkronisering",
       "label-add-external-group": "Lägg till extern grupp",
       "title-there-external-groups": "Det finns inga externa grupper att synkronisera med",
       "tooltip-add-external-group": "LDAP-gruppsexempel: {{example}}"
@@ -18091,6 +18221,7 @@
         "delete-modal-text": "Denna åtgärd raderar teamet ”<1>{{ teamName }}</1>”.",
         "title-edit-team": "Redigera team",
         "tooltip-delete-button": "Radera {{teamName}}",
+        "tooltip-delete-provisioned": "",
         "tooltip-edit-team": "Redigera team"
       },
       "failed-to-check-folders": "Det gick inte att kontrollera om teamet äger mappar. Försök igen.",
@@ -18109,16 +18240,15 @@
           "name": "Namn",
           "path": "Fullständig sökväg"
         }
-      }
+      },
+      "title": ""
     },
-    "team-settings": {
-      "description-email": "Detta är valfritt och används främst för att ställa in teamprofilens avatar (via Gravatartjänsten)",
-      "label-email": "E-post",
-      "label-name": "Namn",
-      "label-numerical-identifier": "Numerisk identifierare",
-      "label-role": "Roll",
-      "label-team-details": "Teamdetaljer",
-      "save": "Spara teamdetaljer"
+    "team-permissions": {
+      "permission-tooltip": ""
+    },
+    "team-roles": {
+      "empty": "",
+      "unavailable": ""
     }
   },
   "text": {

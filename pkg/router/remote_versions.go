@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	"github.com/grafana/grafana-app-sdk/app"
 )
 
 // The kube-aggregator overrides a group per version: an APIService names one
@@ -85,16 +85,27 @@ type versionSplitBackend struct {
 }
 
 var (
-	_ Backend              = (*versionSplitBackend)(nil)
-	_ DiscoveryProvider    = (*versionSplitBackend)(nil)
-	_ ManifestProvider     = (*versionSplitBackend)(nil)
-	_ PluginStatusProvider = (*versionSplitBackend)(nil)
+	_ Backend                 = (*versionSplitBackend)(nil)
+	_ DiscoveryProvider       = (*versionSplitBackend)(nil)
+	_ GroupDefinitionProvider = (*versionSplitBackend)(nil)
+	_ PluginStatusProvider    = (*versionSplitBackend)(nil)
 )
 
 func (b *versionSplitBackend) Group() metav1.APIGroup { return b.group }
 
 // Source is the remote's: the group is mounted from the remote services file.
 func (b *versionSplitBackend) Source() string { return b.remote.Source() }
+
+func (b *versionSplitBackend) pluginBackend() *PluginBackend { return pluginBackendOf(b.remote) }
+
+// processedBy is mixed only when the remote's versions are forwarded: a remote
+// service can also be a plugin, whose API the router runs itself.
+func (b *versionSplitBackend) processedBy() string {
+	if remote := backendProcessedBy(b.remote); remote != processedByProxy {
+		return remote
+	}
+	return processedByMixed
+}
 
 // Key changes with the remote's key. The embedded server's groups don't change
 // once it has started, but its key is part of this one all the same.
@@ -159,9 +170,12 @@ func (b *versionSplitBackend) localVersionsDiscovery() []apidiscoveryv2.APIVersi
 	return versions
 }
 
-// Manifest implements [ManifestProvider] for the remote.
-func (b *versionSplitBackend) Manifest() (*app.ManifestData, bool) {
-	return backendManifest(b.remote)
+// GroupDefinition implements [GroupDefinitionProvider] for the remote.
+func (b *versionSplitBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
+	if p, ok := b.remote.(GroupDefinitionProvider); ok {
+		return p.GroupDefinition()
+	}
+	return manifest.GroupDefinition{}, false
 }
 
 // PluginStatus implements [PluginStatusProvider] for the remote.
@@ -259,9 +273,7 @@ func (d splitDiscovery) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 	}
-	for k, v := range rec.Header() {
-		w.Header()[k] = v
-	}
+	maps.Copy(w.Header(), rec.Header())
 	w.Header().Del("Content-Length")
 	w.WriteHeader(rec.StatusCode())
 	_, _ = w.Write(body)

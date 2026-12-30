@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	grpcAuth "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/auth"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
@@ -27,10 +28,6 @@ import (
 	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/services/grpcserver/interceptors"
 	"github.com/grafana/grafana/pkg/setting"
-)
-
-var (
-	grpcRequestDuration *prometheus.HistogramVec
 )
 
 type Provider interface {
@@ -78,24 +75,17 @@ func provideService(cfg *setting.Cfg, authenticator interceptors.Authenticator, 
 		listener:         listener,
 	}
 
-	// Register the metric here instead of an init() function so that we do
-	// nothing unless the gRPC server is actually enabled.
-	if grpcRequestDuration == nil {
-		grpcRequestDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Namespace:                       "grafana",
-			Name:                            "grpc_request_duration_seconds",
-			Help:                            "Time (in seconds) spent serving gRPC calls.",
-			Buckets:                         instrument.DefBuckets,
-			NativeHistogramBucketFactor:     1.1, // enable native histograms
-			NativeHistogramMaxBucketNumber:  160,
-			NativeHistogramMinResetDuration: time.Hour,
-		}, []string{"method", "route", "status_code", "ws"})
-
-		if err := registerer.Register(grpcRequestDuration); err != nil {
-			return nil, err
-		}
-	}
-	concurrency := interceptors.NewConcurrencyMetrics(prometheus.WrapRegistererWith(prometheus.Labels{"component": component}, registerer))
+	componentReg := prometheus.WrapRegistererWith(prometheus.Labels{"component": component}, registerer)
+	grpcRequestDuration := promauto.With(componentReg).NewHistogramVec(prometheus.HistogramOpts{
+		Namespace:                       "grafana",
+		Name:                            "grpc_request_duration_seconds",
+		Help:                            "Time (in seconds) spent serving gRPC calls.",
+		Buckets:                         instrument.DefBuckets,
+		NativeHistogramBucketFactor:     1.1, // enable native histograms
+		NativeHistogramMaxBucketNumber:  160,
+		NativeHistogramMinResetDuration: time.Hour,
+	}, []string{"method", "route", "status_code", "ws"})
+	concurrency := interceptors.NewConcurrencyMetrics(componentReg)
 
 	var instrumentationOptions []middleware.InstrumentationOption
 	if cfg.GRPCServer.ReportGRPCCodesInInstrumentationLabelEnabled {
