@@ -1,4 +1,4 @@
-import { maxBy } from 'lodash';
+import { clamp, maxBy } from 'lodash';
 
 import { type DisplayValueAlignmentFactors, type FieldDisplay, getDisplayValueAlignmentFactors } from '@grafana/data';
 import { measureText } from '@grafana/ui';
@@ -43,16 +43,19 @@ export function getNameRowHeight(size: StatSize, hasComparison: boolean): number
   return NAME_ROW_HEIGHT[size] + getBadgeLineHeight(size, hasComparison);
 }
 
-export function getNameFit(widestName: string, { size, height, hasChart, hasComparison }: NameCell) {
+export function getNameBox(widestName: string, size: StatSize, width: number, hasComparison: boolean) {
+  const { labelFontSize, unitFontSize } = getTypeSpec(size);
+  const widthInEm = getWidthInEm(widestName) / MAX_NAME_WIDTH;
+  return {
+    width: Math.min(width, clamp(width / 2, Math.ceil(labelFontSize * widthInEm), Math.ceil(unitFontSize * widthInEm))),
+    height: unitFontSize * NAME_LINE_HEIGHT + getBadgeLineHeight(size, hasComparison),
+  };
+}
+
+export function getNameFontSize(widestName: string, { size, height, hasChart, hasComparison }: NameCell): string {
   const { labelFontSize, unitFontSize, statFontSize } = getTypeSpec(size);
   const lineHeight = height - 2 * NAME_MARGIN - getBadgeLineHeight(size, hasComparison);
   const maxFontSize = Math.min(hasChart ? unitFontSize : statFontSize, lineHeight / NAME_LINE_HEIGHT);
   const widthInEm = getWidthInEm(widestName) / MAX_NAME_WIDTH;
-  const minWidth = Math.ceil(labelFontSize * widthInEm);
-  const maxWidth = Math.ceil(unitFontSize * widthInEm);
-
-  return {
-    fontSize: `clamp(${labelFontSize}px, ${100 / widthInEm}cqi, ${maxFontSize}px)`,
-    minWidth: `min(100%, clamp(${minWidth}px, 50%, ${maxWidth}px))`,
-  };
+  return `clamp(${labelFontSize}px, ${100 / widthInEm}cqi, ${maxFontSize}px)`;
 }

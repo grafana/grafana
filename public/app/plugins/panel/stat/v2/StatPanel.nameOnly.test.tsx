@@ -15,12 +15,12 @@ import { getPanelProps } from '../../test-utils';
 import { defaultOptions } from '../panelcfg.gen';
 
 import { StatPanel } from './StatPanel';
-import { getNameFit } from './layout/nameLayout';
+import { getNameFontSize } from './layout/nameLayout';
 import { type StatV2Options } from './types';
 
 jest.mock('./layout/nameLayout', () => {
   const actual = jest.requireActual('./layout/nameLayout');
-  return { ...actual, getNameFit: jest.fn(actual.getNameFit) };
+  return { ...actual, getNameFontSize: jest.fn(actual.getNameFontSize) };
 });
 
 const { Area, None } = BigValueGraphMode;
@@ -172,7 +172,7 @@ describe('StatPanel v2 saved with the v1 name text mode', () => {
     expect(getCells(container).map((cell) => cell.style.height)).toEqual(Array(6).fill('32px'));
   });
 
-  it.each<{ options: Partial<StatV2Options>; points: number[]; cell: Parameters<typeof getNameFit>[1] }>([
+  it.each<{ options: Partial<StatV2Options>; points: number[]; cell: Parameters<typeof getNameFontSize>[1] }>([
     {
       options: { graphMode: Area },
       points: [10, 15],
@@ -188,9 +188,24 @@ describe('StatPanel v2 saved with the v1 name text mode', () => {
       points: [10, 15],
       cell: { size: 'large', height: 292, hasChart: false, hasComparison: true },
     },
-  ])('fits the name to what $options with $points leaves', ({ options, points, cell }) => {
-    renderPanel(options, [makeFrame('Backend-ops-01', points)]);
+    {
+      options: { size: 'large', layout: 'tall', graphMode: Area, comparison: 'full' },
+      points: [10, 15],
+      cell: { size: 'large', height: 120, hasChart: true, hasComparison: true },
+    },
+    {
+      options: { size: 'large', layout: 'tall', graphMode: Area, comparison: 'full' },
+      points: [10, 15],
+      cell: { size: 'large', height: 119, hasChart: false, hasComparison: true },
+    },
+    {
+      options: { graphMode: Area },
+      points: [10, 15],
+      cell: { size: 'small', height: 50, hasChart: true, hasComparison: false },
+    },
+  ])('fits the name to what $options with $points leaves in $cell.height pixels', ({ options, points, cell }) => {
+    renderPanel(options, [makeFrame('Backend-ops-01', points)], cell.height);
 
-    expect(getNameFit).toHaveBeenLastCalledWith('Backend-ops-01', cell);
+    expect(getNameFontSize).toHaveBeenLastCalledWith('Backend-ops-01', cell);
   });
 });
