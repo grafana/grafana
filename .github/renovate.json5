@@ -208,6 +208,11 @@
       schedule: ["before 6am on monday"],
     },
     {
+      description: "Derive security branch slugs from the alert group name",
+      matchJsonata: ["isVulnerabilityAlert = true"],
+      groupSlug: "{{{groupName}}}",
+    },
+    {
       matchManagers: ["gomod"],
       matchPackageNames: ["go.opentelemetry.io/**", "github.com/open-telemetry/**"],
       groupName: "OpenTelemetry Go",
