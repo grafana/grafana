@@ -531,7 +531,7 @@ var (
 	testKindRoute    = routes.Route{
 		Declared:    "/namespaces/{namespace}/testkinds/{name}/reload",
 		Namespaced:  true,
-		Kind:        &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+		Kind:        &manifest.KindDefinition{Resource: "testkinds"},
 		KindName:    "TestKind",
 		Subresource: "reload",
 	}

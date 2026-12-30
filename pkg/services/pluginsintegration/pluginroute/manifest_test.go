@@ -49,7 +49,6 @@ func testManifest(t testing.TB) manifest.GroupDefinition {
 		Kinds: map[string]manifest.KindDefinition{
 			"TestKind": {
 				Resource: "testkinds",
-				Plural:   "TestKinds",
 				Versions: map[string]manifest.VersionedKindDefinition{
 					"v0alpha1": {Schema: testVersionSchema(t, `{
 						"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},

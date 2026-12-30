@@ -339,3 +339,39 @@ func TestSettingsGroupWithoutAPluginManifest(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, ok, "nothing declares the settings")
 }
+
+func TestPluginDefinitionAPIGroups(t *testing.T) {
+	widgets := &app.ManifestData{AppName: "test-app", Group: "widgets.ext.grafana.app",
+		Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}
+	stale := &app.ManifestData{Group: "stale.ext.grafana.app"}
+
+	t.Run("an entry without a plugin manifest converts its app manifests", func(t *testing.T) {
+		p := PluginDefinition{JSONData: plugins.JSONData{ID: "test-app"}, Manifests: []*app.ManifestData{widgets, nil}}
+		require.Equal(t, []string{"widgets.ext.grafana.app"}, p.APIGroupNames())
+		group, err := p.APIGroup("widgets.ext.grafana.app")
+		require.NoError(t, err)
+		require.Equal(t, "widgets.ext.grafana.app", group.Group)
+		require.Len(t, group.Versions, 1)
+		require.Equal(t, "v1", group.Versions[0].Name)
+		require.Same(t, widgets, p.AppManifest("widgets.ext.grafana.app"))
+		_, err = p.APIGroup("other.ext.grafana.app")
+		require.ErrorContains(t, err, "does not declare group")
+	})
+
+	t.Run("a plugin manifest's groups come first, and only it declares them", func(t *testing.T) {
+		gadgets := manifest.GroupDefinition{Group: "gadgets.ext.grafana.app"}
+		p := PluginDefinition{
+			JSONData:  plugins.JSONData{ID: "test-app"},
+			Plugin:    &manifest.PluginManifest{ID: "test-app", APIs: []manifest.GroupDefinition{{Group: "test-app"}, gadgets}},
+			Manifests: []*app.ManifestData{stale},
+		}
+		require.Equal(t, []string{"gadgets.ext.grafana.app", "stale.ext.grafana.app"}, p.APIGroupNames(),
+			"the settings group is left out, and a group only an app manifest names is still tried")
+		group, err := p.APIGroup("gadgets.ext.grafana.app")
+		require.NoError(t, err)
+		require.Equal(t, gadgets, group)
+		require.Nil(t, p.AppManifest("gadgets.ext.grafana.app"))
+		_, err = p.APIGroup("stale.ext.grafana.app")
+		require.ErrorContains(t, err, "does not declare group", "a stale app manifest never brings back a group")
+	})
+}

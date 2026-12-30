@@ -332,6 +332,35 @@ func withLabels(labels data.Labels) forEachState {
 	}
 }
 
+func TestRouteGetRuleStatuses_StoreErrorRedacted(t *testing.T) {
+	const orgID int64 = 1
+	fakeStore, _, api := setupAPI(t)
+	gen := ngmodels.RuleGen
+	fakeStore.PutRule(t.Context(), gen.With(gen.WithOrgID(orgID)).GenerateRef())
+	storeErr := errors.New("database connection failed at internal-db.example:5432")
+	fakeStore.Hook = func(query any) error {
+		if _, ok := query.(ngmodels.ListAlertRulesExtendedQuery); ok {
+			return storeErr
+		}
+		return nil
+	}
+
+	req, err := http.NewRequest("GET", "/api/v1/rules", nil)
+	require.NoError(t, err)
+	c := &contextmodel.ReqContext{Context: &web.Context{Req: req}, SignedInUser: &user.SignedInUser{OrgID: orgID}}
+
+	resp := api.RouteGetRuleStatuses(c)
+
+	require.Equal(t, http.StatusInternalServerError, resp.Status())
+	require.JSONEq(t, `{
+		"status": "error",
+		"errorType": "server_error",
+		"error": "failure getting rules",
+		"data": {"groups": []}
+	}`, string(resp.Body()))
+	require.NotContains(t, string(resp.Body()), storeErr.Error())
+}
+
 //nolint:gocyclo
 func TestRouteGetRuleStatuses(t *testing.T) {
 	timeNow = func() time.Time { return time.Date(2022, 3, 10, 14, 0, 0, 0, time.UTC) }
@@ -2597,7 +2626,7 @@ func TestRouteGetRuleStatuses(t *testing.T) {
 			var res apimodels.RuleResponse
 			require.NoError(t, json.Unmarshal(resp.Body(), &res))
 			require.Equal(t, "error", res.Status)
-			require.Contains(t, res.Error, "failed to load provenance")
+			require.Equal(t, "failure getting rules", res.Error)
 		})
 
 		t.Run("provenance fetch error returns error response in non-paginated mode", func(t *testing.T) {
@@ -2636,7 +2665,7 @@ func TestRouteGetRuleStatuses(t *testing.T) {
 			var res apimodels.RuleResponse
 			require.NoError(t, json.Unmarshal(resp.Body(), &res))
 			require.Equal(t, "error", res.Status)
-			require.Contains(t, res.Error, "failed to load provenance")
+			require.Equal(t, "failure getting rules", res.Error)
 		})
 
 		t.Run("state filter continues when first page has no matches", func(t *testing.T) {

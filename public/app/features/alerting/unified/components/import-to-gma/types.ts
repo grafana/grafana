@@ -54,8 +54,6 @@ export interface ImportFormValues {
   autoSyncNotificationsEnabled?: boolean;
 
   // Step 2: Alert rules
-  step2Completed: boolean;
-  step2Skipped: boolean;
   selectedRoutingTree: string; // Routing tree name from the API or from Step 1
   rulesSource: 'datasource' | 'yaml';
   rulesDatasourceUID?: string;
@@ -92,14 +90,3 @@ export type RulesImportSpec = {
   // The data source is the one the rules run against.
   | { type: 'yaml'; file: File; datasource: RulesDataSource }
 );
-
-export type Step1Values = Pick<
-  ImportFormValues,
-  | 'policyTreeName'
-  | 'notificationsSource'
-  | 'notificationsDatasourceUID'
-  | 'notificationsDatasourceName'
-  | 'notificationsYamlFile'
-  | 'notificationsTemplateFiles'
-  | 'autoSyncNotificationsEnabled'
->;

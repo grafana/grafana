@@ -5,8 +5,9 @@ import { act, renderHook } from 'test/test-utils';
 import { reportInteraction } from '@grafana/runtime';
 
 import { StepperStateProvider } from './Wizard/StepperState';
+import { type Step1Values } from './steps/utils';
 import { mockImportFormValues } from './testUtils';
-import { type ImportFormValues, type Step1Values } from './types';
+import { type ImportFormValues } from './types';
 import { useNotificationsStepNavigation } from './useNotificationsStepNavigation';
 
 jest.mock('@grafana/runtime', () => ({

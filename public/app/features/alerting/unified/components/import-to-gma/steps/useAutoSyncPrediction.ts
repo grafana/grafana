@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useStagedConfig } from '../../../settings/import/useStagedConfig';
 import { type PredictedSyncIdentifier } from '../../../utils/autoSync';
 import { useListNotificationPolicyRoutes } from '../../notification-policies/useNotificationPolicyRoute';
-import { useAutoSyncConfiguration } from '../../settings/useAutoSyncConfiguration';
+import { useAutoSyncStatus } from '../../settings/useAutoSyncStatus';
 
 /**
  * Predicts the policy tree name of the first sync. Returns undefined until the policy trees, the staged
@@ -15,7 +15,7 @@ export function useAutoSyncPrediction(
   datasourceUID: string | undefined,
   datasourceName: string | null | undefined
 ): PredictedSyncIdentifier | undefined {
-  const { predictSyncIdentifier, isLoading: isLoadingAutoSyncConfig } = useAutoSyncConfiguration({
+  const { predictSyncIdentifier, isLoading: isLoadingAutoSyncConfig } = useAutoSyncStatus({
     skip: !autoSyncActive,
   });
   const {
@@ -25,6 +25,9 @@ export function useAutoSyncPrediction(
   } = useListNotificationPolicyRoutes({ skip: !autoSyncActive });
   const { stagedConfig, isLoading: isLoadingStagedConfig } = useStagedConfig({ skip: !autoSyncActive });
   const stagedIdentifier = stagedConfig?.identifier;
+  // The list is a new array on every render, so the memo is keyed on the names it holds. A policy tree
+  // name is a DNS label, so it cannot contain the separator.
+  const policyTreeNamesKey = (policyTrees ?? []).flatMap((tree) => (tree.name ? [tree.name] : [])).join(',');
 
   return useMemo(() => {
     if (
@@ -38,7 +41,7 @@ export function useAutoSyncPrediction(
       return undefined;
     }
     return predictSyncIdentifier(datasourceUID, datasourceName, {
-      policyTreeNames: new Set((policyTrees ?? []).flatMap((tree) => (tree.name ? [tree.name] : []))),
+      policyTreeNames: new Set(policyTreeNamesKey ? policyTreeNamesKey.split(',') : []),
       stagedIdentifiers: new Set(stagedIdentifier ? [stagedIdentifier] : []),
     });
   }, [
@@ -49,7 +52,7 @@ export function useAutoSyncPrediction(
     isLoadingStagedConfig,
     hasPolicyTrees,
     failedPolicyTrees,
-    policyTrees,
+    policyTreeNamesKey,
     stagedIdentifier,
     predictSyncIdentifier,
   ]);

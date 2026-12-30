@@ -13,7 +13,7 @@ func TestBuildForServedGroups(t *testing.T) {
 	served := map[schema.GroupVersion]bool{gv: true}
 	widget := func(search *manifest.Search, fields ...manifest.SearchField) manifest.KindDefinition {
 		return manifest.KindDefinition{
-			Resource: "widgets", Plural: "widgets",
+			Resource:     "widgets",
 			Capabilities: manifest.KindCapabilities{Search: search},
 			Versions:     map[string]manifest.VersionedKindDefinition{gv.Version: {SearchFields: fields}},
 		}

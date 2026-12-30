@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VividCortex/mysqlerr"
 	"github.com/dlmiddlecote/sqlstats"
 	"github.com/go-sql-driver/mysql"
 	"github.com/jmoiron/sqlx"
@@ -43,6 +42,11 @@ type ContextSessionKey struct{}
 // dependency graph. It must match the type name produced by the background-services
 // adapter (reflect.TypeOf(*SQLStore).String()).
 const ServiceName = "*sqlstore.SQLStore"
+
+const (
+	mysqlErrParse           uint16 = 1064
+	mysqlErrNotSupportedYet uint16 = 1235
+)
 
 type SQLStore struct {
 	cfg      *setting.Cfg
@@ -435,7 +439,7 @@ func (ss *SQLStore) RecursiveQueriesAreSupported() (bool, error) {
 			return err
 		}); err != nil {
 			if driverErr, ok := errors.AsType[*mysql.MySQLError](err); ok {
-				if driverErr.Number == mysqlerr.ER_PARSE_ERROR || driverErr.Number == mysqlerr.ER_NOT_SUPPORTED_YET {
+				if driverErr.Number == mysqlErrParse || driverErr.Number == mysqlErrNotSupportedYet {
 					return false, nil
 				}
 			}
