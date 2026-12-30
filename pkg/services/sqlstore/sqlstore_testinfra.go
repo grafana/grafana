@@ -47,13 +47,14 @@ type TestingTB interface {
 var _ TestingTB = (testing.TB)(nil)
 
 type testOptions struct {
-	FeatureFlags     map[string]bool
-	MigratorFactory  func(featuremgmt.FeatureToggles) registry.DatabaseMigrator
-	Tracer           tracing.Tracer
-	Bus              bus.Bus
-	NoDefaultUserOrg bool
-	Cfg              *setting.Cfg
-	Truncate         bool
+	FeatureFlags                map[string]bool
+	MigratorFactory             func(featuremgmt.FeatureToggles) registry.DatabaseMigrator
+	Tracer                      tracing.Tracer
+	Bus                         bus.Bus
+	NoDefaultUserOrg            bool
+	Cfg                         *setting.Cfg
+	Truncate                    bool
+	SQLiteImmediateTransactions bool
 }
 
 type TestOption func(*testOptions)
@@ -134,6 +135,14 @@ func WithCfg(cfg *setting.Cfg) TestOption {
 func WithTruncation() TestOption {
 	return func(o *testOptions) {
 		o.Truncate = true
+	}
+}
+
+// WithSQLiteImmediateTransactions acquires the SQLite write lock at transaction
+// start. Use this when background writers can race a read-to-write lock upgrade.
+func WithSQLiteImmediateTransactions() TestOption {
+	return func(o *testOptions) {
+		o.SQLiteImmediateTransactions = true
 	}
 }
 
@@ -275,6 +284,14 @@ func NewTestStore(tb TestingTB, opts ...TestOption) *SQLStore {
 	if err != nil {
 		tb.Fatalf("failed to create a temporary database: %v", err)
 		panic("unreachable")
+	}
+
+	if options.SQLiteImmediateTransactions && testDB.Driver == "sqlite3" {
+		separator := "?"
+		if strings.Contains(testDB.Conn, "?") {
+			separator = "&"
+		}
+		testDB.Conn += separator + "_txlock=immediate"
 	}
 
 	cfg, err := newTestCfg(options.Cfg, features, testDB)

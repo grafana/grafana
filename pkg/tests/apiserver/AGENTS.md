@@ -3,7 +3,7 @@
 Use this guide when migrating tests under [pkg/tests/apis](../apis) or changing
 the shared harness in this directory. The harness runs Grafana's production HTTP
 routes and API server in process. Each environment owns a test database shared
-by legacy and unified storage.
+by legacy and unified storage. The database uses the build edition's migrations.
 
 ## Migrate a suite in place
 
@@ -55,7 +55,8 @@ authorization. Keep those paths intact when migrating permission tests.
 - Put API-specific registration and fixtures in the suite. Reuse production
   constructors, Wire sets, and authentication registration when a migration
   needs more dependencies. Regenerate Wire with `make gen-go` after changing
-  the injector.
+  the injector, and regenerate the matched Enterprise Wire graph in
+  `grafana-enterprise`.
 - Let `db.NewTestStore` own database selection and cleanup through
   `GRAFANA_TEST_DB`. Avoid shared truncation, process environment changes, and
   global feature-provider changes in parallel cases.

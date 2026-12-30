@@ -2912,6 +2912,7 @@ func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store4 *sqlsto
 		Teams:               teamimplService,
 		AccessControl:       accessControl,
 		Permissions:         acimplService,
+		RoleRegistry:        acimplService,
 		AccessClient:        accessClient,
 		RemoteCache:         remoteCache,
 		LegacyAuthInfoStore: authinfoimplStore,

@@ -11,9 +11,12 @@ import (
 	"github.com/grafana/grafana/pkg/api"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/sqlstore"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrations"
 	"github.com/grafana/grafana/pkg/services/sqlstore/sqlutil"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -40,6 +43,7 @@ type (
 		mock.TestingT
 		Cleanup(func())
 	}, *setting.Cfg, Options, api.ServerOptions) (*TestEnv, error)
+	initializeAPIServicesFn      func(context.Context, *setting.Cfg, *sqlstore.SQLStore, *prometheus.Registry) (*APIServices, error)
 	initializeForCLIFn           func(context.Context, *setting.Cfg) (Runner, error)
 	initializeAPIServerFactoryFn func() (standalone.APIServerFactory, error)
 	initializeRoutesLoaderFn     func(*setting.Cfg, router.RoutesLoaderClients) (router.RoutesLoader, error)
@@ -48,6 +52,7 @@ type (
 var (
 	initializeServer               initializeFn
 	initializeForTestServer        initializeForTestFn
+	initializeAPIServicesFunc      initializeAPIServicesFn
 	initializeForCLIServer         initializeForCLIFn
 	initializeAPIServerFactoryFunc initializeAPIServerFactoryFn
 	initializeRoutesLoaderFunc     initializeRoutesLoaderFn
@@ -61,12 +66,14 @@ func RegisterInitializers(
 	initializeForCLI initializeForCLIFn,
 	initializeAPIServerFactory initializeAPIServerFactoryFn,
 	initializeRoutesLoader initializeRoutesLoaderFn,
+	initializeAPIServices initializeAPIServicesFn,
 ) {
 	initializeServer = initialize
 	initializeForTestServer = initializeForTest
 	initializeForCLIServer = initializeForCLI
 	initializeAPIServerFactoryFunc = initializeAPIServerFactory
 	initializeRoutesLoaderFunc = initializeRoutesLoader
+	initializeAPIServicesFunc = initializeAPIServices
 }
 
 func Initialize(ctx context.Context, cfg *setting.Cfg, opts Options, apiOpts api.ServerOptions) (*Server, error) {
@@ -79,6 +86,16 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 }, cfg *setting.Cfg, opts Options, apiOpts api.ServerOptions,
 ) (*TestEnv, error) {
 	return initializeForTestServer(ctx, t, testingT, cfg, opts, apiOpts)
+}
+
+// InitializeAPITestMigrator selects the schema needed by the OSS API test graph.
+func InitializeAPITestMigrator(_ *setting.Cfg, features featuremgmt.FeatureToggles) registry.DatabaseMigrator {
+	return migrations.ProvideOSSMigrations(features)
+}
+
+// InitializeAPIServices constructs the isolated API test graph using OSS providers.
+func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store *sqlstore.SQLStore, reg *prometheus.Registry) (*APIServices, error) {
+	return initializeAPIServicesFunc(ctx, cfg, store, reg)
 }
 
 func InitializeForCLI(ctx context.Context, cfg *setting.Cfg) (Runner, error) {

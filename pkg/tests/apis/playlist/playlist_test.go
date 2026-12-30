@@ -631,7 +631,6 @@ func doPlaylistTests(t *testing.T, env *apiserver.Environment, users apiserver.O
 		require.NoError(t, err)
 		require.Empty(t, list.Items)
 	})
-
 }
 
 // typescript style map function

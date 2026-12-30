@@ -742,10 +742,15 @@ func TestIntegrationUserServiceOrgUsers(t *testing.T) {
 							cfg.HiddenUsers = map[string]struct{}{"org-user-two": {}}
 						}
 						require.EventuallyWithT(t, func(collect *assert.CollectT) {
+							wantForbidden := routeEnforcement && tt.caller.Identity.GetUID() == teamPermissionsOnly.Identity.GetUID()
+							var users *[]orgUser
+							if !wantForbidden {
+								users = &[]orgUser{}
+							}
 							rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 								User: tt.caller, Method: "GET", Path: "/api/org/users/lookup?query=org-user-",
-							}, &[]orgUser{})
-							if routeEnforcement && tt.caller.Identity.GetUID() == teamPermissionsOnly.Identity.GetUID() {
+							}, users)
+							if wantForbidden {
 								assert.Equal(collect, 403, rsp.Response.StatusCode, "body: %s", rsp.Body)
 								return
 							}

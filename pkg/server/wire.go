@@ -14,12 +14,17 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/grafana/grafana/pkg/api"
+	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/router"
+	"github.com/grafana/grafana/pkg/server/wireext"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/server/reconciler"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	ngrules "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	"github.com/grafana/grafana/pkg/services/notifications"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/sqlstore/sqlutil"
 	"github.com/grafana/grafana/pkg/setting"
@@ -38,6 +43,25 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 ) (*TestEnv, error) {
 	wire.Build(wireExtsTestSet)
 	return &TestEnv{Server: &Server{}, TestingT: testingT, SQLStore: &sqlstore.SQLStore{}, Cfg: &setting.Cfg{}}, nil
+}
+
+// InitializeAPITestMigrator selects the schema needed by the Enterprise API test graph.
+func InitializeAPITestMigrator(cfg *setting.Cfg, features featuremgmt.FeatureToggles) registry.DatabaseMigrator {
+	wire.Build(wireExtsAPITestMigratorSet)
+	return nil
+}
+
+// InitializeAPIServices constructs the isolated API test graph using Enterprise providers.
+func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store *sqlstore.SQLStore, reg *promclient.Registry) (*APIServices, error) {
+	wire.Build(wireExtsAPITestsSet, wireext.APITestsSet,
+		wire.Bind(new(db.DB), new(*sqlstore.SQLStore)),
+		wire.Bind(new(promclient.Registerer), new(*promclient.Registry)),
+		wire.Bind(new(promclient.Gatherer), new(*promclient.Registry)),
+		wire.Bind(new(notifications.Service), new(*notifications.NotificationService)),
+		wire.Bind(new(ngrules.MaintenanceStore), new(*ngrules.RuleStore)),
+		wire.Struct(new(APIServices), "*"),
+	)
+	return nil, nil
 }
 
 func InitializeForCLI(ctx context.Context, cfg *setting.Cfg) (Runner, error) {

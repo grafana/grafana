@@ -11,5 +11,6 @@ func init() {
 		InitializeForCLI,
 		InitializeAPIServerFactory,
 		InitializeRoutesLoader,
+		InitializeAPIServices,
 	)
 }

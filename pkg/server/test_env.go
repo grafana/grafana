@@ -22,7 +22,6 @@ import (
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
-	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/auth"
 	"github.com/grafana/grafana/pkg/services/authn/authnimpl"
@@ -131,7 +130,8 @@ type APIServices struct {
 	Organizations       org.Service
 	Teams               team.Service
 	AccessControl       accesscontrol.AccessControl
-	Permissions         *acimpl.Service
+	Permissions         accesscontrol.Service
+	RoleRegistry        accesscontrol.RoleRegistry
 	AccessClient        types.AccessClient
 	RemoteCache         *remotecache.RemoteCache
 	LegacyAuthInfoStore *authinfoimpl.Store

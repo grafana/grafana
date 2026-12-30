@@ -120,7 +120,7 @@ func TestIntegrationAuthenticationAndAuthorization(t *testing.T) {
 			env.Routes.Get("/api/test-permission", middleware.ReqSignedIn, func(c *contextmodel.ReqContext) {
 				result, err := env.AccessClient.Check(c.Req.Context(), c.SignedInUser, types.CheckRequest{
 					Group: "iam.grafana.app", Resource: "teams", Verb: "get",
-					Name: c.Query("name"), Namespace: c.SignedInUser.Namespace,
+					Name: c.Query("name"), Namespace: c.Namespace,
 				}, "")
 				if err != nil {
 					c.JsonApiErr(http.StatusInternalServerError, "permission check failed", err)
@@ -159,7 +159,7 @@ func TestIntegrationAuthenticationAndAuthorization(t *testing.T) {
 		req.Header.Set("Accept", "application/json")
 		response, err := client.Do(req)
 		require.NoError(t, err)
-		defer response.Body.Close()
+		defer func() { require.NoError(t, response.Body.Close()) }()
 		body, err := io.ReadAll(response.Body)
 		require.NoError(t, err)
 		require.Equal(t, want, response.StatusCode, "%s", body)
@@ -277,7 +277,7 @@ func TestIntegrationFeatureFlags(t *testing.T) {
 				env.Routes.Get("/api/test-feature-flags", func(c *contextmodel.ReqContext) {
 					ctx := c.Req.Context()
 					c.JSON(http.StatusOK, map[string]bool{
-						"legacy": env.Features.IsEnabled(ctx, featuremgmt.FlagPlaylistsRBAC),
+						"legacy": env.Features.IsEnabled(ctx, featuremgmt.FlagPlaylistsRBAC), //nolint:staticcheck // Check both feature flag APIs.
 						"openfeature": openfeature.NewDefaultClient().Boolean(ctx,
 							featuremgmt.FlagPlaylistsRBAC, false, openfeature.TransactionContext(ctx)),
 					})

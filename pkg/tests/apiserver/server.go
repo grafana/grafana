@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,7 +36,6 @@ import (
 	"github.com/grafana/grafana/pkg/modules"
 	"github.com/grafana/grafana/pkg/router"
 	grafanaserver "github.com/grafana/grafana/pkg/server"
-	bootstrapwire "github.com/grafana/grafana/pkg/server/bootstrap/wire"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	grafanaapiserver "github.com/grafana/grafana/pkg/services/apiserver"
@@ -50,6 +50,9 @@ import (
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/grafana/grafana/pkg/web"
+
+	// Register the OSS dependency-injection entrypoints.
+	_ "github.com/grafana/grafana/pkg/server/bootstrap/wire"
 )
 
 // Options configures dependencies before APIs are registered and started.
@@ -197,15 +200,21 @@ func New(t *testing.T, opts Options) *Environment {
 		Registry: prometheus.NewRegistry(),
 	}
 	flags := env.configureFeatureFlags(t, opts.FeatureFlags)
-	storeDB := db.NewTestStore(t, db.WithCfg(cfg), db.WithFeatureFlags(flags...))
+	flagSpec := make([]any, len(flags))
+	for i, flag := range flags {
+		flagSpec[i] = flag
+	}
+	migrator := grafanaserver.InitializeAPITestMigrator(cfg, featuremgmt.WithFeatures(flagSpec...))
+	storeDB := db.NewTestStore(t, db.WithCfg(cfg), db.WithFeatureFlags(flags...), db.WithMigrator(migrator),
+		db.WithSQLiteImmediateTransactions())
 	env.DB = storeDB
 	// An empty type selects the resource provider's existing-test-store fallback.
 	cfg.Raw.Section("database").Key("type").SetValue("")
-	env.APIServices, err = bootstrapwire.InitializeAPIServices(env.Context(t.Context()), cfg, storeDB, env.Registry)
+	env.APIServices, err = grafanaserver.InitializeAPIServices(env.Context(t.Context()), cfg, storeDB, env.Registry)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		env.GRPCServer.GetServer().Stop()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
 		require.NoError(t, env.HTTPServer.Live.Shutdown(ctx))
 		require.NoError(t, env.Tracer.GetTracerProvider().Shutdown(ctx))
@@ -234,9 +243,9 @@ func New(t *testing.T, opts Options) *Environment {
 	if opts.Register != nil {
 		opts.Register(env)
 	}
-	require.NoError(t, env.Permissions.RegisterFixedRoles(env.Context(t.Context())))
+	require.NoError(t, env.RoleRegistry.RegisterFixedRoles(env.Context(t.Context())))
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
 		require.NoError(t, services.StopAndAwaitTerminated(ctx, server))
 	})
@@ -245,7 +254,7 @@ func New(t *testing.T, opts Options) *Environment {
 	require.NoError(t, server.StartAsync(env.Context(t.Context())))
 	require.NoError(t, server.AwaitRunning(ctx))
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
 		require.NoError(t, services.StopAndAwaitTerminated(ctx, requestRouter))
 	})
@@ -264,9 +273,8 @@ func New(t *testing.T, opts Options) *Environment {
 		if err != nil {
 			return false, err
 		}
-		defer response.Body.Close()
 		_, err = io.Copy(io.Discard, response.Body)
-		return response.StatusCode == http.StatusOK, err
+		return response.StatusCode == http.StatusOK, errors.Join(err, response.Body.Close())
 	}))
 	mux := web.NewWithEnv(cfg.Env)
 	mux.UseMiddleware(env.HTTPServer.ContextHandler.Middleware)
@@ -280,7 +288,7 @@ func New(t *testing.T, opts Options) *Environment {
 func (e *Environment) ClientConfig(caller User) *clientrest.Config {
 	cfg := &clientrest.Config{
 		Host:      "http://grafana.test",
-		Transport: &options.RoundTripperFunc{Fn: responsewriter.WrapHandler(e.handler)},
+		Transport: &options.RoundTripperFunc{Fn: responsewriter.WrapHandler(e.handler)}, //nolint:bodyclose // The HTTP caller owns the response body.
 	}
 	if caller.Identity != nil {
 		cfg.Username = caller.Identity.Login
@@ -434,9 +442,8 @@ func DoRequest[T any](t *testing.T, env *Environment, params RequestParams, resu
 	}
 	rsp, err := client.Do(request)
 	require.NoError(t, err)
-	defer rsp.Body.Close()
 	body, err := io.ReadAll(rsp.Body)
-	require.NoError(t, err)
+	require.NoError(t, errors.Join(err, rsp.Body.Close()))
 	out := Response[T]{Response: rsp, Body: body, Result: result}
 	var status metav1.Status
 	if json.Unmarshal(body, &status) == nil && status.Kind == "Status" {
@@ -449,7 +456,7 @@ func DoRequest[T any](t *testing.T, env *Environment, params RequestParams, resu
 
 func LoadYAMLOrJSONFile(t *testing.T, path string) *unstructured.Unstructured {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) //nolint:gosec // The test supplies the fixture path.
 	require.NoError(t, err)
 	data, err = yaml.ToJSON(data)
 	require.NoError(t, err)
