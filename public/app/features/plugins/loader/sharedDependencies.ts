@@ -87,7 +87,6 @@ export const sharedDependenciesMap = {
   },
   d3: () => import('d3'),
   emotion: () => import('@emotion/css'),
-
   // bundling grafana-ui in plugins requires sharing i18next state.
   // SystemJS only copies enumerable props, which drops EventEmitter methods (on/off) that
   // react-i18next >= 18 needs; `default` hands @grafana/i18n's getI18nInstance() the real instance.
