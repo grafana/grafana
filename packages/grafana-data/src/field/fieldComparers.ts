@@ -47,7 +47,17 @@ const timeComparer = (a: unknown, b: unknown): number => {
   return 0;
 };
 
-const numericComparer = (a: number, b: number): number => {
+// Empty values sort below every number, the same as when sorting by a table column header.
+// Without this, `a - b` would treat null as 0.
+const numericComparer = (a: number | null | undefined, b: number | null | undefined): number => {
+  if (a == null) {
+    return b == null ? 0 : -1;
+  }
+
+  if (b == null) {
+    return 1;
+  }
+
   return a - b;
 };
 

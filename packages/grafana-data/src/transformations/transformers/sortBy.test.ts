@@ -94,6 +94,23 @@ describe('SortBy transformer', () => {
     });
   });
 
+  it('should sort empty numbers below negative ones', async () => {
+    const cfg: DataTransformerConfig<SortByTransformerOptions> = {
+      id: DataTransformerID.sortBy,
+      options: { sort: [{ field: 'temp', desc: true }] },
+    };
+    const frame = toDataFrame({
+      fields: [
+        { name: 'city', type: FieldType.string, values: ['Oslo', 'Rome', 'Lima', 'Paris', 'Nome'] },
+        { name: 'temp', type: FieldType.number, values: [-5, 12, null, 3, -20] },
+      ],
+    });
+
+    await expect(transformDataFrame([cfg], [frame])).toEmitValuesWith((received) => {
+      expect(received[0][0].fields[0].values).toEqual(['Rome', 'Paris', 'Oslo', 'Nome', 'Lima']);
+    });
+  });
+
   describe('multiple fields', () => {
     const teamsFrame = toDataFrame({
       name: 'teams',

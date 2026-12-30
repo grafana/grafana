@@ -352,6 +352,35 @@ describe('sorted DataFrame', () => {
 
     expect(sorted.fields[0].values).toEqual(['200', '404', '500', '500', '502', '502', undefined]);
   });
+
+  describe('numbers with empty values', () => {
+    const frame = toDataFrame({
+      fields: [
+        { name: 'city', type: FieldType.string, values: ['Oslo', 'Rome', 'Lima', 'Paris', 'Nome'] },
+        { name: 'temp', type: FieldType.number, values: [-5, 12, null, 3, -20] },
+      ],
+    });
+
+    it('Should put empty values first when ascending', () => {
+      const sorted = sortDataFrame(frame, 1);
+      expect(sorted.fields[1].values).toEqual([null, -20, -5, 3, 12]);
+      expect(sorted.fields[0].values).toEqual(['Lima', 'Nome', 'Oslo', 'Paris', 'Rome']);
+    });
+
+    it('Should put empty values last when descending', () => {
+      const sorted = sortDataFrame(frame, 1, true);
+      expect(sorted.fields[1].values).toEqual([12, 3, -5, -20, null]);
+      expect(sorted.fields[0].values).toEqual(['Rome', 'Paris', 'Oslo', 'Nome', 'Lima']);
+    });
+
+    it('Should treat undefined like null and keep zero in its place', () => {
+      const withZero = toDataFrame({
+        fields: [{ name: 'temp', type: FieldType.number, values: [2, undefined, 0, -1, null] }],
+      });
+      expect(sortDataFrame(withZero, 0).fields[0].values).toEqual([undefined, null, -1, 0, 2]);
+      expect(sortDataFrame(withZero, 0, true).fields[0].values).toEqual([2, 0, -1, undefined, null]);
+    });
+  });
 });
 
 describe('sorted DataFrame by nanos', () => {
@@ -414,6 +443,18 @@ describe('sortDataFrameByFields', () => {
       { name: 'time', type: FieldType.time, values: [1, 1, 2, 1], nanos: [0, 5, 0, 2] },
       { name: 'name', type: FieldType.string, values: ['w', 'x', 'y', 'z'] },
     ],
+  });
+
+  it('breaks ties between empty numbers with the next field', () => {
+    const withEmpty = toDataFrame({
+      fields: [
+        { name: 'score', type: FieldType.number, values: [null, -1, null, 4] },
+        { name: 'name', type: FieldType.string, values: ['z', 'b', 'a', 'c'] },
+      ],
+    });
+    const sorted = sortDataFrameByFields(withEmpty, [{ index: 0, desc: true }, { index: 1 }]);
+    expect(sorted.fields[0].values).toEqual([4, -1, null, null]);
+    expect(sorted.fields[1].values).toEqual(['c', 'b', 'a', 'z']);
   });
 
   it('breaks ties on the first field with the next one, including nanos', () => {
