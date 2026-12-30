@@ -182,12 +182,17 @@ describe('DashboardSceneUrlSync', () => {
 
       scene.urlSync?.updateFromUrl({ autofitpanels: '' });
       expect(grid.state.grid.state.UNSAFE_fitPanels).toBeFalsy();
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBe('true');
 
       row.onChangeFillScreen(true);
       expect(grid.state.grid.state.UNSAFE_fitPanels).toBe(true);
 
       row.onChangeFillScreen(false);
       expect(grid.state.grid.state.UNSAFE_fitPanels).toBe(false);
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBe('true');
+
+      scene.urlSync?.updateFromUrl({ autofitpanels: undefined });
+      expect(scene.urlSync?.getUrlState().autofitpanels).toBeUndefined();
     });
 
     it('Should sync autofitpanels for grids inside TabsLayoutManager and skip non-fillScreen nested rows', () => {

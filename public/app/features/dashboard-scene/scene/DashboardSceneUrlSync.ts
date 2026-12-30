@@ -104,7 +104,9 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
   }
 
   private getAutoFitPanels(): string | undefined {
-    return this.getGridLayouts().some((grid) => grid.state.UNSAFE_fitPanels) ? 'true' : undefined;
+    return this._wantsAutoFitPanels || this.getGridLayouts().some((grid) => grid.state.UNSAFE_fitPanels)
+      ? 'true'
+      : undefined;
   }
 
   updateFromUrl(values: SceneObjectUrlValues): void {
