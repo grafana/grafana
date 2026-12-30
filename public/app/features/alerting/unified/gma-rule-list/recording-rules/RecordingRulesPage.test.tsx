@@ -38,15 +38,6 @@ describe('RecordingRulesPage', () => {
     grantPermissionsHelper([AccessControlAction.AlertingRuleCreate]);
   });
 
-  it('exposes "Export rule definition" in the More header menu with kind=recording', async () => {
-    mockRuleSearch('recording', () => ({ items: [], metadata: {} }));
-    renderInListMode();
-    await userEvent.click(await screen.findByRole('button', { name: /More/i }));
-    const link = await screen.findByRole('menuitem', { name: /Export rule definition/i });
-    expect(link).toHaveAttribute('href', expect.stringContaining('/alerting/export-new-rule'));
-    expect(link).toHaveAttribute('href', expect.stringContaining('kind=recording'));
-  });
-
   it('lists the Recording rules in the order the search returns them, each with its folder path', async () => {
     mockRuleSearch('recording', () => ({
       items: [
@@ -446,6 +437,18 @@ describe('RecordingRulesPage header', () => {
     expect(await screen.findByRole('link', { name: /New recording rule/i })).toHaveAttribute(
       'href',
       expect.stringContaining('/alerting/new/grafana-recording')
+    );
+  });
+
+  it('has a single header menu entry for exporting a new rule', async () => {
+    grantPermissionsHelper([AccessControlAction.AlertingRuleCreate]);
+    config.unifiedAlerting.recordingRulesEnabled = true;
+    renderInListMode();
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+
+    expect(await screen.findByRole('menuitem')).toHaveAttribute(
+      'href',
+      expect.stringContaining('/alerting/rules/recording/export-new')
     );
   });
 

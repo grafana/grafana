@@ -118,28 +118,35 @@ describe('useAlertRuleAbilities', () => {
       rule: rule({ annotations: { [K8sAnnotations.Provenance]: 'terraform' } }),
       lock: Provisioned,
       duplicate: Granted,
+      modifyExport: Granted,
     },
     {
       reason: 'managed by an external system',
       rule: rule({ annotations: { 'grafana.app/managedBy': 'terraform' } }),
       lock: Provisioned,
       duplicate: Granted,
+      modifyExport: Granted,
     },
     {
       reason: 'plugin-managed',
       rule: rule({ labels: { __grafana_origin: 'plugin/my-plugin' } }),
       lock: IsPluginManaged,
       duplicate: IsPluginManaged,
+      modifyExport: IsPluginManaged,
     },
-  ])('locks edit, pause and delete but not silence for $reason rules', async ({ rule, lock, duplicate }) => {
-    const abilities = await getAbilitiesInFolder(rule, { ...canWriteAndDelete, ...canSilence });
+  ])(
+    'locks edit, pause and delete but not silence for $reason rules',
+    async ({ rule, lock, duplicate, modifyExport }) => {
+      const abilities = await getAbilitiesInFolder(rule, { ...canWriteAndDelete, ...canSilence });
 
-    expect(abilities.edit).toEqual(lock);
-    expect(abilities.pause).toEqual(lock);
-    expect(abilities.delete).toEqual(lock);
-    expect(abilities.duplicate).toEqual(duplicate);
-    expect(abilities.silence).toEqual(Granted);
-  });
+      expect(abilities.edit).toEqual(lock);
+      expect(abilities.pause).toEqual(lock);
+      expect(abilities.delete).toEqual(lock);
+      expect(abilities.duplicate).toEqual(duplicate);
+      expect(abilities.modifyExport).toEqual(modifyExport);
+      expect(abilities.silence).toEqual(Granted);
+    }
+  );
 
   it('denies edit and pause without write access to the rule folder', async () => {
     const abilities = await getAbilitiesInFolder(rule(), {

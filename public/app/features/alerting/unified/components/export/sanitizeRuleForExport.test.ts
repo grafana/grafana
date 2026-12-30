@@ -130,12 +130,16 @@ describe('sanitizeRuleForExport — annotations', () => {
     expect(metadata.annotations?.['grafana.app/folder']).toBe('folder-uid-1');
   });
 
+  it('keeps who manages the rule, so a provisioned rule can be updated from its manifest', () => {
+    const { metadata } = sanitizeRuleForExport(fullAlertRule());
+    expect(metadata.annotations?.['grafana.app/managedBy']).toBe('grafana');
+    expect(metadata.annotations?.['grafana.app/managerId']).toBe('manager-123');
+  });
+
   // Direct lookup via annotations[key] — `toHaveProperty` parses dots as nested paths, which would
   // silently pass for every key containing a dot (so grafana.app/foo looks like grafana → app/foo).
   it.each([
     'grafana.app/provenance',
-    'grafana.app/managedBy',
-    'grafana.app/managerId',
     'grafana.app/managerAllowsEdits',
     'grafana.app/managerSuspended',
     'grafana.app/sourceHash',
@@ -153,8 +157,6 @@ describe('sanitizeRuleForExport — annotations', () => {
 
   it.each([
     'grafana.com/provenance',
-    'grafana.com/managedBy',
-    'grafana.com/managerId',
     'grafana.com/managerAllowsEdits',
     'grafana.com/managerSuspended',
     'grafana.com/sourceHash',

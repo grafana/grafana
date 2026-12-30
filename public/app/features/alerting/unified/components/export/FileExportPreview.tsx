@@ -23,17 +23,9 @@ interface FileExportPreviewProps {
   /*** Filename without extension ***/
   downloadFileName: string;
   onClose: () => void;
-  /** Extra action(s) rendered in the footer alongside Cancel / Copy / Download. */
-  extraActions?: React.ReactNode;
 }
 
-export function FileExportPreview({
-  provider,
-  textDefinition,
-  downloadFileName,
-  onClose,
-  extraActions,
-}: FileExportPreviewProps) {
+export function FileExportPreview({ provider, textDefinition, downloadFileName, onClose }: FileExportPreviewProps) {
   const styles = useStyles2(fileExportPreviewStyles);
   const format = provider.exportFormat;
 
@@ -82,7 +74,6 @@ export function FileExportPreview({
         <Button icon="download-alt" onClick={onDownload}>
           <Trans i18nKey="alerting.file-export-preview.download">Download</Trans>
         </Button>
-        {extraActions}
       </div>
     </div>
   );
