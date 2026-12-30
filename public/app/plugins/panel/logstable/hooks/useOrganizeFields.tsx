@@ -122,9 +122,10 @@ const organizeFields = async (
     }
   }
 
-  const organizedFrame = await lastValueFrom(
-    transformDataFrame(organizeLogsFieldsTransform(indexByName, includeByName), [extractedFrame])
-  );
+  // `organize` keeps the field objects of its input, which can belong to the dashboard. Copy them before setting config.
+  const organizedFrame = (
+    await lastValueFrom(transformDataFrame(organizeLogsFieldsTransform(indexByName, includeByName), [extractedFrame]))
+  ).map((frame) => ({ ...frame, fields: frame.fields.map((field) => ({ ...field })) }));
 
   for (let frameIndex = 0; frameIndex < organizedFrame.length; frameIndex++) {
     const frame = organizedFrame[frameIndex];
@@ -151,11 +152,6 @@ const organizeFields = async (
           ...(levelEnhancements?.width !== undefined ? { width: levelEnhancements.width } : {}),
         },
       };
-
-      // We are mutating fields. Would it be possible to avoid it?
-      if (configAfterLevel.custom?.cellOptions?.cellComponent) {
-        configAfterLevel.custom.cellOptions = undefined;
-      }
 
       field.config = {
         ...configAfterLevel,

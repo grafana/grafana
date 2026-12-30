@@ -84,11 +84,36 @@ export function hasExtractedLabels(frame: DataFrame): boolean {
   return frame.fields.some((field: LogsField) => field.labelExtraction !== undefined);
 }
 
-/** The frame without the extracted columns, for readers that expect the query result. */
+/**
+ * The frame without the extracted columns, for readers that expect the query result. When a user transformation removed
+ * the labels field, it is rebuilt from the columns, because those readers get every label from it.
+ */
 export function omitExtractedLabels(frame: DataFrame): DataFrame {
   if (!hasExtractedLabels(frame)) {
     return frame;
   }
 
-  return { ...frame, fields: frame.fields.filter((field: LogsField) => field.labelExtraction !== 'column') };
+  const fields = frame.fields.filter((field: LogsField) => field.labelExtraction !== 'column');
+  if (!fields.some((field: LogsField) => field.labelExtraction === 'source')) {
+    const columns = frame.fields.filter((field: LogsField) => field.labelExtraction === 'column');
+    fields.push(buildLabelsField(columns, frame.length));
+  }
+
+  return { ...frame, fields };
+}
+
+function buildLabelsField(columns: Field[], length: number): LogsField {
+  const values = Array.from({ length }, (_, row) =>
+    Object.fromEntries(
+      columns.filter(({ values }) => values[row] != null).map(({ name, values }) => [name, values[row]])
+    )
+  );
+
+  return {
+    name: 'labels',
+    type: FieldType.other,
+    typeInfo: { frame: 'json.RawMessage' },
+    config: {},
+    values,
+  };
 }

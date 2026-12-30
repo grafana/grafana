@@ -124,6 +124,22 @@ describe('omitExtractedLabels', () => {
     expect(fieldNames(omitExtractedLabels(extracted))).toEqual(['timestamp', 'body', 'labels', 'level']);
   });
 
+  it('rebuilds a removed labels field from the columns that are left', async () => {
+    const labels = [{ service: 'frontend', level: 'info' }, { service: 'backend' }];
+    const frame = toDataFrame({
+      meta: { type: DataFrameType.LogLines },
+      fields: [...logsFrame.fields.slice(0, 2), { ...labelsField, values: labels }],
+    });
+    const [extracted] = await applySystemTransformations([frame]);
+    const withoutLabels = { ...extracted, fields: extracted.fields.filter(({ name }) => name !== 'labels') };
+
+    const restored = omitExtractedLabels(withoutLabels);
+
+    expect(fieldNames(restored)).toEqual(['timestamp', 'body', 'labels']);
+    expect(restored.fields[2].type).toBe(FieldType.other);
+    expect(restored.fields[2].values).toEqual(labels);
+  });
+
   it('returns a frame that was not extracted as is', () => {
     expect(omitExtractedLabels(logsFrame)).toBe(logsFrame);
   });

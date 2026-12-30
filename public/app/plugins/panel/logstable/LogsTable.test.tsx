@@ -587,6 +587,31 @@ describe('LogsTable', () => {
       expect(rows[0].dataFrame.fields.map((field) => field.name)).toEqual(['timestamp', 'body', 'labels']);
     });
 
+    it('keeps the level column, log details and downloads when a transformation removed the labels field', async () => {
+      const downloadLogsMock = jest.mocked(downloadLogs);
+      downloadLogsMock.mockClear();
+      const { series } = await getDashboardData();
+      const data = getPanelData({
+        series: series.map((frame) => ({ ...frame, fields: frame.fields.filter(({ name }) => name !== 'labels') })),
+      });
+      setUp({ data }, { showControls: true, allowDownload: true, enableLogDetails: true });
+
+      expect(await screen.findByRole('columnheader', { name: 'level' })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByLabelText('Download logs'));
+      await userEvent.click(await screen.findByText('csv'));
+      const [, rows] = downloadLogsMock.mock.calls[0];
+      expect(rows.map((row) => row.labels)).toEqual([
+        { service: 'frontend', level: 'info' },
+        { service: 'backend', level: 'error' },
+      ]);
+
+      await userEvent.click(screen.getAllByLabelText('Show details')[0]);
+      await screen.findByLabelText('Close log details sidebar');
+      // One button for each label: level and service.
+      expect(screen.getAllByLabelText('Filter for value')).toHaveLength(2);
+    });
+
     it('does not read a severity label as the severity field of the log', async () => {
       const labels = [
         { severity: 'S1', level: 'info' },

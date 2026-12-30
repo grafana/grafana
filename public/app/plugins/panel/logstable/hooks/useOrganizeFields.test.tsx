@@ -157,6 +157,25 @@ describe('useOrganizeFields', () => {
       ]);
     });
   });
+  test('does not change the fields it receives, because the dashboard still uses them', async () => {
+    const configs = extractedFrame.fields.map((field) => field.config);
+    const { result: organizedFields } = renderHook(() =>
+      useOrganizeFields({
+        extractedFrame,
+        bodyFieldName: LOGS_DATAPLANE_BODY_NAME,
+        levelFieldName: 'level',
+        logsFrame: testLogsFrame,
+        onPermalinkClick: () => null,
+        options: { enableLogDetails: true },
+        supportsPermalink: false,
+        timeFieldName: LOGS_DATAPLANE_TIMESTAMP_NAME,
+        fieldConfig: { defaults: {}, overrides: [] },
+      })
+    );
+
+    await waitFor(() => expect(organizedFields.current.organizedFrame).not.toBeNull());
+    extractedFrame.fields.forEach((field, index) => expect(field.config).toBe(configs[index]));
+  });
   describe('custom cell renderer', () => {
     test('only used on first column - enableLogDetails', async () => {
       const { result: organizedFields } = renderHook(() =>
