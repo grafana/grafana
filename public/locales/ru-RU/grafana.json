@@ -62,14 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Добавить",
-      "aria-label-delete": "Удалить",
+      "aria-label-delete-entry": "",
       "label-content-type": "",
-      "placeholder-key": "Ключ",
-      "placeholder-name": "Имя",
-      "placeholder-value": "Значение"
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Тип"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1314,10 +1314,12 @@
         "title": {
           "apiprovisioning-format": "Формат подготовки API",
           "fileprovisioning-format": "Формат подготовки файлов",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Формат подготовки Terraform"
         }
       },
       "file-provisioning": "Формат {{name}} действителен только для подготовки файлов. <3>Подробнее см. в документации.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "Формат {{name}} действителен только для подготовки Terraform. <3>Подробнее см. в документации.</3>"
     },
     "file-export-preview": {
@@ -1491,6 +1493,7 @@
         "delete-confirm-title": "Удалить правило оповещения",
         "delete-error": "Не удалось удалить правило",
         "duplicate": "Дублировать",
+        "export": "",
         "manage-enrichments": "Управление пополнением информацией",
         "pause": "Приостановить",
         "pause-action": "приостановить",
@@ -1621,6 +1624,7 @@
         "delete-confirm-title": "Удалить правило записи",
         "delete-error": "Не удалось удалить правило",
         "duplicate": "Дублировать",
+        "export": "",
         "pause": "Приостановить",
         "pause-action": "приостановить",
         "pause-error": "Не удалось {{action}} правило",
@@ -2078,6 +2082,11 @@
         "description": "Введите текст для поиска существующего пространства имен.",
         "label": "Пространство имен"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Импорт правил оповещения",
       "pause": {
         "label": "Приостановить импортированные правила оповещения"
@@ -2389,6 +2398,11 @@
       "new-integration-description": "Будет автоматически создана новая интеграция IRM без цепочек эскалации",
       "recommended": "Рекомендуемые",
       "validation-failed": "Не удалось проверить имя интеграции IRM. Доступен ли API OnCall?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Имя",
@@ -17191,6 +17205,12 @@
       "heading": "{{type}} {{name}}",
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Элементы редактора в стеке"
+    },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
     },
     "transformation-debug": {
       "copy-input-data": "Копировать входные данные в буфер обмена",
