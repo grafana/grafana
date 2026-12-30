@@ -136,7 +136,7 @@ func TestIntegrationPluginManager(t *testing.T) {
 	grap := graphite.ProvideService(hcp, tracer)
 	td := testdatasource.ProvideService()
 	graf := grafanads.ProvideService(nil, features)
-	coreRegistry := coreplugin.ProvideCoreRegistry(tracing.InitializeTracerForTest(), grap, td, graf)
+	coreRegistry := coreplugin.ProvideCoreRegistry(grap, td, graf)
 
 	testCtx := pluginsintegration.CreateIntegrationTestCtx(t, cfg, coreRegistry)
 

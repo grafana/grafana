@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -30,6 +31,9 @@ const (
 )
 
 func init() {
+	// Configure the process-wide SDK tracer before any core plugin can use it.
+	sdktracing.InitDefaultTracer(otel.Tracer("grafana"))
+
 	// Non-optimal global solution to replace plugin SDK default loggers for core plugins.
 	sdklog.DefaultLogger = &logWrapper{logger: log.New("plugin.coreplugin")}
 	backend.Logger = sdklog.DefaultLogger
@@ -66,10 +70,7 @@ func ProvideCoreProvider(coreRegistry *Registry) plugins.BackendFactoryProvider 
 	return provider.New(coreRegistry.BackendFactoryProvider(), provider.DefaultProvider)
 }
 
-func ProvideCoreRegistry(tracer trace.Tracer, grap *graphite.Service, td *testdatasource.Service, graf *grafanads.Service) *Registry {
-	// Non-optimal global solution to replace plugin SDK default tracer for core plugins.
-	sdktracing.InitDefaultTracer(tracer)
-
+func ProvideCoreRegistry(grap *graphite.Service, td *testdatasource.Service, graf *grafanads.Service) *Registry {
 	return NewRegistry(map[string]backendplugin.PluginFactoryFunc{
 		Graphite: asBackendPlugin(grap),
 		TestData: asBackendPlugin(td),
