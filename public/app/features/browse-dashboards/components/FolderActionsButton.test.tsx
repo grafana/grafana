@@ -454,5 +454,25 @@ describe('browse-dashboards FolderActionsButton', () => {
         source: 'folder_actions',
       });
     });
+
+    it('does not offer move or delete for a terminating folder', async () => {
+      render(<FolderActionsButton folder={{ ...mockFolder, deletionTimestamp: '2026-01-01T00:00:00Z' }} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+
+      expect(screen.getByRole('menuitem', { name: managePermissionsLabel })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: moveMenuItemLabel })).not.toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: deleteMenuItemLabel })).not.toBeInTheDocument();
+    });
+
+    it('keeps move and delete for a terminating folder when the toggle is off', async () => {
+      setTestFlags({ 'grafana.kubernetesFolderDelete': false });
+      render(<FolderActionsButton folder={{ ...mockFolder, deletionTimestamp: '2026-01-01T00:00:00Z' }} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+
+      expect(screen.getByRole('menuitem', { name: moveMenuItemLabel })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: deleteMenuItemLabel })).toBeInTheDocument();
+    });
   });
 });

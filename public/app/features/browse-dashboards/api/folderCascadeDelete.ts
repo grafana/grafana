@@ -133,6 +133,7 @@ export async function deleteFolderViaK8sAndWait(
       return { outcome: last };
     }
   }
+  // As in the single delete, nothing observes the cascade after this; observing it is left to future work
   return { outcome: { kind: 'inProgress', cascade: last?.kind === 'terminating' ? last.cascade : undefined } };
 }
 

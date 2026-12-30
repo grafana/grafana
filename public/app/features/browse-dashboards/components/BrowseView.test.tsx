@@ -5,7 +5,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { config, locationService, setBackendSrv } from '@grafana/runtime';
 import { getCustomSearchHandler, PROVISIONING_API_BASE } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures } from '@grafana/test-utils/unstable';
+import { getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -278,6 +278,24 @@ describe('browse-dashboards BrowseView', () => {
         <BrowseView permissions={mockPermissions} folderUID={folderB_empty.item.uid} width={WIDTH} height={HEIGHT} />
       );
       expect(await screen.findByText('Create dashboard')).toBeInTheDocument();
+    });
+
+    it('does not show the Create dashboard CTA for a terminating folder with the toggle on', async () => {
+      setTestFlags({ 'grafana.kubernetesFolderDelete': true });
+      const { unmount } = render(
+        <BrowseView
+          permissions={mockPermissions}
+          folderUID={folderB_empty.item.uid}
+          folder={{ ...folderB_empty.item, deletionTimestamp: '2026-01-01T00:00:00Z' }}
+          width={WIDTH}
+          height={HEIGHT}
+        />
+      );
+      expect(await screen.findByText("This folder doesn't have any dashboards yet")).toBeInTheDocument();
+      expect(screen.queryByText('Create dashboard')).not.toBeInTheDocument();
+      // Reset once unmounted: changing a flag under a mounted component triggers an act warning
+      unmount();
+      setTestFlags({});
     });
 
     it('does not show the Create dashboard CTA on mobile', async () => {

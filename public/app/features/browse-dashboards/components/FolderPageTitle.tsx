@@ -11,6 +11,7 @@ import {
 } from 'app/features/provisioning/utils/managedResource';
 import { type FolderDTO } from 'app/types/folders';
 
+import { useIsFolderTerminating } from '../hooks/useIsFolderTerminating';
 import { canEditItemType, getFolderPermissions } from '../permissions';
 
 interface Props {
@@ -28,10 +29,12 @@ export function FolderPageTitle({ title, folder, sourcePath, children }: Props) 
   const [saveFolder] = useUpdateFolder();
   const permissions = getFolderPermissions(folder);
   const folderItem = folder && { ...folder, kind: 'folder' };
+  const isTerminating = useIsFolderTerminating(folder);
   // Repository-managed folders are renamed through their repository, and plugin-managed folders only when their plugin allows edits.
   const canRename =
     Boolean(folder) &&
     permissions.canEditFolders &&
+    !isTerminating &&
     !isItemManagedByRepository(folder) &&
     !isPluginManagedFolderReadOnly(folderItem);
 

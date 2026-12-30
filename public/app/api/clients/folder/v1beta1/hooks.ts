@@ -445,7 +445,7 @@ const appPlatformFolderToLegacyFolder = (
   // In some cases, these properties aren't used on the response of the hook,
   // so it's best to discourage from using them anyway
 
-  const { annotations, name = '', creationTimestamp, generation, labels } = folder.metadata;
+  const { annotations, name = '', creationTimestamp, deletionTimestamp, generation, labels } = folder.metadata;
   const { title = '' } = folder.spec;
   return {
     id: parseInt(labels?.[DeprecatedInternalId] || '0', 10) || 0,
@@ -462,5 +462,7 @@ const appPlatformFolderToLegacyFolder = (
     parentUid: annotations?.[AnnoKeyFolder],
     version: generation || 1,
     hasAcl: false,
+    deletionTimestamp,
+    cascadeDelete: folder.status?.cascadeDelete,
   };
 };

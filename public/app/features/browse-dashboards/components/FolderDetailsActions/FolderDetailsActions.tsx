@@ -14,6 +14,7 @@ import { StarToolbarButton } from 'app/features/stars/StarToolbarButton';
 import { useGetTeamByUidQuery } from 'app/features/teams/hooks';
 import { AccessControlAction } from 'app/types/accessControl';
 
+import { useIsFolderTerminating } from '../../hooks/useIsFolderTerminating';
 import { getFolderPermissions } from '../../permissions';
 import CreateNewButton from '../CreateNewButton';
 import { FolderActionsButton } from '../FolderActionsButton';
@@ -30,6 +31,7 @@ export const FolderDetailsActions = ({ folderDTO, showRecentlyDeleted = true }: 
   // valid there, so a read-only Git repository must not disable the New menu
   const { isReadOnlyRepo, repoType, repository } = useGetResourceRepositoryView({ folderName: folderDTO?.uid });
   const { canCreateDashboards, canCreateFolders } = getFolderPermissions(folderDTO ?? rootFolderDTO);
+  const isTerminating = useIsFolderTerminating(folderDTO);
 
   const handleButtonClickToRecentlyDeleted = () => {
     reportInteraction('grafana_browse_dashboards_page_button_to_recently_deleted', {
@@ -64,7 +66,7 @@ export const FolderDetailsActions = ({ folderDTO, showRecentlyDeleted = true }: 
           repository={repository}
         />
       )}
-      {(canCreateFolders || canCreateDashboards) && (
+      {(canCreateFolders || canCreateDashboards) && !isTerminating && (
         <CreateNewButton
           parentFolder={folderDTO}
           canCreateDashboard={canCreateDashboards}

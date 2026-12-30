@@ -1,3 +1,4 @@
+import { type FolderCascadeDeleteStatus } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { type WithAccessControlMetadata } from '@grafana/data';
 
 import { type ManagerKind } from '../features/apiserver/types';
@@ -19,6 +20,10 @@ export interface FolderDTO extends WithAccessControlMetadata {
   managerId?: string;
   /** Whether the manager lets the folder be edited outside it (`grafana.app/managerAllowsEdits`). Only set by the app platform API. */
   managerAllowsEdits?: boolean;
+  /** When the folder was marked for deletion (`metadata.deletionTimestamp`). Only set by the app platform API. */
+  deletionTimestamp?: string;
+  /** Progress of the cascade delete (`status.cascadeDelete`). Only set by the app platform API. */
+  cascadeDelete?: FolderCascadeDeleteStatus;
 
   // The API does actually return a full FolderDTO here, but we want to restrict it to just a few properties
   parents?: FolderParent[];
