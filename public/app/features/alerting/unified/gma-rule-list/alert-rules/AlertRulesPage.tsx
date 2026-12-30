@@ -11,8 +11,8 @@ import { useGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities'
 import { RuleAction } from '../../hooks/abilities/types';
 import { useAlertRulesNav } from '../../navigation/useAlertRulesNav';
 import { grafanaRulesNav } from '../../utils/navigation';
+import { createRelativeUrl } from '../../utils/url';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
-import { ExportNewRuleButton } from '../components/ExportNewRuleButton';
 import { FilterSidebarLayout } from '../rule-search/FilterSidebar';
 import { RuleListModeToggle } from '../rule-search/RuleListModeToggle';
 import { RuleSearchInput } from '../rule-search/RuleSearchInput';
@@ -86,6 +86,11 @@ function AlertRulesPageHeader() {
   const moreMenu = (
     <Menu>
       <Menu.Item
+        label={t('alerting.gma-rule-list.header.export-rule-definition', 'Export rule definition')}
+        icon="file-export"
+        url={createRelativeUrl('/alerting/export-new-rule', { kind: 'alert' })}
+      />
+      <Menu.Item
         label={t('alerting.gma-rule-list.header.design-for-provisioning', 'Design rule for provisioning')}
         icon="download-alt"
         url={grafanaRulesNav.designForProvisioningLink()}
@@ -100,7 +105,6 @@ function AlertRulesPageHeader() {
           <Trans i18nKey="alerting.gma-rule-list.header.new-alert-rule">New alert rule</Trans>
         </LinkButton>
       )}
-      <ExportNewRuleButton kind="AlertRule" />
       <Dropdown overlay={moreMenu}>
         <MoreButton />
       </Dropdown>

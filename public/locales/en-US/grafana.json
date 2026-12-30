@@ -1463,10 +1463,6 @@
       "saving": "Saving...",
       "title-error-saving-receiver": "Error saving receiver"
     },
-    "gma-export-new-rule": {
-      "label": "Export rule definition",
-      "tooltip": "Export a new rule definition as a Kubernetes manifest"
-    },
     "gma-rule-list": {
       "actions": {
         "copy-link": "Copy link",
@@ -1510,6 +1506,7 @@
       },
       "header": {
         "design-for-provisioning": "Design rule for provisioning",
+        "export-rule-definition": "Export rule definition",
         "new-alert-rule": "New alert rule"
       },
       "instances": {
@@ -1613,6 +1610,7 @@
         "folder-rules-error": "Failed to load rules",
         "folders-error": "Failed to load folders",
         "header": {
+          "export-rule-definition": "Export rule definition",
           "new-rule": "New recording rule"
         },
         "load-more-rules-in-folder": "Load more rules in {{title}}",
@@ -3427,7 +3425,6 @@
       "new-alert-rule": "New alert rule",
       "new-datasource-recording-rule": "New Data source recording rule",
       "new-grafana-recording-rule": "New Grafana recording rule",
-      "new-rule-for-export": "New alert rule for export",
       "pagination": {
         "next-page": "Show more…"
       },

@@ -35,10 +35,11 @@ describe('AlertRulesPage', () => {
     mockFolderParents({ 'folder-1': 'Team Alerts', 'folder-2': 'Infra' });
   });
 
-  it('links the "Export rule definition" header button to the new-rule page with kind=alert', async () => {
+  it('exposes "Export rule definition" in the More header menu with kind=alert', async () => {
     mockRuleSearch('alert', () => ({ items: [], metadata: {} }));
     renderInListMode();
-    const link = await screen.findByRole('link', { name: /Export rule definition/i });
+    await userEvent.click(await screen.findByRole('button', { name: /More/i }));
+    const link = await screen.findByRole('menuitem', { name: /Export rule definition/i });
     expect(link).toHaveAttribute('href', expect.stringContaining('/alerting/export-new-rule'));
     expect(link).toHaveAttribute('href', expect.stringContaining('kind=alert'));
   });
