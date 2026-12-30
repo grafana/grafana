@@ -24,7 +24,15 @@ function annotationsToDataFrame(events: AnnotationEvent[]): DataFrame {
       fieldNames.add(name);
     }
   }
-  return arrayToDataFrame(events, [...fieldNames]);
+  const frame = arrayToDataFrame(events, [...fieldNames]);
+  const panelId = frame.fields.find((field) => field.name === 'panelId');
+  if (panelId) {
+    // When this field exists, Scenes uses 0 for dashboard-wide annotations.
+    for (let i = 0; i < frame.length; i++) {
+      panelId.values[i] ??= 0;
+    }
+  }
+  return frame;
 }
 
 class LegacyAnnotationServer implements AnnotationServer {

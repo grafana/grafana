@@ -77,6 +77,7 @@ describe('annotationServer with FE flag OFF', () => {
     const frame = await annotationServer().query({ dashboardUID: 'd' }, 'req-1');
 
     expect(frame.length).toBe(2);
+    expect(frame.fields.some((field) => field.name === 'panelId')).toBe(false);
     const alertValues = (value: unknown) => (first === 'manual' ? [undefined, value] : [value, undefined]);
     expect(Object.fromEntries(frame.fields.map((field) => [field.name, field.values]))).toMatchObject({
       time: events.map((event) => event.time),
@@ -89,6 +90,21 @@ describe('annotationServer with FE flag OFF', () => {
       data: alertValues(alert.data),
     });
   });
+
+  it.each(['dashboard', 'panel'])(
+    'keeps dashboard annotations visible when the %s event comes first',
+    async (first) => {
+      const dashboard = { time: 100, text: 'deploy' };
+      const panel = { time: 200, text: 'restart', panelId: 2 };
+      const dashboardFirst = first === 'dashboard';
+      getFn.mockResolvedValue(dashboardFirst ? [dashboard, panel] : [panel, dashboard]);
+
+      const frame = await annotationServer().query({ dashboardUID: 'd' }, 'req-1');
+
+      expect(frame.fields.find((field) => field.name === 'panelId')?.values).toEqual(dashboardFirst ? [0, 2] : [2, 0]);
+      expect(dashboard).not.toHaveProperty('panelId');
+    }
+  );
 
   it('returns an empty frame for an empty legacy response', async () => {
     getFn.mockResolvedValue([]);
@@ -223,7 +239,7 @@ describe('annotationServer with FE flag ON and API group available', () => {
               apiVersion: 'annotation.grafana.app/v1beta1',
               kind: 'Annotation',
               metadata: { name: 'a-8', resourceVersion: '1', creationTimestamp: '' },
-              spec: { text: 'deploy end', time: 400, dashboardUID: 'd' },
+              spec: { text: 'deploy end', time: 400, dashboardUID: 'd', panelID: 2 },
             },
           ],
         });
@@ -256,6 +272,7 @@ describe('annotationServer with FE flag ON and API group available', () => {
     expect(frame.length).toBe(4);
     expect(Object.fromEntries(frame.fields.map((field) => [field.name, field.values]))).toMatchObject({
       time: [100, 400, 200, 300],
+      panelId: [0, 2, 0, 0],
       text: ['deploy start', 'deploy end', 'firing', 'recovered'],
       alertId: [undefined, undefined, 42, 42],
       alertUID: [undefined, undefined, 'rule-1', 'rule-1'],
