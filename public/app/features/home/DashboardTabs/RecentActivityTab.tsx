@@ -19,7 +19,7 @@ import { ctaClicked, recentActivityShown } from '../analytics/main';
 
 import { DashboardTabEmptyState } from './DashboardTabEmptyState';
 import { DashboardTabError } from './DashboardTabError';
-import { getPageKindMeta, toRow } from './recentActivityRows';
+import { getRowKindMeta, toRow } from './recentActivityRows';
 import { type RecentActivity } from './useRecentActivity';
 
 interface Props {
@@ -109,7 +109,7 @@ export function RecentActivityTab({ recent, foldersByUid }: Props) {
       {items.map((item, position) => {
         const href = item.pathname + item.search;
         const { title, subtitle } = toRow(item, navTree, foldersByUid);
-        const { badge, icon } = getPageKindMeta(item.kind);
+        const { badge, icon } = getRowKindMeta(item);
         return (
           <li key={href}>
             <ListRow

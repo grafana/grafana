@@ -22,6 +22,7 @@ import {
   type HistoryState,
   mergeStored,
   PAGE_HISTORY_MAX_PER_KIND,
+  recordPanelTitle,
   recordTitle,
   recordVisit,
   toStored,
@@ -45,6 +46,7 @@ const StoredEntrySchema = z.object({
   search: z.string().check(z.refine((search) => search === '' || search.startsWith('?'))),
   lastVisited: z.optional(z.number().check(z.int(), z.minimum(0), z.maximum(MAX_EPOCH_MS))),
   title: z.optional(z.string()),
+  panelTitle: z.optional(z.string()),
 });
 
 /** Everything stored under the key. `clearedAt` is the epoch ms of the last clear, 0 when never cleared. */
@@ -252,6 +254,25 @@ export class PageHistorySrv {
       const at = Date.now();
       this.record(() => recordTitle(this.state, page, title, at));
     }
+  }
+
+  /**
+   * Stamps the title of the panel dashboard `uid` shows in view panel mode onto that dashboard's row. The dashboard
+   * calls this once the panel has rendered its title, which can be well after the dashboard set its nav (on a reload,
+   * a link into view panel mode, or a library panel). Ignored unless the URL still views that panel, so a title
+   * reported after the user moved on never lands on another row.
+   */
+  recordPanelTitle(uid: string, viewPanel: string, panelTitle: string): void {
+    if (!this.ready) {
+      return;
+    }
+    const { pathname, search } = locationService.getLocation();
+    const page = classifyPage(pathname, search);
+    if (page?.kind !== 'dashboard' || page.uid !== uid || new URLSearchParams(search).get('viewPanel') !== viewPanel) {
+      return;
+    }
+    const at = Date.now();
+    this.record(() => recordPanelTitle(this.state, page, panelTitle, at));
   }
 
   /**

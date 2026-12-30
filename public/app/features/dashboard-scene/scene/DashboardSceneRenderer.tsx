@@ -13,6 +13,7 @@ import { Page } from 'app/core/components/Page/Page';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
 import { getNavModel } from 'app/core/selectors/navModel';
 import { rememberLoginDashboardTitle } from 'app/core/services/loginSectionTitle';
+import { pageHistorySrv } from 'app/core/services/pageHistory/pageHistorySrv';
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
@@ -107,13 +108,20 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     [viewPanel]
   );
   const soloPanelContext = useDefineSoloPanelContext(viewPanel, onViewPanelTitleChange);
-  const browserTitle =
-    viewedPanelTitle && viewedPanelTitle.pathId === viewPanel
-      ? t('dashboard-scene.dashboard-scene.text.view-panel-with-title', 'View panel {{title}}', {
-          title: viewedPanelTitle.title,
-          interpolation: { escapeValue: false },
-        })
-      : undefined;
+  const viewedTitle = viewedPanelTitle && viewedPanelTitle.pathId === viewPanel ? viewedPanelTitle.title : undefined;
+  const browserTitle = viewedTitle
+    ? t('dashboard-scene.dashboard-scene.text.view-panel-with-title', 'View panel {{title}}', {
+        title: viewedTitle,
+        interpolation: { escapeValue: false },
+      })
+    : undefined;
+  // Recent activity names a row that reopens this panel. The title comes from here, once the panel has rendered it:
+  // on a reload or a link into view panel mode, the dashboard sets its nav before the panel is on screen.
+  useEffect(() => {
+    if (uid && viewPanel && viewedTitle) {
+      pageHistorySrv.recordPanelTitle(uid, viewPanel, viewedTitle);
+    }
+  }, [uid, viewPanel, viewedTitle]);
   const isPanelEditorLoading = loadingView === 'editPanel';
   const subViewOpen = useRef(false);
 

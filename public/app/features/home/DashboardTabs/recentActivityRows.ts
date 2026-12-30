@@ -71,6 +71,21 @@ export function getPageKindMeta(kind: PageHistoryKind): PageKindMeta {
   }
 }
 
+/**
+ * The row icon: a dashboard row that reopens a viewed panel is badged as a panel, so the link's destination is no
+ * surprise. It stays in the Dashboards filter.
+ */
+export function getRowKindMeta(item: RecentActivityItem): Pick<PageKindMeta, 'badge' | 'icon'> {
+  if (item.kind === 'dashboard' && viewsPanel(item.search)) {
+    return { badge: t('home.recent-activity-tab.kind-panel', 'Panel'), icon: 'graph-bar' };
+  }
+  return getPageKindMeta(item.kind);
+}
+
+function viewsPanel(search: string): boolean {
+  return Boolean(new URLSearchParams(search).get('viewPanel'));
+}
+
 const SEPARATOR = ' · ';
 /** Rendered through the time range, or plumbing, rather than as `key=value`. */
 const HIDDEN_PARAMS = [...PLUMBING_PARAMS, 'from', 'to', 'timezone'];
@@ -143,9 +158,15 @@ export function toRow(
 ): Row {
   switch (item.kind) {
     case 'dashboard': {
-      // Time range and variables only; the other params (viewPanel, refresh) are not worth a line.
+      // Time range and variables only; the other params (viewPanel, refresh) are not worth a line. A row that
+      // reopens a viewed panel is named after the panel, with its dashboard first in the line; rows recorded
+      // before the panel title was kept fall back to the dashboard's name.
       const { range, vars } = collectParams(item.search);
-      return row(item.dashboard.name, [foldersByUid[item.dashboard.location]?.name, range, ...vars]);
+      const folder = foldersByUid[item.dashboard.location]?.name;
+      if (item.panelTitle && viewsPanel(item.search)) {
+        return row(item.panelTitle, [item.dashboard.name, folder, range, ...vars]);
+      }
+      return row(item.dashboard.name, [folder, range, ...vars]);
     }
     case 'playlist':
       return row(item.playlistName, []);

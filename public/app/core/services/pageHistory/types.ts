@@ -29,4 +29,6 @@ export type PageHistoryEntry = PageIdentity & {
   lastVisited?: number;
   /** The title the page gave the chrome (its `pageNav` text, else its section's); absent until the page sets its nav. */
   title?: string;
+  /** Title of the panel a dashboard row's `viewPanel` shows, as the dashboard displayed it; absent on older rows. */
+  panelTitle?: string;
 };
