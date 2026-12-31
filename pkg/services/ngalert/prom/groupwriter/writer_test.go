@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -14,6 +15,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/infra/log/logtest"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	acfakes "github.com/grafana/grafana/pkg/services/ngalert/accesscontrol/fakes"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -393,4 +395,48 @@ func TestDeleteGroups(t *testing.T) {
 		require.Empty(t, clients.Sequences)
 		require.ErrorIs(t, w.DeleteFolder(t.Context(), orgID, folder, convertedManager), models.ErrAlertRuleGroupNotFound)
 	})
+}
+
+// conflictingClient rejects every create because the UID is taken, and fails to look the rule up.
+type conflictingClient struct {
+	resource.Client
+	conflict, lookup error
+}
+
+func (c conflictingClient) Create(context.Context, resource.Identifier, resource.Object, resource.CreateOptions) (resource.Object, error) {
+	return nil, c.conflict
+}
+
+func (c conflictingClient) Get(context.Context, resource.Identifier) (resource.Object, error) {
+	return nil, c.lookup
+}
+
+// contextFake also records what is logged through FromContext.
+type contextFake struct{ logtest.Fake }
+
+func (f *contextFake) FromContext(context.Context) log.Logger { return f }
+
+func TestCreateLookupFailure(t *testing.T) {
+	kind := v1beta1.AlertRuleKind()
+	gr := kind.GroupVersionResource().GroupResource()
+	conflict := apierrors.NewAlreadyExists(gr, "x")
+
+	for name, tc := range map[string]struct {
+		lookup error
+		warns  int
+	}{
+		"a rule of the other kind has the UID": {lookup: apierrors.NewNotFound(gr, "x"), warns: 0},
+		"the lookup fails":                     {lookup: apierrors.NewInternalError(errors.New("boom")), warns: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, _, _ := setup(t)
+			logger := &contextFake{}
+			w.log = logger
+			c := &clients{namespace: "default", rules: map[string]resource.Client{kind.Kind(): conflictingClient{conflict: conflict, lookup: tc.lookup}}}
+
+			obj := &v1beta1.AlertRule{ObjectMeta: metav1.ObjectMeta{Name: "x"}}
+			require.Equal(t, conflict, w.create(t.Context(), c, rule{kind: kind, obj: obj}, false))
+			require.Equal(t, tc.warns, logger.WarnLogs.Calls)
+		})
+	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
@@ -40,6 +41,7 @@ type Writer struct {
 	clients   resource.ClientGenerator
 	namespace request.NamespaceMapper
 	authz     AccessControl
+	log       log.Logger
 }
 
 func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapper, authz AccessControl) *Writer {
@@ -47,6 +49,7 @@ func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapp
 		clients:   clients,
 		namespace: namespace,
 		authz:     authz,
+		log:       log.New("ngalert.groupwriter"),
 	}
 }
 

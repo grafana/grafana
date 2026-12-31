@@ -186,7 +186,7 @@ func (w *Writer) dryRun(ctx context.Context, c *clients, orgID int64, g *models.
 			d = rule{kind: d.kind, obj: d.obj.Copy()}
 			d.obj.SetName(prom.StableUUID("dry-run|" + d.obj.GetName()).String())
 		}
-		if err := create(ctx, c, d, true); err != nil {
+		if err := w.create(ctx, c, d, true); err != nil {
 			return fmt.Errorf("create rule %q of group %q: %w", d.obj.GetName(), g.Title, err)
 		}
 	}
@@ -227,7 +227,7 @@ func (w *Writer) writeRules(ctx context.Context, c *clients, orgID int64, g *mod
 		}
 	}
 	for _, d := range ch.creates {
-		if err := create(ctx, c, d, false); err != nil {
+		if err := w.create(ctx, c, d, false); err != nil {
 			return fmt.Errorf("create rule %q of group %q: %w", d.obj.GetName(), g.Title, err)
 		}
 	}
@@ -314,7 +314,7 @@ func update(ctx context.Context, c *clients, existing resource.Object, d rule, d
 
 // create creates the rule. A rule with the same UID can already exist in another group, when its UID
 // is set explicitly rather than derived from its position, and is then moved into this group.
-func create(ctx context.Context, c *clients, d rule, dryRun bool) error {
+func (w *Writer) create(ctx context.Context, c *clients, d rule, dryRun bool) error {
 	client := c.rules[d.kind.Kind()]
 	_, err := client.Create(ctx, d.id(c.namespace), d.obj, resource.CreateOptions{DryRun: dryRun})
 	if !apierrors.IsAlreadyExists(err) && !apierrors.IsConflict(err) {
@@ -322,6 +322,9 @@ func create(ctx context.Context, c *clients, d rule, dryRun bool) error {
 	}
 	existing, getErr := client.Get(ctx, d.id(c.namespace))
 	if getErr != nil {
+		if !apierrors.IsNotFound(getErr) {
+			w.log.FromContext(ctx).Warn("Failed to look up the rule that already has the UID", "rule_uid", d.obj.GetName(), "kind", d.kind.Kind(), "error", getErr)
+		}
 		return err
 	}
 	return update(ctx, c, existing, d, dryRun)
