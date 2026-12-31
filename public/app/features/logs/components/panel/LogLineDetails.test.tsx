@@ -21,7 +21,7 @@ import { setPluginLinksHook, usePluginLinks, getDataSourceInstance } from '@graf
 import { FlagKeys } from '@grafana/runtime/internal';
 import { createLokiDatasource } from 'app/features/loki-helpers/mocks';
 
-import { DATAPLANE_LABEL_TYPES_NAME, DATAPLANE_LABELS_NAME } from '../../logsFrame';
+import { LOGS_DATAPLANE_LABEL_TYPES_NAME, LOGS_DATAPLANE_LABELS_NAME } from '../../logsFrame';
 import * as logsUtils from '../../utils';
 import { getFieldSelectorWidth } from '../fieldSelector/fieldSelectorUtils';
 import { LOG_LINE_BODY_FIELD_NAME } from '../fieldSelector/logFields';
@@ -562,12 +562,12 @@ describe('LogLineDetails', () => {
           { name: 'body', type: FieldType.string, values: [entry] },
           { name: 'id', type: FieldType.string, values: ['1'] },
           {
-            name: DATAPLANE_LABELS_NAME,
+            name: LOGS_DATAPLANE_LABELS_NAME,
             type: FieldType.other,
             values: [labels],
           },
           {
-            name: DATAPLANE_LABEL_TYPES_NAME,
+            name: LOGS_DATAPLANE_LABEL_TYPES_NAME,
             type: FieldType.other,
             values: [
               {

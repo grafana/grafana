@@ -8,8 +8,8 @@ import {
 } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import {
-  DATAPLANE_LABELS_NAME,
   LOGS_DATAPLANE_BODY_NAME,
+  LOGS_DATAPLANE_LABELS_NAME,
   LOGS_DATAPLANE_TIMESTAMP_NAME,
 } from 'app/features/logs/logsFrame';
 
@@ -37,7 +37,7 @@ export function registerPlugin(id: string, configure?: (plugin: PanelPlugin) => 
 /** The transformation a logs table registers to turn its JSON `labels` column into fields. */
 export const EXTRACT_FIELDS_FIXTURE = {
   id: DataTransformerID.extractFields,
-  options: { format: 'json', keepTime: false, replace: false, source: DATAPLANE_LABELS_NAME },
+  options: { format: 'json', keepTime: false, replace: false, source: LOGS_DATAPLANE_LABELS_NAME },
 };
 
 /** A frame with a JSON `labels` column, the shape {@link EXTRACT_FIELDS_FIXTURE} extracts fields out of. */
@@ -48,7 +48,7 @@ export function frameWithLabels(meta?: QueryResultMeta): DataFrame {
     fields: [
       { name: LOGS_DATAPLANE_TIMESTAMP_NAME, type: FieldType.time, values: [100, 200] },
       { name: LOGS_DATAPLANE_BODY_NAME, type: FieldType.string, values: ['a', 'b'] },
-      { name: DATAPLANE_LABELS_NAME, type: FieldType.string, values: ['{"level":"info"}', '{"level":"warn"}'] },
+      { name: LOGS_DATAPLANE_LABELS_NAME, type: FieldType.string, values: ['{"level":"info"}', '{"level":"warn"}'] },
     ],
   });
 }

@@ -22,8 +22,8 @@ import { getLogsPanelState } from 'app/features/logs/components/panel/panelState
 import { LogListModel } from 'app/features/logs/components/panel/processing';
 import { useOTelRegistryPrefetch } from 'app/features/logs/components/panel/useOTelRegistryPrefetch';
 import {
-  DATAPLANE_SEVERITY_NAME,
   LOGS_DATAPLANE_BODY_NAME,
+  LOGS_DATAPLANE_SEVERITY_NAME,
   LOGS_DATAPLANE_TIMESTAMP_NAME,
   type LogsFrame,
   parseLogsFrame,
@@ -87,7 +87,7 @@ export const LogsTable = ({
     [rawTableFrame]
   );
   const timeFieldName = logsFrame?.timeField.name ?? LOGS_DATAPLANE_TIMESTAMP_NAME;
-  const levelFieldName = logsFrame?.severityField?.name ?? detectLevelField(logsFrame) ?? DATAPLANE_SEVERITY_NAME;
+  const levelFieldName = logsFrame?.severityField?.name ?? detectLevelField(logsFrame) ?? LOGS_DATAPLANE_SEVERITY_NAME;
   const bodyFieldName = logsFrame?.bodyField.name ?? LOGS_DATAPLANE_BODY_NAME;
   const permalinkedLogId = options.permalinkedLogId ?? getLogsPanelState()?.logs?.id ?? undefined;
   const initialRowIndex = getInitialRowIndex(permalinkedLogId, logsFrame);

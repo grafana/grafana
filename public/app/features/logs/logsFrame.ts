@@ -32,10 +32,10 @@ function getField(cache: FieldCache, name: string, fieldType: FieldType): FieldW
 
 export const LOGS_DATAPLANE_TIMESTAMP_NAME = 'timestamp';
 export const LOGS_DATAPLANE_BODY_NAME = 'body';
-export const DATAPLANE_SEVERITY_NAME = 'severity';
-const DATAPLANE_ID_NAME = 'id';
-export const DATAPLANE_LABELS_NAME = 'labels';
-export const DATAPLANE_LABEL_TYPES_NAME = 'labelTypes';
+export const LOGS_DATAPLANE_SEVERITY_NAME = 'severity';
+const LOGS_DATAPLANE_ID_NAME = 'id';
+export const LOGS_DATAPLANE_LABELS_NAME = 'labels';
+export const LOGS_DATAPLANE_LABEL_TYPES_NAME = 'labelTypes';
 
 export function parseDataplaneLogsFrame(frame: DataFrame): LogsFrame | null {
   const cache = new FieldCache(frame);
@@ -48,9 +48,9 @@ export function parseDataplaneLogsFrame(frame: DataFrame): LogsFrame | null {
     return null;
   }
 
-  const severityField = getField(cache, DATAPLANE_SEVERITY_NAME, FieldType.string) ?? null;
-  const idField = getField(cache, DATAPLANE_ID_NAME, FieldType.string) ?? null;
-  const labelsField = getField(cache, DATAPLANE_LABELS_NAME, FieldType.other) ?? null;
+  const severityField = getField(cache, LOGS_DATAPLANE_SEVERITY_NAME, FieldType.string) ?? null;
+  const idField = getField(cache, LOGS_DATAPLANE_ID_NAME, FieldType.string) ?? null;
+  const labelsField = getField(cache, LOGS_DATAPLANE_LABELS_NAME, FieldType.other) ?? null;
 
   const labels = labelsField === null ? null : labelsField.values;
 
