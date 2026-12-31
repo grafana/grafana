@@ -99,7 +99,7 @@ function PanelDataPaneRendered({ model }: SceneComponentProps<PanelDataPane>) {
           </div>
         )}
       </TabsBar>
-      <div className={styles.tabBorder}>
+      <div className={styles.tabBorder} data-panel-tab-scroll-boundary>
         <ScrollContainer>
           <TabContent className={styles.tabContent}>
             <Container>{currentTab && <currentTab.Component model={currentTab} />}</Container>

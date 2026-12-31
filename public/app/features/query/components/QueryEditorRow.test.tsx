@@ -490,7 +490,7 @@ describe('QueryEditorRow', () => {
       // cleared right after the first scroll.
       expect(onScrollIntoView).not.toHaveBeenCalled();
 
-      fireEvent.wheel(window);
+      fireEvent.wheel(screen.getByTestId(selectors.components.QueryEditorRows.rows));
 
       expect(onScrollIntoView).toHaveBeenCalledTimes(1);
     });
@@ -514,7 +514,7 @@ describe('QueryEditorRow', () => {
       await waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalled());
 
       rerender(<QueryEditorRow {...initialProps} scrollIntoView={false} onScrollIntoView={onScrollIntoView} />);
-      fireEvent.wheel(window);
+      fireEvent.wheel(screen.getByTestId(selectors.components.QueryEditorRows.rows));
 
       // The pin is gone, so the row neither re-scrolls nor reports back — reporting would clear the
       // owner's new scroll target.
@@ -542,7 +542,7 @@ describe('QueryEditorRow', () => {
       );
       await waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalled());
 
-      fireEvent.wheel(window);
+      fireEvent.wheel(screen.getByTestId(selectors.components.QueryEditorRows.rows));
       unmount();
 
       expect(onScrollIntoView).toHaveBeenCalledTimes(1);
