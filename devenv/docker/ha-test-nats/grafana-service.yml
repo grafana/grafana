@@ -17,7 +17,7 @@ services:
       - GF_NATS_CLUSTER_TLS_KEY_PATH=/certs/node.key
       - GF_NATS_CLUSTER_TLS_CA_PATH=/certs/ca.crt
     healthcheck:
-      test: curl -fsS -o /dev/null http://127.0.0.1:3000/api/health || exit 1
+      test: wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1
       interval: 5s
       timeout: 5s
       retries: 60
