@@ -55,7 +55,7 @@ func generatedAppManifests() []*app.ManifestData {
 		coreManifest(playlist.Group()),
 		plugins.LocalManifest().ManifestData,
 		coreManifest(preferences.Group()),
-		provisioning.LocalManifest().ManifestData,
+		coreManifest(provisioning.Group()),
 		quotas.LocalManifest().ManifestData,
 		secret.LocalManifest().ManifestData,
 		shorturl.LocalManifest().ManifestData,

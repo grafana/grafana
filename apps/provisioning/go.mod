@@ -11,6 +11,7 @@ require (
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
 	github.com/grafana/grafana-app-sdk v0.68.3
 	github.com/grafana/grafana-app-sdk/logging v0.68.3
+	github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.8
 	github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44
 	github.com/grafana/grafana/apps/folder v0.0.0-20261217002628-3a36a7571f7a
 	github.com/grafana/grafana/apps/secret v0.0.0-20260118065639-60cb766a97d6

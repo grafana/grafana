@@ -118,6 +118,8 @@ github.com/grafana/grafana-app-sdk v0.68.3 h1:0t0m7xUC/wT1SjKQTTC3JvgepOZnsbq+rq
 github.com/grafana/grafana-app-sdk v0.68.3/go.mod h1:jcH7tTAB4qsNo3201vO48j8HuNmJJb2d9vdjDmRTuXU=
 github.com/grafana/grafana-app-sdk/logging v0.68.3 h1:059n0qXUcqw7RoIa2rZdHjueA2DH1f6ATlZh24ID9oc=
 github.com/grafana/grafana-app-sdk/logging v0.68.3/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.8 h1:VvM/U/8etc8ApRgsqIYKjfyr8vNe2ePK/JFvdNnCrQg=
+github.com/grafana/grafana-plugin-sdk-go/v3 v3.0.0-alpha.8/go.mod h1:N9Jn8pUTC2DitHvnU0Uk+dwQa4yQMDAWjgbUIn0Ukg0=
 github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44 h1:/aHFQcMfdIWkNMGMAdx3URhRc9sulLVfhOKTw3xvQ8Y=
 github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44/go.mod h1:EmAylyKtOt1DFHMmb9mOqITWsX0Czr76zK2LJ1f+pOs=
 github.com/grafana/grafana/apps/folder v0.0.0-20261217002628-3a36a7571f7a h1:SO4TNUrS9myfdy35DI0t1QeSLKKBj7m9KTvNUiZoZ4A=
