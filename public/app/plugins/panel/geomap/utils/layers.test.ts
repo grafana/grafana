@@ -454,6 +454,50 @@ describe('reinitLayers', () => {
     expect(disposed).toEqual([]);
     expect(panel.setState).not.toHaveBeenCalled();
   });
+
+  it('does nothing while a new map is loading', async () => {
+    const { panel, mapLayers, setAt } = createPanel(dark);
+    await addLayer(panel, mapLayers, { type: 'carto', name: 'Basemap' }, true);
+    // initMapAsync has started again, but `map` still points at the disposed one
+    Object.assign(panel, { mapRevision: 2, readyRevision: 1 });
+
+    await reinitLayers(panel);
+
+    expect(setAt).not.toHaveBeenCalled();
+    expect(disposed).toEqual([]);
+    expect(panel.setState).not.toHaveBeenCalled();
+  });
+
+  it('discards a rebuild whose map was replaced while it was running', async () => {
+    const { panel, mapLayers, setAt } = createPanel(dark);
+    Object.assign(panel, { mapRevision: 1, readyRevision: 1 });
+    await addLayer(panel, mapLayers, { type: 'carto', name: 'Basemap' }, true);
+    await addLayer(panel, mapLayers, { type: 'markers', name: 'Markers' }, false);
+
+    const freshLayers = [{ getName: () => 'Basemap' }, { getName: () => 'Markers' }] as MapLayerState[];
+    getIfExists.mockImplementation((type) => ({
+      id: type ?? '',
+      name: type ?? '',
+      create: async (_map, options) => {
+        // A re-initialization finishes while the first layer is still being created
+        Object.assign(panel, { mapRevision: 2, readyRevision: 2 });
+        panel.layers = freshLayers;
+        panel.byName.set('Basemap', freshLayers[0]);
+        return {
+          init: () => ({ setOpacity: jest.fn() }) as unknown as BaseLayer,
+          dispose: () => disposed.push(`new ${options.name}`),
+        };
+      },
+    }));
+
+    await reinitLayers(panel);
+
+    expect(panel.layers).toBe(freshLayers);
+    expect(panel.byName.get('Basemap')).toBe(freshLayers[0]);
+    expect(disposed).toEqual(['new Basemap']);
+    expect(setAt).not.toHaveBeenCalled();
+    expect(panel.setState).not.toHaveBeenCalled();
+  });
 });
 
 describe('getMapLayerState', () => {
