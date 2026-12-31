@@ -173,19 +173,19 @@ export class BackendSrv implements BackendService {
     // internalFetch adds the URL-login JWT after parseRequestOptions, so the chunked path adds it too.
     this.applyUrlLoginToken(requestOptions);
     const requestId = options.requestId ?? `chunked-${this.chunkRequestId++}`;
-    const controller = new AbortController();
-
-    const init = parseInitFromOptions({
-      ...requestOptions,
-      requestId,
-      abortSignal: controller.signal,
-    });
 
     return new Observable((observer) => {
       // As in fetch(), a newer request with the same requestId cancels this one, and so does cancelAllInFlightRequests().
       if (options.requestId) {
         this.inFlightRequests.next(options.requestId);
       }
+
+      const controller = new AbortController();
+      const init = parseInitFromOptions({
+        ...requestOptions,
+        requestId,
+        abortSignal: controller.signal,
+      });
 
       // Calling fromFetch explicitly avoids the request queue
       const sub = parseUrlFromOptions(requestOptions)
