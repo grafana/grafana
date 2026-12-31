@@ -13,7 +13,9 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -27,17 +29,24 @@ type GroupKey struct {
 	Title     string
 }
 
+// AccessControl checks the user's permissions.
+type AccessControl interface {
+	HasAccessOrError(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator, action func() string) error
+}
+
 // Writer writes converted rule groups and their rule sequences. Everything is written with the
 // identity in the context, so the caller's permissions apply.
 type Writer struct {
 	clients   resource.ClientGenerator
 	namespace request.NamespaceMapper
+	authz     AccessControl
 }
 
-func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapper) *Writer {
+func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapper, authz AccessControl) *Writer {
 	return &Writer{
 		clients:   clients,
 		namespace: namespace,
+		authz:     authz,
 	}
 }
 
@@ -192,6 +201,11 @@ func (w *Writer) deleteGroup(ctx context.Context, c *clients, orgID int64, g Gro
 	for _, r := range rules {
 		if err := canDelete(r, manager); err != nil {
 			return fmt.Errorf("delete rule %q of group %q: %w", r.obj.GetName(), g.Title, err)
+		}
+	}
+	if len(rules) > 0 {
+		if err := w.authorizeDelete(ctx, g.FolderUID); err != nil {
+			return fmt.Errorf("delete rules of group %q: %w", g.Title, err)
 		}
 	}
 	if err := deleteSequence(ctx, c, SequenceUID(orgID, g.FolderUID, g.Title)); err != nil {

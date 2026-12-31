@@ -331,6 +331,19 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 		requireInSync(t, source.Name)
 	})
 
+	t.Run("a re-import that drops a rule the user can't delete writes nothing", func(t *testing.T) {
+		group := recordAndAlert("denied-delete")
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, nil))
+		before := sequenceOf(t, group.Name)
+
+		withoutAlert := group
+		withoutAlert.Rules = group.Rules[:1]
+		require.Equal(t, http.StatusForbidden, importGroup(t, folderWriter, withoutAlert, nil))
+
+		require.Equal(t, before.Spec, sequenceOf(t, group.Name).Spec)
+		require.Len(t, alertsIn(t, group.Name), 1)
+	})
+
 	t.Run("a sequence whose rules were deleted outside the rules API can be deleted", func(t *testing.T) {
 		group := recordAndAlert("deleted-members")
 		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, map[string]string{disableProvenanceHeader: "true"}))

@@ -2118,7 +2118,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 	if options.groupClients != nil {
 		*options.groupClients = clients
 	}
-	groups := groupwriter.NewWriter(clients, func(int64) string { return "default" })
+	groups := groupwriter.NewWriter(clients, func(int64) string { return "default" }, options.fakeAccessControlRuleService)
 
 	srv := NewConvertPrometheusSrv(cfg, log.NewNopLogger(), ruleStore, dsCache, alertRuleService, options.featureToggles, options.alertmanager, nil, options.rulerSync, groups, options.requests)
 
@@ -2128,13 +2128,15 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 func createRequestCtx() *contextmodel.ReqContext {
 	req := httptest.NewRequest("GET", "http://localhost", nil)
 	req.Header.Set(datasourceUIDHeader, existingDSUID)
+	signedInUser := &user.SignedInUser{OrgID: 1}
+	req = req.WithContext(identity.WithRequester(req.Context(), signedInUser))
 
 	return &contextmodel.ReqContext{
 		Context: &web.Context{
 			Req:  req,
 			Resp: web.NewResponseWriter("GET", httptest.NewRecorder()),
 		},
-		SignedInUser: &user.SignedInUser{OrgID: 1},
+		SignedInUser: signedInUser,
 	}
 }
 

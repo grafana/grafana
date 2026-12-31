@@ -12,7 +12,10 @@ import (
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	folders "github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/prom"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning/validation"
@@ -166,6 +169,11 @@ func (w *Writer) dryRun(ctx context.Context, c *clients, orgID int64, g *models.
 		}
 		deleted[e.obj.GetName()] = true
 	}
+	if len(ch.deletes) > 0 {
+		if err := w.authorizeDelete(ctx, g.FolderUID); err != nil {
+			return fmt.Errorf("delete rules of group %q: %w", g.Title, err)
+		}
+	}
 	for _, u := range ch.updates {
 		if err := update(ctx, c, u.existing, u.desired, true); err != nil {
 			return fmt.Errorf("update rule %q of group %q: %w", u.desired.obj.GetName(), g.Title, err)
@@ -183,6 +191,23 @@ func (w *Writer) dryRun(ctx context.Context, c *clients, orgID int64, g *models.
 		}
 	}
 	return nil
+}
+
+// authorizeDelete checks that the user may delete rules in the folder. Storage checks it again for each
+// delete, but by then the rules have left the group's sequence. A user who can write all rules doesn't
+// need access to the folder, as in storage.
+func (w *Writer) authorizeDelete(ctx context.Context, folderUID string) error {
+	user, err := identity.GetRequester(ctx)
+	if err != nil {
+		return err
+	}
+	return w.authz.HasAccessOrError(ctx, user, accesscontrol.EvalAny(
+		accesscontrol.EvalPermission(accesscontrol.ActionAlertingProvisioningWrite),
+		accesscontrol.EvalPermission(accesscontrol.ActionAlertingRulesProvisioningWrite),
+		accesscontrol.EvalPermission(accesscontrol.ActionAlertingRuleDelete, folders.ScopeFoldersProvider.GetResourceScopeUID(folderUID)),
+	), func() string {
+		return fmt.Sprintf("delete alert rules that belong to folder %s", folderUID)
+	})
 }
 
 // writeRules makes the group's rules match g. Deletes go first, then updates, then creates.
