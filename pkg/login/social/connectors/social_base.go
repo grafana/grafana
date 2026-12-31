@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -478,9 +479,40 @@ func (s *SocialBase) validateIDTokenSignatureWithURLs(ctx context.Context, clien
 	return nil, fmt.Errorf("signing key not found for kid: %s", keyID)
 }
 
-// validateIDTokenSignature validates the JWT signature using JWKS from cache and the given URL.
+// validateIDTokenSignature validates the JWT signature using JWKS from cache and the given URL,
+// and rejects a token whose exp claim is missing or in the past.
 func (s *SocialBase) validateIDTokenSignature(ctx context.Context, client *http.Client, idTokenString string, jwkSetURL string) ([]byte, error) {
-	return s.validateIDTokenSignatureWithURLs(ctx, client, idTokenString, []string{jwkSetURL})
+	rawJSON, err := s.validateIDTokenSignatureWithURLs(ctx, client, idTokenString, []string{jwkSetURL})
+	if err != nil {
+		return nil, err
+	}
+
+	if err := validateIDTokenExpiry(rawJSON); err != nil {
+		return nil, err
+	}
+
+	return rawJSON, nil
+}
+
+// validateIDTokenExpiry checks the exp claim of verified ID token claims against the current time,
+// allowing for the default clock skew leeway of the JWT library.
+func validateIDTokenExpiry(rawJSON []byte) error {
+	var claims struct {
+		Expiry *jwt.NumericDate `json:"exp"`
+	}
+	if err := json.Unmarshal(rawJSON, &claims); err != nil {
+		return fmt.Errorf("failed to parse ID token exp claim: %w", err)
+	}
+
+	if claims.Expiry == nil {
+		return errors.New("ID token has no exp claim")
+	}
+
+	if err := (jwt.Claims{Expiry: claims.Expiry}).Validate(jwt.Expected{Time: time.Now()}); err != nil {
+		return fmt.Errorf("failed to validate ID token: %w", err)
+	}
+
+	return nil
 }
 
 // match grafana admin role and translate to org role and bool.

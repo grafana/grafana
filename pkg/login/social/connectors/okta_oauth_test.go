@@ -556,12 +556,15 @@ func TestSocialOkta_UserInfo_WithIDTokenValidation(t *testing.T) {
 		"iat":   time.Now().Unix(),
 	}
 
+	expiredClaims := withClaim(claims, "exp", time.Now().Add(-time.Hour).Unix())
+
 	tests := []struct {
 		name          string
 		validateToken bool
 		jwkSetURL     string
 		tokenKey      *rsa.PrivateKey
 		tokenKeyID    string
+		claims        map[string]any
 		wantUserInfo  bool
 		wantError     error
 	}{
@@ -587,6 +590,24 @@ func TestSocialOkta_UserInfo_WithIDTokenValidation(t *testing.T) {
 			jwkSetURL:     "",
 			tokenKey:      invalidKey,
 			tokenKeyID:    validKeyID,
+			wantUserInfo:  true,
+		},
+		{
+			name:          "expired token with validation enabled",
+			validateToken: true,
+			jwkSetURL:     jwksServer.URL,
+			tokenKey:      validKey,
+			tokenKeyID:    validKeyID,
+			claims:        expiredClaims,
+			wantError:     fmt.Errorf("token is expired"),
+		},
+		{
+			name:          "validation disabled should not check expiry",
+			validateToken: false,
+			jwkSetURL:     "",
+			tokenKey:      validKey,
+			tokenKeyID:    validKeyID,
+			claims:        expiredClaims,
 			wantUserInfo:  true,
 		},
 	}
@@ -617,7 +638,11 @@ func TestSocialOkta_UserInfo_WithIDTokenValidation(t *testing.T) {
 				nil)
 
 			// Sign the token
-			idToken := signJWT(t, tc.tokenKey, tc.tokenKeyID, claims)
+			tokenClaims := claims
+			if tc.claims != nil {
+				tokenClaims = tc.claims
+			}
+			idToken := signJWT(t, tc.tokenKey, tc.tokenKeyID, tokenClaims)
 
 			// Create OAuth token with ID token
 			token := &oauth2.Token{

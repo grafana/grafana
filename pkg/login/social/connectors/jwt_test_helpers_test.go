@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"maps"
 	"testing"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -47,4 +48,15 @@ func signJWT(t *testing.T, key *rsa.PrivateKey, keyID string, claims map[string]
 	token, err := jwt.Signed(sig).Claims(claims).Serialize()
 	require.NoError(t, err)
 	return token
+}
+
+// withClaim returns a copy of claims with key set to value, or without key when value is nil.
+func withClaim(claims map[string]any, key string, value any) map[string]any {
+	out := maps.Clone(claims)
+	if value == nil {
+		delete(out, key)
+	} else {
+		out[key] = value
+	}
+	return out
 }

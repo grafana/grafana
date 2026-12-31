@@ -819,12 +819,15 @@ func TestSocialGitlab_extractFromToken_WithIDTokenValidation(t *testing.T) {
 		"iat":                time.Now().Unix(),
 	}
 
+	expiredClaims := withClaim(claims, "exp", time.Now().Add(-time.Hour).Unix())
+
 	tests := []struct {
 		name          string
 		validateToken bool
 		jwkSetURL     string
 		tokenKey      *rsa.PrivateKey
 		tokenKeyID    string
+		claims        map[string]any
 		wantData      bool
 		wantError     error
 	}{
@@ -852,6 +855,24 @@ func TestSocialGitlab_extractFromToken_WithIDTokenValidation(t *testing.T) {
 			tokenKeyID:    validKeyID,
 			wantData:      true,
 		},
+		{
+			name:          "expired token with validation enabled",
+			validateToken: true,
+			jwkSetURL:     jwksServer.URL,
+			tokenKey:      validKey,
+			tokenKeyID:    validKeyID,
+			claims:        expiredClaims,
+			wantError:     fmt.Errorf("token is expired"),
+		},
+		{
+			name:          "validation disabled should not check expiry",
+			validateToken: false,
+			jwkSetURL:     "",
+			tokenKey:      validKey,
+			tokenKeyID:    validKeyID,
+			claims:        expiredClaims,
+			wantData:      true,
+		},
 	}
 
 	for _, tc := range tests {
@@ -868,7 +889,11 @@ func TestSocialGitlab_extractFromToken_WithIDTokenValidation(t *testing.T) {
 			s := mustNewGitLabProvider(t, info, &setting.Cfg{}, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), nil)
 
 			// Sign the token
-			idToken := signJWT(t, tc.tokenKey, tc.tokenKeyID, claims)
+			tokenClaims := claims
+			if tc.claims != nil {
+				tokenClaims = tc.claims
+			}
+			idToken := signJWT(t, tc.tokenKey, tc.tokenKeyID, tokenClaims)
 
 			// Create OAuth token with ID token
 			token := &oauth2.Token{
