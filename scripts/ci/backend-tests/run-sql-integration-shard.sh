@@ -13,7 +13,7 @@ discover="$script_dir/pkgs-with-tests-named.sh"
 
 test_flags=(-timeout=12m)
 if (( ! sqlite )); then
-    test_flags=(-p=1 "${test_flags[@]}")
+    test_flags+=(-p=2 -exec "bash \"$script_dir/with-test-database.sh\"")
 elif [[ -n "$enterprise_dir" ]]; then
     test_flags=(-timeout=16m)
 fi
@@ -48,11 +48,6 @@ run_tests() {
     fi
 
     echo "Testing packages in $PWD"
-    if (( ! sqlite )); then
-        echo "Precompiling, no tests will be run"
-        CGO_ENABLED=0 go test -vet=off "${build_tags[@]}" -run='^$' "$@"
-    fi
-    echo "Running tests now"
     CGO_ENABLED=0 go test -vet=off "${build_tags[@]}" "${test_flags[@]}" -run '^TestIntegration' "$@"
 }
 
