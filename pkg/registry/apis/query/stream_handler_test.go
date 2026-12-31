@@ -12,6 +12,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apiserver/pkg/server/filters"
 
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
@@ -105,6 +107,14 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 			wantReported:   http.StatusInternalServerError,
 		},
 		{
+			name:           "a successful stream without records sends JSONL headers and an empty body",
+			client:         &streamHandlerClient{},
+			wantHTTPStatus: http.StatusOK,
+			wantStreamed:   true,
+			wantLines:      0,
+			wantReported:   http.StatusOK,
+		},
+		{
 			name:           "a stream without a failure has only records",
 			client:         &streamHandlerClient{chunks: []*pluginv2.QueryChunkedDataResponse{frameChunk("A", "0"), frameChunk("A", "0")}},
 			wantHTTPStatus: http.StatusOK,
@@ -145,21 +155,31 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 			req.Header.Set("Accept", "text/jsonl")
 			rec := httptest.NewRecorder()
 
-			builder.QueryDatasources(rec, req)
+			// The API server timeout filter buffers headers until Write or WriteHeader.
+			handler := filters.WithTimeout(http.HandlerFunc(builder.QueryDatasources), func(r *http.Request) (*http.Request, bool, func(), *k8serrors.StatusError) {
+				return r, false, func() {}, nil
+			})
+			handler.ServeHTTP(rec, req)
+			resp := rec.Result()
+			t.Cleanup(func() { assert.NoError(t, resp.Body.Close()) })
 
 			assert.Equal(t, tt.wantHTTPStatus, rec.Code)
 			assert.Equal(t, []int{tt.wantReported}, reported, "reportStatus is called once, with the status of the response")
 			assert.Zero(t, tt.client.queryDataCalls, "the query runs once, through QueryChunkedData")
 			if !tt.wantStreamed {
-				assert.NotContains(t, rec.Header().Get("Content-Type"), "jsonl")
-				assert.Empty(t, rec.Header().Get("X-Accel-Buffering"))
-				assert.NotEqual(t, "no-store", rec.Header().Get("Cache-Control"))
+				assert.NotContains(t, resp.Header.Get("Content-Type"), "jsonl")
+				assert.Empty(t, resp.Header.Get("X-Accel-Buffering"))
+				assert.NotEqual(t, "no-store", resp.Header.Get("Cache-Control"))
 				assert.True(t, json.Valid(rec.Body.Bytes()), "a regular response is one JSON body: %s", rec.Body.String())
 				return
 			}
-			assert.Equal(t, "text/jsonl", rec.Header().Get("Content-Type"))
-			assert.Equal(t, "no", rec.Header().Get("X-Accel-Buffering"))
-			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+			assert.Equal(t, "text/jsonl", resp.Header.Get("Content-Type"))
+			assert.Equal(t, "no", resp.Header.Get("X-Accel-Buffering"))
+			assert.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
+			if tt.wantLines == 0 {
+				assert.Empty(t, rec.Body.String())
+				return
+			}
 			lines := readLines(t, rec.Body.String())
 			require.Len(t, lines, tt.wantLines)
 			last := lines[len(lines)-1]
