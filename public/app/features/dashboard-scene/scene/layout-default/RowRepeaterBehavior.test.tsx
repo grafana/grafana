@@ -37,6 +37,7 @@ describe('RowRepeaterBehavior', () => {
   describe('Given scene with variable with 5 values', () => {
     let scene: DashboardScene, grid: SceneGridLayout, repeatBehavior: RowRepeaterBehavior;
     let gridStateUpdates: unknown[];
+    let deactivateScene: () => void;
 
     beforeEach(async () => {
       ({ scene, grid, repeatBehavior } = buildScene({ variableQueryTime: 0 }));
@@ -44,8 +45,12 @@ describe('RowRepeaterBehavior', () => {
       gridStateUpdates = [];
       grid.subscribeToState((state) => gridStateUpdates.push(state));
 
-      activateFullSceneTree(scene);
+      deactivateScene = activateFullSceneTree(scene);
       await new Promise((r) => setTimeout(r, 1));
+    });
+
+    afterEach(() => {
+      deactivateScene();
     });
 
     it('Should repeat row', () => {
@@ -70,6 +75,49 @@ describe('RowRepeaterBehavior', () => {
 
       const gridItemRow2 = row2.state.children[0] as SceneGridItem;
       expect(gridItemRow2.state.key!).toBe(row2.state.key! + 'grid-item-1');
+    });
+
+    it.each(['into', 'out of'])('preserves panels when undoing a move %s a repeated row', (direction) => {
+      const before = grid.state.children;
+      const top = before[0] as SceneGridItem;
+      const row = before[1] as SceneGridRow;
+      const movedRow = row.clone({ key: row.state.key });
+      const panel = movedRow.state.children[0];
+
+      if (direction === 'into') {
+        movedRow.setState({ children: [panel, top.clone()] });
+        grid.setState({ children: [movedRow, ...before.slice(2)] });
+      } else {
+        movedRow.setState({ children: [] });
+        grid.setState({ children: [top, panel.clone(), movedRow, ...before.slice(2)] });
+      }
+
+      const panelKeys = () =>
+        grid.state.children.flatMap((child) => {
+          if (child instanceof SceneGridRow) {
+            return child.state.repeatSourceKey ? [] : child.state.children.map((item) => item.state.key);
+          }
+          return [child.state.key];
+        });
+
+      // Simulate React unmounting the original row after the drag, before undo.
+      deactivateScene();
+      deactivateScene = activateFullSceneTree(scene);
+      const after = grid.state.children;
+      grid.setState({ children: before });
+      expect(grid.state.children[1] === row).toBe(true);
+      expect(panelKeys()).toEqual(['griditem-no-row', 'grid-item-1', 'grid-item-2', 'grid-item-3']);
+
+      grid.setState({ children: after });
+      expect(grid.state.children[direction === 'into' ? 0 : 2] === movedRow).toBe(true);
+      expect(movedRow.state.children.map((item) => item.state.key)).toEqual(
+        direction === 'into' ? ['grid-item-1', 'griditem-no-row'] : []
+      );
+      expect(panelKeys()).toEqual(
+        direction === 'into'
+          ? ['grid-item-1', 'griditem-no-row', 'grid-item-2', 'grid-item-3']
+          : ['griditem-no-row', 'grid-item-1', 'grid-item-2', 'grid-item-3']
+      );
     });
 
     it('Repeated rows should be read only', () => {
