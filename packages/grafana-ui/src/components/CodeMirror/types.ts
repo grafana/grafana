@@ -229,7 +229,7 @@ export interface CodeMirrorEditorProps {
   /**
    * Called whenever the editor contents change.
    */
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
   /**
    * Called with the current editor contents when the editor loses focus.
    */
