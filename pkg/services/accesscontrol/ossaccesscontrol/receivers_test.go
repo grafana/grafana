@@ -69,7 +69,7 @@ func TestIntegrationCopyReceiverPermissionsRefreshAfterCommit(t *testing.T) {
 				{name: "refresh failure", refreshErr: errors.New("AuthZ unavailable")},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("", map[string]any{"legacy-route": legacy}))
+					ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewTargetlessEvaluationContext(map[string]any{"legacy-route": legacy}))
 					sql := sqlstore.NewTestStore(t)
 					cfg := setting.NewCfg()
 					cfg.RBAC.PermissionCache = true

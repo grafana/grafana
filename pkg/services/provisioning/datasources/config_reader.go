@@ -32,7 +32,7 @@ func (cr *configReader) readConfig(ctx context.Context, path string) ([]*configs
 		return datasourceFiles, nil
 	}
 
-	rejectLBACRules := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesRejectProvisionedLBACRules, true, openfeature.TransactionContext(ctx))
+	rejectLBACRules := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesRejectProvisionedLBACRules, true, openfeature.EvaluationContextFromContext(ctx))
 	for _, file := range files {
 		if strings.HasSuffix(file.Name(), ".yaml") || strings.HasSuffix(file.Name(), ".yml") {
 			fileConfig, err := cr.parseDatasourceConfig(path, file)

@@ -75,7 +75,7 @@ func (s *LegacyUserPermissionsSearchShadow) search(ctx context.Context, client l
 		return finish(primary())
 	}
 	// Carry the immutable evaluation context value without keeping the request context.
-	eval := openfeature.TransactionContext(ctx)
+	eval := openfeature.EvaluationContextFromContext(ctx)
 	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissionsSearchShadow, false, eval) {
 		return finish(GetLegacySearchUsersPermissions(ctx, client, usr, options, cfg))
 	}
@@ -121,7 +121,7 @@ func (s *LegacyUserPermissionsSearchShadow) search(ctx context.Context, client l
 			},
 			Call: func(ctx context.Context) {
 				var err error
-				actual, err = loadLegacySearchUsersPermissions(openfeature.WithTransactionContext(ctx, eval), client, req)
+				actual, err = loadLegacySearchUsersPermissions(openfeature.ContextWithEvaluationContext(ctx, eval), client, req)
 				rpcFailed = err != nil
 			},
 			Compare: func(ctx context.Context) shadow.Outcome {

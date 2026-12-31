@@ -29,7 +29,7 @@ import (
 )
 
 func snapshotAPIEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagSnapshotsKubernetesSnapshots, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagSnapshotsKubernetesSnapshots, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 func (hs *HTTPServer) snapshotClient(c *contextmodel.ReqContext) (rest.Interface, context.Context, string, error) {

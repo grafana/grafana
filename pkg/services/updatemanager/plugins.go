@@ -229,7 +229,7 @@ func (s *PluginsService) checkForUpdates(ctx context.Context) error {
 }
 
 func (s *PluginsService) checkFlagPluginsAutoUpdate(ctx context.Context) bool {
-	flag, err := openfeature.NewDefaultClient().BooleanValueDetails(ctx, featuremgmt.FlagPluginsAutoUpdate, false, openfeature.TransactionContext(ctx))
+	flag, err := openfeature.NewDefaultClient().BooleanValueDetails(ctx, featuremgmt.FlagPluginsAutoUpdate, false, openfeature.EvaluationContextFromContext(ctx))
 	if err != nil {
 		s.log.Error("flag evaluation error", "flag", featuremgmt.FlagPluginsAutoUpdate, "error", err)
 	} else {

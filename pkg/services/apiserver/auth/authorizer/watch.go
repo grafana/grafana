@@ -33,7 +33,7 @@ func NewWatchRestrictionAuthorizer() authorizer.Authorizer {
 		if !attr.IsResourceRequest() || attr.GetVerb() != "watch" {
 			return authorizer.DecisionNoOpinion, "", nil
 		}
-		if !client.Boolean(ctx, featuremgmt.FlagGrafanaRestrictWatchToServiceIdentities, false, openfeature.TransactionContext(ctx)) {
+		if !client.Boolean(ctx, featuremgmt.FlagGrafanaRestrictWatchToServiceIdentities, false, openfeature.EvaluationContextFromContext(ctx)) {
 			return authorizer.DecisionNoOpinion, "", nil
 		}
 		// In-process informers use Kubernetes loopback credentials, not Grafana service accounts.

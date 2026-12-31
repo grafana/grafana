@@ -56,7 +56,7 @@ func (s *staticEvaluator) EvalFlag(ctx context.Context, flagKey string) (goffmod
 		return goffmodel.OFREPEvaluateSuccessResponse{}, fmt.Errorf("%w: %s", ErrFlagNotFound, flagKey)
 	}
 
-	evalCtx := openfeature.TransactionContext(ctx)
+	evalCtx := openfeature.EvaluationContextFromContext(ctx)
 
 	buildResponse := func(value any, variant string, metadata map[string]any) goffmodel.OFREPEvaluateSuccessResponse {
 		return goffmodel.OFREPEvaluateSuccessResponse{

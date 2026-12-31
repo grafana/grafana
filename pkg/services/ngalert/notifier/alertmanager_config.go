@@ -367,7 +367,7 @@ func (moa *MultiOrgAlertmanager) gettableUserConfigFromAMConfigString(ctx contex
 // Keep identifier comparisons behind this helper and isOwnedByActiveSync so the identifier can change in one place.
 func (moa *MultiOrgAlertmanager) activeSyncIdentifier(ctx context.Context, orgID int64) (string, error) {
 	client := openfeature.NewDefaultClient()
-	if !client.Boolean(ctx, featuremgmt.FlagAlertingSyncExternalAlertmanager, false, openfeature.TransactionContext(ctx)) {
+	if !client.Boolean(ctx, featuremgmt.FlagAlertingSyncExternalAlertmanager, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return "", nil
 	}
 	if moa.externalAMSyncer == nil { // nil in tests that bypass NewMultiOrgAlertmanager

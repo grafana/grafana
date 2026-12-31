@@ -83,7 +83,7 @@ func TestIntegrationManagedPermissionCacheTransitions(t *testing.T) {
 						if enabled {
 							target = "enabled"
 						}
-						ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
+						ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
 						got, err := load(ctx, accesscontrol.Options{})
 						require.NoError(t, err)
 						want := []accesscontrol.Permission{SharedWithMeFolderPermission, {Action: "dashboards:read", Scope: "dashboards:uid:action-set"}}
@@ -93,8 +93,8 @@ func TestIntegrationManagedPermissionCacheTransitions(t *testing.T) {
 						require.ElementsMatch(t, want, rawPermissions(got), "filter enabled=%t", enabled)
 					}
 
-					enabledCtx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("enabled", nil))
-					disabledCtx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("disabled", nil))
+					enabledCtx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext("enabled", nil))
+					disabledCtx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext("disabled", nil))
 					require.NoError(t, s.sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 						if _, err := sess.Exec("UPDATE permission SET scope = ? WHERE scope = ?", "dashboards:uid:refreshed", "dashboards:uid:action-set"); err != nil {
 							return err
@@ -219,7 +219,7 @@ func TestManagedPermissionFilteringConcurrentAssemblies(t *testing.T) {
 		}
 		off, on := make(chan result, 1), make(chan result, 1)
 		load := func(target string, results chan<- result) {
-			ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
+			ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
 			permissions, err := s.GetRBACUserPermissions(ctx, requester, accesscontrol.Options{})
 			results <- result{permissions, err}
 		}

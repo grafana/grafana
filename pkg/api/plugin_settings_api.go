@@ -112,7 +112,7 @@ func (hs *HTTPServer) appSettingsAPI() *legacyplugins.Handler {
 }
 
 func rewriteLegacyAppAPIs(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsRewriteLegacyAPIs, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsRewriteLegacyAPIs, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // appSettingsServedByAPI reports whether the router serves app plugin settings.
@@ -125,5 +125,5 @@ func (hs *HTTPServer) appSettingsServedByAPI() bool {
 // startupFlag evaluates without request targeting, like the router at startup.
 func startupFlag(flag string) bool {
 	ctx := context.Background()
-	return openfeature.NewDefaultClient().Boolean(ctx, flag, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, flag, false, openfeature.EvaluationContextFromContext(ctx))
 }

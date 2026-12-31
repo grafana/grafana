@@ -79,7 +79,7 @@ type LegacyWatchNotification struct {
 func ProvidePublisher(cfg *setting.Cfg, nats Bus, events bus.Bus) *Publisher {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagGrafanaPublishLegacySQLEvents, false, openfeature.TransactionContext(ctx)) {
+	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagGrafanaPublishLegacySQLEvents, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return nil
 	}
 	p := NewPublisher(nats, request.GetNamespaceMapper(cfg))

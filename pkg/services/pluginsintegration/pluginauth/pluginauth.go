@@ -218,5 +218,5 @@ func localPluginAuthEnabled(cfg *setting.Cfg) bool {
 
 func appManifestsEnabled() bool {
 	ctx := context.Background()
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsLoadAppManifest, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsLoadAppManifest, false, openfeature.EvaluationContextFromContext(ctx))
 }

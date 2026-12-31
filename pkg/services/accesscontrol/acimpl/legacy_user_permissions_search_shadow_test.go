@@ -99,7 +99,7 @@ func TestPermissionSearchShadowFlagMatrix(t *testing.T) {
 				svc, err := ProvideOSSService(setting.NewCfg(), permissionSearchTestStore{}, resourcepermissions.NewActionSetService(),
 					nil, nil, nil, nil, nil, nil, iam.Features{}, client, nil)
 				require.NoError(t, err)
-				ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("search-test", nil))
+				ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext("search-test", nil))
 				caller := &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{1: {ac.ActionUsersPermissionsRead: {"users:*"}}}}
 				got, err := svc.SearchUsersPermissions(ctx, caller, ac.SearchOptions{Action: "dashboards:read"})
 				require.NoError(t, err)
@@ -136,7 +136,7 @@ func TestPermissionSearchShadowSnapshots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		type requestKey struct{}
 		eval := openfeature.NewEvaluationContext("stacks-42", map[string]any{"namespace": "stacks-42"})
-		ctx, cancel := context.WithCancel(openfeature.WithTransactionContext(t.Context(), eval))
+		ctx, cancel := context.WithCancel(openfeature.ContextWithEvaluationContext(t.Context(), eval))
 		defer cancel()
 		ctx = context.WithValue(ctx, requestKey{}, "request value")
 		teamIDs := []int64{1}
@@ -160,7 +160,7 @@ func TestPermissionSearchShadowSnapshots(t *testing.T) {
 			assert.Nil(t, ctx.Value(requestKey{}))
 			assert.Nil(t, ctxkey.Get(ctx))
 			assert.True(t, shadow.IsShadow(ctx))
-			assert.Equal(t, eval, openfeature.TransactionContext(ctx))
+			assert.Equal(t, eval, openfeature.EvaluationContextFromContext(ctx))
 			assert.Equal(t, "stacks-42", req.Namespace)
 			assert.Equal(t, []int64{1}, req.Requester.Identity.TeamIDs)
 			assert.Equal(t, []string{"team"}, req.Requester.Identity.Groups)

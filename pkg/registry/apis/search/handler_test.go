@@ -116,7 +116,7 @@ func TestHandler_FolderTreeFlag(t *testing.T) {
 			client.got, client.calls = nil, 0
 			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Namespace: "default"})
 			ctx = request.WithNamespace(ctx, "default")
-			ctx = openfeature.WithTransactionContext(ctx, openfeature.NewEvaluationContext("default", map[string]any{"allowRecursiveSearch": tc.enabled}))
+			ctx = openfeature.ContextWithEvaluationContext(ctx, openfeature.NewEvaluationContext("default", map[string]any{"allowRecursiveSearch": tc.enabled}))
 			r := httptest.NewRequest(http.MethodPost, "/search", strings.NewReader(body)).WithContext(ctx)
 			w := httptest.NewRecorder()
 			h.SearchFor(testKind)(w, r)

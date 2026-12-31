@@ -25,7 +25,7 @@ func TestWithTransactionContextMiddleware(t *testing.T) {
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 
 		require.NotNil(t, capturedReq)
-		tctx := openfeature.TransactionContext(capturedReq.Context())
+		tctx := openfeature.EvaluationContextFromContext(capturedReq.Context())
 		assert.Equal(t, "stacks-42", tctx.TargetingKey())
 		assert.Equal(t, "mystack", tctx.Attributes()["slug"])
 		assert.Equal(t, "pro", tctx.Attributes()["plan"])
@@ -42,7 +42,7 @@ func TestWithTransactionContextMiddleware(t *testing.T) {
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 
 		require.NotNil(t, capturedReq)
-		tctx := openfeature.TransactionContext(capturedReq.Context())
+		tctx := openfeature.EvaluationContextFromContext(capturedReq.Context())
 		assert.Empty(t, tctx.TargetingKey())
 		assert.Empty(t, tctx.Attributes())
 	})
@@ -60,12 +60,12 @@ func TestWithTransactionContextMiddleware(t *testing.T) {
 			"slug":    "old-slug",
 		})
 		req := baggageCtx(t, "namespace=stacks-42,slug=mystack")
-		req = req.WithContext(openfeature.WithTransactionContext(req.Context(), existing))
+		req = req.WithContext(openfeature.ContextWithEvaluationContext(req.Context(), existing))
 
 		handler.ServeHTTP(httptest.NewRecorder(), req)
 
 		require.NotNil(t, capturedReq)
-		tctx := openfeature.TransactionContext(capturedReq.Context())
+		tctx := openfeature.EvaluationContextFromContext(capturedReq.Context())
 
 		// baggage wins on targeting key
 		assert.Equal(t, "stacks-42", tctx.TargetingKey())
@@ -107,13 +107,13 @@ func setFlags(t *testing.T, flags ...memprovider.InMemoryFlag) {
 // nullObjectProvider resolves the object flag "null" to nil, as OFREP does
 // for a JSON null. InMemoryProvider replaces nil with the default value.
 type nullObjectProvider struct {
-	memprovider.InMemoryProvider
+	*memprovider.InMemoryProvider
 }
 
 func (p nullObjectProvider) ObjectEvaluation(ctx context.Context, flag string, defaultValue any, flatCtx openfeature.FlattenedContext) openfeature.InterfaceResolutionDetail {
 	if flag == "null" {
 		return openfeature.InterfaceResolutionDetail{
-			ProviderResolutionDetail: openfeature.ProviderResolutionDetail{Reason: openfeature.StaticReason},
+			Reason: openfeature.StaticReason,
 		}
 	}
 	return p.InMemoryProvider.ObjectEvaluation(ctx, flag, defaultValue, flatCtx)

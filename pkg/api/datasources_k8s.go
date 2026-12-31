@@ -144,7 +144,7 @@ func (hs *HTTPServer) callK8sDataSourceResourceHandler() web.Handler {
 			ctx,
 			featuremgmt.FlagDatasourcesApiserverEnableResourceEndpointRedirect,
 			false,
-			openfeature.TransactionContext(ctx),
+			openfeature.EvaluationContextFromContext(ctx),
 		)
 
 		if !shouldRedirect {
@@ -211,7 +211,7 @@ func (hs *HTTPServer) callK8sDataSourceResourceHandler() web.Handler {
 func (hs *HTTPServer) callK8sDataSourceHealthHandler() web.Handler {
 	return func(c *contextmodel.ReqContext) {
 		ctx := c.Req.Context()
-		flagEnabled, _ := openfeature.NewDefaultClient().BooleanValue(ctx, featuremgmt.FlagDatasourcesApiServerEnableHealthEndpointRedirect, false, openfeature.TransactionContext(ctx))
+		flagEnabled, _ := openfeature.NewDefaultClient().BooleanValue(ctx, featuremgmt.FlagDatasourcesApiServerEnableHealthEndpointRedirect, false, openfeature.EvaluationContextFromContext(ctx))
 
 		if !flagEnabled {
 			hs.dsEndpointRedirects.WithLabelValues("health", "", "legacy").Inc()

@@ -230,7 +230,7 @@ func getAudience(orgID int64) jwt.Audience {
 }
 
 func (s *Service) cacheDisabled(ctx context.Context) bool {
-	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagIdTokenCacheDisabled, false, openfeature.TransactionContext(ctx))
+	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagIdTokenCacheDisabled, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // getCacheKey must include every input of the signed claims that can differ between two

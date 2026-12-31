@@ -18,7 +18,7 @@ import (
 )
 
 func LegacyUserPermissionsEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissions, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissions, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 func GetLegacyUserPermissions(ctx context.Context, client legacyclient.LegacyUserPermissionsClient, usr identity.Requester, options ac.Options, cfg *setting.Cfg) (permissions []ac.Permission, err error) {

@@ -68,7 +68,7 @@ func (p *AppInstaller) GetAuthorizer() authorizer.Authorizer {
 				return authorizer.DecisionDeny, "valid user is required", err
 			}
 
-			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagPlaylistsRBAC, false, openfeature.TransactionContext(ctx)) {
+			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagPlaylistsRBAC, false, openfeature.EvaluationContextFromContext(ctx)) {
 				// Hotfix: grant None-role users viewer-level access until the toggle is enabled.
 				// Other roles use the legacy org-role rules. Multi-tenant API servers have no
 				// role authorizer in their chain, so the rules are applied here.

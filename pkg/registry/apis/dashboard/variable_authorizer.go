@@ -34,7 +34,7 @@ func newVariableAuthorizer(accessControl ac.AccessControl, fallback authorizer.A
 				return authorizer.DecisionNoOpinion, "", nil
 			}
 
-			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagGrafanaDashboardGlobalVariables, false, openfeature.TransactionContext(ctx)) {
+			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagGrafanaDashboardGlobalVariables, false, openfeature.EvaluationContextFromContext(ctx)) {
 				if identity.IsServiceIdentity(ctx) {
 					// Folder cleanup must still list and delete leftovers after a flag
 					// flip. Do not allow create/update/patch — IsServiceIdentity also

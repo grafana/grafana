@@ -239,7 +239,7 @@ func (s *UserAuthTokenService) LookupToken(ctx context.Context, unhashedToken st
 		if affectedRows == 0 {
 			ctxLogger.Debug("Prev seen token unchanged", "tokenID", model.Id, "userID", model.UserId, "clientIP", model.ClientIp, "userAgent", model.UserAgent, "authToken", model.AuthToken)
 
-			graceEnabled := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthTokenRotationGracePeriod, false, openfeature.TransactionContext(ctx))
+			graceEnabled := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthTokenRotationGracePeriod, false, openfeature.EvaluationContextFromContext(ctx))
 			if graceEnabled {
 				// The token has been rotated very recently, so we don't want to rotate it again.
 				// We accomplish this by restoring its rotation time and marking it back as seen.
@@ -350,7 +350,7 @@ func (s *UserAuthTokenService) RotateToken(ctx context.Context, cmd auth.RotateC
 	}
 
 	// Same flag LookupToken uses for rotation-race bookkeeping.
-	graceEnabled := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthTokenRotationGracePeriod, false, openfeature.TransactionContext(ctx))
+	graceEnabled := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthTokenRotationGracePeriod, false, openfeature.EvaluationContextFromContext(ctx))
 
 	// Key by session ID so a still-valid-but-superseded token collapses into the same rotation.
 	singleflightKey := cmd.UnHashedToken

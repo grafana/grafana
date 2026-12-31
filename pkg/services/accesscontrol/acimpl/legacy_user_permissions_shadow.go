@@ -20,7 +20,7 @@ import (
 )
 
 func LegacyUserPermissionsShadowEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissionsShadow, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAuthzLegacyUserPermissionsShadow, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // LegacyUserPermissionsShadow compares local permissions without changing the authoritative result.

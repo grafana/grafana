@@ -49,7 +49,7 @@ func newPermissionEndpointFixture(t *testing.T, flags permissionEndpointFlags) *
 	t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
 	f.server.Mux.UseMiddleware(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			ctx := openfeature.WithTransactionContext(req.Context(), openfeature.NewEvaluationContext("permission-endpoints", map[string]any{
+			ctx := openfeature.ContextWithEvaluationContext(req.Context(), openfeature.NewEvaluationContext("permission-endpoints", map[string]any{
 				featuremgmt.FlagAuthzLegacyUserPermissionsSearch: flags.search,
 				featuremgmt.FlagAuthzLegacyUserPermissions:       flags.legacy,
 			}))

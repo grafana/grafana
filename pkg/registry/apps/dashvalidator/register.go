@@ -104,7 +104,7 @@ func (a *DashValidatorAppInstaller) GetAuthorizer() authorizer.Authorizer {
 			}
 
 			// Evaluated per request so GOFF targeting (namespace, version, ...) applies.
-			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDashboardValidatorApp, false, openfeature.TransactionContext(ctx)) {
+			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDashboardValidatorApp, false, openfeature.EvaluationContextFromContext(ctx)) {
 				return authorizer.DecisionDeny, "dashboard validator is not enabled", nil
 			}
 

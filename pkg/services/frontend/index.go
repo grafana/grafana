@@ -160,15 +160,15 @@ func (p *IndexProvider) HandleRequest(writer http.ResponseWriter, request *http.
 	fsSettings := requestConfig.FSFrontendSettings
 
 	ofClient := openfeature.NewDefaultClient()
-	renderBindingSupported, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagReportRenderBinding, false, openfeature.TransactionContext(ctx))
-	liveDisabled, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagFrontendDisableGrafanaLive, false, openfeature.TransactionContext(ctx))
-	meticulousAIMode, _ := ofClient.StringValue(ctx, featuremgmt.FlagGrafanaMeticulousAIMode, "off", openfeature.TransactionContext(ctx))
+	renderBindingSupported := ofClient.Boolean(ctx, featuremgmt.FlagReportRenderBinding, false, openfeature.EvaluationContextFromContext(ctx))
+	liveDisabled := ofClient.Boolean(ctx, featuremgmt.FlagFrontendDisableGrafanaLive, false, openfeature.EvaluationContextFromContext(ctx))
+	meticulousAIMode := ofClient.String(ctx, featuremgmt.FlagGrafanaMeticulousAIMode, "off", openfeature.EvaluationContextFromContext(ctx))
 	meticulousAIEnabled := meticulousAIMode == "on-prod-env" || meticulousAIMode == "on-dev-env"
 	meticulousAIProductionEnvironmentFlag := meticulousAIMode == "on-prod-env"
 	reduceBootdataAPI := requestConfig.FullFrontendSettings != nil
-	legacyAPIMode, _ := ofClient.StringValue(ctx, featuremgmt.FlagGrafanaFrontendLegacyAPIHandling, "off", openfeature.TransactionContext(ctx))
-	legacyFeatureToggleMode, _ := ofClient.StringValue(ctx, featuremgmt.FlagGrafanaFrontendLegacyFeatureToggleHandling, "off", openfeature.TransactionContext(ctx))
-	bootdataAnalytics, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagGrafanaBootdataAnalytics, false, openfeature.TransactionContext(ctx))
+	legacyAPIMode := ofClient.String(ctx, featuremgmt.FlagGrafanaFrontendLegacyAPIHandling, "off", openfeature.EvaluationContextFromContext(ctx))
+	legacyFeatureToggleMode := ofClient.String(ctx, featuremgmt.FlagGrafanaFrontendLegacyFeatureToggleHandling, "off", openfeature.EvaluationContextFromContext(ctx))
+	bootdataAnalytics := ofClient.Boolean(ctx, featuremgmt.FlagGrafanaBootdataAnalytics, false, openfeature.EvaluationContextFromContext(ctx))
 
 	data := IndexViewData{
 		AppTitle:                              "Grafana",

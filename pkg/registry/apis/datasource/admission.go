@@ -153,5 +153,5 @@ func validateNoTeamHTTPHeadersOnCreate(ctx context.Context, ds *datasourceV0.Dat
 }
 
 func teamHTTPHeadersWriteGuardEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesTeamHttpHeadersWriteGuard, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesTeamHttpHeadersWriteGuard, false, openfeature.EvaluationContextFromContext(ctx))
 }

@@ -42,7 +42,7 @@ func newDashboardPreferencesAuthorizer(accessClient authlib.AccessClient, access
 			}
 
 			verb := attr.GetVerb()
-			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagGrafanaDashboardPreferences, false, openfeature.TransactionContext(ctx)) {
+			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagGrafanaDashboardPreferences, false, openfeature.EvaluationContextFromContext(ctx)) {
 				// Cleanup needs only the tiers, so merged is off with the rest of the feature.
 				if attr.GetName() == dashboardPreferencesMergedName {
 					return authorizer.DecisionDeny, "dashboard preferences feature is not enabled", nil

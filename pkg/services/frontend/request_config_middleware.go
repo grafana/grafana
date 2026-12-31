@@ -37,7 +37,7 @@ func RequestConfigMiddleware(cfg *setting.Cfg, license licensing.Licensing, sett
 			logger := reqCtx.Logger
 
 			ofClient := openfeature.NewDefaultClient()
-			fullFrontendSettingsEnabled, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagFrontendServiceReducedBootDataAPI, false, openfeature.TransactionContext(ctx))
+			fullFrontendSettingsEnabled := ofClient.Boolean(ctx, featuremgmt.FlagFrontendServiceReducedBootDataAPI, false, openfeature.EvaluationContextFromContext(ctx))
 
 			// Create base request config from global settings
 			// This is the default configuration that will be used for all requests
@@ -57,7 +57,7 @@ func RequestConfigMiddleware(cfg *setting.Cfg, license licensing.Licensing, sett
 				// Merge the per-request OpenFeature evaluation context into the base
 				// context already on the settings, so the frontend can evaluate feature
 				// flags with the same context. Per-request values take precedence.
-				evalCtx := openfeature.TransactionContext(ctx)
+				evalCtx := openfeature.EvaluationContextFromContext(ctx)
 				openFeatureContext := make(map[string]string, len(requestConfig.FullFrontendSettings.OpenFeatureContext)+len(evalCtx.Attributes())+1)
 				maps.Copy(openFeatureContext, requestConfig.FullFrontendSettings.OpenFeatureContext)
 				for key, value := range evalCtx.Attributes() {

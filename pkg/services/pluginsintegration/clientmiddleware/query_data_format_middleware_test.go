@@ -90,7 +90,7 @@ func TestQueryDataFormatMiddleware(t *testing.T) {
 		require.NoError(t, openfeature.SetProviderAndWait(provider))
 		t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
 
-		hostCtx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("stacks-1", map[string]any{"namespace": "stacks-1"}))
+		hostCtx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext("stacks-1", map[string]any{"namespace": "stacks-1"}))
 
 		cases := []struct {
 			name       string

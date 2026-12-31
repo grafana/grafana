@@ -49,7 +49,7 @@ func (c *embeddedClient) LegacySearchUsersPermissions(ctx context.Context, calle
 	}
 	call := &embeddedSearchCall{
 		embeddedTransactionCall: embeddedTransactionCall{done: make(chan struct{})},
-		evaluationContext:       openfeature.TransactionContext(ctx),
+		evaluationContext:       openfeature.EvaluationContextFromContext(ctx),
 		fallbackScope:           req.FallbackScope,
 	}
 	ctx = context.WithValue(ctx, embeddedTransactionCallKey{}, &call.embeddedTransactionCall)
@@ -107,7 +107,7 @@ func (s *embeddedServer) LegacySearchUsersPermissions(req *authzv1.LegacySearchU
 		return status.Error(codes.Unavailable, "embedded legacy search is not configured")
 	}
 
-	ctx = openfeature.WithTransactionContext(request.WithNamespace(ctx, ns.Value), call.evaluationContext)
+	ctx = openfeature.ContextWithEvaluationContext(request.WithNamespace(ctx, ns.Value), call.evaluationContext)
 	if shadow.IsShadow(ctx) {
 		ctx = legacyscopes.WithSearchShadow(ctx)
 	}

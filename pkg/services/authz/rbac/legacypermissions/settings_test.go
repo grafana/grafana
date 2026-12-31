@@ -69,7 +69,7 @@ func TestIntegrationLoaderReadsCurrentFeatureToggle(t *testing.T) {
 		if enabled {
 			target = "enabled"
 		}
-		ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
+		ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
 		got, err := loader.GetUserPermissions(ctx, requester, ac.Options{})
 		require.NoError(t, err)
 		want := []ac.Permission{{Action: "folders:read", Scope: "folders:uid:sharedwithme"}}
@@ -121,7 +121,7 @@ func TestIntegrationLoadersUseOpenFeature(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			require.NoError(t, openfeature.SetProviderAndWait(tc.provider))
 			t.Cleanup(func() { require.NoError(t, openfeature.SetProviderAndWait(openfeature.NoopProvider{})) })
-			ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(tc.target, nil))
+			ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(tc.target, nil))
 
 			loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), actions,
 				localcache.New(0, 0), loaderConfig(false), &licensing.OSSLicensingService{}, nil)

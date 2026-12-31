@@ -178,7 +178,7 @@ func (d *pluginClient) QueryData(ctx context.Context, req data.QueryDataRequest)
 func (d *pluginClient) QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) (*backend.QueryDataResponse, error) {
 	// Streaming the records of the plugin, as the datasource API server does for its own chunked responses, is behind
 	// a flag. Otherwise run the regular query and return its response, which the caller answers the regular way.
-	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesChunkedQueryStreaming, false, openfeature.TransactionContext(ctx)) {
+	if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDatasourcesChunkedQueryStreaming, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return d.QueryData(ctx, req)
 	}
 

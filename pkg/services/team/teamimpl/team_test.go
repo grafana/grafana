@@ -53,7 +53,7 @@ func TestIsK8sRedirectEnabledUsesResolvedStartupFeatures(t *testing.T) {
 				openFeatureClient: client,
 				iamFeatures:       tt.features,
 			}
-			ctx := openfeature.WithTransactionContext(
+			ctx := openfeature.ContextWithEvaluationContext(
 				t.Context(),
 				openfeature.NewEvaluationContext(tt.targetingKey, nil),
 			)
@@ -119,7 +119,7 @@ func TestGetUserTeamMembershipsAcrossOrganizations(t *testing.T) {
 		logger:            log.New("team"),
 		tracer:            tracer,
 	}
-	ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("enabled", nil))
+	ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext("enabled", nil))
 
 	all, err := service.GetUserTeamMemberships(ctx, 0, 42, true, true)
 	require.NoError(t, err)
@@ -186,7 +186,7 @@ func TestGetUserTeamMembershipsByUIDRouting(t *testing.T) {
 				k8sService:        &teamtest.FakeService{ExpectedMemberships: k8sMemberships, ExpectedError: tt.k8sErr},
 				legacyService:     &LegacyService{store: legacyStore, tracer: tracing.InitializeTracerForTest()},
 			}
-			ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(tt.targetingKey, nil))
+			ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(tt.targetingKey, nil))
 
 			got, err := service.GetUserTeamMembershipsByUID(ctx, &team.GetUserTeamMembershipsByUIDQuery{OrgID: 2, UserUID: "user-1", External: true})
 			if tt.wantErr != nil {

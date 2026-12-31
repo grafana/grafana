@@ -304,7 +304,7 @@ func (s *ExternalAMSyncer) orgServiceContext(ctx context.Context, orgID int64) (
 // failure metric here; the caller does not need to handle the error specifically.
 func (s *ExternalAMSyncer) FetchExtraConfig(ctx context.Context, orgID int64) (*v1.ExtraConfiguration, uint64) {
 	client := openfeature.NewDefaultClient()
-	if !client.Boolean(ctx, featuremgmt.FlagAlertingSyncExternalAlertmanager, false, openfeature.TransactionContext(ctx)) {
+	if !client.Boolean(ctx, featuremgmt.FlagAlertingSyncExternalAlertmanager, false, openfeature.EvaluationContextFromContext(ctx)) {
 		return nil, 0
 	}
 

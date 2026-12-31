@@ -336,7 +336,7 @@ func (srv PrometheusSrv) RouteGetRuleStatuses(c *contextmodel.ReqContext) respon
 			OrgID:             orgID,
 			Query:             c.Req.Form,
 			AllowedNamespaces: allowedNamespaces,
-			SortByFullpath:    openfeature.NewDefaultClient().Boolean(c.Req.Context(), featuremgmt.FlagAlertingRuleGroupSortByFolderFullpath, false, openfeature.TransactionContext(c.Req.Context())),
+			SortByFullpath:    openfeature.NewDefaultClient().Boolean(c.Req.Context(), featuremgmt.FlagAlertingRuleGroupSortByFolderFullpath, false, openfeature.EvaluationContextFromContext(c.Req.Context())),
 		},
 		srv.ruleMutator,
 		srv.provenanceStore,

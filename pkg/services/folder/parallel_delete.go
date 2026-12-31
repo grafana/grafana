@@ -15,7 +15,7 @@ var parallelDeleteLogger = log.New("folder.parallel-delete")
 // single folder deletion. 1 means the dashboards are deleted sequentially. Evaluate it once per folder
 // deletion so a flag change mid-request cannot mix the two modes.
 func ParallelDashboardDeleteConcurrency(ctx context.Context) int {
-	details, _ := openfeature.NewDefaultClient().IntValueDetails(ctx, featuremgmt.FlagFoldersParallelDashboardDeleteConcurrency, 1, openfeature.TransactionContext(ctx))
+	details, _ := openfeature.NewDefaultClient().IntValueDetails(ctx, featuremgmt.FlagFoldersParallelDashboardDeleteConcurrency, 1, openfeature.EvaluationContextFromContext(ctx))
 	// Unlike the old ini setting, a malformed value cannot fail startup, so make it visible instead of
 	// silently deleting sequentially. A provider that does not know the flag is not misconfigured.
 	if details.ErrorCode != "" && details.ErrorCode != openfeature.FlagNotFoundCode {

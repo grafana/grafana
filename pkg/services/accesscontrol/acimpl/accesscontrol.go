@@ -85,7 +85,7 @@ func (a *AccessControl) evaluate(ctx context.Context, user identity.Requester, e
 		defaultLegacyCheck       = false
 		defaultLegacyCheckShadow = false
 	)
-	flagContext := openfeature.TransactionContext(ctx)
+	flagContext := openfeature.EvaluationContextFromContext(ctx)
 	legacyEnabled := !shadow.IsShadow(ctx) &&
 		a.openFeatureClient.Boolean(ctx, featuremgmt.FlagAuthzUseLegacyCheck, defaultLegacyCheck, flagContext)
 	shadowEnabled := legacyEnabled &&

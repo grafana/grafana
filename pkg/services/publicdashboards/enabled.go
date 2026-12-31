@@ -32,7 +32,7 @@ func Enabled(ctx context.Context, cfg *setting.Cfg) bool {
 		ctx,
 		featuremgmt.FlagDashboardsDisablePublicDashboards,
 		false,
-		openfeature.TransactionContext(ctx),
+		openfeature.EvaluationContextFromContext(ctx),
 	)
 	if err != nil {
 		logger.Debug("flag evaluation failed, treating as not disabled", "error", err)

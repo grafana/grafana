@@ -499,7 +499,7 @@ func TestPluginEnvVarsProvider_marketplaceLicensing(t *testing.T) {
 			featuremgmt.FlagPluginsMarketplaceLicensing: stackTargetedFlag(featuremgmt.FlagPluginsMarketplaceLicensing, "stacks-1"),
 		})
 		for stack, wantLicense := range map[string]bool{"stacks-1": true, "stacks-2": false} {
-			stackCtx, cancel := context.WithCancel(openfeature.WithTransactionContext(ctx, openfeature.NewEvaluationContext(stack, nil)))
+			stackCtx, cancel := context.WithCancel(openfeature.ContextWithEvaluationContext(ctx, openfeature.NewEvaluationContext(stack, nil)))
 			cancel()
 			environment := newTestMarketplaceLicensing("hmac:marketplace-environment")
 			environment.token = "database-token"

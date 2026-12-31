@@ -178,7 +178,7 @@ func (s *ServiceImpl) processAppPlugin(plugin pluginstore.Plugin, c *contextmode
 	// flat-appended under the app. Attachment happens in a second pass so it does
 	// not depend on the order includes appear in plugin.json.
 	ctx := c.Req.Context()
-	nestByPath := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagGrafanaPluginPathNesting, false, openfeature.TransactionContext(ctx))
+	nestByPath := openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagGrafanaPluginPathNesting, false, openfeature.EvaluationContextFromContext(ctx))
 
 	var pending []pendingInclude
 	var pageLinks []*navtree.NavLink

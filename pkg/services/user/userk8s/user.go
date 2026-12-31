@@ -1007,7 +1007,7 @@ func (s *UserK8sService) isDeterministicUIDEnabled(ctx context.Context) bool {
 		return false
 	}
 
-	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersDeterministicUID, false, openfeature.TransactionContext(ctx))
+	return s.openFeatureClient.Boolean(ctx, featuremgmt.FlagKubernetesUsersDeterministicUID, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 func toSignedInUser(u *iamv0alpha1.User, orgID int64) *user.SignedInUser {

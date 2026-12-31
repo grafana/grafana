@@ -717,5 +717,5 @@ func calculateUserGrafanaConfigHash(config remoteClient.UserGrafanaConfig) (stri
 }
 
 func smtpDisabledFlagEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingRemoteSmtpDisabled, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingRemoteSmtpDisabled, false, openfeature.EvaluationContextFromContext(ctx))
 }

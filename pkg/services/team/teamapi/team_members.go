@@ -195,7 +195,7 @@ func (tapi *TeamAPI) setTeamMemberships(c *contextmodel.ReqContext) response.Res
 		ctx,
 		featuremgmt.FlagKubernetesTeamsRedirect,
 		defaultShouldRedirect,
-		openfeature.TransactionContext(ctx),
+		openfeature.EvaluationContextFromContext(ctx),
 	)
 
 	if shouldRedirect {

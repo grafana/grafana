@@ -148,7 +148,7 @@ func settingsEnabled(cfg *setting.Cfg) bool {
 		return false
 	}
 	ctx := context.Background()
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsRegisterAPIServer, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsRegisterAPIServer, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // standaloneRouter reports whether this process runs the router target. Its

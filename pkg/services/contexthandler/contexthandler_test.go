@@ -222,7 +222,7 @@ func TestContextHandler(t *testing.T) {
 		server := webtest.NewServer(t, routing.NewRouteRegister())
 		server.Mux.Use(handler.Middleware)
 		server.Mux.Get("/api/handler", func(c *contextmodel.ReqContext) {
-			evalCtx := openfeature.TransactionContext(c.Req.Context())
+			evalCtx := openfeature.EvaluationContextFromContext(c.Req.Context())
 			require.NotNil(t, evalCtx)
 			require.Equal(t, "default", evalCtx.Attribute("namespace"))
 		})
@@ -248,7 +248,7 @@ func TestContextHandler(t *testing.T) {
 		server := webtest.NewServer(t, routing.NewRouteRegister())
 		server.Mux.Use(handler.Middleware)
 		server.Mux.Get("/api/handler", func(c *contextmodel.ReqContext) {
-			evalCtx := openfeature.TransactionContext(c.Req.Context())
+			evalCtx := openfeature.EvaluationContextFromContext(c.Req.Context())
 			require.NotNil(t, evalCtx)
 			require.Equal(t, "org-3", evalCtx.Attribute("namespace"))
 		})
@@ -311,7 +311,7 @@ func TestContextHandler(t *testing.T) {
 				server := webtest.NewServer(t, routing.NewRouteRegister())
 				server.Mux.Use(handler.Middleware)
 				server.Mux.Get("/api/handler", func(c *contextmodel.ReqContext) {
-					evalCtx := openfeature.TransactionContext(c.Req.Context())
+					evalCtx := openfeature.EvaluationContextFromContext(c.Req.Context())
 					require.NotNil(t, evalCtx)
 					require.Equal(t, tt.expectedNamespace, evalCtx.Attribute("namespace"))
 					require.Equal(t, tt.expectedNamespace, evalCtx.TargetingKey())

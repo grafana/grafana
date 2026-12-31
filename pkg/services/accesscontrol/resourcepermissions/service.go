@@ -539,7 +539,7 @@ func (s *Service) getUserUIDs(ctx context.Context, commands []accesscontrol.SetR
 
 	uids := make(map[int64]string, len(userIDs))
 
-	if len(userIDs) < 2 || !ofClient.Boolean(ctx, featuremgmt.FlagResourcePermissionsBulkUserWrites, false, openfeature.TransactionContext(ctx)) {
+	if len(userIDs) < 2 || !ofClient.Boolean(ctx, featuremgmt.FlagResourcePermissionsBulkUserWrites, false, openfeature.EvaluationContextFromContext(ctx)) {
 		for _, id := range userIDs {
 			u, err := s.userService.GetByID(ctx, &user.GetUserByIDQuery{ID: id})
 			if err != nil {
@@ -590,7 +590,7 @@ func (s *Service) useBulkUserWrites(ctx context.Context, commands []SetResourceP
 		seen[cmd.User.ID] = struct{}{}
 	}
 
-	return ofClient.Boolean(ctx, featuremgmt.FlagResourcePermissionsBulkUserWrites, false, openfeature.TransactionContext(ctx))
+	return ofClient.Boolean(ctx, featuremgmt.FlagResourcePermissionsBulkUserWrites, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // Each resource provider registers a listener on the same bus. The owner limits
@@ -642,7 +642,7 @@ func (s *Service) clearUserPermissionCaches(orgID int64, commands []accesscontro
 // no longer check the toggle themselves, so every caller enters through here.
 func (s *Service) teamsMembershipRedirectEnabled(ctx context.Context) bool {
 	return s.options.Resource == "teams" &&
-		ofClient.Boolean(ctx, featuremgmt.FlagKubernetesTeamsRedirect, false, openfeature.TransactionContext(ctx))
+		ofClient.Boolean(ctx, featuremgmt.FlagKubernetesTeamsRedirect, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // teamsRedirectOwnsWrites reports whether the teams membership redirect is the sole
@@ -834,7 +834,7 @@ func (s *Service) validateUsers(ctx context.Context, orgID int64, commands []acc
 		userIDs = append(userIDs, cmd.UserID)
 	}
 
-	if len(userIDs) == 1 || !ofClient.Boolean(ctx, featuremgmt.FlagResourcePermissionsBulkUserValidation, false, openfeature.TransactionContext(ctx)) {
+	if len(userIDs) == 1 || !ofClient.Boolean(ctx, featuremgmt.FlagResourcePermissionsBulkUserValidation, false, openfeature.EvaluationContextFromContext(ctx)) {
 		for _, id := range userIDs {
 			if err := s.validateUser(ctx, orgID, id); err != nil {
 				return err

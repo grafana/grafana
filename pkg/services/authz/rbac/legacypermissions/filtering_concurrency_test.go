@@ -38,7 +38,7 @@ func TestFilteringSeparatesConcurrentAssemblies(t *testing.T) {
 		cfg := setting.NewCfg()
 		cfg.RBAC.PermissionCache = true
 		loader := newLoader(func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
-			if openfeature.TransactionContext(ctx).TargetingKey() == "enabled" {
+			if openfeature.EvaluationContextFromContext(ctx).TargetingKey() == "enabled" {
 				return nil, enabledErr
 			}
 			<-release
@@ -47,7 +47,7 @@ func TestFilteringSeparatesConcurrentAssemblies(t *testing.T) {
 		requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleNone}
 		off, on := make(chan error, 1), make(chan error, 1)
 		load := func(target string, result chan<- error) {
-			ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
+			ctx := openfeature.ContextWithEvaluationContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
 			_, err := loader.GetUserPermissions(ctx, requester, ac.Options{})
 			result <- err
 		}

@@ -19,7 +19,7 @@ func kubernetesFolderCascadeDeleteEnabled(ctx context.Context) bool {
 		ctx,
 		featuremgmt.FlagKubernetesFolderCascadeDelete,
 		false,
-		openfeature.TransactionContext(ctx),
+		openfeature.EvaluationContextFromContext(ctx),
 	)
 }
 
@@ -31,12 +31,12 @@ func grafanaDashboardGlobalVariablesEnabled(ctx context.Context) bool {
 		ctx,
 		featuremgmt.FlagGrafanaDashboardGlobalVariables,
 		false,
-		openfeature.TransactionContext(ctx),
+		openfeature.EvaluationContextFromContext(ctx),
 	)
 }
 
 func folderPendingDeletionWritesEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderPendingDeletionWrites, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderPendingDeletionWrites, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 // folderAsyncCascadeDeleteEnabled selects the delete mode: on hands folder deletes to the cascade
@@ -46,7 +46,7 @@ func folderAsyncCascadeDeleteEnabled(ctx context.Context) bool {
 		ctx,
 		featuremgmt.FlagFolderAsyncCascadeDeleteThroughController,
 		false,
-		openfeature.TransactionContext(ctx),
+		openfeature.EvaluationContextFromContext(ctx),
 	)
 }
 
@@ -60,7 +60,7 @@ var startupFlagBackoff = wait.Backoff{Duration: 100 * time.Millisecond, Factor: 
 func asyncCascadeDeleteEnabledAtStartup(ctx context.Context) bool {
 	client := openfeature.NewDefaultClient()
 	return evaluateAtStartup(ctx, startupFlagBackoff, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, func(ctx context.Context) (openfeature.BooleanEvaluationDetails, error) {
-		return client.BooleanValueDetails(ctx, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, false, openfeature.TransactionContext(ctx))
+		return client.BooleanValueDetails(ctx, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, false, openfeature.EvaluationContextFromContext(ctx))
 	})
 }
 

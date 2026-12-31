@@ -19,7 +19,7 @@ func newNotebookAuthorizer(accessControl ac.AccessControl, fallback authorizer.A
 				return authorizer.DecisionNoOpinion, "", nil
 			}
 
-			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDashboardNotebooks, false, openfeature.TransactionContext(ctx)) {
+			if !openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagDashboardNotebooks, false, openfeature.EvaluationContextFromContext(ctx)) {
 				return authorizer.DecisionDeny, "notebooks feature is not enabled", nil
 			}
 

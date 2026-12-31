@@ -715,7 +715,7 @@ func TestResourcePermissionRedirectKeepsAPIAtStartupAndRedirectPerStack(t *testi
 	})
 
 	contextForStack := func(stack string) context.Context {
-		return openfeature.WithTransactionContext(
+		return openfeature.ContextWithEvaluationContext(
 			t.Context(),
 			openfeature.NewEvaluationContext(stack, nil),
 		)

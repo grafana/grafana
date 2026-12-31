@@ -27,11 +27,11 @@ func WithTransactionContextMiddleware(next http.Handler) http.Handler {
 // provider fails. The evaluation context includes the request's OTel baggage,
 // as set by WithTransactionContextMiddleware.
 //
-// A T other than bool, string, int64 or float64 is evaluated as an object
-// flag and decoded into T with encoding/json. A null value, or an object with
-// a field T does not declare, evaluates to defaultValue. Object flags from
-// OFREP decode numbers as float64, so a map[string]any value holds float64
-// for numbers.
+// A T other than bool, string, int, int64, float32 or float64 is evaluated
+// as an object flag and decoded into T with encoding/json. A null value, or
+// an object with a field T does not declare, evaluates to defaultValue.
+// Object flags from OFREP decode numbers as float64, so a map[string]any
+// value holds float64 for numbers.
 //
 // FlagEquals, FlagOneOf and FlagAtLeast build common allow functions.
 func RequireFlagMiddleware[T any](flag string, defaultValue T, allow func(T) bool) func(http.Handler) http.Handler {
@@ -48,15 +48,19 @@ func RequireFlagMiddleware[T any](flag string, defaultValue T, allow func(T) boo
 }
 
 func evaluate[T any](ctx context.Context, client *openfeature.Client, flag string, defaultValue T) T {
-	evalCtx := openfeature.TransactionContext(ctx)
+	evalCtx := openfeature.EvaluationContextFromContext(ctx)
 	var value any
 	switch d := any(defaultValue).(type) {
 	case bool:
 		value = client.Boolean(ctx, flag, d, evalCtx)
 	case string:
 		value = client.String(ctx, flag, d, evalCtx)
+	case int:
+		value = client.Int(ctx, flag, int64(d), evalCtx)
 	case int64:
 		value = client.Int(ctx, flag, d, evalCtx)
+	case float32:
+		value = client.Float(ctx, flag, float64(d), evalCtx)
 	case float64:
 		value = client.Float(ctx, flag, d, evalCtx)
 	default:

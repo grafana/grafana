@@ -43,7 +43,7 @@ func (s *mtSettingsStrategy) IsMatch(ctx context.Context, provider string) bool 
 		return false
 	}
 	enabled := openfeature.NewDefaultClient().Boolean(ctx,
-		featuremgmt.FlagGrafanaSsoSettingsToMTSettings, false, openfeature.TransactionContext(ctx))
+		featuremgmt.FlagGrafanaSsoSettingsToMTSettings, false, openfeature.EvaluationContextFromContext(ctx))
 	return enabled && s.matches(provider)
 }
 

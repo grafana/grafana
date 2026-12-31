@@ -78,5 +78,5 @@ func (c *ProvisioningRunner) PullRequestURLs() (pullrequest.URLProvider, error) 
 // performanceEnabled is evaluated per job via OpenFeature so the flag behaves
 // consistently with the API server.
 func performanceEnabled(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningPerformance, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningPerformance, false, openfeature.EvaluationContextFromContext(ctx))
 }

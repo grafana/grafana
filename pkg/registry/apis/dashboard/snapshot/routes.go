@@ -161,7 +161,7 @@ func GetRoutes(options dashv0.SnapshotSharingOptions, accessControl ac.AccessCon
 	// /api routes. Returns true (and writes a 403) when the feature is disabled.
 	featureDisabled := func(w http.ResponseWriter, r *http.Request) bool {
 		ctx := r.Context()
-		if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagSnapshotsKubernetesSnapshots, false, openfeature.TransactionContext(ctx)) {
+		if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagSnapshotsKubernetesSnapshots, false, openfeature.EvaluationContextFromContext(ctx)) {
 			return false
 		}
 		w.WriteHeader(http.StatusForbidden)
@@ -342,7 +342,7 @@ func GetRoutes(options dashv0.SnapshotSharingOptions, accessControl ac.AccessCon
 
 					if cmd.External {
 						var resp *dashv0.DashboardCreateResponse
-						if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagExternalSnapshotsK8SAPIPush, false, openfeature.TransactionContext(ctx)) {
+						if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagExternalSnapshotsK8SAPIPush, false, openfeature.EvaluationContextFromContext(ctx)) {
 							resp, err = createExternalSnapshot(&cmd, options)
 						} else {
 							resp, err = createExternalSnapshotLegacy(&cmd, options)

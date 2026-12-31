@@ -300,7 +300,7 @@ func (srv *ConvertPrometheusSrv) RouteConvertPrometheusDeleteNamespace(c *contex
 // writesThroughRulesAPI reports whether converted groups are written through the rules API, with a rule
 // sequence for each group that has a recording rule, rather than through the provisioning service.
 func writesThroughRulesAPI(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingPrometheusConversionRuleSequences, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingPrometheusConversionRuleSequences, false, openfeature.EvaluationContextFromContext(ctx))
 }
 
 func (srv *ConvertPrometheusSrv) deleteNamespace(c *contextmodel.ReqContext, namespaceTitle string) response.Response {
