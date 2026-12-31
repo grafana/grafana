@@ -163,6 +163,7 @@ Now that you've created a basic dashboard, you can augment it with more options,
 - [Navigate using the content outline](#navigate-using-the-content-outline): Learn how to quickly navigate to any dashboard element with the content outline.
 - [Edit a dashboard](#edit-a-dashboard): Learn how to edit a dashboard.
 - [Undo and redo changes](#undo-and-redo-changes): Learn how to revert and reinstate changes while you edit.
+- [Point at a dashboard with Assistant tools](#point-at-a-dashboard-with-assistant-tools): Learn how to comment on dashboard elements and send the comments to Grafana Assistant.
 
 ### The sidebar and toolbar
 
@@ -341,6 +342,41 @@ Keep the following undo and redo behavior in mind:
 - **Options disabled when there are no changes**: **Undo** is disabled until you make a change, and **Redo** is disabled until you undo a change.
 - **History resets in a new session**: You can't undo changes from a previous edit session, even if you haven't saved them.
 - **Limited history**: Grafana keeps up to 100 changes in the history. When the limit is reached, the oldest changes are removed first.
+
+### Point at a dashboard with Assistant tools
+
+Assistant tools let you point at panels, variables, regions, and text on a dashboard, add a comment to each one, and send the comments to Grafana Assistant together.
+In **Viewing**, Assistant answers questions about what you pointed at.
+In **Editing**, Assistant edits the unsaved dashboard, and you can undo, redo, and save its changes as usual.
+
+{{< admonition type="note" >}}
+Assistant tools require the `grafana.dashboardComposer` and `dashboardNewLayouts` feature toggles, and Grafana Assistant.
+`dashboardNewLayouts` is on by default; `grafana.dashboardComposer` is off by default.
+For more information, refer to [Configure feature toggles](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/).
+{{< /admonition >}}
+
+Assistant tools are available on saved dashboards that you have permission to edit.
+They aren't available in snapshots, and the toolbar hides while panel edit, panel view, or dashboard settings are open.
+
+To use Assistant tools, follow these steps:
+
+1. Navigate to the dashboard you want to work on.
+1. Open Grafana Assistant on the dashboard.
+
+   The toolbar opens with **Pointer** selected, so the dashboard works as usual.
+
+1. Choose another tool from the toolbar, and then click or drag on the dashboard to pick an element.
+1. Enter a comment and press **Enter**.
+1. Click **Send** in the Assistant chat input.
+
+To return to normal interaction, click **Pointer** or click the selected tool again.
+**Escape** cancels a drag without deselecting the tool.
+To close the toolbar, close Assistant.
+Closing Assistant doesn't save or discard your changes.
+
+While a tool other than **Pointer** is selected, dashboard keyboard shortcuts and the edit pane aren't available.
+
+For more information, refer to [Point at dashboards with Assistant tools](https://grafana.com/docs/grafana-cloud/platform/grafana-assistant/guides/dashboarding/#point-at-dashboards-with-assistant-tools) in the Grafana Assistant documentation.
 
 ## Panel layouts
 
