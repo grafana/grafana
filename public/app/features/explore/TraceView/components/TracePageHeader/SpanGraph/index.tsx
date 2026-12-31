@@ -16,13 +16,15 @@ import { css } from '@emotion/css';
 import { memoizeOne } from 'memoize-one';
 import { memo } from 'react';
 
+import { type SpanBarOptions } from '@grafana/o11y-ds-frontend';
+
 import {
   type ViewRange,
   type TUpdateViewRangeTimeFunction,
   type ViewRangeTimeUpdate,
 } from '../../TraceTimelineViewer/types';
 import { type Trace, type TraceSpan } from '../../types/trace';
-import { getServiceColorKey } from '../../utils/service-name';
+import { getSpanColorKey } from '../../utils/service-name';
 
 import CanvasSpanGraph from './CanvasSpanGraph';
 import TickLabels from './TickLabels';
@@ -46,34 +48,42 @@ export type SpanGraphProps = {
   viewRange: ViewRange;
   updateViewRangeTime: TUpdateViewRangeTimeFunction;
   updateNextViewRangeTime: (nextUpdate: ViewRangeTimeUpdate) => void;
+  spanBarOptions?: SpanBarOptions;
 };
 
 // exported for tests
-export function getItem(span: TraceSpan): SpanGraphItem {
+export function getItem(span: TraceSpan, spanBarOptions?: SpanBarOptions): SpanGraphItem {
   return {
     valueOffset: span.relativeStartTime,
     valueWidth: span.duration,
-    serviceName: getServiceColorKey(span.process),
+    serviceName: getSpanColorKey(span, spanBarOptions),
     isSummary: span.aggregation?.isSummary === true,
     spanCount: span.aggregation?.spanCount ?? 0,
   };
 }
 
-function getItems(trace: Trace): SpanGraphItem[] {
-  return trace.spans.map(getItem);
+function getItems(trace: Trace, spanBarOptions: SpanBarOptions | undefined): SpanGraphItem[] {
+  return trace.spans.map((span) => getItem(span, spanBarOptions));
 }
 
 const memoizedGetitems = memoizeOne(getItems);
 
 const SpanGraph = memo(
-  ({ height = DEFAULT_HEIGHT, trace, viewRange, updateNextViewRangeTime, updateViewRangeTime }: SpanGraphProps) => {
+  ({
+    height = DEFAULT_HEIGHT,
+    trace,
+    viewRange,
+    updateNextViewRangeTime,
+    updateViewRangeTime,
+    spanBarOptions,
+  }: SpanGraphProps) => {
     const styles = getStyles();
 
     if (!trace) {
       return <div />;
     }
 
-    const items = memoizedGetitems(trace);
+    const items = memoizedGetitems(trace, spanBarOptions);
     return (
       <div>
         <TickLabels numTicks={TIMELINE_TICK_INTERVAL} duration={trace.duration} />

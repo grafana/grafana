@@ -331,6 +331,15 @@ describe('Combobox', () => {
     expect(screen.getByDisplayValue('Option 3')).toBeInTheDocument();
   });
 
+  it('selects the first search result on Enter when the selected option is filtered out', async () => {
+    render(<Combobox options={options} value="4" onChange={onChangeHandler} />);
+
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.keyboard('1{Enter}');
+
+    expect(onChangeHandler).toHaveBeenCalledWith(options[0]);
+  });
+
   it('closes the menu on Enter when no option matches the search', async () => {
     render(<Combobox options={options} value={null} onChange={onChangeHandler} />);
 

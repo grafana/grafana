@@ -19,16 +19,15 @@ import { memo, useMemo } from 'react';
 
 import { colorManipulator, type GrafanaTheme2, type TraceKeyValuePair } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { DURATION, NONE, TAG } from '@grafana/o11y-ds-frontend';
+import { DURATION, NONE, type SpanBarOptions, TAG } from '@grafana/o11y-ds-frontend';
 import { Icon, stylesFactory, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { SpanErrorIcon } from '../common/SpanErrorIcon';
-import { type SpanBarOptions } from '../settings/SpanBarSettings';
 import type TNil from '../types/TNil';
 import { SpanLinkType, type SpanLinkFunc } from '../types/links';
 import { type TraceSpan, type CriticalPathSection } from '../types/trace';
 import { formatDuration } from '../utils/date';
-import { getServiceDisplayName } from '../utils/service-name';
+import { findSpanTagValue, getServiceDisplayName } from '../utils/service-name';
 import { getSummaryCountBadgeStyle, getSummaryDurationStats } from '../utils/summary-span';
 
 import SpanBar from './SpanBar';
@@ -506,20 +505,9 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
         return `(${duration})`;
       } else if (type === TAG) {
         const tagKey = spanBarOptions?.tag?.trim() ?? '';
-        if (tagKey !== '' && span.tags) {
-          const tag = span.tags?.find((tag: TraceKeyValuePair) => {
-            return tag.key === tagKey;
-          });
-          if (tag) {
-            return `(${tag.value})`;
-          }
-
-          const process = span.process?.tags?.find((process: TraceKeyValuePair) => {
-            return process.key === tagKey;
-          });
-          if (process) {
-            return `(${process.value})`;
-          }
+        const value = tagKey === '' ? undefined : findSpanTagValue(span, tagKey);
+        if (value !== undefined) {
+          return `(${value})`;
         }
       }
 

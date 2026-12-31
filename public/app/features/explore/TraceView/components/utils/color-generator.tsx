@@ -47,33 +47,35 @@ class ColorGenerator {
     let i = this.cache.get(key);
     if (i == null) {
       const hash = this.hashCode(key ? key.toLowerCase() : '');
-      i = Math.abs(hash % this.colorsHex.length);
-
-      if (this.prevColorIndex !== undefined) {
-        // disallow a color that is the same as the previous color
-        if (this.prevColorIndex === i) {
-          i = this.getNextIndex(i);
-        }
-
-        // disallow a color that looks very similar to the previous color
-        const prevColor = this.colorsHex[this.prevColorIndex];
-        if (tinycolor.readability(prevColor, this.colorsHex[i]) < 1.5) {
-          let newIndex = i;
-          for (let j = 0; j < this.colorsHex.length; j++) {
-            newIndex = this.getNextIndex(newIndex);
-
-            if (tinycolor.readability(prevColor, this.colorsHex[newIndex]) > 1.5) {
-              i = newIndex;
-              break;
-            }
-          }
-        }
-      }
-
+      i = this.findColorIndex(Math.abs(hash % this.colorsHex.length));
       this.cache.set(key, i);
       this.prevColorIndex = i;
     }
     return i;
+  }
+
+  /**
+   * Walks the palette from start to the first color that stands apart from the previous key's color.
+   * While the palette has a free color, a color that another key holds is skipped too, so two keys
+   * never share a color until every color is taken.
+   */
+  findColorIndex(start: number): number {
+    const used = new Set(this.cache.values());
+    const prevColor = this.prevColorIndex === undefined ? undefined : this.colorsHex[this.prevColorIndex];
+    const standsApart = (i: number) =>
+      prevColor === undefined ||
+      (i !== this.prevColorIndex && tinycolor.readability(prevColor, this.colorsHex[i]) >= 1.5);
+
+    for (const skipUsed of [used.size < this.colorsHex.length, false]) {
+      let i = start;
+      for (let j = 0; j < this.colorsHex.length; j++) {
+        if (standsApart(i) && !(skipUsed && used.has(i))) {
+          return i;
+        }
+        i = this.getNextIndex(i);
+      }
+    }
+    return start;
   }
 
   getNextIndex(i: number) {
