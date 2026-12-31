@@ -643,6 +643,50 @@ const defaultInternalLinkPostProcessor: DataLinkPostProcessor = (options) => {
   }
 };
 
+const adHocOperators = new Set(['=', '!=', '=~', '!~', '>', '<', '>=', '<=', '=__gfp__', '!=__gfp__']);
+
+function interpolateDataLink(href: string, interpolate: (text: string) => string): string {
+  if (!href.includes('var-') || !/\||%7c/i.test(href)) {
+    return interpolate(href);
+  }
+
+  // Scenes separates values with pipes and display labels with commas. Only escape
+  // commas introduced by interpolation, while we can still distinguish them from labels.
+  const filter = /[?&]var-[^=&#]+=([^&#]*)/g;
+  let result = '';
+  let offset = 0;
+  for (const match of href.split('#', 1)[0].matchAll(filter)) {
+    // The target variable type is unknown, so require a recognized operator.
+    const param = match[1];
+    const [key, firstPipe, operator, secondPipe] = param.split(/(\||%7c)/i, 4);
+    if (!key || !secondPipe) {
+      continue;
+    }
+    try {
+      if (!adHocOperators.has(decodeURIComponent(operator))) {
+        continue;
+      }
+    } catch {
+      // Keep malformed URL escapes unchanged.
+      continue;
+    }
+
+    if (offset === 0 && !/\/(?:d|dashboard)(?:-solo)?\//.test(interpolate(href.split(/[?#]/, 1)[0]))) {
+      return interpolate(href);
+    }
+    const values = param.slice(key.length + firstPipe.length + operator.length + secondPipe.length);
+    const end = match.index + match[0].length;
+    result += interpolate(href.slice(offset, end - values.length));
+    // Match whole templates so format arguments and literal URL escapes survive.
+    result += values.replace(/\$\{[^}]+\}|\[\[.*?\]\]|\$\w+/g, (token) => {
+      const value = interpolate(token);
+      return value === token ? token : value.replace(/%2c|,/gi, '__gfc__');
+    });
+    offset = end;
+  }
+  return result + interpolate(href.slice(offset));
+}
+
 export const getLinksSupplier =
   (
     frame: DataFrame,
@@ -681,7 +725,9 @@ export const getLinksSupplier =
 
       if (href) {
         href = locationUtil.assureBaseUrl(href.replace(/\n/g, ''));
-        href = replaceVariables(href, dataLinkScopedVars, VariableFormatID.UriEncode);
+        href = interpolateDataLink(href, (text) =>
+          replaceVariables(text, dataLinkScopedVars, VariableFormatID.UriEncode)
+        );
 
         if (href?.length > 0) {
           href = locationUtil.processUrl(href);

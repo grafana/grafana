@@ -1822,6 +1822,22 @@ describe('applyFieldOverrides with array values', () => {
 });
 
 describe('getLinksSupplier', () => {
+  it.each(['[[city]]', '${city:join:,}', '$city'])('escapes only the interpolated part of %s', (token) => {
+    locationUtil.initialize({
+      config: {} as GrafanaConfig,
+      getVariablesUrlParams: () => ({}),
+      getTimeRangeForUrl: () => ({ from: 'now-7d', to: 'now' }),
+    });
+    const url = `$path?var-Filters=city|=|${token}%2CNY&var-other=$city`;
+    const frame = createDataFrame({
+      fields: [{ name: 'City', values: ['New,York'], config: { links: [{ title: 'Details', url }] } }],
+    });
+    const replace: InterpolateFunction = (text) =>
+      text.replace('$path', '/d/test/details').replace(token, 'New%2CYork').replace('$city', 'New%2CYork');
+    const [link] = getLinksSupplier(frame, frame.fields[0], {}, replace)({ valueRowIndex: 0 });
+    expect(link.href).toContain('var-Filters=city|=|New__gfc__York%2CNY&var-other=New%2CYork');
+  });
+
   it('will replace variables in url and title of the data link', () => {
     locationUtil.initialize({
       config: {} as GrafanaConfig,
