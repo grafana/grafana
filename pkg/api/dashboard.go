@@ -209,7 +209,7 @@ func (hs *HTTPServer) GetDashboard(c *contextmodel.ReqContext) response.Response
 	if manager != nil && identity.IsRegisteredManagerKind(manager.Kind) {
 		meta.Provisioned = !manager.AllowsEdits
 		// there is no meta.ProvisionedExternalId, i.e. the file path, to set for a registered kind
-	} else if err := hs.setClassicProvisioningMeta(ctx, dash.ID, &meta); err != nil {
+	} else if err := hs.setClassicProvisioningMeta(ctx, c.GetOrgID(), dash.ID, &meta); err != nil {
 		return response.Error(http.StatusInternalServerError, "Error while checking if dashboard is provisioned", err)
 	}
 
@@ -224,8 +224,8 @@ func (hs *HTTPServer) GetDashboard(c *contextmodel.ReqContext) response.Response
 	return response.JSON(http.StatusOK, dto)
 }
 
-func (hs *HTTPServer) setClassicProvisioningMeta(ctx context.Context, dashboardID int64, meta *dtos.DashboardMeta) error {
-	provisioningData, err := hs.dashboardProvisioningService.GetProvisionedDashboardDataByDashboardID(ctx, dashboardID)
+func (hs *HTTPServer) setClassicProvisioningMeta(ctx context.Context, orgID, dashboardID int64, meta *dtos.DashboardMeta) error {
+	provisioningData, err := hs.dashboardProvisioningService.GetProvisionedDashboardDataByDashboardID(ctx, orgID, dashboardID)
 	if err != nil {
 		return err
 	}
