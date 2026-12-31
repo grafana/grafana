@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
-	"github.com/hashicorp/go-version"
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -127,8 +127,8 @@ func (s *GrafanaService) checkForUpdates(ctx context.Context) error {
 		s.hasUpdate = latest.Version != s.grafanaVersion
 	}
 
-	currVersion, err1 := version.NewVersion(s.grafanaVersion)
-	latestVersion, err2 := version.NewVersion(s.latestVersion)
+	currVersion, err1 := semver.NewVersion(s.grafanaVersion)
+	latestVersion, err2 := semver.NewVersion(s.latestVersion)
 	if err1 == nil && err2 == nil {
 		s.hasUpdate = currVersion.LessThan(latestVersion)
 	}
