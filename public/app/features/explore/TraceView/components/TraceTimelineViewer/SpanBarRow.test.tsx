@@ -74,6 +74,22 @@ describe('<SpanBarRow>', () => {
     expect(() => render(<SpanBarRow {...(props as unknown as SpanBarRowProps)} />)).not.toThrow();
   });
 
+  it.each([
+    { name: 'RPC', rpc: props.rpc, noInstrumentedServer: null, service: 'rpc-service-name' },
+    {
+      name: 'peer service',
+      rpc: null,
+      noInstrumentedServer: { color: 'color-b', serviceName: 'mysql' },
+      service: 'mysql',
+    },
+  ])('leaves space between the $name label and the operation', ({ rpc, noInstrumentedServer, service }) => {
+    render(
+      <SpanBarRow {...(props as unknown as SpanBarRowProps)} rpc={rpc} noInstrumentedServer={noInstrumentedServer} />
+    );
+
+    expect(screen.getByText(service)).toHaveStyle({ marginRight: '0.25rem' });
+  });
+
   it('shows the same error icon as span details when the span failed', () => {
     render(<SpanBarRow {...(props as unknown as SpanBarRowProps)} showErrorIcon />);
 

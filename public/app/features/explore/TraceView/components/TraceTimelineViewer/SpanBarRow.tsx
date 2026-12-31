@@ -533,29 +533,25 @@ export const SpanBarRow = memo((props: SpanBarRowProps) => {
     [createSpanLink, span]
   );
 
+  const serviceNameClass = cx(styles.svcName, {
+    [styles.svcNameChildrenCollapsed]: isParent && !isChildrenExpanded,
+  });
+
   // Shared identity content of the label (icon, service, operation, count badge). Rendered inside the
   // toggle button for both normal and summary spans; summary spans additionally render the duration
   // stats as a sibling OUTSIDE the button (see below).
   const labelIdentity = (
     <>
       {showErrorIcon && <SpanErrorIcon className={styles.errorIcon} />}
-      {showServiceName && (
-        <span
-          className={cx(styles.svcName, {
-            [styles.svcNameChildrenCollapsed]: isParent && !isChildrenExpanded,
-          })}
-        >
-          {`${serviceDisplayName} `}
-        </span>
-      )}
+      {showServiceName && <span className={serviceNameClass}>{`${serviceDisplayName} `}</span>}
       {rpc && (
-        <span>
+        <span className={serviceNameClass}>
           <Icon name={'arrow-right'} /> <i className={styles.rpcColorMarker} style={{ background: rpc.color }} />
           {rpc.serviceName}
         </span>
       )}
       {noInstrumentedServer && (
-        <span>
+        <span className={serviceNameClass}>
           <Icon name={'arrow-right'} />{' '}
           <i className={styles.rpcColorMarker} style={{ background: noInstrumentedServer.color }} />
           {noInstrumentedServer.serviceName}
