@@ -637,6 +637,7 @@ func (r *DualReadWriter) moveDirectory(ctx context.Context, opts DualWriteOption
 			Name:      cfg.Name,
 			Title:     cfg.Spec.Title,
 		},
+		RepoUID: string(cfg.GetUID()),
 	}
 
 	return parsed, nil
@@ -860,7 +861,8 @@ func folderDeleteResponse(ctx context.Context, path, ref string, repo repository
 			Name:      repo.Config().Name,
 			Title:     repo.Config().Spec.Title,
 		},
-		URLs: urls,
+		RepoUID: string(repo.Config().GetUID()),
+		URLs:    urls,
 	}
 
 	return parsed, nil

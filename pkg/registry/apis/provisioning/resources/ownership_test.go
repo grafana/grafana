@@ -176,7 +176,7 @@ func TestCheckResourceOwnership(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := CheckResourceOwnership(t.Context(), tt.existingResource, "test-resource", tt.requestingManager)
+			err := CheckResourceOwnership(t.Context(), tt.existingResource, "test-resource", RepoRef{Name: tt.requestingManager.Identity})
 
 			if tt.expectError {
 				require.Error(t, err)
@@ -190,10 +190,7 @@ func TestCheckResourceOwnership(t *testing.T) {
 }
 
 func TestCheckResourceOwnership_TakeoverAllowlist(t *testing.T) {
-	requestingManager := utils.ManagerProperties{
-		Kind:     utils.ManagerKindRepo,
-		Identity: "repo-1",
-	}
+	requestingRepo := RepoRef{Name: "repo-1"}
 
 	unmanagedResource := &unstructured.Unstructured{
 		Object: map[string]interface{}{
@@ -207,7 +204,7 @@ func TestCheckResourceOwnership_TakeoverAllowlist(t *testing.T) {
 
 	t.Run("unmanaged resource rejected without allowlist", func(t *testing.T) {
 		ctx := t.Context()
-		err := CheckResourceOwnership(ctx, unmanagedResource, "dash-abc", requestingManager)
+		err := CheckResourceOwnership(ctx, unmanagedResource, "dash-abc", requestingRepo)
 		require.Error(t, err)
 
 		var unmanagedErr *ResourceUnmanagedConflictError
@@ -220,7 +217,7 @@ func TestCheckResourceOwnership_TakeoverAllowlist(t *testing.T) {
 		})
 		ctx := WithTakeoverAllowlist(t.Context(), allowlist)
 
-		err := CheckResourceOwnership(ctx, unmanagedResource, "dash-abc", requestingManager)
+		err := CheckResourceOwnership(ctx, unmanagedResource, "dash-abc", requestingRepo)
 		require.NoError(t, err)
 	})
 
@@ -230,7 +227,7 @@ func TestCheckResourceOwnership_TakeoverAllowlist(t *testing.T) {
 		})
 		ctx := WithTakeoverAllowlist(t.Context(), allowlist)
 
-		err := CheckResourceOwnership(ctx, unmanagedResource, "dash-abc", requestingManager)
+		err := CheckResourceOwnership(ctx, unmanagedResource, "dash-abc", requestingRepo)
 		require.Error(t, err)
 
 		var unmanagedErr *ResourceUnmanagedConflictError
@@ -241,13 +238,61 @@ func TestCheckResourceOwnership_TakeoverAllowlist(t *testing.T) {
 		allowlist := NewTakeoverAllowlist(map[ResourceIdentifier]struct{}{})
 		ctx := WithTakeoverAllowlist(t.Context(), allowlist)
 
-		err := CheckResourceOwnership(ctx, unmanagedResource, "dash-abc", requestingManager)
+		err := CheckResourceOwnership(ctx, unmanagedResource, "dash-abc", requestingRepo)
 		require.Error(t, err)
 	})
 
 	t.Run("nil existing resource always allowed regardless of allowlist", func(t *testing.T) {
 		ctx := t.Context()
-		err := CheckResourceOwnership(ctx, nil, "dash-abc", requestingManager)
+		err := CheckResourceOwnership(ctx, nil, "dash-abc", requestingRepo)
 		require.NoError(t, err)
+	})
+}
+
+func TestCheckResourceOwnership_TakeoverBy(t *testing.T) {
+	resourceWith := func(annotations map[string]interface{}) *unstructured.Unstructured {
+		return &unstructured.Unstructured{
+			Object: map[string]interface{}{
+				"apiVersion": "dashboard.grafana.app/v1",
+				"kind":       "Dashboard",
+				"metadata": map[string]interface{}{
+					"name":        "dash-abc",
+					"annotations": annotations,
+				},
+			},
+		}
+	}
+
+	t.Run("unmanaged resource allowed when marked for the requesting repository", func(t *testing.T) {
+		resource := resourceWith(map[string]interface{}{utils.AnnoKeyTakeoverBy: "repo:repo-1@uid-1"})
+		require.NoError(t, CheckResourceOwnership(t.Context(), resource, "dash-abc", RepoRef{Name: "repo-1", UID: "uid-1"}))
+	})
+
+	t.Run("unmanaged resource rejected when marked for another repository", func(t *testing.T) {
+		resource := resourceWith(map[string]interface{}{utils.AnnoKeyTakeoverBy: "repo:repo-2@uid-2"})
+		err := CheckResourceOwnership(t.Context(), resource, "dash-abc", RepoRef{Name: "repo-1", UID: "uid-1"})
+
+		var unmanagedErr *ResourceUnmanagedConflictError
+		require.True(t, errors.As(err, &unmanagedErr))
+	})
+
+	t.Run("unmanaged resource rejected when a repository with the same name has another UID", func(t *testing.T) {
+		resource := resourceWith(map[string]interface{}{utils.AnnoKeyTakeoverBy: "repo:repo-1@uid-1"})
+		err := CheckResourceOwnership(t.Context(), resource, "dash-abc", RepoRef{Name: "repo-1", UID: "uid-new"})
+
+		var unmanagedErr *ResourceUnmanagedConflictError
+		require.True(t, errors.As(err, &unmanagedErr))
+	})
+
+	t.Run("managed resource is still rejected when marked for the requesting repository", func(t *testing.T) {
+		resource := resourceWith(map[string]interface{}{
+			utils.AnnoKeyTakeoverBy:      "repo:repo-1@uid-1",
+			utils.AnnoKeyManagerKind:     string(utils.ManagerKindTerraform),
+			utils.AnnoKeyManagerIdentity: "terraform-1",
+		})
+		err := CheckResourceOwnership(t.Context(), resource, "dash-abc", RepoRef{Name: "repo-1", UID: "uid-1"})
+
+		var ownershipErr *ResourceOwnershipConflictError
+		require.True(t, errors.As(err, &ownershipErr))
 	})
 }

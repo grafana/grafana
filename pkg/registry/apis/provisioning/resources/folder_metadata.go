@@ -409,9 +409,10 @@ func ParseFolderResource(ctx context.Context, reader repository.Reader, path, re
 			Name:      config.Name,
 			Title:     config.Spec.Title,
 		},
-		Obj:  folderUnstructured,
-		Meta: meta,
-		GVK:  folderGVK,
+		RepoUID: string(config.GetUID()),
+		Obj:     folderUnstructured,
+		Meta:    meta,
+		GVK:     folderGVK,
 		GVR: schema.GroupVersionResource{
 			Group:    folderGVK.Group,
 			Version:  folderGVK.Version,

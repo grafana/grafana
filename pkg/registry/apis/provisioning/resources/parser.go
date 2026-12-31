@@ -120,6 +120,9 @@ type ParsedResource struct {
 	// The repository details
 	Repo provisioning.ResourceRepositoryInfo
 
+	// The UID of the repository. The takeoverBy mark holds it.
+	RepoUID string
+
 	// Resource URLs
 	URLs *provisioning.RepositoryURLs
 
@@ -174,10 +177,17 @@ type ParsedResource struct {
 	Errors []string
 }
 
+func (f *ParsedResource) repoRef() RepoRef {
+	return RepoRef{Name: f.Repo.Name, UID: f.RepoUID}
+}
+
 func (r *parser) Parse(ctx context.Context, info *repository.FileInfo) (parsed *ParsedResource, err error) {
 	parsed = &ParsedResource{
 		Info: info,
 		Repo: r.repo,
+	}
+	if r.config != nil {
+		parsed.RepoUID = string(r.config.GetUID())
 	}
 
 	if err := IsPathSupported(info.Path); err != nil {
@@ -383,11 +393,7 @@ func (f *ParsedResource) DryRun(ctx context.Context) error {
 		}
 
 		// Check for ownership conflicts
-		requestingManager := utils.ManagerProperties{
-			Kind:     utils.ManagerKindRepo,
-			Identity: f.Repo.Name,
-		}
-		if err := CheckResourceOwnership(ctx, f.Existing, f.Obj.GetName(), requestingManager); err != nil {
+		if err := CheckResourceOwnership(ctx, f.Existing, f.Obj.GetName(), f.repoRef()); err != nil {
 			return err
 		}
 
@@ -402,13 +408,7 @@ func (f *ParsedResource) DryRun(ctx context.Context) error {
 	f.Existing, _ = f.Client.Get(ctx, f.Obj.GetName(), metav1.GetOptions{})
 
 	// Check for ownership conflicts after fetching existing resource
-	requestingManager := utils.ManagerProperties{
-		Kind:     utils.ManagerKindRepo,
-		Identity: f.Repo.Name,
-	}
-
-	// Check for ownership conflicts after fetching existing resource
-	if err := CheckResourceOwnership(ctx, f.Existing, f.Obj.GetName(), requestingManager); err != nil {
+	if err := CheckResourceOwnership(ctx, f.Existing, f.Obj.GetName(), f.repoRef()); err != nil {
 		return err
 	}
 
@@ -457,12 +457,6 @@ func (f *ParsedResource) Run(ctx context.Context) error {
 		fieldValidation = "Ignore"
 	}
 
-	// Check for ownership conflicts
-	requestingManager := utils.ManagerProperties{
-		Kind:     utils.ManagerKindRepo,
-		Identity: f.Repo.Name,
-	}
-
 	actionsCtx, actionsSpan := tracing.Start(ctx, "provisioning.resources.run_resource.actions")
 	defer actionsSpan.End()
 
@@ -487,7 +481,7 @@ func (f *ParsedResource) Run(ctx context.Context) error {
 		}
 
 		// Check ownership with the existing resource
-		if err := CheckResourceOwnership(ctx, f.Existing, f.Obj.GetName(), requestingManager); err != nil {
+		if err := CheckResourceOwnership(ctx, f.Existing, f.Obj.GetName(), f.repoRef()); err != nil {
 			deleteSpan.RecordError(err)
 			deleteSpan.End()
 			return err
@@ -521,7 +515,7 @@ func (f *ParsedResource) Run(ctx context.Context) error {
 	}
 
 	// Check ownership with the existing resource (if any)
-	if err := CheckResourceOwnership(ctx, f.Existing, f.Obj.GetName(), requestingManager); err != nil {
+	if err := CheckResourceOwnership(ctx, f.Existing, f.Obj.GetName(), f.repoRef()); err != nil {
 		return err
 	}
 
