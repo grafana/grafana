@@ -83,6 +83,15 @@ type remoteLegacySetterService struct {
 	err    error
 }
 
+type remoteLegacyBinderService struct {
+	remoteLegacySetterService
+	embedded legacyclient.LegacyUserPermissionsClient
+}
+
+func (s *remoteLegacyBinderService) BindEmbeddedLegacyCheck(handler legacypermissions.EmbeddedLegacyCheckHandler) (legacyclient.LegacyUserPermissionsClient, error) {
+	return legacypermissions.BindEmbeddedLegacyCheck(s.embedded, handler)
+}
+
 func (s *remoteLegacySetterService) SetRemoteLegacyUserPermissionsClient(remote legacyclient.LegacyUserPermissionsClient) error {
 	s.remote = remote
 	return s.err
@@ -122,6 +131,22 @@ func TestProvideAuthZClientsCloudModeSetsRemoteLegacyClient(t *testing.T) {
 		nil, &remoteLegacySetterService{Service: &recordingAccessControlService{}, err: setErr}, nil, nil, nil, nil, nil, nil, nil, nil,
 	)
 	require.ErrorIs(t, err, setErr)
+}
+
+func TestProvideAuthZClientsCloudModeBindsEmbeddedLegacyCheck(t *testing.T) {
+	cfg, err := setting.NewCfgFromBytes([]byte("[authorization]\nmode = cloud\nremote_address = authz:10000\n[grpc_client_authentication]\ntoken = t\ntoken_exchange_url = http://exchange\n"))
+	require.NoError(t, err)
+	service := &remoteLegacyBinderService{
+		remoteLegacySetterService: remoteLegacySetterService{Service: &recordingAccessControlService{}},
+		embedded:                  legacypermissions.NewEmbeddedClient(nil, cfg),
+	}
+	clients, err := ProvideAuthZClients(
+		cfg, featuremgmt.WithFeatures(featuremgmt.FlagAuthZGRPCServer), nil, tracing.InitializeTracerForTest(), prometheus.NewRegistry(),
+		nil, service, nil, nil, nil, nil, nil, nil, nil, nil,
+	)
+	require.NoError(t, err)
+	require.Same(t, service.embedded, ProvideAuthZLegacyAccessClient(clients))
+	require.NotNil(t, service.remote)
 }
 
 func TestIntegrationProvideAuthZClientsInprocLegacyUserPermissionsConnection(t *testing.T) {

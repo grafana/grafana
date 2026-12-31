@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/setting"
@@ -30,12 +31,33 @@ func TestLegacyHandlerRejectsUntrustedTransport(t *testing.T) {
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 }
 
-func TestEmbeddedEnumerationDoesNotImplementLegacyCheck(t *testing.T) {
-	channel := &inprocgrpc.Channel{}
-	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedServer{guard: new(int)})
-	//nolint:staticcheck // Verify isolation from the deprecated check API in the shared service descriptor.
-	_, err := authzv1.NewLegacyAuthzServiceClient(channel).LegacyCheck(t.Context(), &authzv1.LegacyCheckRequest{})
-	require.Equal(t, codes.Unimplemented, status.Code(err))
+func TestEmbeddedClientBindsLegacyCheck(t *testing.T) {
+	client := NewEmbeddedClient(nil, setting.NewCfg())
+	req := legacyclient.LegacyCheckRequest{Namespace: "org-1", Subject: "user:one", Evaluator: accesscontrol.EvalPermission("users:read")}
+	_, err := client.LegacyCheck(t.Context(), req)
+	require.Equal(t, codes.Unavailable, status.Code(err))
+
+	bound, err := BindEmbeddedLegacyCheck(client, func(_ context.Context, request *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+		if request.GetNamespace() != "org-1" {
+			return nil, status.Error(codes.InvalidArgument, "unexpected namespace")
+		}
+		return &authzv1.LegacyCheckResponse{Allowed: true}, nil
+	})
+	require.NoError(t, err)
+	require.Same(t, client, bound)
+	allowed, err := bound.LegacyCheck(t.Context(), req)
+	require.NoError(t, err)
+	require.True(t, allowed)
+	_, err = BindEmbeddedLegacyCheck(client, func(context.Context, *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+		return &authzv1.LegacyCheckResponse{}, nil
+	})
+	require.ErrorContains(t, err, "already configured")
+}
+
+func TestEmbeddedLegacyCheckRejectsUntrustedTransport(t *testing.T) {
+	server := &embeddedServer{guard: new(int)}
+	_, err := server.LegacyCheck(t.Context(), &authzv1.LegacyCheckRequest{})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
 }
 
 func TestEmbeddedLegacyRejectsContradictoryScope(t *testing.T) {

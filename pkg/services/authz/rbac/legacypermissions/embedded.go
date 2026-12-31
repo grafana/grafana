@@ -60,6 +60,38 @@ func (c *embeddedTransactionCall) wait() {
 
 type embeddedClient struct {
 	legacyclient.LegacyUserPermissionsClient
+	server *embeddedServer
+}
+
+// EmbeddedLegacyCheckHandler runs the RBAC check on the private legacy channel.
+type EmbeddedLegacyCheckHandler func(context.Context, *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error)
+
+// EmbeddedLegacyCheckClientBinder connects the private permission channel to
+// the RBAC check handler after the RBAC service has been constructed.
+type EmbeddedLegacyCheckClientBinder interface {
+	BindEmbeddedLegacyCheck(EmbeddedLegacyCheckHandler) (legacyclient.LegacyUserPermissionsClient, error)
+}
+
+// BindEmbeddedLegacyCheck completes the private channel's legacy RPC service.
+func BindEmbeddedLegacyCheck(client legacyclient.LegacyUserPermissionsClient, handler EmbeddedLegacyCheckHandler) (legacyclient.LegacyUserPermissionsClient, error) {
+	embedded, ok := client.(*embeddedClient)
+	if !ok {
+		return nil, fmt.Errorf("embedded legacy AuthZ client is not configured")
+	}
+
+	if handler == nil {
+		return nil, fmt.Errorf("embedded legacy check handler is not configured")
+	}
+
+	embedded.server.checkMu.Lock()
+	defer embedded.server.checkMu.Unlock()
+
+	if embedded.server.check != nil {
+		return nil, fmt.Errorf("embedded legacy check handler is already configured")
+	}
+	embedded.server.check = handler
+
+	return embedded, nil
 }
 
 func (c *embeddedClient) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
@@ -84,6 +116,21 @@ type embeddedServer struct {
 	cfg     *setting.Cfg
 	guard   *int
 	metrics *serverMetrics
+	checkMu sync.RWMutex
+	check   EmbeddedLegacyCheckHandler
+}
+
+func (s *embeddedServer) LegacyCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+	if s.guard == nil || ctx.Value(embeddedCallKey{}) != s.guard {
+		return nil, status.Error(codes.PermissionDenied, "legacy check is embedded-only")
+	}
+	s.checkMu.RLock()
+	check := s.check
+	s.checkMu.RUnlock()
+	if check == nil {
+		return nil, status.Error(codes.Unavailable, "embedded legacy check is not configured")
+	}
+	return check(ctx, req)
 }
 
 // NewEmbeddedClient owns a private in-process channel. The legacy handler is
@@ -95,7 +142,9 @@ func NewEmbeddedClient(loader *Loader, cfg *setting.Cfg) legacyclient.LegacyUser
 func newEmbeddedClient(loader *Loader, cfg *setting.Cfg, reg prometheus.Registerer) legacyclient.LegacyUserPermissionsClient {
 	guard := new(int)
 	server := &embeddedServer{loader: loader, cfg: cfg, guard: guard, metrics: newMetrics(reg, "embedded")}
-	channel := (&inprocgrpc.Channel{}).WithServerStreamInterceptor(func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	channel := (&inprocgrpc.Channel{}).WithServerUnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		return handler(context.WithValue(ctx, embeddedCallKey{}, guard), req)
+	}).WithServerStreamInterceptor(func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		ctx := stream.Context()
 		search := info.FullMethod == authzv1.LegacyAuthzService_LegacySearchUsersPermissions_FullMethodName
 		if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
@@ -137,7 +186,7 @@ func newEmbeddedClient(loader *Loader, cfg *setting.Cfg, reg prometheus.Register
 		return handler(srv, embeddedStream{ServerStream: stream, ctx: ctx})
 	})
 	authzv1.RegisterLegacyAuthzServiceServer(channel, server)
-	return &embeddedClient{LegacyUserPermissionsClient: legacyclient.NewLegacyClient(channel, legacyclient.WithLegacyTracerClientOption(tracer))}
+	return &embeddedClient{LegacyUserPermissionsClient: legacyclient.NewLegacyClient(channel, legacyclient.WithLegacyTracerClientOption(tracer)), server: server}
 }
 
 func (s *embeddedServer) LegacyGetUserPermissions(req *authzv1.LegacyGetUserPermissionsRequest, stream authzv1.LegacyAuthzService_LegacyGetUserPermissionsServer) (err error) {

@@ -52,7 +52,7 @@ type recordingLegacyClient struct {
 }
 
 func (c *recordingLegacyClient) LegacyCheck(context.Context, legacyclient.LegacyCheckRequest) (bool, error) {
-	return c.name == "remote", c.err
+	return c.name == "embedded", c.err
 }
 
 func (c *recordingLegacyClient) LegacyGetUserPermissions(context.Context, types.AuthInfo, legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
@@ -183,8 +183,8 @@ func TestLegacyUserPermissionsRouterSearchStaysEmbedded(t *testing.T) {
 	require.Zero(t, remoteSearches)
 }
 
-func TestLegacyUserPermissionsRouterCheckUsesRemote(t *testing.T) {
-	embedded, remote := &recordingLegacyClient{name: "embedded"}, &recordingLegacyClient{name: "remote"}
+func TestLegacyUserPermissionsRouterCheckStaysEmbedded(t *testing.T) {
+	embedded, remote := &recordingLegacyClient{name: "embedded"}, &recordingLegacyClient{name: "remote", err: errors.New("remote check unavailable")}
 	router, err := NewLegacyUserPermissionsRouter(embedded, remote)
 	require.NoError(t, err)
 

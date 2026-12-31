@@ -123,6 +123,16 @@ func ProvideAuthZClients(
 		if err != nil {
 			return nil, err
 		}
+		var legacyAccessClient legacyclient.LegacyUserPermissionsClient = rbacClient.LegacyUserPermissionsClient
+		if binder, ok := acService.(legacypermissions.EmbeddedLegacyCheckClientBinder); ok {
+			legacyAccessClient, err = binder.BindEmbeddedLegacyCheck(func(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+				//nolint:staticcheck // Forward the legacy RPC over the configured RBAC connection.
+				return rbacClient.rawLegacyClient.LegacyCheck(ctx, req)
+			})
+			if err != nil {
+				return nil, err
+			}
+		}
 		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)
 		remoteLegacy, err := remoteLegacyUserPermissionsClient(cfg, tracer, reg, rbacClient.legacyUserPermissions)
 		if err != nil {
@@ -140,7 +150,7 @@ func ProvideAuthZClients(
 				return nil, err
 			}
 		}
-		return newAuthZClients(accessClient, rbacClient.LegacyUserPermissionsClient, rbacClient), nil
+		return newAuthZClients(accessClient, legacyAccessClient, rbacClient), nil
 	default:
 		serverCfg := readEmbeddedRBACServerSettings(cfg)
 		if legacyLoader == nil {
@@ -221,18 +231,33 @@ func ProvideAuthZClients(
 			return authInterceptor(inProcessContextWithClientSpan(ctx), req, info, handler)
 		})
 		authzv1.RegisterAuthzServiceServer(channel, server)
-		if err := rbac.RegisterEmbeddedLegacyCheckServer(channel, server); err != nil {
-			return nil, err
+		embeddedCheckBinder, hasEmbeddedCheckBinder := acService.(legacypermissions.EmbeddedLegacyCheckClientBinder)
+		if !hasEmbeddedCheckBinder {
+			if err := rbac.RegisterEmbeddedLegacyCheckServer(channel, server); err != nil {
+				return nil, err
+			}
 		}
 		rbacClient := authzlib.NewClient(
 			channel,
 			authzlib.WithCacheClientOption(&NoopCache{}),
 			authzlib.WithTracerClientOption(tracer),
 		)
-		legacyAccessClient := legacyclient.NewLegacyClient(
-			channel,
-			legacyclient.WithLegacyTracerClientOption(tracer),
-		)
+		var legacyAccessClient legacyclient.LegacyUserPermissionsClient
+		if hasEmbeddedCheckBinder {
+			check := rbac.NewEmbeddedLegacyCheckHandler(server)
+			legacyAccessClient, err = embeddedCheckBinder.BindEmbeddedLegacyCheck(func(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+				ctx, err := authenticate(inProcessContextWithClientSpan(ctx))
+				if err != nil {
+					return nil, err
+				}
+				return check(ctx, req)
+			})
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			legacyAccessClient = legacyclient.NewLegacyClient(channel, legacyclient.WithLegacyTracerClientOption(tracer))
+		}
 		if configurable, ok := accessControl.(legacyclient.LegacyCheckClientSetter); ok {
 			if err := configurable.SetLegacyCheckClient(
 				legacyAccessClient,
@@ -369,6 +394,7 @@ type remoteRBACClient struct {
 	LegacyUserPermissionsClient
 	authlib.UserPermissionsClient
 	legacyUserPermissions legacyclient.LegacyUserPermissionsClient
+	rawLegacyClient       authzextv1.LegacyAuthzServiceClient
 }
 
 func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, reg prometheus.Registerer) (*remoteRBACClient, error) {
@@ -393,6 +419,7 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 	return &remoteRBACClient{
 		LegacyUserPermissionsClient: legacyClient,
 		legacyUserPermissions:       newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
+		rawLegacyClient:             authzextv1.NewLegacyAuthzServiceClient(conn),
 		AccessClient: authzlib.NewClient(
 			conn,
 			authzlib.WithCacheClientOption(authzCache),

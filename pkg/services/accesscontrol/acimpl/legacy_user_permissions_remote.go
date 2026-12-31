@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
+	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 )
@@ -21,20 +22,26 @@ func LegacyUserPermissionsRemoteEnabled(ctx context.Context) bool {
 var (
 	_ legacyclient.LegacyUserPermissionsClient             = (*LegacyUserPermissionsRouter)(nil)
 	_ legacyclient.RemoteLegacyUserPermissionsClientSetter = (*Service)(nil)
+	_ legacypermissions.EmbeddedLegacyCheckClientBinder    = (*Service)(nil)
 )
+
+// BindEmbeddedLegacyCheck completes the private legacy client during AuthZ startup.
+func (s *Service) BindEmbeddedLegacyCheck(handler legacypermissions.EmbeddedLegacyCheckHandler) (legacyclient.LegacyUserPermissionsClient, error) {
+	return legacypermissions.BindEmbeddedLegacyCheck(s.legacyClient, handler)
+}
 
 // LegacyUserPermissionsRouter sends permission enumeration to the remote AuthZ
 // service when authz.legacyUserPermissionsRemote is enabled for the request.
 // Search always uses the embedded client, because the remote service does not
-// implement it. A remote error is returned as is: there is no embedded fallback.
+// implement it. Check uses the embedded client. A remote
+// enumeration error is returned as is: there is no embedded fallback.
 type LegacyUserPermissionsRouter struct {
 	embedded legacyclient.LegacyUserPermissionsClient
 	remote   legacyclient.LegacyUserPermissionsClient
 }
 
 func (r *LegacyUserPermissionsRouter) LegacyCheck(ctx context.Context, req legacyclient.LegacyCheckRequest) (bool, error) {
-	// The embedded permission-search channel does not register LegacyCheck.
-	return r.remote.LegacyCheck(ctx, req)
+	return r.embedded.LegacyCheck(ctx, req)
 }
 
 func NewLegacyUserPermissionsRouter(embedded, remote legacyclient.LegacyUserPermissionsClient) (*LegacyUserPermissionsRouter, error) {

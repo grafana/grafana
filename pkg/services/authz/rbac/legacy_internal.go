@@ -34,6 +34,11 @@ func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Ser
 	return nil
 }
 
+// NewEmbeddedLegacyCheckHandler preserves in-process identity and resolver handling.
+func NewEmbeddedLegacyCheckHandler(service *Service) func(context.Context, *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+	return (&embeddedLegacyCheckServer{service: service}).LegacyCheck
+}
+
 func (s *embeddedLegacyCheckServer) LegacyCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
 	ctx = s.withLegacyResolverCredentials(ctx)
 	if shadow.IsShadow(inprocgrpc.ClientContext(ctx)) {

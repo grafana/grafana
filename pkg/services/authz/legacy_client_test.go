@@ -20,6 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/apiserver"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -31,7 +32,12 @@ import (
 
 type legacyCheckAccessControlService struct {
 	recordingAccessControlService
-	roles map[string]*ac.RoleDTO
+	roles    map[string]*ac.RoleDTO
+	embedded legacyclient.LegacyUserPermissionsClient
+}
+
+func (s *legacyCheckAccessControlService) BindEmbeddedLegacyCheck(handler legacypermissions.EmbeddedLegacyCheckHandler) (legacyclient.LegacyUserPermissionsClient, error) {
+	return legacypermissions.BindEmbeddedLegacyCheck(s.embedded, handler)
 }
 
 func (s *legacyCheckAccessControlService) GetStaticRoles(context.Context) map[string]*ac.RoleDTO {
@@ -70,7 +76,8 @@ func TestIntegrationProvideAuthZLegacyAccessClient(t *testing.T) {
 			loader := legacypermissions.NewLoader(sql, catalog, actionSets, localcache.New(0, 0),
 				cfg, &licensing.OSSLicensingService{}, nil)
 			service := &legacyCheckAccessControlService{
-				roles: map[string]*ac.RoleDTO{string(org.RoleViewer): {Permissions: []ac.Permission{grant}}},
+				roles:    map[string]*ac.RoleDTO{string(org.RoleViewer): {Permissions: []ac.Permission{grant}}},
+				embedded: legacypermissions.NewEmbeddedClient(loader, cfg),
 			}
 			accessControl := acimpl.ProvideAccessControlTest()
 			registry := prometheus.NewRegistry()
@@ -83,6 +90,7 @@ func TestIntegrationProvideAuthZLegacyAccessClient(t *testing.T) {
 			)
 			require.NoError(t, err)
 			client := ProvideAuthZLegacyAccessClient(clients)
+			require.Same(t, service.embedded, client)
 
 			for _, check := range []struct {
 				name             string
