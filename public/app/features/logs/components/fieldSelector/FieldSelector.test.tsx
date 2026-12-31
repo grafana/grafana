@@ -355,4 +355,45 @@ describe('LogsTableFieldSelector', () => {
     expect(setSidebarWidth).toHaveBeenCalledWith(FIELD_SELECTOR_MIN_WIDTH);
     expect(storeSpy).toHaveBeenCalled();
   });
+
+  test('leaves out internal fields unless they are selected', async () => {
+    const [{ fields, ...frame }] = dataFrames;
+    const framesWithInternalFields = [
+      toDataFrame({
+        ...frame,
+        fields: [
+          ...fields.slice(0, 2),
+          {
+            name: 'labels',
+            type: FieldType.other,
+            values: [{ service: 'a', __stream_shard__: '1', __pattern__: 'b' }],
+          },
+          { name: 'labelTypes', type: FieldType.other, values: [{ service: 'I' }] },
+        ],
+      }),
+    ];
+
+    render(
+      <LogsTableFieldSelector
+        columnsWithMeta={{
+          ...columnsWithMeta,
+          __pattern__: { active: true, index: 3, percentOfLinesWithLabel: 100 },
+        }}
+        clear={clear}
+        dataFrames={framesWithInternalFields}
+        reorder={reorder}
+        setWidth={setSidebarWidth}
+        width={300}
+        toggle={toggle}
+      />
+    );
+
+    expect(screen.getByText('service')).toBeInTheDocument();
+    expect(screen.queryByText('__stream_shard__')).not.toBeInTheDocument();
+    expect(screen.queryByText('labelTypes')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('__pattern__'));
+
+    expect(toggle).toHaveBeenCalledWith('__pattern__');
+  });
 });

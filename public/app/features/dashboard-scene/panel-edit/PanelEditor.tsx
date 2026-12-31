@@ -25,6 +25,7 @@ import {
 import { type Panel } from '@grafana/schema';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { OptionFilter } from 'app/features/dashboard/components/PanelEditor/OptionsPaneOptions';
+import { InternalFieldsProvider } from 'app/features/dashboard/components/PanelEditor/internalFields';
 import { getLastUsedDatasourceFromStorage } from 'app/features/dashboard/utils/dashboard';
 import { saveLibPanel } from 'app/features/library-panels/state/api';
 import { vizSuggestionsTracker } from 'app/features/panel/components/VizTypePicker/interactions';
@@ -123,7 +124,11 @@ interface PanelLayoutSnapshot extends SceneObjectState {
 export class PanelEditor extends SceneObjectBase<PanelEditorState> {
   static Component = ({ model }: SceneComponentProps<PanelEditor>) => {
     const { useQueryExperienceNext } = model.useState();
-    return useQueryExperienceNext ? <PanelEditorRendererNext model={model} /> : <PanelEditorRenderer model={model} />;
+    return (
+      <InternalFieldsProvider panel={model.getPanel()}>
+        {useQueryExperienceNext ? <PanelEditorRendererNext model={model} /> : <PanelEditorRenderer model={model} />}
+      </InternalFieldsProvider>
+    );
   };
 
   private _layoutItemState?: PanelLayoutSnapshot;

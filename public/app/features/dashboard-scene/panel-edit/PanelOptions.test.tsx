@@ -2,10 +2,20 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
-import { standardEditorsRegistry, standardFieldConfigEditorRegistry, ThresholdsMode } from '@grafana/data';
+import {
+  FieldType,
+  getDefaultTimeRange,
+  LoadingState,
+  type PanelData,
+  standardEditorsRegistry,
+  standardFieldConfigEditorRegistry,
+  ThresholdsMode,
+  toDataFrame,
+} from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
 import { VizPanel } from '@grafana/scenes';
+import { mockComboboxRect } from '@grafana/test-utils';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 import { OptionFilter } from 'app/features/dashboard/components/PanelEditor/OptionsPaneOptions';
@@ -70,6 +80,8 @@ const plugin = getPanelPlugin({
   },
 });
 
+plugin.setInternalFields(({ name }) => name === 'labels');
+
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getPluginImportUtils: () => ({
@@ -91,6 +103,7 @@ jest.mocked(getDashboardSceneFor).mockReturnValue(new DashboardScene({}));
 
 interface SetupOptions {
   panel?: VizPanel;
+  data?: PanelData;
 }
 
 async function setup(options: SetupOptions = {}) {
@@ -130,7 +143,9 @@ async function setup(options: SetupOptions = {}) {
   activateFullSceneTree(panelOptionsScene);
   panel.activate();
 
-  const panelOptions = <PanelOptions panel={panel} searchQuery="" listMode={OptionFilter.All}></PanelOptions>;
+  const panelOptions = (
+    <PanelOptions panel={panel} searchQuery="" listMode={OptionFilter.All} data={options.data}></PanelOptions>
+  );
   // Registry editors are lazy, so let them resolve before the test asserts
   const renderResult = await act(async () => render(panelOptions));
 
@@ -171,6 +186,26 @@ describe('PanelOptions', () => {
       await setup();
 
       expect(screen.getByText(overrideRuleTooltipDescription)).toBeInTheDocument();
+    });
+
+    it('Offers the fields of the panel, except the internal ones', async () => {
+      mockComboboxRect();
+      const frame = toDataFrame({
+        fields: [
+          { name: 'labels', type: FieldType.other, values: [{ app: 'web' }] },
+          { name: 'timestamp', type: FieldType.time, values: [1] },
+          { name: 'body', type: FieldType.string, values: ['line'] },
+        ],
+      });
+      await setup({ data: { state: LoadingState.Done, series: [frame], timeRange: getDefaultTimeRange() } });
+
+      await userEvent.click(screen.getByRole('combobox', { name: 'Fields with name' }));
+
+      expect((await screen.findAllByRole('option')).map(({ textContent }) => textContent)).toEqual([
+        'timestamp',
+        'body',
+        'SeriesA (not found)',
+      ]);
     });
 
     it('Can update', async () => {

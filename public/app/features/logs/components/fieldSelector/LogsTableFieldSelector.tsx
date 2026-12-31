@@ -7,6 +7,9 @@ import { IconButton } from '@grafana/ui';
 import { SETTING_KEY_ROOT } from 'app/features/explore/Logs/utils/logs';
 import { type FieldNameMetaStore } from 'app/features/logs/components/fieldSelector/types';
 
+import { isInternalLokiLabel } from '../../internalLogsFields';
+import { DATAPLANE_LABEL_TYPES_NAME } from '../../logsFrame';
+
 import {
   FIELD_SELECTOR_MIN_WIDTH,
   FieldSelector,
@@ -107,12 +110,21 @@ export const LogsTableFieldSelector = ({
   }, [dataFrames, defaultColumns, displayedColumns, getSuggestedFields]);
   const fields = useMemo(() => getFieldsWithStats(dataFrames), [dataFrames]);
 
+  const listedFields = useMemo(
+    () =>
+      fields.filter(
+        ({ name }) =>
+          displayedColumns.includes(name) || (name !== DATAPLANE_LABEL_TYPES_NAME && !isInternalLokiLabel(name))
+      ),
+    [displayedColumns, fields]
+  );
+
   return width > FIELD_SELECTOR_MIN_WIDTH * 2 ? (
     <FieldSelector
       activeFields={displayedColumns}
       clear={clear}
       collapse={collapse}
-      fields={fields}
+      fields={listedFields}
       reorder={reorder}
       suggestedFields={suggestedFields}
       toggle={toggle}

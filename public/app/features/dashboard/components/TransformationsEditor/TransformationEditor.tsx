@@ -12,6 +12,8 @@ import { Trans, t } from '@grafana/i18n';
 import { ClipboardButton, Icon, JSONFormatter, LoadingPlaceholder, useStyles2, Drawer } from '@grafana/ui';
 import { getPrettyJSON } from 'app/features/inspector/utils/utils';
 
+import { useTransformationEditorInput } from '../PanelEditor/internalFields';
+
 import { type TransformationsEditorTransformation } from './types';
 
 interface TransformationEditorProps {
@@ -37,6 +39,7 @@ export const TransformationEditor = ({
 }: TransformationEditorProps) => {
   const styles = useStyles2(getStyles);
   const config = useMemo(() => configs[index], [configs, index]);
+  const editorInput = useTransformationEditorInput(input, config.transformation);
   const getInputJson = useCallback(() => getPrettyJSON(input), [input]);
   const getOutputJson = useCallback(() => getPrettyJSON(output), [output]);
   const copyInputDataLabel = t('dashboard.transformation-editor.copy-input-data', 'Copy input data to clipboard');
@@ -46,7 +49,7 @@ export const TransformationEditor = ({
     () =>
       createElement(uiConfig.editor, {
         options: { ...uiConfig.defaultOptions, ...config.transformation.options },
-        input,
+        input: editorInput,
         onChange: (opts) => {
           onChange(index, {
             ...config.transformation,
@@ -54,7 +57,7 @@ export const TransformationEditor = ({
           });
         },
       }),
-    [uiConfig.editor, uiConfig.defaultOptions, config.transformation, input, onChange, index]
+    [uiConfig.editor, uiConfig.defaultOptions, config.transformation, editorInput, onChange, index]
   );
 
   return (

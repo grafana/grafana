@@ -80,7 +80,8 @@ export const PanelOptions = React.memo<Props>(({ panel, searchQuery, listMode, d
         },
         options,
         varMappingsEnabled,
-        overrideChangeReporter.report
+        overrideChangeReporter.report,
+        panel.getPlugin()?.isInternalField
       ),
     [data, searchQuery, panel, fieldConfig, options, varMappingsEnabled, overrideChangeReporter]
   );
