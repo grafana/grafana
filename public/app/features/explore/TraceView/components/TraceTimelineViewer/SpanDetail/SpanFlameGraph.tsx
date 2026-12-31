@@ -32,6 +32,7 @@ import {
 } from '../../../createSpanLink';
 import { scopedVarsFromTrace } from '../../../createTraceLink';
 import { getFormattedTags, getSpanTags } from '../../../crossSignalConfig';
+import { getSourceSpanStartTime } from '../../model/adjust-clock-skew';
 import { type TraceSpan } from '../../types/trace';
 
 import { type TraceFlameGraphs } from '.';
@@ -70,8 +71,9 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
   const profileTagValue = profileTag.length > 0 ? profileTag[0].value : undefined;
 
   const getTimeRangeForProfile = useCallback(() => {
-    const spanStartMs = Math.floor(span.startTime / 1000) - 30000;
-    const spanEndMs = (span.startTime + span.duration) / 1000 + 30000;
+    const sourceStartTime = getSourceSpanStartTime(span);
+    const spanStartMs = Math.floor(sourceStartTime / 1000) - 30000;
+    const spanEndMs = (sourceStartTime + span.duration) / 1000 + 30000;
     const to = dateTime(spanEndMs);
     const from = dateTime(spanStartMs);
 
@@ -83,7 +85,7 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
         to,
       },
     };
-  }, [span.duration, span.startTime]);
+  }, [span]);
 
   const getFlameGraphData = async (request: DataQueryRequest<PyroscopeQuery>, datasourceUid: string) => {
     const ds = await getDataSourceInstance(datasourceUid);
@@ -128,7 +130,7 @@ export default function SpanFlameGraph(props: SpanFlameGraphProps) {
         scopedVars: {},
         app: CoreApp.Unknown,
         timezone: timeZone,
-        startTime: span.startTime,
+        startTime: getSourceSpanStartTime(span),
         targets: [
           {
             labelSelector,

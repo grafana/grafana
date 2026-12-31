@@ -33,6 +33,9 @@ type TracePageSearchBarProps = {
   setFocusedSpanIdForSearch: (spanID: string) => void;
   datasourceType: string;
   showSpanFilters: boolean;
+  clockSkewAdjustmentAvailable?: boolean;
+  clockSkewAdjustmentEnabled?: boolean;
+  onClockSkewAdjustmentChange?: (enabled: boolean) => void;
 };
 
 export default memo(function TracePageSearchBar(props: TracePageSearchBarProps) {
@@ -46,8 +49,12 @@ export default memo(function TracePageSearchBar(props: TracePageSearchBarProps) 
     setFocusedSpanIdForSearch,
     datasourceType,
     showSpanFilters,
+    clockSkewAdjustmentAvailable = false,
+    clockSkewAdjustmentEnabled = false,
+    onClockSkewAdjustmentChange,
   } = props;
   const styles = useStyles2(getStyles);
+  const switchProps = { showLabel: true, className: styles.switch };
 
   return (
     <div className={styles.controls}>
@@ -61,15 +68,22 @@ export default memo(function TracePageSearchBar(props: TracePageSearchBarProps) 
         showSpanFilters={showSpanFilters}
       />
       <InlineSwitch
-        showLabel={true}
+        {...switchProps}
         value={!search.matchesOnly}
         label={t('explore.show-all-spans', 'Show all spans')}
         disabled={!spanFilterMatches?.size}
-        className={styles.switch}
         onChange={(e) => {
           setShowSpanFilterMatchesOnly(!search.matchesOnly);
         }}
       />
+      {clockSkewAdjustmentAvailable && (
+        <InlineSwitch
+          {...switchProps}
+          value={clockSkewAdjustmentEnabled}
+          label={t('explore.trace-page-header.adjust-clock-skew', 'Adjust clock skew')}
+          onChange={(event) => onClockSkewAdjustmentChange?.(event.currentTarget.checked)}
+        />
+      )}
     </div>
   );
 });

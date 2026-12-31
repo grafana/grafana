@@ -93,6 +93,13 @@ export type SpanAggregation = {
   summarySpanId?: string;
 };
 
+export type SpanClockSkew = {
+  /** Microseconds added to the source timestamp for display. */
+  adjustment: number;
+  originalStartTime: number;
+  source: 'causal' | 'client-server' | 'inherited';
+};
+
 export type TraceSpan = TraceSpanData & {
   depth: number;
   hasChildren: boolean;
@@ -106,6 +113,8 @@ export type TraceSpan = TraceSpanData & {
   subsidiarilyReferencedBy: TraceSpanReference[];
   // Aggregation metadata for pruned (summary / preserved-outlier) spans; undefined for normal spans.
   aggregation?: SpanAggregation;
+  // Best-effort causal display correction. Never use for links or data export.
+  clockSkew?: SpanClockSkew;
 };
 
 export type TraceData = {
