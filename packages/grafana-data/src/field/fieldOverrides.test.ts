@@ -342,6 +342,31 @@ describe('applyFieldOverrides', () => {
         withOverrides[0].fields[1].values[0][0].fields[0]
       );
     });
+
+    it('will not write state onto the frames it was given', () => {
+      const nested = createDataFrame({
+        fields: [{ name: 'info', type: FieldType.string, values: ['a'] }],
+      });
+      const source = createDataFrame({
+        fields: [{ name: 'nested', type: FieldType.nestedFrames, values: [[nested]] }],
+      });
+
+      const withOverrides = applyFieldOverrides({
+        data: [source],
+        fieldConfig: {
+          defaults: {},
+          overrides: [],
+        },
+        replaceVariables: (value) => value,
+        theme: createTheme(),
+        fieldConfigRegistry: new FieldConfigOptionsRegistry(),
+      });
+
+      expect(withOverrides[0].fields[0].values[0][0].fields[0].state).toBeDefined();
+      expect(nested.fields[0].state).toBeUndefined();
+      // A dashboard snapshot copies the source. That fails if the state points back to the frame.
+      expect(() => JSON.stringify(source)).not.toThrow();
+    });
   });
 
   describe('given a frame field', () => {

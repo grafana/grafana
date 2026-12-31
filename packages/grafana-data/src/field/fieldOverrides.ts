@@ -261,7 +261,13 @@ export function applyFieldOverrides(
       if (field.type === FieldType.nestedFrames) {
         const newValues: DataFrame[][] = Array(field.values.length);
         for (let idx = 0; idx < field.values.length; idx++) {
-          const nestedFrames: DataFrame[] = field.values[idx];
+          // Nested frames share field objects with the source query. The state set below points back to the frame, so
+          // on the source it would be a circular reference, which a dashboard snapshot fails to copy.
+          const nestedFrames: DataFrame[] = field.values[idx].map((nestedFrame: DataFrame) => ({
+            ...nestedFrame,
+            length: nestedFrame.length,
+            fields: nestedFrame.fields.map((nestedField) => ({ ...nestedField })),
+          }));
           for (let nfIndex = 0; nfIndex < nestedFrames.length; nfIndex++) {
             const nestedFrame = nestedFrames[nfIndex];
             for (const valueField of nestedFrame.fields) {
