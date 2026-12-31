@@ -512,7 +512,7 @@ export class PanelPlugin<
    *     }));
    * ```
    *
-   * @alpha
+   * @beta
    **/
   setSystemTransformations(supplier: SystemTransformationsSupplier) {
     this.systemTransformationsSupplier = supplier;
