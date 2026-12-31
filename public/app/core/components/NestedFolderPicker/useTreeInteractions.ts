@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type * as React from 'react';
 
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
 import { type DashboardViewItem } from 'app/features/search/types';
 
-import { getRowDOMId } from './NestedFolderList';
+import { getRowKey } from './utils';
 
 interface TreeInteractionProps {
   tree: DashboardsTreeItem[];
   handleCloseOverlay: () => void;
   handleFolderSelect: (item: DashboardViewItem) => void;
   handleFolderExpand: (row: DashboardsTreeItem, newOpenState: boolean) => void;
-  idPrefix: string;
   search: string;
   visible: boolean;
 }
@@ -26,29 +25,32 @@ export function useTreeInteractions({
   handleCloseOverlay,
   handleFolderSelect,
   handleFolderExpand,
-  idPrefix,
   search,
   visible,
 }: TreeInteractionProps) {
-  const [focusedItemIndex, setFocusedItemIndex] = useState(0);
+  // The row the user moved to, by its key rather than its position, so the focus stays on that row when rows above
+  // it come and go.
+  const [movedToRowKey, setMovedToRowKey] = useState<string>();
   const [prevVisible, setPrevVisible] = useState(visible);
   const [prevSearch, setPrevSearch] = useState(search);
-  if (prevVisible !== visible) {
+  if (prevVisible !== visible || prevSearch !== search) {
     setPrevVisible(visible);
-    if (visible) {
-      setFocusedItemIndex(-1);
-    }
-  }
-  if (prevSearch !== search) {
     setPrevSearch(search);
-    setFocusedItemIndex(0);
+    setMovedToRowKey(undefined);
   }
 
-  useEffect(() => {
-    document
-      .getElementById(getRowDOMId(idPrefix, tree[focusedItemIndex]))
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [focusedItemIndex, idPrefix, tree]);
+  const focusedItemIndex = useMemo(() => {
+    if (movedToRowKey !== undefined) {
+      return tree.findIndex((row) => getRowKey(row) === movedToRowKey);
+    }
+    // Until the user moves, a search has the focus on its first result, so Enter picks the best match
+    return search && tree.length > 0 ? 0 : -1;
+  }, [tree, movedToRowKey, search]);
+  // A row that goes away takes the focus with it, so the focus does not jump back when that row returns
+  if (movedToRowKey !== undefined && focusedItemIndex === -1) {
+    setMovedToRowKey(undefined);
+  }
+  const focusedRow: DashboardsTreeItem | undefined = tree[focusedItemIndex];
 
   const handleKeyDown = useCallback(
     (ev: React.KeyboardEvent<HTMLInputElement>) => {
@@ -59,29 +61,24 @@ export function useTreeInteractions({
         case 'ArrowLeft':
           if (foldersAreOpenable) {
             ev.preventDefault();
-            const focusedRow = tree[focusedItemIndex];
             if (focusedRow?.item.kind === 'folder') {
               handleFolderExpand(focusedRow, ev.key === 'ArrowRight');
             }
           }
           break;
         case 'ArrowUp':
-          if (focusedItemIndex > 0) {
+        case 'ArrowDown': {
+          const nextRow = tree[focusedItemIndex + (ev.key === 'ArrowDown' ? 1 : -1)];
+          if (nextRow && !isPlaceholder(nextRow)) {
             ev.preventDefault();
-            setFocusedItemIndex(focusedItemIndex - 1);
+            setMovedToRowKey(getRowKey(nextRow));
           }
           break;
-        case 'ArrowDown':
-          if (focusedItemIndex < tree.length - 1 && !isPlaceholder(tree[focusedItemIndex + 1])) {
-            ev.preventDefault();
-            setFocusedItemIndex(focusedItemIndex + 1);
-          }
-          break;
+        }
         case 'Enter':
           ev.preventDefault();
-          const { item, disabled } = tree[focusedItemIndex];
-          if (item.kind === 'folder' && !disabled) {
-            handleFolderSelect(item);
+          if (focusedRow?.item.kind === 'folder' && !focusedRow.disabled) {
+            handleFolderSelect(focusedRow.item);
           }
           break;
         case 'Tab':
@@ -95,11 +92,12 @@ export function useTreeInteractions({
           break;
       }
     },
-    [focusedItemIndex, handleCloseOverlay, handleFolderExpand, handleFolderSelect, search, tree]
+    [focusedItemIndex, focusedRow, handleCloseOverlay, handleFolderExpand, handleFolderSelect, search, tree]
   );
 
   return {
     focusedItemIndex,
+    focusedRow,
     handleKeyDown,
   };
 }

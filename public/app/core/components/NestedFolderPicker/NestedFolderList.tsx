@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { useCallback, useEffect, useId, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import * as React from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { FixedSizeList as List } from 'react-window';
@@ -24,9 +24,8 @@ import { getRowKey } from './utils';
 const ROW_HEIGHT = 40;
 const CHEVRON_SIZE = 'md';
 
-const getDOMId = (idPrefix: string, id: string) => `${idPrefix}-${id || 'root'}`;
-export const getRowDOMId = (idPrefix: string, row: Pick<DashboardsTreeItem, 'item' | 'sectionPath'> | undefined) =>
-  getDOMId(idPrefix, row ? getRowKey(row) : '');
+export const getRowDOMId = (idPrefix: string, row: Pick<DashboardsTreeItem, 'item' | 'sectionPath'>) =>
+  `${idPrefix}-${getRowKey(row) || 'root'}`;
 
 /** The ids of the folder rows listed right under each row, for its aria-owns. */
 function getChildRowDOMIds(items: DashboardsTreeItem[], idPrefix: string) {
@@ -79,6 +78,8 @@ export function NestedFolderList({
   canEdit,
 }: NestedFolderListProps) {
   const infiniteLoaderRef = useRef<InfiniteLoader>(null);
+  const listRef = useRef<List>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
   const styles = useStyles2(getStyles);
   const childRowDOMIds = useMemo(() => getChildRowDOMIds(items, idPrefix), [items, idPrefix]);
 
@@ -87,6 +88,22 @@ export function NestedFolderList({
   useEffect(() => {
     infiniteLoaderRef.current?.resetloadMoreItemsCache(true);
   }, [items]);
+
+  // The focus can move to a row that is not rendered, which only the list can scroll to. The list itself can be out
+  // of view as well.
+  const scrollToFocusedRow = useEffectEvent(() => {
+    if (focusedItemIndex >= 0) {
+      listRef.current?.scrollToItem(focusedItemIndex);
+      treeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+  // Only a move of the focus to another row scrolls. Rows that come and go above the focused row change its index,
+  // and must leave the list where the user is looking. A layout effect, because the list drops a scroll that is still
+  // pending when the browser reports an earlier one.
+  const focusedRowKey = focusedItemIndex >= 0 ? getRowKey(items[focusedItemIndex]) : undefined;
+  useLayoutEffect(() => {
+    scrollToFocusedRow();
+  }, [focusedRowKey]);
 
   const virtualData = useMemo(
     (): VirtualData => ({
@@ -133,7 +150,7 @@ export function NestedFolderList({
   );
 
   return (
-    <div className={styles.table} role="tree">
+    <div className={styles.table} role="tree" ref={treeRef}>
       {items.length > 0 ? (
         <InfiniteLoader
           ref={infiniteLoaderRef}
@@ -143,7 +160,10 @@ export function NestedFolderList({
         >
           {({ onItemsRendered, ref }) => (
             <List
-              ref={ref}
+              ref={(list) => {
+                ref(list);
+                listRef.current = list;
+              }}
               height={ROW_HEIGHT * Math.min(6.5, items.length)}
               width="100%"
               itemData={virtualData}
