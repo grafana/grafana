@@ -344,6 +344,39 @@ func (m *mockLegacyDataSourceLookup) GetDataSourceFromDeprecatedFields(ctx conte
 	}, nil
 }
 
+func TestRuleRequests(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	instance := mockInstanceProvider{stubbedFrame: data.NewFrame("", data.NewField("Value", nil, []float64{7}))}
+	builder, err := NewQueryAPIBuilder(featuremgmt.WithFeatures(), instance, nil, nil, reg,
+		tracing.InitializeTracerForTest(), &mockLegacyDataSourceLookup{}, nil, 4, func(context.Context, int) {})
+	require.NoError(t, err)
+	ctx := claims.WithAuthInfo(identity.WithRequester(t.Context(), mockUser{}), &mockAuthInfo{})
+	const body = `{
+		"queries": [
+			{"refId":"A","datasource":{"uid":"demo-prom"},"instant":true,"expr":"7","hide":true},
+			{"refId":"B","datasource":{"uid":"__expr__"},"type":"math","expression":"$A * 3"}
+		],
+		"from":"now-1h","to":"now"
+	}`
+	for _, ruleType := range []string{"alerting", "recording", "untrusted-header"} {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/query", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("FromAlert", "true")
+		req.Header.Set("X-Rule-Type", ruleType)
+		rec := httptest.NewRecorder()
+		builder.QueryDatasources(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NotContains(t, rec.Header().Get("Content-Type"), "jsonl")
+	}
+	require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(`
+		# HELP grafana_ds_querier_rule_requests_total Rule query requests prepared for execution by rule, datasource and query types and counts of datasources, queries and explicit expressions.
+		# TYPE grafana_ds_querier_rule_requests_total counter
+		grafana_ds_querier_rule_requests_total{datasource_count="1",datasource_type="prometheus",expression_count="1",query_count="1",query_type="instant",rule_type="alerting"} 1
+		grafana_ds_querier_rule_requests_total{datasource_count="1",datasource_type="prometheus",expression_count="1",query_count="1",query_type="instant",rule_type="recording"} 1
+		grafana_ds_querier_rule_requests_total{datasource_count="1",datasource_type="prometheus",expression_count="1",query_count="1",query_type="instant",rule_type="unknown"} 1
+	`), "grafana_ds_querier_rule_requests_total"))
+}
+
 func TestMergeHeaders(t *testing.T) {
 	tests := []struct {
 		name     string

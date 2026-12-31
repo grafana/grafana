@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"crypto/rand"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -30,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/datasources"
 	ds_service "github.com/grafana/grafana/pkg/services/datasources/service"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
+	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	service "github.com/grafana/grafana/pkg/services/query"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/util/errhttp"
@@ -344,6 +347,21 @@ func handleQueryOrStream(
 	if err != nil {
 		responder.Error(err)
 		return nil, false, err
+	}
+
+	if pq.headers[models.FromAlertHeaderName] == "true" {
+		ruleType := models.RuleType(pq.headers["X-Rule-Type"])
+		// Count once before dispatch, including when streaming falls back to a buffered query.
+		if ruleType != models.RuleTypeRecording && ruleType != models.RuleTypeAlerting {
+			ruleType = "unknown"
+		}
+		shape := describeRuleQuery(pq.mReq.Queries)
+		b.ruleRequests.WithLabelValues(string(ruleType), countBucket(shape.datasourceCount, 3),
+			countBucket(shape.queryCount, 5), countBucket(shape.expressionCount, 5),
+			shape.queryType, shape.datasourceType).Inc()
+		if (shape.expressionCount > 0 || shape.queryCount > 1) && rand.IntN(ruleLogSampleInterval) == 0 {
+			defer shape.logSample(b.log, ruleType, pq.mReq.Queries, time.Now())
+		}
 	}
 
 	if chunked.IsRequestingChunkedResponse(httpreq.Header.Get("Accept")) {
