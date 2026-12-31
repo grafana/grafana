@@ -1830,18 +1830,56 @@ func transformMetricFindValues(values []interface{}) []dashv2alpha1.DashboardMet
 
 	for _, value := range values {
 		if valueMap, ok := value.(map[string]interface{}); ok {
-			// Convert object format to string format to match frontend behavior
 			text := schemaversion.GetStringValue(valueMap, "text")
-			if text != "" {
-				// Use text as the string value to match frontend behavior
-				metricFindValue := dashv2alpha1.DashboardMetricFindValue{
-					Text: text,
-					Value: &dashv2alpha1.DashboardStringOrFloat64{
-						String: &text,
-					},
+			var metricValue *dashv2alpha1.DashboardStringOrFloat64
+			switch v := valueMap["value"].(type) {
+			case string:
+				if v != "" {
+					metricValue = &dashv2alpha1.DashboardStringOrFloat64{
+						String: &v,
+					}
 				}
-				result = append(result, metricFindValue)
+			case float64:
+				metricValue = &dashv2alpha1.DashboardStringOrFloat64{
+					Float64: &v,
+				}
+			case int:
+				f := float64(v)
+				metricValue = &dashv2alpha1.DashboardStringOrFloat64{
+					Float64: &f,
+				}
+			case int64:
+				f := float64(v)
+				metricValue = &dashv2alpha1.DashboardStringOrFloat64{
+					Float64: &f,
+				}
 			}
+			if text == "" {
+				if metricValue == nil {
+					continue
+				}
+				if metricValue.String != nil {
+					text = *metricValue.String
+				} else if metricValue.Float64 != nil {
+					text = strconv.FormatFloat(*metricValue.Float64, 'f', -1, 64)
+				}
+			}
+			if metricValue == nil {
+				metricValue = &dashv2alpha1.DashboardStringOrFloat64{
+					String: &text,
+				}
+			}
+			metricFindValue := dashv2alpha1.DashboardMetricFindValue{
+				Text:  text,
+				Value: metricValue,
+			}
+			if group := schemaversion.GetStringValue(valueMap, "group"); group != "" {
+				metricFindValue.Group = &group
+			}
+			if expandable, ok := valueMap["expandable"].(bool); ok {
+				metricFindValue.Expandable = &expandable
+			}
+			result = append(result, metricFindValue)
 		} else if str, ok := value.(string); ok {
 			// Handle simple string values - convert to object format with text and value
 			metricFindValue := dashv2alpha1.DashboardMetricFindValue{
