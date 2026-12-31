@@ -669,6 +669,15 @@ describe('Localized numeric units', () => {
     expect(display(value, 2).text).toBe(expected);
   });
 
+  it.each([
+    ['locale:de-DE:sci', 1000, '1.00e+3'],
+    ['locale:de-DE:hex0x', 255, '0xFF'],
+    ['locale:de-DE:hex', 481, '1E1'],
+  ] as const)('preserves the notation of %s axis ticks', (unit, value, expected) => {
+    const display = getDisplayProcessorFromConfig({ unit });
+    expect(display(value, 2).text).toBe(expected);
+  });
+
   it('keeps configured decimals on localized ticks', () => {
     const display = getDisplayProcessorFromConfig({ unit: 'locale:de-DE:none', decimals: 3 });
     expect(display(1500.2, 2).text).toBe('1.500,200');

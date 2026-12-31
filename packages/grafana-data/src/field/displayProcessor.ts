@@ -158,14 +158,10 @@ export function getDisplayProcessor(options?: DisplayProcessorOptions): DisplayP
         if (canTrimTrailingDecimalZeros && adjacentDecimals != null) {
           v = formatFunc(numeric, adjacentDecimals, null, options.timeZone, showMs);
 
-          // if no explicit decimals config, we strip trailing zeros e.g. 60.00 -> 60
-          // this is needed because we may have determined the minimum determined `adjacentDecimals` for y tick increments based on
-          // e.g. 'seconds' field unit (0.15s, 0.20s, 0.25s), but then formatFunc decided to return milli or nanos (150, 200, 250)
-          // so we end up with excess precision: 150.00, 200.00, 250.00
-          // #73795 - some units, like duration formats, return text which cannot be coerced back into a number safely at this point.
-          const asNum = +v.text;
-          if (!Number.isNaN(asNum)) {
-            v.text = asNum + '';
+          // Scaling can leave excess precision (0.06 s becomes 60.00 ms). Only strip decimal padding,
+          // since coercing a label to a number also converts scientific and hexadecimal notation.
+          if (/^-?\d+\.\d*0$/.test(v.text)) {
+            v.text = v.text.replace(/\.?0+$/, '');
           }
         } else {
           v = formatFunc(numeric, config.decimals, null, options.timeZone, showMs);
