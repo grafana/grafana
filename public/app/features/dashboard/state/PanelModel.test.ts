@@ -279,6 +279,21 @@ describe('PanelModel', () => {
       expect(saveModel.gridPos).toBe(undefined);
     });
 
+    it('preserves explicit option clears when saving and reloading a panel model', () => {
+      const options = { filterValues: { le: undefined, ge: 0 } };
+      const panel = new PanelModel({ type: 'heatmap', options });
+
+      const saved = JSON.parse(JSON.stringify(panel.getSaveModel()));
+      const reloaded = new PanelModel(saved);
+
+      expect(saved.options).toEqual({
+        filterValues: { ge: 0 },
+        __grafanaUnsetOptions: [['filterValues', 'le']],
+      });
+      expect(reloaded.options).toEqual(options);
+      expect(panel.options).toEqual(options);
+    });
+
     it('getSaveModel should remove nonPersistedProperties', () => {
       const saveModel = model.getSaveModel();
       expect(saveModel.events).toBe(undefined);
