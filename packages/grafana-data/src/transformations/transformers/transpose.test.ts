@@ -290,4 +290,48 @@ describe('Transpose transformer', () => {
       ]);
     });
   });
+
+  it('should preserve enum text when all transposed fields are enums', async () => {
+    const cfg: DataTransformerConfig<TransposeTransformerOptions> = {
+      id: DataTransformerID.transpose,
+      options: {},
+    };
+    const series = toDataFrame({
+      name: 'enum-only',
+      fields: [
+        { name: 'service', type: FieldType.string, values: ['api', 'db'] },
+        {
+          name: 'status',
+          type: FieldType.enum,
+          config: { type: { enum: { text: ['Healthy', 'Down'] } } },
+          values: [0, 1],
+        },
+      ],
+    });
+    await expect(transformDataFrame([cfg], [series])).toEmitValuesWith((received) => {
+      const result = received[0];
+      expect(result[0].fields).toEqual([
+        {
+          name: 'Field',
+          type: FieldType.string,
+          values: ['status'],
+          config: {},
+        },
+        {
+          name: 'Value',
+          labels: { service: 'api' },
+          type: FieldType.string,
+          values: ['Healthy'],
+          config: {},
+        },
+        {
+          name: 'Value',
+          labels: { service: 'db' },
+          type: FieldType.string,
+          values: ['Down'],
+          config: {},
+        },
+      ]);
+    });
+  });
 });
