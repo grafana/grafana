@@ -295,6 +295,50 @@ describe('Reducer Transformer', () => {
     );
   });
 
+  it('keeps values on their own row when a series has another type or no rows', async () => {
+    const cpu = toDataFrame({ name: 'A', fields: [{ name: 'cpu', type: FieldType.number, values: [1, 42] }] });
+    const version = toDataFrame({ name: 'B', fields: [{ name: 'version', type: FieldType.string, values: ['v1.2'] }] });
+    const memory = toDataFrame({ name: 'C', fields: [{ name: 'memory', type: FieldType.number, values: [] }] });
+    const disk = toDataFrame({ name: 'D', fields: [{ name: 'disk', type: FieldType.number, values: [87] }] });
+    const cfg = { id: DataTransformerID.reduce, options: { reducers: [ReducerID.last] } };
+
+    await expect(transformDataFrame([cfg], [cpu, version, memory, disk])).toEmitValuesWith((received) => {
+      const [field, last] = received[0][0].fields;
+      const [cpuLast, versionLast, , diskLast] = last.values;
+
+      expect(field.values).toEqual(['A cpu', 'B version', 'C memory', 'D disk']);
+      expect([cpuLast, versionLast, diskLast]).toEqual([42, 'v1.2', 87]);
+    });
+  });
+
+  it('keeps the values and type of later series when the first frame has no fields', async () => {
+    const empty = toDataFrame({ refId: 'A', fields: [] });
+    const disk = toDataFrame({ name: 'B', fields: [{ name: 'disk', type: FieldType.number, values: [87] }] });
+    const cfg = { id: DataTransformerID.reduce, options: { reducers: [ReducerID.last] } };
+
+    await expect(transformDataFrame([cfg], [empty, disk])).toEmitValuesWith((received) => {
+      const [field, last] = received[0][0].fields;
+
+      expect(field.values).toEqual(['B disk']);
+      expect(last).toMatchObject({ type: FieldType.number, values: [87] });
+    });
+  });
+
+  it.each([
+    { name: 'numbers', values: [87], type: FieldType.number },
+    { name: 'text that is displayed as a number', values: ['+42'], type: FieldType.number },
+    { name: 'other text', values: ['v1.2'], type: FieldType.boolean },
+    { name: 'only nulls', values: [null], type: FieldType.boolean },
+  ])('uses a $type column for a boolean series followed by $name', async ({ values, type }) => {
+    const up = toDataFrame({ name: 'A', fields: [{ name: 'up', type: FieldType.boolean, values: [false] }] });
+    const disk = toDataFrame({ name: 'B', fields: [{ name: 'disk', type: FieldType.number, values }] });
+    const cfg = { id: DataTransformerID.reduce, options: { reducers: [ReducerID.last] } };
+
+    await expect(transformDataFrame([cfg], [up, disk])).toEmitValuesWith((received) => {
+      expect(received[0][0].fields[1]).toMatchObject({ type, values: [false, values[0] ?? NaN] });
+    });
+  });
+
   it('reduces single data frame with many fields', async () => {
     const cfg = {
       id: DataTransformerID.reduce,

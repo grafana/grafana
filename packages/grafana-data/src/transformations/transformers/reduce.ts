@@ -5,6 +5,7 @@ import { getFieldDisplayName } from '../../field/fieldState';
 import { type KeyValue } from '../../types/data';
 import { type DataFrame, type Field, FieldType } from '../../types/dataFrame';
 import { type DataTransformerInfo, type FieldMatcher, type MatcherConfig } from '../../types/transformations';
+import { anyToNumber } from '../../utils/anyToNumber';
 import { fieldReducers, reduceField, ReducerID } from '../fieldReducer';
 import { getFieldMatcher } from '../matchers';
 import { alwaysFieldMatcher, notTimeFieldMatcher } from '../matchers/predicates';
@@ -152,16 +153,6 @@ function reduceSeriesToRows(
       }
     }
 
-    // For reduced fields, we don't know the type until we see the value
-    for (const f of fields) {
-      if (f.type === FieldType.other) {
-        const t = guessFieldTypeForField(f);
-        if (t) {
-          f.type = t;
-        }
-      }
-    }
-
     processed.push({
       ...series, // Same properties, different fields
       fields,
@@ -169,7 +160,26 @@ function reduceSeriesToRows(
     });
   }
 
-  return mergeResults(processed);
+  const merged = mergeResults(processed);
+
+  // For reduced fields, we don't know the type until we see the values of every series
+  for (const f of merged?.fields ?? []) {
+    if (f.type === FieldType.other) {
+      f.type = guessFieldTypeForField(f) ?? f.type;
+
+      // A boolean column would display every number in it as "True"
+      if (f.type === FieldType.boolean && f.values.some(isNumeric)) {
+        f.type = FieldType.number;
+      }
+    }
+  }
+
+  return merged;
+}
+
+function isNumeric(value: unknown): boolean {
+  // Same conversion as the display processor. NaN stands in for null here
+  return typeof value !== 'boolean' && !Number.isNaN(anyToNumber(value));
 }
 
 function getDistinctLabelKeys(frames: DataFrame[]): string[] {
@@ -199,19 +209,10 @@ function mergeResults(data: DataFrame[]): DataFrame | undefined {
   for (let seriesIndex = 1; seriesIndex < data.length; seriesIndex++) {
     const series = data[seriesIndex];
 
-    for (let baseIndex = 0; baseIndex < baseFrame.fields.length; baseIndex++) {
-      const baseField = baseFrame.fields[baseIndex];
-      for (let fieldIndex = 0; fieldIndex < series.fields.length; fieldIndex++) {
-        const field = series.fields[fieldIndex];
-        const isFirstField = baseIndex === 0 && fieldIndex === 0;
-        const isSameField = baseField.type === field.type && baseField.name === field.name;
-
-        if (isFirstField || isSameField) {
-          const baseValues = baseField.values;
-          const values = field.values;
-          baseField.values = baseValues.concat(values);
-        }
-      }
+    // Every frame has the same columns in the same order. Skipping one here would shift the rows below it.
+    for (let fieldIndex = 0; fieldIndex < baseFrame.fields.length; fieldIndex++) {
+      const baseField = baseFrame.fields[fieldIndex];
+      baseField.values = baseField.values.concat(series.fields[fieldIndex].values);
     }
   }
 
