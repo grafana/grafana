@@ -67,6 +67,7 @@ export function useSaveDashboard() {
             : undefined;
         // Attribute the submitted draft, even if the user switches modes while the save is in flight.
         const editSessionTracking = scene.getEditSessionTracking();
+        const { meta } = scene.state;
 
         const result = await saveDashboardRtkQuery({
           dashboard: saveModel,
@@ -75,6 +76,7 @@ export function useSaveDashboard() {
           overwrite: options.overwrite,
           showErrorAlert: false,
           k8s: newDashboardUid ? { ...options.k8s, name: newDashboardUid } : options.k8s,
+          initialMeta: options.saveAsCopy ? undefined : scene.getInitialMeta(),
           ...(newDashboardUid ? { create: true } : {}),
           publish: options.publish,
           createdFrom: getCreatedFrom({
@@ -103,7 +105,7 @@ export function useSaveDashboard() {
         // Capture before saveCompleted re-snapshots the baseline (which would make this report ~0).
         const diffCount = scene.getDashboardChanges().diffCount;
 
-        await scene.saveCompleted(saveModel, resultData, options.folderUid, saveAsSource);
+        await scene.saveCompleted(saveModel, resultData, options.folderUid, saveAsSource, meta);
 
         if (newDashboardUid) {
           await finishSavingNewDashboard(newDashboardUid, scene.state.meta.isEmbedded ? 'embedded' : 'page');

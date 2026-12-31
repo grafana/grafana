@@ -8,6 +8,7 @@
  *
  */
 
+import { type Operation } from 'fast-json-patch';
 import { type Observable } from 'rxjs';
 
 import { type BackendSrvRequest, type FetchError, isFetchError } from '@grafana/runtime';
@@ -21,6 +22,8 @@ interface TypeMeta<K = string> {
 export interface ObjectMeta {
   // Name is the unique identifier in k8s -- it maps to the "uid" value in most existing grafana objects
   name: string;
+  // Assigned by the server on create: a resource that is deleted and created again under the same name gets a new one
+  uid?: string;
   // Namespace maps the owner group -- it is typically the org or stackId for most grafana resources
   namespace?: string;
   // Resource version will increase (not sequentially!) with any change to the saved value
@@ -324,6 +327,12 @@ export interface ResourceClient<T = object, S = object, K = string> {
   ): Promise<Resource<T, S, K>>;
   update(
     obj: ResourceForCreate<T, K>,
+    params?: ResourceClientWriteParams,
+    requestOptions?: ResourceClientRequestOptions
+  ): Promise<Resource<T, S, K>>;
+  patch(
+    name: string,
+    operations: Operation[],
     params?: ResourceClientWriteParams,
     requestOptions?: ResourceClientRequestOptions
   ): Promise<Resource<T, S, K>>;

@@ -41,7 +41,7 @@ import {
   type DashboardWithAccessInfo,
   type ListDashboardHistoryOptions,
 } from './types';
-import { fetchDeletedDashboard, isV2StoredVersion, restoreDashboardResource } from './utils';
+import { fetchDeletedDashboard, isV2StoredVersion, patchDashboardResource, restoreDashboardResource } from './utils';
 
 export function getK8sV1DashboardApiConfig() {
   return {
@@ -70,6 +70,15 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
         uid: dashboard.uid ?? '',
       },
     };
+
+    if (dashboard.uid) {
+      const patched = await patchDashboardResource(this.client, dashboard.uid, obj.spec, options, {
+        fieldValidation: 'Ignore',
+      });
+      if (patched) {
+        return this.asSaveDashboardResponseDTO(patched);
+      }
+    }
 
     if (options.message) {
       obj.metadata.annotations = {
@@ -148,6 +157,7 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
 
     return {
       uid: v.metadata.name,
+      k8sUid: v.metadata.uid,
       version: v.metadata.generation ?? 0,
       status: 'success',
       url,
@@ -319,7 +329,7 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
 
   async restoreDashboardVersion(uid: string, version: number): Promise<SaveDashboardResponseDTO> {
     // get version to restore to, and save as new one
-    // fetch current dashboard in parallel to preserve its folder location
+    // fetch current dashboard in parallel to preserve its metadata
     const [historicalVersion, currentDashboard] = await Promise.all([
       this.getDashboardHistoryVersions(uid, [version]).then((v) => v[0]),
       this.client.get(uid),
@@ -329,11 +339,9 @@ export class K8sDashboardAPI implements DashboardAPI<DashboardDTO, Dashboard> {
         ...historicalVersion.spec,
         uid,
       },
-      k8s: {
-        name: uid,
-      },
+      k8s: currentDashboard.metadata,
+      initialMeta: { k8s: currentDashboard.metadata },
       message: `Restored from version ${version}`,
-      folderUid: currentDashboard.metadata?.annotations?.[AnnoKeyFolder],
     });
   }
 

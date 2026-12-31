@@ -66,6 +66,8 @@ const mockPut = jest.fn().mockImplementation((url, data) => {
   };
 });
 
+const mockPatch = jest.fn();
+
 const mockPost = jest.fn().mockImplementation((url, data) => {
   return {
     apiVersion: 'dashboard.grafana.app/v2',
@@ -87,6 +89,7 @@ jest.mock('@grafana/runtime', () => ({
   getBackendSrv: () => ({
     get: mockGet,
     put: mockPut,
+    patch: mockPatch,
     post: mockPost,
   }),
   config: {
@@ -278,6 +281,70 @@ describe('v2 dashboard API', () => {
         },
         { params: undefined }
       );
+    });
+
+    describe('when the metadata the edit started from is known', () => {
+      const k8s = { name: 'existing-dash', annotations: { [AnnoKeyFolder]: 'folder-a' } };
+      const saveCommand = {
+        dashboard: { ...defaultDashboardV2Spec(), title: 'Edited' },
+        message: 'test save',
+        folderUid: 'folder-a',
+        showErrorAlert: false,
+        k8s,
+        initialMeta: { folderUid: 'folder-a', k8s },
+      };
+
+      it('patches the spec and the save annotations of the existing dashboard', async () => {
+        mockPatch.mockResolvedValueOnce({ ...mockDashboardDto, metadata: { name: 'existing-dash', generation: 7 } });
+
+        const result = await new K8sDashboardV2API().saveDashboard(saveCommand);
+
+        expect(result).toMatchObject({ uid: 'existing-dash', version: 7, status: 'success' });
+        expect(mockPatch).toHaveBeenCalledWith(
+          '/apis/dashboard.grafana.app/v2/namespaces/default/dashboards/existing-dash',
+          [
+            { op: 'add', path: '/spec', value: { ...defaultDashboardV2Spec(), title: 'Edited' } },
+            { op: 'add', path: '/metadata/annotations/grafana.app~1message', value: 'test save' },
+            { op: 'add', path: '/metadata/annotations/grafana.app~1saved-from-ui', value: '10.0.0' },
+          ],
+          {
+            params: undefined,
+            headers: { 'Content-Type': 'application/json-patch+json' },
+            showErrorAlert: false,
+          }
+        );
+        expect(mockPut).not.toHaveBeenCalled();
+      });
+
+      it('writes the whole dashboard when it was deleted since', async () => {
+        mockPatch.mockRejectedValueOnce({ status: 404, data: { kind: 'Status', status: 'Failure' } });
+        mockPut.mockResolvedValueOnce({ ...mockDashboardDto, metadata: { name: 'existing-dash', uid: 'created-uid' } });
+
+        const result = await new K8sDashboardV2API().saveDashboard(saveCommand);
+
+        expect(result).toMatchObject({ uid: 'existing-dash', k8sUid: 'created-uid', status: 'success' });
+        expect(mockPut.mock.calls[0][1]).toEqual({
+          metadata: {
+            name: 'existing-dash',
+            annotations: {
+              [AnnoKeyFolder]: 'folder-a',
+              [AnnoKeyMessage]: 'test save',
+              [AnnoKeyGrantPermissions]: 'default',
+              [AnnoKeySavedFromUI]: '10.0.0',
+            },
+          },
+          spec: { ...defaultDashboardV2Spec(), title: 'Edited' },
+        });
+      });
+
+      it.each([403, 409, 422])('does not overwrite the dashboard when the patch fails with %s', async (status) => {
+        const details = { causes: [{ field: 'spec.title', message: 'Required value' }] };
+        const error = { status, data: { kind: 'Status', status: 'Failure', details } };
+        mockPatch.mockRejectedValueOnce(error);
+
+        await expect(new K8sDashboardV2API().saveDashboard(saveCommand)).rejects.toBe(error);
+        expect(mockPut).not.toHaveBeenCalled();
+      });
     });
 
     it('should create a dashboard under the name given when the command asks to create it', async () => {
@@ -819,7 +886,7 @@ describe('v2 dashboard API', () => {
   });
 
   describe('restoreDashboardVersion', () => {
-    it('should use current folder, not the historical version folder', async () => {
+    it('restores the spec and leaves the current metadata as it is', async () => {
       // History list: version 3 was in 'old-folder'
       mockGet.mockResolvedValueOnce({
         metadata: { resourceVersion: '1' },
@@ -831,6 +898,7 @@ describe('v2 dashboard API', () => {
               generation: 3,
               annotations: { [AnnoKeyFolder]: 'old-folder' },
             },
+            spec: { ...defaultDashboardV2Spec(), title: 'Version 3' },
           },
         ],
       });
@@ -843,21 +911,20 @@ describe('v2 dashboard API', () => {
           annotations: { [AnnoKeyFolder]: 'current-folder' },
         },
       });
+      mockPatch.mockResolvedValueOnce(mockDashboardDto);
 
       const api = new K8sDashboardV2API();
       await api.restoreDashboardVersion('dash-uid', 3);
 
-      expect(mockPut).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          metadata: expect.objectContaining({
-            annotations: expect.objectContaining({
-              [AnnoKeyFolder]: 'current-folder',
-            }),
-          }),
-        }),
-        expect.anything()
-      );
+      expect(mockPatch.mock.calls[0][1]).toEqual([
+        { op: 'add', path: '/spec', value: { ...defaultDashboardV2Spec(), title: 'Version 3' } },
+        {
+          op: 'add',
+          path: '/metadata/annotations/grafana.app~1message',
+          value: 'Restored from version 3',
+        },
+        { op: 'add', path: '/metadata/annotations/grafana.app~1saved-from-ui', value: '10.0.0' },
+      ]);
     });
   });
 

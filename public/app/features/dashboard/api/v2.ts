@@ -39,7 +39,13 @@ import {
   type DashboardWithAccessInfo,
   type ListDashboardHistoryOptions,
 } from './types';
-import { fetchDeletedDashboard, getRequestOptions, isV0V1StoredVersion, restoreDashboardResource } from './utils';
+import {
+  fetchDeletedDashboard,
+  getRequestOptions,
+  isV0V1StoredVersion,
+  patchDashboardResource,
+  restoreDashboardResource,
+} from './utils';
 
 export function getK8sV2DashboardApiConfig() {
   return {
@@ -132,6 +138,13 @@ export class K8sDashboardV2API implements DashboardAPI<
       },
     };
 
+    if (obj.metadata.name && !options.create) {
+      const patched = await patchDashboardResource(this.client, obj.metadata.name, obj.spec, options);
+      if (patched) {
+        return this.asSaveDashboardResponseDTO(patched);
+      }
+    }
+
     // add annotations
     if (options.message) {
       obj.metadata.annotations = {
@@ -209,6 +222,7 @@ export class K8sDashboardV2API implements DashboardAPI<
 
     return {
       uid: v.metadata.name,
+      k8sUid: v.metadata.uid,
       version: v.metadata.generation ?? 0,
       status: 'success',
       url,
@@ -272,18 +286,16 @@ export class K8sDashboardV2API implements DashboardAPI<
 
   async restoreDashboardVersion(uid: string, version: number): Promise<SaveDashboardResponseDTO> {
     // get version to restore to, and save as new one
-    // fetch current dashboard in parallel to preserve its folder location
+    // fetch current dashboard in parallel to preserve its metadata
     const [historicalVersion, currentDashboard] = await Promise.all([
       this.getDashboardHistoryVersions(uid, [version]).then((v) => v[0]),
       this.client.get(uid),
     ]);
     return await this.saveDashboard({
       dashboard: historicalVersion.spec,
-      k8s: {
-        name: uid,
-      },
+      k8s: currentDashboard.metadata,
+      initialMeta: { k8s: currentDashboard.metadata },
       message: `Restored from version ${version}`,
-      folderUid: currentDashboard.metadata?.annotations?.[AnnoKeyFolder],
     });
   }
 

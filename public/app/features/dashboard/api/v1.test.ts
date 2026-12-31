@@ -117,18 +117,21 @@ const saveDashboardResponse = {
 const mockGet = jest.fn().mockResolvedValue(mockDashboardDto);
 const mockPost = jest.fn().mockResolvedValue(saveDashboardResponse);
 const mockPut = jest.fn().mockResolvedValue(saveDashboardResponse);
+const mockPatch = jest.fn().mockResolvedValue(saveDashboardResponse);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   getBackendSrv: () => ({
     get: mockGet,
     put: mockPut,
+    patch: mockPatch,
     post: mockPost,
   }),
   config: {
     ...jest.requireActual('@grafana/runtime').config,
     buildInfo: {
       version: '11.5.0-test-version-string',
+      versionString: 'Grafana v11.5.0',
     },
   },
 }));
@@ -398,6 +401,69 @@ describe('v1 dashboard API', () => {
         expect(result.slug).toBe('new-dashboard-saved');
         expect(result.version).toBe(1);
         expect(result.url).toBe('/grafana/d/adh59cn/new-dashboard-saved');
+      });
+    });
+
+    describe('when the metadata the edit started from is known', () => {
+      const k8s = { name: 'test-dash', annotations: { [AnnoKeyFolder]: 'folder-a' } };
+      const saveCommand = {
+        dashboard: { uid: 'test-dash', title: 'Edited', schemaVersion: 42 },
+        message: 'test save',
+        folderUid: 'folder-a',
+        k8s,
+        initialMeta: { folderUid: 'folder-a', k8s },
+      };
+
+      it('patches the spec and the save annotations of the existing dashboard', async () => {
+        const result = await new K8sDashboardAPI().saveDashboard(saveCommand);
+
+        expect(result).toMatchObject({ uid: 'adh59cn', version: 1, status: 'success' });
+        expect(mockPatch).toHaveBeenCalledWith(
+          '/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/test-dash',
+          [
+            { op: 'add', path: '/spec', value: { uid: 'test-dash', title: 'Edited', schemaVersion: 42 } },
+            { op: 'add', path: '/metadata/annotations/grafana.app~1message', value: 'test save' },
+            { op: 'add', path: '/metadata/annotations/grafana.app~1saved-from-ui', value: 'Grafana v11.5.0' },
+          ],
+          {
+            params: { fieldValidation: 'Ignore' },
+            headers: { 'Content-Type': 'application/json-patch+json' },
+          }
+        );
+        expect(mockPut).not.toHaveBeenCalled();
+      });
+
+      it('writes the whole dashboard when it was deleted since', async () => {
+        mockPatch.mockRejectedValueOnce({ status: 404, data: { kind: 'Status', status: 'Failure' } });
+
+        const result = await new K8sDashboardAPI().saveDashboard(saveCommand);
+
+        expect(result).toMatchObject({
+          uid: 'adh59cn',
+          k8sUid: saveDashboardResponse.metadata.uid,
+          status: 'success',
+        });
+        expect(mockPut.mock.calls[0][1]).toEqual({
+          metadata: {
+            name: 'test-dash',
+            annotations: {
+              [AnnoKeyFolder]: 'folder-a',
+              [AnnoKeyMessage]: 'test save',
+              [AnnoKeyGrantPermissions]: 'default',
+              'grafana.app/saved-from-ui': 'Grafana v11.5.0',
+            },
+          },
+          spec: { uid: 'test-dash', title: 'Edited', schemaVersion: 42 },
+        });
+      });
+
+      it.each([403, 409, 422])('does not overwrite the dashboard when the patch fails with %s', async (status) => {
+        const details = { causes: [{ field: 'spec.title', message: 'Required value' }] };
+        const error = { status, data: { kind: 'Status', status: 'Failure', details } };
+        mockPatch.mockRejectedValueOnce(error);
+
+        await expect(new K8sDashboardAPI().saveDashboard(saveCommand)).rejects.toBe(error);
+        expect(mockPut).not.toHaveBeenCalled();
       });
     });
 
@@ -854,7 +920,7 @@ describe('v1 dashboard API', () => {
   });
 
   describe('restoreDashboardVersion', () => {
-    it('should use current folder, not the historical version folder', async () => {
+    it('restores the spec and leaves the current metadata as it is', async () => {
       // History list: version 3 was in 'old-folder'
       mockGet.mockResolvedValueOnce({
         metadata: { resourceVersion: '1' },
@@ -866,6 +932,7 @@ describe('v1 dashboard API', () => {
               generation: 3,
               annotations: { [AnnoKeyFolder]: 'old-folder' },
             },
+            spec: { title: 'Version 3', schemaVersion: 42 },
           },
         ],
       });
@@ -882,17 +949,15 @@ describe('v1 dashboard API', () => {
       const api = new K8sDashboardAPI();
       await api.restoreDashboardVersion('dash-uid', 3);
 
-      expect(mockPut).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          metadata: expect.objectContaining({
-            annotations: expect.objectContaining({
-              [AnnoKeyFolder]: 'current-folder',
-            }),
-          }),
-        }),
-        expect.anything()
-      );
+      expect(mockPatch.mock.calls[0][1]).toEqual([
+        { op: 'add', path: '/spec', value: { uid: 'dash-uid', title: 'Version 3', schemaVersion: 42 } },
+        {
+          op: 'add',
+          path: '/metadata/annotations/grafana.app~1message',
+          value: 'Restored from version 3',
+        },
+        { op: 'add', path: '/metadata/annotations/grafana.app~1saved-from-ui', value: 'Grafana v11.5.0' },
+      ]);
     });
   });
 

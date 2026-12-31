@@ -12,6 +12,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { type CorsWorker } from 'app/core/utils/CorsWorker';
 import {
+  AnnoKeyFolder,
   AnnoKeyManagerKind,
   AnnoKeyUseCrossDashboardVariables,
   ManagerKind,
@@ -300,6 +301,37 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.getDashboardChanges().hasChanges).toBe(true);
     });
 
+    it('when metadata changes during saving, the next save compares the newer edit with what was saved', async () => {
+      const { dashboard, openAndRender } = setup();
+      const submitted = { 'example.com/setting': 'submitted' };
+      const edited = { 'example.com/setting': 'edited during save' };
+      const setAnnotations = (annotations: Record<string, string>) =>
+        dashboard.setState({ meta: { ...dashboard.state.meta, k8s: { annotations } } });
+      const saveButton = () => screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton);
+      const user = userEvent.setup();
+      const save = createDeferred<{ data: SaveDashboardResponseDTO }>();
+      saveDashboardMutationMock.mockReturnValue(save.promise);
+      setAnnotations(submitted);
+      dashboard.setState({ title: 'First save' });
+      await openAndRender();
+
+      await user.click(await saveButton());
+      await act(async () => {
+        setAnnotations(edited);
+        save.resolve({ data: { uid: 'my-uid', version: 11, url: '/d/my-uid', slug: 'hello', status: 'success' } });
+        await save.promise;
+      });
+      cleanup();
+      mockSaveDashboard();
+      dashboard.setState({ title: 'Second save' });
+      await openAndRender();
+      await user.click(await saveButton());
+
+      const dataSent = saveDashboardMutationMock.mock.calls[0][0];
+      expect(dataSent.k8s.annotations).toEqual(edited);
+      expect(dataSent.initialMeta.k8s.annotations).toEqual(submitted);
+    });
+
     it('when the title changes during Save As, saving preserves the newer edit', async () => {
       buildControlledWorker();
       const { dashboard, openAndRender } = setup();
@@ -558,6 +590,21 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.state.version).toEqual(11);
       expect(dashboard.state.uid).toEqual('my-uid-from-resp');
       expect(dashboard.state.isDirty).toEqual(false);
+    });
+
+    it('Sends the metadata of the stored dashboard next to the edited one', async () => {
+      const { dashboard, openAndRender } = setup({
+        meta: { folderUid: 'folder-a', k8s: { annotations: { [AnnoKeyFolder]: 'folder-a' } } },
+      });
+      dashboard.setState({ meta: { ...dashboard.state.meta, folderUid: 'folder-b' } });
+      await openAndRender();
+      mockSaveDashboard();
+
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      const dataSent = saveDashboardMutationMock.mock.calls[0][0];
+      expect(dataSent.folderUid).toBe('folder-b');
+      expect(dataSent.initialMeta.folderUid).toBe('folder-a');
     });
 
     it('Can handle save errors and overwrite', async () => {
@@ -1086,6 +1133,7 @@ describe('SaveDashboardDrawer', () => {
       const dataSent = saveDashboardMutationMock.mock.calls[0][0];
       expect(dataSent.dashboard.uid).toEqual('');
       expect(dataSent.k8s).toBeUndefined();
+      expect(dataSent.initialMeta).toBeUndefined();
       expect(dataSent.createdFrom).toBe('save_as_copy');
     });
 

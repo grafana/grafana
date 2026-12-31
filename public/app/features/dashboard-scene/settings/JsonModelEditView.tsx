@@ -126,7 +126,7 @@ export class JsonModelEditView extends SceneObjectBase<JsonModelEditViewState> i
       });
 
       dashboard.pauseTrackingChanges();
-      dashboard.setInitialSaveModel(jsonModel, dashboard.state.meta);
+      dashboard.setInitialSaveModel(jsonModel);
 
       this._updateTimeRangeInURL(dashboard, newState);
 

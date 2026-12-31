@@ -16,6 +16,7 @@ export interface SaveDashboardResponseDTO {
   slug: string;
   status: string;
   uid: string;
+  k8sUid?: string;
   url: string;
   version: number;
 }

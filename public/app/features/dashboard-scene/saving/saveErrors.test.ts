@@ -111,6 +111,28 @@ describe('getSaveDashboardErrorInfo', () => {
       expect(info?.causes).toEqual(['spec.title: title cannot be empty', 'spec.panels[0].id: must be unique']);
     });
 
+    it('leaves the dashboard that the apiserver repeats out of the cause of a rejected patch', () => {
+      const info = getSaveDashboardErrorInfo(
+        k8sError(
+          {
+            reason: 'Invalid',
+            details: {
+              causes: [
+                {
+                  field: 'patch',
+                  reason: 'FieldValueInvalid',
+                  message: `Invalid value: ${JSON.stringify(JSON.stringify({ spec: { title: 'CPU": %' } }))}: strconv.ParseInt: parsing "x": invalid syntax`,
+                },
+              ],
+            },
+          },
+          422
+        )
+      );
+
+      expect(info?.causes).toEqual(['strconv.ParseInt: parsing "x": invalid syntax']);
+    });
+
     it('lists an Invalid cause without a field as the bare message', () => {
       const info = getSaveDashboardErrorInfo(
         k8sError({ reason: 'Invalid', details: { causes: [{ message: 'schema version is not supported' }] } }, 422)

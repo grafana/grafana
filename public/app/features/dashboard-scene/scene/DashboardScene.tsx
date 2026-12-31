@@ -66,6 +66,8 @@ import { type DashboardDTO, type DashboardMeta, type SaveDashboardResponseDTO } 
 import { DashboardDiscardedEvent, ShowConfirmModalEvent } from 'app/types/events';
 
 import {
+  AnnoKeyFolder,
+  AnnoKeyFolderTitle,
   AnnoKeyManagerAllowsEdits,
   AnnoKeyManagerIdentity,
   AnnoKeyManagerKind,
@@ -287,6 +289,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * State before editing started
    */
   private _initialState?: DashboardSceneState;
+  private _initialMeta?: DashboardMeta;
   private _initialAdHocTransformations?: AdHocTransformationsByPanelKey;
   /**
    * Url state before editing started
@@ -1474,10 +1477,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     saveModel: Dashboard | DashboardV2Spec,
     result: SaveDashboardResponseDTO,
     folderUid?: string,
-    saveAsSource?: Pick<DashboardSceneState, 'title' | 'description' | 'tags'>
+    saveAsSource?: Pick<DashboardSceneState, 'title' | 'description' | 'tags'>,
+    savedMeta: DashboardMeta = this.state.meta
   ) {
     this._editSession = undefined;
     this.serializer.onSaveComplete(sortedDeepCloneWithoutNulls(saveModel), result);
+    this._initialMeta = { ...savedMeta, folderUid, k8s: { ...savedMeta.k8s, uid: result.k8sUid } };
 
     const wasTrackingChanges = this._changeTracker.isTrackingChanges;
     this._changeTracker.stopTrackingChanges({ discardPendingChecks: true });
@@ -1887,6 +1892,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       const api = await getDashboardAPI('v2');
       const dto = await api.getDashboardDTO(version.uid);
       dashScene = transformSaveModelSchemaV2ToScene(dto);
+      this.setInitialSaveModel(dto.spec, dto.metadata, dto.apiVersion);
     } else {
       const { DashboardModel } = await import(
         /* webpackChunkName: "dashboard-legacy-model" */ 'app/features/dashboard/state/DashboardModel'
@@ -1899,6 +1905,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
       await resolveLegacyDatasourceNames(dashboardDTO.dashboard);
       dashScene = transformSaveModelToScene(dashboardDTO);
+      this._initialMeta = { ...this._initialMeta, k8s: { ...this._initialMeta?.k8s, uid: versionRsp.k8sUid } };
     }
 
     const { loadingView, ...newState } = sceneUtils.cloneSceneObjectState(dashScene.state);
@@ -2568,6 +2575,10 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     return this.serializer.initialSaveModel;
   }
 
+  public getInitialMeta() {
+    return this._initialMeta;
+  }
+
   public getSnapshotUrl() {
     return this.serializer.getSnapshotUrl() ?? '';
   }
@@ -2591,8 +2602,17 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     this.serializer.initializeDSReferencesMapping(model);
     const sortedModel = sortedDeepCloneWithoutNulls(model);
     this.serializer.initialSaveModel = sortedModel;
-    this.serializer.metadata = meta;
     this.serializer.apiVersion = apiVersion;
+    if (meta) {
+      this.serializer.metadata = meta;
+      const k8s = this.serializer.getK8SMetadata();
+      const folderUid = k8s?.annotations?.[AnnoKeyFolder];
+      const folderTitle = k8s?.annotations?.[AnnoKeyFolderTitle];
+      this._initialMeta = { folderUid, folderTitle, k8s };
+      if (this._initialState) {
+        this._initialState = { ...this._initialState, meta: { ...this._initialState.meta, ...this._initialMeta } };
+      }
+    }
   }
 
   public getTrackingInformation() {

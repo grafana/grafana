@@ -1,24 +1,33 @@
+import { escapePathComponent, type Operation } from 'fast-json-patch';
 import { omit } from 'lodash';
 
-import { logWarning } from '@grafana/runtime';
+import { config, logWarning } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type Dashboard } from '@grafana/schema';
 import { type Status, type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { isRecord } from 'app/core/utils/isRecord';
 import {
+  AnnoKeyFolder,
   AnnoKeyGrantPermissions,
+  AnnoKeyMessage,
+  AnnoKeySavedFromUI,
   DeprecatedInternalId,
   isApiMachineryError,
+  LabelKeyLifecycle,
+  type ObjectMeta,
   type Resource,
   type ResourceClient,
   type ResourceClientRequestOptions,
+  type ResourceClientWriteParams,
   type ResourceForCreate,
 } from 'app/features/apiserver/types';
-import { type DashboardDataDTO } from 'app/types/dashboard';
+import { type DashboardDataDTO, type DashboardMeta } from 'app/types/dashboard';
 
 import { type SaveDashboardCommand } from '../components/SaveDashboard/types';
 
 import { type DashboardWithAccessInfo } from './types';
+
+const PATCH_ATTEMPTS = 3;
 
 /**
  * Prefer the `useDashboardNewLayouts` hook in React components - use this only where a hook can't be used
@@ -203,4 +212,111 @@ export function getRequestOptions(
     return undefined;
   }
   return { showErrorAlert: command.showErrorAlert };
+}
+
+function getChangedValues(initial: Record<string, unknown> = {}, current: Record<string, unknown> = {}) {
+  const changedKeys = Object.keys({ ...initial, ...current }).filter((key) => initial[key] !== current[key]);
+  return Object.fromEntries(changedKeys.map((key) => [key, current[key]]));
+}
+
+function toPatchOperations(path: string, values: Record<string, unknown>): Operation[] {
+  return Object.entries(values).flatMap<Operation>(([key, value]) => {
+    const target = `${path}/${escapePathComponent(key)}`;
+    return value === undefined
+      ? [
+          { op: 'add', path: target, value: '' },
+          { op: 'remove', path: target },
+        ]
+      : [{ op: 'add', path: target, value }];
+  });
+}
+
+function getDashboardPatch(
+  spec: object,
+  command: SaveDashboardCommand<unknown>,
+  initialMeta: DashboardMeta
+): Operation[] {
+  const { folderUid, message, publish } = command;
+  const initialAnnotations = initialMeta.k8s?.annotations;
+  const annotations = {
+    ...getChangedValues(initialAnnotations, command.k8s?.annotations ?? initialAnnotations),
+    ...(folderUid !== undefined && folderUid !== initialMeta.folderUid ? { [AnnoKeyFolder]: folderUid } : {}),
+    [AnnoKeyMessage]: message || undefined,
+    [AnnoKeySavedFromUI]: config.buildInfo.versionString,
+  };
+
+  return [
+    // The uid is immutable, so the server rejects the save if the dashboard was deleted and created again meanwhile.
+    ...toPatchOperations('/metadata', initialMeta.k8s?.uid ? { uid: initialMeta.k8s.uid } : {}),
+    { op: 'add', path: '/spec', value: spec },
+    ...toPatchOperations('/metadata/annotations', annotations),
+    ...toPatchOperations('/metadata/labels', publish ? { [LabelKeyLifecycle]: undefined } : {}),
+  ];
+}
+
+function getMissingMapOperations(
+  operations: Operation[],
+  { annotations, labels, resourceVersion }: ObjectMeta
+): Operation[] {
+  const missingPaths = Object.entries({ annotations, labels })
+    .filter(([, map]) => !map)
+    .map(([field]) => `/metadata/${field}`)
+    .filter((path) => operations.some((operation) => operation.path.startsWith(`${path}/`)));
+  if (missingPaths.length === 0) {
+    return [];
+  }
+  return [
+    { op: 'test', path: '/metadata/resourceVersion', value: resourceVersion },
+    ...missingPaths.map<Operation>((path) => ({ op: 'add', path, value: {} })),
+  ];
+}
+
+async function patchResource<T, S>(
+  client: Pick<ResourceClient<T, S>, 'get' | 'patch'>,
+  name: string,
+  operations: Operation[],
+  params?: ResourceClientWriteParams,
+  requestOptions?: ResourceClientRequestOptions
+): Promise<Resource<T, S>> {
+  let missingMaps: Operation[] = [];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await client.patch(name, [...missingMaps, ...operations], params, requestOptions);
+    } catch (error) {
+      if (
+        attempt === PATCH_ATTEMPTS ||
+        !isApiMachineryError(error) ||
+        error.status !== 422 ||
+        error.data.details?.causes
+      ) {
+        throw error;
+      }
+      error.isHandled = true;
+      missingMaps = getMissingMapOperations(operations, (await client.get(name)).metadata);
+    }
+  }
+}
+
+export async function patchDashboardResource<T extends object, S>(
+  client: Pick<ResourceClient<T, S>, 'get' | 'patch'>,
+  name: string,
+  spec: T,
+  command: SaveDashboardCommand<unknown>,
+  params?: ResourceClientWriteParams
+): Promise<Resource<T, S> | undefined> {
+  const { initialMeta } = command;
+  if (!initialMeta) {
+    return undefined;
+  }
+
+  try {
+    const operations = getDashboardPatch(spec, command, initialMeta);
+    return await patchResource(client, name, operations, params, getRequestOptions(command));
+  } catch (error) {
+    if (!isApiMachineryError(error) || error.status !== 404) {
+      throw error;
+    }
+    error.isHandled = true;
+    return undefined;
+  }
 }
