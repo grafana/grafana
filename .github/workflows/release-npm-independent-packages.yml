@@ -253,6 +253,9 @@ jobs:
       - name: Validate packages
         run: ./scripts/validate-npm-packages.sh
 
+      - name: Build an external consumer of the packed UI package
+        run: bash ./scripts/release/check-ui-consumer.sh
+
       - name: Publish packages
         if: env.DRY_RUN != 'true'
         run: ./scripts/publish-npm-packages.sh --dist-tag 'latest' --registry 'https://registry.npmjs.org/'
