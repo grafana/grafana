@@ -1,4 +1,4 @@
-import { type Field, type GrafanaTheme2 } from '@grafana/data';
+import { type Field, FieldType, type GrafanaTheme2 } from '@grafana/data';
 
 import { TableCellDisplayMode } from '../types';
 
@@ -75,6 +75,7 @@ export function buildCellHeightMeasurers(
         measure: guard(clampByMaxHeight(measure, maxHeight)),
         estimate: estimate != null ? guard(clampByMaxHeight(estimate, maxHeight)) : undefined,
         fieldIdxs: [],
+        rawValue: measurerFactoryKey === TableCellDisplayMode.Pill || undefined,
       };
     }
     result[measurerFactoryKey].fieldIdxs.push(fieldIdx);
@@ -88,7 +89,12 @@ export function buildCellHeightMeasurers(
       const cellType = getCellOptions(field).type;
       if (cellType === TableCellDisplayMode.DataLinks) {
         setupMeasurerForIdx(TableCellDisplayMode.DataLinks, fieldIdx);
-      } else if (cellType === TableCellDisplayMode.Pill) {
+      } else if (
+        cellType === TableCellDisplayMode.Pill &&
+        (field.type === FieldType.string || field.type === FieldType.other)
+      ) {
+        // Don't inspect the values (e.g. for arrays): nested measurers are built from the first
+        // frame's fields, so a value-based check would not hold for later frames.
         setupMeasurerForIdx(TableCellDisplayMode.Pill, fieldIdx);
       } else if (rendersAsJson(field) || getCellRenderer(field, getCellOptions(field)) === AutoCellRenderer) {
         // JSON and Auto cells can produce multiline formatted strings, so both need measurement.
