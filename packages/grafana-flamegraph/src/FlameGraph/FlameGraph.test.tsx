@@ -129,6 +129,16 @@ describe('FlameGraph', () => {
     expect(screen.getByText('16.5 Bil | 16.5 Bil samples (Count)')).toBeDefined();
   });
 
+  it('shows the share of the profile matched by the search', () => {
+    setup({ matchedLabels: new Set(['total']) });
+    expect(screen.getByText(/100% of total/)).toBeInTheDocument();
+  });
+
+  it('hides the search share in diff mode', () => {
+    setup({ matchedLabels: new Set(['total']), isDiffMode: true });
+    expect(screen.queryByText(/of total/)).not.toBeInTheDocument();
+  });
+
   it('should render context menu + extra items', async () => {
     const event = new MouseEvent('click', { bubbles: true });
     Object.defineProperty(event, 'offsetX', { get: () => 10 });

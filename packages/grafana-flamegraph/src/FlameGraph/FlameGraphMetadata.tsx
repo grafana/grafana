@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { memo, type ReactNode } from 'react';
 
-import { getValueFormat, type GrafanaTheme2 } from '@grafana/data';
+import { formattedValueToString, getValueFormat, type GrafanaTheme2 } from '@grafana/data';
 import { Icon, IconButton, Tooltip, useStyles2 } from '@grafana/ui';
 
 import { type ClickedItemData } from '../types';
@@ -15,6 +15,8 @@ type Props = {
   // Whole-profile total. Sandwich view rescales bars to the selected function, so `totalTicks` is that
   // function's value and cannot be used as the denominator for "% of total".
   totalProfileTicks: number;
+  // Value of all stacks matching the current search; undefined when there is no search.
+  matchedTicks?: number;
   onFocusPillClick: () => void;
   onSandwichPillClick: () => void;
   focusedItem?: ClickedItemData;
@@ -27,6 +29,7 @@ const FlameGraphMetadata = memo(
     focusedItem,
     totalTicks,
     totalProfileTicks,
+    matchedTicks,
     sandwichedLabel,
     onFocusPillClick,
     onSandwichPillClick,
@@ -51,6 +54,21 @@ const FlameGraphMetadata = memo(
         {ticksVal.suffix} samples ({unitTitle})
       </div>
     );
+
+    if (matchedTicks !== undefined) {
+      const percentValue = getProfilePercentage({ value: matchedTicks, total: totalProfileTicks });
+      const matchedDisplay = data.valueDisplayProcessor(matchedTicks);
+
+      parts.push(
+        <div key={'matched'}>
+          <Icon size={'sm'} name={'angle-right'} />
+          <div className={styles.metadataPill}>
+            <Icon size={'sm'} name={'search'} />
+            &nbsp;{formattedValueToString(matchedDisplay)} ({percentValue}% of total)
+          </div>
+        </div>
+      );
+    }
 
     if (sandwichedLabel) {
       const percentValue = getProfilePercentage({ value: totalTicks, total: totalProfileTicks });

@@ -7,6 +7,7 @@ import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { FlameGraphDataContainer } from './FlameGraph/dataTransform';
 import { data } from './FlameGraph/testData/dataNestedSet';
+import { spreadMatchesData } from './FlameGraph/testData/dataSpreadMatches';
 import FlameGraphContainer, { labelSearch } from './FlameGraphContainer';
 import { MIN_WIDTH_FOR_SPLIT_VIEW } from './constants';
 
@@ -254,6 +255,17 @@ describe('FlameGraphContainer', () => {
     // Check we didn't lose the one that should match
     expect(screen.queryAllByText(matchingText1).length).toBe(1);
     expect(screen.queryAllByText(matchingText2).length).toBe(1);
+  });
+
+  it('shows the share of the profile matched by the search, counting each stack once', async () => {
+    render(<FlameGraphContainer data={createDataFrame(spreadMatchesData)} getTheme={() => createTheme()} />);
+    await screen.findByRole('columnheader', { name: 'Symbol' });
+    expect(screen.queryByText(/of total/)).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByPlaceholderText('Search...'), 'json');
+
+    // 5190 s of the 11690 s profile: nested matches count once.
+    expect(await screen.findByText(/44.4% of total/)).toBeInTheDocument();
   });
 });
 

@@ -29,6 +29,31 @@ export type LevelItem = {
   parents?: LevelItem[];
 };
 
+// Stops at the first match on each path so a matched function calling another matched function isn't counted twice.
+export function getMatchedTicks(
+  root: LevelItem | undefined,
+  data: FlameGraphDataContainer,
+  matchedLabels: Set<string>
+): number {
+  if (!root || matchedLabels.size === 0) {
+    return 0;
+  }
+
+  let matched = 0;
+  const stack: LevelItem[] = [root];
+  while (stack.length) {
+    const item = stack.pop()!;
+    if (matchedLabels.has(data.getLabel(item.itemIndexes[0]))) {
+      matched += item.value;
+    } else {
+      for (const child of item.children) {
+        stack.push(child);
+      }
+    }
+  }
+  return matched;
+}
+
 export type CollapseConfig = {
   items: LevelItem[];
   collapsed: boolean;
