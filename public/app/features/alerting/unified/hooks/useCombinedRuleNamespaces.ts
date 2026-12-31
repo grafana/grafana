@@ -1,6 +1,7 @@
 import { countBy, isEqual } from 'lodash';
 import { useMemo, useRef } from 'react';
 
+import { config } from '@grafana/runtime';
 import {
   type AlertGroupTotals,
   AlertInstanceTotalState,
@@ -530,6 +531,7 @@ export function useCombinedRules(
   error?: unknown;
 } {
   const isNewDashboard = !Boolean(dashboardUID);
+  const skip = isNewDashboard || !config.unifiedAlertingEnabled;
 
   const {
     currentData: promRuleNs,
@@ -542,7 +544,7 @@ export function useCombinedRules(
       panelId,
     },
     {
-      skip: isNewDashboard,
+      skip,
       pollingInterval: poll ? RULE_LIST_POLL_INTERVAL_MS : undefined,
     }
   );
@@ -558,7 +560,7 @@ export function useCombinedRules(
     },
     {
       pollingInterval: poll ? RULE_LIST_POLL_INTERVAL_MS : undefined,
-      skip: isNewDashboard,
+      skip,
     }
   );
 
