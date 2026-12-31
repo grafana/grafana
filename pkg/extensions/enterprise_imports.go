@@ -621,7 +621,6 @@ import (
 	_ "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/auth"
 	_ "github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/logging"
 	_ "github.com/hashicorp/go-hclog"
-	_ "github.com/hashicorp/go-multierror"
 	_ "github.com/hashicorp/go-plugin"
 	_ "github.com/hashicorp/go-plugin/runner"
 	_ "github.com/hashicorp/golang-lru/v2"
