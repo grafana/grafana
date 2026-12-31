@@ -1,4 +1,4 @@
-import { VizPanel } from '@grafana/scenes';
+import { CustomVariable, type SceneVariable, SceneVariableSet, VizPanel } from '@grafana/scenes';
 
 import { moveGridItem } from '../actions/layout/moveGridItem';
 import { reorderAutoGridItems } from '../actions/layout/reorderAutoGridItems';
@@ -14,6 +14,13 @@ import { RowItem } from './layout-rows/RowItem';
 import { RowsLayoutManager } from './layout-rows/RowsLayoutManager';
 import { TabItem } from './layout-tabs/TabItem';
 import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
+import {
+  DASHBOARD_AREA_ATTR,
+  DASHBOARD_DROP_TARGET_KEY_ATTR,
+  SECTION_DROP_TARGET_KEY_ATTR,
+  VARIABLE_MENU_ATTR,
+  VARIABLE_MENU_CONTROL_ATTR,
+} from './types/DashboardDropTarget';
 
 jest.mock('../actions/layout/moveGridItem', () => ({
   moveGridItem: jest.fn(),
@@ -468,4 +475,280 @@ describe('cross-tab row dragging', () => {
 
     return { row, source, sourceTab, destination, tabs, dashboard, orchestrator };
   }
+});
+
+describe('dragging a variable onto the canvas', () => {
+  let deactivate: () => void;
+  const originalElementsFromPoint = document.elementsFromPoint;
+  afterEach(() => {
+    deactivate?.();
+    document.elementsFromPoint = originalElementsFromPoint;
+  });
+
+  function elementWith(name: string, value = 'true') {
+    const el = document.createElement('div');
+    el.setAttribute(name, value);
+    return el;
+  }
+
+  /** Puts elements with these attributes under the pointer, topmost first, on top of the dashboard itself. */
+  function pointUnder(...attrs: Array<[string, string]>) {
+    const elements = [...attrs.map(([name, value]) => elementWith(name, value)), elementWith(DASHBOARD_AREA_ATTR)];
+    document.elementsFromPoint = jest.fn(() => elements);
+  }
+
+  function release(clientX = 0) {
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX }));
+    return new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+
+  function move(clientX: number, clientY = 0) {
+    document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX, clientY }));
+  }
+
+  /** A variable control 100px wide and 32px high at (0, 0), like the ones in the controls bar. */
+  function pointOverControl(variable: SceneVariable, { inMenu = false } = {}) {
+    const el = document.createElement('div');
+    el.setAttribute('data-dashboard-element-type', 'variable');
+    el.setAttribute('data-dashboard-element-key', variable.state.key!);
+    if (inMenu) {
+      el.setAttribute(VARIABLE_MENU_CONTROL_ATTR, 'true');
+    }
+    el.getBoundingClientRect = () => ({ left: 0, right: 100, width: 100, top: 0, bottom: 32, height: 32 }) as DOMRect;
+    const behind = elementWith(inMenu ? VARIABLE_MENU_ATTR : DASHBOARD_AREA_ATTR);
+    document.elementsFromPoint = jest.fn(() => [el, behind]);
+  }
+
+  function setupVariableDrag() {
+    const env = new CustomVariable({ name: 'env', query: 'a,b' });
+    const row = new RowItem({ key: 'row-1', title: 'Row', layout: AutoGridLayoutManager.createEmpty() });
+    const tab = new TabItem({ key: 'tab-1', title: 'Tab', layout: new RowsLayoutManager({ rows: [row] }) });
+    const dashboard = new DashboardScene({
+      isEditing: true,
+      $variables: new SceneVariableSet({ variables: [env] }),
+      body: new TabsLayoutManager({ tabs: [tab] }),
+    });
+    deactivate = activateFullSceneTree(dashboard);
+    return { env, row, tab, dashboard, orchestrator: dashboard.state.layoutOrchestrator! };
+  }
+
+  it('moves the variable into the innermost section under the pointer', async () => {
+    const { env, row, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    expect(orchestrator.isDragging()).toBe(true);
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1'], [DASHBOARD_DROP_TARGET_KEY_ATTR, 'tab-1']);
+    await release();
+
+    expect(env.parent).toBe(row.state.$variables);
+    expect(orchestrator.isDragging()).toBe(false);
+  });
+
+  it('moves the variable into a tab when dropped on its header', async () => {
+    const { env, tab, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    pointUnder(['data-tab-activation-key', 'tab-1']);
+    await release();
+
+    expect(env.parent).toBe(tab.state.$variables);
+  });
+
+  it('reorders when dropped on the right half of another control in the same scope', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+    const region = new CustomVariable({ name: 'region', query: 'eu' });
+    const set = dashboard.state.$variables as SceneVariableSet;
+    set.setState({ variables: [env, region] });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(region);
+    await release(80);
+
+    expect(set.state.variables).toEqual([region, env]);
+  });
+
+  it('moves into another scope before the control it is dropped on', async () => {
+    const { env, row, orchestrator } = setupVariableDrag();
+    const local = new CustomVariable({ name: 'local', query: 'x' });
+    row.setState({ $variables: new SceneVariableSet({ variables: [local] }) });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(local);
+    await release(10);
+
+    expect((row.state.$variables as SceneVariableSet).state.variables).toEqual([env, local]);
+  });
+
+  it('does nothing when dropped on its own control', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(env);
+    await release(80);
+
+    expect(env.parent).toBe(dashboard.state.$variables);
+    expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it('does nothing when dropped back on its own control after hovering another one', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+    const region = new CustomVariable({ name: 'region', query: 'eu' });
+    const set = dashboard.state.$variables as SceneVariableSet;
+    set.setState({ variables: [env, region] });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(region);
+    move(80);
+    pointOverControl(env);
+    move(80);
+    await release(80);
+
+    expect(set.state.variables).toEqual([env, region]);
+    expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it('inserts above or below controls menu items based on the vertical position', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+    const region = new CustomVariable({ name: 'region', query: 'eu' });
+    const set = dashboard.state.$variables as SceneVariableSet;
+    set.setState({ variables: [env, region] });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(region, { inMenu: true });
+    move(10, 30);
+    expect(orchestrator.state.variableDropIndicator).toEqual({
+      orientation: 'horizontal',
+      left: 0,
+      top: 32,
+      length: 100,
+    });
+
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 10, clientY: 30 }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    expect(set.state.variables).toEqual([region, env]);
+  });
+
+  it('highlights the repeat clone under the pointer, and moves the variable into its source', async () => {
+    const { env, row, orchestrator } = setupVariableDrag();
+    const clone = new RowItem({
+      key: 'row-1-clone-1',
+      repeatSourceKey: 'row-1',
+      title: 'Clone',
+      layout: AutoGridLayoutManager.createEmpty(),
+    });
+    row.setState({ repeatedRows: [clone] });
+
+    orchestrator.startDraggingVariable(env);
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1-clone-1']);
+    move(0);
+    expect(clone.state.isDropTarget).toBe(true);
+    expect(row.state.isDropTarget).toBeFalsy();
+
+    await release();
+    expect(clone.state.isDropTarget).toBe(false);
+    expect(env.parent).toBe(row.state.$variables);
+  });
+
+  it.each([
+    ['Escape', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
+    ['pointercancel', () => document.body.dispatchEvent(new MouseEvent('pointercancel'))],
+  ])('cancels the drag on %s', async (_, cancel) => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    cancel();
+    expect(orchestrator.isDragging()).toBe(false);
+
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1']);
+    await release();
+    expect(env.parent).toBe(dashboard.state.$variables);
+  });
+
+  it('cancels the move when dropped back on the sidebar', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+
+    orchestrator.startDraggingVariable(env);
+    pointUnder(['id', 'sidebar-container']);
+    await release();
+
+    expect(env.parent).toBe(dashboard.state.$variables);
+    expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
+  });
+
+  it.each([
+    ['outside the window', []],
+    ['on the top navigation', [document.createElement('header')]],
+  ])('does nothing when a section variable is released %s', async (_, elements) => {
+    const { env, row, dashboard, orchestrator } = setupVariableDrag();
+    orchestrator.startDraggingVariable(env);
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1']);
+    await release();
+
+    orchestrator.startDraggingVariable(env);
+    document.elementsFromPoint = jest.fn(() => elements);
+    move(10);
+    expect(orchestrator.state.dragPreview).toBeUndefined();
+    await release();
+
+    expect(env.parent).toBe(row.state.$variables);
+    expect(dashboard.state.sidebar.state.undoStack).toHaveLength(1);
+  });
+
+  it('ignores the rows and tabs behind the controls menu', async () => {
+    jest.useFakeTimers();
+    try {
+      const { env, row, tab, dashboard, orchestrator } = setupVariableDrag();
+      const other = new TabItem({ key: 'tab-2', title: 'Other' });
+      (dashboard.state.body as TabsLayoutManager).setState({ tabs: [tab, other] });
+
+      orchestrator.startDraggingVariable(env);
+      pointUnder(
+        [VARIABLE_MENU_ATTR, 'true'],
+        [SECTION_DROP_TARGET_KEY_ATTR, 'row-1'],
+        ['data-tab-activation-key', 'tab-2']
+      );
+      move(10);
+      expect(row.state.isDropTarget).toBeFalsy();
+      expect(orchestrator.state.hoverTabKey).toBeUndefined();
+
+      document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      jest.runAllTimers();
+      expect(env.parent).toBe(dashboard.state.$variables);
+      expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps the insertion point in the gaps between controls menu items', async () => {
+    const { env, dashboard, orchestrator } = setupVariableDrag();
+    const region = new CustomVariable({ name: 'region', query: 'eu' });
+    const set = dashboard.state.$variables as SceneVariableSet;
+    set.setState({ variables: [env, region] });
+
+    orchestrator.startDraggingVariable(env);
+    pointOverControl(region, { inMenu: true });
+    move(10, 30);
+    pointUnder([VARIABLE_MENU_ATTR, 'true'], [SECTION_DROP_TARGET_KEY_ATTR, 'row-1']);
+    move(10, 36);
+    document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 10, clientY: 36 }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+
+    expect(set.state.variables).toEqual([region, env]);
+  });
+
+  it('moves a section variable to the dashboard when dropped outside any section', async () => {
+    const { env, row, dashboard, orchestrator } = setupVariableDrag();
+    orchestrator.startDraggingVariable(env);
+    pointUnder([SECTION_DROP_TARGET_KEY_ATTR, 'row-1']);
+    await release();
+    expect(env.parent).toBe(row.state.$variables);
+
+    orchestrator.startDraggingVariable(env);
+    pointUnder();
+    await release();
+
+    expect(env.parent).toBe(dashboard.state.$variables);
+  });
 });

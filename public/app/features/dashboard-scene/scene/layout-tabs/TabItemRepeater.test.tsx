@@ -8,6 +8,7 @@ import {
   CustomVariable,
   LocalValueVariable,
   type MultiValueVariable,
+  sceneGraph,
   SceneTimeRange,
   SceneVariableSet,
   TestVariable,
@@ -18,6 +19,7 @@ import {
 import { ALL_VARIABLE_TEXT, ALL_VARIABLE_VALUE } from 'app/features/variables/constants';
 import { TextMode } from 'app/plugins/panel/text/panelcfg.gen';
 
+import { moveVariable } from '../../actions/variable/moveVariable';
 import { DashboardStateChangedEvent } from '../../sidebar/events';
 import { DashboardScene } from '../DashboardScene';
 import { AutoGridItem } from '../layout-auto-grid/AutoGridItem';
@@ -47,6 +49,32 @@ describe('TabItemRepeater', () => {
   });
 
   describe('Given scene with variable with 3 values', () => {
+    it('rebuilds the clones when a dashboard variable is moved into the tab, and on undo', async () => {
+      const { scene, tabToRepeat } = renderScene({ variableQueryTime: 0 });
+      await waitFor(() => expect(tabToRepeat.state.repeatedTabs).toHaveLength(2));
+      const y = new CustomVariable({ name: 'y', query: '1,2', value: '1', text: '1' });
+      await act(async () => {
+        scene.onEnterEditMode();
+        scene.state.sidebar.activate();
+        const set = sceneGraph.getVariables(scene) as SceneVariableSet;
+        set.setState({ variables: [...set.state.variables, y] });
+      });
+      // The key of the tab or dashboard that each clone gets $y from.
+      const ownersSeenByClones = () =>
+        tabToRepeat.state.repeatedTabs!.map(
+          (clone) => sceneGraph.lookupVariable('y', clone.getLayout())?.parent?.parent?.state.key
+        );
+      expect(ownersSeenByClones()).toEqual([scene.state.key, scene.state.key]);
+
+      act(() => {
+        moveVariable({ variable: y, target: tabToRepeat });
+      });
+      expect(ownersSeenByClones()).toEqual(['tab-1-clone-1', 'tab-1-clone-2']);
+
+      act(() => scene.state.sidebar.undoAction());
+      expect(ownersSeenByClones()).toEqual([scene.state.key, scene.state.key]);
+    });
+
     it('Should repeat tab', async () => {
       const { tabToRepeat } = renderScene({ variableQueryTime: 0 });
 

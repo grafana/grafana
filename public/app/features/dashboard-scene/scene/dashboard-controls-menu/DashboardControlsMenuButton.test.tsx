@@ -6,10 +6,13 @@ import { type PluginExtensionDashboardControlsContext, PluginExtensionPoints, Va
 import { usePluginComponents } from '@grafana/runtime';
 import { SceneVariableSet, TextBoxVariable, QueryVariable, CustomVariable, type SceneVariable } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
+import { appEvents } from 'app/core/app_events';
 import { createComponentWithMeta } from 'app/features/plugins/extensions/usePluginComponents';
+import { ShowConfirmModalEvent, ShowModalReactEvent } from 'app/types/events';
 
 import { type SceneQuestion } from '../../questions/types';
 import { DashboardScene } from '../DashboardScene';
+import { VARIABLE_MENU_ATTR } from '../types/DashboardDropTarget';
 
 import {
   DASHBOARD_CONTROLS_MENU_ARIA_LABEL,
@@ -208,6 +211,28 @@ describe('DashboardControlsMenu with questions', () => {
     const { container } = render(<DashboardControlsButton dashboard={getDashboard([], questions)} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ['confirmation', new ShowConfirmModalEvent({ title: 'Delete' })],
+    ['custom', new ShowModalReactEvent({ component: () => null })],
+  ])('closes the menu when a %s modal opens, so the menu does not cover it', async (_, event) => {
+    const variable = new TextBoxVariable({ name: 'textVar', value: 'test', hide: VariableHide.inControlsMenu });
+    render(<DashboardControlsButton dashboard={getDashboard([variable])} />);
+    await userEvent.click(screen.getByRole('button'));
+    expect(await screen.findByText('textVar')).toBeInTheDocument();
+
+    act(() => appEvents.publish(event));
+
+    expect(screen.queryByText('textVar')).not.toBeInTheDocument();
+  });
+
+  it('marks the menu, so a dragged variable does not land on what is behind it', async () => {
+    const variable = new TextBoxVariable({ name: 'textVar', value: 'test', hide: VariableHide.inControlsMenu });
+    render(<DashboardControlsButton dashboard={getDashboard([variable])} />);
+    await userEvent.click(screen.getByRole('button'));
+
+    expect((await screen.findByText('textVar')).closest(`[${VARIABLE_MENU_ATTR}]`)).toBeInTheDocument();
   });
 
   describe('hasDashboardControls', () => {

@@ -220,8 +220,8 @@ export const DashboardInteractions = {
   },
 
   // dashboards_variables_reordered
-  // when a user drags and drops a variable in the content outline
-  variablesReordered: (properties: { source: 'edit_pane' }) => {
+  // when a user drags and drops a variable in the content outline or the controls bar
+  variablesReordered: (properties: { source: 'edit_pane' | 'controls_bar' }) => {
     reportDashboardInteraction('variables_reordered', properties);
   },
 

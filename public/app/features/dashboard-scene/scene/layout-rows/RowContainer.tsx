@@ -10,7 +10,7 @@ import { useElementSelection, usePointerDistance, useStyles2 } from '@grafana/ui
 import { useDashboardState, useInterpolatedTitle } from '../../utils/utils';
 import { DashboardControlsExtensionPoint } from '../DashboardControlsExtensionPoint';
 import { SectionControlsRow } from '../SectionAnnotationControls';
-import { DASHBOARD_DROP_TARGET_KEY_ATTR } from '../types/DashboardDropTarget';
+import { DASHBOARD_DROP_TARGET_KEY_ATTR, SECTION_DROP_TARGET_KEY_ATTR } from '../types/DashboardDropTarget';
 import { isDashboardLayoutGrid } from '../types/DashboardLayoutGrid';
 import { isFullDashboardEditing } from '../types/dashboard';
 
@@ -63,6 +63,7 @@ export function RowContainer({
     <div
       ref={containerRef}
       {...{ [DASHBOARD_DROP_TARGET_KEY_ATTR]: isDashboardLayoutGrid(layout) ? model.state.key : undefined }}
+      {...{ [SECTION_DROP_TARGET_KEY_ATTR]: key }}
       className={cx(
         styles.wrapper,
         'dashboard-row-wrapper',

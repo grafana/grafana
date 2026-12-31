@@ -21,6 +21,7 @@ import { ALL_VARIABLE_TEXT, ALL_VARIABLE_VALUE } from 'app/features/variables/co
 import { TextMode } from 'app/plugins/panel/text/panelcfg.gen';
 
 import { toggleRowCollapse } from '../../actions/layout/toggleRowCollapse';
+import { moveVariable } from '../../actions/variable/moveVariable';
 import { DashboardStateChangedEvent } from '../../sidebar/events';
 import { DashboardScene } from '../DashboardScene';
 import { AutoGridItem } from '../layout-auto-grid/AutoGridItem';
@@ -71,6 +72,35 @@ describe('RowItemRepeater', () => {
       act(() => scene.state.sidebar.redoAction());
       expect(rowToRepeat.getCollapsedState()).toBe(true);
       expect(rowToRepeat.state.repeatedRows!.map((row) => row.getCollapsedState())).toEqual([false, false]);
+    });
+
+    it('rebuilds the clones when a section variable is moved out of the row, and on undo', async () => {
+      const y = new CustomVariable({ name: 'y', query: '1,2', value: '1', text: '1' });
+      const { scene, rowToRepeat } = renderScene(
+        { variableQueryTime: 0 },
+        undefined,
+        undefined,
+        new SceneVariableSet({ variables: [y] })
+      );
+      await waitFor(() => expect(rowToRepeat.state.repeatedRows).toHaveLength(2));
+      await act(async () => {
+        scene.onEnterEditMode();
+        scene.state.sidebar.activate();
+      });
+      // The key of the row or dashboard that each clone gets $y from.
+      const ownersSeenByClones = () =>
+        rowToRepeat.state.repeatedRows!.map(
+          (clone) => sceneGraph.lookupVariable('y', clone.getLayout())?.parent?.parent?.state.key
+        );
+      expect(ownersSeenByClones()).toEqual(['row-1-clone-1', 'row-1-clone-2']);
+
+      act(() => {
+        moveVariable({ variable: y, target: scene });
+      });
+      expect(ownersSeenByClones()).toEqual([scene.state.key, scene.state.key]);
+
+      act(() => scene.state.sidebar.undoAction());
+      expect(ownersSeenByClones()).toEqual(['row-1-clone-1', 'row-1-clone-2']);
     });
 
     it('Should repeat row', async () => {
