@@ -72,6 +72,10 @@ func Test_PluginsInstallAndUninstall(t *testing.T) {
 		pluginAdminExternalManageEnabled bool
 		singleOrganization               bool
 		preInstalledPlugin               bool
+		preInstalledSyncPlugin           bool
+		unpinnedPreInstalledSyncPlugin   bool
+		// expectedUninstallCode overrides expectedCode for the uninstall request when set.
+		expectedUninstallCode int
 	}
 	tcs := []testCase{
 		{expectedCode: http.StatusOK, permissionOrg: globalOrg, permissions: canInstall, pluginAdminEnabled: true, pluginAdminExternalManageEnabled: true},
@@ -83,11 +87,20 @@ func Test_PluginsInstallAndUninstall(t *testing.T) {
 		{expectedCode: http.StatusForbidden, permissionOrg: localOrg, permissions: cannotInstall, pluginAdminEnabled: true, pluginAdminExternalManageEnabled: false, singleOrganization: true},
 		{expectedCode: http.StatusOK, permissionOrg: localOrg, permissions: canInstall, pluginAdminEnabled: true, pluginAdminExternalManageEnabled: false, singleOrganization: true},
 		{expectedCode: http.StatusConflict, permissionOrg: globalOrg, permissions: canInstall, pluginAdminEnabled: true, pluginAdminExternalManageEnabled: false, preInstalledPlugin: true},
+		{expectedCode: http.StatusConflict, permissionOrg: globalOrg, permissions: canInstall, pluginAdminEnabled: true, pluginAdminExternalManageEnabled: false, preInstalledSyncPlugin: true},
+		{expectedCode: http.StatusOK, expectedUninstallCode: http.StatusConflict, permissionOrg: globalOrg, permissions: canInstall, pluginAdminEnabled: true, pluginAdminExternalManageEnabled: false, unpinnedPreInstalledSyncPlugin: true},
 	}
 
-	testName := func(action string, tc testCase) string {
-		return fmt.Sprintf("%s request returns %d when adminEnabled: %t, externalEnabled: %t, permissions: %d: %s, single_org: %t",
-			action, tc.expectedCode, tc.pluginAdminEnabled, tc.pluginAdminExternalManageEnabled, tc.permissionOrg, tc.permissions[0].Action, tc.singleOrganization)
+	uninstallCode := func(tc testCase) int {
+		if tc.expectedUninstallCode != 0 {
+			return tc.expectedUninstallCode
+		}
+		return tc.expectedCode
+	}
+
+	testName := func(action string, code int, tc testCase) string {
+		return fmt.Sprintf("%s request returns %d when adminEnabled: %t, externalEnabled: %t, permissions: %d: %s, single_org: %t, plugin: %s",
+			action, code, tc.pluginAdminEnabled, tc.pluginAdminExternalManageEnabled, tc.permissionOrg, tc.permissions[0].Action, tc.singleOrganization, pluginID)
 	}
 
 	for _, tc := range tcs {
@@ -95,12 +108,22 @@ func Test_PluginsInstallAndUninstall(t *testing.T) {
 		if tc.preInstalledPlugin {
 			pluginID = "grafana-preinstalled-datasource"
 		}
+		if tc.preInstalledSyncPlugin {
+			pluginID = "grafana-preinstalled-sync-datasource"
+		}
+		if tc.unpinnedPreInstalledSyncPlugin {
+			pluginID = "grafana-preinstalled-sync-unpinned-datasource"
+		}
 		server := SetupAPITestServer(t, func(hs *HTTPServer) {
 			hs.Cfg = setting.NewCfg()
 			hs.Cfg.PluginAdminEnabled = tc.pluginAdminEnabled
 			hs.Cfg.PluginAdminExternalManageEnabled = tc.pluginAdminExternalManageEnabled
 			hs.Cfg.RBAC.SingleOrganization = tc.singleOrganization
 			hs.Cfg.PreinstallPluginsAsync = []setting.InstallPlugin{{ID: "grafana-preinstalled-datasource", Version: "1.0.0"}}
+			hs.Cfg.PreinstallPluginsSync = []setting.InstallPlugin{
+				{ID: "grafana-preinstalled-sync-datasource", Version: "1.0.0"},
+				{ID: "grafana-preinstalled-sync-unpinned-datasource"},
+			}
 
 			hs.orgService = &orgtest.FakeOrgService{ExpectedOrg: &org.Org{}}
 			hs.accesscontrolService = &actest.FakeService{}
@@ -127,7 +150,7 @@ func Test_PluginsInstallAndUninstall(t *testing.T) {
 			hs.log = log.NewNopLogger()
 		})
 
-		t.Run(testName("Install", tc), func(t *testing.T) {
+		t.Run(testName("Install", tc.expectedCode, tc), func(t *testing.T) {
 			input := strings.NewReader(`{"version": "1.0.2"}`)
 			endpoint := fmt.Sprintf("/api/plugins/%s/install", pluginID)
 			req := webtest.RequestWithSignedInUser(server.NewPostRequest(endpoint, input), userWithPermissions(tc.permissionOrg, tc.permissions))
@@ -137,13 +160,13 @@ func Test_PluginsInstallAndUninstall(t *testing.T) {
 			require.NoError(t, res.Body.Close())
 		})
 
-		t.Run(testName("Uninstall", tc), func(t *testing.T) {
+		t.Run(testName("Uninstall", uninstallCode(tc), tc), func(t *testing.T) {
 			input := strings.NewReader("{ }")
 			endpoint := fmt.Sprintf("/api/plugins/%s/uninstall", pluginID)
 			req := webtest.RequestWithSignedInUser(server.NewPostRequest(endpoint, input), userWithPermissions(tc.permissionOrg, tc.permissions))
 			res, err := server.SendJSON(req)
 			require.NoError(t, err)
-			require.Equal(t, tc.expectedCode, res.StatusCode)
+			require.Equal(t, uninstallCode(tc), res.StatusCode)
 			require.NoError(t, res.Body.Close())
 		})
 	}
