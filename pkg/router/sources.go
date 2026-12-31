@@ -22,6 +22,40 @@ const (
 	aggregateSourceName = "aggregate:"
 )
 
+// Where a group's requests are processed, as the group list reports it. Unlike a
+// source, which can name an internal deployment, any caller may see it.
+const (
+	// processedByManaged is the router itself: it runs the group's API.
+	processedByManaged = "managed"
+	// processedByPlugin is the router too, but some hooks or custom routes call
+	// a plugin in another process. Only the group list tells the two apart (see
+	// summarizeBackend), since it depends on the group's definition.
+	processedByPlugin = "plugin"
+	// processedByEmbedded is Grafana's embedded API server, in this process.
+	// Only single-tenant Grafana has one, and only until its groups are managed.
+	processedByEmbedded = "embedded"
+	// processedByProxy is another server, which the router forwards to.
+	processedByProxy = "proxy"
+	// processedByMixed is another server for some versions, and the embedded
+	// API server for the rest.
+	processedByMixed = "mixed"
+)
+
+// localProcessor is implemented by the backends that process some of their
+// requests in this process.
+type localProcessor interface {
+	processedBy() string
+}
+
+// backendProcessedBy reports where b's requests are processed. A backend that
+// doesn't say forwards them, so one added later is never taken for local.
+func backendProcessedBy(b Backend) string {
+	if p, ok := b.(localProcessor); ok {
+		return p.processedBy()
+	}
+	return processedByProxy
+}
+
 func aggregateSource(target string) string { return aggregateSourceName + target }
 
 // sourceStatus is how a route source's loads or polls are going.
@@ -376,6 +410,10 @@ func (b *wrappedBackend) Discovery() (apidiscoveryv2.APIGroupDiscovery, bool) {
 	}
 	return apidiscoveryv2.APIGroupDiscovery{}, false
 }
+
+func (b *wrappedBackend) processedBy() string { return backendProcessedBy(b.Backend) }
+
+func (b *wrappedBackend) pluginBackend() *PluginBackend { return pluginBackendOf(b.Backend) }
 
 // GroupDefinition implements [GroupDefinitionProvider].
 func (b *wrappedBackend) GroupDefinition() (manifest.GroupDefinition, bool) {

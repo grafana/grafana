@@ -26,6 +26,8 @@ type CoreApp struct {
 	// Group is the API group the app serves.
 	Group  manifest.GroupDefinition
 	Client clientv3.Client
+	// declared is what the app's manifest declares about it.
+	declared pluginDeclaration
 }
 
 // coreAppsLoader serves core apps next to the groups of the loader it wraps. A
@@ -87,6 +89,8 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 		return nil, err
 	}
 	backend.source = SourceCore
+	backend.inProcess = true
+	backend.declared = a.declared
 	return backend, nil
 }
 
