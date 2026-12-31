@@ -637,6 +637,22 @@ type fakeSearchBackend struct {
 	idx ResourceIndex
 }
 
+type hybridRoutingBackend struct {
+	*fakeSearchBackend
+	remote SearchBackend
+	err    error
+}
+
+var _ externalSearchBackend = (*hybridRoutingBackend)(nil)
+
+func (b *hybridRoutingBackend) RemoteBackendForSearch(_ context.Context, _ KV, _ NamespacedResource, _ *resourcepb.ResourceSearchRequest) (SearchBackend, error) {
+	return b.remote, b.err
+}
+
+func (b *hybridRoutingBackend) MaintainExternalIndex(_ context.Context, _ KVBackend, _ NamespacedResource, _ func(context.Context, ResourceIndex) (int64, error), _ ExternalIndexApplyFunc) error {
+	return nil
+}
+
 func (f *fakeSearchBackend) LoadOpenIndexStats(time.Time, time.Duration) ([]ResourceStats, error) {
 	return nil, nil
 }
@@ -702,6 +718,137 @@ func newHybridTestServer(lexResp *resourcepb.ResourceSearchResponse, backend *fa
 		s.vectorMetrics = ProvideVectorMetrics(prometheus.NewRegistry())
 	}
 	return s, idx, emb
+}
+
+func TestHybridSearch_TitlePriorityStopsAtLexicalCandidatePool(t *testing.T) {
+	s, _, _ := newHybridTestServer(lexFieldValueResponse([3]string{"ordinary", "Related dashboard", "f"}), &fakeVectorBackend{results: []vector.VectorSearchResult{
+		{UID: "ordinary", Title: "Related dashboard", Content: "related", Score: 0.1},
+		{UID: "semantic-title", Title: "big fat fox", Content: "big fat fox", Score: 0.2},
+	}})
+	resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "big fat fox", Limit: 1, SkipRerank: true})
+	require.NoError(t, err)
+	require.Len(t, resp.Results, 1)
+	require.Equal(t, "ordinary", resp.Results[0].Key.Name)
+}
+
+func TestHybridSearch_OneWordTitlePriorityRequiresExactMatch(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		query  string
+		titles [][3]string
+		want   []string
+	}{
+		{
+			name: "one word exact title before longer matches", query: "cpu",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"exact", "CPU", "f"}, {"phrase", "Monitor CPU usage", "f"}},
+			want:   []string{"exact", "ordinary", "phrase"},
+		},
+		{
+			name: "punctuation does not make a second word", query: "cpu |",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor CPU | usage", "f"}},
+			want:   []string{"ordinary", "phrase"},
+		},
+		{
+			name: "underscore alone does not make a second word", query: "cpu _",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor CPU _ usage", "f"}},
+			want:   []string{"ordinary", "phrase"},
+		},
+		{
+			name: "combining mark alone does not make a second word", query: "cpu \u0301",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor CPU \u0301 usage", "f"}},
+			want:   []string{"ordinary", "phrase"},
+		},
+		{
+			name: "combining mark within a word keeps two words", query: "cafe\u0301 cpu",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor cafe\u0301 cpu usage", "f"}},
+			want:   []string{"phrase", "ordinary"},
+		},
+		{
+			name: "two words prioritize a phrase", query: "cpu memory",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor CPU memory usage", "f"}},
+			want:   []string{"phrase", "ordinary"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := newHybridTestServer(lexFieldValueResponse(tc.titles...), &fakeVectorBackend{})
+			resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: tc.query, Limit: int64(len(tc.titles)), SkipRerank: true})
+			require.NoError(t, err)
+			names := make([]string, len(resp.Results))
+			for i, result := range resp.Results {
+				names[i] = result.Key.Name
+			}
+			require.Equal(t, tc.want, names)
+		})
+	}
+}
+
+func TestHybridSearch_TitleTiersOnlyWithoutReranking(t *testing.T) {
+	lexical := lexFieldValueResponse(
+		[3]string{"ordinary", "Fat big fox", "f"},
+		[3]string{"middle", "The big fat fox jumps", "f"},
+		[3]string{"prefix", "Big fat fox jumps", "f"},
+		[3]string{"exact", "Big fat fox", "f"},
+	)
+	for _, tc := range []struct {
+		name         string
+		skip         bool
+		fail         bool
+		noReranker   bool
+		minRelevance string
+		want         []string
+	}{
+		{name: "successful rerank", want: []string{"ordinary", "middle", "prefix", "exact"}},
+		{name: "explicit threshold", minRelevance: "high", want: []string{"ordinary", "middle", "prefix"}},
+		{name: "provider failure", fail: true, want: []string{"ordinary", "middle", "prefix", "exact"}},
+		{name: "skipped rerank", skip: true, want: []string{"exact", "middle", "prefix", "ordinary"}},
+		{name: "no reranker", noReranker: true, want: []string{"exact", "middle", "prefix", "ordinary"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := newHybridTestServer(lexical, &fakeVectorBackend{})
+			scorer := &fakeRerankScorer{scores: []float64{0.9, 0.7, 0.6, 0.1}}
+			if tc.fail {
+				scorer.err = errors.New("provider unavailable")
+			}
+			if !tc.noReranker {
+				s.reranker = rerankTestReranker(scorer, rerank.RelevanceThresholds{High: 0.5})
+			}
+			resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "big fat fox", Limit: 4, SkipRerank: tc.skip, MinRelevance: tc.minRelevance})
+			require.NoError(t, err)
+			names := make([]string, len(resp.Results))
+			for i, result := range resp.Results {
+				names[i] = result.Key.Name
+			}
+			require.Equal(t, tc.want, names)
+			if tc.skip || tc.noReranker {
+				require.Zero(t, scorer.calls)
+				return
+			}
+			require.Equal(t, []string{"Fat big fox", "The big fat fox jumps", "Big fat fox jumps", "Big fat fox"}, scorer.gotTexts)
+			if !tc.fail && tc.minRelevance == "" {
+				require.Equal(t, 0.9, resp.Results[0].Score)
+				require.Equal(t, 0.7, resp.Results[1].Score)
+				require.Greater(t, resp.Results[0].Score, resp.Results[3].Score)
+			}
+		})
+	}
+}
+
+func TestHybridSearch_RemoteTitleDoesNotChangeOrder(t *testing.T) {
+	s, local, _ := newHybridTestServer(lexFieldValueResponse([3]string{"local", "big fat fox", "f"}), &fakeVectorBackend{})
+	remote := &hybridFakeIndex{resp: lexFieldValueResponse([3]string{"remote-first", "Related dashboard", "f"}, [3]string{"remote-title", "big fat fox", "f"})}
+	s.search = &hybridRoutingBackend{fakeSearchBackend: &fakeSearchBackend{idx: local}, remote: &fakeSearchBackend{idx: remote}}
+	resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "big fat fox", Limit: 2, SkipRerank: true})
+	require.NoError(t, err)
+	require.Len(t, resp.Results, 2)
+	require.Equal(t, "remote-first", resp.Results[0].Key.Name)
+	require.Equal(t, "remote-title", resp.Results[1].Key.Name)
+	require.Nil(t, local.gotReq)
+	// A pending remote generation still fails instead of using a stale local index.
+	s.search = &hybridRoutingBackend{fakeSearchBackend: &fakeSearchBackend{idx: local}, err: ErrExternalSearchIndexPending}
+	resp, err = s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "big fat fox", SkipRerank: true})
+	require.Nil(t, resp)
+	require.Equal(t, codes.Unavailable, status.Code(err))
+	require.Nil(t, local.gotReq)
 }
 
 func TestHybridSearch_FusesBothLegs(t *testing.T) {
@@ -1731,6 +1878,23 @@ func TestHybridSearch_ExternalFusesBothLegs(t *testing.T) {
 	assert.Nil(t, idx.gotFolderReq)
 	assert.Nil(t, idx.gotManagedByReq)
 	idx.mu.Unlock()
+}
+
+func TestHybridSearch_ExternalTitleDoesNotChangeLexicalOrder(t *testing.T) {
+	lexical := &fakeLexicalSearcher{hits: []vector.LexicalHit{{UID: "ordinary", Title: "Related dashboard"}, {UID: "title", Title: "big fat fox"}}}
+	s, local, _ := newHybridTestServer(lexFieldValueResponse(), externalBackend())
+	s.externalLexical = lexical
+	resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "big fat fox", Limit: 2, SkipRerank: true})
+	require.NoError(t, err)
+	require.Len(t, resp.Results, 2)
+	require.Equal(t, "ordinary", resp.Results[0].Key.Name)
+	require.Equal(t, "title", resp.Results[1].Key.Name)
+	require.InDelta(t, 1.0/61, resp.Results[0].Score, 1e-12)
+	require.InDelta(t, 1.0/62, resp.Results[1].Score, 1e-12)
+	require.Nil(t, local.gotReq)
+	lexical.mu.Lock()
+	require.Equal(t, "big fat fox", lexical.gotQ.Query)
+	lexical.mu.Unlock()
 }
 
 func TestHybridSearch_ExternalResolvesFolderTitles(t *testing.T) {

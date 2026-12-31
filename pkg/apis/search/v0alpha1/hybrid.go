@@ -73,8 +73,11 @@ type HybridSearchFilter struct {
 }
 
 // HybridSearchResults is the response body for per-resource and global hybrid search.
-// Items are ordered by relevance. They are a bounded top-k result set, not an
-// exhaustive list, so the response carries no total count or pagination token.
+// When reranking is skipped or no reranker is configured, exact title matches
+// from the built-in lexical index rank first, followed by titles that contain
+// the whole query as a phrase of at least two words, then other results.
+// Successful reranking uses model order. A provider failure uses hybrid order.
+// Results are a bounded top-k set, with no total count or pagination token.
 //
 // +k8s:deepcopy-gen=true
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
@@ -91,9 +94,9 @@ type HybridSearchResults struct {
 type HybridSearchResultItem struct {
 	Resource ResourceRef `json:"resource"`
 
-	// Score is opaque: higher scores rank first, but scores are meaningful
-	// only for ordering within this response. Do not compare scores across
-	// queries or treat them as probabilities or distances.
+	// Score is opaque. Title priority can place a lower-scoring result first.
+	// Do not compare scores across queries or treat them as probabilities
+	// or distances.
 	Score float64 `json:"score"`
 
 	Title string `json:"title"`
