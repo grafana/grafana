@@ -1622,6 +1622,7 @@ describe('DashboardScenePageStateManager v2', () => {
             Promise.reject({
               status: 500,
               data: { message: 'Failed to load home dashboard' },
+              traceId: 'abc123',
             }),
         } as unknown as BackendSrv);
 
@@ -1633,6 +1634,7 @@ describe('DashboardScenePageStateManager v2', () => {
           message: 'Failed to load home dashboard',
           messageId: undefined,
           status: 500,
+          traceId: 'abc123',
         });
       });
     });
@@ -3038,6 +3040,7 @@ describe('UnifiedDashboardScenePageStateManager', () => {
           Promise.reject({
             status: 500,
             data: { message: 'Failed to load home dashboard' },
+            traceId: 'abc123',
           }),
       } as unknown as BackendSrv);
 
@@ -3049,6 +3052,7 @@ describe('UnifiedDashboardScenePageStateManager', () => {
         message: 'Failed to load home dashboard',
         messageId: undefined,
         status: 500,
+        traceId: 'abc123',
       });
     });
 

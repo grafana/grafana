@@ -7,9 +7,7 @@ describe('DashboardPageError', () => {
   it('shows the trace ID when one is available', () => {
     render(
       <TestProvider>
-        <DashboardPageError
-          error={{ status: 500, message: 'Failed to load home dashboard', traceId: 'abc123' }}
-        />
+        <DashboardPageError error={{ status: 500, message: 'Failed to load home dashboard', traceId: 'abc123' }} />
       </TestProvider>
     );
 
