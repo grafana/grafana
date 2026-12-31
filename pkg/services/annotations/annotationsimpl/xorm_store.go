@@ -715,20 +715,30 @@ func (r *xormRepositoryImpl) CleanAnnotations(ctx context.Context, cfg setting.A
 		//
 		// We execute the following batched operation repeatedly until either we run out of objects, the context is cancelled, or there is an error.
 		//
-		// Go from the lowest ID up, because expired annotations usually have the lowest IDs.
-		// Each batch continues after the last seen ID, so that kept annotations are not read again for every batch.
+		// Go from the lowest ID up, because the oldest annotations usually have the lowest IDs.
+		// Stop at the first batch where nothing is expired, because the annotations after it are newer.
+		// If IDs and dates are not in the same order, a later run deletes what is left.
 		var lastID int64
 		affected, err := untilDoneOrCancelled(ctx, func() (int64, error) {
-			cond := fmt.Sprintf(`%s AND created < %v AND id > %d ORDER BY id %s`, annotationType, cutoffDate, lastID, r.db.GetDialect().Limit(r.cfg.AnnotationCleanupJobBatchSize))
-			ids, err := r.fetchIDs(ctx, "annotation", cond)
+			var batch []annotations.Item
+			// Skip dates in the future: a batch full of them has nothing expired, so the cleanup would stop there.
+			// This also skips NULL dates. Go would read them as 0, and the annotation would be deleted as very old.
+			err := r.db.WithDbSession(ctx, func(sess *db.Session) error {
+				return sess.SQL(fmt.Sprintf(`SELECT id, created FROM annotation WHERE %s AND created <= ? AND id > ? ORDER BY id %s`, annotationType, r.db.GetDialect().Limit(r.cfg.AnnotationCleanupJobBatchSize)), timeNow().UnixMilli(), lastID).Find(&batch)
+			})
 			if err != nil {
 				return 0, err
 			}
-			if len(ids) > 0 {
-				lastID = ids[len(ids)-1]
+
+			var expired []int64
+			for _, item := range batch {
+				lastID = item.ID
+				if item.Created < cutoffDate {
+					expired = append(expired, item.ID)
+				}
 			}
 
-			return r.deleteByIDs(ctx, "annotation", ids)
+			return r.deleteByIDs(ctx, "annotation", expired)
 		})
 		totalAffected += affected
 		if err != nil {

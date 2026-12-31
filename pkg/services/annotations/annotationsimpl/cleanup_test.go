@@ -195,8 +195,17 @@ func TestIntegrationMaxAgeCleanup(t *testing.T) {
 		// Dashboard has no max age, so its annotations are kept.
 	}
 
-	for _, batchSize := range []int64{1, 2, 100} {
-		t.Run("batch size "+strconv.FormatInt(batchSize, 10), func(t *testing.T) {
+	for _, tc := range []struct {
+		batchSize int64
+		deleted   int64
+		kept      []int64
+	}{
+		// One new annotation is a full batch with nothing expired, so 4, 6 and 7 are left for a later run.
+		{batchSize: 1, deleted: 1, kept: []int64{1, 3, 4, 5, 6, 7}},
+		{batchSize: 2, deleted: 4, kept: []int64{1, 3, 5}},
+		{batchSize: 100, deleted: 4, kept: []int64{1, 3, 5}},
+	} {
+		t.Run("batch size "+strconv.FormatInt(tc.batchSize, 10), func(t *testing.T) {
 			store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			// IDs and ages are deliberately not in the same order.
 			insertAnnotations(t, store,
@@ -210,13 +219,44 @@ func TestIntegrationMaxAgeCleanup(t *testing.T) {
 			)
 
 			cfg := setting.NewCfg()
-			cfg.AnnotationCleanupJobBatchSize = batchSize
+			cfg.AnnotationCleanupJobBatchSize = tc.batchSize
 			affected, _, err := ProvideCleanupService(store, cfg).Run(t.Context(), settings)
 			require.NoError(t, err)
-			assert.Equal(t, int64(4), affected)
-			assert.Equal(t, []int64{1, 3, 5}, annotationIDs(t, store))
+			assert.Equal(t, tc.deleted, affected)
+			assert.Equal(t, tc.kept, annotationIDs(t, store))
 		})
 	}
+}
+
+func TestIntegrationMaxAgeCleanupStopsWhenNothingIsExpired(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const day = 24 * time.Hour
+	store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	insertAnnotations(t, store,
+		annotations.Item{ID: 1, AlertID: 10, Created: createdAgo(-day)},
+		annotations.Item{ID: 2, AlertID: 10, Created: createdAgo(-day)},
+		annotations.Item{ID: 3, AlertID: 10}, // created is set to NULL below
+		annotations.Item{ID: 4, AlertID: 10, Created: createdAgo(10 * day)},
+		annotations.Item{ID: 5, AlertID: 10, Created: createdAgo(time.Hour)},
+		annotations.Item{ID: 6, AlertID: 10, Created: createdAgo(time.Hour)},
+		annotations.Item{ID: 7, AlertID: 10, Created: createdAgo(time.Hour)},
+		annotations.Item{ID: 8, AlertID: 10, Created: createdAgo(10 * day)},
+	)
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		_, err := sess.Exec("UPDATE annotation SET created = NULL WHERE id = 3")
+		return err
+	})
+	require.NoError(t, err)
+
+	cfg := setting.NewCfg()
+	cfg.AnnotationCleanupJobBatchSize = 2
+	cleaner := NewXormStore(cfg, log.NewNopLogger(), store, nil, nil, nil)
+	_, err = cleaner.CleanAnnotations(t.Context(), setting.AnnotationCleanupSettings{MaxAge: 2 * day}, alertAnnotationType)
+	require.NoError(t, err)
+
+	// 4 is deleted: future dates and NULL do not stop the cleanup. 8 is left for a later run: 6 and 7 are a batch with nothing expired.
+	assert.Equal(t, []int64{1, 2, 3, 5, 6, 7, 8}, annotationIDs(t, store))
 }
 
 func TestIntegrationMaxAgeCleanupContinuesAfterLastID(t *testing.T) {
