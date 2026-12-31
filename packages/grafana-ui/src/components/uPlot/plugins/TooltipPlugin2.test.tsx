@@ -395,6 +395,101 @@ describe('TooltipPlugin2', () => {
         normalizeCssTransform(expectedTooltipTransform(mockUPlot))
       );
     });
+
+    describe('when the tooltip fits on neither side of the cursor', () => {
+      const windowSize = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+
+      const resizeWindow = (innerWidth: number, innerHeight: number) => {
+        Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true });
+        Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
+      };
+
+      afterEach(() => {
+        resizeWindow(windowSize.innerWidth, windowSize.innerHeight);
+        jest.restoreAllMocks();
+      });
+
+      it.each([
+        {
+          axis: 'horizontally',
+          window: [400, 768],
+          cursor: { left: 200, top: 50 },
+          // the 300px tooltip and its offset fit neither right (200 + 310 > 384) nor left (200 - 310 < 0) of the cursor,
+          // and there is more room on the left, so it opens there and slides right to the window's edge
+          expected: 'translateX(0px) translateY(60px)',
+        },
+        {
+          axis: 'vertically',
+          window: [1024, 400],
+          cursor: { left: 50, top: 190 },
+          // the 200px tooltip and its offset fit neither below (190 + 210 > 384) nor above (190 - 210 < 0) the cursor,
+          // and there is more room below, so it opens there and slides up until its bottom is inside the window
+          expected: 'translateX(60px) translateY(184px)',
+        },
+      ])('keeps it inside the window $axis', async ({ window: [innerWidth, innerHeight], cursor, expected }) => {
+        resizeWindow(innerWidth, innerHeight);
+        // the global ResizeObserver mock reports a 500px box on a timer, which would race the measured size below
+        jest.spyOn(ResizeObserver.prototype, 'observe').mockImplementation(() => {});
+        jest
+          .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+          .mockReturnValue({ width: 300, height: 200 } as DOMRect);
+
+        const { setSeriesCallback, initCallback, mockUPlot, setLegendCallback, getHook } = setUp();
+        const setCursorHook = getHook('setCursor') as (u: uPlot) => void;
+        Object.assign(mockUPlot.cursor, cursor);
+
+        await act(async () => {
+          initCallback(mockUPlot);
+          setLegendCallback(mockUPlot);
+          setSeriesCallback(mockUPlot, 1);
+        });
+
+        act(() => {
+          setCursorHook(mockUPlot);
+        });
+
+        expect(normalizeCssTransform(getTooltipWrapper()?.style.transform)).toBe(expected);
+      });
+
+      it('places it again once it grows too tall for the side it opened on', async () => {
+        resizeWindow(1024, 400);
+        let notifyResize: (height: number) => void = () => {};
+        jest.spyOn(window, 'ResizeObserver').mockImplementation((callback) => {
+          const observer = { observe: () => {}, unobserve: () => {}, disconnect: () => {} };
+          notifyResize = (height) =>
+            callback(
+              [{ borderBoxSize: [{ inlineSize: 300, blockSize: height }] } as unknown as ResizeObserverEntry],
+              observer
+            );
+          return observer;
+        });
+        jest
+          .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+          .mockReturnValue({ width: 300, height: 200 } as DOMRect);
+
+        const { setSeriesCallback, initCallback, mockUPlot, setLegendCallback, getHook } = setUp();
+        const setCursorHook = getHook('setCursor') as (u: uPlot) => void;
+        Object.assign(mockUPlot.cursor, { left: 50, top: 150 });
+
+        await act(async () => {
+          initCallback(mockUPlot);
+          setLegendCallback(mockUPlot);
+          setSeriesCallback(mockUPlot, 1);
+        });
+
+        act(() => {
+          setCursorHook(mockUPlot);
+        });
+
+        // 150 + 210 fits in the 384px of usable height below the cursor
+        expect(normalizeCssTransform(getTooltipWrapper()?.style.transform)).toBe('translateX(60px) translateY(160px)');
+
+        act(() => notifyResize(300));
+
+        // 150 + 310 fits neither below nor above, so it slides up until its bottom is inside the window
+        expect(normalizeCssTransform(getTooltipWrapper()?.style.transform)).toBe('translateX(60px) translateY(84px)');
+      });
+    });
   });
 
   describe('resizing', () => {
