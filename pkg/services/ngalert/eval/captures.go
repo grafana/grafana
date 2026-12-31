@@ -374,7 +374,15 @@ func compareCaptures(a, b orderedCapture) int {
 	}
 	switch {
 	case a.capture.Value == nil && b.capture.Value == nil:
-		return 0
+		switch {
+		case a.capture.StringValue == nil && b.capture.StringValue == nil:
+			return 0
+		case a.capture.StringValue == nil:
+			return -1
+		case b.capture.StringValue == nil:
+			return 1
+		}
+		return strings.Compare(*a.capture.StringValue, *b.capture.StringValue)
 	case a.capture.Value == nil:
 		return -1
 	case b.capture.Value == nil:

@@ -44,10 +44,14 @@ func (l Labels) String() string {
 type Value struct {
 	Labels           Labels
 	Value            float64
+	stringValue      *string
 	isDatasourceNode bool
 }
 
 func (v Value) String() string {
+	if v.stringValue != nil {
+		return *v.stringValue
+	}
 	return strconv.FormatFloat(v.Value, 'f', -1, 64)
 }
 
@@ -66,6 +70,7 @@ func NewValues(captures map[string]eval.NumberValueCapture) map[string]Value {
 		values[refID] = Value{
 			Labels:           Labels(capture.Labels),
 			Value:            f,
+			stringValue:      capture.StringValue,
 			isDatasourceNode: capture.IsDatasourceNode,
 		}
 	}
@@ -94,7 +99,9 @@ func NewData(labels map[string]string, res eval.Result) Data {
 	datasourceNodeCount := 0
 	var datasourceNodeValue Value
 	for _, v := range values {
-		if v.isDatasourceNode {
+		// A string query only carries annotation text. It must not replace
+		// the numeric value that templates read through $value.
+		if v.isDatasourceNode && v.stringValue == nil {
 			datasourceNodeCount++
 			if datasourceNodeCount > 1 {
 				// Multiple datasource nodes found, we'll use the evaluation string

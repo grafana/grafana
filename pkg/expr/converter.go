@@ -66,6 +66,16 @@ func (c *ResultConverter) Convert(ctx context.Context,
 				Values: vals,
 			}, nil
 		}
+
+		// Handle String Table. A query that only returns text cannot be a wide
+		// series and cannot feed numeric expressions. Keeping it as table data
+		// lets a non condition query carry text for alert annotations instead
+		// of failing the whole evaluation.
+		if frame.TimeSeriesSchema().Type == data.TimeSeriesTypeNot && isStringTable(frame) {
+			return "string table", mathexp.Results{
+				Values: mathexp.Values{mathexp.TableData{Frame: frame}},
+			}, nil
+		}
 	}
 
 	filtered := make([]*data.Frame, 0, len(frames))
@@ -203,6 +213,25 @@ func isNumberTable(frame *data.Frame) bool {
 		}
 	}
 	return numericCount == 1 && otherCount == 0
+}
+
+// isStringTable reports whether frame holds one string field and no field
+// other than an optional time field.
+func isStringTable(frame *data.Frame) bool {
+	if frame == nil || len(frame.Fields) == 0 {
+		return false
+	}
+	stringCount := 0
+	for _, field := range frame.Fields {
+		switch field.Type() {
+		case data.FieldTypeString, data.FieldTypeNullableString:
+			stringCount++
+		case data.FieldTypeTime, data.FieldTypeNullableTime:
+		default:
+			return false
+		}
+	}
+	return stringCount == 1
 }
 
 func extractNumberSet(frame *data.Frame) ([]mathexp.Number, error) {
