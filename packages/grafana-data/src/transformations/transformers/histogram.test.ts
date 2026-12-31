@@ -10,6 +10,8 @@ import {
   type HistogramFields,
   joinHistograms,
   getHistogramFields,
+  incrRoundDn,
+  incrRoundUp,
 } from './histogram';
 
 describe('histogram frames frames', () => {
@@ -1127,5 +1129,51 @@ describe('joinHistograms', () => {
         counts: result.counts.map((f) => f.values),
       }).toEqual(tc.expected);
     });
+  });
+
+  it('places decimal boundary values into their own buckets without float floor drift', () => {
+    const decimalSeries = toDataFrame({
+      fields: [{ name: 'Value', type: FieldType.number, values: [0.2, 0.3, 0.4, 0.6, 0.7] }],
+    });
+
+    const out = buildHistogram([decimalSeries], { bucketSize: 0.1 });
+    expect(out).not.toBeNull();
+    const frame = histogramFieldsToFrame(out!);
+
+    expect(frame.fields[0].values).toEqual([0.2, 0.3, 0.4, 0.6, 0.7]);
+    expect(frame.fields[2].values).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it('preserves decimal boundaries with a bucket offset', () => {
+    const decimalSeries = toDataFrame({
+      fields: [{ name: 'Value', type: FieldType.number, values: [0.3, 0.4, 0.7] }],
+    });
+
+    const out = buildHistogram([decimalSeries], { bucketSize: 0.1, bucketOffset: 0.1 });
+    expect(out).not.toBeNull();
+    const frame = histogramFieldsToFrame(out!);
+
+    expect(frame.fields[0].values).toEqual([0.3, 0.4, 0.7]);
+    expect(frame.fields[2].values).toEqual([1, 1, 1]);
+  });
+
+  it('does not mis-bucket values just below a large increment boundary', () => {
+    const largeSeries = toDataFrame({
+      fields: [{ name: 'Value', type: FieldType.number, values: [0, 1e10 - 0.5, 1e10] }],
+    });
+
+    const out = buildHistogram([largeSeries], { bucketSize: 1e10 });
+    expect(out).not.toBeNull();
+    const frame = histogramFieldsToFrame(out!);
+
+    expect(frame.fields[0].values).toEqual([0, 1e10]);
+    expect(frame.fields[2].values).toEqual([2, 1]);
+  });
+
+  it('preserves values adjacent to a large bucket boundary', () => {
+    expect(incrRoundDn(1e16 - 2, 1e16)).toBe(0);
+    expect(incrRoundUp(1e16 + 2, 1e16)).toBe(2e16);
+    expect(incrRoundDn(0.3, 0.1)).toBeCloseTo(0.3);
+    expect(incrRoundDn(100000.7, 0.1)).toBeCloseTo(100000.7, 8);
   });
 });
