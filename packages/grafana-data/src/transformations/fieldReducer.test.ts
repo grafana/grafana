@@ -306,6 +306,25 @@ describe('fieldReducer.ts', () => {
       expect(reduce(someNulls, ReducerID.median)).toEqual(2);
     });
 
+    it.each([
+      [ReducerID.median, 30],
+      [ReducerID.p50, 30],
+      [ReducerID.p95, 50],
+      [ReducerID.variance, 200],
+    ])('%s should ignore NaN and undefined', (id, expected) => {
+      const field = createField('y', [10, 50, NaN, 20, undefined, 30, 40]);
+      expect(reduce(field, id)).toBeCloseTo(expected);
+    });
+
+    it.each([
+      [ReducerID.p95, undefined],
+      [ReducerID.variance, 0],
+      [ReducerID.stdDev, 0],
+    ])('%s of only NaN should be the same as of only nulls', (id, expected) => {
+      expect(reduce(createField('y', [NaN, NaN]), id)).toEqual(expected);
+      expect(reduce(createField('y', [null, null], FieldType.number), id)).toEqual(expected);
+    });
+
     it('delta should not baseline at initial value', () => {
       const someNulls = createField('y', [67, 71, 66]);
       someNulls.config.nullValueMode = NullValueMode.AsZero;
