@@ -27,10 +27,16 @@ export const CorrelationEditorModeBar = ({ panes }: { panes: Array<[string, Expl
   const [saveMessage, setSaveMessage] = useState<string | undefined>(undefined); // undefined means do not show
 
   // handle refreshing and closing the tab
-  useBeforeUnload(correlationDetails?.correlationDirty || false, 'Save correlation?');
+  useBeforeUnload(
+    correlationDetails?.correlationDirty || false,
+    t('explore.correlation-editor-mode-bar.before-unload-save-correlation', 'Save correlation?')
+  );
   useBeforeUnload(
     (!correlationDetails?.correlationDirty && correlationDetails?.queryEditorDirty) || false,
-    'The query editor was changed. Save correlation before continuing?'
+    t(
+      'explore.correlation-editor-mode-bar.before-unload-query-changed',
+      'The query editor was changed. Save correlation before continuing?'
+    )
   );
 
   // decide if we are displaying prompt, perform action if not
@@ -185,7 +191,10 @@ export const CorrelationEditorModeBar = ({ panes }: { panes: Array<[string, Expl
             correlationDetails?.editorMode &&
             correlationDetails?.correlationDirty
           ) {
-            return 'You have unsaved correlation data. Continue?';
+            return t(
+              'explore.correlation-editor-mode-bar.prompt-unsaved-correlation',
+              'You have unsaved correlation data. Continue?'
+            );
           } else {
             return true;
           }
