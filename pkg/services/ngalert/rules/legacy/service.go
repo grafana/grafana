@@ -588,11 +588,8 @@ func keepStoredFields(rule *models.AlertRule, storedRule *models.AlertRule, opts
 		rule.IntervalSeconds = storedRule.IntervalSeconds
 	}
 
-	// Currently metadata contains only editor settings, so we can just copy it.
-	// If we add more fields to metadata, we might need to handle them separately,
-	// and/or merge or update their values.
-	if rule.Metadata == (models.AlertRuleMetadata{}) {
-		rule.Metadata = storedRule.Metadata
+	if rule.Metadata.EditorSettings == (models.EditorSettings{}) {
+		rule.Metadata.EditorSettings = storedRule.Metadata.EditorSettings
 	}
 }
 

@@ -360,11 +360,21 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 
 	t.Run("a managed group can be imported again as editable", func(t *testing.T) {
 		group := recordAndAlert("managed-to-editable")
+		editable := map[string]string{disableProvenanceHeader: "true"}
 		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, nil))
-		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, map[string]string{disableProvenanceHeader: "true"}))
-		for _, r := range alertsIn(t, group.Name) {
-			require.Empty(t, r.GetProvenanceStatus())
-		}
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, editable))
+
+		alerts, recordings := alertsIn(t, group.Name), recordingIn(t, group.Name)
+		require.Len(t, alerts, 1)
+		require.Len(t, recordings, 1)
+		require.Empty(t, alerts[0].GetProvenanceStatus())
+		require.Empty(t, recordings[0].GetProvenanceStatus())
+		require.NotContains(t, alerts[0].Annotations, v1beta1.PrometheusRuleDefinitionAnnotationKey)
+		require.NotContains(t, recordings[0].Annotations, v1beta1.PrometheusRuleDefinitionAnnotationKey)
+
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, editable))
+		require.Equal(t, alerts[0].ResourceVersion, alertsIn(t, group.Name)[0].ResourceVersion, "an identical re-import writes nothing")
+		require.Equal(t, recordings[0].ResourceVersion, recordingIn(t, group.Name)[0].ResourceVersion, "an identical re-import writes nothing")
 	})
 
 	t.Run("deleting the namespace deletes its converted rules", func(t *testing.T) {
