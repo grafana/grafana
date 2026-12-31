@@ -436,8 +436,6 @@ export const FlagKeys = {
   TextNewFeatures: "text.newFeatures",
   /** Enables unified navbars */
   UnifiedNavbars: "unifiedNavbars",
-  /** Routes short URL requests from /api to the /apis endpoint in the frontend. Depends on kubernetesShortURLs */
-  UseKubernetesShortURLsAPI: "useKubernetesShortURLsAPI",
   /** Allows authenticated API calls in actions */
   VizActionsAuth: "vizActionsAuth",
 } as const;
@@ -2761,17 +2759,6 @@ export const useFlagTextNewFeatures = (options?: ReactFlagEvaluationOptions): bo
  */
 export const useFlagUnifiedNavbars = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("unifiedNavbars", false, options).value;
-};
-
-/**
- * Routes short URL requests from /api to the /apis endpoint in the frontend. Depends on kubernetesShortURLs
- *
- * **Details:**
- * - flag key: `useKubernetesShortURLsAPI`
- * - default value: `true`
- */
-export const useFlagUseKubernetesShortURLsAPI = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("useKubernetesShortURLsAPI", true, options).value;
 };
 
 /**

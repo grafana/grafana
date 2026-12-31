@@ -7545,7 +7545,8 @@
       "metadata": {
         "name": "useKubernetesShortURLsAPI",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2025-08-29T14:46:39Z"
+        "creationTimestamp": "2025-08-29T14:46:39Z",
+        "deletionTimestamp": "2026-12-28T17:37:14Z"
       },
       "spec": {
         "description": "Routes short URL requests from /api to the /apis endpoint in the frontend. Depends on kubernetesShortURLs",
