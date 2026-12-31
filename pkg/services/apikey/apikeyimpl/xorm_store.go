@@ -9,6 +9,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/apikey"
 	"github.com/grafana/grafana/pkg/services/quota"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/sql/sqltemplate"
 )
@@ -74,12 +75,25 @@ func (ss *sqlStore) AddAPIKey(ctx context.Context, cmd *apikey.AddCommand) (res 
 		}
 
 		if _, err := sess.Table(dbHelper.Table("api_key")).Insert(&t); err != nil {
-			return fmt.Errorf("%s: %w", "failed to insert token", err)
+			return mapAPIKeyInsertError(dbHelper.DB.GetDialect(), err)
 		}
 		res = &t
 		return nil
 	})
 	return res, err
+}
+
+// mapAPIKeyInsertError maps a failed api_key insert to the same error the
+// existence pre-check in [sqlStore.AddAPIKey] returns. The pre-check can race
+// with a concurrent insert with the same (org_id, name), in which case the
+// insert fails with a unique constraint violation. Callers rely on
+// [apikey.ErrDuplicate] to respond with a typed conflict instead of a
+// generic error.
+func mapAPIKeyInsertError(dialect migrator.Dialect, err error) error {
+	if dialect.IsUniqueConstraintViolation(err) {
+		return apikey.ErrDuplicate
+	}
+	return fmt.Errorf("%s: %w", "failed to insert token", err)
 }
 
 func (ss *sqlStore) GetApiKeyByName(ctx context.Context, query *apikey.GetByNameQuery) (res *apikey.APIKey, err error) {

@@ -2,15 +2,19 @@ package apikeyimpl
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"regexp"
 	"sync"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/db/dbtest"
+	"github.com/grafana/grafana/pkg/services/apikey"
 	"github.com/grafana/grafana/pkg/services/quota"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
@@ -121,4 +125,23 @@ func TestStoreUsesProviderTables(t *testing.T) {
 
 	require.Equal(t, 3, calls)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+func TestMapAPIKeyInsertError(t *testing.T) {
+	t.Run("unique constraint violation is mapped to ErrDuplicate", func(t *testing.T) {
+		duplicate := &pq.Error{Code: "23505"}
+		require.Equal(t, apikey.ErrDuplicate, mapAPIKeyInsertError(migrator.NewPostgresDialect(), duplicate))
+	})
+
+	t.Run("wrapped unique constraint violation is mapped to ErrDuplicate", func(t *testing.T) {
+		duplicate := fmt.Errorf("failed to insert token: %w", &pq.Error{Code: "23505"})
+		require.Equal(t, apikey.ErrDuplicate, mapAPIKeyInsertError(migrator.NewPostgresDialect(), duplicate))
+	})
+
+	t.Run("other errors are wrapped and preserved", func(t *testing.T) {
+		cause := errors.New("connection refused")
+		err := mapAPIKeyInsertError(migrator.NewPostgresDialect(), cause)
+		require.ErrorIs(t, err, cause)
+		require.ErrorContains(t, err, "failed to insert token")
+	})
 }
