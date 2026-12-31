@@ -384,3 +384,90 @@ func TestParseFileResource(t *testing.T) {
 		require.Contains(t, err.Error(), "file does not contain a valid resource")
 	})
 }
+
+func TestDecodeYAMLObject_YAML12KeysAndValues(t *testing.T) {
+	t.Run("preserves bare y key in gridPos and N/Y refId values", func(t *testing.T) {
+		yamlData := []byte(`apiVersion: dashboard.grafana.app/v1
+kind: Dashboard
+metadata:
+  name: test-dashboard
+spec:
+  title: Test Dashboard
+  editable: true
+  liveNow: false
+  panels:
+    - id: 1
+      type: timeseries
+      gridPos:
+        h: 8
+        w: 12
+        x: 0
+        y: 0
+      targets:
+        - refId: N
+        - refId: Y
+        - refId: on
+        - refId: off
+        - refId: yes
+        - refId: no
+`)
+
+		obj, gvk, err := DecodeYAMLObject(bytes.NewReader(yamlData))
+		require.NoError(t, err)
+		require.Equal(t, &schema.GroupVersionKind{
+			Group:   "dashboard.grafana.app",
+			Version: "v1",
+			Kind:    "Dashboard",
+		}, gvk)
+		require.NotNil(t, obj)
+
+		spec, ok := obj.Object["spec"].(map[string]any)
+		require.True(t, ok)
+		require.Equal(t, true, spec["editable"])
+		require.Equal(t, false, spec["liveNow"])
+
+		panels, ok := spec["panels"].([]any)
+		require.True(t, ok)
+		require.Len(t, panels, 1)
+
+		panel, ok := panels[0].(map[string]any)
+		require.True(t, ok)
+
+		gridPos, ok := panel["gridPos"].(map[string]any)
+		require.True(t, ok)
+		require.NotContains(t, gridPos, "true")
+		require.Equal(t, int64(0), gridPos["y"])
+		require.Equal(t, int64(0), gridPos["x"])
+		require.Equal(t, int64(8), gridPos["h"])
+		require.Equal(t, int64(12), gridPos["w"])
+
+		targets, ok := panel["targets"].([]any)
+		require.True(t, ok)
+		require.Len(t, targets, 6)
+		expectedRefIDs := []string{"N", "Y", "on", "off", "yes", "no"}
+		for i, expected := range expectedRefIDs {
+			target, ok := targets[i].(map[string]any)
+			require.True(t, ok)
+			require.Equal(t, expected, target["refId"])
+		}
+	})
+}
+
+func TestYAMLToJSONDuplicateKeys(t *testing.T) {
+	data, err := yamlToJSON([]byte(`
+first: &first {a: y, shared: old}
+second: &second {b: n, shared: new}
+spec:
+  <<: *first
+  <<: *second
+  y: 1
+  y: 2
+  b: explicit
+`))
+	require.NoError(t, err)
+	require.JSONEq(t, `{
+ "first":{"a":"y","shared":"old"},
+ "second":{"b":"n","shared":"new"},
+ "spec":{"a":"y","b":"explicit","shared":"new","y":2}
+ }`, string(data))
+}
