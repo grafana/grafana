@@ -31,7 +31,7 @@ func TestSnapshotDoesNotMutateCachedSources(t *testing.T) {
 		cache.Set(key, grants, ac.PermissionCacheTTL)
 		want = append(want, grants...)
 	}
-	loader := legacypermissions.NewLoader(nil, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), cache, loaderConfig(true), &enforcementLicense{enabled: true}, nil)
+	loader := legacypermissions.NewLoader(nil, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), cache, loaderConfig(true), &enforcementLicense{enabled: true})
 	first, err := loader.GetUserPermissions(t.Context(), requester, ac.Options{})
 	require.NoError(t, err)
 	require.Equal(t, want, first)

@@ -77,7 +77,7 @@ func TestIntegrationLegacyCheckGlobalParity(t *testing.T) {
 				license.On("FeatureEnabled", "accesscontrol.enforcement").Return(enterprise)
 				cfg := setting.NewCfg()
 				cfg.RBAC.PermissionCache = cached
-				loader := legacypermissions.NewLoader(database, catalog, actions, localcache.New(0, 0), cfg, license, nil)
+				loader := legacypermissions.NewLoader(database, catalog, actions, localcache.New(0, 0), cfg, license)
 				s, scopeResolverErr := setupService().WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
 				require.NoError(t, scopeResolverErr)
 
@@ -320,7 +320,7 @@ func TestIntegrationLegacyCheckGlobalManagedPermissions(t *testing.T) {
 			license.On("FeatureEnabled", "accesscontrol.enforcement").Return(true)
 			cfg := setting.NewCfg()
 			cfg.RBAC.PermissionCache = cached
-			loader := legacypermissions.NewLoader(database, legacypermissions.NewRoleCatalog(), actions, localcache.New(0, 0), cfg, license, nil)
+			loader := legacypermissions.NewLoader(database, legacypermissions.NewRoleCatalog(), actions, localcache.New(0, 0), cfg, license)
 			service, scopeResolverErr := setupService().WithLegacyScopeResolvers(accesscontrol.NewScopeResolverRegistry(), types.OrgNamespaceFormatter)
 			require.NoError(t, scopeResolverErr)
 

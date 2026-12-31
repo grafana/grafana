@@ -1,25 +1,14 @@
 package server
 
 import (
-	"context"
-	"fmt"
-	"slices"
 	"testing"
 
 	authzv1 "github.com/grafana/authlib/authz/proto/v1"
-	authlib "github.com/grafana/authlib/types"
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/services/accesscontrol"
-	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
-	"github.com/grafana/grafana/pkg/services/accesscontrol/ossaccesscontrol"
-	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	v1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
-	zclient "github.com/grafana/grafana/pkg/services/authz/zanzana/client"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/common"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -132,67 +121,6 @@ func TestIntegrationDatasourceRolePermissions(t *testing.T) {
 							require.NoError(t, err)
 							require.Equal(t, tc.allowed && (uid == "ds1" || scope == "datasources:*"), result.GetAllowed())
 						})
-					}
-				}
-			})
-		}
-	}
-}
-
-// Forward the permission RPC to the real server while retaining the client interface.
-type datasourcePermissionClient struct {
-	zclient.NoopClient
-	server *Server
-}
-
-func (c datasourcePermissionClient) GetUserPermissions(ctx context.Context, id authlib.AuthInfo, req authlib.GetUserPermissionsRequest) (authlib.GetUserPermissionsResponse, error) {
-	caller, _ := authlib.AuthInfoFrom(newContextWithNamespace())
-	stream := &permissionResponseStream{ctx: authlib.WithAuthInfo(ctx, caller)}
-	if err := c.server.GetUserPermissions(&authzv1.GetUserPermissionsRequest{
-		Namespace: req.Namespace, Subject: id.GetUID(), Teams: id.GetGroups(),
-	}, stream); err != nil {
-		return authlib.GetUserPermissionsResponse{}, err
-	}
-	result := authlib.GetUserPermissionsResponse{}
-	for _, permission := range stream.permissions {
-		result.Permissions = append(result.Permissions, authlib.Permission{Action: permission.Action, Scope: permission.Scope})
-	}
-	return result, nil
-}
-
-func TestIntegrationDatasourceQueryMatchesRBACActionSet(t *testing.T) {
-	testutil.SkipIntegrationTestInShortMode(t)
-	for _, withRead := range []bool{false, true} {
-		for _, scope := range []string{"datasources:uid:ds1", "datasources:*"} {
-			t.Run(fmt.Sprintf("%s/read=%t", scope, withRead), func(t *testing.T) {
-				srv := setupOpenFGAServer(t)
-				permissions := []*v1.RolePermission{{Action: "datasources:query", Scope: scope}}
-				legacy := []accesscontrol.Permission{{Action: "datasources:query", Scope: scope}}
-				if withRead {
-					permissions = append(permissions, &v1.RolePermission{Action: "datasources:read", Scope: "datasources:uid:ds2"})
-					legacy = append(legacy, accesscontrol.Permission{Action: "datasources:read", Scope: "datasources:uid:ds2"})
-				}
-				tuples, err := zanzana.RoleToTuples("query-role", permissions)
-				require.NoError(t, err)
-				tuples = append(tuples, common.NewTuple("user:datasource-user", "assignee", "role:query-role"))
-				setupOpenFGADatabase(t, srv, tuples)
-				resolver := acimpl.NewZanzanaPermissionResolver(&datasourcePermissionClient{server: srv}, nil, nil, false)
-				usr := &identity.StaticRequester{Type: "user", UserUID: "datasource-user", OrgID: 1, Namespace: namespace}
-				actions := resourcepermissions.NewInMemoryActionSetStore()
-				actions.StoreActionSet("datasources:query", ossaccesscontrol.DatasourceQueryActions)
-				expected := actions.ExpandActionSetsWithFilter(legacy, func(string) bool { return true })
-				if scope == "datasources:*" {
-					// A wildcard read grant already includes the explicit ds2 grant.
-					expected = slices.DeleteFunc(expected, func(p accesscontrol.Permission) bool { return p.Scope == "datasources:uid:ds2" })
-				}
-				resolved, err := resolver.ResolveCurrentUserPermissions(newContextWithNamespace(), usr, false)
-				require.NoError(t, err)
-				require.ElementsMatch(t, expected, resolved)
-				perms := resolver.MergeCurrentUser(newContextWithNamespace(), usr, legacy, log.NewNopLogger(), false)
-				for _, action := range []string{"datasources:read", "datasources:query", "datasources:write"} {
-					for _, uid := range []string{"ds1", "ds2", "ds3"} {
-						evaluator := accesscontrol.EvalPermission(action, "datasources:uid:"+uid)
-						require.Equal(t, evaluator.Evaluate(accesscontrol.GroupScopesByActionContext(t.Context(), expected)), evaluator.Evaluate(accesscontrol.GroupScopesByActionContext(t.Context(), perms)), "%s on %s", action, uid)
 					}
 				}
 			})

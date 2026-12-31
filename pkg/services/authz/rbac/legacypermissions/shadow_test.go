@@ -29,8 +29,7 @@ func TestIntegrationShadowDoesNotWritePermissionCache(t *testing.T) {
 					sql := db.NewTestStore(t)
 					cache := localcache.New(0, 0)
 					cfg := loaderConfig(true)
-					migrated := &migratedGrants{permissions: []ac.Permission{{Action: "folders:read", Scope: "folders:uid:migrated"}}}
-					loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), cache, cfg, &enforcementLicense{enabled: enterprise}, migrated)
+					loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), cache, cfg, &enforcementLicense{enabled: enterprise})
 					seedGrant(t, sql, "managed:shadow", 1, 7, ac.Permission{Action: "folders:read", Scope: "folders:uid:shadow"})
 					require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 						var role ac.Role
@@ -46,7 +45,6 @@ func TestIntegrationShadowDoesNotWritePermissionCache(t *testing.T) {
 						ac.GetBasicRolePermissionCacheKey("Viewer", 1),
 						ac.GetTeamPermissionCacheKey(10, 1),
 						ac.GetUserDirectPermissionCacheKey(usr),
-						ac.GetZanzanaUserPermissionCacheKey(usr),
 					}
 					sentinel := []ac.Permission{{Action: "sentinel", Scope: "unchanged"}}
 					if warm {

@@ -19,7 +19,6 @@ import (
 	"github.com/grafana/authlib/cache"
 	"github.com/grafana/authlib/types"
 
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -48,7 +47,6 @@ type Service struct {
 	folderStore              store.FolderStore
 	permissionStore          store.PermissionStore
 	userPermissionsEvaluator accesscontrol.UserPermissionsEvaluator
-	userPermissionsResolver  UserPermissionsResolver
 	actionResolver           accesscontrol.ActionResolver
 	legacyScopeResolvers     *accesscontrol.ScopeResolverRegistry
 	legacyScopeNamespace     types.NamespaceFormatter
@@ -76,11 +74,6 @@ type Service struct {
 	teamIDCache     cacheWrap[map[int64]string]
 }
 
-type UserPermissionsResolver interface {
-	ResolveCurrentUserPermissions(ctx context.Context, user identity.Requester, skipCache bool) ([]accesscontrol.Permission, error)
-	ResolvePermissionScopes(context.Context, identity.Requester, []accesscontrol.Permission) ([]accesscontrol.Permission, error)
-}
-
 type Settings struct {
 	AnonOrgRole string
 	// CacheTTL is the time to live for the permission cache entries.
@@ -97,7 +90,6 @@ func NewService(
 	identityStore legacy.LegacyIdentityStore,
 	permissionStore store.PermissionStore,
 	userPermissionsEvaluator accesscontrol.UserPermissionsEvaluator,
-	userPermissionsResolver UserPermissionsResolver,
 	actionResolver accesscontrol.ActionResolver,
 	logger log.Logger,
 	tracer tracing.Tracer,
@@ -116,7 +108,6 @@ func NewService(
 		identityStore:            identityStore,
 		settings:                 settings,
 		userPermissionsEvaluator: userPermissionsEvaluator,
-		userPermissionsResolver:  userPermissionsResolver,
 		logger:                   logger,
 		tracer:                   tracer,
 		metrics:                  newMetrics(reg),

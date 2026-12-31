@@ -30,12 +30,11 @@ type PermissionSearch struct {
 	actions       ac.ActionResolver
 	cache         *localcache.CacheService
 	scopeResolver legacyscopes.ScopeResolver
-	zanzana       *ZanzanaPermissionResolver
 	log           log.Logger
 }
 
-func NewPermissionSearch(store SearchStore, basicRoles func() map[string][]ac.Permission, actions ac.ActionResolver, cache *localcache.CacheService, scopeResolver legacyscopes.ScopeResolver, zanzana *ZanzanaPermissionResolver, logger log.Logger) *PermissionSearch {
-	return &PermissionSearch{store: store, basicRoles: basicRoles, actions: actions, cache: cache, scopeResolver: scopeResolver, zanzana: zanzana, log: logger}
+func NewPermissionSearch(store SearchStore, basicRoles func() map[string][]ac.Permission, actions ac.ActionResolver, cache *localcache.CacheService, scopeResolver legacyscopes.ScopeResolver, logger log.Logger) *PermissionSearch {
+	return &PermissionSearch{store: store, basicRoles: basicRoles, actions: actions, cache: cache, scopeResolver: scopeResolver, log: logger}
 }
 
 func (s *PermissionSearch) Search(ctx context.Context, usr identity.Requester, options ac.SearchOptions, enforced bool) (map[int64][]ac.Permission, error) {
@@ -68,15 +67,6 @@ func (s *PermissionSearch) Search(ctx context.Context, usr identity.Requester, o
 	}
 
 	options.Scope = originalScope
-	if shadow.IsShadow(ctx) && s.zanzana != nil {
-		migrated, err := s.zanzana.SearchUsersPermissions(ctx, usr, usr.GetOrgID(), options)
-		if err != nil {
-			return nil, err
-		}
-		results = MergePermissions(results, migrated)
-	} else {
-		results = s.zanzana.MergeSearch(ctx, usr, usr.GetOrgID(), options, results, s.log)
-	}
 	return legacyscopes.ResolveSearchScopes(ctx, usr, originalScope, s.scopeResolver, results)
 }
 

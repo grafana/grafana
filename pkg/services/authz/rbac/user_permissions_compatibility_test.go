@@ -64,7 +64,7 @@ func permissionRPC(t *testing.T, sql db.DB, evaluator ac.UserPermissionsEvaluato
 	tracer := tracing.InitializeTracerForTest()
 	provider := legacysql.NewDatabaseProvider(sql)
 	service := rbac.NewService(provider, nil, legacy.NewLegacySQLStores(provider),
-		store.NewSQLPermissionStore(provider, tracer, false), evaluator, nil, nil,
+		store.NewSQLPermissionStore(provider, tracer, false), evaluator, nil,
 		log.New("permission-contract"), tracer, prometheus.NewRegistry(),
 		cache.NewLocalCache(cache.Config{Expiry: time.Minute, CleanupInterval: time.Minute}),
 		rbac.Settings{AnonOrgRole: "Viewer", CacheTTL: time.Minute})
@@ -122,7 +122,7 @@ func TestIntegrationUserPermissionsRPCCompatibility(t *testing.T) {
 			previous, initErr := acimpl.ProvideOSSService(cfg, database.ProvideService(sql), actions, localcache.New(0, 0),
 				features, tracing.InitializeTracerForTest(), sql, nil, nil, localPermissionsFeatures{}, nil, catalog)
 			require.NoError(t, initErr)
-			loader := legacypermissions.NewLoader(sql, catalog, actions, localcache.New(0, 0), cfg, &licensing.OSSLicensingService{}, nil)
+			loader := legacypermissions.NewLoader(sql, catalog, actions, localcache.New(0, 0), cfg, &licensing.OSSLicensingService{})
 			caller := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 				Claims: jwt.Claims{Subject: "access-policy:grafana"},
 				Rest:   authn.AccessTokenClaims{Namespace: "default", Permissions: []string{"authz.grafana.app/userpermissions:get"}},

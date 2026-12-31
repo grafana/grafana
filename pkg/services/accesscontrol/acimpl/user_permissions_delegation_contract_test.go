@@ -50,7 +50,7 @@ func TestIntegrationGetUserPermissions_ContractDelegationPrecedence(t *testing.T
 						s.SetUserPermissionsClient(client)
 					}
 					requester := &identity.StaticRequester{Type: types.TypeUser, UserID: 7, UserUID: "seven", OrgID: route.orgID}
-					options := ac.Options{ReloadCache: true, SkipZanzanaCache: true}
+					options := ac.Options{ReloadCache: true}
 					got, err := s.GetUserPermissions(t.Context(), requester, options)
 					if !route.remote {
 						require.NoError(t, err)

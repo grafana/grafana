@@ -116,11 +116,10 @@ func (s *embeddedServer) LegacySearchUsersPermissions(req *authzv1.LegacySearchU
 	search := *s.loader.search
 	fallback := !enforced && s.loader.license.Edition() != licensing.OpenSourceEdition
 	if fallback {
-		// Enterprise's unlicensed fallback uses an OSS service without these dependencies.
+		// Enterprise's unlicensed fallback uses an OSS service without this dependency.
 		// The caller performs the outer normalization for authoritative reads.
 		// Shadow comparisons need the same normalization before streaming.
 		search.scopeResolver = nil
-		search.zanzana = nil
 	}
 	results, err := search.Search(ctx, caller, accesscontrol.SearchOptions{
 		UserID: req.UserId, Action: req.Action, ActionPrefix: req.ActionPrefix, Scope: req.Scope,

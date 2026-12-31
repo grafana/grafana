@@ -68,11 +68,11 @@ func TestIntegrationGetUserPermissionsSources(t *testing.T) {
 				resolver := resourcepermissions.NewActionSetService()
 				resolver.StoreActionSet("folders:view", []string{"folders:read", "dashboards:read"})
 				loader := legacypermissions.NewLoader(sql, catalog, resolver, localcache.New(0, 0),
-					loaderConfig(cached), &enforcementLicense{enabled: enterprise}, nil,
+					loaderConfig(cached), &enforcementLicense{enabled: enterprise},
 				)
 				if mode == "standalone" {
 					loader = legacypermissions.NewEnforcedLoader(legacysql.NewDatabaseProvider(sql), resolver,
-						authcache.NewLocalCache(authcache.Config{}), loaderConfig(cached), nil, nil)
+						authcache.NewLocalCache(authcache.Config{}), loaderConfig(cached), nil)
 				}
 				seedGrant(t, sql, "managed:direct", 1, 7, accesscontrol.Permission{Action: "folders:view", Scope: "folders:uid:one"})
 				seedGrant(t, sql, "custom:direct", 1, 7, accesscontrol.Permission{Action: "users:create"})

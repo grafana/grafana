@@ -33,7 +33,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver/restcfg"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
-	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/legacyscopes"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
@@ -63,7 +62,7 @@ func ProvideService(
 	cfg *setting.Cfg, db db.DB, routeRegister routing.RouteRegister, cache *localcache.CacheService,
 	accessControl accesscontrol.AccessControl, userService user.Service, actionResolver accesscontrol.ActionResolver,
 	features featuremgmt.FeatureToggles, tracer tracing.Tracer, permRegistry permreg.PermissionRegistry,
-	lock *serverlock.ServerLockService, zanzanaClient zanzana.Client,
+	lock *serverlock.ServerLockService,
 	restConfigProvider restcfg.RestConfigProvider,
 	iamFeatures IAMFeatures,
 	legacyClient legacyclient.LegacyUserPermissionsClient, roleCatalog *legacypermissions.RoleCatalog,
@@ -111,11 +110,6 @@ func ProvideService(
 		if err := service.CleanupPluginRBAC(context.Background(), cfg.RBAC.PluginsCleanup...); err != nil {
 			return nil, err
 		}
-	}
-
-	//nolint:staticcheck // not yet migrated to OpenFeature
-	if features != nil && features.IsEnabledGlobally(featuremgmt.FlagZanzanaMergeUserPermissions) && zanzanaClient != nil {
-		service.zanzanaResolver = NewZanzanaPermissionResolver(zanzanaClient, userService, restConfigProvider, cfg.IDUseExternalGroupsForGroupsClaim)
 	}
 
 	return service, nil
@@ -187,7 +181,6 @@ type Service struct {
 	legacyShadow              *LegacyUserPermissionsShadow
 	legacyClient              legacyclient.LegacyUserPermissionsClient
 	userPermissionsClient     accesscontrol.UserPermissionsClient
-	zanzanaResolver           *ZanzanaPermissionResolver
 	scopeResolver             legacyscopes.ScopeResolver
 }
 
@@ -251,7 +244,7 @@ func (s *Service) getLocalUserPermissions(ctx context.Context, user identity.Req
 		return nil, err
 	}
 
-	return legacyscopes.ResolveUserScopes(ctx, user, s.scopeResolver, s.mergeZanzanaUserPermissions(ctx, user, permissions, options))
+	return legacyscopes.ResolveUserScopes(ctx, user, s.scopeResolver, permissions)
 }
 
 func (s *Service) GetRBACUserPermissions(ctx context.Context, user identity.Requester, options accesscontrol.Options) ([]accesscontrol.Permission, error) {
@@ -269,27 +262,6 @@ func (s *Service) GetRBACUserPermissions(ctx context.Context, user identity.Requ
 	}
 
 	return permissions, nil
-}
-
-func (s *Service) mergeZanzanaUserPermissions(ctx context.Context, user identity.Requester, legacy []accesscontrol.Permission, options accesscontrol.Options) []accesscontrol.Permission {
-	if s.zanzanaResolver == nil {
-		return legacy
-	}
-	// Request-supplied memberships must be composed again; principal grants remain cacheable.
-	if options.SkipZanzanaCache || s.cfg.IDUseExternalGroupsForGroupsClaim || !s.cfg.RBAC.PermissionCache || !user.HasUniqueId() {
-		return s.zanzanaResolver.MergeCurrentUser(ctx, user, legacy, s.log, options.ReloadCache)
-	}
-
-	zPerms, err := s.getCachedPermissions(ctx, accesscontrol.GetZanzanaUserPermissionCacheKey(user),
-		func(ctx context.Context) ([]accesscontrol.Permission, error) {
-			return s.zanzanaResolver.ResolveCurrentUserPermissions(ctx, user, options.ReloadCache)
-		}, options)
-	if err != nil {
-		s.log.Warn("could not get zanzana user permissions, using legacy only", "error", err)
-		return legacy
-	}
-
-	return MergeUserPermissions(legacy, zPerms)
 }
 
 func (s *Service) getUserPermissions(ctx context.Context, user identity.Requester, _ accesscontrol.Options) ([]accesscontrol.Permission, error) {
@@ -615,7 +587,6 @@ func (s *Service) getCachedTeamsPermissions(ctx context.Context, user identity.R
 
 func (s *Service) ClearUserPermissionCache(user identity.Requester) {
 	accesscontrol.ClearManagedPermissionCache(s.cache.ExclusiveDelete, accesscontrol.GetUserDirectPermissionCacheKey(user))
-	s.cache.ExclusiveDelete(accesscontrol.GetZanzanaUserPermissionCacheKey(user))
 }
 
 func (s *Service) DeleteUserPermissions(ctx context.Context, orgID int64, userID int64) error {
@@ -806,7 +777,7 @@ func (s *Service) permissionSearch() *legacypermissions.PermissionSearch {
 			roles[name] = slices.Clone(role.Permissions)
 		}
 		return roles
-	}, s.actionResolver, s.cache, s.scopeResolver, s.zanzanaResolver, s.log)
+	}, s.actionResolver, s.cache, s.scopeResolver, s.log)
 }
 
 // SearchUsersPermissions returns all users' permissions filtered by action prefixes.

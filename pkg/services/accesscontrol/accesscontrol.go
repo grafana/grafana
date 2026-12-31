@@ -96,8 +96,7 @@ type UserPermissionsEvaluator interface {
 }
 
 type Options struct {
-	ReloadCache      bool
-	SkipZanzanaCache bool
+	ReloadCache bool
 }
 
 type SearchOptions struct {

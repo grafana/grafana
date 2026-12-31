@@ -42,7 +42,7 @@ func TestIntegrationLoaderDiscardsPartialSQLResults(t *testing.T) {
 			})
 			loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(),
 				resourcepermissions.NewActionSetService(), localcache.New(0, 0),
-				loaderConfig(team), &licensing.OSSLicensingService{}, nil,
+				loaderConfig(team), &licensing.OSSLicensingService{},
 			)
 			requester := &user.SignedInUser{UserID: 7, OrgID: 1, OrgRole: org.RoleViewer}
 			boom := errors.New("driver lost connection after first row")

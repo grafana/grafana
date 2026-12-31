@@ -21,9 +21,9 @@ func (f localScopeResolver) ResolveScope(ctx context.Context, ns types.Namespace
 	return f(ctx, ns, ref)
 }
 
-func TestLocalPermissionLoaderAddsAliasesWithFlagAndNoZanzanaClient(t *testing.T) {
+func TestLocalPermissionLoaderAddsAliasesWithFlag(t *testing.T) {
 	store := &actest.FakeStore{ExpectedUserPermissions: []accesscontrol.Permission{{Action: "teams:read", Scope: "teams:id:42"}}}
-	service := setupServiceWithFakeStore(t, store, nil, nil)
+	service := setupServiceWithFakeStore(t, store)
 	service.scopeResolver = localScopeResolver(func(context.Context, types.NamespaceInfo, legacyscopes.ScopeReference) (string, error) {
 		return "platform", nil
 	})
@@ -45,7 +45,7 @@ func (s *aliasFilteringStore) SearchUsersPermissions(_ context.Context, _ int64,
 
 func TestPermissionSearchResolvesUIDFilterBeforeLegacyStorage(t *testing.T) {
 	store := &aliasFilteringStore{FakeStore: actest.FakeStore{ExpectedUsersRoles: map[int64][]string{2: {"Viewer"}}}, t: t}
-	service := setupServiceWithFakeStore(t, store, nil, nil)
+	service := setupServiceWithFakeStore(t, store)
 	service.roles = map[string]*accesscontrol.RoleDTO{"Viewer": {}}
 	service.scopeResolver = localScopeResolver(func(_ context.Context, _ types.NamespaceInfo, ref legacyscopes.ScopeReference) (string, error) {
 		if ref.Attribute == "uid" {
@@ -61,7 +61,7 @@ func TestPermissionSearchResolvesUIDFilterBeforeLegacyStorage(t *testing.T) {
 func TestLocalPermissionLoaderPreservesScopesWithFlagOff(t *testing.T) {
 	original := []accesscontrol.Permission{{Action: "teams:read", Scope: "teams:id:42"}}
 	store := &actest.FakeStore{ExpectedUserPermissions: original}
-	service := setupServiceWithFakeStore(t, store, nil, nil)
+	service := setupServiceWithFakeStore(t, store)
 	service.features = featuremgmt.WithFeatures()
 	service.scopeResolver = legacypermissions.NewPermissionScopeResolver(service.features, nil)
 	got, err := service.GetUserPermissions(t.Context(), &user.SignedInUser{OrgID: 1, UserID: 1, UserUID: "alice"}, accesscontrol.Options{})
@@ -94,7 +94,7 @@ func TestPermissionSearchSeparatesUserIDsAndUIDs(t *testing.T) {
 				ExpectedUsersRoles:       map[int64][]string{8: {"Viewer"}, 42: {"Viewer"}},
 				ExpectedUsersPermissions: map[int64][]accesscontrol.Permission{8: {permission}, 42: {permission}},
 			}
-			service := setupServiceWithFakeStore(t, store, nil, nil)
+			service := setupServiceWithFakeStore(t, store)
 			service.roles = map[string]*accesscontrol.RoleDTO{"Viewer": {}}
 			service.scopeResolver = nil
 			if tc.resolve {

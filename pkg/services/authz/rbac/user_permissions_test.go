@@ -106,10 +106,10 @@ func TestService_GetUserPermissionsUsesLocalEvaluator(t *testing.T) {
 	require.True(t, evaluator.user.GetIsGrafanaAdmin())
 	require.Equal(t, "org-12", evaluator.user.GetNamespace())
 	require.Equal(t, []int64{7, 9}, evaluator.teams)
-	require.Equal(t, accesscontrol.Options{ReloadCache: true, SkipZanzanaCache: true}, evaluator.options)
+	require.Equal(t, accesscontrol.Options{ReloadCache: true}, evaluator.options)
 }
 
-func TestService_GetUserPermissionsMergesZanzanaPermissions(t *testing.T) {
+func TestService_GetUserPermissionsReturnsStorePermissions(t *testing.T) {
 	service := setupService()
 	service.store = &fakeStore{
 		userID:    &store.UserIdentifiers{UID: "test-uid", ID: 42},
@@ -119,12 +119,6 @@ func TestService_GetUserPermissionsMergesZanzanaPermissions(t *testing.T) {
 	service.permissionStore = &snapshotPermissionStore{permissions: []accesscontrol.Permission{
 		{Action: "dashboards:read", Scope: "dashboards:*"},
 	}}
-	resolver := &recordingUserPermissionsResolver{permissions: []accesscontrol.Permission{
-		{Action: "dashboards:read", Scope: "dashboards:*"},
-		{Action: "folders:write", Scope: "folders:uid:zanzana"},
-	}}
-	service.userPermissionsResolver = resolver
-
 	caller := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Claims: jwt.Claims{Subject: types.NewTypeID(types.TypeAccessPolicy, "grafana")},
 		Rest: authn.AccessTokenClaims{
@@ -144,19 +138,14 @@ func TestService_GetUserPermissionsMergesZanzanaPermissions(t *testing.T) {
 	require.Len(t, stream.responses, 1)
 	require.ElementsMatch(t, []*authzv1.UserPermission{
 		{Action: "dashboards:read", Scope: "dashboards:*"},
-		{Action: "folders:write", Scope: "folders:uid:zanzana"},
 		{Action: "folders:read", Scope: "folders:uid:sharedwithme"},
 	}, stream.responses[0].Permissions)
-	require.Equal(t, []string{"team-uid"}, resolver.user.GetGroups())
 }
 
-func TestService_GetUserPermissionsMergesZanzanaPermissionsForAnonymous(t *testing.T) {
+func TestService_GetUserPermissionsReturnsStorePermissionsForAnonymous(t *testing.T) {
 	service := setupService()
 	service.permissionStore = &snapshotPermissionStore{permissions: []accesscontrol.Permission{
 		{Action: "dashboards:read", Scope: "dashboards:*"},
-	}}
-	service.userPermissionsResolver = &recordingUserPermissionsResolver{permissions: []accesscontrol.Permission{
-		{Action: "folders:write", Scope: "folders:uid:zanzana"},
 	}}
 
 	caller := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
@@ -171,40 +160,6 @@ func TestService_GetUserPermissionsMergesZanzanaPermissionsForAnonymous(t *testi
 	err := service.GetUserPermissions(&authzv1.GetUserPermissionsRequest{
 		Namespace: "org-12",
 		Subject:   "anonymous:0",
-	}, stream)
-
-	require.NoError(t, err)
-	require.Len(t, stream.responses, 1)
-	require.ElementsMatch(t, []*authzv1.UserPermission{
-		{Action: "dashboards:read", Scope: "dashboards:*"},
-		{Action: "folders:write", Scope: "folders:uid:zanzana"},
-		{Action: "folders:read", Scope: "folders:uid:sharedwithme"},
-	}, stream.responses[0].Permissions)
-}
-
-func TestService_GetUserPermissionsUsesRBACPermissionsWhenZanzanaFails(t *testing.T) {
-	service := setupService()
-	service.store = &fakeStore{
-		userID:    &store.UserIdentifiers{UID: "test-uid", ID: 42},
-		basicRole: &store.BasicRole{Role: "Viewer"},
-	}
-	service.permissionStore = &snapshotPermissionStore{permissions: []accesscontrol.Permission{
-		{Action: "dashboards:read", Scope: "dashboards:*"},
-	}}
-	service.userPermissionsResolver = &recordingUserPermissionsResolver{err: fmt.Errorf("zanzana unavailable")}
-
-	caller := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
-		Claims: jwt.Claims{Subject: types.NewTypeID(types.TypeAccessPolicy, "grafana")},
-		Rest: authn.AccessTokenClaims{
-			Namespace:   "org-12",
-			Permissions: []string{"authz.grafana.app/userpermissions:get"},
-		},
-	})
-	stream := &collectUserPermissionsStream{ctx: types.WithAuthInfo(t.Context(), caller)}
-
-	err := service.GetUserPermissions(&authzv1.GetUserPermissionsRequest{
-		Namespace: "org-12",
-		Subject:   "user:test-uid",
 	}, stream)
 
 	require.NoError(t, err)
@@ -437,20 +392,6 @@ func (e *recordingUserPermissionsEvaluator) GetLocalUserPermissions(_ context.Co
 	return e.permissions, nil
 }
 
-type recordingUserPermissionsResolver struct {
-	scopes      []accesscontrol.Permission
-	skipCache   bool
-	permissions []accesscontrol.Permission
-	user        identity.Requester
-	err         error
-}
-
-func (r *recordingUserPermissionsResolver) ResolveCurrentUserPermissions(_ context.Context, user identity.Requester, skipCache bool) ([]accesscontrol.Permission, error) {
-	r.user = user
-	r.skipCache = skipCache
-	return r.permissions, r.err
-}
-
 func (s *snapshotPermissionStore) GetUserPermissions(_ context.Context, _ types.NamespaceInfo, query store.PermissionsQuery) ([]accesscontrol.Permission, error) {
 	s.query = query
 	return s.permissions, nil
@@ -478,31 +419,6 @@ func (s *collectUserPermissionsStream) Context() context.Context {
 func (s *collectUserPermissionsStream) Send(response *authzv1.GetUserPermissionsResponse) error {
 	s.responses = append(s.responses, response)
 	return nil
-}
-
-func TestService_GetUserPermissionsForwardsPrincipalCacheBypass(t *testing.T) {
-	for _, subject := range []string{"user:test-uid", "anonymous:0"} {
-		for _, skip := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/skip=%t", subject, skip), func(t *testing.T) {
-				service := setupService()
-				service.store = &fakeStore{userID: &store.UserIdentifiers{UID: "test-uid", ID: 42}, basicRole: &store.BasicRole{Role: "Viewer"}}
-				service.identityStore = &fakeIdentityStore{}
-				service.permissionStore = &snapshotPermissionStore{}
-				resolver := &recordingUserPermissionsResolver{}
-				service.userPermissionsResolver = resolver
-				caller := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{Namespace: "org-12", Permissions: []string{"authz.grafana.app/userpermissions:get"}}})
-				stream := &collectUserPermissionsStream{ctx: types.WithAuthInfo(t.Context(), caller)}
-				require.NoError(t, service.GetUserPermissions(&authzv1.GetUserPermissionsRequest{Namespace: "org-12", Subject: subject, Options: &authzv1.GetUserPermissionsOptions{Skipcache: skip}}, stream))
-				require.NotNil(t, resolver.user)
-				require.Equal(t, skip, resolver.skipCache)
-			})
-		}
-	}
-}
-
-func (r *recordingUserPermissionsResolver) ResolvePermissionScopes(_ context.Context, _ identity.Requester, permissions []accesscontrol.Permission) ([]accesscontrol.Permission, error) {
-	r.scopes = permissions
-	return permissions, nil
 }
 
 func TestService_GetUserPermissionsRequiresServiceGrant(t *testing.T) {

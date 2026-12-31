@@ -205,7 +205,7 @@ func (l *Loader) streamPermissions(ctx context.Context, req *authzv1.LegacyGetUs
 		}
 		requester.remoteCacheKey = key
 	}
-	permissions, err := l.GetUserPermissions(ctx, requester, ac.Options{ReloadCache: req.ReloadCache, SkipZanzanaCache: req.SkipZanzanaCache})
+	permissions, err := l.GetUserPermissions(ctx, requester, ac.Options{ReloadCache: req.ReloadCache})
 	if err != nil {
 		return err
 	}

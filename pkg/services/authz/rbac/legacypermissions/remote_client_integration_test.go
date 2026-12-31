@@ -91,13 +91,13 @@ func TestIntegrationRemoteLegacyPermissionsThroughRouter(t *testing.T) {
 			return nil, status.Error(codes.Internal, "unexpected tenant")
 		}
 		return provider(ctx)
-	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), nil, nil)
+	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), nil)
 	remote := &countingClient{LegacyUserPermissionsClient: legacyclient.NewLegacyClient(startRemoteReplicaConnection(t, loader, grpc.WithPerRPCCredentials(testCredential{})))}
 
 	for ns, sql := range tenants {
 		cfg := loaderConfig(true)
 		cfg.StackID = strings.TrimPrefix(ns, "stacks-")
-		embedded := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &enforcementLicense{enabled: true}, nil), cfg)
+		embedded := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &enforcementLicense{enabled: true}), cfg)
 		router, err := acimpl.NewLegacyUserPermissionsRouter(embedded, remote)
 		require.NoError(t, err)
 		sharedWithMe := ac.Permission{Action: "folders:read", Scope: "folders:uid:sharedwithme"}

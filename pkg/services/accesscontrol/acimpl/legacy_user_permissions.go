@@ -74,11 +74,10 @@ func legacyUserPermissionsRequest(usr identity.Requester, options ac.Options, cf
 		groups = usr.GetExternalGroups()
 	}
 	return legacyclient.LegacyGetUserPermissionsRequest{
-		Namespace:        namespace,
-		GlobalOrg:        global,
-		NoOrgMembership:  noOrgMembership,
-		ReloadCache:      options.ReloadCache,
-		SkipZanzanaCache: options.SkipZanzanaCache,
+		Namespace:       namespace,
+		GlobalOrg:       global,
+		NoOrgMembership: noOrgMembership,
+		ReloadCache:     options.ReloadCache,
 		Identity: legacyclient.LegacyPermissionIdentity{
 			Type: usr.GetIdentityType(), UID: usr.GetIdentifier(), InternalID: internalID,
 			HasUniqueID: usr.HasUniqueId(), OrgRole: string(usr.GetOrgRole()), IsGrafanaAdmin: usr.GetIsGrafanaAdmin(),

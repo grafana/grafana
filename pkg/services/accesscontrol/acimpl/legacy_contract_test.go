@@ -33,11 +33,7 @@ func wireContractEmbeddedClient(s *Service) {
 	// Tests finish configuring the service before its first public enumeration.
 	// Thereafter the actual loader, transport and client live for the whole fixture.
 	s.legacyClient = contractEmbeddedClient{get: sync.OnceValue(func() legacyclient.LegacyUserPermissionsClient {
-		var migrated legacypermissions.MigratedPermissions
-		if s.zanzanaResolver != nil {
-			migrated = s.zanzanaResolver
-		}
-		return legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(s.sql, s.RoleCatalog(), s.actionResolver, s.cache, s.cfg, &licensing.OSSLicensingService{}, migrated), s.cfg)
+		return legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(s.sql, s.RoleCatalog(), s.actionResolver, s.cache, s.cfg, &licensing.OSSLicensingService{}), s.cfg)
 	})}
 }
 

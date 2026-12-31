@@ -65,7 +65,7 @@ func (c *LegacyClient) LegacyGetUserPermissions(ctx context.Context, caller type
 			TeamIds: slices.Clone(req.Identity.TeamIDs), Groups: slices.Clone(req.Identity.Groups),
 			CacheKey: cloneLegacyString(req.Identity.CacheKey), RequesterNamespace: cloneLegacyString(req.Identity.RequesterNamespace),
 		},
-		ReloadCache: req.ReloadCache, SkipZanzanaCache: req.SkipZanzanaCache,
+		ReloadCache: req.ReloadCache,
 	})
 	if err != nil {
 		span.RecordError(err)
