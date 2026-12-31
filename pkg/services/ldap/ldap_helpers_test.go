@@ -26,6 +26,31 @@ func TestIsMemberOf(t *testing.T) {
 	}
 }
 
+func TestIsSameDN(t *testing.T) {
+	tests := []struct {
+		a        string
+		b        string
+		expected bool
+	}{
+		{a: "cn=user,ou=people,dc=grafana,dc=org", b: "cn=user,ou=people,dc=grafana,dc=org", expected: true},
+		{a: "cn=user,ou=people,dc=grafana,dc=org", b: "CN=User,OU=People,DC=Grafana,DC=Org", expected: true},
+		{a: "cn=user,ou=people,dc=grafana,dc=org", b: "cn=user, ou=people, dc=grafana, dc=org", expected: true},
+		{a: "cn=user,ou=people,dc=grafana,dc=org", b: "cn=user,ou=partners,dc=grafana,dc=org", expected: false},
+		{a: "cn=user,ou=people,dc=grafana,dc=org", b: "cn=user,dc=grafana,dc=org", expected: false},
+		{a: "cn=user,ou=people,dc=grafana,dc=org", b: "cn=user2,ou=people,dc=grafana,dc=org", expected: false},
+		{a: "CORP\\user", b: "CORP\\user", expected: true},
+		{a: "CORP\\user", b: "cn=user,ou=people,dc=grafana,dc=org", expected: false},
+		{a: "cn=user,ou=people,dc=grafana,dc=org", b: "user@corp.example", expected: false},
+		{a: "user@corp.example", b: "USER@corp.example", expected: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(fmt.Sprintf("isSameDN(\"%s\", \"%s\") = %v", tc.a, tc.b, tc.expected), func(t *testing.T) {
+			assert.Equal(t, tc.expected, isSameDN(tc.a, tc.b))
+		})
+	}
+}
+
 func TestGetUsersIteration(t *testing.T) {
 	const pageSize = UsersMaxRequest
 	iterations := map[int]int{

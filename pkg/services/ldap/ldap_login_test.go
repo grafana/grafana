@@ -256,3 +256,175 @@ func TestServer_Login_UserWildcardBind(t *testing.T) {
 	assert.Equal(t, "pwd", authBindPassword)
 	assert.True(t, connection.BindCalled)
 }
+
+// TestServer_Login_SingleBind_EntrySelection covers the search that follows a
+// single bind: the entry that is signed in has to be the one the bind name
+// refers to when the search returns more than one entry.
+func TestServer_Login_SingleBind_EntrySelection(t *testing.T) {
+	newEntry := func(dn, email string) *ldap.Entry {
+		return &ldap.Entry{
+			DN: dn, Attributes: []*ldap.EntryAttribute{
+				{Name: "cn", Values: []string{"user"}},
+				{Name: "email", Values: []string{email}},
+			},
+		}
+	}
+
+	people := newEntry("cn=user,ou=people,dc=grafana,dc=org", "user@people.example")
+	partners := newEntry("cn=user,ou=partners,dc=grafana,dc=org", "user@partners.example")
+	partnersOtherSpelling := newEntry("CN=User, OU=Partners, DC=grafana, DC=org", "user@partners.example")
+	archive := newEntry("cn=user,ou=archive,dc=grafana,dc=org", "user@archive.example")
+
+	const (
+		dnTemplate  = "cn=%s,ou=partners,dc=grafana,dc=org"
+		dnBindName  = "cn=user,ou=partners,dc=grafana,dc=org"
+		adTemplate  = "CORP\\%s"
+		adBindName  = "CORP\\user"
+		upnTemplate = "%s@corp.example"
+		upnBindName = "user@corp.example"
+	)
+
+	tests := []struct {
+		name          string
+		bindDN        string
+		searchBaseDNs []string
+		entries       []*ldap.Entry
+		wantBindName  string
+		wantAuthID    string
+		wantEmail     string
+		wantErr       error
+	}{
+		{
+			name:          "DN template, bound entry is returned second",
+			bindDN:        dnTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{people, partners},
+			wantBindName:  dnBindName,
+			wantAuthID:    partners.DN,
+			wantEmail:     "user@partners.example",
+		},
+		{
+			name:          "DN template, bound entry is returned first",
+			bindDN:        dnTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{partners, people},
+			wantBindName:  dnBindName,
+			wantAuthID:    partners.DN,
+			wantEmail:     "user@partners.example",
+		},
+		{
+			name:          "DN template, bound entry differs in case and spacing",
+			bindDN:        dnTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{people, partnersOtherSpelling},
+			wantBindName:  dnBindName,
+			wantAuthID:    partnersOtherSpelling.DN,
+			wantEmail:     "user@partners.example",
+		},
+		{
+			name:          "DN template, several entries and none is the bound entry",
+			bindDN:        dnTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{people, archive},
+			wantBindName:  dnBindName,
+			wantErr:       ErrInvalidCredentials,
+		},
+		{
+			name:          "DN template, single entry",
+			bindDN:        dnTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{partners},
+			wantBindName:  dnBindName,
+			wantAuthID:    partners.DN,
+			wantEmail:     "user@partners.example",
+		},
+		{
+			name:          "down-level logon name template, single entry",
+			bindDN:        adTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{people},
+			wantBindName:  adBindName,
+			wantAuthID:    people.DN,
+			wantEmail:     "user@people.example",
+		},
+		{
+			name:          "user principal name template, single entry",
+			bindDN:        upnTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{people},
+			wantBindName:  upnBindName,
+			wantAuthID:    people.DN,
+			wantEmail:     "user@people.example",
+		},
+		{
+			name:          "down-level logon name template, same entry found under two search bases",
+			bindDN:        adTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org", "ou=people,dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{people},
+			wantBindName:  adBindName,
+			wantAuthID:    people.DN,
+			wantEmail:     "user@people.example",
+		},
+		{
+			name:          "down-level logon name template, several entries",
+			bindDN:        adTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{people, partners},
+			wantBindName:  adBindName,
+			wantErr:       ErrInvalidCredentials,
+		},
+		{
+			name:          "user principal name template, several entries",
+			bindDN:        upnTemplate,
+			searchBaseDNs: []string{"dc=grafana,dc=org"},
+			entries:       []*ldap.Entry{partners, people},
+			wantBindName:  upnBindName,
+			wantErr:       ErrInvalidCredentials,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			connection := &MockConnection{}
+			connection.setSearchResult(&ldap.SearchResult{Entries: tt.entries})
+
+			var bindNames []string
+			connection.BindProvider = func(name, pass string) error {
+				bindNames = append(bindNames, name)
+				return nil
+			}
+
+			server := &Server{
+				cfg: &Config{Enabled: true},
+				Config: &ServerConfig{
+					BindDN: tt.bindDN,
+					Attr: AttributeMap{
+						Username: "cn",
+						Email:    "email",
+					},
+					SearchBaseDNs: tt.searchBaseDNs,
+				},
+				Connection: connection,
+				log:        log.New("test-logger"),
+			}
+
+			user, err := server.Login(defaultLogin)
+
+			// The user name and password are sent once, with the bind name
+			// built from the template.
+			assert.Equal(t, []string{tt.wantBindName}, bindNames)
+
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				assert.Nil(t, user)
+				return
+			}
+
+			require.NoError(t, err)
+			require.NotNil(t, user)
+			assert.Equal(t, tt.wantAuthID, user.AuthId)
+			assert.Equal(t, tt.wantEmail, user.Email)
+			assert.Equal(t, "user", user.Login)
+		})
+	}
+}

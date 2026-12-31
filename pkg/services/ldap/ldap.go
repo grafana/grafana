@@ -9,6 +9,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -222,7 +223,17 @@ func (server *Server) Login(query *login.LoginUserQuery) (
 	}
 
 	// Find user entry & attributes
-	users, err := server.Users([]string{query.Username})
+	var users []*login.ExternalUserInfo
+	if authAndBind {
+		// The password was checked against the bind name, there is no
+		// second bind, so the entry has to be the one that was bound.
+		users, err = server.singleBindUsers(
+			server.singleBindDN(query.Username),
+			query.Username,
+		)
+	} else {
+		users, err = server.Users([]string{query.Username})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -264,6 +275,71 @@ func (server *Server) singleBindDN(username string) string {
 // shouldSingleBind checks if we can use "single bind" approach
 func (server *Server) shouldSingleBind() bool {
 	return strings.Contains(server.Config.BindDN, "%s")
+}
+
+// singleBindUsers searches for the user after a single bind and returns
+// the entry that the bind name refers to. The result has at most one user.
+//
+// The search filter and the search bases can match more than one entry for
+// a user name, for example the same cn in two subtrees. One entry is used as
+// it is, since the bind name is not always a DN (for example "CORP\\%s" or
+// "%s@corp.example"). With several entries, the entry with the DN that was
+// used for the bind is selected, and the login fails if there is none.
+func (server *Server) singleBindUsers(bindName, username string) (
+	[]*login.ExternalUserInfo,
+	error,
+) {
+	found, err := server.users([]string{username})
+	if err != nil {
+		return nil, err
+	}
+
+	// Overlapping search bases return the same entry more than once
+	var entries []*ldap.Entry
+	for _, base := range found {
+		for _, entry := range base {
+			seen := slices.ContainsFunc(entries, func(e *ldap.Entry) bool {
+				return isSameDN(e.DN, entry.DN)
+			})
+			if seen {
+				continue
+			}
+
+			entries = append(entries, entry)
+		}
+	}
+
+	if len(entries) == 0 {
+		return []*login.ExternalUserInfo{}, nil
+	}
+
+	if len(entries) > 1 {
+		index := slices.IndexFunc(entries, func(e *ldap.Entry) bool {
+			return isSameDN(e.DN, bindName)
+		})
+		if index == -1 {
+			server.log.Warn(
+				"LDAP search returned more than one entry and none of them has the DN used for the bind",
+				"username", username,
+				"bindName", bindName,
+				"entries", len(entries),
+			)
+			return nil, ErrInvalidCredentials
+		}
+
+		entries = entries[index : index+1]
+	}
+
+	serializedUsers, err := server.serializeUsers([][]*ldap.Entry{entries})
+	if err != nil {
+		return nil, err
+	}
+
+	server.log.Debug(
+		"LDAP users found", "users", fmt.Sprintf("%+v", serializedUsers),
+	)
+
+	return serializedUsers, nil
 }
 
 // Users gets LDAP users by logins
