@@ -1,5 +1,4 @@
 import { css } from '@emotion/css';
-import React from 'react';
 
 import { AlertLabel } from '@grafana/alerting/unstable';
 import { type GrafanaTheme2 } from '@grafana/data';
@@ -16,18 +15,17 @@ import { formatLabelValue } from './utils';
 interface GroupRowProps {
   row: GenericGroupedRow;
   leftColumnWidth: number;
-  rowKey: React.Key;
   depth?: number;
-  children?: React.ReactNode;
+  isOpen: boolean;
+  onToggle: () => void;
 }
 
-export const GroupRow = ({ row, leftColumnWidth, rowKey, depth = 0, children }: GroupRowProps) => {
+export const GroupRow = ({ row, leftColumnWidth, depth = 0, isOpen, onToggle }: GroupRowProps) => {
   const styles = useStyles2(getStyles);
   const isEmptyValue = row.metadata.value === EmptyLabelValue;
 
   return (
     <GenericRow
-      key={rowKey}
       data-testid={selectors.pages.Alerting.Triage.groupRow(formatLabelValue(row.metadata.value))}
       width={leftColumnWidth}
       title={
@@ -45,13 +43,12 @@ export const GroupRow = ({ row, leftColumnWidth, rowKey, depth = 0, children }: 
         )
       }
       actions={<RowActions counts={row.instanceCounts} />}
-      isOpenByDefault={!isEmptyValue}
+      isOpen={isOpen}
+      onToggle={onToggle}
       leftColumnClassName={styles.groupRow}
       rightColumnClassName={styles.empty}
       depth={depth}
-    >
-      {children}
-    </GenericRow>
+    />
   );
 };
 

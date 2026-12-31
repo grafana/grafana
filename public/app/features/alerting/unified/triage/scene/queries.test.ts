@@ -245,10 +245,9 @@ describe('uniqueAlertInstancesExpr firing/pending dedup', () => {
     const query = uniqueAlertInstancesQuery('').expr;
 
     expect(query).toBe(
-      'last_over_time(GRAFANA_ALERTS{alertstate="firing"}[$__range]) or ' +
-        '(last_over_time(GRAFANA_ALERTS{alertstate="pending"}[$__range]) ' +
-        'unless ignoring(alertstate, grafana_alertstate) ' +
-        'last_over_time(GRAFANA_ALERTS{alertstate="firing"}[$__range]))'
+      'last_over_time(GRAFANA_ALERTS{alertstate="firing"}[$__range]) ' +
+        'or ignoring(alertstate, grafana_alertstate) ' +
+        'last_over_time(GRAFANA_ALERTS{alertstate="pending"}[$__range])'
     );
   });
 });
