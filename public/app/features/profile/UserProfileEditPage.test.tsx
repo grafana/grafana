@@ -4,7 +4,7 @@ import { render } from 'test/test-utils';
 
 import { type ComponentTypeWithExtensionMeta, OrgRole } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { setBackendSrv, setPluginComponentsHook, type usePluginComponents } from '@grafana/runtime';
+import { locationService, setBackendSrv, setPluginComponentsHook, type usePluginComponents } from '@grafana/runtime';
 import { setupMockServer } from '@grafana/test-utils/server';
 
 import { backendSrv } from '../../core/services/backend_srv';
@@ -163,7 +163,9 @@ const PluginExtensionPointComponent3 = _createPluginExtensionPointComponent(
   ExtensionPointComponentTabs.Two
 );
 
-async function getTestContext(overrides: Partial<Props & { components: ComponentTypeWithExtensionMeta[] }> = {}) {
+async function getTestContext(
+  overrides: Partial<Props & { components: ComponentTypeWithExtensionMeta[]; url: string }> = {}
+) {
   const components = overrides.components || [];
 
   jest.clearAllMocks();
@@ -178,8 +180,11 @@ async function getTestContext(overrides: Partial<Props & { components: Component
 
   setPluginComponentsHook(getter);
 
-  const props = { ...defaultProps, ...overrides };
-  const { rerender } = render(<UserProfileEditPage {...props} />);
+  const { url, ...propOverrides } = overrides;
+  const props = { ...defaultProps, ...propOverrides };
+  const { rerender } = render(<UserProfileEditPage {...props} />, {
+    historyOptions: url ? { initialEntries: [url] } : undefined,
+  });
 
   await waitFor(() => expect(props.initUserProfilePage).toHaveBeenCalledTimes(1));
 
@@ -364,6 +369,40 @@ describe('UserProfileEditPage', () => {
         _assertTab(generalTabName.toLowerCase(), true);
         _assertTab(tabOneName.toLowerCase());
         _assertTab(tabTwoName.toLowerCase());
+      });
+
+      it('names a tab whose title has several words in kebab-case in the URL', async () => {
+        const irmSettings = createComponentWithMeta<{}>(
+          {
+            title: 'IRM settings',
+            description: '',
+            component: () => <p>IRM settings content</p>,
+            pluginId: 'grafana-irm-app',
+          },
+          'irm'
+        );
+        await getTestContext({ components: [irmSettings] });
+
+        await userEvent.click(getSelectors().extensionPointTab('irm settings'));
+
+        expect(locationService.getSearchObject().tab).toBe('irm-settings');
+        expect(screen.getByText('IRM settings content')).toBeInTheDocument();
+      });
+
+      it('opens the same tab from a link with its old id, which kept the spaces', async () => {
+        const irmSettings = createComponentWithMeta<{}>(
+          {
+            title: 'IRM settings',
+            description: '',
+            component: () => <p>IRM settings content</p>,
+            pluginId: 'grafana-irm-app',
+          },
+          'irm'
+        );
+        await getTestContext({ components: [irmSettings], url: '/profile?tab=irm+settings' });
+
+        expect(getSelectors().extensionPointTab('irm settings')).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('IRM settings content')).toBeInTheDocument();
       });
 
       it('should change the active tab when a tab is clicked and update the "tab" query param', async () => {
