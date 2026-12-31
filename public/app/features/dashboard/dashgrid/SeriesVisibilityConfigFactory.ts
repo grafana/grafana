@@ -11,6 +11,7 @@ import {
   isSystemOverrideWithRef,
   type SystemConfigOverrideRule,
 } from '@grafana/data';
+import { hasValidFieldMatcherOptions } from '@grafana/data/internal';
 import { SeriesVisibilityChangeMode } from '@grafana/ui';
 
 const displayOverrideRef = 'hideSeriesFrom';
@@ -184,9 +185,9 @@ const getNamesOfHiddenFields = (overrides: ConfigOverrideRule[], data: DataFrame
     const property = override.properties.find((p) => p.id === 'custom.hideFrom');
 
     if (property !== undefined && property.value?.legend === true) {
-      // Unknown matcher ids never apply at runtime (see fieldOverrides), so they hide nothing
+      // Unknown matcher ids and invalid options never apply at runtime (see fieldOverrides), so they hide nothing
       const info = fieldMatchers.getIfExists(override.matcher.id);
-      if (!info) {
+      if (!info || !hasValidFieldMatcherOptions(override.matcher.id, override.matcher.options)) {
         continue;
       }
       const matcher = info.get(override.matcher.options);

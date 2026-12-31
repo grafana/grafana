@@ -24,6 +24,7 @@
 import * as z from 'zod/mini';
 
 import { FieldMatcherID } from '@grafana/data';
+import { hasValidFieldMatcherOptions } from '@grafana/data/internal';
 import type { GridLayoutItemKind } from '@grafana/schema/dist/esm/schema/dashboard/v2';
 import { isRecord } from 'app/core/utils/isRecord';
 
@@ -489,6 +490,13 @@ const queryOptionsSpecSchema = z
   })
   .check(z.describe('Query options for time range overrides and data point limits'));
 
+// Mirrors hasValidFieldMatcherOptions, so clients learn the shape before they write it.
+const MATCHER_OPTIONS_DESCRIPTION =
+  'Matcher options. byName, byRegexp, byFrameRefID and byType take a string (a field name, a regex, a query refId, a field type). ' +
+  'byNames takes { names: string[], mode?: "include" | "exclude" }. byValue takes { reducer: string, op?: string, value?: number }. ' +
+  'byRegexpOrNames takes { pattern?: string, names?: string[] }. numeric, time, first and firstTimeField take no options. ' +
+  'byTypes cannot be used in saved overrides.';
+
 const fieldConfigSchema = z
   .object({
     defaults: z
@@ -498,14 +506,27 @@ const fieldConfigSchema = z
       ._default(
         z.array(
           z.object({
-            matcher: z.object({
-              id: z
-                .enum(FieldMatcherID)
-                .check(
-                  z.describe('Field matcher ID (e.g., "byName", "byRegexp", "byType", "byFrameRefID", "byValue")')
-                ),
-              options: z.optional(z.unknown()).check(z.describe('Matcher options')),
-            }),
+            matcher: z
+              .object({
+                id: z
+                  .enum(FieldMatcherID)
+                  .check(
+                    z.describe('Field matcher ID (e.g., "byName", "byRegexp", "byType", "byFrameRefID", "byValue")')
+                  ),
+                options: z.optional(z.unknown()).check(z.describe(MATCHER_OPTIONS_DESCRIPTION)),
+              })
+              .check(
+                z.superRefine((matcher, ctx) => {
+                  if (!hasValidFieldMatcherOptions(matcher.id, matcher.options)) {
+                    ctx.addIssue({
+                      code: 'custom',
+                      path: ['options'],
+                      // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
+                      message: `Invalid options for matcher "${matcher.id}". ${MATCHER_OPTIONS_DESCRIPTION}`,
+                    });
+                  }
+                })
+              ),
             properties: z.array(
               z.object({
                 id: z.string().check(z.describe('Property ID')),
