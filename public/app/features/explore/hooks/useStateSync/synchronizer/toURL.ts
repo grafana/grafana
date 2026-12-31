@@ -1,8 +1,8 @@
 import { type Action } from '@reduxjs/toolkit';
-import { isEqual } from 'lodash';
+import { isEqual, mapValues, omit } from 'lodash';
 import { type MutableRefObject } from 'react';
 
-import { type UrlQueryMap } from '@grafana/data';
+import { type ExploreUrlState, type UrlQueryMap, type UrlQueryValue } from '@grafana/data';
 import { type LocationService } from '@grafana/runtime';
 import { changeDatasource } from 'app/features/explore/state/datasource';
 import { changeCompactModeAction, changePanelsStateAction } from 'app/features/explore/state/explorePane';
@@ -59,19 +59,41 @@ export function syncToURL(
     };
   }, {});
 
-  if (!isEqual(prevParams.current.panes, JSON.stringify(panesQueryParams))) {
+  const panes = JSON.stringify(panesQueryParams);
+
+  if (!isEqual(prevParams.current.panes, panes)) {
     // If there's no previous state it means we are mounting explore for the first time,
     // in this case we want to replace the URL instead of pushing a new entry to the history.
     // If the init state is 'pending' it means explore still hasn't finished initializing. in that case we skip
     // pushing a new entry in the history as the first entry will be pushed after initialization.
     const replace =
       (!!prevParams.current.panes && Object.values(prevParams.current.panes).filter(Boolean).length === 0) ||
-      initState.current === 'pending';
+      initState.current === 'pending' ||
+      onlyLogsPanelStateChanged(prevParams.current.panes, panes);
 
     prevParams.current = {
-      panes: JSON.stringify(panesQueryParams),
+      panes,
     };
 
     location.partial({ panes: prevParams.current.panes }, replace);
   }
+}
+
+/**
+ * The logs panel keeps its display options in the URL, so that a shared link shows the logs in the same way. It sets and
+ * clears them by itself when it appears and disappears. With a history entry of its own, such a change would trap the
+ * browser's back button: on the entry before it the option is missing, so the panel sets it again and adds the entry again.
+ */
+function onlyLogsPanelStateChanged(previousPanes: UrlQueryValue, panes: string) {
+  if (!previousPanes || typeof previousPanes !== 'string') {
+    return false;
+  }
+
+  const withoutLogsPanelState = (urlPanes: string) =>
+    mapValues(JSON.parse(urlPanes), (pane: ExploreUrlState) => ({
+      ...pane,
+      panelsState: omit(pane.panelsState, 'logs'),
+    }));
+
+  return isEqual(withoutLogsPanelState(previousPanes), withoutLogsPanelState(panes));
 }
