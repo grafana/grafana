@@ -41,7 +41,7 @@ import {
 
 /** 'set-fields': inherited values were read for this tier itself, so fields this tier sets hide what's under them.
  *  'all': inherited values couldn't be read at all. */
-export type InheritedUnknown = 'set-fields' | 'all';
+type InheritedUnknown = 'set-fields' | 'all';
 
 export interface DashboardPreferencesFormProps {
   tierName: string;
