@@ -332,7 +332,6 @@ func (c *Cache[K, V]) begin(ctx context.Context, key K) (entryState, V, *flight[
 		if !e.lastRefreshStart.IsZero() && now.Sub(e.lastRefreshStart) < c.opts.MinRefreshInterval {
 			return state, e.value, nil
 		}
-		e.lastRefreshStart = now
 		return state, e.value, c.joinOrStartFlight(ctx, key, e)
 	default:
 		var zero V
@@ -390,6 +389,8 @@ func (c *Cache[K, V]) joinOrStartFlight(ctx context.Context, key K, e *entry[V])
 		if c.entries.Add(key, e) {
 			c.metrics.evictions.Inc()
 		}
+	} else if e.loaded {
+		e.lastRefreshStart = time.Now()
 	}
 	flt := &flight[V]{done: make(chan struct{})}
 	c.flights[key] = flt
@@ -467,9 +468,6 @@ func (c *Cache[K, V]) run(ctx context.Context, key K, e *entry[V], gen uint64, f
 			}
 			if !e.loaded {
 				c.entries.Remove(key)
-			} else if e.gen != gen {
-				// A read that joined this load set the throttle after a MarkStale.
-				e.lastRefreshStart = time.Time{}
 			}
 			warn = err != nil && e.loaded
 		} else {

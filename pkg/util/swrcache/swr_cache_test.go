@@ -289,6 +289,31 @@ func TestCache_Get(t *testing.T) {
 		require.Equal(t, 3, mustGet(t, cache, "tenant-a"))
 	})
 
+	runInBubble(t, "should retry a failed refresh when a late reader joined after MinRefreshInterval", func(t *testing.T) {
+		opts := validOptions()
+		release := make(chan struct{})
+		loader := &scriptedLoader{fn: func(ctx context.Context, key string, call int) (int, error) {
+			if call == 2 {
+				<-release
+				return 0, errBoom
+			}
+			return call, nil
+		}}
+		cache := newTestCache(t, opts, loader)
+
+		require.Equal(t, 1, mustGet(t, cache, "tenant-a"))
+		synctest.Sleep(opts.RefreshInterval)
+		require.Equal(t, 1, mustGet(t, cache, "tenant-a"))
+		synctest.Sleep(opts.MinRefreshInterval)
+		joiner := getAsync(t.Context(), cache, "tenant-a")
+		synctest.Wait()
+		close(release)
+
+		require.Equal(t, getResult{value: 1}, <-joiner)
+		require.Equal(t, 2, loader.callCount())
+		require.Equal(t, 3, mustGet(t, cache, "tenant-a"))
+	})
+
 	runInBubble(t, "should refresh on the next read when MarkStale is called less than MinRefreshInterval after a refresh", func(t *testing.T) {
 		opts := validOptions()
 		loader := &scriptedLoader{}
