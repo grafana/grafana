@@ -7,6 +7,7 @@ import {
 import { getCachedPromise, invalidateCachedPromise } from '../../../../utils/getCachedPromise';
 import { isFetchError } from '../../../backendSrv';
 import { getDatasourcePluginMetas } from '../../../pluginMeta/datasources';
+import { resolveDataSourceApiVersion } from '../../apiVersion';
 import {
   DIRECT_ACCESS_UNSUPPORTED_WARNING,
   MISSING_PLUGIN_DROPPED_WARNING,
@@ -27,7 +28,6 @@ import {
   fetchDataSourceResource,
   LEGACY_MT_API_VERSION,
   resolveConnectionsApiVersion,
-  resolveDataSourceApiVersion,
 } from './api';
 import { getDataSourceGroupsByUid, toInstanceSettings, toListSnapshot } from './mappers';
 import { type DataSourceConnection } from './types';
