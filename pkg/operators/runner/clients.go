@@ -183,7 +183,7 @@ func (c *RemoteClients) RESTConfig(serverURLKey, audience string) (*rest.Config,
 	config := &rest.Config{
 		APIPath:         "/apis",
 		Host:            serverURL,
-		WrapTransport:   clientauth.NewStaticTokenExchangeTransportWrapper(tokenExchangeClient, audience, clientauth.WildcardNamespace),
+		WrapTransport:   clientauth.NewOnBehalfOfTransportWrapper(tokenExchangeClient, audience, clientauth.WildcardNamespace),
 		TLSClientConfig: tlsConfig,
 		RateLimiter:     flowcontrol.NewFakeAlwaysRateLimiter(),
 	}
