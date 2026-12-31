@@ -283,10 +283,13 @@ function convertToRowsLayout(
 
       // If the row is collapsed it will have panels
       const rowElements = [];
-      for (const panel of p.panels || []) {
+      const collapsedPanels = p.panels || [];
+      // Collapsed-row panels can be stored with y relative to the row or absolute, so start the topmost at 0
+      const minY = Math.min(...collapsedPanels.map((panel) => panel.gridPos!.y));
+      for (const panel of collapsedPanels) {
         const [element, name] = buildElement(panel);
         elements[name] = element;
-        rowElements.push(buildGridItemKind(panel, name, yOffsetInRows(panel, legacyRowY)));
+        rowElements.push(buildGridItemKind(panel, name, panel.gridPos!.y - minY));
       }
 
       currentRow = buildRowKind(p, rowElements);
