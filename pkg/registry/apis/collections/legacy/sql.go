@@ -19,6 +19,21 @@ type dashboardStars struct {
 	Dashboards []string
 }
 
+// add records one star row. The star table allows a NULL updated timestamp,
+// so a row without one still contributes its dashboard, just not a time.
+func (s *dashboardStars) add(dashboardUID string, updated sql.NullTime) {
+	if updated.Valid {
+		ts := updated.Time.UnixMilli()
+		if ts > s.Last {
+			s.Last = ts
+		}
+		if ts < s.First || s.First == 0 {
+			s.First = ts
+		}
+	}
+	s.Dashboards = append(s.Dashboards, dashboardUID)
+}
+
 type LegacySQL struct {
 	db      legacysql.LegacyDatabaseProvider
 	startup time.Time
@@ -31,6 +46,7 @@ func NewLegacySQL(db legacysql.LegacyDatabaseProvider) *LegacySQL {
 // NOTE: this does not support paging -- lets check if that will be a problem in cloud
 func (s *LegacySQL) getDashboardStars(ctx context.Context, orgId int64, user string) ([]dashboardStars, int64, error) {
 	var max sql.NullString
+	var rowUpdated sql.NullTime
 	sql, err := s.db(ctx)
 	if err != nil {
 		return nil, 0, err
@@ -62,7 +78,7 @@ func (s *LegacySQL) getDashboardStars(ctx context.Context, orgId int64, user str
 	var updated time.Time
 
 	for rows.Next() {
-		err := rows.Scan(&orgID, &userUID, &dashboardUID, &updated)
+		err := rows.Scan(&orgID, &userUID, &dashboardUID, &rowUpdated)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -76,14 +92,13 @@ func (s *LegacySQL) getDashboardStars(ctx context.Context, orgId int64, user str
 				UserUID: userUID,
 			}
 		}
-		ts := updated.UnixMilli()
-		if ts > current.Last {
-			current.Last = ts
+		if rowUpdated.Valid {
+			updated = rowUpdated.Time
 		}
-		if ts < current.First || current.First == 0 {
-			current.First = ts
-		}
-		current.Dashboards = append(current.Dashboards, dashboardUID)
+		current.add(dashboardUID, rowUpdated)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
 
 	// Add the last value
