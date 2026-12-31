@@ -1,6 +1,6 @@
 import { render, waitFor } from '@testing-library/react';
 
-import { dateTime, EventBusSrv } from '@grafana/data';
+import { dateTime, EventBusSrv, store as storage } from '@grafana/data';
 import { getAppEvents } from '@grafana/runtime';
 import {
   AbsoluteTimeEvent,
@@ -86,6 +86,7 @@ describe('useKeyboardShortcuts', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+    storage.delete('grafana.dashboard.timepicker.history');
   });
 
   it('changes both panes to absolute time range', () => {
@@ -136,6 +137,17 @@ describe('useKeyboardShortcuts', () => {
     const toValue = store.getState().explore.panes.left!.range.raw.to;
 
     expect(global.navigator.clipboard.writeText).toHaveBeenCalledWith(JSON.stringify({ from: fromValue, to: toValue }));
+  });
+
+  it('records an absolute range pasted with the keyboard shortcut', async () => {
+    setup();
+    const range = { from: '2020-10-08T00:00:00.000Z', to: '2020-10-09T00:00:00.000Z' };
+    mockClipboard.readText.mockResolvedValue(JSON.stringify(range));
+    getAppEvents().publish(new PasteTimeEvent({ updateUrl: false }));
+
+    await waitFor(() => {
+      expect(storage.getObject('grafana.dashboard.timepicker.history')).toEqual([range]);
+    });
   });
 
   it('pastes the time range to left pane', async () => {

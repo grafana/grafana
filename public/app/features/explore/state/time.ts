@@ -20,6 +20,7 @@ import {
   getZoomedTimeRange,
   toUtcDateTimeIfIsoString,
 } from 'app/core/utils/timePicker';
+import { recordPastedTimeRange } from 'app/core/utils/timePickerHistory';
 import { getTimeSrv } from 'app/features/dashboard/services/TimeSrv';
 import { type InfiniteScrollTimeRange } from 'app/features/logs/components/infiniteScrollUtils';
 import { sortLogsResult } from 'app/features/logs/utils';
@@ -215,6 +216,7 @@ export function pasteTimeRangeFromClipboard(): ThunkResult<void> {
       to: toUtcDateTimeIfIsoString(range.to),
     };
 
+    recordPastedTimeRange(utcRange);
     const panesSynced = getState().explore.syncedTimes;
 
     if (panesSynced) {

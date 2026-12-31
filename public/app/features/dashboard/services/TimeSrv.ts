@@ -23,6 +23,7 @@ import {
   getZoomedTimeRange,
   toUtcDateTimeIfIsoString,
 } from 'app/core/utils/timePicker';
+import { recordPastedTimeRange } from 'app/core/utils/timePickerHistory';
 import { getTimeRange } from 'app/features/dashboard/utils/timeRange';
 
 import {
@@ -402,6 +403,7 @@ export class TimeSrv {
     to = toUtcDateTimeIfIsoString(to);
 
     this.setTime({ from, to }, updateUrl);
+    recordPastedTimeRange({ from, to });
   }
 
   // isRefreshOutsideThreshold function calculates the difference between last refresh and now

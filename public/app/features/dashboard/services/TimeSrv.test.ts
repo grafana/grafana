@@ -1,7 +1,8 @@
+import userEvent from '@testing-library/user-event';
 import type * as H from 'history';
 import { ContextSrvStub } from 'test/specs/helpers';
 
-import { dateTime, isDateTime } from '@grafana/data';
+import { dateTime, isDateTime, store } from '@grafana/data';
 import { config, HistoryWrapper, locationService, setLocationService } from '@grafana/runtime';
 import { EmbeddedScene, SceneCanvasText, SceneTimeRange } from '@grafana/scenes';
 
@@ -36,6 +37,51 @@ describe('timeSrv', () => {
     const history = new HistoryWrapper();
     history.getHistory().listen((x) => locationUpdates.push(x));
     setLocationService(history);
+  });
+
+  describe('pasteTimeRangeFromClipboard', () => {
+    const key = 'grafana.dashboard.timepicker.history';
+
+    afterEach(() => {
+      store.delete(key);
+    });
+
+    it('moves repeated absolute ranges to the front and keeps the four most recent', async () => {
+      userEvent.setup();
+      const ranges = [10, 11, 12, 13, 14].map((day) => ({
+        from: `2022-12-${day}T00:00:00.000Z`,
+        to: `2022-12-${day}T23:59:59.000Z`,
+      }));
+
+      for (const range of [...ranges, ranges[2], ranges[2]]) {
+        await navigator.clipboard.writeText(JSON.stringify(range));
+        await timeSrv.pasteTimeRangeFromClipboard(false);
+      }
+
+      expect(timeSrv.timeRange().from.toISOString()).toBe(ranges[2].from);
+      expect(timeSrv.timeRange().to.toISOString()).toBe(ranges[2].to);
+      expect(store.getObject(key)).toEqual([ranges[2], ranges[4], ranges[3], ranges[1]]);
+      expect(locationUpdates).toHaveLength(0);
+    });
+
+    it('keeps malformed clipboard ranges out of history', async () => {
+      userEvent.setup();
+      const range = { from: '2022-12-10T00:00:00.000Z', to: 'garbage' };
+      await navigator.clipboard.writeText(JSON.stringify(range));
+      await timeSrv.pasteTimeRangeFromClipboard(false);
+
+      expect(store.getObject(key)).toBeUndefined();
+    });
+
+    it('applies a relative range without recording it', async () => {
+      userEvent.setup();
+      const range = { from: 'now-3d', to: 'now' };
+      await navigator.clipboard.writeText(JSON.stringify(range));
+      await timeSrv.pasteTimeRangeFromClipboard(false);
+
+      expect(timeSrv.timeRange().raw).toEqual(range);
+      expect(store.getObject(key)).toBeUndefined();
+    });
   });
 
   describe('timeRange', () => {
