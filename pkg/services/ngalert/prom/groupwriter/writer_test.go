@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
@@ -178,6 +179,22 @@ func TestReplaceGroups(t *testing.T) {
 			require.Empty(t, clients.Ops)
 			require.Empty(t, stored(store))
 		})
+	})
+
+	t.Run("a group that uses a UID twice is rejected", func(t *testing.T) {
+		for name, second := range map[string]models.AlertRule{
+			"by rules of the same kind": newRule("x", false),
+			"by rules of both kinds":    newRule("x", true),
+		} {
+			t.Run(name, func(t *testing.T) {
+				w, clients, _ := setup(t)
+				err := w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("ok", 60, alert), group("g", 60, newRule("x", false), second)}, convertedManager, "")
+				require.True(t, apierrors.IsBadRequest(err), "got %v", err)
+				require.ErrorContains(t, err, `"x"`)
+				require.Empty(t, clients.DryRuns)
+				require.Empty(t, clients.Ops)
+			})
+		}
 	})
 
 	t.Run("a rule that changes kind is deleted and created again", func(t *testing.T) {

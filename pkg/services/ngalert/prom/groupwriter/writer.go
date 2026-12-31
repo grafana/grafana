@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"github.com/grafana/grafana-app-sdk/resource"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -84,6 +85,11 @@ func (w *Writer) ReplaceGroups(ctx context.Context, orgID int64, groups []*model
 		return err
 	}
 	for _, g := range groups {
+		if err := validateUniqueUIDs(g); err != nil {
+			return err
+		}
+	}
+	for _, g := range groups {
 		if err := w.dryRun(ctx, c, orgID, g, manager, message); err != nil {
 			return err
 		}
@@ -98,6 +104,20 @@ func (w *Writer) ReplaceGroups(ctx context.Context, orgID int64, groups []*model
 		if err := w.reconcileSequence(ctx, c, orgID, g, models.ManagerPropertiesToProvenance(manager)); err != nil {
 			return fmt.Errorf("write the rule sequence of group %q: %w", g.Title, err)
 		}
+	}
+	return nil
+}
+
+// validateUniqueUIDs rejects a group that uses a UID more than once. The dry run can't catch it: each
+// rule is valid on its own, and the second write would then replace the first rule.
+func validateUniqueUIDs(g *models.AlertRuleGroup) error {
+	seen := make(map[string]struct{}, len(g.Rules))
+	for i := range g.Rules {
+		uid := g.Rules[i].UID
+		if _, ok := seen[uid]; ok {
+			return apierrors.NewBadRequest(fmt.Sprintf("rule UID %q is used more than once in group %q", uid, g.Title))
+		}
+		seen[uid] = struct{}{}
 	}
 	return nil
 }
