@@ -29,6 +29,7 @@ import { DraftDashboardBadge } from '../scene/new-toolbar/actions/DraftDashboard
 import { PublicDashboardBadge } from '../scene/new-toolbar/actions/PublicDashboardBadge';
 import { StarButton } from '../scene/new-toolbar/actions/StarButton';
 import { getPlanningGround } from '../scene/planningGround';
+import { DASHBOARD_AREA_ATTR } from '../scene/types/DashboardDropTarget';
 import { dynamicDashNavActions } from '../utils/registerDynamicDashNavAction';
 
 import { DashboardSidebarRenderer } from './DashboardSidebarRenderer';
@@ -181,7 +182,7 @@ function DashboardSidebarSplitterNewLayouts({ dashboard, isEditing, isPlanning, 
   }
 
   return (
-    <div ref={containerRef} className={styles.container}>
+    <div ref={containerRef} className={styles.container} {...{ [DASHBOARD_AREA_ATTR]: true }}>
       <EditActionsLayoutProvider
         containerRef={containerRef}
         isDocked={sidebarContext.isDocked}

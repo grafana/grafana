@@ -19,6 +19,7 @@ import {
   restoreVariableSetSnapshots,
   snapshotVariableSetsAlongPath,
 } from '../../settings/variables/utils';
+import { DashboardStateChangedEvent } from '../../sidebar/events';
 import { getRepeatSourceObject } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { isPredefinedOrigin } from '../../utils/predefinedVariables';
@@ -71,16 +72,36 @@ export function insertVariableAt(
   return [...without.slice(0, index), variable, ...without.slice(index)];
 }
 
+/**
+ * The controls bar and the controls menu show variables of the same set, so a variable dropped next to another
+ * one has to switch between them to land where the insertion line was shown.
+ */
+function getHideAfterDrop(variable: SceneVariable, target: SceneObject, position?: VariableDropPosition) {
+  const { hide } = variable.state;
+  // Sections have no controls menu.
+  if (!isSectionOwner(target)) {
+    if (!position) {
+      return hide;
+    }
+    if (position.anchor.state.hide === VariableHide.inControlsMenu) {
+      return VariableHide.inControlsMenu;
+    }
+  }
+  return hide === VariableHide.inControlsMenu ? VariableHide.dontHide : hide;
+}
+
 /** Reorders a variable within its own set, as one undoable edit. */
 export function reorderVariable(variable: SceneVariable, position: VariableDropPosition): boolean {
   const set = variable.parent;
-  if (!(set instanceof SceneVariableSet) || position.anchor.parent !== set) {
+  if (!(set instanceof SceneVariableSet) || !set.parent || position.anchor.parent !== set) {
     return false;
   }
 
   const before = [...set.state.variables];
   const after = insertVariableAt(before, variable, position);
-  if (after.every((v, i) => v === before[i])) {
+  const hideBefore = variable.state.hide;
+  const hideAfter = getHideAfterDrop(variable, set.parent, position);
+  if (hideAfter === hideBefore && after.every((v, i) => v === before[i])) {
     return false;
   }
 
@@ -88,11 +109,43 @@ export function reorderVariable(variable: SceneVariable, position: VariableDropP
     meta: { actionId: 'variable.reorder', scope: 'controls-bar' },
     source: set,
     description: t('dashboard.sidebar.variables.reorder-description', 'Reorder variables list'),
-    perform: () => set.setState({ variables: after }),
-    undo: () => set.setState({ variables: before }),
+    perform: () => {
+      if (hideAfter !== hideBefore) {
+        variable.setState({ hide: hideAfter });
+      }
+      set.setState({ variables: after });
+    },
+    undo: () => {
+      if (hideAfter !== hideBefore) {
+        variable.setState({ hide: hideBefore });
+      }
+      set.setState({ variables: before });
+    },
   });
   DashboardInteractions.variablesReordered({ source: 'controls_bar' });
   return true;
+}
+
+/**
+ * Makes repeated rows and tabs from `section` upwards rebuild their clones, which hold copies of its variables.
+ * The move itself is published from the dashboard, and they only listen to events from themselves or below.
+ */
+function refreshRepeatsAlongPath(section: SceneObject | undefined) {
+  if (!section || !isSectionOwner(section)) {
+    return;
+  }
+  // Only sections on screen listen to the event. The others rebuild when shown, but only if they have no clones.
+  for (let current: SceneObject | undefined = section; current; current = current.parent) {
+    if (!isSectionOwner(current)) {
+      continue;
+    }
+    if ('repeatedRows' in current.state && current.state.repeatedRows) {
+      current.setState({ repeatedRows: undefined });
+    } else if ('repeatedTabs' in current.state && current.state.repeatedTabs) {
+      current.setState({ repeatedTabs: undefined });
+    }
+  }
+  section.publishEvent(new DashboardStateChangedEvent({ source: section }), true);
 }
 
 interface MoveVariableProps {
@@ -125,9 +178,11 @@ export function moveVariable({ variable, target: rawTarget, position }: MoveVari
   const targetVarsBefore = originalTargetSet === targetSet ? [...targetSet.state.variables] : [];
   const name = variable.state.name;
   const hideBefore = variable.state.hide;
-  // Sections have no controls menu, so a variable shown there would disappear.
-  const hideAfter =
-    isSectionOwner(target) && hideBefore === VariableHide.inControlsMenu ? VariableHide.dontHide : hideBefore;
+  const hideAfter = getHideAfterDrop(variable, target, position);
+  const refreshRepeats = () => {
+    refreshRepeatsAlongPath(source.parent);
+    refreshRepeatsAlongPath(target);
+  };
 
   moveElement({
     meta: { actionId: 'variable.move' },
@@ -151,6 +206,7 @@ export function moveVariable({ variable, target: rawTarget, position }: MoveVari
       if (target.state.$variables !== targetSet) {
         target.setState({ $variables: targetSet });
       }
+      refreshRepeats();
     },
     undo: () => {
       targetSet.setState({ variables: targetVarsBefore });
@@ -164,6 +220,7 @@ export function moveVariable({ variable, target: rawTarget, position }: MoveVari
       }
       variable.clearParent();
       restoreVariableSetSnapshots(sourcePathSnapshots);
+      refreshRepeats();
     },
   });
 

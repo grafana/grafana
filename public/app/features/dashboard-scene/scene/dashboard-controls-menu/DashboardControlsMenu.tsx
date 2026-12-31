@@ -12,6 +12,7 @@ import { DataLayerControlEditWrapper } from '../DashboardDataLayerControls';
 import { DashboardLinkRenderer } from '../DashboardLinkRenderer';
 import { type DashboardScene } from '../DashboardScene';
 import { VariableValueSelectWrapper } from '../VariableControls';
+import { VARIABLE_MENU_ATTR } from '../types/DashboardDropTarget';
 
 interface DashboardControlsMenuProps {
   variables: SceneVariable[];
@@ -39,6 +40,7 @@ export function DashboardControlsMenu({
 
   return (
     <ScrollContainer
+      {...{ [VARIABLE_MENU_ATTR]: true }}
       minWidth={32}
       borderColor={'weak'}
       borderStyle={'solid'}

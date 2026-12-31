@@ -1,7 +1,14 @@
 import { VariableHide } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
-import { AdHocFiltersVariable, CustomVariable, SceneVariableSet, TextBoxVariable, VizPanel } from '@grafana/scenes';
+import {
+  AdHocFiltersVariable,
+  CustomVariable,
+  type MultiValueVariable,
+  SceneVariableSet,
+  TextBoxVariable,
+  VizPanel,
+} from '@grafana/scenes';
 
 import { ConditionalRenderingVariable } from '../../conditional-rendering/conditions/ConditionalRenderingVariable';
 import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
@@ -10,6 +17,7 @@ import { AutoGridItem } from '../../scene/layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../../scene/layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../../scene/layout-auto-grid/AutoGridLayoutManager';
 import { RowItem } from '../../scene/layout-rows/RowItem';
+import { performRowRepeats } from '../../scene/layout-rows/RowItemRepeater';
 import { RowsLayoutManager } from '../../scene/layout-rows/RowsLayoutManager';
 import { TabItem } from '../../scene/layout-tabs/TabItem';
 import { TabsLayoutManager } from '../../scene/layout-tabs/TabsLayoutManager';
@@ -37,6 +45,10 @@ function rowWith(title: string, panels: AutoGridItem[], $variables?: SceneVariab
     $variables,
     layout: new AutoGridLayoutManager({ layout: new AutoGridLayout({ children: panels }) }),
   });
+}
+
+function repeatRow(variable: CustomVariable, row: RowItem) {
+  performRowRepeats(variable as unknown as MultiValueVariable, row, false);
 }
 
 describe('moveVariable', () => {
@@ -193,7 +205,79 @@ describe('moveVariable', () => {
     expect(dashboardSet.state.variables).toEqual([]);
   });
 
+  it('drops the clones of a repeated row that is not on screen, so they are rebuilt when it is shown again', () => {
+    const server = new CustomVariable({ name: 'server', query: 'a,b', isMulti: true, value: ['a', 'b'] });
+    const local = new CustomVariable({ name: 'local', query: 'x' });
+    const { rowA, rowB, sidebar } = setup({
+      dashboardVars: [server],
+      rowAVars: new SceneVariableSet({ variables: [local] }),
+    });
+    rowA.setState({ repeatByVariable: 'server' });
+    repeatRow(server, rowA);
+    expect(rowA.state.repeatedRows).toHaveLength(1);
+
+    moveVariable({ variable: local, target: rowB });
+    expect(rowA.state.repeatedRows).toBeUndefined();
+
+    repeatRow(server, rowA);
+    sidebar.undoAction();
+    expect(rowA.state.repeatedRows).toBeUndefined();
+  });
+
+  it('takes over the display of the dashboard variable it is dropped next to', () => {
+    const inBar = new CustomVariable({ name: 'inBar', query: 'a' });
+    const inMenu = new CustomVariable({ name: 'inMenu', query: 'b', hide: VariableHide.inControlsMenu });
+    const local = new CustomVariable({ name: 'local', query: 'x' });
+    const { dashboard, sidebar } = setup({
+      dashboardVars: [inBar, inMenu],
+      rowAVars: new SceneVariableSet({ variables: [local] }),
+    });
+
+    moveVariable({ variable: local, target: dashboard, position: { anchor: inMenu, side: 'after' } });
+    expect(local.state.hide).toBe(VariableHide.inControlsMenu);
+
+    sidebar.undoAction();
+    expect(local.state.hide).toBeUndefined();
+
+    moveVariable({ variable: local, target: dashboard, position: { anchor: inBar, side: 'after' } });
+    expect(local.state.hide).toBeUndefined();
+  });
+
   describe('reorderVariable', () => {
+    it('shows a controls menu variable in the bar when dropped next to one there, even if the order is the same', () => {
+      const b = new CustomVariable({ name: 'b', query: 'b', hide: VariableHide.inControlsMenu });
+      const a = new CustomVariable({ name: 'a', query: 'a' });
+      const { dashboardSet, sidebar } = setup({ dashboardVars: [b, a] });
+
+      expect(reorderVariable(b, { anchor: a, side: 'before' })).toBe(true);
+      expect(dashboardSet.state.variables).toEqual([b, a]);
+      expect(b.state.hide).toBe(VariableHide.dontHide);
+
+      sidebar.undoAction();
+      expect(b.state.hide).toBe(VariableHide.inControlsMenu);
+    });
+
+    it('puts a variable from the bar in the controls menu when dropped next to one there', () => {
+      const a = new CustomVariable({ name: 'a', query: 'a' });
+      const b = new CustomVariable({ name: 'b', query: 'b', hide: VariableHide.inControlsMenu });
+      const { dashboardSet } = setup({ dashboardVars: [a, b] });
+
+      expect(reorderVariable(a, { anchor: b, side: 'after' })).toBe(true);
+      expect(dashboardSet.state.variables).toEqual([b, a]);
+      expect(a.state.hide).toBe(VariableHide.inControlsMenu);
+    });
+
+    it('keeps a hidden label when reordering within the bar', () => {
+      const a = new CustomVariable({ name: 'a', query: 'a', hide: VariableHide.hideLabel });
+      const b = new CustomVariable({ name: 'b', query: 'b' });
+      const { dashboardSet } = setup({ dashboardVars: [a, b] });
+
+      reorderVariable(a, { anchor: b, side: 'after' });
+
+      expect(dashboardSet.state.variables).toEqual([b, a]);
+      expect(a.state.hide).toBe(VariableHide.hideLabel);
+    });
+
     it('moves a variable within its own set as one undoable edit', () => {
       const a = new CustomVariable({ name: 'a', query: 'a' });
       const b = new CustomVariable({ name: 'b', query: 'b' });
@@ -253,6 +337,32 @@ describe('moveVariable', () => {
       const { rowA } = setup({ dashboardVars: [env], rowAVars });
 
       expect(validateVariableMove(env, rowA).error).toContain('already exists in Row A');
+    });
+
+    it('warns when the move replaces a global variable in the target', () => {
+      const local = new CustomVariable({ name: 'env', query: 'a' });
+      const { dashboard } = setup({
+        dashboardVars: [predefined('env')],
+        rowAVars: new SceneVariableSet({ variables: [local] }),
+      });
+
+      expect(validateVariableMove(local, dashboard)).toEqual({
+        warnings: [
+          'A global or folder variable with this name exists and will be overwritten by this dashboard variable.',
+        ],
+      });
+    });
+
+    it('warns when the moved variable overrides a global variable in the target section', () => {
+      const local = new CustomVariable({ name: 'env', query: 'a' });
+      const { rowB } = setup({
+        dashboardVars: [predefined('env')],
+        rowAVars: new SceneVariableSet({ variables: [local] }),
+      });
+
+      expect(validateVariableMove(local, rowB)).toEqual({
+        warnings: ['A variable named env already exists above Row B. The moved variable will override it there.'],
+      });
     });
 
     it('warns when panels outside the target use the variable', () => {
@@ -327,6 +437,10 @@ describe('moveVariable', () => {
       });
       deactivate = activateFullSceneTree(dashboard);
 
+      expect(validateVariableMove(server, tab)).toEqual({ warnings: [] });
+
+      // Repeating adds a variable of the same name to the row, which isn't one the user defined.
+      repeatRow(server, repeated);
       expect(validateVariableMove(server, tab)).toEqual({ warnings: [] });
     });
 

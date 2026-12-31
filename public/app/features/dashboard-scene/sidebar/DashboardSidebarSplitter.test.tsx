@@ -13,6 +13,7 @@ import { DashboardScene } from '../scene/DashboardScene';
 import { AutoGridLayoutManager } from '../scene/layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
+import { DASHBOARD_AREA_ATTR } from '../scene/types/DashboardDropTarget';
 
 import { DashboardSidebarSplitter } from './DashboardSidebarSplitter';
 
@@ -78,6 +79,14 @@ describe('DashboardSidebarSplitter', () => {
 
     const scrollContainer = screen.getByTestId(selectors.components.DashboardSidebarSplitter.bodyContainer);
     expect(scrollContainer).toHaveAttribute('tabindex', '0');
+  });
+
+  it('marks the controls and the canvas as the area a dragged variable can be dropped on', () => {
+    render(<DashboardSidebarSplitter dashboard={buildTestScene()} controls={<div>controls</div>} />);
+
+    const canvas = screen.getByTestId(selectors.components.DashboardSidebarSplitter.bodyContainer);
+    expect(canvas.closest(`[${DASHBOARD_AREA_ATTR}]`)).toBeInTheDocument();
+    expect(screen.getByText('controls').closest(`[${DASHBOARD_AREA_ATTR}]`)).toBeInTheDocument();
   });
 });
 

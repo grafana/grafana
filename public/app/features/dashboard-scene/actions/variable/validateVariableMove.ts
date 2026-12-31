@@ -1,5 +1,6 @@
 import { t } from '@grafana/i18n';
 import {
+  LocalValueVariable,
   type SceneObject,
   type SceneVariable,
   SceneVariableSet,
@@ -13,7 +14,7 @@ import {
 import { type RowItem } from '../../scene/layout-rows/RowItem';
 import { type TabItem } from '../../scene/layout-tabs/TabItem';
 import { isTabItem } from '../../scene/types/LayoutItemTypeGuards';
-import { isSceneVariable } from '../../settings/variables/utils';
+import { getPredefinedVariableShadowWarning, isSceneVariable } from '../../settings/variables/utils';
 import { getRepeatSourceObject } from '../../utils/clone';
 import { isPredefinedOrigin } from '../../utils/predefinedVariables';
 import { getDashboardSceneFor } from '../../utils/utils';
@@ -68,6 +69,11 @@ export function validateVariableMove(variable: SceneVariable, rawTarget: Variabl
       ),
       warnings,
     };
+  }
+
+  // Any other same-name variable was rejected above, so this one is global or from the folder.
+  if (existing && existing !== variable) {
+    warnings.push(getPredefinedVariableShadowWarning());
   }
 
   const lost = findReferencesLostByMove(variable, target);
@@ -289,7 +295,7 @@ function hasSameNameAbove(variable: SceneVariable, target: SceneObject): boolean
     const set = current.state.$variables;
     if (set instanceof SceneVariableSet) {
       const found = set.getByName(name);
-      if (found && found !== variable && !isPredefinedOrigin(found.state.origin)) {
+      if (found && found !== variable) {
         return true;
       }
     }
@@ -309,8 +315,11 @@ function hasSameNameBelow(variable: SceneVariable, target: SceneObject): boolean
     if (!(set instanceof SceneVariableSet) || set === ownSet) {
       return false;
     }
-    const found = set.getByName(name);
-    return Boolean(found && found !== variable && !sceneUtils.isAdHocVariable(found));
+    // Repeating by the variable adds a local copy of it to the section, which follows the moved variable.
+    return set.state.variables.some(
+      (v) =>
+        v.state.name === name && v !== variable && !(v instanceof LocalValueVariable) && !sceneUtils.isAdHocVariable(v)
+    );
   });
   return matches.length > 0;
 }

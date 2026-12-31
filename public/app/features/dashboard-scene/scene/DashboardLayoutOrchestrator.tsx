@@ -42,8 +42,10 @@ import { TabItem } from './layout-tabs/TabItem';
 import { TabsLayoutManager } from './layout-tabs/TabsLayoutManager';
 import {
   AUTO_GRID_ITEM_DROP_TARGET_ATTR,
+  DASHBOARD_AREA_ATTR,
   DASHBOARD_DROP_TARGET_KEY_ATTR,
   SECTION_DROP_TARGET_KEY_ATTR,
+  VARIABLE_MENU_ATTR,
   VARIABLE_MENU_CONTROL_ATTR,
   type DashboardDropTarget,
   isDashboardDropTarget,
@@ -120,6 +122,13 @@ function isAlongIndicator(indicator: VariableDropIndicator, x: number, y: number
       ? [y, x, indicator.top, indicator.left]
       : [x, y, indicator.left, indicator.top];
   return along >= start && along <= start + indicator.length && Math.abs(across - line) <= INDICATOR_KEEP_DISTANCE;
+}
+
+/** Elements at a point, topmost first. Leaves out what is behind the open controls menu. */
+function getElementsUnderPoint(x: number, y: number): Element[] {
+  const elements = document.elementsFromPoint(x, y);
+  const menuIndex = elements.findIndex((el) => el.hasAttribute(VARIABLE_MENU_ATTR));
+  return menuIndex === -1 ? elements : elements.slice(0, menuIndex + 1);
 }
 
 export type TabDragState = {
@@ -380,8 +389,12 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   }
 
   private _getVariableDropUnderMouse(clientX: number, clientY: number): VariableDrop | null {
-    const elementsUnderPoint = document.elementsFromPoint(clientX, clientY);
+    const elementsUnderPoint = getElementsUnderPoint(clientX, clientY);
     if (elementsUnderPoint.some((el) => el.getAttribute('id') === 'sidebar-container')) {
+      return null;
+    }
+    // Releasing outside the dashboard, e.g. on the top navigation or outside the window, cancels the drag.
+    if (!elementsUnderPoint.some((el) => el.hasAttribute(DASHBOARD_AREA_ATTR) || el.hasAttribute(VARIABLE_MENU_ATTR))) {
       return null;
     }
 
@@ -1158,7 +1171,7 @@ export class DashboardLayoutOrchestrator extends SceneObjectBase<DashboardLayout
   }
 
   private _getTabUnderMouse(clientX: number, clientY: number, excludeKey?: string): string | null {
-    const elementsUnderPoint = document.elementsFromPoint(clientX, clientY);
+    const elementsUnderPoint = getElementsUnderPoint(clientX, clientY);
 
     const tabKey = elementsUnderPoint
       ?.find(
