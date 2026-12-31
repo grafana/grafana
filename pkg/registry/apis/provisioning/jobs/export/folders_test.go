@@ -154,6 +154,47 @@ func TestExportFolders(t *testing.T) {
 			},
 		},
 		{
+			name: "folder that the repository already holds is recorded as already in the repository",
+			reactorFunc: func(action k8testing.Action) (bool, runtime.Object, error) {
+				list := &metav1.PartialObjectMetadataList{
+					TypeMeta: metav1.TypeMeta{
+						APIVersion: resources.FolderResource.GroupVersion().String(),
+						Kind:       "FolderList",
+					},
+					Items: []metav1.PartialObjectMetadata{
+						{
+							TypeMeta: metav1.TypeMeta{
+								APIVersion: resources.FolderResource.GroupVersion().String(),
+								Kind:       "Folder",
+							},
+							ObjectMeta: metav1.ObjectMeta{
+								Name: "folder-1",
+								Annotations: map[string]string{
+									"folder.grafana.app/uid": "folder-1-uid",
+								},
+							},
+						},
+					},
+				}
+				return true, list, nil
+			},
+			expectedError: "",
+			setupProgress: func(progress *jobs.MockJobProgressRecorder) {
+				progress.On("SetMessage", mock.Anything, "read folder tree from API server").Return()
+				progress.On("SetMessage", mock.Anything, "write folders to repository").Return()
+				progress.On("Record", mock.Anything, mock.MatchedBy(func(result jobs.JobResourceResult) bool {
+					return result.Name() == "folder-1-uid" && result.Action() == repository.FileActionIgnored && result.Reason() == v0alpha1.ReasonAlreadyInRepository
+				})).Return()
+				progress.On("TooManyErrors").Return(nil)
+			},
+			setupResources: func(repoResources *resources.MockRepositoryResources) {
+				repoResources.On("EnsureFolderTreeExists", mock.Anything, mock.Anything, mock.MatchedBy(func(opts resources.EnsureFolderTreeExistsOptions) bool {
+					require.NoError(t, opts.OnFolder(resources.Folder{ID: "folder-1-uid", Path: "grafana/folder-1"}, false, time.Time{}, nil))
+					return true
+				})).Return(nil)
+			},
+		},
+		{
 			name: "successful folder migration with resource export errors",
 			reactorFunc: func(action k8testing.Action) (bool, runtime.Object, error) {
 				list := &metav1.PartialObjectMetadataList{

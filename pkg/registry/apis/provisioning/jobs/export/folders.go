@@ -79,7 +79,7 @@ func writeFolderTree(ctx context.Context, options provisioning.ExportJobOptions,
 			case err != nil:
 				resultBuilder.WithError(fmt.Errorf("creating folder %s at path %s: %w", folder.ID, folder.Path, err))
 			case !created:
-				resultBuilder.WithAction(repository.FileActionIgnored)
+				resultBuilder.WithAction(repository.FileActionIgnored).WithReason(provisioning.ReasonAlreadyInRepository)
 			}
 			progress.Record(ctx, resultBuilder.Build())
 

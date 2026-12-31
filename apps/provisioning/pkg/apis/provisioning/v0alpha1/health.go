@@ -105,6 +105,9 @@ const (
 	// ReasonFolderOrphaned indicates the folder exists in the cluster but
 	// no longer in the git repository.
 	ReasonFolderOrphaned = "FolderOrphaned"
+	// ReasonAlreadyInRepository indicates the export skipped the resource because
+	// the repository already holds its file.
+	ReasonAlreadyInRepository = "AlreadyInRepository"
 	// ReasonFolderDepthExceeded indicates that creating the folder would exceed
 	// the maximum folder depth enforced by the folder API. The repository
 	// owner must shorten the offending path; provisioning cannot recover
