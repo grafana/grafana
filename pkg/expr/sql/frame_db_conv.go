@@ -201,6 +201,10 @@ func fieldValFromRowVal(fieldType data.FieldType, val interface{}) (interface{},
 		return parseVal[time.Time](val, "time.Time", nullable)
 
 	case data.FieldTypeString, data.FieldTypeNullableString:
+		// Functions that return binary strings, such as UNHEX and FROM_BASE64, produce bytes
+		if b, ok := val.([]byte); ok {
+			val = string(b)
+		}
 		return parseVal[string](val, "string", nullable)
 
 	case data.FieldTypeBool, data.FieldTypeNullableBool:
