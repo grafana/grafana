@@ -14,7 +14,7 @@ import { type Folder } from '../../types/rule-form';
 import { stringifyErrorLike } from '../../utils/misc';
 import { useGetNameSpacesByDatasourceName, useGetRulerRules } from '../rule-editor/useAlertRuleSuggestions';
 
-import { filterRulerRulesConfig } from './useImport';
+import { filterRulerRulesConfig } from './rulesFilter';
 import { parseYamlFileToRulerRulesConfigDTO } from './yamlToRulerConverter';
 
 const NO_FOLDERS: DashboardQueryResult[] = [];
