@@ -1,5 +1,5 @@
+import { resolveAPIVersion } from '@grafana/runtime';
 import { createDebugLog } from 'app/core/utils/debugLog';
-import { getAPIGroupVersions } from 'app/features/apiserver/discovery';
 
 const debugLog = createDebugLog('dashboardAPI', 'Dashboard API');
 
@@ -14,41 +14,40 @@ interface ResolvedDashboardVersions {
 export const DASHBOARD_API_GROUP = 'dashboard.grafana.app';
 const BETA_V1: DashboardV1Version = 'v1beta1';
 const BETA_V2: DashboardV2Version = 'v2beta1';
+const V1_VERSIONS: DashboardV1Version[] = ['v1', 'v1beta1'];
+const V2_VERSIONS: DashboardV2Version[] = ['v2', 'v2beta1'];
 
 class DashboardAPIVersionResolver {
+  // API discovery caches its answers too, but getV1()/getV2() are synchronous, and the clients that
+  // getDashboardAPI() builds from them must not change versions underneath their callers.
   private resolved: ResolvedDashboardVersions | null = null;
-  private resolving: Promise<ResolvedDashboardVersions> | null = null;
 
   /**
-   * Resolve available dashboard API versions from the backend.
-   * The first call triggers a network request; subsequent calls return cached result.
-   * Concurrent calls share the same in-flight promise.
+   * Resolves the dashboard API versions through API discovery, and keeps them once either family resolves.
+   * Otherwise returns the beta versions without keeping them, since discovery can't tell "not served" from "unknown".
    */
   async resolve(): Promise<ResolvedDashboardVersions> {
     if (this.resolved) {
       return this.resolved;
     }
 
-    if (!this.resolving) {
-      this.resolving = this.discover()
-        .then((versions) => {
-          this.resolved = versions;
-          return versions;
-        })
-        .catch((error) => {
-          debugLog('Version discovery failed, falling back to beta versions. Will retry on next call.', error);
-          const fallback: ResolvedDashboardVersions = { v1: BETA_V1, v2: BETA_V2 };
-          return fallback;
-        })
-        .finally(() => {
-          this.resolving = null;
-        });
+    const [v1, v2] = await Promise.all([
+      resolveAPIVersion(DASHBOARD_API_GROUP, V1_VERSIONS),
+      resolveAPIVersion(DASHBOARD_API_GROUP, V2_VERSIONS),
+    ]);
+
+    if (!v1 && !v2) {
+      debugLog('No dashboard API version resolved, falling back to beta versions. Will retry on next call.');
+      return { v1: BETA_V1, v2: BETA_V2 };
     }
 
-    return this.resolving;
+    const versions: ResolvedDashboardVersions = { v1: v1 ?? BETA_V1, v2: v2 ?? BETA_V2 };
+    debugLog(`Version negotiation: v1=${versions.v1}, v2=${versions.v2}`);
+    this.resolved = versions;
+    return versions;
   }
 
-  /** Whether discovery has succeeded and versions are cached. */
+  /** Whether a dashboard API version has resolved and the versions are kept. */
   get isResolved(): boolean {
     return this.resolved !== null;
   }
@@ -67,28 +66,9 @@ class DashboardAPIVersionResolver {
     return this.resolved?.v2 ?? BETA_V2;
   }
 
-  private async discover(): Promise<ResolvedDashboardVersions> {
-    const group = await getAPIGroupVersions(DASHBOARD_API_GROUP);
-    const versions = group?.versions ?? new Set<string>();
-    const preferred = group?.preferred;
-
-    const v1: DashboardV1Version =
-      preferred === 'v1' || preferred === 'v1beta1' ? preferred : versions.has('v1') ? 'v1' : BETA_V1;
-
-    const v2: DashboardV2Version =
-      preferred === 'v2' || preferred === 'v2beta1' ? preferred : versions.has('v2') ? 'v2' : BETA_V2;
-
-    debugLog(
-      `Version negotiation: v1=${v1}, v2=${v2}, preferred=${preferred ?? 'none'} (available: ${Array.from(versions).join(', ')})`
-    );
-
-    return { v1, v2 };
-  }
-
   /** Reset state — for testing only. */
   reset() {
     this.resolved = null;
-    this.resolving = null;
   }
 
   /** Set resolved versions directly — for testing only. */
