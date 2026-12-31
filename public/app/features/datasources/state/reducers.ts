@@ -5,6 +5,7 @@ import { t } from '@grafana/i18n';
 import { type TestingStatus } from '@grafana/runtime';
 import { type DataSourcesState, type DataSourceSettingsState } from 'app/types/datasources';
 
+import { DataSourcePluginNotInstalledError } from '../errors';
 import { type GenericDataSourcePlugin } from '../types';
 
 import { type DataSourceTypesLoadedPayload } from './actions';
@@ -27,6 +28,7 @@ export const initialState: DataSourcesState = {
 export const dataSourceLoaded = createAction<DataSourceSettings>('dataSources/dataSourceLoaded');
 export const dataSourcesLoad = createAction<void>('dataSources/dataSourcesLoad');
 export const dataSourcesLoaded = createAction<DataSourceSettings[]>('dataSources/dataSourcesLoaded');
+export const dataSourcesLoadFailed = createAction<string>('dataSources/dataSourcesLoadFailed');
 export const dataSourceMetaLoaded = createAction<DataSourcePluginMeta>('dataSources/dataSourceMetaLoaded');
 export const dataSourcePluginsLoad = createAction('dataSources/dataSourcePluginsLoad');
 export const dataSourcePluginsLoaded = createAction<DataSourceTypesLoadedPayload>(
@@ -48,13 +50,18 @@ export const setIsSortAscending = createAction<boolean>('dataSources/setIsSortAs
 // https://github.com/reduxjs/redux-toolkit/issues/242
 export const dataSourcesReducer = (state: DataSourcesState = initialState, action: AnyAction): DataSourcesState => {
   if (dataSourcesLoad.match(action)) {
-    return { ...state, isLoadingDataSources: true };
+    return { ...state, isLoadingDataSources: true, dataSourcesLoadError: undefined };
+  }
+
+  if (dataSourcesLoadFailed.match(action)) {
+    return { ...state, isLoadingDataSources: false, dataSourcesLoadError: action.payload };
   }
 
   if (dataSourcesLoaded.match(action)) {
     return {
       ...state,
       isLoadingDataSources: false,
+      dataSourcesLoadError: undefined,
       dataSources: action.payload,
       dataSourcesCount: action.payload.length,
     };
@@ -145,11 +152,18 @@ export const dataSourceSettingsReducer = (
   action: AnyAction
 ): DataSourceSettingsState => {
   if (initDataSourceSettingsSucceeded.match(action)) {
-    return { ...state, plugin: action.payload, loadError: null, loading: false };
+    return { ...state, plugin: action.payload, loadError: null, orphanedDataSource: undefined, loading: false };
   }
 
   if (initDataSourceSettingsFailed.match(action)) {
-    return { ...state, plugin: null, loadError: action.payload.message, loading: false };
+    return {
+      ...state,
+      plugin: null,
+      loadError: action.payload.message,
+      orphanedDataSource:
+        action.payload instanceof DataSourcePluginNotInstalledError ? action.payload.dataSource : undefined,
+      loading: false,
+    };
   }
 
   if (testDataSourceStarting.match(action)) {

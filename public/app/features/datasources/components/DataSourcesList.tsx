@@ -1,12 +1,14 @@
 import { css } from '@emotion/css';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useAsync } from 'react-use';
 
 import { locationUtil, type DataSourceSettings, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { useFavoriteDatasources, type FavoriteDatasources } from '@grafana/runtime';
-import { EmptyState, LinkButton, TextLink, useStyles2, useTheme2 } from '@grafana/ui';
+import { getDatasourcePluginInstalledCheck } from '@grafana/runtime/internal';
+import { Alert, EmptyState, LinkButton, TextLink, useStyles2, useTheme2 } from '@grafana/ui';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -30,7 +32,7 @@ const LOADING_SKELETON_COUNT = 20;
 const VIRTUAL_LIST_INITIAL_RECT = { width: 0, height: 500 };
 
 export function DataSourcesList() {
-  const { isLoading } = useLoadDataSources();
+  const { isLoading, loadError } = useLoadDataSources();
   const favoriteDataSources = useFavoriteDatasources();
   const [queryParams, updateQueryParams] = useQueryParams();
   const showFavoritesOnly = !!queryParams.starred;
@@ -43,44 +45,59 @@ export function DataSourcesList() {
   const hasCreateRights = contextSrv.hasPermission(AccessControlAction.DataSourcesCreate);
   const hasWriteRights = contextSrv.hasPermission(AccessControlAction.DataSourcesWrite);
   const hasExploreRights = contextSrv.hasAccessToExplore();
+  const isPluginInstalled = useIsPluginInstalled();
 
   return (
     <DataSourcesListView
       dataSources={dataSources}
       dataSourcesCount={dataSourcesCount}
       isLoading={isLoading}
+      loadError={loadError}
       hasCreateRights={hasCreateRights}
       hasWriteRights={hasWriteRights}
       hasExploreRights={hasExploreRights}
       showFavoritesOnly={showFavoritesOnly}
       handleFavoritesCheckboxChange={handleFavoritesCheckboxChange}
       favoriteDataSources={favoriteDataSources}
+      isPluginInstalled={isPluginInstalled}
     />
   );
+}
+
+/** Undefined while the installed plugins load, or when they can't be loaded. */
+export function useIsPluginInstalled(): ((type: string) => boolean | undefined) | undefined {
+  const { value } = useAsync(() => getDatasourcePluginInstalledCheck(), []);
+
+  return value;
 }
 
 export type ViewProps = {
   dataSources: DataSourceSettings[];
   dataSourcesCount: number;
   isLoading: boolean;
+  loadError?: string;
   hasCreateRights: boolean;
   hasWriteRights: boolean;
   hasExploreRights: boolean;
   showFavoritesOnly?: boolean;
   handleFavoritesCheckboxChange?: (value: boolean) => void;
   favoriteDataSources?: FavoriteDatasources;
+  /** Only a data source whose plugin is known to be missing (`false`) is marked; `undefined` means unknown. */
+  isPluginInstalled?: (type: string) => boolean | undefined;
 };
 
 export function DataSourcesListView({
   dataSources: allDataSources,
   dataSourcesCount,
   isLoading,
+  loadError,
   hasCreateRights,
   hasWriteRights,
   hasExploreRights,
   showFavoritesOnly,
   handleFavoritesCheckboxChange,
   favoriteDataSources,
+  isPluginInstalled,
 }: ViewProps) {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
@@ -118,6 +135,14 @@ export function DataSourcesListView({
     gap: rowGap,
     initialRect: VIRTUAL_LIST_INITIAL_RECT,
   });
+
+  if (loadError) {
+    return (
+      <Alert severity="error" title={t('data-source-list.load-error.title', "Couldn't load the data sources")}>
+        {loadError}
+      </Alert>
+    );
+  }
 
   if (!isLoading && dataSourcesCount === 0) {
     return (
@@ -165,6 +190,7 @@ export function DataSourcesListView({
           hasWriteRights={hasWriteRights}
           hasExploreRights={hasExploreRights}
           datasourceFailureByUID={datasourceFailureByUID}
+          isPluginInstalled={isPluginInstalled}
           scrollRef={scrollRef}
           rowVirtualizer={rowVirtualizer}
         />
@@ -192,6 +218,7 @@ interface DataSourcesListVirtualizedProps {
   hasWriteRights: boolean;
   hasExploreRights: boolean;
   datasourceFailureByUID: Map<string, DatasourceFailureDetails>;
+  isPluginInstalled?: (type: string) => boolean | undefined;
   scrollRef: RefObject<HTMLDivElement | null>;
   rowVirtualizer: ReturnType<typeof useVirtualizer<HTMLDivElement, Element>>;
 }
@@ -201,6 +228,7 @@ function DataSourcesListVirtualized({
   hasWriteRights,
   hasExploreRights,
   datasourceFailureByUID,
+  isPluginInstalled,
   scrollRef,
   rowVirtualizer,
 }: DataSourcesListVirtualizedProps) {
@@ -234,6 +262,7 @@ function DataSourcesListVirtualized({
                 hasWriteRights={hasWriteRights}
                 hasExploreRights={hasExploreRights}
                 failure={datasourceFailureByUID.get(dataSource.uid)}
+                pluginNotInstalled={isPluginInstalled?.(dataSource.type) === false}
               />
             </li>
           );

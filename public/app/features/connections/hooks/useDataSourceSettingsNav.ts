@@ -18,7 +18,9 @@ export function useDataSourceSettingsNav(pageIdParam?: string) {
   const params = new URLSearchParams(location.search);
   const pageId = pageIdParam || params.get('page');
 
-  const { plugin, loadError, loading } = useDataSourceSettings();
+  const { plugin, loadError, loading, orphanedDataSource } = useDataSourceSettings();
+  // A data source whose plugin is not installed never loads, so only the orphan state has its name.
+  const orphanName = orphanedDataSource?.uid === uid ? orphanedDataSource.name : '';
   const { isSupported: alertingSupported, isLoading: alertingLoading } = useIsAlertingSupported(datasource.type);
 
   const navIndex = useSelector((state) => state.navIndex);
@@ -73,7 +75,7 @@ export function useDataSourceSettingsNav(pageIdParam?: string) {
     ...pageNav.main,
     dataSourcePluginName: datasourcePlugin?.name || plugin?.meta.name || '',
     active: true,
-    text: datasource.name || '',
+    text: datasource.name || orphanName,
     url: `/connections/datasources/edit/${uid}/`,
     children: (pageNav.main.children || []).map((navModelItem) => ({
       ...navModelItem,

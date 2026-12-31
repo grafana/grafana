@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { EmptyState, Stack, TextLink, useStyles2 } from '@grafana/ui';
+import { Alert, EmptyState, Stack, TextLink, useStyles2 } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 import { type ViewProps } from 'app/features/datasources/components/DataSourcesList';
 import { DataSourcesListCard } from 'app/features/datasources/components/DataSourcesListCard';
@@ -20,7 +20,7 @@ interface Props {
 }
 
 export default function ConnectionsTab({ plugin }: Props) {
-  const { isLoading } = useLoadDataSources();
+  const { isLoading, loadError } = useLoadDataSources();
 
   const allDataSources = useSelector((state) => getDataSources(state.dataSources));
   const dataSources = allDataSources.filter((ds) => ds.type === plugin.id);
@@ -32,6 +32,7 @@ export default function ConnectionsTab({ plugin }: Props) {
       dataSources={dataSources}
       dataSourcesCount={dataSources.length}
       isLoading={isLoading}
+      loadError={loadError}
       plugin={plugin}
       hasWriteRights={hasWriteRights}
       hasExploreRights={hasExploreRights}
@@ -47,11 +48,20 @@ export function ConnectionsList({
   dataSources,
   dataSourcesCount,
   isLoading,
+  loadError,
   hasWriteRights,
   hasExploreRights,
   plugin,
 }: ListProps) {
   const styles = useStyles2(getStyles);
+
+  if (loadError) {
+    return (
+      <Alert severity="error" title={t('data-source-list.load-error.title', "Couldn't load the data sources")}>
+        {loadError}
+      </Alert>
+    );
+  }
 
   if (!isLoading && dataSourcesCount === 0) {
     return (
