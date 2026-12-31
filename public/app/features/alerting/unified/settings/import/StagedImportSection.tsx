@@ -85,8 +85,8 @@ function StagedConfigurationSection({ autoSync }: StagedConfigurationSectionProp
 
   const isSyncManaged = stagedConfig?.managed_by === 'auto-sync';
   // The sync's own copy, or another import that keeps the sync from writing one.
-  const isSyncedCopy = Boolean(autoSync && stagedConfig && isSyncCopy(autoSync, stagedConfig));
-  const otherStagedConfig = stagedConfig && !isSyncedCopy ? stagedConfig : undefined;
+  const syncedConfig = autoSync && stagedConfig && isSyncCopy(autoSync, stagedConfig) ? stagedConfig : undefined;
+  const otherStagedConfig = syncedConfig ? undefined : stagedConfig;
 
   useEffect(() => {
     if (isError) {
@@ -139,7 +139,7 @@ function StagedConfigurationSection({ autoSync }: StagedConfigurationSectionProp
       {!isLoading && !isError && autoSync && (
         <AutoSyncStagedCard
           autoSync={autoSync}
-          syncedConfig={isSyncedCopy ? stagedConfig : undefined}
+          syncedConfig={syncedConfig}
           conflictIdentifier={otherStagedConfig?.identifier}
           liveConfig={liveConfig}
           canPromote={canPromote}
