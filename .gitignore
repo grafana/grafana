@@ -89,6 +89,7 @@ CLAUDE.local.md
 !.claude/skills/find-resolved-issues/
 
 .eslintcache
+.eslintcache-enterprise
 .stylelintcache
 
 /data/*
