@@ -52,6 +52,19 @@ jest.mock('@openfeature/react-sdk', () => ({
   useFlag: (_flag: string, defaultValue: boolean) => ({ value: defaultValue }),
 }));
 
+const logListMock = jest.fn();
+jest.mock('app/features/logs/components/panel/LogList', () => {
+  const actual = jest.requireActual('app/features/logs/components/panel/LogList');
+  const { createElement } = jest.requireActual('react');
+  return {
+    ...actual,
+    LogList: (props: ComponentProps<typeof actual.LogList>) => {
+      logListMock(props);
+      return createElement(actual.LogList, props);
+    },
+  };
+});
+
 const createProps = (propOverrides?: Partial<ComponentProps<typeof LogsSamplePanel>>) => {
   const props = {
     queryResponse: undefined,
@@ -160,6 +173,24 @@ describe('LogsSamplePanel', () => {
     expect(screen.getByText('line1')).toBeInTheDocument();
     expect(screen.getByText('2022-02-22 09:42:50.991')).toBeInTheDocument();
     expect(screen.getByText('line2')).toBeInTheDocument();
+  });
+
+  it('gives the log list an 80vh container to fill', async () => {
+    logListMock.mockClear();
+    render(
+      <LogsSamplePanel {...createProps({ queryResponse: { data: [sampleDataFrame], state: LoadingState.Done } })} />
+    );
+    expect(await screen.findByText('line1')).toBeInTheDocument();
+    const { containerElement } = logListMock.mock.lastCall[0];
+    expect(containerElement).toHaveStyle({ height: '80vh' });
+  });
+
+  it('keeps the no data message at its own height', () => {
+    render(<LogsSamplePanel {...createProps({ queryResponse: { data: [], state: LoadingState.Done } })} />);
+    const message = screen.getByText('No logs sample data.');
+    expect(message).toBeInTheDocument();
+    // The list's container, which holds the message instead.
+    expect(message.parentElement).not.toHaveStyle({ height: '80vh' });
   });
 
   it('shows logs sample data with multiple frames', async () => {
