@@ -435,7 +435,7 @@ func TestCreateLookupFailure(t *testing.T) {
 			c := &clients{namespace: "default", rules: map[string]resource.Client{kind.Kind(): conflictingClient{conflict: conflict, lookup: tc.lookup}}}
 
 			obj := &v1beta1.AlertRule{ObjectMeta: metav1.ObjectMeta{Name: "x"}}
-			require.Equal(t, conflict, w.create(t.Context(), c, rule{kind: kind, obj: obj}, false))
+			require.Equal(t, conflict, w.create(t.Context(), c, orgID, rule{kind: kind, obj: obj}, false))
 			require.Equal(t, tc.warns, logger.WarnLogs.Calls)
 		})
 	}
