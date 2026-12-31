@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grafana/authlib/authn"
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	sdkproxy "github.com/grafana/grafana-plugin-sdk-go/backend/proxy"
@@ -25,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/httpclient"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/oauthtoken"
@@ -362,6 +364,89 @@ func TestSubProxyREST_RouteAuthorization(t *testing.T) {
 				require.Equal(t, 1, forwarded)
 			} else {
 				require.Zero(t, forwarded)
+			}
+		})
+	}
+}
+
+func TestSubProxyREST_LegacyRouteAction(t *testing.T) {
+	const action = "example-app.access-tokens:write"
+	const grant = "test.datasource.grafana.app/datasources/proxy:" + action
+	for _, tc := range []struct {
+		name       string
+		grant      string
+		namespace  string
+		checker    bool
+		allowed    bool
+		err        error
+		wantChecks int
+		wantStatus int
+	}{
+		{"allowed", grant, "stacks-11", true, true, nil, 1, 200},
+		{"denied", grant, "stacks-11", true, false, nil, 1, 403},
+		{"authz error", grant, "stacks-11", true, true, errors.New("unavailable"), 1, 403},
+		{"standalone allowed", "", "stacks-11", false, true, nil, 1, 200},
+		{"standalone denied", "", "stacks-11", false, false, nil, 1, 403},
+		{"standalone error", "", "stacks-11", false, true, errors.New("unavailable"), 1, 403},
+		{"wrong stack", grant, "stacks-12", true, true, nil, 0, 403},
+		{"query only", "test.datasource.grafana.app/datasources/query:create", "stacks-11", true, true, nil, 0, 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var forwarded atomic.Int32
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				forwarded.Add(1)
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer target.Close()
+			ds := &datasourceV0.DataSource{}
+			ds.Name = "ds-1"
+			ds.Spec.SetURL(target.URL)
+			b := newProxyTestBuilder(&proxyMockDatasourceProvider{ds: ds, instanceSettings: &backend.DataSourceInstanceSettings{
+				UID: ds.Name, Type: "test", URL: target.URL, JSONData: []byte("{}"),
+			}})
+			b.pluginJSON.Routes = []*plugins.Route{{Method: "POST", Path: "token/create", ReqAction: action}}
+			caller := &identity.StaticRequester{
+				Type: authlib.TypeUser, UserUID: "user-1", OrgID: 1, Namespace: tc.namespace,
+				AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{Rest: authn.AccessTokenClaims{DelegatedPermissions: []string{tc.grant}}},
+			}
+			checks := 0
+			if tc.checker {
+				b.cfg.ProxyLegacyAccessClient = proxyLegacyClient(func(req legacyclient.LegacyCheckRequest) (bool, error) {
+					checks++
+					require.Equal(t, "user:user-1", req.Subject)
+					require.Equal(t, "stacks-11", req.Namespace)
+					require.NotNil(t, req.RequesterOrgID)
+					require.Equal(t, int64(1), *req.RequesterOrgID)
+					grants := map[string][]string{"example-app:write": {}}
+					if tc.allowed {
+						grants[action] = nil
+					}
+					return req.Evaluator.Evaluate(grants), tc.err
+				})
+			} else {
+				b.accessClient = proxyAccessClient{check: func(_ context.Context, got authlib.AuthInfo, req authlib.CheckRequest, _ string) (authlib.CheckResponse, error) {
+					checks++
+					require.Same(t, caller, got)
+					require.Equal(t, authlib.CheckRequest{
+						Namespace: "stacks-11", Group: "test.datasource.grafana.app",
+						Resource: "datasources", Name: ds.Name, Verb: action,
+					}, req)
+					return authlib.CheckResponse{Allowed: tc.allowed}, tc.err
+				}}
+			}
+			ctx := identity.WithRequester(krequest.WithNamespace(t.Context(), "stacks-11"), caller)
+			storage := &subProxyREST{builder: b, transports: newProxyTransportCache()}
+			t.Cleanup(storage.Destroy)
+			handler, err := storage.Connect(ctx, ds.Name, nil, &resourceMockResponder{})
+			require.NoError(t, err)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/namespaces/stacks-11/datasources/ds-1/proxy/token/create", nil))
+			require.Equal(t, tc.wantChecks, checks)
+			require.Equal(t, tc.wantStatus, rec.Code)
+			if tc.wantStatus == http.StatusOK {
+				require.Equal(t, int32(1), forwarded.Load())
+			} else {
+				require.Zero(t, forwarded.Load())
 			}
 		})
 	}
