@@ -193,7 +193,10 @@ function fieldToBooleanField(field: Field): Field {
   const booleanValues = field.values.slice();
 
   for (let b = 0; b < booleanValues.length; b++) {
-    booleanValues[b] = Boolean(!!booleanValues[b]);
+    const value = booleanValues[b];
+    // Any non-empty string is truthy, so the text "false" needs its own check
+    const isFalseString = typeof value === 'string' && value.toLowerCase() === 'false';
+    booleanValues[b] = !isFalseString && Boolean(value);
   }
 
   return {

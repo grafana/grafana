@@ -182,6 +182,24 @@ it('converts booleans to numbers', () => {
   });
 });
 
+it('converts the string "false" to false regardless of case', () => {
+  const options = { targetField: 'flags', destinationType: FieldType.boolean };
+
+  const flags = {
+    name: 'flags',
+    type: FieldType.string,
+    values: ['false', 'False', 'FALSE', 'true', 'unknown', '', null],
+    config: {},
+  };
+
+  expect(convertFieldType(flags, options)).toEqual({
+    name: 'flags',
+    type: FieldType.boolean,
+    values: [false, false, false, true, true, false, false],
+    config: {},
+  });
+});
+
 describe('field convert types transformer', () => {
   beforeAll(() => {
     mockTransformationsRegistry([convertFieldTypeTransformer]);
@@ -261,7 +279,7 @@ describe('field convert types transformer', () => {
         type: FieldType.boolean,
         values: [true, false, true, false, false],
       },
-      { type: FieldType.boolean, values: [true, true, true, true, true] },
+      { type: FieldType.boolean, values: [true, false, true, true, true] },
     ]);
   });
 
