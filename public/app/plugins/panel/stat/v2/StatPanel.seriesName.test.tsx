@@ -82,6 +82,20 @@ describe('StatPanel v2 series names', () => {
     }
   );
 
+  it('keeps the name of a focused card open when the pointer leaves it', async () => {
+    renderPanel({ showLabel: false }, makeSeries(['checkout-eu']));
+    const card = screen.getByRole('group');
+
+    await userEvent.tab();
+    await userEvent.hover(card);
+    await userEvent.unhover(card);
+    expect(card).toHaveFocus();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('checkout-eu');
+
+    await userEvent.tab();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
   it('swaps the name for the link menu when a card with several links is clicked', async () => {
     renderPanel({ showLabel: false }, makeSeries(['checkout-eu'], 2));
 

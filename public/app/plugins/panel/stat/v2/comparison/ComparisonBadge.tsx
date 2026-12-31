@@ -112,6 +112,7 @@ const getStyles = (
     gap: theme.spacing(1),
     marginTop: inline ? 0 : theme.spacing(BADGE_MARGIN_TOP),
     minWidth: 0,
+    maxWidth: '100%',
   }),
   badge: css({
     display: 'inline-flex',

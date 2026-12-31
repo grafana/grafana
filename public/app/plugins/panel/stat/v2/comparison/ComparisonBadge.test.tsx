@@ -30,6 +30,12 @@ describe('ComparisonBadge', () => {
     expect(screen.getByText('over 7d')).toBeInTheDocument();
   });
 
+  it('limits the badge and the basis to the width of the card', () => {
+    render(<ComparisonBadge content={content} color="#73BF69" size="large" showBasis />);
+
+    expect(screen.getByText('over 7d').parentElement).toHaveStyle({ maxWidth: '100%' });
+  });
+
   it('draws the basis in the stat text color on a colored fill', () => {
     const appearance = { background: 'rgb(200, 220, 200)', icon: '#040608', text: 'rgb(4, 6, 8)' };
     render(<ComparisonBadge content={content} color="#73BF69" size="medium" showBasis appearance={appearance} />);

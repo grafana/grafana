@@ -26,7 +26,8 @@ export function SeriesName({ name, value, linked, children }: SeriesNameProps) {
   const styles = useStyles2(getStyles);
   const [label, labelRef] = useState<HTMLElement | null>(null);
   const [truncated, setTruncated] = useState(false);
-  const [card, setCard] = useState<HTMLElement | null>(null);
+  const [hovered, setHovered] = useState<HTMLElement | null>(null);
+  const [focused, setFocused] = useState<HTMLElement | null>(null);
   const content = useMemo(() => children(labelRef), [children]);
 
   useEffect(() => {
@@ -39,11 +40,20 @@ export function SeriesName({ name, value, linked, children }: SeriesNameProps) {
   }, [label, name]);
 
   const hiddenName = !label || truncated ? name : undefined;
-  const hide = () => setCard(null);
-  const show = ({ currentTarget, target }: React.SyntheticEvent<HTMLElement>) =>
-    setCard(isNode(target) && currentTarget.contains(target) ? currentTarget : null);
-  const showOnKeyboardFocus = (event: React.FocusEvent<HTMLElement>) =>
-    (event.target.matches(':focus-visible') || !event.currentTarget.contains(event.target)) && show(event);
+  const card = hovered ?? focused;
+  const hide = () => {
+    setHovered(null);
+    setFocused(null);
+  };
+  const showOnHover = ({ currentTarget, target }: React.MouseEvent<HTMLElement>) =>
+    isNode(target) && currentTarget.contains(target) ? setHovered(currentTarget) : hide();
+  const showOnKeyboardFocus = ({ currentTarget, target }: React.FocusEvent<HTMLElement>) => {
+    if (!currentTarget.contains(target)) {
+      hide();
+    } else if (target.matches(':focus-visible')) {
+      setFocused(currentTarget);
+    }
+  };
   const focusProps =
     hiddenName && !linked
       ? { role: 'group', 'aria-label': `${hiddenName} ${formattedValueToString(value)}`, tabIndex: 0 }
@@ -53,8 +63,8 @@ export function SeriesName({ name, value, linked, children }: SeriesNameProps) {
     <div
       {...focusProps}
       className={styles.card}
-      onMouseEnter={show}
-      onMouseLeave={hide}
+      onMouseEnter={showOnHover}
+      onMouseLeave={() => setHovered(null)}
       onFocus={showOnKeyboardFocus}
       onBlur={hide}
     >
