@@ -9995,7 +9995,9 @@
     },
     "time-sync-button": {
       "aria-label-synced": "Synced times",
-      "aria-label-unsynced": "Unsynced times"
+      "aria-label-unsynced": "Unsynced times",
+      "tooltip-sync-all-views": "Sync all views to this time range",
+      "tooltip-unsync-all-views": "Unsync all views"
     },
     "timeline-collapser": {
       "tooltip-collapse": "Collapse +1",
