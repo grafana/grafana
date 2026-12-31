@@ -141,7 +141,7 @@ const Heading = ({
   'data-testid': testId,
 }: ChildProps & { 'aria-label'?: string; 'aria-describedby'?: string; 'data-testid'?: string }) => {
   const context = useContext(CardContext);
-  const styles = useStyles2(getHeadingStyles);
+  const styles = useStyles2(getHeadingStyles, context?.disabled);
 
   const { href, onClick, isSelected, disabled, descriptionId } = context ?? {};
   const ariaDescribedBy = ariaDescribedByProp ?? descriptionId;
@@ -197,7 +197,7 @@ const Heading = ({
 };
 Heading.displayName = 'Heading';
 
-const getHeadingStyles = (theme: GrafanaTheme2) => ({
+const getHeadingStyles = (theme: GrafanaTheme2, disabled?: boolean) => ({
   heading: css({
     gridArea: 'Heading',
     justifySelf: 'start',
@@ -209,7 +209,7 @@ const getHeadingStyles = (theme: GrafanaTheme2) => ({
     fontSize: theme.typography.size.md,
     letterSpacing: 'inherit',
     lineHeight: theme.typography.body.lineHeight,
-    color: theme.colors.text.primary,
+    color: disabled ? theme.colors.text.disabled : theme.colors.text.primary,
     fontWeight: theme.typography.fontWeightMedium,
     '& input': {
       pointerEvents: 'none',
@@ -257,8 +257,9 @@ const getTagStyles = (theme: GrafanaTheme2) => ({
 
 /** Card description text */
 const Description = ({ children, className }: ChildProps) => {
-  const styles = useStyles2(getDescriptionStyles);
-  const descriptionId = useContext(CardContext)?.descriptionId;
+  const context = useContext(CardContext);
+  const styles = useStyles2(getDescriptionStyles, context?.disabled);
+  const descriptionId = context?.descriptionId;
   const Element = typeof children === 'string' ? 'p' : 'div';
   return (
     <Element id={descriptionId} className={cx(styles.description, className)}>
@@ -268,12 +269,12 @@ const Description = ({ children, className }: ChildProps) => {
 };
 Description.displayName = 'Description';
 
-const getDescriptionStyles = (theme: GrafanaTheme2) => ({
+const getDescriptionStyles = (theme: GrafanaTheme2, disabled?: boolean) => ({
   description: css({
     width: '100%',
     gridArea: 'Description',
     margin: theme.spacing(1, 0, 0),
-    color: theme.colors.text.secondary,
+    color: disabled ? theme.colors.text.disabled : theme.colors.text.secondary,
     lineHeight: theme.typography.body.lineHeight,
   }),
 });
@@ -315,7 +316,7 @@ const getFigureStyles = (theme: GrafanaTheme2) => ({
 });
 
 const Meta = memo(({ children, className, separator = '|' }: ChildProps & { separator?: string }) => {
-  const styles = useStyles2(getMetaStyles);
+  const styles = useStyles2(getMetaStyles, useContext(CardContext)?.disabled);
   let meta = children;
 
   const filtered = React.Children.toArray(children).filter(Boolean);
@@ -341,14 +342,14 @@ const Meta = memo(({ children, className, separator = '|' }: ChildProps & { sepa
 });
 Meta.displayName = 'Meta';
 
-const getMetaStyles = (theme: GrafanaTheme2) => ({
+const getMetaStyles = (theme: GrafanaTheme2, disabled?: boolean) => ({
   metadata: css({
     gridArea: 'Meta',
     display: 'flex',
     alignItems: 'center',
     width: '100%',
     fontSize: theme.typography.size.sm,
-    color: theme.colors.text.secondary,
+    color: disabled ? theme.colors.text.disabled : theme.colors.text.secondary,
     margin: theme.spacing(0.5, 0, 0),
     lineHeight: theme.typography.bodySmall.lineHeight,
     overflowWrap: 'anywhere',

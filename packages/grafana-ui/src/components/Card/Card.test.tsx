@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { createTheme, ThemeContext } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
+
 import { Button } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
 
@@ -99,6 +102,35 @@ describe('Card', () => {
     expect(link).toHaveAttribute('href', '#details');
     await user.keyboard('{Enter}');
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  describe('disabled text color', () => {
+    const theme = createTheme();
+    const renderCard = (props: { disabled?: boolean; href?: string }) =>
+      render(
+        <ThemeContext.Provider value={theme}>
+          <Card {...props}>
+            <Card.Heading>Title</Card.Heading>
+            <Card.Meta>Meta</Card.Meta>
+            <Card.Description>Description</Card.Description>
+          </Card>
+        </ThemeContext.Provider>
+      );
+
+    it.each([{}, { href: '#details' }])('uses the disabled text color in a disabled card %j', (props) => {
+      renderCard({ ...props, disabled: true });
+      const color = { color: theme.colors.text.disabled };
+      expect(screen.getByTestId(selectors.components.Card.heading)).toHaveStyle(color);
+      expect(screen.getByText('Meta').parentElement).toHaveStyle(color);
+      expect(screen.getByText('Description')).toHaveStyle(color);
+    });
+
+    it('keeps the default text colors in an enabled card', () => {
+      renderCard({});
+      expect(screen.getByTestId(selectors.components.Card.heading)).toHaveStyle({ color: theme.colors.text.primary });
+      expect(screen.getByText('Meta').parentElement).toHaveStyle({ color: theme.colors.text.secondary });
+      expect(screen.getByText('Description')).toHaveStyle({ color: theme.colors.text.secondary });
+    });
   });
 
   it('exposes a disabled, named link for a standalone icon-only heading without a tab stop', async () => {
