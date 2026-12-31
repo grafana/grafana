@@ -2,7 +2,7 @@ import { history, undo } from '@codemirror/commands';
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView, type DecorationSet } from '@codemirror/view';
-import { fireEvent, within } from '@testing-library/dom';
+import { fireEvent, waitFor, within } from '@testing-library/dom';
 
 import { createTheme } from '@grafana/data';
 
@@ -318,7 +318,7 @@ describe('enclosingListKind', () => {
   });
 });
 
-describe('checklists', () => {
+describe('Markdown live preview', () => {
   const views: EditorView[] = [];
   function createView(doc: string, selection?: { anchor: number; head?: number }) {
     const preview = markdownLivePreview(createTheme());
@@ -336,6 +336,64 @@ describe('checklists', () => {
       view.destroy();
       parent?.remove();
     }
+  });
+
+  it('previews tables with trailing spaces and reveals the clicked row for editing', async () => {
+    const doc = 'Totals\n\n| Model | Cost |  \n|---|---:|  \n| A | 10 |  \n| B | 20 |\n\nEnd';
+    const view = createView(doc);
+    const editor = within(view.dom);
+    expect(editor.getByRole('columnheader', { name: 'Cost' })).toBeInTheDocument();
+    fireEvent.click(editor.getByRole('cell', { name: '20' }));
+    await waitFor(() => expect(editor.queryByRole('table')).not.toBeInTheDocument());
+    expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('| B | 20 |');
+    expect(view.state.doc.toString()).toBe(doc);
+    expect(view.contentDOM).toHaveTextContent('|---|---:|');
+
+    view.contentDOM.blur();
+    expect(await editor.findByRole('cell', { name: '20' })).toBeInTheDocument();
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it('keeps other tables visible while editing one and refreshes the preview when the cursor leaves', async () => {
+    const doc = 'A | B\n---|---\n1 | 2\n\nC | D\n---|---\n3 | 4';
+    const view = createView(doc);
+    const editor = within(view.dom);
+    expect(editor.getAllByRole('table')).toHaveLength(2);
+    view.focus();
+    await waitFor(() => expect(editor.queryByRole('cell', { name: '2' })).not.toBeInTheDocument());
+    expect(editor.getByRole('cell', { name: '4' })).toBeInTheDocument();
+    view.dispatch({ changes: { from: doc.indexOf('2'), to: doc.indexOf('2') + 1, insert: '25' } });
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    expect(editor.getByRole('cell', { name: '25' })).toBeInTheDocument();
+    expect(editor.queryByRole('cell', { name: '4' })).not.toBeInTheDocument();
+  });
+
+  it('lets the arrow keys enter a table from either side', async () => {
+    const doc = 'Before\n\nA | B\n---|---\n1 | 2\n\nAfter';
+    const view = createView(doc, { anchor: doc.indexOf('A | B') - 1 });
+    const editor = within(view.dom);
+    view.focus();
+    fireEvent.keyDown(view.contentDOM, { key: 'ArrowDown' });
+    await waitFor(() => expect(editor.queryByRole('table')).not.toBeInTheDocument());
+    expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('A | B');
+
+    view.dispatch({ selection: { anchor: doc.indexOf('After') - 1 } });
+    expect(editor.getByRole('table')).toBeInTheDocument();
+    fireEvent.keyDown(view.contentDOM, { key: 'ArrowUp' });
+    expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('1 | 2');
+  });
+
+  it('keeps inline formatting and escaped pipes inside their cells', () => {
+    const view = createView('| Filter | Count |\n| --- | ---: |\n| `a\\|b` | **42** |');
+    const table = within(within(view.dom).getByRole('table'));
+    expect(table.getByRole('cell', { name: 'a|b' })).toBeInTheDocument();
+    expect(table.getByRole('cell', { name: '42' })).toBeInTheDocument();
+  });
+
+  it('leaves fenced examples and invalid tables as source', () => {
+    const view = createView('~~~\nA | B\n---|---\n1 | 2\n~~~\n\nA | B\n---|---|---\n1 | 2');
+    expect(within(view.dom).queryByRole('table')).not.toBeInTheDocument();
+    expect(view.contentDOM).toHaveTextContent('---|---|---');
   });
 
   it.each(['- [ ] investigate', '- [x] investigate', '- [X] investigate'])(
