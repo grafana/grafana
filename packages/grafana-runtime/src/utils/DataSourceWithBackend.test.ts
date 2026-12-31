@@ -17,7 +17,13 @@ import {
 } from '@grafana/data';
 
 import { config } from '../config';
-import { type BackendSrv, type BackendSrvRequest, type FetchResponse } from '../services';
+import {
+  type BackendSrv,
+  type BackendSrvRequest,
+  type FetchResponse,
+  type GrafanaLiveSrv,
+  setGrafanaLiveSrv,
+} from '../services';
 
 import {
   DataSourceWithBackend,
@@ -582,6 +588,58 @@ describe('DataSourceWithBackend', () => {
     rsp.data = [frame];
     obs = toStreamingDataResponse(rsp, request, standardStreamOptionsProvider);
     expect(obs).toBeDefined();
+  });
+
+  describe('streaming responses refId', () => {
+    afterEach(() => {
+      setGrafanaLiveSrv(undefined as unknown as GrafanaLiveSrv);
+    });
+
+    test('keeps the refId of the originating query on frames pushed by the stream', async () => {
+      // Frames pushed by a backend stream have no refId (see grafana/grafana#99367)
+      const streamFrames: Record<string, ReturnType<typeof createDataFrame>> = {
+        'ds/uid/topic-a': createDataFrame({ fields: [{ name: 'Value', values: [1] }] }),
+        'ds/uid/topic-b': createDataFrame({ fields: [{ name: 'Value', values: [2] }] }),
+      };
+      const getDataStream = jest.fn((options) => {
+        const channel = `${options.addr.scope}/${options.addr.stream}/${options.addr.path}`;
+        return of({ key: channel, data: [streamFrames[channel]] });
+      });
+      setGrafanaLiveSrv({ getDataStream } as unknown as GrafanaLiveSrv);
+
+      const request = { intervalMs: 100, targets: [{ refId: 'A' }, { refId: 'B' }] } as DataQueryRequest;
+      const rsp: DataQueryResponseData = {
+        data: [
+          createDataFrame({ refId: 'A', meta: { channel: 'ds/uid/topic-a' }, fields: [] }),
+          createDataFrame({ refId: 'B', meta: { channel: 'ds/uid/topic-b' }, fields: [] }),
+        ],
+      };
+
+      const results = await firstValueFrom(
+        toStreamingDataResponse(rsp, request, standardStreamOptionsProvider).pipe(toArray())
+      );
+
+      expect(getDataStream).toHaveBeenCalledTimes(2);
+      const byRefId = Object.fromEntries(
+        results.flatMap((r) => r.data).map((frame) => [frame.refId, frame.fields[0].values[0]])
+      );
+      expect(byRefId).toEqual({ A: 1, B: 2 });
+    });
+
+    test('keeps the refId when there is a single stream', async () => {
+      const getDataStream = jest.fn(() =>
+        of({ key: 'ds/uid/topic-a', data: [createDataFrame({ fields: [{ name: 'Value', values: [1] }] })] })
+      );
+      setGrafanaLiveSrv({ getDataStream } as unknown as GrafanaLiveSrv);
+
+      const request = { intervalMs: 100, targets: [{ refId: 'A' }] } as DataQueryRequest;
+      const rsp: DataQueryResponseData = {
+        data: [createDataFrame({ refId: 'A', meta: { channel: 'ds/uid/topic-a' }, fields: [] })],
+      };
+
+      const result = await firstValueFrom(toStreamingDataResponse(rsp, request, standardStreamOptionsProvider));
+      expect(result.data[0].refId).toBe('A');
+    });
   });
 
   test('check that getResource uses the data source UID', () => {

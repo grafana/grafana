@@ -1,5 +1,5 @@
 import { defer, lastValueFrom, merge, type Observable, of } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { catchError, map, switchMap } from 'rxjs/operators';
 
 import {
   type DataFrame,
@@ -591,12 +591,28 @@ export function toStreamingDataResponse<TQuery extends DataQuery = DataQuery>(
     const addr = parseLiveChannelAddress(f.meta?.channel);
     if (addr) {
       const frame: DataFrame = f;
+      const refId = f.refId;
       streams.push(
-        live.getDataStream({
-          addr,
-          buffer: getter(req, frame),
-          frame: dataFrameToJSON(f),
-        })
+        live
+          .getDataStream({
+            addr,
+            buffer: getter(req, frame),
+            frame: dataFrameToJSON(f),
+          })
+          .pipe(
+            // Frames pushed by the backend stream carry no refId and overwrite the one
+            // from the initial query response, so re-apply the refId of this query.
+            // Each subscriber gets its own StreamingDataFrame instance, so setting it in
+            // place is safe (spreading would drop the class getters).
+            map((r) => {
+              if (refId) {
+                for (const d of r.data) {
+                  d.refId = refId;
+                }
+              }
+              return r;
+            })
+          )
       );
     } else {
       staticdata.push(f);
