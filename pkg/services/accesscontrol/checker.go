@@ -5,7 +5,7 @@ import (
 )
 
 func Checker(user identity.Requester, action string) func(scopes ...string) bool {
-	permissions := user.GetPermissions()
+	permissions := GetEffectivePermissions(user)
 	userScopes, ok := permissions[action]
 	if !ok {
 		return func(scopes ...string) bool { return false }
