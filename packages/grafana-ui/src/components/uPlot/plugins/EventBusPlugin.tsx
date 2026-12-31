@@ -1,7 +1,6 @@
 import { throttle } from 'lodash';
 import { useLayoutEffect, useRef } from 'react';
 import { Subscription } from 'rxjs';
-import { throttleTime } from 'rxjs/operators';
 
 import {
   type DataFrame,
@@ -91,10 +90,22 @@ export const EventBusPlugin = ({ config, eventBus, frame }: EventBusPluginProps)
         //   return;
         // }
 
-        u!.setCursor({
-          left,
-          top: u!.rect.height / 2,
-        });
+        syncCursor(left, u!.rect.height / 2);
+      }
+    }
+
+    function syncCursor(left: number, top: number) {
+      const { cursor } = u!;
+      // @ts-expect-error _lock is internal to uPlot and missing from its types
+      const isLocked: boolean = cursor._lock;
+
+      // TooltipPlugin2 can keep the lock for up to 100 ms after its tooltip is dismissed, so a locked cursor isn't
+      // always pinned. In that time it's either hidden (left < 0) or already moved by another panel (no event).
+      const isPinned = isLocked && cursor.event != null && cursor.left! >= 0;
+
+      if (!isPinned) {
+        cursor.event = undefined;
+        u!.setCursor({ left, top });
       }
     }
 
@@ -132,25 +143,16 @@ export const EventBusPlugin = ({ config, eventBus, frame }: EventBusPluginProps)
     );
 
     subscription.add(
-      eventBus
-        .getStream(DataHoverClearEvent)
-        .pipe(throttleTime(50)) // dont throttle here, throttle on emission
-        .subscribe({
-          next: (evt) => {
-            // ignore uplot-emitted events, since we already use uPlot's sync
-            if (eventBus === evt.origin || evt.tags?.has('uplot')) {
-              return;
-            }
+      eventBus.getStream(DataHoverClearEvent).subscribe({
+        next: (evt) => {
+          // ignore uplot-emitted events, since we already use uPlot's sync
+          if (eventBus === evt.origin || evt.tags?.has('uplot')) {
+            return;
+          }
 
-            // @ts-ignore
-            if (!u!.cursor._lock) {
-              u!.setCursor({
-                left: -10,
-                top: -10,
-              });
-            }
-          },
-        })
+          syncCursor(-10, -10);
+        },
+      })
     );
 
     return () => {

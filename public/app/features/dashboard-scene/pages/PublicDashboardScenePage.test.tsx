@@ -177,6 +177,15 @@ describe('PublicDashboardScenePage', () => {
     expect(await screen.findByTestId(publicDashboardSelector.footer)).toBeInTheDocument();
   });
 
+  it('renders the dashboard title as the page h1', async () => {
+    setup();
+
+    await waitForDashboardGridToRender();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'My cool dashboard' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
   it('cannot see menu panel', async () => {
     setup();
 

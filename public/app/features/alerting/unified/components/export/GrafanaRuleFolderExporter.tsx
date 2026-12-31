@@ -8,7 +8,7 @@ import { alertRuleApi } from '../../api/alertRuleApi';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, fileAndTerraformExportProviders } from './providers';
 
 interface GrafanaRuleFolderExporterProps {
   folder: FolderDTO;
@@ -26,7 +26,7 @@ export function GrafanaRuleFolderExporter({ folder, onClose }: GrafanaRuleFolder
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onClose={onClose}
-      formatProviders={Object.values(allGrafanaExportProviders)}
+      formatProviders={Object.values(fileAndTerraformExportProviders)}
     >
       <GrafanaRuleFolderExportPreview folder={folder} exportFormat={activeTab} onClose={onClose} />
     </GrafanaExportDrawer>
@@ -53,7 +53,7 @@ function GrafanaRuleFolderExportPreview({ folder, exportFormat, onClose }: Grafa
 
   return (
     <FileExportPreview
-      format={exportFormat}
+      provider={fileAndTerraformExportProviders[exportFormat]}
       textDefinition={exportFolderDefinition}
       downloadFileName={downloadFileName}
       onClose={onClose}

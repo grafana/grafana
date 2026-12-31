@@ -245,4 +245,13 @@ describe('DataFrame to CSV', () => {
       1589455688623,"
     `);
   });
+
+  it('should quote cells that contain a carriage return', () => {
+    const dataFrame = new MutableDataFrame({
+      fields: [{ name: 'text', type: FieldType.string, values: ['first\rsecond'] }],
+    });
+
+    const csv = toCSV([dataFrame]);
+    expect(csv).toBe('"text"\r\n"first\rsecond"');
+  });
 });

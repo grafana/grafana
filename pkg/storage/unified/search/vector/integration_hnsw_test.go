@@ -15,15 +15,13 @@ import (
 func TestIntegrationHNSWSearchUsesRequestedCandidateDepth(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	const namespace = "integration-test-hnsw-budget"
+	const floorNamespace = "integration-test-hnsw-floor"
 	const rowCount = 200
 
 	vectors := make([]Vector, 0, rowCount)
 	for i := 1; i <= rowCount; i++ {
 		metadata := json.RawMessage(`{}`)
-		switch i {
-		case 20:
-			metadata = json.RawMessage(`{"floor":"yes"}`)
-		case 120:
+		if i == 120 {
 			metadata = json.RawMessage(`{"target":"yes"}`)
 		}
 		vectors = append(vectors, Vector{
@@ -33,10 +31,20 @@ func TestIntegrationHNSWSearchUsesRequestedCandidateDepth(t *testing.T) {
 			Metadata: metadata, Embedding: makeEmbedding(1, float32(i)/1024),
 		})
 	}
-	require.NoError(t, backend.Upsert(ctx, vectors))
+	// With two distinct vectors in their own index, ef_search=1 returns only
+	// the exact match as a candidate, which the metadata filter excludes.
+	nearest, floorMatch := vectors[0], vectors[1]
+	nearest.Namespace = floorNamespace
+	nearest.Embedding = makeEmbedding(1, 0)
+	floorMatch.Namespace = floorNamespace
+	floorMatch.Embedding = makeEmbedding(0, 1)
+	floorMatch.Metadata = json.RawMessage(`{"floor":"yes"}`)
+	require.NoError(t, backend.Upsert(ctx, append(vectors, nearest, floorMatch)))
 
 	database := dbimpl.NewDB(engine.DB().DB, engine.Dialect().DriverName())
-	require.NoError(t, NewPromoter(database, 1, 0).promote(ctx, testResource, namespace))
+	promoter := NewPromoter(database, 1, 0)
+	require.NoError(t, promoter.promote(ctx, testResource, namespace))
+	require.NoError(t, promoter.promote(ctx, testResource, floorNamespace))
 
 	// A single pooled session makes the forced plan and setting restoration observable.
 	pool := engine.DB().DB
@@ -90,7 +98,7 @@ func TestIntegrationHNSWSearchUsesRequestedCandidateDepth(t *testing.T) {
 		WHERE resource = $1 AND namespace = $2 AND model = $3
 		AND metadata @> '{"floor":"yes"}'::jsonb
 		ORDER BY embedding <=> $4 LIMIT 1`,
-		testResource, namespace, testModel, pgvector.NewHalfVector(makeEmbedding(1, 0)))
+		testResource, floorNamespace, testModel, pgvector.NewHalfVector(makeEmbedding(1, 0)))
 	require.NoError(t, err)
 	plan = plan[:0]
 	for floorPlanRows.Next() {
@@ -100,7 +108,7 @@ func TestIntegrationHNSWSearchUsesRequestedCandidateDepth(t *testing.T) {
 	}
 	require.NoError(t, floorPlanRows.Err())
 	require.NoError(t, floorPlanRows.Close())
-	require.Contains(t, strings.Join(plan, "\n"), partialHNSWName(testResource, namespace))
+	require.Contains(t, strings.Join(plan, "\n"), partialHNSWName(testResource, floorNamespace))
 
 	results, err := backend.Search(ctx, namespace, testModel, testResource, makeEmbedding(1, 0), 100)
 	require.NoError(t, err)
@@ -131,16 +139,16 @@ func TestIntegrationHNSWSearchUsesRequestedCandidateDepth(t *testing.T) {
 		WHERE resource = $1 AND namespace = $2 AND model = $3
 		AND metadata @> '{"floor":"yes"}'::jsonb
 		ORDER BY embedding <=> $4 LIMIT 1`,
-		testResource, namespace, testModel, pgvector.NewHalfVector(makeEmbedding(1, 0)))
+		testResource, floorNamespace, testModel, pgvector.NewHalfVector(makeEmbedding(1, 0)))
 	require.NoError(t, err)
-	require.False(t, floorRows.Next(), "the HNSW search at ef_search=1 should miss panel/20")
+	require.False(t, floorRows.Next(), "the HNSW search at ef_search=1 should miss panel/2")
 	require.NoError(t, floorRows.Err())
 	require.NoError(t, floorRows.Close())
-	results, err = backend.Search(ctx, namespace, testModel, testResource, makeEmbedding(1, 0), 1,
+	results, err = backend.Search(ctx, floorNamespace, testModel, testResource, makeEmbedding(1, 0), 1,
 		SearchFilter{Field: "floor", Values: []string{"yes"}})
 	require.NoError(t, err)
 	require.Len(t, results, 1)
-	require.Equal(t, "panel/20", results[0].Subresource)
+	require.Equal(t, "panel/2", results[0].Subresource)
 	require.NoError(t, pool.QueryRowContext(ctx, `SHOW hnsw.ef_search`).Scan(&budget))
 	require.Equal(t, "1", budget)
 

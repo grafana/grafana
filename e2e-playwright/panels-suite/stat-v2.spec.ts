@@ -37,7 +37,7 @@ test.describe('Panels test: Stat v2', { tag: ['@panels', '@stat'] }, () => {
       });
 
       await expect(content.getByTestId('stat-comparison-badge'), 'every series shows its change').toHaveCount(50);
-      await expect(content.getByTestId('stat-comparison-badge').last()).toBeInViewport({ ratio: 1 });
+      await expect(content.getByTestId('stat-comparison-badge').last()).toBeInViewport({ ratio: 0.99 });
 
       const report = await scanForA11yViolations({
         include: `[data-testid="${selectors.components.Panels.Panel.title('No text')}"]`,

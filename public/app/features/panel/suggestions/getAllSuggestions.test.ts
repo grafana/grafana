@@ -476,6 +476,71 @@ scenario('Given default loki logs data', (ctx) => {
   });
 });
 
+scenario('Given time and string fields that are never in the same non-empty frame', (ctx) => {
+  ctx.setData([
+    toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'value', type: FieldType.number, values: [1, 2] },
+      ],
+    }),
+    toDataFrame({
+      fields: [
+        { name: 'library', type: FieldType.string, values: ['react', 'vue'] },
+        { name: 'stars', type: FieldType.number, values: [10, 20] },
+      ],
+    }),
+    toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [] },
+        { name: 'line', type: FieldType.string, values: [] },
+      ],
+    }),
+  ]);
+
+  it('should not suggest logs', () => {
+    expect(ctx.suggestions).toContainEqual(expect.objectContaining({ pluginId: 'table' }));
+    expect(ctx.suggestions).not.toContainEqual(expect.objectContaining({ pluginId: 'logs' }));
+  });
+});
+
+scenario('Given a log frame next to a metric frame', (ctx) => {
+  ctx.setData([
+    toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'value', type: FieldType.number, values: [1, 2] },
+      ],
+    }),
+    toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'line', type: FieldType.string, values: ['started', 'stopped'] },
+      ],
+    }),
+  ]);
+
+  it('should suggest logs', () => {
+    expect(ctx.suggestions).toContainEqual(expect.objectContaining({ pluginId: 'logs' }));
+  });
+});
+
+scenario('Given a time field next to strings typed as other', (ctx) => {
+  ctx.setData([
+    toDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, values: [1000, 2000] },
+        { name: 'payload', type: FieldType.other, values: ['foo', 'bar'] },
+      ],
+    }),
+  ]);
+
+  it('should suggest logs without changing the type of the input field', () => {
+    expect(ctx.suggestions).toContainEqual(expect.objectContaining({ pluginId: 'logs' }));
+    expect(ctx.data[0].fields[1].type).toBe(FieldType.other);
+  });
+});
+
 scenario('Given a preferredVisualisationType', (ctx) => {
   ctx.setData([
     toDataFrame({

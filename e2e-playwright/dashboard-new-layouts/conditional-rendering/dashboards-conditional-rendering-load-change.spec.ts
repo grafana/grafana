@@ -33,7 +33,7 @@ test.describe('Dashboard - Conditional Rendering - Load and Change', { tag: ['@d
     }
 
     await gotoDashboardPage(params);
-    await expect(page.getByText(testDashboard.spec.title)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: testDashboard.spec.title })).toBeVisible();
     await page.waitForLoadState('networkidle');
   };
 

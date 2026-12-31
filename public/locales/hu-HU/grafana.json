@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Hozzáadás",
-      "aria-label-delete": "Törlés",
-      "placeholder-key": "Kulcs",
-      "placeholder-name": "Név",
-      "placeholder-value": "Érték"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Típus"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1299,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "API-kiépítési formátum",
           "fileprovisioning-format": "Fájlkiépítési formátum",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraform-kiépítési formátum"
         }
       },
       "file-provisioning": "A(z) ({{name}}) formátum csak fájlkiépítésre érvényes. <3>További információ a dokumentációban található.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "A(z) {{name}} formátum csak Terraform-kiépítésre érvényes. <3>További információ a dokumentációban található.</3>"
     },
     "file-export-preview": {
@@ -1476,6 +1479,7 @@
         "delete-confirm-title": "Riasztási szabály törlése",
         "delete-error": "Nem sikerült törölni a szabályt",
         "duplicate": "Duplikálás",
+        "export": "",
         "manage-enrichments": "Bővítések kezelése",
         "pause": "Szünet",
         "pause-action": "szüneteltetés",
@@ -1594,6 +1598,7 @@
         "delete-confirm-title": "Rögzítési szabály törlése",
         "delete-error": "Nem sikerült törölni a szabályt",
         "duplicate": "Duplikálás",
+        "export": "",
         "pause": "Szünet",
         "pause-action": "szüneteltetés",
         "pause-error": "Nem sikerült végrehajtani a szabályon a következő műveletet: {{action}}",
@@ -2045,6 +2050,11 @@
         "description": "Írjon be szöveget egy meglévő névtér kereséséhez",
         "label": "Névtér"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Riasztási szabályok importálása",
       "pause": {
         "label": "Importált riasztási szabályok szüneteltetése"
@@ -2346,6 +2356,11 @@
       "new-integration-description": "Az új IRM-integráció eszkalációs láncok nélkül automatikusan létrejön",
       "recommended": "Ajánlott",
       "validation-failed": "Az IRM-integráció nevének érvényesítése sikertelen. Rendelkezésre áll az OnCall API?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Név",
@@ -3530,6 +3545,8 @@
         "success": "Szabály sikeresen hozzáadva"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Szabály törlése sikeres"
       },
       "health": {
@@ -16869,6 +16886,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Halmozott szerkesztőelemek"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "Bemeneti adatok másolása a vágólapra",
       "copy-output-data": "Kimeneti adatok másolása a vágólapra",
@@ -17748,6 +17771,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Változások százalékos arányának megjelenítése",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Szöveg igazítása",
     "name-text-mode": "Szöveges mód",

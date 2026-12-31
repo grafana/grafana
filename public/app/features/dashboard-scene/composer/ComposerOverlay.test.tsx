@@ -264,6 +264,22 @@ describe('picking', () => {
     });
   });
 
+  it('keeps the hover outline of a partly visible panel inside the overlay', () => {
+    const { startPick } = setup();
+    panelRect = { left: 700, top: 600, width: 400, height: 300 };
+    startPick();
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+
+    fireEvent.pointerMove(overlay, { clientX: 800, clientY: 650 });
+
+    expect(screen.getByTestId('composer-hover')).toHaveStyle({
+      top: '600px',
+      left: '700px',
+      width: '324px',
+      height: '168px',
+    });
+  });
+
   it('keeps Composer open on Escape', async () => {
     const { scene, session, startPick } = setup();
     const modeBefore = scene.state.mode;
@@ -1063,6 +1079,11 @@ describe('regions', () => {
   it('stretches over content that overflows its container, so tall regions are drawn whole', async () => {
     const { session, annotate } = setup();
     const overlayRoot = screen.getByTestId('dashboard-composer-overlay').parentElement!;
+    const container = overlayRoot.parentElement!;
+    Object.defineProperties(container, {
+      clientHeight: { value: 768, configurable: true },
+      clientWidth: { value: 1024, configurable: true },
+    });
     // The dashboard body overflows the container down to 2400px.
     const body = document.createElement('div');
     Object.defineProperties(body, {
@@ -1073,7 +1094,7 @@ describe('regions', () => {
       offsetWidth: { value: 1024 },
       scrollWidth: { value: 1024 },
     });
-    overlayRoot.parentElement!.appendChild(body);
+    container.appendChild(body);
     // jsdom does not lay out: report the stretched overlay the way a browser would.
     contentRect = { ...contentRect, height: 2400 };
     let pick: Promise<unknown> = Promise.resolve();
@@ -1090,13 +1111,42 @@ describe('regions', () => {
     annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
     await nextFrame();
 
-    expect(overlayRoot).toHaveStyle({ minHeight: '2400px', minWidth: '1024px' });
+    expect(overlayRoot.style.minHeight).toBe('2400px');
+    expect(overlayRoot.style.minWidth).toBe('');
     expect(screen.getByTestId('composer-annotation-outline-r')).toHaveStyle({
       left: '150px',
       top: '250px',
       width: '200px',
       height: '1650px',
     });
+    body.remove();
+  });
+
+  it('forces no minimum size on the overlay while the content fits its container', async () => {
+    const { startPick } = setup();
+    startPick();
+    const overlayRoot = screen.getByTestId('dashboard-composer-overlay').parentElement!;
+    const container = overlayRoot.parentElement!;
+    Object.defineProperties(container, {
+      clientHeight: { value: 768, configurable: true },
+      clientWidth: { value: 1024, configurable: true },
+    });
+    const body = document.createElement('div');
+    Object.defineProperties(body, {
+      offsetTop: { value: 64 },
+      offsetHeight: { value: 704 },
+      scrollHeight: { value: 704 },
+      offsetLeft: { value: 0 },
+      offsetWidth: { value: 1024 },
+      scrollWidth: { value: 1024 },
+    });
+    container.appendChild(body);
+
+    fireEvent.scroll(window);
+    await nextFrame();
+
+    expect(overlayRoot.style.minHeight).toBe('');
+    expect(overlayRoot.style.minWidth).toBe('');
     body.remove();
   });
 
@@ -1320,6 +1370,18 @@ describe('drag selection', () => {
     await expect(pick).resolves.toMatchObject({ elements: [{ ref: { kind: 'panel', panelId: 3 } }] });
     expect(screen.queryByTestId('composer-drag-covered')).not.toBeInTheDocument();
     expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+  });
+
+  it('keeps the drag selection outline of a partly visible panel inside the overlay', () => {
+    const { session } = setupInBody();
+    panelRect = { left: 700, top: 600, width: 400, height: 300 };
+    pickElements(session);
+    const overlay = screen.getByTestId('dashboard-composer-overlay');
+
+    fireEvent.pointerDown(overlay, { clientX: 650, clientY: 550, button: 0 });
+    fireEvent.pointerMove(overlay, { clientX: 800, clientY: 700 });
+
+    expect(screen.getByTestId('composer-drag-covered')).toHaveStyle({ width: '324px', height: '168px' });
   });
 
   it('leaves the pick pending after a drag that covers no element, and draws no region', async () => {
@@ -3020,6 +3082,30 @@ describe('pick hint', () => {
     expect(hint()!.style.transform).toBe('translate(738px, 714px)');
   });
 
+  it('flips at the overlay edge when it is narrower than the viewport', () => {
+    const { startPick } = setup();
+    contentRect = { left: 0, top: 0, width: 800, height: 768 };
+    startPick();
+    document.elementsFromPoint = () => [screen.getByTestId('dashboard-composer-overlay')];
+
+    move(700, 300);
+    frame();
+
+    expect(hint()!.style.transform).toBe('translate(488px, 312px)');
+  });
+
+  it('clamps the flipped hint to the overlay’s left and top edges when neither side has room', () => {
+    const { startPick } = setup();
+    contentRect = { left: 100, top: 200, width: 300, height: 60 };
+    startPick();
+
+    // The 200x24 hint plus its 12px offset cannot fit on either side of the centre.
+    move(250, 230);
+    frame();
+
+    expect(hint()!.style.transform).toBe('translate(0px, 0px)');
+  });
+
   it('hides while dragging and when the pointer leaves the dashboard, then comes back', () => {
     const { startPick } = setup();
     startPick();
@@ -3510,6 +3596,15 @@ describe('tools', () => {
     });
     expect(host.isConnected).toBe(false);
     expect(session.getToolsHost()).toBeNull();
+  });
+
+  it('keeps the staged removal outline of a partly visible panel inside the overlay', () => {
+    const { annotate } = setup();
+    panelRect = { left: 700, top: 600, width: 400, height: 300 };
+
+    annotate([item({ state: 'staged', tone: 'remove' })]);
+
+    expect(screen.getByTestId('composer-annotation-outline-a')).toHaveStyle({ width: '324px', height: '168px' });
   });
 
   it('draws an element marked for removal in the error colour while staged, with a trash icon on its pin', () => {
