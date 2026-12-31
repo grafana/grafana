@@ -94,6 +94,8 @@ Panel styles merge their settings with the panel's existing defaults as follows:
 
 You can further customize the panel after applying a style.
 
+You can also apply panel styles from the dashboard, without opening the panel editor, using the **Style** [quick edit](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/panel-overview/#quick-edits).
+
 Panel styles are available for the following visualizations:
 
 {{< column-list >}}

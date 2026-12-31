@@ -102,6 +102,7 @@ The available actions depend on the dashboard mode:
 
 | Action | View mode | Edit mode | Description |
 | ------ | --------- | --------- | ----------- |
+| Quick edits | Yes | Yes | Replaces the actions with [quick edits](#quick-edits) for the panel's most-changed options. Only displayed for supported visualizations and if you can edit the dashboard. |
 | Edit visualization | Yes | Yes | Opens the panel editor. In view mode, this also switches the dashboard to edit mode. Only displayed if you can edit the dashboard. |
 | Explore | Yes | No | Opens the panel query in **Explore**. Because this is a link, you can open it in a new browser tab. |
 | Panel settings | No | Yes | Opens high-level panel options in the sidebar. |
@@ -115,10 +116,79 @@ The available actions depend on the dashboard mode:
 Keep the following actions tooltip behavior in mind:
 
 - **Untitled panels**: In untitled panels, because there's no header in which to display panel information, the tooltip also displays the panel description, links, and alert state. In edit mode, it also displays the drag handle that you use to move the panel.
-- **Repeated panels**: **Edit visualization**, **Duplicate**, and **Remove** are disabled.
+- **Repeated panels**: **Edit visualization**, **Duplicate**, and **Remove** are disabled, and **Quick edits** isn't displayed.
 - **Multiple selected panels**: In edit mode, when you hover your cursor over one of several selected panels, the tooltip displays the [bulk actions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/#group-and-delete-multiple-panels-with-bulk-actions) instead.
 - **Keyboard navigation**: Press `Escape` to close the tooltip and return focus to the panel.
 - **Public and embedded dashboards**: Public dashboards and embedded dashboards don't display the actions tooltip.
+
+### Quick edits
+
+<!-- Quick edits are behind the `grafana.panelQuickEdits` feature toggle. -->
+
+Quick edits let you change a panel's most-changed visualization options from the dashboard, without opening the panel editor.
+Each quick edit opens a card next to the panel with the same controls as the panel editor, so the panel stays in view while you change it.
+
+To change a panel with quick edits, follow these steps:
+
+1. Hover your cursor over the panel to display the actions tooltip.
+1. Click the **Quick edits** lightning bolt icon.
+
+   The tooltip swaps the panel actions for one icon for each quick edit the visualization offers.
+   Hover your cursor over an icon to display the name of the quick edit and its current value, for example **Unit: Percent (0-100)**.
+
+1. Click a quick edit icon to open its card.
+
+   The card opens to the right of the panel, or to its left, above, or below it if there isn't enough room.
+   While the card is open, Grafana outlines the panel it changes.
+
+1. Update the options in the card.
+
+   Grafana applies each change to the panel as you make it.
+
+1. To close the card, click the **Close** icon, press `Escape`, or click outside the card.
+1. Save the dashboard.
+
+To return to the panel actions without opening a card, click the **Back to panel actions** left arrow icon.
+
+Keep the following quick edits behavior in mind:
+
+- **View mode**: Quick edits are available in view mode if you can edit the dashboard. Opening a card doesn't change the dashboard mode. The first change you make switches the dashboard to edit mode and keeps the card open.
+- **Undo and save**: Changes made with quick edits are regular dashboard changes. You can undo and redo them, and you must save the dashboard to keep them.
+- **Keyboard navigation**: A card takes keyboard focus when it opens. Press `Tab` to move through its controls. When you close the card with `Escape` or the **Close** icon, focus returns to the **Quick edits** icon.
+- **Unavailable quick edits**: Quick edits aren't offered for repeated panels, library panels, or in kiosk mode. In view mode, they also aren't offered while a playlist is playing or on small screens.
+
+#### Supported visualizations
+
+Quick edits are available for the following visualizations:
+
+<!-- prettier-ignore-start -->
+
+| Visualization | Quick edits |
+| ------------- | ----------- |
+| Time series | Style, Thresholds, Unit, Min / Max, Legend, Tooltip |
+| Stat | Style, Thresholds, Unit, Calculation, Color, Text |
+| Gauge | Style, Thresholds, Unit, Min / Max, Calculation, Gauge |
+| Bar gauge | Style, Thresholds, Calculation, Display, Layout, Text, Legend |
+| Bar chart | Style, Thresholds, Bars, Values, X axis, Color, Legend |
+| Table | Thresholds, Table, Columns, Cell type, Footer |
+
+<!-- prettier-ignore-end -->
+
+Every visualization shows its quick edits in the same order: **Style** first, then the shared options, then the quick edits specific to the visualization, and **Legend** and **Tooltip** last.
+
+The quick edits shared across visualizations include the following options:
+
+- **Style**: The [panel styles](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/panel-editor-overview/#panel-styles) for the visualization.
+- **Thresholds**: The [thresholds](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/configure-thresholds/), and how they're displayed if the visualization has that option.
+- **Unit**: The **Unit** and **Decimals** [standard options](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/configure-standard-options/).
+- **Min / Max**: The **Min** and **Max** standard options.
+- **Calculation**: The **Show**, **Calculation**, **Limit**, and **Fields** value options.
+- **Legend**: The **Visibility**, **Mode**, **Placement**, and **Values** [legend options](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/configure-legend/).
+- **Tooltip**: The **Tooltip mode** and **Values sort order** [tooltip options](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/panels-visualizations/configure-tooltips/).
+
+The other quick edits group the most-changed options of their visualization.
+For example, the **Bars** quick edit of the bar chart visualization includes the **Orientation**, **Stacking**, **Bar width**, and **Group width** options.
+Some quick edits rename options to make them clear outside the panel editor, such as **Value size** and **Title size** for the text size options.
 
 ## Panel menu
 
