@@ -38,6 +38,41 @@ Each folder permission lets users do the following:
 - **Folder-level Editor:** Users have all Viewer permissions, and they can create, edit, and delete dashboards, create subfolders, and rename and delete the folder. When an Editor saves dashboard changes, Git Sync commits the changes to the configured branch or saves them to a new branch, depending on the repository's workflow settings.
 - **Folder-level Admin:** Users have all Editor permissions, and they can modify folder permissions. Admins have full control over the folder and all its contents.
 
+## Permissions for top-level resources
+
+With the `folderless` or `instance` sync target, Git Sync places the resources at the root of the repository path at the top level of the Grafana folder tree. A top-level resource has no parent folder to inherit permissions from, so only the permissions set directly on it apply:
+
+- **Top-level folders:** Git Sync assigns them the default permissions in the previous table when it creates them.
+- **Top-level dashboards from Git:** Git Sync assigns the default permissions, `Editor` with **Edit** and `Viewer` with **View**, only if the dashboard file asks for them. Without the request, only `Admin` users can open the dashboard.
+- **Resources moved to the top level:** A folder or dashboard moved to the top level keeps only the permissions set directly on it and stops inheriting them from its previous folder. If people still need access, grant it explicitly.
+
+To ask for the default permissions, add the `grafana.app/grant-permissions` annotation with the value `"default"` to the metadata of the dashboard file:
+
+```json
+{
+  "apiVersion": "dashboard.grafana.app/v1",
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "<DASHBOARD_UID>",
+    "annotations": {
+      "grafana.app/grant-permissions": "default"
+    }
+  },
+  "spec": {
+    "title": "<DASHBOARD_TITLE>"
+  }
+}
+```
+
+Replace _`<DASHBOARD_UID>`_ with the dashboard UID and _`<DASHBOARD_TITLE>`_ with its title.
+
+Keep the following in mind:
+
+- **Creation only:** Git Sync applies the request when it creates the dashboard. Adding it to a dashboard that already exists doesn't change its permissions, so set them explicitly instead.
+- **Resource format only:** Use the format with `apiVersion`, `kind`, and `metadata`. A classic dashboard JSON file has no metadata to hold the annotation.
+- **Dashboards only:** Don't add the annotation to other resource types. The value must be the string `"default"`.
+- **Kept in the file:** When you save the dashboard from Grafana, Git Sync keeps the annotation in the file, so every Grafana instance that syncs the repository applies the same request.
+
 ## Modify folder-level permissions
 
 Grafana attaches folder permissions to a folder's **UID**, not to its path in the Git repository. Git Sync stores this UID in the `metadata.name` field of the folder's `_folder.json` metadata file. For the metadata file schema and why it exists, refer to [The Git Sync folder metadata file](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/use-git-sync/#the-git-sync-folder-metadata-file).
