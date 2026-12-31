@@ -36,7 +36,7 @@ func TestIntegrationDashboardMoveAccessEscalation(t *testing.T) {
 			DisableAuthZClientCache:             true,
 			DisableZanzanaCache:                 true,
 			DisableZanzanaServerCheckQueryCache: true,
-			ZanzanaReconciliationInterval:       100 * time.Millisecond,
+			ZanzanaReconciliationInterval:       250 * time.Millisecond,
 			ZanzanaReconcilerMode:               setting.ZanzanaReconcilerModeMT,
 			APIServerStorageType:                "unified",
 			RBACSingleOrganization:              true,
