@@ -12,10 +12,13 @@ import { type CellContentKind } from 'app/features/notebook/types';
 import { MarkdownFormatToolbar } from './MarkdownFormatToolbar';
 import { backspaceKeymap, navigationKeymap, scrollMarginExtension } from './focusExtension';
 import {
+  emptyOrderedTaskMarkerRange,
   enclosingListKind,
+  followingOrderedTaskRenumber,
   markdownLivePreview,
   newlineInsertionPoint,
   nextListContinuation,
+  nextOrderedTaskContinuation,
 } from './markdownLivePreview';
 
 const continueChecklistMarkup = insertNewlineContinueMarkupCommand({ nonTightLists: false });
@@ -25,6 +28,32 @@ function continueChecklist(view: EditorView) {
   if (state.selection.main.empty) {
     const pos = state.selection.main.head;
     const insertAt = newlineInsertionPoint(syntaxTree(state), pos);
+
+    // Enter on an empty numbered task (`2. [ ] ` with nothing after it) leaves the list:
+    // CodeMirror's markup command counts the checkbox as content there and would continue
+    // the number instead, so clear the item's markers here.
+    const emptyTask = emptyOrderedTaskMarkerRange(state, pos);
+    if (emptyTask !== undefined) {
+      view.dispatch({
+        changes: { from: emptyTask.from, to: emptyTask.to, insert: '' },
+        selection: { anchor: emptyTask.from },
+        scrollIntoView: true,
+      });
+      return true;
+    }
+
+    // CodeMirror's markup continuation drops the checkbox when it continues a numbered task
+    // (`1. [x] First` becomes `2. `), so insert the continuation for those here instead.
+    const marker = nextOrderedTaskContinuation(state, pos);
+    if (marker !== undefined) {
+      view.dispatch({
+        changes: [{ from: insertAt, insert: '\n' + marker }, ...followingOrderedTaskRenumber(state, pos)],
+        selection: { anchor: insertAt + 1 + marker.length },
+        scrollIntoView: true,
+      });
+      return true;
+    }
+
     if (insertAt !== pos) {
       view.dispatch({ selection: { anchor: insertAt } });
     }
@@ -93,7 +122,10 @@ export function MarkdownCellEditor({
           const tree = syntaxTree(view.state);
           const insertAt = newlineInsertionPoint(tree, pos);
 
-          if (enclosingListKind(tree, pos) === 'checklist') {
+          // continueChecklist also owns the empty numbered task exit, and a nested empty task
+          // folded into a plain bullet item is classified as that item, not as a checklist, so
+          // route by the exit range too or that exit never happens.
+          if (enclosingListKind(tree, pos) === 'checklist' || emptyOrderedTaskMarkerRange(view.state, pos)) {
             return continueChecklist(view);
           }
 
@@ -131,7 +163,7 @@ export function MarkdownCellEditor({
           const pos = state.selection.main.head;
           const tree = syntaxTree(state);
 
-          if (enclosingListKind(tree, pos) === 'checklist') {
+          if (enclosingListKind(tree, pos) === 'checklist' || emptyOrderedTaskMarkerRange(state, pos)) {
             return continueChecklist(view);
           }
 

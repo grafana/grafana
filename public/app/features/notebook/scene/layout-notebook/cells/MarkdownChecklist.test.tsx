@@ -68,6 +68,186 @@ describe('notebook checklists', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it.each(['Enter', 'Shift-Enter'])('continues a numbered task with a checkbox on %s', async (key) => {
+    const onSubmit = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <MarkdownCellEditor
+        content={{ kind: 'Markdown', spec: { text: '1. [x] First' } }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+      />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter', shiftKey: key === 'Shift-Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({ kind: 'Markdown', spec: { text: '1. [x] First\n2. [ ] ' } });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each(['Enter', 'Shift-Enter'])(
+    'leaves a numbered checklist on a second %s on the empty continued task',
+    async (key) => {
+      const onSubmit = jest.fn();
+      const onChange = jest.fn();
+      render(
+        <MarkdownCellEditor
+          content={{ kind: 'Markdown', spec: { text: '1. [x] First' } }}
+          onChange={onChange}
+          onSubmit={onSubmit}
+        />
+      );
+      const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+      const view = EditorView.findFromDOM(editor)!;
+      act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+      fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter', shiftKey: key === 'Shift-Enter' });
+      expect(onChange).toHaveBeenLastCalledWith({ kind: 'Markdown', spec: { text: '1. [x] First\n2. [ ] ' } });
+      fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter', shiftKey: key === 'Shift-Enter' });
+      expect(onChange).toHaveBeenLastCalledWith({ kind: 'Markdown', spec: { text: '1. [x] First\n' } });
+      expect(view.state.doc.toString()).toBe('1. [x] First\n');
+      expect(onSubmit).not.toHaveBeenCalled();
+    }
+  );
+
+  it('renumbers following numbered tasks when Enter continues one ahead of them', async () => {
+    const onSubmit = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <MarkdownCellEditor
+        content={{ kind: 'Markdown', spec: { text: '1. [x] First\n2. [ ] Second' } }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+      />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: 12 } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({
+      kind: 'Markdown',
+      spec: { text: '1. [x] First\n2. [ ] \n3. [ ] Second' },
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('continues a quoted numbered task inside the quote', async () => {
+    const onSubmit = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <MarkdownCellEditor
+        content={{ kind: 'Markdown', spec: { text: '> 1. [x] First' } }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+      />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({
+      kind: 'Markdown',
+      spec: { text: '> 1. [x] First\n> 2. [ ] ' },
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('continues a parenthesis numbered task with the same delimiter', async () => {
+    const onSubmit = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <MarkdownCellEditor
+        content={{ kind: 'Markdown', spec: { text: '1) [x] First' } }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+      />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({
+      kind: 'Markdown',
+      spec: { text: '1) [x] First\n2) [ ] ' },
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the quote marker when Enter exits an empty quoted numbered task', async () => {
+    const onSubmit = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <MarkdownCellEditor
+        content={{ kind: 'Markdown', spec: { text: '> 1. [x] First\n> 2. [ ] ' } }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+      />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({
+      kind: 'Markdown',
+      spec: { text: '> 1. [x] First\n> ' },
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('keeps both quote markers when Enter exits an empty doubly quoted numbered task', async () => {
+    const onSubmit = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <MarkdownCellEditor
+        content={{ kind: 'Markdown', spec: { text: '>  > 1. [x] First\n>  > 2. [ ] ' } }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+      />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({
+      kind: 'Markdown',
+      spec: { text: '>  > 1. [x] First\n>  > ' },
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('leaves a numbered checklist when Enter is pressed on an empty numbered task', async () => {
+    const onSubmit = jest.fn();
+    const onChange = jest.fn();
+    render(
+      <MarkdownCellEditor
+        content={{ kind: 'Markdown', spec: { text: '1. [x] First\n2. [ ] ' } }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+      />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: view.state.doc.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({ kind: 'Markdown', spec: { text: '1. [x] First\n' } });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each(['Enter', 'Shift-Enter'])('leaves a nested numbered task folded into a bullet item on %s', async (key) => {
+    const onChange = jest.fn();
+    const onSubmit = jest.fn();
+    const text = '- Parent\n  2. [ ] ';
+    render(
+      <MarkdownCellEditor content={{ kind: 'Markdown', spec: { text } }} onChange={onChange} onSubmit={onSubmit} />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: text.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter', shiftKey: key === 'Shift-Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({ kind: 'Markdown', spec: { text: '- Parent\n' } });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it.each(['Enter', 'Shift-Enter'])('preserves nested checklist indentation on %s', async (key) => {
     const onChange = jest.fn();
     const onSubmit = jest.fn();
