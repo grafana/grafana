@@ -3,10 +3,12 @@ import { load } from 'js-yaml';
 import { type Page } from 'playwright-core';
 
 import {
+  type CreateDataSourceArgs,
   type CreateDataSourcePageArgs,
   type DashboardPage,
   type DataSourceConfigPage,
   type E2ESelectorGroups,
+  type PanelEditPage,
   expect,
   test,
 } from '@grafana/plugin-e2e';
@@ -32,6 +34,66 @@ const storageAcctName = 'azmonteststorage';
 const logAnalyticsName = 'az-mon-test-logs';
 const applicationInsightsName = 'az-mon-test-ai-a';
 const rootSubscription = 'grafanalabs-datasources-dev';
+
+// Creates the data source through the API. On this branch, saving it from the config page after
+// "Load Subscriptions" fails with "Datasource has already been updated by someone else".
+async function createAzureMonitorDataSource(
+  createDataSource: (args: CreateDataSourceArgs) => Promise<unknown>,
+  datasourceConfig: AzureMonitorConfig
+) {
+  await createDataSource({
+    type: 'grafana-azure-monitor-datasource',
+    name: dataSourceName,
+    jsonData: {
+      azureAuthType: 'clientsecret',
+      cloudName: 'azuremonitor',
+      tenantId: datasourceConfig.jsonData.tenantId,
+      clientId: datasourceConfig.jsonData.clientId,
+    },
+    secureJsonData: { clientSecret: datasourceConfig.secureJsonData.clientSecret },
+  });
+}
+
+async function addAzureMonitorPanel(dashboardPage: DashboardPage, selectors: E2ESelectorGroups) {
+  const panel = await dashboardPage.addPanel();
+  await panel.getByGrafanaSelector(selectors.components.DataSourcePicker.inputV2).fill(dataSourceName);
+  await panel
+    .getByGrafanaSelector(selectors.components.DataSourcePicker.dataSourceList)
+    .getByText(dataSourceName)
+    .click();
+  return panel;
+}
+
+// Opens the resource picker, optionally unselects a resource, selects resourceName and applies.
+async function pickMetricsResource(page: Page, resourceName: string, unselect?: string) {
+  await page.getByTestId(azMonSelectors.components.queryEditor.resourcePicker.select.button).click();
+  const picker = page.getByRole('dialog', { name: 'Select a resource' });
+  await expect(picker.getByText(rootSubscription).first()).toBeVisible({ timeout: 30000 });
+  if (unselect) {
+    // Resources of another type stay disabled while one is selected.
+    await picker.getByText(unselect, { exact: true }).first().click();
+  }
+  const searchInput = page.getByTestId(azMonSelectors.components.queryEditor.resourcePicker.search.input);
+  await searchInput.fill(resourceName);
+  await searchInput.press('Enter');
+  await expect(picker.getByText(resourceName, { exact: true }).first()).toBeVisible({ timeout: 30000 });
+  await picker.getByText(resourceName, { exact: true }).first().click();
+  await page.getByTestId(azMonSelectors.components.queryEditor.resourcePicker.apply.button).click();
+}
+
+async function pickMetric(page: Page, metricName: string) {
+  const metricNameInput = page
+    .getByTestId(azMonSelectors.components.queryEditor.metricsQueryEditor.metricName.input)
+    .locator('input');
+  await metricNameInput.fill(metricName);
+  await metricNameInput.press('Enter');
+}
+
+// Refreshes the panel and returns the azureMonitor part of the query the editor sent.
+async function refreshAndGetMetricsQuery(panel: PanelEditPage) {
+  const response = await panel.refreshPanel();
+  return response.request().postDataJSON().queries[0].azureMonitor;
+}
 
 async function provisionAzureMonitorDatasources(
   createDataSourceConfigPage: (args: CreateDataSourcePageArgs) => Promise<DataSourceConfigPage>,
@@ -226,6 +288,60 @@ test.describe(
       await applyButton.click();
       await formatSelection.fill('Trace');
       await formatSelection.press('Enter');
+    });
+
+    test('metrics query: picking the resource namespace does not store it as a custom namespace', async ({
+      createDataSource,
+      gotoDashboardPage,
+      selectors,
+      page,
+    }) => {
+      test.setTimeout(120000);
+      await createAzureMonitorDataSource(createDataSource, datasourceConfig);
+      const dashboardPage = await gotoDashboardPage({});
+      const panel = await addAzureMonitorPanel(dashboardPage, selectors);
+
+      await pickMetricsResource(page, storageAcctName);
+      await expect(page.getByText('microsoft.storage/storageaccounts')).toBeVisible();
+
+      // A customNamespace sends the query to the per-resource endpoint instead of the Batch API,
+      // so picking the resource's own namespace must leave it unset.
+      await page.getByRole('combobox', { name: 'Metric namespace' }).click();
+      await page.getByRole('option', { name: 'Microsoft.Storage/storageAccounts', exact: true }).click();
+      await pickMetric(page, 'Used capacity');
+
+      const azureMonitor = await refreshAndGetMetricsQuery(panel);
+      expect(azureMonitor.metricNamespace).toBe('microsoft.storage/storageaccounts');
+      expect(azureMonitor.customNamespace).toBeFalsy();
+    });
+
+    test('metrics query: changing the resource type drops the custom namespace', async ({
+      createDataSource,
+      gotoDashboardPage,
+      selectors,
+      page,
+    }) => {
+      test.setTimeout(120000);
+      await createAzureMonitorDataSource(createDataSource, datasourceConfig);
+      const dashboardPage = await gotoDashboardPage({});
+      const panel = await addAzureMonitorPanel(dashboardPage, selectors);
+
+      await pickMetricsResource(page, storageAcctName);
+      await expect(page.getByText('microsoft.storage/storageaccounts')).toBeVisible();
+
+      // A namespace other than the resource's own is stored as customNamespace.
+      const namespaceInput = page.getByRole('combobox', { name: 'Metric namespace' });
+      await namespaceInput.fill('custom/namespace');
+      await namespaceInput.press('Enter');
+
+      // Switch to a resource of another type. The custom namespace doesn't apply to it.
+      await pickMetricsResource(page, logAnalyticsName, storageAcctName);
+      await expect(page.getByText('microsoft.operationalinsights/workspaces')).toBeVisible();
+      await pickMetric(page, 'Query Count');
+
+      const azureMonitor = await refreshAndGetMetricsQuery(panel);
+      expect(azureMonitor.metricNamespace).toBe('microsoft.operationalinsights/workspaces');
+      expect(azureMonitor.customNamespace).toBeFalsy();
     });
 
     test('create dashboard with template variables', async ({

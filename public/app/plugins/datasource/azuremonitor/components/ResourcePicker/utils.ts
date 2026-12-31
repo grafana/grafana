@@ -189,12 +189,23 @@ export function setResources(
   const uniqueRegions = [...new Set(resources.map((r) => parseResourceDetails(r).region).filter(Boolean))];
   const sharedRegion = uniqueRegions.length === 1 ? uniqueRegions[0] : '';
 
+  const metricNamespace = parsedResource.metricNamespace?.toLocaleLowerCase();
+  // A custom namespace was picked for the previous resource type. Drop it when the type changes, so
+  // the query doesn't keep a namespace that doesn't apply, which would also skip the Batch API.
+  // Compare resource types rather than metricNamespace, which for a storage account can hold a
+  // service namespace such as microsoft.storage/storageaccounts/blobservices.
+  const previousType = (
+    query.azureMonitor?.resources?.[0]?.metricNamespace || query.azureMonitor?.metricNamespace
+  )?.toLocaleLowerCase();
+  const customNamespace = metricNamespace === previousType ? query.azureMonitor?.customNamespace : undefined;
+
   return {
     ...query,
     subscription: parsedResource.subscription,
     azureMonitor: {
       ...query.azureMonitor,
-      metricNamespace: parsedResource.metricNamespace?.toLocaleLowerCase(),
+      metricNamespace,
+      customNamespace,
       region: sharedRegion,
       resources: parseMultipleResourceDetails(resources).filter(
         (resource) =>
