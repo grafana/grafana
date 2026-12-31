@@ -317,3 +317,37 @@ func TestKindManifestAdmission(t *testing.T) {
 		})
 	}
 }
+
+func TestKindManifestSearchAndExtensions(t *testing.T) {
+	def := kindDef("default", "inventory", "Widget", "widgets")
+	kind, err := KindManifest(&def)
+	require.NoError(t, err)
+	// Unset, every endpoint keeps the manifest's default.
+	assert.Nil(t, kind.Search)
+	assert.Nil(t, kind.Extensions)
+	assert.True(t, kind.HasSearchEndpoint())
+
+	def.Spec.Search = &customv0alpha1.CustomKindKindSearch{Endpoint: new(false), Trash: new(false)}
+	def.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{
+		Ui: &customv0alpha1.CustomKindKindUI{
+			Icon:        new("cube"),
+			Route:       new("/a/inventory-app/widgets/{name}"),
+			CreateRoute: new("/a/inventory-app/widgets/new"),
+			Label:       new("widget"),
+			LabelPlural: new("widgets"),
+		},
+	}
+	kind, err = KindManifest(&def)
+	require.NoError(t, err)
+	assert.False(t, kind.HasSearchEndpoint())
+	assert.False(t, kind.HasTrashEndpoint())
+	assert.Equal(t, &app.ManifestVersionKindExtensions{
+		UI: &app.ManifestVersionKindUI{
+			Icon:        "cube",
+			Route:       "/a/inventory-app/widgets/{name}",
+			CreateRoute: "/a/inventory-app/widgets/new",
+			Label:       "widget",
+			LabelPlural: "widgets",
+		},
+	}, kind.Extensions)
+}
