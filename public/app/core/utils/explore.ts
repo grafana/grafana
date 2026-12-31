@@ -132,6 +132,8 @@ export function buildQueryTransaction(
     },
     maxDataPoints: queryOptions.maxDataPoints,
     liveStreaming: queryOptions.liveStreaming,
+    // Explore shows data as it arrives.
+    partialResults: true,
     skipQueryCache: true,
   };
 
