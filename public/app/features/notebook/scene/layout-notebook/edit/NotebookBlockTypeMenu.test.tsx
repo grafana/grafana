@@ -29,7 +29,7 @@ describe('NotebookBlockTypeMenu', () => {
     render(<NotebookBlockTypeMenu />);
 
     expect(screen.getByRole('menuitem', { name: 'Heading' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Paragraph' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Text' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Code' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Visualization' })).toBeInTheDocument();
   });
@@ -104,7 +104,7 @@ describe('NotebookBlockTypeMenu', () => {
     const { user } = render(<NotebookBlockTypeMenu />);
 
     await user.keyboard('{Control>}n{/Control}');
-    expect(screen.getByRole('menuitem', { name: 'Paragraph' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Text' })).toHaveFocus();
 
     await user.keyboard('{Control>}p{/Control}{Control>}p{/Control}');
     expect(screen.getByRole('menuitem', { name: 'Visualization' })).toHaveFocus();
@@ -115,7 +115,7 @@ describe('NotebookBlockTypeMenu', () => {
     const { user } = render(<NotebookBlockTypeMenu />);
 
     await user.keyboard('{CapsLock}{Control>}n{/Control}');
-    expect(screen.getByRole('menuitem', { name: 'Paragraph' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Text' })).toHaveFocus();
 
     await user.keyboard('{Control>}p{/Control}');
     expect(screen.getByRole('menuitem', { name: 'Heading' })).toHaveFocus();

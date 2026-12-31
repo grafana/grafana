@@ -281,6 +281,13 @@ export interface NotebookExportedProperties extends EventProperty {
   pageKind?: NotebookExportPageKind;
 }
 
+export interface NotebookMarkdownSourceModeToggledProperties extends EventProperty {
+  /** Identifier and join key for this notebook. Empty for a notebook that is not created yet. */
+  notebookUid: string;
+  /** Whether the text block now shows its raw source (true) or the live preview (false). */
+  enabled: boolean;
+}
+
 export interface NotebookLinkCopiedProperties extends EventProperty {
   /** Identifier and join key for this notebook. */
   notebookUid: string;

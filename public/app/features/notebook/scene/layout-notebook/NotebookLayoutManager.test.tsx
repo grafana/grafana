@@ -365,7 +365,7 @@ describe('NotebookLayoutManager', () => {
 
       expect(screen.getByRole('menu')).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Heading' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Paragraph' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Text' })).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Code' })).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Visualization' })).toBeInTheDocument();
     });
@@ -415,7 +415,7 @@ describe('NotebookLayoutManager', () => {
       renderNotebook(true);
 
       expect(screen.getByRole('button', { name: 'Heading' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Paragraph' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Text' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Code' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Visualization' })).toBeInTheDocument();
     });
@@ -478,7 +478,7 @@ describe('NotebookLayoutManager', () => {
 
       expect(screen.getByRole('menu')).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Heading' })).toBeInTheDocument();
-      expect(screen.getByRole('menuitem', { name: 'Paragraph' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Text' })).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Code' })).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Visualization' })).toBeInTheDocument();
     });
@@ -553,7 +553,7 @@ describe('NotebookLayoutManager', () => {
       const { manager, user } = renderManager(buildManager([], true));
 
       await user.type(await trailingTextbox(), '/');
-      await user.click(screen.getByRole('menuitem', { name: 'Paragraph' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Text' }));
 
       expect(cellNames(manager)).toEqual(['paragraph-1', 'paragraph-2']);
       await waitFor(() => expect(screen.getAllByRole('textbox', { name: 'Markdown' })[0]).toHaveFocus());
@@ -786,7 +786,7 @@ describe('NotebookLayoutManager', () => {
 
       const editors = await screen.findAllByRole('textbox', { name: 'Markdown' });
       await user.type(editors[editors.length - 1], '/');
-      await user.click(screen.getByRole('menuitem', { name: 'Paragraph' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Text' }));
 
       expect(NotebookAnalytics.blockInserted).toHaveBeenCalledWith('nb-1', 'paragraph', 'slash_menu');
     });
@@ -965,7 +965,7 @@ describe('NotebookLayoutManager', () => {
 
     async function pickParagraph(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement) {
       await user.click(trigger);
-      await user.click(screen.getByRole('menuitem', { name: 'Paragraph' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Text' }));
     }
 
     async function pickHeading(user: ReturnType<typeof userEvent.setup>, trigger: HTMLElement) {
@@ -1213,7 +1213,7 @@ describe('NotebookLayoutManager', () => {
     it('renders a freshly inserted paragraph cell as an editable, focused markdown editor', async () => {
       const { user } = renderManager(buildManager([], true));
 
-      await pickFromTrailingCellMenu(user, 'Paragraph');
+      await pickFromTrailingCellMenu(user, 'Text');
 
       await waitFor(() => {
         const editors = screen.getAllByRole('textbox', { name: 'Markdown' });

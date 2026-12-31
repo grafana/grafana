@@ -42,6 +42,8 @@ interface NarrativeCellFocusProps {
   onFocusRequest?: () => void;
   onNavigate?: (direction: 'up' | 'down') => void;
   onBackspace?: () => void;
+  /** A Markdown cell shows its raw source instead of the live preview. Ignored by every other cell. */
+  sourceMode?: boolean;
 }
 
 // A notebook cell is one of two things: a panel (a chart) or narrative content (a markdown or
@@ -58,6 +60,7 @@ export function NotebookCellRenderer({
   onFocusRequest,
   onNavigate,
   onBackspace,
+  sourceMode,
   onDuplicate,
   onDelete,
 }: { cell: NotebookCellItem; onDuplicate?: () => void; onDelete?: () => void } & NarrativeCellFocusProps) {
@@ -97,6 +100,7 @@ export function NotebookCellRenderer({
         onFocusRequest={onFocusRequest}
         onNavigate={onNavigate}
         onBackspace={onBackspace}
+        sourceMode={sourceMode}
       />
     );
   }
@@ -242,6 +246,7 @@ function NarrativeCell({
   onFocusRequest,
   onNavigate,
   onBackspace,
+  sourceMode,
 }: { cell: NotebookCellItem; content: CellContentKind } & NarrativeCellFocusProps) {
   const styles = useStyles2(getStyles);
 
@@ -260,6 +265,7 @@ function NarrativeCell({
           onFocusRequest={onFocusRequest}
           onNavigate={onNavigate}
           onBackspace={onBackspace}
+          sourceMode={sourceMode}
         />
       </div>
     );
@@ -317,6 +323,7 @@ function SpecialMarkdownCell({
   onFocusRequest,
   onNavigate,
   onBackspace,
+  sourceMode,
 }: {
   cell: NotebookCellItem;
   content: Extract<CellContentKind, { kind: 'Markdown' }>;
@@ -414,6 +421,7 @@ function SpecialMarkdownCell({
         onChange={handleChange}
         onSubmit={onAdvance}
         onBackspace={onBackspace}
+        sourceMode={sourceMode}
         // The "/" menu is a click-only typeahead popover with no arrow-key handling of its own, and
         // "/" is always this cell's only line — without this guard, ArrowUp/Down would immediately
         // read as "at the boundary" and jump to a different cell out from under the open menu.
