@@ -28,7 +28,7 @@ func (hs *HTTPServer) GetCurrentOrgQuotas(c *contextmodel.ReqContext) response.R
 
 // swagger:route GET /orgs/{org_id}/quotas quota orgs getOrgQuota
 //
-// Fetch Organization quota.
+// Fetch quota of the organization given by org_id.
 //
 // If you are running Grafana Enterprise and have Fine-grained access control enabled, you need to have a permission with action `orgs.quotas:read` and scope `org:id:1` (orgIDScope).
 //
@@ -58,7 +58,7 @@ func (hs *HTTPServer) getOrgQuotasHelper(c *contextmodel.ReqContext, orgID int64
 
 // swagger:route PUT /orgs/{org_id}/quotas/{quota_target} quota orgs updateOrgQuota
 //
-// Update user quota.
+// Update organization quota.
 //
 // If you are running Grafana Enterprise and have Fine-grained access control enabled, you need to have a permission with action `orgs.quotas:write` and scope `org:id:1` (orgIDScope).
 //
