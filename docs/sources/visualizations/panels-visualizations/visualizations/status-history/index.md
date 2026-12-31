@@ -67,7 +67,7 @@ The following tables are examples of the type of data you need for a status hist
 | 2024-02-29 8:36:00 |            | OK         |
 | 2024-02-29 8:45:00 | OK         |            |
 
-The data is converted as follows, with the null and empty values visualized as gaps in the status history:
+The table covers 08:00 to 08:45. The following status history extends through 11:00 and displays null and empty values as gaps:
 
 {{< figure src="/static/img/docs/status-history-panel/status_history_with_null.png" max-width="1025px" alt="A status history panel with null values showing the status of two servers" >}}
 
