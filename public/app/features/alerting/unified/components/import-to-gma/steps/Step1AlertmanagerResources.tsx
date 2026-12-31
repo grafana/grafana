@@ -37,7 +37,7 @@ import { TemplateFilesField } from './TemplateFilesField';
 import { YamlFileDropzone, getYamlFileDescription } from './YamlFileDropzone';
 import { useAutoSyncPrediction } from './useAutoSyncPrediction';
 import { useStep1Form } from './useStep1Form';
-import { isStep1Valid } from './utils';
+import { STEP1_FIELDS, isStep1Valid, pickStep1Values } from './utils';
 
 /** Whether the Auto-sync checkbox may be offered: requires the sync toggle and Org Admin. */
 function isAutoSyncSegmentEnabled(): boolean {
@@ -258,31 +258,17 @@ export function Step1Content({ canImport, dryRunState, dryRunResult }: Step1Cont
 export function useStep1Validation(canImport: boolean): boolean {
   const {
     watch,
+    getValues,
     formState: { errors },
   } = useFormContext<ImportFormValues>();
-  const [
-    notificationsSource,
-    policyTreeName,
-    notificationsDatasourceUID,
-    notificationsYamlFile,
-    notificationsTemplateFiles,
-    autoSyncNotificationsEnabled,
-    notificationsDatasourceName,
-  ] = watch([
-    'notificationsSource',
-    'policyTreeName',
-    'notificationsDatasourceUID',
-    'notificationsYamlFile',
-    'notificationsTemplateFiles',
-    'autoSyncNotificationsEnabled',
-    'notificationsDatasourceName',
-  ]);
+  watch(STEP1_FIELDS);
+  const values = pickStep1Values(getValues());
 
   // The sync fails on a taken name, so Next stays blocked until it is renamed.
   const autoSyncPrediction = useAutoSyncPrediction(
-    isAutoSyncSelected(autoSyncNotificationsEnabled ?? false, notificationsSource),
-    notificationsDatasourceUID,
-    notificationsDatasourceName
+    isAutoSyncSelected(values.autoSyncNotificationsEnabled ?? false, values.notificationsSource),
+    values.notificationsDatasourceUID,
+    values.notificationsDatasourceName
   );
 
   const hasStep1Errors =
@@ -296,14 +282,7 @@ export function useStep1Validation(canImport: boolean): boolean {
     return false;
   }
 
-  return isStep1Valid({
-    policyTreeName,
-    notificationsSource,
-    notificationsYamlFile,
-    notificationsDatasourceUID,
-    notificationsTemplateFiles,
-    autoSyncNotificationsEnabled: autoSyncNotificationsEnabled ?? false,
-  });
+  return isStep1Valid({ ...values, autoSyncNotificationsEnabled: values.autoSyncNotificationsEnabled ?? false });
 }
 
 interface AlertmanagerDataSourceSelectProps {

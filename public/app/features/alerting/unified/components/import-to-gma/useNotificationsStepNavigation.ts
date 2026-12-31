@@ -7,8 +7,8 @@ import { trackImportToGMAWizardStepSkipped } from '../../Analytics';
 import { useStepperState } from './Wizard/StepperState';
 import { isAutoSyncSelected } from './Wizard/steps';
 import { StepKey } from './Wizard/types';
-import { pickStep1Values } from './steps/utils';
-import { type ImportFormValues, type Step1Values } from './types';
+import { type Step1Values, pickStep1Values } from './steps/utils';
+import { type ImportFormValues } from './types';
 import { type NotificationsDryRun } from './useNotificationsDryRun';
 
 /**

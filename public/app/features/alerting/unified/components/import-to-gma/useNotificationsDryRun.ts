@@ -1,6 +1,8 @@
 import { skipToken } from '@reduxjs/toolkit/query/react';
+import { pick } from 'lodash';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type UseFormReturn } from 'react-hook-form';
+import { shallowEqual } from 'react-redux';
 import { useDebounce } from 'react-use';
 
 import {
@@ -15,9 +17,18 @@ import { useStepperState } from './Wizard/StepperState';
 import { isAutoSyncSelected } from './Wizard/steps';
 import { StepKey } from './Wizard/types';
 import { usePredictedAutoSyncIdentifier } from './steps/useAutoSyncPrediction';
-import { buildDryRunArgs } from './steps/utils';
-import { type ImportFormValues, type Step1Values } from './types';
+import { STEP1_CONFIG_FIELDS, STEP1_FIELDS, type Step1Values, buildDryRunArgs, pickStep1Values } from './steps/utils';
+import { type ImportFormValues } from './types';
 import { deriveDryRunResult, deriveDryRunState, parseDryRunResponse } from './useImport';
+
+/** Keeps the previous object while the new one is shallowly equal, so memos keyed on it don't rerun. */
+function useShallowStable<T extends object>(value: T): T {
+  const [stable, setStable] = useState(value);
+  if (!shallowEqual(stable, value)) {
+    setStable(value);
+  }
+  return stable;
+}
 
 /**
  * Step 1's dry run: a debounced live preview of the configuration being entered, and the fresh check that
@@ -26,70 +37,19 @@ import { deriveDryRunResult, deriveDryRunState, parseDryRunResponse } from './us
 export function useNotificationsDryRun({ watch, getValues }: UseFormReturn<ImportFormValues>) {
   const { setStepErrors } = useStepperState();
 
-  const [
-    notificationsSource,
-    policyTreeName,
-    notificationsDatasourceUID,
-    notificationsDatasourceName,
-    notificationsYamlFile,
-    notificationsTemplateFiles,
-    autoSyncNotificationsEnabled,
-  ] = watch([
-    'notificationsSource',
-    'policyTreeName',
-    'notificationsDatasourceUID',
-    'notificationsDatasourceName',
-    'notificationsYamlFile',
-    'notificationsTemplateFiles',
-    'autoSyncNotificationsEnabled',
-  ]);
-
-  const liveStep1Values: Step1Values = useMemo(
-    () => ({
-      notificationsSource,
-      policyTreeName,
-      notificationsDatasourceUID,
-      notificationsDatasourceName,
-      notificationsYamlFile,
-      notificationsTemplateFiles,
-      autoSyncNotificationsEnabled,
-    }),
-    [
-      notificationsSource,
-      policyTreeName,
-      notificationsDatasourceUID,
-      notificationsDatasourceName,
-      notificationsYamlFile,
-      notificationsTemplateFiles,
-      autoSyncNotificationsEnabled,
-    ]
-  );
+  // Watching subscribes to the fields, and the values are then read from the form: useWatch's compute
+  // doesn't notice template files being replaced by others.
+  watch(STEP1_FIELDS);
+  const liveStep1Values = pickStep1Values(getValues());
   // Auto-sync names the policy tree itself, so its dry run checks under the name the sync will pick.
   const autoSyncIdentifier = usePredictedAutoSyncIdentifier(
-    isAutoSyncSelected(autoSyncNotificationsEnabled ?? false, notificationsSource),
-    notificationsDatasourceUID,
-    notificationsDatasourceName
+    isAutoSyncSelected(liveStep1Values.autoSyncNotificationsEnabled ?? false, liveStep1Values.notificationsSource),
+    liveStep1Values.notificationsDatasourceUID,
+    liveStep1Values.notificationsDatasourceName
   );
-  // The step 1 values without the policy tree name. The dry run is rebuilt from these, so typing a name
-  // doesn't rerun it; the name it sends along is read when the configuration changes.
-  const liveConfigValues = useMemo(
-    () => ({
-      notificationsSource,
-      notificationsDatasourceUID,
-      notificationsDatasourceName,
-      notificationsYamlFile,
-      notificationsTemplateFiles,
-      autoSyncNotificationsEnabled,
-    }),
-    [
-      notificationsSource,
-      notificationsDatasourceUID,
-      notificationsDatasourceName,
-      notificationsYamlFile,
-      notificationsTemplateFiles,
-      autoSyncNotificationsEnabled,
-    ]
-  );
+  // The dry run is rebuilt from these, so typing a name doesn't rerun it; the name it sends along is read
+  // when the configuration changes.
+  const liveConfigValues = useShallowStable(pick(liveStep1Values, STEP1_CONFIG_FIELDS));
   const liveDryRunArgs = useMemo(
     () => buildDryRunArgs({ ...liveConfigValues, policyTreeName: getValues('policyTreeName') }, autoSyncIdentifier),
     [liveConfigValues, autoSyncIdentifier, getValues]

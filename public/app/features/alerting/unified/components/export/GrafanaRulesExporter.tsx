@@ -7,7 +7,7 @@ import { alertRuleApi } from '../../api/alertRuleApi';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, fileAndTerraformExportProviders } from './providers';
 
 interface GrafanaRulesExporterProps {
   onClose: () => void;
@@ -21,7 +21,7 @@ export function GrafanaRulesExporter({ onClose }: GrafanaRulesExporterProps) {
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onClose={onClose}
-      formatProviders={Object.values(allGrafanaExportProviders)}
+      formatProviders={Object.values(fileAndTerraformExportProviders)}
     >
       <GrafanaRulesExportPreview exportFormat={activeTab} onClose={onClose} />
     </GrafanaExportDrawer>
@@ -46,7 +46,7 @@ function GrafanaRulesExportPreview({ exportFormat, onClose }: GrafanaRulesExport
 
   return (
     <FileExportPreview
-      format={exportFormat}
+      provider={fileAndTerraformExportProviders[exportFormat]}
       textDefinition={rulesDefinition}
       downloadFileName={downloadFileName}
       onClose={onClose}

@@ -115,7 +115,6 @@ func testKindGroup(resources map[string]string) manifest.GroupDefinition {
 func clusterKind(resource string, userReadable bool, versions ...string) manifest.KindDefinition {
 	return manifest.KindDefinition{
 		Resource:      resource,
-		Plural:        resource,
 		ClusterScoped: &manifest.ClusterScopedKind{UserReadable: userReadable},
 		Versions:      inVersions(manifest.VersionedKindDefinition{}, versions...),
 	}

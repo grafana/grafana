@@ -333,11 +333,9 @@ func (p *routerProxy) servePods(w http.ResponseWriter, r *http.Request) {
 	data.Pods = make([]podState, len(ips))
 	var wg sync.WaitGroup
 	for i, ip := range ips {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			data.Pods[i] = p.fetchPod(r.Context(), ip)
-		}()
+		})
 	}
 	wg.Wait()
 	sort.SliceStable(data.Pods, func(i, j int) bool { return data.Pods[i].Name() < data.Pods[j].Name() })

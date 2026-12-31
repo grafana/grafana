@@ -57,8 +57,8 @@ test.describe(
           selectors.pages.Dashboard.SubMenu.submenuItemLabels('adHoc')
         );
 
-        expect(groupByVariable).toBeVisible();
-        expect(adHocVariable).toBeVisible();
+        await expect(groupByVariable).toBeVisible();
+        await expect(adHocVariable).toBeVisible();
       });
 
       await test.step('3.View individual panel', async () => {
@@ -122,7 +122,7 @@ test.describe(
             .click();
 
           const timeZoneSelectionArea = page.locator('section[aria-label="Time zone selection"]');
-          expect(timeZoneSelectionArea).toBeVisible();
+          await expect(timeZoneSelectionArea).toBeVisible();
           expect(await timeZoneSelectionArea.textContent()).toContain('Browser Time');
 
           await dashboardPage.getByGrafanaSelector(selectors.components.TimeZonePicker.containerV2).click();

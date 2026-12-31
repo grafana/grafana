@@ -138,10 +138,7 @@ func pagedItems(total int64) (common.ListFunc[item], *int) {
 			return nil, fmt.Errorf("list was called %d times without finishing", calls)
 		}
 
-		start := p.Continue
-		if start < 1 {
-			start = 1
-		}
+		start := max(p.Continue, 1)
 
 		res := &common.ListResponse[item]{}
 		for id := start; id <= total && int64(len(res.Items)) < p.Limit; id++ {

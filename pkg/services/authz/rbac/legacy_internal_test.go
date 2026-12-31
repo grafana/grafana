@@ -18,7 +18,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/rest"
-	"k8s.io/utils/ptr"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -60,14 +59,14 @@ func TestLegacyCheckResolverCredentials(t *testing.T) {
 			{name: "numeric service account ID fallback", numericCaller: true, subjectType: types.TypeServiceAccount, subject: "1", wantToken: true},
 			{name: "numeric fallback for different user", numericCaller: true, subject: "2", resolvedUserID: 2},
 			{name: "numeric UID is not another users ID", subject: "1", modify: func(c *identity.StaticRequester) { c.UserUID, c.UserID = "1", 2 }},
-			{name: "global user", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), wantToken: true},
-			{name: "user without organization", globalOrgID: ptr.To(accesscontrol.NoOrgID), wantToken: true},
-			{name: "global numeric fallback", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), numericCaller: true, subject: "1", wantToken: true},
-			{name: "global namespace inferred", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
-			{name: "global organization namespace normalized", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "org-0" }, wantToken: true},
-			{name: "global different namespace", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "stacks-99" }},
-			{name: "global different user", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.UserUID = "another-user" }},
-			{name: "global different organization", globalOrgID: ptr.To(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.OrgID = 12 }},
+			{name: "global user", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), wantToken: true},
+			{name: "user without organization", globalOrgID: new(accesscontrol.NoOrgID), wantToken: true},
+			{name: "global numeric fallback", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), numericCaller: true, subject: "1", wantToken: true},
+			{name: "global namespace inferred", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
+			{name: "global organization namespace normalized", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "org-0" }, wantToken: true},
+			{name: "global different namespace", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.Namespace = "stacks-99" }},
+			{name: "global different user", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.UserUID = "another-user" }},
+			{name: "global different organization", globalOrgID: new(int64(accesscontrol.GlobalOrgID)), modify: func(c *identity.StaticRequester) { c.OrgID = 12 }},
 			{name: "namespace inferred from organization", modify: func(c *identity.StaticRequester) { c.Namespace = "" }, wantToken: true},
 			{name: "different user", modify: func(c *identity.StaticRequester) { c.UserUID = "another-user" }},
 			{name: "different identity type", modify: func(c *identity.StaticRequester) { c.Type = types.TypeServiceAccount }},
@@ -171,7 +170,7 @@ func TestLegacyCheckResolverCredentials(t *testing.T) {
 				}
 				checkRequest := legacyclient.LegacyCheckRequest{
 					Namespace: namespace, Subject: types.NewTypeID(kind, subject),
-					RequesterOrgID: ptr.To(orgID),
+					RequesterOrgID: new(orgID),
 					Evaluator:      accesscontrol.EvalPermission("library.panels:read", "library.panels:uid:panel"),
 				}
 				if tc.globalOrgID != nil {
@@ -316,7 +315,7 @@ func TestLegacyCheckInternalIdentityValidation(t *testing.T) {
 		{
 			name: "global user evaluation",
 			modify: func(r *legacyclient.LegacyCheckRequest) {
-				r.RequesterOrgID = ptr.To(int64(accesscontrol.GlobalOrgID))
+				r.RequesterOrgID = new(int64(accesscontrol.GlobalOrgID))
 			},
 		},
 		{
@@ -407,7 +406,7 @@ func TestLegacyCheckInternalClientPreservesUserGrants(t *testing.T) {
 
 	allowed, err := client.LegacyCheck(t.Context(), legacyclient.LegacyCheckRequest{
 		Namespace:      types.OrgNamespaceFormatter(legacyInternalTestOrgID),
-		RequesterOrgID: ptr.To[int64](legacyInternalTestOrgID),
+		RequesterOrgID: new(legacyInternalTestOrgID),
 		Subject:        subject,
 		Evaluator:      accesscontrol.EvalPermission("dashboards:create"),
 	})
