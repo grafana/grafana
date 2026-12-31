@@ -23,6 +23,8 @@ Keep `value` in sync with `onChange`. Use `quickRanges` to customize presets rat
 
 Import the supported component from `@grafana/ui`. Supply `value`, `onChange`, and the navigation callbacks. Use `quickRanges` to replace the built-in presets and `history` to supply recently used absolute ranges.
 
+For absolute ranges with a visible button label, the tooltip shows the elapsed duration, accounting for daylight saving time changes. If `hideText` is enabled or either endpoint is relative, the tooltip shows both resolved timestamps. Both views include the timezone when provided.
+
 ### Experimental compact design
 
 Grafana's experimental tabbed design is available through `ExperimentalTimeRangePicker` in `@grafana/ui/internal`. Its `compactDesign`, `hideHistory`, and `hideFiscalYear` options are internal and may change without notice. They are not part of `TimeRangePickerProps`.

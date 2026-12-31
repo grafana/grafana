@@ -26,6 +26,30 @@ const relativeValue: TimeRange = {
 };
 
 describe('TimePicker', () => {
+  it.each([true, false])('shows the absolute range tooltip with hideText=%s', async (hideText) => {
+    const user = userEvent.setup();
+    render(
+      <TimeRangePicker
+        hideText={hideText}
+        value={makeTimeRange('2024-01-01T00:00:00Z', '2024-01-02T00:00:00Z')}
+        timeZone="utc"
+        onChangeTimeZone={jest.fn()}
+        onChange={jest.fn()}
+        onMoveBackward={jest.fn()}
+        onMoveForward={jest.fn()}
+        onZoom={jest.fn()}
+      />
+    );
+
+    await user.hover(screen.getByTestId(selectors.openButton));
+    if (hideText) {
+      expect(await screen.findByText(/2024-01-01 00:00:00/)).toBeInTheDocument();
+      expect(screen.getByText(/2024-01-02 00:00:00/)).toBeInTheDocument();
+    } else {
+      expect(await screen.findByText('1 day')).toBeInTheDocument();
+    }
+  });
+
   it('renders buttons correctly', () => {
     render(
       <TimeRangePicker
@@ -331,18 +355,65 @@ describe('TimePickerTooltip', () => {
     },
   };
 
-  it('renders time range with UTC timezone', () => {
-    render(<TimePickerTooltip timeRange={timeRange} timeZone="utc" />);
+  it.each([
+    ['2024-01-01T00:00:00Z', '2024-01-01T00:00:00Z', '0 milliseconds'],
+    ['2024-01-01T00:00:00Z', '2024-01-01T06:00:00Z', '6 hours'],
+    ['2024-03-10T00:00:00-05:00', '2024-03-11T00:00:00-04:00', '23 hours'],
+    ['2024-11-03T00:00:00-04:00', '2024-11-04T00:00:00-05:00', '1 day 1 hour'],
+    ['2024-01-01T00:00:00Z', '2024-01-01T00:01:02.003Z', '1 minute 2 seconds 3 milliseconds'],
+  ])('shows elapsed time from %s to %s as %s', (start, end, expected) => {
+    const range = makeTimeRange(start, end);
+    render(<TimePickerTooltip showDuration timeRange={range} timeZone="America/New_York" />);
+
+    expect(screen.getByText(expected)).toBeInTheDocument();
+  });
+
+  it('keeps both timestamps for a reversed absolute range', () => {
+    const range = makeTimeRange('2024-01-02T00:00:00Z', '2024-01-01T00:00:00Z');
+    render(<TimePickerTooltip showDuration timeRange={range} timeZone="utc" />);
+
+    expect(screen.getByText(/2024-01-02 00:00:00/)).toBeInTheDocument();
+    expect(screen.getByText(/2024-01-01 00:00:00/)).toBeInTheDocument();
+    expect(screen.getByText('to')).toBeInTheDocument();
+  });
+
+  it('shows both shifted panel timestamps by default', () => {
+    const from = dateTime('2023-12-31T22:00:00Z');
+    const to = dateTime('2024-01-01T22:00:00Z');
+    render(<TimePickerTooltip timeRange={{ from, to, raw: { from, to } }} timeZone="utc" />);
+
+    expect(screen.getByText(/2023-12-31 22:00:00/)).toBeInTheDocument();
+    expect(screen.getByText(/2024-01-01 22:00:00/)).toBeInTheDocument();
+    expect(screen.getByText('UTC, GMT')).toBeInTheDocument();
+  });
+
+  it('shows the duration and UTC timezone without absolute timestamps', () => {
+    render(<TimePickerTooltip showDuration timeRange={timeRange} timeZone="utc" />);
+
+    expect(screen.getByText('1 day')).toBeInTheDocument();
+    expect(screen.queryByText(/2024-01-0[12]/)).not.toBeInTheDocument();
+    expect(screen.queryByText('to')).not.toBeInTheDocument();
+    expect(screen.getByText('UTC, GMT')).toBeInTheDocument();
+  });
+
+  it.each([
+    { from: 'now-24h', to: 'now' },
+    { from: timeRange.from, to: 'now' },
+    { from: 'now-24h', to: timeRange.to },
+  ])('shows resolved timestamps when either endpoint is relative ($from to $to)', (raw) => {
+    render(<TimePickerTooltip showDuration timeRange={{ ...timeRange, raw }} timeZone="utc" />);
 
     expect(screen.getByText(/2024-01-01 00:00:00/)).toBeInTheDocument();
     expect(screen.getByText('to')).toBeInTheDocument();
     expect(screen.getByText(/2024-01-02 00:00:00/)).toBeInTheDocument();
     expect(screen.getByText('UTC, GMT')).toBeInTheDocument();
+    expect(screen.queryByText('1 day')).not.toBeInTheDocument();
   });
 
-  it('shows the exact endpoints of a long range without adding zero fractions', () => {
+  it('shows exact resolved endpoints without adding zero fractions', () => {
     const range = makeTimeRange('2024-01-01T00:00:00.433Z', '2024-01-02T00:00:00Z');
-    render(<TimePickerTooltip timeRange={range} timeZone="utc" />);
+    range.raw.to = 'now';
+    render(<TimePickerTooltip showDuration timeRange={range} timeZone="utc" />);
 
     expect(screen.getByText(/^2024-01-01 00:00:00\.433\s*2024-01-02 00:00:00$/)).toBeInTheDocument();
   });

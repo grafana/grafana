@@ -27,7 +27,7 @@ import { getTimeZoneTitle } from './TimeZonePicker/TimeZoneTitle';
 import { getTimeZoneDisplayInfo } from './TimeZonePicker/timeZoneUtils';
 import { type WeekStart } from './WeekStartPicker';
 import { getQuickOptions } from './options';
-import { formatWithOptionalMs } from './utils';
+import { formatElapsedDuration, formatWithOptionalMs } from './utils';
 import { useTimeSync } from './utils/useTimeSync';
 
 /** @public */
@@ -247,7 +247,7 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
 
       <Tooltip
         ref={buttonRef}
-        content={<TimePickerTooltip timeRange={value} timeZone={timeZone} />}
+        content={<TimePickerTooltip timeRange={value} timeZone={timeZone} showDuration={!props.hideText} />}
         placement="bottom"
         interactive
       >
@@ -346,22 +346,38 @@ const ZoomOutTooltip = () => {
   );
 };
 
-export const TimePickerTooltip = ({ timeRange, timeZone }: { timeRange: TimeRange; timeZone?: TimeZone }) => {
+export const TimePickerTooltip = ({
+  timeRange,
+  timeZone,
+  showDuration = false,
+}: {
+  timeRange: TimeRange;
+  timeZone?: TimeZone;
+  /** Show elapsed time for absolute ranges when the trigger already displays both endpoints. */
+  showDuration?: boolean;
+}) => {
   const styles = useStyles2(getLabelStyles);
   const [now] = useState(Date.now);
+
+  const elapsed = timeRange.to.diff(timeRange.from);
+  const isAbsolute = !dateMath.isMathString(timeRange.raw.from) && !dateMath.isMathString(timeRange.raw.to);
 
   // Get timezone info only if timeZone is provided
   const timeZoneInfo = timeZone ? getTimeZoneDisplayInfo(timeZone, now) : undefined;
 
   return (
     <Stack alignItems="center" direction="column" gap={0}>
-      <div className="text-center">
-        {formatWithOptionalMs(timeRange.from, timeZone)}
+      {showDuration && isAbsolute && elapsed >= 0 ? (
+        <div>{formatElapsedDuration(elapsed)}</div>
+      ) : (
         <div className="text-center">
-          <Trans i18nKey="time-picker.range-picker.to">to</Trans>
+          {formatWithOptionalMs(timeRange.from, timeZone)}
+          <div className="text-center">
+            <Trans i18nKey="time-picker.range-picker.to">to</Trans>
+          </div>
+          {formatWithOptionalMs(timeRange.to, timeZone)}
         </div>
-        {formatWithOptionalMs(timeRange.to, timeZone)}
-      </div>
+      )}
       <div className={styles.container}>
         <span className={styles.utc}>{timeZoneInfo ? getTimeZoneTitle(timeZoneInfo) : ''}</span>
         <TimeZoneDescription info={timeZoneInfo} />
