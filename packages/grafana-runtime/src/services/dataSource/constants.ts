@@ -12,3 +12,4 @@ export const DIRECT_ACCESS_UNSUPPORTED_WARNING = `DataSource: direct (browser) a
 export const MT_GROUP_NOT_SERVED_DROPPED_WARNING = `DataSource: dropped data sources whose API group is not served`;
 export const MT_CONNECTIONS_VERSION_UNSUPPORTED = `DataSource: datasource.grafana.app is not served in a supported version`;
 export const MT_API_DISCOVERY_UNKNOWN_WARNING = `DataSource: API discovery could not answer — using the v0alpha1 MT APIs`;
+export const FALLBACK_TO_LEGACY_REF_WARNING = `DataSource: getDataSourceRefSync found nothing in the new cache but the legacy DataSourceSrv did — falling back`;
