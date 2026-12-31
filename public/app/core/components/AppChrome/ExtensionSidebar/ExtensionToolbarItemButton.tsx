@@ -2,6 +2,7 @@ import React from 'react';
 
 import { t } from '@grafana/i18n';
 import { type IconName, ToolbarButton } from '@grafana/ui';
+import { DOCS_PLUGIN_APP_ID, PATHFINDER_APP_ID } from 'app/core/appPluginIds';
 
 interface ToolbarItemButtonProps {
   isOpen: boolean;
@@ -14,8 +15,8 @@ function getPluginIcon(pluginId?: string): IconName {
   switch (pluginId) {
     // The docs plugin ID is transitioning from grafana-grafanadocsplugin-app to grafana-pathfinder-app.
     // Support both until that migration is complete.
-    case 'grafana-grafanadocsplugin-app':
-    case 'grafana-pathfinder-app':
+    case DOCS_PLUGIN_APP_ID:
+    case PATHFINDER_APP_ID:
       return 'book';
     case 'grafana-grotfood-app':
       return 'gf-grotfood';

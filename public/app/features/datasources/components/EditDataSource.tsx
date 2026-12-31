@@ -12,6 +12,7 @@ import {
   DataSourceUpdatedSuccessfully,
 } from '@grafana/data';
 import { usePluginComponents, type UsePluginComponentsResult, useDataSourceInstanceSettings } from '@grafana/runtime';
+import { AUTH_APP_ID } from 'app/core/appPluginIds';
 import { appEvents } from 'app/core/app_events';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
 import { type DataSourceSettingsState } from 'app/types/datasources';
@@ -315,7 +316,7 @@ function useDataSourceConfigPluginExtensions(): UsePluginComponentsResult<DataSo
     const allowedComponents = components.filter((component) => {
       switch (component.meta.pluginId) {
         case 'grafana-pdc-app':
-        case 'grafana-auth-app':
+        case AUTH_APP_ID:
           return true;
         default:
           return false;
