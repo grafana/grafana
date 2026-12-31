@@ -43,7 +43,7 @@ import { type SpanBarOptionsData } from './components/settings/SpanBarSettings';
 import type TTraceTimeline from './components/types/TTraceTimeline';
 import { type SpanLinkFunc } from './components/types/links';
 import { type Trace } from './components/types/trace';
-import { isSummarySpan } from './components/utils/summary-span';
+import { isSummarySpan, type UnpruneTarget } from './components/utils/summary-span';
 import { createSpanLinkFactory } from './createSpanLink';
 import { createTraceLogsLink } from './createTraceLink';
 import { useChildrenState } from './useChildrenState';
@@ -80,6 +80,7 @@ type Props = {
   spanFilters?: TraceSearchProps;
   timeRange: TimeRange;
   hideHeaderDetails?: boolean;
+  onUnprune?: (target: UnpruneTarget) => void;
 };
 
 export function TraceView(props: Props) {
@@ -93,6 +94,7 @@ export function TraceView(props: Props) {
     createFocusSpanLink: createFocusSpanLinkFromProps,
     spanFilters,
     hideHeaderDetails = false,
+    onUnprune,
   } = props;
 
   const {
@@ -401,6 +403,7 @@ export function TraceView(props: Props) {
             focusedSpanForSearch={focusedSpanForSearchToDisplay}
             showSpanFilterMatchesOnly={search.matchesOnly}
             createFocusSpanLink={createFocusSpanLink}
+            onUnprune={onUnprune}
             topOfViewRef={topOfViewRef}
             headerHeight={headerHeight}
             criticalPath={criticalPath}

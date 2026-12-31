@@ -1,14 +1,18 @@
 import { css } from '@emotion/css';
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { type DataFrame, DataLinksContext, type SplitOpen, type TimeRange } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { config, reportInteraction } from '@grafana/runtime';
 import { PanelChrome, useStyles2 } from '@grafana/ui';
 import { type StoreState, useSelector } from 'app/types/store';
 
 import { useExploreDataLinkPostProcessor } from '../hooks/useExploreDataLinkPostProcessor';
 
 import { TraceView } from './TraceView';
+import { UnpruneDrawer } from './UnpruneDrawer';
+import { type UnpruneTarget } from './components/utils/summary-span';
+import { getPruneStatus } from './utils/prune-status';
 import { transformDataFrames } from './utils/transform';
 
 interface Props {
@@ -29,6 +33,23 @@ export function TraceViewContainer(props: Props) {
   );
   const styles = useStyles2(getStyles);
   const dataLinkPostProcessor = useExploreDataLinkPostProcessor(splitOpenFn, timeRange);
+  const [unpruneTarget, setUnpruneTarget] = useState<UnpruneTarget>();
+  const datasourceType = datasource?.type;
+  // A trace pruned before it reached Tempo only exists in pruned form, so querying again without
+  // pruning would return the same summary spans.
+  const canUnprune = datasourceType === 'tempo' && getPruneStatus(frame) !== 'PRUNED_ON_WRITE';
+
+  const handleUnprune = useCallback(
+    (target: UnpruneTarget) => {
+      reportInteraction('grafana_traces_summary_span_unprune_clicked', {
+        datasourceType,
+        grafana_version: config.buildInfo.version,
+      });
+      setUnpruneTarget(target);
+    },
+    [datasourceType]
+  );
+  const handleCloseUnprune = useCallback(() => setUnpruneTarget(undefined), []);
 
   if (!traceProp) {
     return null;
@@ -46,7 +67,19 @@ export function TraceViewContainer(props: Props) {
             traceProp={traceProp}
             datasource={datasource}
             timeRange={timeRange}
+            onUnprune={canUnprune ? handleUnprune : undefined}
           />
+          {unpruneTarget && datasource && (
+            <UnpruneDrawer
+              key={unpruneTarget.summarySpanId}
+              traceId={traceProp.traceID}
+              target={unpruneTarget}
+              datasource={datasource}
+              timeRange={timeRange}
+              splitOpenFn={splitOpenFn}
+              onClose={handleCloseUnprune}
+            />
+          )}
         </DataLinksContext.Provider>
       </PanelChrome>
     </div>
