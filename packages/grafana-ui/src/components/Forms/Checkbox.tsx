@@ -235,7 +235,7 @@ const getCheckboxStyles = (theme: GrafanaTheme2, invalid = false) => {
       gridRowStart: 1,
     }),
     checkmark: css({
-      position: 'relative' /* Checkbox should be layered on top of the invisible input so it recieves :hover */,
+      position: 'relative' /* Checkbox should be layered on top of the invisible input so it receives :hover */,
       zIndex: 2,
       display: 'inline-block',
       width: theme.spacing(checkboxSize),
