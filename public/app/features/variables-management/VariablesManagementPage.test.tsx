@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { act } from 'react';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
-import { render, screen, waitFor } from 'test/test-utils';
+import { render, screen, waitFor, within } from 'test/test-utils';
 
 import { locationService, setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
@@ -61,7 +61,7 @@ function renderPage(url: string) {
   return { ...result, getBreadcrumbTexts };
 }
 
-describe('VariablesManagementPage editor navigation', () => {
+describe('VariablesManagementPage', () => {
   beforeEach(() => {
     setTestFlags({ 'grafana.dashboardGlobalVariables': true });
     server.use(
@@ -134,6 +134,31 @@ describe('VariablesManagementPage editor navigation', () => {
     expect(getBreadcrumbTexts()).not.toContain(folderTitle);
     expect(locationService.getLocation().pathname).toBe('/dashboards/variables');
   });
+
+  it.each(['Delete', 'Move'])(
+    'lists the dashboards that use the selected variables before a bulk %s',
+    async (action) => {
+      let releaseUsage = () => {};
+      const released = new Promise<void>((resolve) => (releaseUsage = resolve));
+      jest.spyOn(contextSrv, 'hasRole').mockReturnValue(true);
+      server.use(
+        http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables/env--folder-a/usage', async () => {
+          await released;
+          const usedBy = { total: 1, hidden: 0, items: [{ name: 'shop', title: 'Shop overview' }] };
+          return HttpResponse.json({ usedBy, mightBeUsedBy: { total: 0, hidden: 0, items: [] } });
+        })
+      );
+      const { user } = renderPage('/dashboards/variables');
+      await user.click(await screen.findByRole('checkbox', { name: 'Select all variables' }));
+      await user.click(screen.getByRole('button', { name: action }));
+
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.getByRole('button', { name: action })).toBeDisabled();
+      releaseUsage();
+      expect(await dialog.findByRole('link', { name: /Shop overview/ })).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: action })).toBeEnabled();
+    }
+  );
 });
 
 describe('VariablesManagementPage shared variables entry point', () => {

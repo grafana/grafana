@@ -1,14 +1,21 @@
-import { act, render, screen, waitFor } from 'test/test-utils';
+import { http, HttpResponse } from 'msw';
+import { act, render, screen, waitFor, within } from 'test/test-utils';
 
+import { setBackendSrv } from '@grafana/runtime';
 import { sceneGraph } from '@grafana/scenes';
 import { type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import server, { setupMockServer } from '@grafana/test-utils/server';
 import { type Variable, type VariableSpec } from 'app/api/clients/dashboard/v2beta1';
+import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { fetchPredefinedVariables, toControlSourceRef } from 'app/features/dashboard-scene/utils/predefinedVariables';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { VariableEditorView } from './VariableEditorView';
+
+setBackendSrv(backendSrv);
+setupMockServer();
 
 jest.mock('app/core/components/Select/FolderPicker', () => ({
   FolderPicker: ({ onChange }: { onChange: (uid: string) => void }) => (
@@ -345,5 +352,67 @@ describe('VariableEditorView datasource variable references', () => {
     expect(spec.kind).toBe('QueryVariable');
     expect(spec.spec.name).toBe('labels');
     expect(spec.spec.query.datasource).toEqual({ name: '${ds}' });
+  });
+});
+
+describe('VariableEditorView changes that dashboards notice', () => {
+  const variablesUrl = '/apis/dashboard.grafana.app/:version/namespaces/:namespace/variables';
+  const requests: string[] = [];
+
+  beforeEach(() => {
+    requests.length = 0;
+    jest.spyOn(contextSrv, 'hasRole').mockReturnValue(true);
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+    server.use(
+      http.get(`${variablesUrl}/env/usage`, () => {
+        const usedBy = { total: 1, hidden: 0, items: [{ name: 'shop', title: 'Shop overview' }] };
+        return HttpResponse.json({ usedBy, mightBeUsedBy: { total: 0, hidden: 0, items: [] } });
+      }),
+      http.post<never, { metadata: Variable['metadata']; spec: VariableKind }>(variablesUrl, async ({ request }) => {
+        const { metadata, spec } = await request.json();
+        requests.push(`create ${spec.spec.name} in ${metadata.annotations?.[AnnoKeyFolder] ?? 'global'}`);
+        return HttpResponse.json({});
+      }),
+      http.delete(`${variablesUrl}/:name`, ({ params }) => {
+        requests.push(`delete ${params.name}`);
+        return HttpResponse.json({});
+      })
+    );
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each([
+    {
+      change: 'rename',
+      apply: () => getSceneContextVariable('env')!.setState({ name: 'region' }),
+      warning: 'Dashboards that use "env" won\'t switch to "region". You need to update them yourself.',
+      expected: ['create region in global', 'delete env'],
+    },
+    {
+      change: 'move',
+      apply: () => screen.getByTestId('folder-picker').click(),
+      warning: 'Dashboards outside the selected folder lose access after the move.',
+      expected: ['create env in folder-b', 'delete env'],
+    },
+  ])('shows which dashboards use the variable before a $change', async ({ apply, warning, expected }) => {
+    const { user } = render(<VariableEditorView source={globalVariable} onBack={jest.fn()} />);
+    await waitFor(() => expect(getSceneContextVariableNames()).toEqual(['env']));
+    act(apply);
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Are you sure you want to delete "env"?')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Save changes to "env"?' }));
+    expect(await dialog.findByRole('link', { name: /Shop overview/ })).toBeInTheDocument();
+    expect(dialog.getByText(warning)).toBeInTheDocument();
+    expect(requests).toEqual([]);
+
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(requests).toEqual(expected));
   });
 });
