@@ -62,7 +62,7 @@ CI runs `TestIntegration*` tests separately for SQLite, MySQL, and PostgreSQL. D
 
 SQLite, MySQL, and PostgreSQL CI assign the longest packages to the least-loaded shard using shared [package weights](../../scripts/ci/backend-tests/sql-integration-weights.txt). Within Enterprise jobs, the same assignment accounts for both modules.
 
-Integration jobs use `go test` to build and run each shard. SQLite runs packages concurrently. MySQL and PostgreSQL run up to four package binaries at a time. Each binary gets a private database through `GRAFANA_TEST_DB_NAME` so that resetting tables cannot affect another package. HA peers in the same binary share that database. The SQL migration lock tests retain the two default databases created by devenv.
+Integration jobs use `go test` to build and run each shard. SQLite runs packages concurrently. MySQL and PostgreSQL run up to eight package binaries at a time. Each binary gets a private database through `GRAFANA_TEST_DB_NAME` so that resetting tables cannot affect another package. HA peers in the same binary share that database. The SQL migration lock tests retain the two default databases created by devenv.
 
 Reported package times include database setup and cleanup. To refresh the weights, average each package's MySQL and PostgreSQL Enterprise durations from the same CI run. Round to the nearest second and list weights of 15 seconds or more. Unlisted packages receive an 8-second weight.
 

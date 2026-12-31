@@ -13,7 +13,7 @@ discover="$script_dir/pkgs-with-tests-named.sh"
 
 test_flags=(-timeout=12m)
 if (( ! sqlite )); then
-    test_flags+=(-p=4 -exec "bash \"$script_dir/with-test-database.sh\"")
+    test_flags+=(-p=8 -exec "bash \"$script_dir/with-test-database.sh\"")
 elif [[ -n "$enterprise_dir" ]]; then
     test_flags=(-timeout=16m)
 fi
