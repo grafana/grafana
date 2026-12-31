@@ -250,6 +250,19 @@ describe('templateSrv', () => {
       const filters = _templateSrv.getAdhocFilters('logstash');
       expect(filters).toMatchObject([2]);
     });
+
+    it('should not look up the data source when there are no ad hoc variables', () => {
+      _templateSrv = initTemplateSrv(key, [{ type: 'query', name: 'test', current: { value: 'oogle' } }]);
+      const getInstanceSettings = jest.spyOn(
+        setupDataSources(mockDataSource({ name: 'oogle', uid: 'oogle' })),
+        'getInstanceSettings'
+      );
+
+      const filters = _templateSrv.getAdhocFilters('oogle');
+
+      expect(filters).toEqual([]);
+      expect(getInstanceSettings).not.toHaveBeenCalled();
+    });
   });
 
   describe('replace can pass multi / all format', () => {
