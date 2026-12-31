@@ -59,7 +59,7 @@ func (c *embeddedTransactionCall) wait() {
 }
 
 type embeddedClient struct {
-	legacyclient.LegacyUserPermissionsClient
+	*legacyclient.LegacyClient
 	server *embeddedServer
 }
 
@@ -100,7 +100,7 @@ func (c *embeddedClient) LegacyGetUserPermissions(ctx context.Context, caller ty
 		ctx = context.WithValue(ctx, embeddedTransactionCallKey{}, call)
 		defer call.wait()
 	}
-	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, caller, req)
+	return c.LegacyClient.LegacyGetUserPermissions(ctx, caller, req)
 }
 
 type embeddedStream struct {
@@ -143,6 +143,9 @@ func newEmbeddedClient(loader *Loader, cfg *setting.Cfg, reg prometheus.Register
 	guard := new(int)
 	server := &embeddedServer{loader: loader, cfg: cfg, guard: guard, metrics: newMetrics(reg, "embedded")}
 	channel := (&inprocgrpc.Channel{}).WithServerUnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		if clientCtx := inprocgrpc.ClientContext(ctx); clientCtx != nil {
+			ctx = openfeature.WithTransactionContext(ctx, openfeature.TransactionContext(clientCtx))
+		}
 		return handler(context.WithValue(ctx, embeddedCallKey{}, guard), req)
 	}).WithServerStreamInterceptor(func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		ctx := stream.Context()
@@ -186,7 +189,7 @@ func newEmbeddedClient(loader *Loader, cfg *setting.Cfg, reg prometheus.Register
 		return handler(srv, embeddedStream{ServerStream: stream, ctx: ctx})
 	})
 	authzv1.RegisterLegacyAuthzServiceServer(channel, server)
-	return &embeddedClient{LegacyUserPermissionsClient: legacyclient.NewLegacyClient(channel, legacyclient.WithLegacyTracerClientOption(tracer)), server: server}
+	return &embeddedClient{LegacyClient: legacyclient.NewLegacyClient(channel, legacyclient.WithLegacyTracerClientOption(tracer)), server: server}
 }
 
 func (s *embeddedServer) LegacyGetUserPermissions(req *authzv1.LegacyGetUserPermissionsRequest, stream authzv1.LegacyAuthzService_LegacyGetUserPermissionsServer) (err error) {
