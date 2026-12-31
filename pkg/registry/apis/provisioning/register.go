@@ -106,6 +106,7 @@ type APIBuilder struct {
 	jobHistoryLoki    *jobs.LokiJobHistory
 	resourceLister    resources.ResourceLister
 	namespaceStats    resources.NamespaceStatsReader
+	visibleResources  resources.VisibleResourceLister
 	unified           resource.ResourceClient
 	repoFactory       repository.Factory
 	connectionFactory connection.Factory
@@ -351,11 +352,12 @@ func (b *APIBuilder) SetRepoValidatorOptions(opts ...repository.ValidatorOption)
 	b.repoValidator = repository.NewValidator(b.allowImageRendering, b.repoFactory, opts...)
 }
 
-// setResourceLister points the lister, the namespace-wide stats route and the factory that captures
-// the lister at the same reader.
+// setResourceLister points the lister, the namespace-wide stats route, the visible listing and the
+// factory that captures the lister at the same reader.
 func (b *APIBuilder) setResourceLister(lister *resources.ResourceListerFromSearch) {
 	b.resourceLister = lister
 	b.namespaceStats = lister
+	b.visibleResources = lister
 	b.repositoryResources = resources.NewRepositoryResourcesFactory(b.parsers, b.clients, lister)
 }
 
@@ -601,7 +603,7 @@ func (b *APIBuilder) GetAuthorizer() authorizer.Authorizer {
 //
 // Repositories:
 //   - CRUD: repositories:create/read/write/delete
-//   - Subresources: files (any auth), refs (editor), resources/stats/history/status (admin)
+//   - Subresources: files/resources (any auth), refs (editor), stats/history/status (admin)
 //   - Test: repositories:write
 //   - Jobs subresource: jobs:create/read
 //
@@ -730,7 +732,13 @@ func (b *APIBuilder) authorizeRepositorySubresource(ctx context.Context, a autho
 			Namespace: a.GetNamespace(),
 		}, ""))
 
-	// Read-only subresources: resources, stats, history, status (admin only).
+	// Resources subresource: allow any authenticated user at route level. The connector lists
+	// everything to whoever can manage the repository, and only the visible dashboards and
+	// folders to anyone else.
+	case "resources":
+		return authorizer.DecisionAllow, "", nil
+
+	// Read-only subresources: stats, history, status (admin only).
 	//
 	// These expose repository management/inspection views and must be admin-only. We gate
 	// on repositories:write (VerbUpdate) - an admin-only action - rather than
@@ -740,7 +748,7 @@ func (b *APIBuilder) authorizeRepositorySubresource(ctx context.Context, a autho
 	// can manage it"). We keep the repositories resource with the repository Name rather
 	// than proxying through an unrelated resource (e.g. stats), so this remains correct if
 	// access is later scoped to individual repositories.
-	case "resources", "stats", "history", "status":
+	case "stats", "history", "status":
 		return toAuthorizerDecision(b.accessWithAdmin.Check(ctx, authlib.CheckRequest{
 			Verb:      apiutils.VerbUpdate,
 			Group:     provisioning.GROUP,
@@ -1066,7 +1074,7 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	filesAccess := auth.NewVerbAwareAccessChecker(b.accessWithViewer, b.accessWithEditor)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("files")] = WithTimeout(NewFilesConnector(b, b.parsers, b.clients, filesAccess, b.accessWithAdmin, b.maxFileSize), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("refs")] = WithTimeout(NewRefsConnector(b), 30*time.Second)
-	storage[provisioning.RepositoryResourceInfo.StoragePath("resources")] = WithTimeout(NewListConnector(b, b.resourceLister), 30*time.Second)
+	storage[provisioning.RepositoryResourceInfo.StoragePath("resources")] = WithTimeout(NewListConnector(b, b.resourceLister, b.visibleResources, b.accessWithAdmin), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("stats")] = WithTimeout(NewStatsConnector(b.resourceLister), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("history")] = WithTimeout(NewHistorySubresource(b), 30*time.Second)
 	jobsConnector := NewJobsConnector(b, b, jobHistory)

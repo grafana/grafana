@@ -36,8 +36,9 @@ func subresourceAttrs(sub, name, ns string) authorizer.Attributes {
 // (repo setup), but NOT to viewers. Since the repositories resource has no Editor tier,
 // it is authorized as repositories:write (admin) OR jobs:create (editor).
 //
-// resources/stats/history/status are admin-only and gated on repositories:write so that the
+// stats/history/status are admin-only and gated on repositories:write so that the
 // repository-scoped Name is preserved (rather than proxying through an unrelated resource).
+// resources is open at route level: its connector decides how much of the list a caller sees.
 func TestAuthorizeRepositorySubresource(t *testing.T) {
 	ctx := t.Context()
 	const ns, name = "default", "my-repo"
@@ -90,7 +91,15 @@ func TestAuthorizeRepositorySubresource(t *testing.T) {
 		assert.Equal(t, authorizer.DecisionDeny, decision)
 	})
 
-	for _, sub := range []string{"resources", "stats", "history", "status"} {
+	t.Run("resources: any caller is allowed at route level", func(t *testing.T) {
+		// Mocks without expectations: the route must not consult either checker.
+		b := &APIBuilder{accessWithAdmin: auth.NewMockAccessChecker(t), accessWithViewer: auth.NewMockAccessChecker(t)}
+		decision, _, err := b.authorizeRepositorySubresource(ctx, subresourceAttrs("resources", name, ns))
+		require.NoError(t, err)
+		assert.Equal(t, authorizer.DecisionAllow, decision)
+	})
+
+	for _, sub := range []string{"stats", "history", "status"} {
 		t.Run(sub+": admin (repositories:write) is allowed", func(t *testing.T) {
 			adminChecker := auth.NewMockAccessChecker(t)
 			adminChecker.EXPECT().Check(mock.Anything, mock.MatchedBy(repoWriteReq), "").Return(nil)

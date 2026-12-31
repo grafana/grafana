@@ -8,6 +8,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
@@ -105,9 +106,11 @@ func TestIntegrationProvisioning_ResourceListerFromAPI(t *testing.T) {
 	})
 
 	// A read the server refused must not arrive as that same empty list: the sync diffs against it,
-	// so nothing listed means everything the repository manages is an orphan.
+	// so nothing listed means everything the repository manages is an orphan. A viewer of this org
+	// is now listed what they can read, so the refused caller belongs to another org.
 	t.Run("a refused read is an error, not an empty list", func(t *testing.T) {
-		_, err := resources.NewResourceListerFromProvisioningAPI(helper.ViewerREST, 0).
+		otherOrg := helper.OrgB.Viewer.RESTClient(t, &schema.GroupVersion{Group: provisioning.GROUP, Version: provisioning.VERSION})
+		_, err := resources.NewResourceListerFromProvisioningAPI(otherOrg, 0).
 			List(t.Context(), helper.Namespace, repo, resources.ListOptions{})
 		require.True(t, apierrors.IsForbidden(err), "got %v", err)
 		require.True(t, apierrors.IsForbidden(resource.StatusErrorFromGRPC(err)), "got %v", err)

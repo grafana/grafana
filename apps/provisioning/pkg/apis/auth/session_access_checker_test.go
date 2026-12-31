@@ -106,6 +106,12 @@ func TestSessionAccessChecker_Check(t *testing.T) {
 			requester:     &mockRequester{orgRole: authlib.RoleAdmin, identityType: authlib.TypeUser},
 			expectAllow:   false,
 		},
+		{
+			name:        "no fallback configured, backend failure stays an error",
+			innerErr:    errors.New("access check failed"),
+			requester:   &mockRequester{orgRole: authlib.RoleAdmin, identityType: authlib.TypeUser},
+			expectAllow: false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -130,6 +136,11 @@ func TestSessionAccessChecker_Check(t *testing.T) {
 			} else {
 				require.Error(t, err)
 				assert.True(t, apierrors.IsForbidden(err), "expected Forbidden error, got: %v", err)
+				// A failed check keeps its 403 but must not read as a denial.
+				assert.Equal(t, tt.innerErr == nil, IsPermissionDenied(err))
+				if tt.innerErr != nil {
+					assert.ErrorIs(t, err, tt.innerErr)
+				}
 			}
 		})
 	}
@@ -145,6 +156,7 @@ func TestSessionAccessChecker_NoRequester(t *testing.T) {
 
 	require.Error(t, err)
 	assert.True(t, apierrors.IsUnauthorized(err), "expected Unauthorized error")
+	assert.False(t, IsPermissionDenied(err))
 }
 
 func TestSessionAccessChecker_WithFallbackRole_ImmutableOriginal(t *testing.T) {
