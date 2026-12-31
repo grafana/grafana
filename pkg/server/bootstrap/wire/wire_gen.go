@@ -674,7 +674,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	}
 	pluginInstaller := manager4.ProvideInstaller(pluginManagementCfg, inMemory, loaderLoader, repoManager, serviceregistrationService, acimplService)
 	ossProvider := guardian.ProvideGuardian()
-	cacheServiceImpl := service6.ProvideCacheService(cacheService, sqlStore, ossProvider)
+	cacheServiceImpl := service6.ProvideCacheService(cacheService, legacyDatabaseProvider, ossProvider)
 	queryHistoryService := queryhistory.ProvideService(cfg, sqlStore, routeRegisterImpl, accessControl, featureToggles, eventualRestConfigProvider)
 	dashboardService := service7.ProvideDashboardService(featureToggles, dashboardServiceImpl)
 	dashverService := dashverimpl.ProvideService(cfg, sqlStore, dashboardService, featureToggles, k8sHandlerWithFallback)
@@ -1478,7 +1478,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	}
 	pluginInstaller := manager4.ProvideInstaller(pluginManagementCfg, inMemory, loaderLoader, repoManager, serviceregistrationService, acimplService)
 	ossProvider := guardian.ProvideGuardian()
-	cacheServiceImpl := service6.ProvideCacheService(cacheService, sqlStore, ossProvider)
+	cacheServiceImpl := service6.ProvideCacheService(cacheService, legacyDatabaseProvider, ossProvider)
 	userAuthTokenService, err := authimpl.ProvideUserAuthTokenService(ctx, legacyDatabaseProvider, serverLockService, quotaService, secretsService, configProvider, tracingService, featureToggles)
 	if err != nil {
 		return nil, err
@@ -2262,7 +2262,7 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 		return nil, err
 	}
 	ossProvider := guardian.ProvideGuardian()
-	cacheServiceImpl := service6.ProvideCacheService(cacheService, sqlStore, ossProvider)
+	cacheServiceImpl := service6.ProvideCacheService(cacheService, legacyDatabaseProvider, ossProvider)
 	secretsKVStore, err := kvstore2.ProvideService(legacyDatabaseProvider, secretsService)
 	if err != nil {
 		return nil, err
