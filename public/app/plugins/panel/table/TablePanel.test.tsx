@@ -17,6 +17,7 @@ import {
   standardFieldConfigEditorRegistry,
 } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
+import { selectors } from '@grafana/e2e-selectors';
 import { setPluginImportUtils } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { SceneDataNode, SceneDataTransformer, SceneObjectStateChangedEvent, VizPanel } from '@grafana/scenes';
@@ -125,6 +126,41 @@ it('renders empty query results with refreshed features enabled', () => {
   setTestFlags({ [FlagKeys.TableRefresh]: true });
   setup(true);
   expect(screen.getByText('Unable to render data: .')).toBeInTheDocument();
+});
+
+it.each([false, true])('inspects JSON in a single CodeMirror drawer with table.refresh=%s', async (refreshed) => {
+  setTestFlags({ [FlagKeys.TableRefresh]: refreshed });
+  const user = userEvent.setup();
+  const field = {
+    name: 'Payload',
+    type: FieldType.other,
+    values: [{ region: 'eu' }],
+    config: { custom: { inspect: true } },
+  };
+  const series = applyFieldOverrides({
+    data: [toDataFrame({ fields: [field] })],
+    fieldConfig,
+    theme: createTheme(),
+    replaceVariables: (value) => value,
+  });
+  const props = getPanelProps(options, {
+    fieldConfig,
+    data: { series, state: LoadingState.Done, timeRange: getDefaultTimeRange() },
+  });
+  render(
+    <OpenFeatureProvider client={getTestFeatureFlagClient()}>
+      <TablePanel {...props} />
+    </OpenFeatureProvider>
+  );
+
+  if (refreshed) {
+    screen.getByRole('button', { name: 'Cell actions' }).focus();
+    await user.keyboard('{Enter}');
+  }
+  await user.click(screen.getByTestId(selectors.components.Panels.Visualization.TableNG.cellActions.inspectButton));
+
+  expect(await screen.findByRole('textbox', { name: 'Inspect value' })).toHaveTextContent('{ "region": "eu"}');
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
 });
 
 it('retains saved-sort callbacks with experimental features enabled', async () => {

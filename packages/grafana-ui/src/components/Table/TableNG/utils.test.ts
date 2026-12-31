@@ -20,9 +20,8 @@ import { getPillElements } from '@grafana/data/internal';
 import { type SortColumn } from '@grafana/react-data-grid';
 import { BarGaugeDisplayMode, TableCellBackgroundDisplayMode, TableCellHeight } from '@grafana/schema';
 
-import { TableCellInspectorMode } from '../TableCellInspector';
 import { prepareSparklineValue } from '../TableCellInspectorFormatters';
-import { TableCellDisplayMode, type TableCellOptions } from '../types';
+import { TableCellDisplayMode, TableCellInspectorMode, type TableCellOptions } from '../types';
 
 import { COLUMN, FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS, NESTED_ROW_CLASS, STRIPED_ROW_CLASS, TABLE } from './constants';
 import { getJustifyContent } from './styles';

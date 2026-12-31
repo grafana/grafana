@@ -8,7 +8,8 @@ import { TableCellDisplayMode } from '@grafana/schema';
 import { copyTextToClipboard } from '../../utils/copyToClipboard';
 import { type CodeMirrorEditorProps } from '../CodeMirror/types';
 
-import { TableCellInspector, TableCellInspectorMode } from './TableCellInspector';
+import { TableCellInspector } from './TableCellInspector';
+import { TableCellInspectorMode } from './types';
 
 jest.mock('../../utils/copyToClipboard', () => ({
   copyTextToClipboard: jest.fn().mockResolvedValue(undefined),
@@ -124,6 +125,32 @@ describe('TableCellInspector', () => {
         lineWrapping: true,
       })
     );
+  });
+
+  it('shows the supplied texts instead of formatting the value', async () => {
+    const user = userEvent.setup();
+    render(
+      <TableCellInspector
+        value={new Point([0, -74.1])}
+        plainText="POINT(0 -74.1)"
+        formattedText="POINT (0 -74.1)"
+        onDismiss={() => {}}
+        mode={TableCellInspectorMode.code}
+      />
+    );
+    expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('POINT (0 -74.1)');
+
+    await user.click(screen.getByRole('tab', { name: 'Plain text' }));
+    expect(screen.getByRole('dialog').querySelector('pre')?.textContent).toBe('POINT(0 -74.1)');
+  });
+
+  it('stays on the active tab when it is clicked again', async () => {
+    const user = userEvent.setup();
+    render(<TableCellInspector value='{"a":1}' onDismiss={() => {}} mode={TableCellInspectorMode.text} />);
+
+    await user.click(screen.getByRole('tab', { name: 'Plain text' }));
+    expect(screen.getByRole('tab', { name: 'Plain text' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('{"a":1}')).toBeInTheDocument();
   });
 
   it('switches between the plain text and code views', async () => {

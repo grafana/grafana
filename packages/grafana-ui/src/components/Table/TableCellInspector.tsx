@@ -1,94 +1,48 @@
-import { css } from '@emotion/css';
-import { useState } from 'react';
+import { type Field } from '@grafana/data';
+import { t } from '@grafana/i18n';
 
-import { type Field, type GrafanaTheme2 } from '@grafana/data';
-import { t, Trans } from '@grafana/i18n';
-
-import { useStyles2 } from '../../themes/ThemeContext';
-import { ClipboardButton } from '../ClipboardButton/ClipboardButton';
 import { CodeMirrorEditor } from '../CodeMirror/CodeEditorLazy';
-import { Drawer } from '../Drawer/Drawer';
-import { Stack } from '../Layout/Stack/Stack';
-import { Tab } from '../Tabs/Tab';
-import { TabsBar } from '../Tabs/TabsBar';
 
+import { TableCellInspectorDrawer } from './TableCellInspectorDrawer';
 import { formatForCodeEditor, formatForPlainText, type GeometryFormatter } from './TableCellInspectorFormatters';
-
-export enum TableCellInspectorMode {
-  code = 'code',
-  text = 'text',
-}
+import { type TableCellInspectorMode } from './types';
 
 interface TableCellInspectorProps {
   value: unknown;
   field?: Field;
   formatGeometry?: GeometryFormatter;
+  plainText?: string;
+  formattedText?: string;
   onDismiss: () => void;
   mode: TableCellInspectorMode;
 }
 
-export function TableCellInspector({ value, field, formatGeometry, onDismiss, mode }: TableCellInspectorProps) {
-  const [currentMode, setMode] = useState(mode);
-  // The value arrives as the data source returned it; the formatters decide how each tab shows it.
-  const text = formatForCodeEditor(value, field, formatGeometry);
-  const textOnly = formatForPlainText(value, field, formatGeometry);
-  const styles = useStyles2(getStyles);
-
-  const tabs = [
-    {
-      label: 'Plain text',
-      value: 'text',
-    },
-    {
-      label: 'Code editor',
-      value: 'code',
-    },
-  ];
-
-  const changeTabs = () => {
-    setMode(currentMode === TableCellInspectorMode.text ? TableCellInspectorMode.code : TableCellInspectorMode.text);
-  };
-
-  const tabBar = (
-    <TabsBar>
-      {tabs.map((t, index) => (
-        <Tab key={`${t.value}-${index}`} label={t.label} active={t.value === currentMode} onChangeTab={changeTabs} />
-      ))}
-    </TabsBar>
-  );
-
+export function TableCellInspector({
+  value,
+  field,
+  formatGeometry,
+  plainText = formatForPlainText(value, field, formatGeometry),
+  formattedText = formatForCodeEditor(value, field, formatGeometry),
+  onDismiss,
+  mode,
+}: TableCellInspectorProps) {
   return (
-    <Drawer onClose={onDismiss} title={t('grafana-ui.table.inspect-drawer-title', 'Inspect value')} tabs={tabBar}>
-      <Stack direction="column" gap={2}>
-        <ClipboardButton
-          icon="copy"
-          getText={() => (currentMode === TableCellInspectorMode.code ? text : textOnly)}
-          style={{ marginLeft: 'auto', width: '200px' }}
-        >
-          <Trans i18nKey="grafana-ui.table.copy">Copy to Clipboard</Trans>
-        </ClipboardButton>
-        {currentMode === 'code' ? (
-          <CodeMirrorEditor
-            height="500px"
-            language="json"
-            value={text}
-            onChange={() => {}}
-            readOnly
-            lineWrapping
-            aria-label={t('grafana-ui.table.inspect-drawer-title', 'Inspect value')}
-          />
-        ) : (
-          <pre className={styles.textContainer}>{textOnly}</pre>
-        )}
-      </Stack>
-    </Drawer>
+    <TableCellInspectorDrawer
+      mode={mode}
+      plainText={plainText}
+      formattedText={formattedText}
+      onDismiss={onDismiss}
+      codeEditor={
+        <CodeMirrorEditor
+          height="500px"
+          language="json"
+          value={formattedText}
+          onChange={() => {}}
+          readOnly
+          lineWrapping
+          aria-label={t('grafana-ui.table.inspect-drawer-title', 'Inspect value')}
+        />
+      }
+    />
   );
 }
-
-// TODO: should we have different empty styles?
-const getStyles = (theme: GrafanaTheme2) => ({
-  textContainer: css({
-    color: theme.colors.text.secondary,
-    minHeight: 42,
-  }),
-});

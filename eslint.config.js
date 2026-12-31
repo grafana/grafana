@@ -116,6 +116,12 @@ const datavizDefaultImportsRestrictions = [
   },
 ];
 
+const tableEditorImportRestriction = {
+  group: ['**/CodeMirror/**', '**/Monaco/**', '**/TableCellInspector'],
+  message:
+    'A code editor imported here ends up in every single-file app that embeds TableNG, even when it is lazy loaded. Let the host open one through `onInspectCell` instead.',
+};
+
 /**
  * @type {Array<import('eslint').Linter.Config>}
  */
@@ -625,6 +631,7 @@ module.exports = [
         withBaseRestrictedImportsConfig({
           patterns: [
             ...datavizDefaultImportsRestrictions,
+            tableEditorImportRestriction,
             selfImportRestriction('@grafana/ui'),
             {
               group: ['@grafana/data'],
@@ -647,6 +654,7 @@ module.exports = [
         withBaseRestrictedImportsConfig({
           patterns: [
             ...datavizDefaultImportsRestrictions,
+            tableEditorImportRestriction,
             selfImportRestriction('@grafana/ui'),
             {
               group: ['@grafana/data'],

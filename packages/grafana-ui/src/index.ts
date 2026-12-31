@@ -107,8 +107,9 @@ export { PageToolbar } from './components/PageLayout/PageToolbar';
 // Renderless
 export { SetInterval } from './components/SetInterval/SetInterval';
 export { Table } from './components/Table/Table';
-export { TableCellInspector, TableCellInspectorMode } from './components/Table/TableCellInspector';
+export { TableCellInspector } from './components/Table/TableCellInspector';
 export {
+  TableCellInspectorMode,
   type TableCustomCellOptions,
   type CustomCellRendererProps,
   type TableFieldOptions,

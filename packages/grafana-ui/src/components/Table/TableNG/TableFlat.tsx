@@ -26,6 +26,7 @@ import {
   useFlatRowHeight,
   useFilteredRows,
   useHeaderHeight,
+  useInspectCell,
   useManagedSort,
   useNotifyDisplayedRowIndices,
   usePaginatedRows,
@@ -47,7 +48,6 @@ import { shouldReserveScrollbarGutter } from './scrollbar';
 import { getGridStyles } from './styles';
 import {
   type CellRootRenderer,
-  type InspectCellProps,
   type TableColumn,
   type TableNGProps,
   type TableRow,
@@ -104,6 +104,7 @@ export function TableFlat(props: TableNGProps) {
     onCellFilterAdded,
     onFieldAddToAssistant,
     onCellAddToAssistant,
+    onInspectCell,
     onColumnResize,
     onDisplayedRowIndicesChange,
     onSortByChange,
@@ -367,7 +368,7 @@ export function TableFlat(props: TableNGProps) {
     onSizeChanged: handlePanelResizeEnd,
   });
 
-  const [inspectCell, setInspectCell] = useState<InspectCellProps | null>(null);
+  const { inspectCell, setInspectCell, dismissInspectCell } = useInspectCell(onInspectCell);
   const [tooltipState, setTooltipState] = useState<DataLinksActionsTooltipState>();
   const onCellClick: OnCellClick = useCallback(
     ({ column, row }, ev) => {
@@ -667,6 +668,7 @@ export function TableFlat(props: TableNGProps) {
       getTextColorForBackground,
       rowHeight,
       rowHeightFn,
+      setInspectCell,
       getCellActions,
       onCellFilterAdded,
       onFieldAddToAssistant,
@@ -812,7 +814,7 @@ export function TableFlat(props: TableNGProps) {
       tooltipState={tooltipState}
       onTooltipClose={() => setTooltipState(undefined)}
       inspectCell={inspectCell}
-      onInspectCellDismiss={() => setInspectCell(null)}
+      onInspectCellDismiss={dismissInspectCell}
     />
   );
 

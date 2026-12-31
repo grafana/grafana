@@ -1,10 +1,11 @@
 import { type ComponentProps } from 'react';
 
 import { useFlagTableRefresh } from '@grafana/runtime/internal';
-import { TableNG } from '@grafana/ui/unstable';
+
+import { TableNGWithInspector } from './TableNGWithInspector';
 
 export type CommonTableNGProps = Omit<
-  ComponentProps<typeof TableNG>,
+  ComponentProps<typeof TableNGWithInspector>,
   | 'tableRefreshEnabled'
   | 'contentAwareWidthsEnabled'
   | 'jsonSyntaxHighlightingEnabled'
@@ -23,5 +24,5 @@ export function CommonTableNG(props: CommonTableNGProps) {
   const tableRefreshEnabled = useFlagTableRefresh();
 
   // Every refresh feature is gated by table.refresh now; TableNG defaults the rest from it.
-  return <TableNG {...props} tableRefreshEnabled={tableRefreshEnabled} />;
+  return <TableNGWithInspector {...props} tableRefreshEnabled={tableRefreshEnabled} />;
 }

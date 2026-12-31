@@ -8,9 +8,8 @@ import { DataGrid, type DataGridHandle, type DataGridProps, type SortColumn } fr
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { Pagination } from '../../Pagination/Pagination';
 import { DataLinksActionsTooltip } from '../DataLinksActionsTooltip';
-import { TableCellInspector, TableCellInspectorMode } from '../TableCellInspector';
+import { TableCellInspectorDrawer } from '../TableCellInspectorDrawer';
 import { type DataLinksActionsTooltipState } from '../cellUtils';
-import { useOpenLayersContext } from '../geo';
 
 import { EmptyTablePlaceholder } from './components/EmptyTablePlaceholder';
 import { getPaginationChromeHeight, TABLE } from './constants';
@@ -18,7 +17,7 @@ import { useScrollShadows } from './hooks';
 import { getGridStyles, IS_SAFARI_26 } from './styles';
 import {
   type CellRootRenderer,
-  type InspectCellProps,
+  type TableCellInspection,
   type TableNGProps,
   type TableRow,
   type TableSummaryRow,
@@ -85,7 +84,7 @@ export interface TableDataGridProps extends Omit<DataGridProps<TableRow, TableSu
   smallPagination: boolean;
   tooltipState?: DataLinksActionsTooltipState;
   onTooltipClose: () => void;
-  inspectCell?: InspectCellProps | null;
+  inspectCell?: TableCellInspection | null;
   onInspectCellDismiss: () => void;
 }
 
@@ -134,7 +133,6 @@ export function TableDataGrid({
   className,
   ...dataGridOverrides
 }: TableDataGridProps) {
-  const { formatGeometry } = useOpenLayersContext();
   const [selectedRows, setSelectedRows] = useState((): ReadonlySet<string> => new Set());
 
   const [scrollToIndex, setScrollToIndex] = useState(initialRowIndex);
@@ -291,11 +289,10 @@ export function TableDataGrid({
       )}
 
       {inspectCell && (
-        <TableCellInspector
-          mode={inspectCell.mode ?? TableCellInspectorMode.text}
-          value={inspectCell.value}
-          field={inspectCell.field}
-          formatGeometry={formatGeometry}
+        <TableCellInspectorDrawer
+          mode={inspectCell.mode}
+          plainText={inspectCell.plainText}
+          formattedText={inspectCell.formattedText}
           onDismiss={onInspectCellDismiss}
         />
       )}

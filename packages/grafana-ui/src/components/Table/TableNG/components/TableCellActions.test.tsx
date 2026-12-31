@@ -1,23 +1,22 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { type Field, FieldType } from '@grafana/data';
+import { createDataFrame, FieldType } from '@grafana/data';
 
-import { TableCellInspectorMode } from '../../TableCellInspector';
+import { TableCellInspectorMode } from '../../types';
 import { getCellMenuOptions } from '../cellMenuOptions';
 import { FILTER_FOR_OPERATOR, FILTER_OUT_OPERATOR, type TableCellActionsProps } from '../types';
 
 import { TableCellActions } from './TableCellActions';
 
 function setup(overrides: Partial<TableCellActionsProps> = {}) {
-  const field: Field = {
-    name: 'Field1',
-    type: FieldType.string,
-    values: ['a', 'b', 'c'],
-    config: {},
-  };
+  const frame = createDataFrame({
+    fields: [{ name: 'Field1', type: FieldType.string, values: ['a', 'hello', 'c'], config: {} }],
+  });
   const base = {
-    field,
+    frame,
+    field: frame.fields[0],
+    rowIdx: 1,
     value: 'hello',
     displayName: 'Field1',
     setInspectCell: jest.fn(),
@@ -137,20 +136,20 @@ describe('TableCellActions', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
       await userEvent.click(screen.getByRole('menuitem', { name: 'Inspect value' }));
       expect(setInspectCell).toHaveBeenCalledWith(
-        enabled
-          ? { value, mode: TableCellInspectorMode.code, field: expect.anything() }
-          : { value, mode: TableCellInspectorMode.text, field: expect.anything() }
+        expect.objectContaining({ value, mode: enabled ? TableCellInspectorMode.code : TableCellInspectorMode.text })
       );
     });
 
     it('opens inspection with the cell value and closes the menu', async () => {
-      const { setInspectCell } = setup({ tableRefreshEnabled: true });
+      const { frame, field, setInspectCell } = setup({ tableRefreshEnabled: true });
       await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
       await userEvent.click(screen.getByText('Inspect value'));
       expect(setInspectCell).toHaveBeenCalledWith({
+        frame,
+        field,
+        rowIndex: 1,
         value: 'hello',
         mode: TableCellInspectorMode.text,
-        field: expect.anything(),
       });
       expect(screen.getByRole('button', { name: 'Cell actions' })).toHaveAttribute('aria-expanded', 'false');
     });
@@ -199,7 +198,9 @@ describe('TableCellActions', () => {
           <TableCellActions
             tableRefreshEnabled
             groups={[['inspect']]}
+            frame={createDataFrame({ fields: [] })}
             field={{ name: 'value', type: FieldType.string, values: [], config: {} }}
+            rowIdx={0}
             value="hello"
             displayName="value"
             setInspectCell={setInspectCell}
@@ -208,11 +209,9 @@ describe('TableCellActions', () => {
       );
       await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
       await userEvent.click(screen.getByText('Inspect value'));
-      expect(setInspectCell).toHaveBeenCalledWith({
-        value: 'hello',
-        mode: TableCellInspectorMode.text,
-        field: expect.anything(),
-      });
+      expect(setInspectCell).toHaveBeenCalledWith(
+        expect.objectContaining({ value: 'hello', mode: TableCellInspectorMode.text })
+      );
       expect(parentClick).not.toHaveBeenCalled();
     });
   });
@@ -231,11 +230,7 @@ describe('TableCellActions', () => {
       value,
     });
     await userEvent.click(screen.getByRole('button', { name: 'Inspect value' }));
-    expect(setInspectCell).toHaveBeenCalledWith({
-      value,
-      mode: TableCellInspectorMode.code,
-      field: expect.anything(),
-    });
+    expect(setInspectCell).toHaveBeenCalledWith(expect.objectContaining({ value, mode: TableCellInspectorMode.code }));
   });
 
   it('does not render the inspect button when cellInspect is false', () => {
@@ -256,12 +251,14 @@ describe('TableCellActions', () => {
   });
 
   it('calls setInspectCell with the built inspect value when the inspect button is clicked', async () => {
-    const { setInspectCell } = setup();
+    const { frame, field, setInspectCell } = setup();
     await userEvent.click(screen.getByLabelText('Inspect value'));
     expect(setInspectCell).toHaveBeenCalledWith({
+      frame,
+      field,
+      rowIndex: 1,
       value: 'hello',
       mode: TableCellInspectorMode.text,
-      field: expect.anything(),
     });
   });
 
@@ -315,7 +312,9 @@ describe('TableCellActions', () => {
       // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
       <div onClick={parentClick}>
         <TableCellActions
+          frame={createDataFrame({ fields: [] })}
           field={{ name: 'Field1', type: FieldType.string, values: [], config: {} }}
+          rowIdx={0}
           value="hello"
           displayName="Field1"
           cellInspect={true}

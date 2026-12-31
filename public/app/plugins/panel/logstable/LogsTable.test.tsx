@@ -19,6 +19,7 @@ import {
   toDataFrame,
 } from '@grafana/data';
 import { mockTransformationsRegistry, organizeFieldsTransformer } from '@grafana/data/internal';
+import { selectors } from '@grafana/e2e-selectors';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { defaultTableOptions } from '@grafana/schema';
 import { mockBoundingClientRect } from '@grafana/test-utils';
@@ -197,6 +198,26 @@ describe('LogsTable', () => {
     expect(headers[0].textContent).toEqual('timestamp');
     expect(headers[1].textContent).toEqual('level');
     expect(headers[2].textContent).toEqual('body');
+  });
+
+  it('inspects an oversized log line in a single CodeMirror drawer', async () => {
+    const line = 'x'.repeat(10_001);
+    const frame = toDataFrame({
+      meta: { type: DataFrameType.LogLines },
+      fields: [
+        { name: LOGS_DATAPLANE_TIMESTAMP_NAME, type: FieldType.time, values: [1] },
+        { name: LOGS_DATAPLANE_BODY_NAME, type: FieldType.string, values: [line] },
+        { name: 'severity', type: FieldType.string, values: ['info'] },
+      ],
+    });
+    setUp({ data: getPanelData({ series: [frame] }) });
+    await userEvent.click(
+      await screen.findByTestId(selectors.components.Panels.Visualization.TableNG.cellActions.inspectButton)
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Code editor' }));
+
+    expect(await screen.findByRole('textbox', { name: 'Inspect value' })).toHaveTextContent(line);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
   describe('OTel schema registry', () => {

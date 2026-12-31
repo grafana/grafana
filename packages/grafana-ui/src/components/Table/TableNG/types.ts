@@ -16,8 +16,12 @@ import {
 import { type CellRendererProps, type Column } from '@grafana/react-data-grid';
 import { type MatcherScope, type TableCellHeight } from '@grafana/schema';
 
-import { type TableCellInspectorMode } from '../TableCellInspector';
-import { type GetActionsFunction, type TableCellOptions, type TableFooterCalc } from '../types';
+import {
+  type GetActionsFunction,
+  type TableCellInspectorMode,
+  type TableCellOptions,
+  type TableFooterCalc,
+} from '../types';
 
 import { type TableRowTransformations } from './TableFilterContext';
 import { type CellOption } from './cellMenuOptions';
@@ -140,6 +144,7 @@ interface BaseTableProps {
   onFieldAddToAssistant?: (frame: DataFrame, field: Field) => void;
   onCellFilterAdded?: TableFilterActionCallback;
   onCellAddToAssistant?: (frame: DataFrame, field: Field, rowIndex: number) => void;
+  onInspectCell?: (cell: TableCellInspection) => void;
   /** @deprecated Configure footer reducers on fields instead. */
   footerOptions?: TableFooterCalc;
   /** @deprecated Configure footer reducers on fields instead. */
@@ -273,20 +278,28 @@ export interface TableCellRendererProps {
 }
 
 export type InspectCellProps = {
-  rowIdx?: number;
+  frame: DataFrame;
+  field: Field;
+  rowIndex: number;
   /** may be string, object, array, etc - the different inspect tabs will format as needed */
   value: unknown;
-  field?: Field;
-  mode?: TableCellInspectorMode.code | TableCellInspectorMode.text;
+  mode: TableCellInspectorMode;
 };
+
+export interface TableCellInspection extends InspectCellProps {
+  plainText: string;
+  formattedText: string;
+}
 
 interface TableCellActionsBaseProps {
   autoDetectJsonEnabled?: boolean;
   onAddToAssistant?: () => void;
+  frame: DataFrame;
   field: Field;
+  rowIdx: number;
   value: TableCellValue;
   displayName: string;
-  setInspectCell: React.Dispatch<React.SetStateAction<InspectCellProps | null>>;
+  setInspectCell: (cell: InspectCellProps) => void;
   className?: string;
   onCellFilterAdded?: TableFilterActionCallback;
 }
