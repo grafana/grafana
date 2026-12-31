@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/benbjohnson/clock"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/prometheus/alertmanager/api/v2/models"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -285,14 +286,6 @@ func (a *alertRule) Run() error {
 			logger := a.logger.New("version", ctx.rule.Version(), "fingerprint", f, "now", ctx.scheduledAt)
 			logger.Debug("Processing tick")
 
-			retryer := newExponentialBackoffRetryer(
-				a.retryConfig.MaxAttempts-1, // First attempt is not a retry.
-				a.retryConfig.InitialRetryDelay,
-				a.retryConfig.MaxRetryDelay,
-				a.retryConfig.RandomizationFactor,
-				a.clock,
-			)
-
 			func() {
 				orgID := fmt.Sprint(a.key.OrgID)
 				evalDuration := a.metrics.EvalDuration.WithLabelValues(orgID)
@@ -304,8 +297,9 @@ func (a *alertRule) Run() error {
 					a.evalApplied(ctx.scheduledAt)
 				}()
 
-				attempt := 1
-				for {
+				attempt := 0
+				operation := func() (struct{}, error) {
+					attempt++
 					isPaused := ctx.rule.Paused()
 
 					var needReset bool
@@ -325,7 +319,7 @@ func (a *alertRule) Run() error {
 					a.currentFingerprint = f
 					if isPaused {
 						logger.Debug("Skip rule evaluation because it is paused")
-						return
+						return struct{}{}, nil
 					}
 
 					// Only increment evaluation counter once, not per-retry.
@@ -349,29 +343,30 @@ func (a *alertRule) Run() error {
 						span.SetStatus(codes.Error, "rule evaluation cancelled")
 						span.End()
 						logger.Error("Skip evaluation and updating the state because the context has been cancelled", "version", ctx.rule.Version(), "fingerprint", f, "attempt", attempt, "now", ctx.scheduledAt)
-						return
+						return struct{}{}, backoff.Permanent(tracingCtx.Err())
 					}
-					nextDelay := retryer.NextAttemptIn()
-					shouldRetry := nextDelay != retryStop
+					shouldRetry := int64(attempt) < a.retryConfig.MaxAttempts
 					err := a.evaluate(tracingCtx, ctx, span, shouldRetry, logger)
 					// This is extremely confusing - when we exhaust all retry attempts, or we have no retryable errors
 					// we return nil - so technically, this is meaningless to know whether the evaluation has errors or not.
 					span.End()
 					if err == nil {
 						logger.Debug("Tick processed", "attempt", attempt, "duration", a.clock.Now().Sub(evalStart))
-						return
+						return struct{}{}, nil
 					}
+					return struct{}{}, err
+				}
 
+				notify := func(err error, nextDelay time.Duration) {
 					logger.Error("Failed to evaluate rule", "attempt", attempt, "max_attempts", a.retryConfig.MaxAttempts, "next_attempt_in", nextDelay, "error", err)
-					attempt++
-
-					select {
-					case <-tracingCtx.Done():
-						logger.Error("Context has been cancelled while backing off", "attempt", attempt)
-						return
-					case <-a.clock.After(nextDelay):
-						continue
-					}
+				}
+				_, err := backoff.Retry(grafanaCtx, operation, append(retryOptions(a.retryConfig), backoff.WithNotify(notify))...)
+				switch {
+				case err == nil, errors.Is(err, backoff.ErrPermanent):
+				case grafanaCtx.Err() != nil:
+					logger.Error("Context has been cancelled while backing off", "attempt", attempt)
+				default:
+					logger.Error("Failed to evaluate rule", "attempt", attempt, "max_attempts", a.retryConfig.MaxAttempts, "error", err)
 				}
 			}()
 			if ctx.afterEval != nil {
