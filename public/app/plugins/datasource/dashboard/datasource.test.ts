@@ -1,8 +1,10 @@
 import { first, lastValueFrom, ReplaySubject } from 'rxjs';
+import { MockObservableDataSourceApi } from 'test/mocks/datasource_srv';
 
 import {
   arrayToDataFrame,
   dateTime,
+  type DataQueryRequest,
   type DataQueryResponse,
   type DataSourceInstanceSettings,
   getDefaultTimeRange,
@@ -17,7 +19,7 @@ import {
   type FieldConfigSource,
 } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
-import { setPluginImportUtils } from '@grafana/runtime';
+import { getDataSourceInstance, setPluginImportUtils, setTemplateSrv } from '@grafana/runtime';
 import {
   SafeSerializableSceneObject,
   type SceneDataProviderResult,
@@ -30,10 +32,13 @@ import {
   VizPanel,
 } from '@grafana/scenes';
 import { getVizPanelKeyForPanelId } from 'app/features/dashboard-scene/utils/utils-panels';
+import { runRequest } from 'app/features/query/state/runRequest';
+import { TemplateSrv } from 'app/features/templating/template_srv';
 import { getStandardTransformers } from 'app/features/transformers/standardTransformers';
 
-import { MIXED_REQUEST_PREFIX, mixedRequestId } from '../mixed/MixedDataSource';
+import { MIXED_REQUEST_PREFIX, MixedDatasource, mixedRequestId } from '../mixed/MixedDataSource';
 
+import { SHARED_DASHBOARD_QUERY } from './constants';
 import { DashboardDatasource } from './datasource';
 import { type DashboardQuery } from './types';
 
@@ -44,6 +49,11 @@ jest.mock('rxjs', () => {
     first: jest.fn(original.first),
   };
 });
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  getDataSourceInstance: jest.fn(),
+}));
 
 standardTransformersRegistry.setInit(getStandardTransformers);
 setPluginImportUtils({
@@ -972,6 +982,93 @@ describe('DashboardDatasource', () => {
     });
   });
 
+  describe('Hidden queries', () => {
+    const dashboardQuery = (refId: string, panelId: number, hide = false): DashboardQuery => ({
+      refId,
+      panelId,
+      hide,
+      datasource: { uid: SHARED_DASHBOARD_QUERY },
+    });
+
+    it.each([
+      {
+        desc: 'shows only the first source panel when the second query is hidden',
+        targets: [dashboardQuery('A', 1), dashboardQuery('B', 2, true)],
+        expected: ['cpu'],
+      },
+      {
+        desc: 'shows only the second source panel when the first query is hidden',
+        targets: [dashboardQuery('A', 1, true), dashboardQuery('B', 2)],
+        expected: ['memory'],
+      },
+      {
+        desc: 'shows every query of a source panel when one of them has the refId of a hidden query',
+        targets: [dashboardQuery('A', 3), dashboardQuery('B', 2, true)],
+        expected: ['requests', 'errors'],
+      },
+      {
+        desc: 'hides every query of a source panel',
+        targets: [dashboardQuery('A', 3, true), dashboardQuery('B', 2)],
+        expected: ['memory'],
+      },
+      {
+        desc: 'hides a query of another data source without hiding a source panel query with the same refId',
+        targets: [dashboardQuery('A', 3), { refId: 'B', hide: true, datasource: { uid: 'other' } }],
+        expected: ['requests', 'errors'],
+      },
+    ])('$desc in a Mixed panel', async ({ targets, expected }) => {
+      const { ds, buildRequest } = setupWithSourcePanels([
+        { panelId: 1, series: [{ ...makeSourceFrame(), name: 'cpu' }] },
+        { panelId: 2, series: [{ ...makeSourceFrame(), name: 'memory' }] },
+        {
+          panelId: 3,
+          series: [
+            { ...makeSourceFrame(), name: 'requests' },
+            { ...makeSourceFrame(), name: 'errors', refId: 'B' },
+          ],
+        },
+      ]);
+      const other = new MockObservableDataSourceApi('Other', [{ data: [{ name: 'other', refId: 'B' }] }]);
+      jest
+        .mocked(getDataSourceInstance)
+        .mockImplementation(async (ref) => (ref === SHARED_DASHBOARD_QUERY ? ds : other));
+      setTemplateSrv(new TemplateSrv());
+
+      const mixed = new MixedDatasource({} as DataSourceInstanceSettings);
+      const data = await lastValueFrom(runRequest(mixed, buildRequest(targets)));
+
+      expect(data.state).toBe(LoadingState.Done);
+      expect(data.series.map((frame) => frame.name)).toEqual(expected);
+    });
+
+    it('does not activate the source panel of a hidden query', () => {
+      const { observable, sourceData } = setup({ refId: 'A', panelId: 1, hide: true });
+
+      let rsp: DataQueryResponse | undefined;
+      observable.subscribe({ next: (data) => (rsp = data) });
+
+      expect(rsp).toEqual({ data: [] });
+      expect(sourceData.isActive).toBe(false);
+    });
+
+    it('runs the first visible query', async () => {
+      const { ds, buildRequest } = setupWithSourcePanels([{ panelId: 1 }, { panelId: 2 }]);
+
+      const rsp = await lastValueFrom(
+        ds.query(buildRequest([dashboardQuery('A', 1, true), dashboardQuery('B', 2), dashboardQuery('C', 1)]))
+      );
+
+      expect(rsp.data.map((frame) => frame.meta.custom.dashboardSourcePanelId)).toEqual([2]);
+    });
+
+    it('fails filterQuery only when the query is hidden', () => {
+      const ds = new DashboardDatasource({} as DataSourceInstanceSettings);
+
+      expect(ds.filterQuery(dashboardQuery('A', 1))).toBe(true);
+      expect(ds.filterQuery(dashboardQuery('A', 1, true))).toBe(false);
+    });
+  });
+
   describe('Source frame isolation', () => {
     function buildSourceScene(sourceFrame: DataFrame) {
       const scene = new SceneFlexLayout({
@@ -1158,17 +1255,19 @@ function makeSourceFrame(): DataFrame {
   };
 }
 
-function setupWithSourcePanels(sources: Array<{ panelId: number; fieldConfig?: FieldConfigSource }>) {
+function setupWithSourcePanels(
+  sources: Array<{ panelId: number; fieldConfig?: FieldConfigSource; series?: DataFrame[] }>
+) {
   const scene = new SceneFlexLayout({
     children: sources.map(
-      ({ panelId, fieldConfig }) =>
+      ({ panelId, fieldConfig, series = [makeSourceFrame()] }) =>
         new SceneFlexItem({
           body: new VizPanel({
             key: getVizPanelKeyForPanelId(panelId),
             ...(fieldConfig && { fieldConfig }),
             $data: new SceneDataNode({
               data: {
-                series: [makeSourceFrame()],
+                series,
                 state: LoadingState.Done,
                 timeRange: getDefaultTimeRange(),
               },
@@ -1180,22 +1279,23 @@ function setupWithSourcePanels(sources: Array<{ panelId: number; fieldConfig?: F
 
   const ds = new DashboardDatasource({} as DataSourceInstanceSettings);
 
-  const query = (target: DashboardQuery, requestId = '') =>
-    ds.query({
-      timezone: 'utc',
-      targets: [target],
-      requestId,
-      interval: '',
-      intervalMs: 0,
-      range: getDefaultTimeRange(),
-      scopedVars: {
-        __sceneObject: new SafeSerializableSceneObject(scene),
-      },
-      app: '',
-      startTime: 0,
-    });
+  const buildRequest = (targets: DashboardQuery[], requestId = ''): DataQueryRequest<DashboardQuery> => ({
+    timezone: 'utc',
+    targets,
+    requestId,
+    interval: '',
+    intervalMs: 0,
+    range: getDefaultTimeRange(),
+    scopedVars: {
+      __sceneObject: new SafeSerializableSceneObject(scene),
+    },
+    app: '',
+    startTime: 0,
+  });
 
-  return { query };
+  const query = (target: DashboardQuery, requestId = '') => ds.query(buildRequest([target], requestId));
+
+  return { ds, buildRequest, query };
 }
 
 function makeRange(fromIso: string, toIso: string) {

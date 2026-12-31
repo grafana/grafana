@@ -23,6 +23,7 @@ import { backendSrv } from 'app/core/services/backend_srv';
 import { queryIsEmpty } from 'app/core/utils/query';
 import { dataSource as expressionDatasource } from 'app/features/expressions/ExpressionDatasource';
 import { type ExpressionQuery } from 'app/features/expressions/types';
+import { DASHBOARD_DATASOURCE_RESPONSE_KEY } from 'app/plugins/datasource/dashboard/constants';
 
 import { cancelNetworkRequestsOnUnsubscribe } from './processing/canceler';
 import { emitDataRequestEvent } from './queryAnalytics';
@@ -148,7 +149,8 @@ export function runRequest(
       }
 
       // filter out responses for hidden queries
-      const hiddenQueries = request.targets.filter((q) => q.hide);
+      const hasSourcePanelRefIds = packet.key?.endsWith(DASHBOARD_DATASOURCE_RESPONSE_KEY);
+      const hiddenQueries = hasSourcePanelRefIds ? [] : request.targets.filter((q) => q.hide);
       for (const query of hiddenQueries) {
         packet.data = packet.data.filter((d) => d.refId !== query.refId);
       }
