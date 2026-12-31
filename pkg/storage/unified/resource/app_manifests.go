@@ -18,6 +18,7 @@ import (
 	correlations "github.com/grafana/grafana/apps/correlations/pkg/apis"
 	custom "github.com/grafana/grafana/apps/custom/pkg/apis/manifestdata"
 	dashboard "github.com/grafana/grafana/apps/dashboard/pkg/apis"
+	dashboardviews "github.com/grafana/grafana/apps/dashboardviews/pkg/apis/manifestdata"
 	dashvalidator "github.com/grafana/grafana/apps/dashvalidator/pkg/apis/manifestdata"
 	dashvalidator1 "github.com/grafana/grafana/apps/dashvalidator/pkg/generated/manifestdata"
 	folder "github.com/grafana/grafana/apps/folder/pkg/apis/manifestdata"
@@ -46,6 +47,7 @@ func generatedAppManifests() []*app.ManifestData {
 		correlations.LocalManifest().ManifestData,
 		custom.LocalManifest().ManifestData,
 		dashboard.LocalManifest().ManifestData,
+		dashboardviews.LocalManifest().ManifestData,
 		dashvalidator.LocalManifest().ManifestData,
 		dashvalidator1.LocalManifest().ManifestData,
 		folder.LocalManifest().ManifestData,
