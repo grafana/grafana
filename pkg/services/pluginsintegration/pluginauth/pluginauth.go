@@ -41,6 +41,19 @@ type Config struct {
 	// LoopbackOnly is set when APIURL is a loopback address, so the token
 	// exchange refuses callers that are not on loopback.
 	LoopbackOnly bool
+	// Hybrid is set when a real token signer is configured and
+	// [plugins] local_api_access is on. Grafana then keeps calling plugins with
+	// the real signer's tokens, and also signs the tokens its plugins call its own
+	// API with. Enabled stays false: plugins verify Grafana's requests with the
+	// real keys, not the local one.
+	Hybrid bool
+}
+
+// LocalAPIAccess reports whether Grafana signs the tokens its plugins call its
+// own API with, either alongside a real signer (Hybrid) or in place of one
+// (Enabled). A nil Config does not.
+func (c *Config) LocalAPIAccess() bool {
+	return c != nil && (c.Enabled || c.Hybrid)
 }
 
 // LocalTokens reports whether Grafana signs plugin access tokens itself. A nil
@@ -65,7 +78,10 @@ func (c *Config) LocalAPIURL() string {
 func ProvideConfig(cfg *setting.Cfg) (*Config, error) {
 	c := &Config{Enabled: localPluginAuthEnabled(cfg)}
 	if !c.Enabled {
-		return c, nil
+		c.Hybrid = hybridPluginAPIAccessEnabled(cfg)
+		if !c.Hybrid {
+			return c, nil
+		}
 	}
 	apiURL, err := localAPIURL(cfg)
 	switch {
@@ -175,7 +191,9 @@ func validateLocalAPIURL(cfg *setting.Cfg, endpoint string, explicit bool) error
 		return invalidLocalAPIURL("local_api_url must identify a destination, not a wildcard listen address")
 	}
 	// Match ValidateHostHeader's comparison so the exchange POST cannot be redirected.
-	if cfg.EnforceDomain && !strings.EqualFold(strings.SplitN(u.Host, ":", 2)[0], cfg.Domain) {
+	// It lets loopback requests from this host through, so only another host
+	// must be the domain.
+	if cfg.EnforceDomain && !isLoopbackHost(u.Hostname()) && !strings.EqualFold(strings.SplitN(u.Host, ":", 2)[0], cfg.Domain) {
 		if !explicit {
 			return cannotInferLocalAPIURL("enforce_domain would redirect requests to the loopback address")
 		}
@@ -214,6 +232,20 @@ func localPluginAuthEnabled(cfg *setting.Cfg) bool {
 		}
 	}
 	return !v3.RealSigningKeysConfigured(cfg.ExtJWTAuth.JWKSUrl)
+}
+
+// hybridPluginAPIAccessEnabled reports whether Grafana signs the tokens plugins call
+// its API with, although another signer is configured for the requests it makes to
+// plugins: [plugins] local_api_access is set, with the same conditions as
+// localPluginAuthEnabled that don't concern the signer. It is for a Grafana that
+// has a real token signer, as Grafana Cloud's does, where plugins have no other
+// credentials for Grafana's API.
+func hybridPluginAPIAccessEnabled(cfg *setting.Cfg) bool {
+	if cfg == nil || cfg.Raw == nil || !appManifestsEnabled() {
+		return false
+	}
+	section := cfg.SectionWithEnvOverrides("plugins")
+	return section.Key("local_api_access").MustBool(false) && section.Key("enable_local_plugin_auth").MustBool(true)
 }
 
 func appManifestsEnabled() bool {

@@ -67,6 +67,42 @@ func LocalKeyRetriever() (authnlib.KeyRetriever, error) {
 	return e.keys, nil
 }
 
+// CompositeKeyRetriever verifies tokens signed by either the local plugin key or
+// the real signer. It picks by key ID, so the local key never verifies a real
+// token and the real signer's keys are never asked for the local key's ID.
+func CompositeKeyRetriever(real authnlib.KeyRetriever) (authnlib.KeyRetriever, error) {
+	e, err := sharedLocalExchanger()
+	if err != nil {
+		return nil, err
+	}
+	return compositeKeys{local: e.keys, real: real}, nil
+}
+
+// SetRealSigningKeys makes on-behalf-of exchanges accept subject tokens from the
+// real signer as well as local ones. In the hybrid mode, where Grafana calls
+// plugins with real tokens and plugins call Grafana with local ones, the caller's
+// token a plugin exchanges is a real one. Call it once, at startup.
+func SetRealSigningKeys(real authnlib.KeyRetriever) error {
+	e, err := sharedLocalExchanger()
+	if err != nil {
+		return err
+	}
+	e.subjectKeys = compositeKeys{local: e.keys, real: real}
+	return nil
+}
+
+type compositeKeys struct {
+	local localKey
+	real  authnlib.KeyRetriever
+}
+
+func (k compositeKeys) Get(ctx context.Context, keyID string) (*jose.JSONWebKey, error) {
+	if keyID == LocalKeyID {
+		return k.local.Get(ctx, keyID)
+	}
+	return k.real.Get(ctx, keyID)
+}
+
 // localExchanger mints access tokens shaped like exchanged ones, carrying the
 // subject token's identity as the actor.
 type localExchanger struct {
@@ -74,6 +110,10 @@ type localExchanger struct {
 	jwks   string
 	keys   localKey
 	tokens localTokenCache
+	// subjectKeys verify the subject tokens of on-behalf-of exchanges. They are the
+	// local key, plus the real signer's keys when Grafana also trusts those for
+	// plugin API access (see SetRealSigningKeys).
+	subjectKeys authnlib.KeyRetriever
 }
 
 // localKey is the KeyRetriever for the local signing key.
@@ -108,7 +148,8 @@ func newLocalExchanger() (*localExchanger, error) {
 	if err != nil {
 		return nil, fmt.Errorf("local plugin token exchange: %w", err)
 	}
-	return &localExchanger{signer: signer, jwks: string(jwks), keys: localKey{key: &public}, tokens: localTokenCache{tokens: map[[sha256.Size]byte]cachedLocalToken{}}}, nil
+	keys := localKey{key: &public}
+	return &localExchanger{signer: signer, jwks: string(jwks), keys: keys, subjectKeys: keys, tokens: localTokenCache{tokens: map[[sha256.Size]byte]cachedLocalToken{}}}, nil
 }
 
 // Exchange implements [authnlib.TokenExchanger].

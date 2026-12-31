@@ -253,7 +253,7 @@ func (e *localExchanger) signForPolicy(ctx context.Context, policy LocalAccessPo
 			return "", err
 		}
 	} else if req.SubjectToken != "" {
-		verifier := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{policy.PluginID}}, e.keys)
+		verifier := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{policy.PluginID}}, e.subjectKeys)
 		subject, err := verifier.Verify(ctx, req.SubjectToken)
 		if err != nil {
 			return "", fmt.Errorf("%w: invalid subject token: %w", ErrLocalAccessDenied, err)

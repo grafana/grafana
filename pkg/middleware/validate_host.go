@@ -1,6 +1,8 @@
 package middleware
 
 import (
+	"net"
+	"net/http"
 	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -26,6 +28,12 @@ func ValidateHostHeader(cfg *setting.Cfg) web.Handler {
 			return
 		}
 
+		// A plugin process Grafana started calls the API through loopback, which
+		// names no domain. Only a peer on this host can send such a request.
+		if isLoopbackRequest(c.Req) {
+			return
+		}
+
 		h := c.Req.Host
 		if i := strings.Index(h, ":"); i >= 0 {
 			h = h[:i]
@@ -48,4 +56,22 @@ func ValidateHostHeader(cfg *setting.Cfg) web.Handler {
 			return
 		}
 	}
+}
+
+// isLoopbackRequest reports whether the request came over a loopback connection
+// and is addressed to a loopback host. The socket's peer address is used, not
+// forwarding headers.
+func isLoopbackRequest(req *http.Request) bool {
+	peer, _, err := net.SplitHostPort(req.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	if ip := net.ParseIP(peer); ip == nil || !ip.IsLoopback() {
+		return false
+	}
+	host := strings.Trim(req.Host, "[]")
+	if h, _, err := net.SplitHostPort(req.Host); err == nil {
+		host = strings.Trim(h, "[]")
+	}
+	return strings.EqualFold(host, "localhost") || (net.ParseIP(host) != nil && net.ParseIP(host).IsLoopback())
 }
