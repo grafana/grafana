@@ -119,3 +119,80 @@ func TestConvertDataFramesToResults(t *testing.T) {
 		})
 	})
 }
+
+func TestConvertLabelsValueFieldsThatShareLabels(t *testing.T) {
+	converter := &ResultConverter{Features: featuremgmt.WithFeatures(), Tracer: tracing.InitializeTracerForTest()}
+	value := func(name string, labels data.Labels) *data.Field {
+		return data.NewField(name, labels, []*float64{new(2.0)})
+	}
+	dataplaneWide := &data.FrameMeta{Type: data.FrameTypeTimeSeriesWide, TypeVersion: data.FrameTypeVersion{0, 1}}
+
+	tests := []struct {
+		name   string
+		meta   *data.FrameMeta
+		values []*data.Field
+		want   []string
+	}{
+		{
+			name:   "value fields without labels get a field label",
+			values: []*data.Field{value("cpu", nil), value("mem", nil)},
+			want:   []string{"field=cpu", "field=mem"},
+		},
+		{
+			name: "value fields that share labels keep them and get a field label",
+			values: []*data.Field{
+				value("cpu", data.Labels{"host": "a"}),
+				value("mem", data.Labels{"host": "a"}),
+				value("cpu", data.Labels{"host": "b"}),
+				value("mem", data.Labels{"host": "b"}),
+			},
+			want: []string{"field=cpu, host=a", "field=mem, host=a", "field=cpu, host=b", "field=mem, host=b"},
+		},
+		{
+			name:   "value fields with distinct labels are unchanged",
+			values: []*data.Field{value("cpu", data.Labels{"host": "a"}), value("cpu", data.Labels{"host": "b"})},
+			want:   []string{"host=a", "host=b"},
+		},
+		{
+			name:   "one value field is unchanged",
+			values: []*data.Field{value("cpu", nil)},
+			want:   []string{""},
+		},
+		{
+			name:   "value fields that already share a field label are unchanged",
+			values: []*data.Field{value("cpu", data.Labels{"field": "x"}), value("mem", data.Labels{"field": "x"})},
+			want:   []string{"field=x", "field=x"},
+		},
+		{
+			name: "dataplane value fields that share labels keep them and get a field label",
+			meta: dataplaneWide,
+			values: []*data.Field{
+				value("cpu", data.Labels{"host": "a"}),
+				value("cpu", data.Labels{"host": "b"}),
+				value("mem", data.Labels{"host": "a"}),
+				value("mem", data.Labels{"host": "b"}),
+			},
+			want: []string{"field=cpu, host=a", "field=cpu, host=b", "field=mem, host=a", "field=mem, host=b"},
+		},
+		{
+			name:   "dataplane value fields with distinct labels are unchanged",
+			meta:   dataplaneWide,
+			values: []*data.Field{value("cpu", data.Labels{"host": "a"}), value("cpu", data.Labels{"host": "b"})},
+			want:   []string{"host=a", "host=b"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			frame := data.NewFrame("A", append([]*data.Field{data.NewField("time", nil, []time.Time{time.Unix(1, 0)})}, tt.values...)...).SetMeta(tt.meta)
+
+			_, res, err := converter.Convert(t.Context(), datasources.DS_MYSQL, []*data.Frame{frame})
+			require.NoError(t, err)
+
+			got := make([]string, 0, len(res.Values))
+			for _, v := range res.Values {
+				got = append(got, v.GetLabels().String())
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

@@ -92,6 +92,15 @@ func (c *ResultConverter) Convert(ctx context.Context,
 	}
 
 	maybeFixerFn := checkIfSeriesNeedToBeFixed(filtered, datasourceType)
+	if maybeFixerFn == nil {
+		var valueFields []*data.Field
+		for _, frame := range filtered {
+			for _, i := range frame.TimeSeriesSchema().ValueIndices {
+				valueFields = append(valueFields, frame.Fields[i])
+			}
+		}
+		maybeFixerFn = labelSeriesByField(valueFields)
+	}
 
 	dataType := "single frame series"
 	if len(filtered) > 1 {
@@ -364,4 +373,32 @@ func checkIfSeriesNeedToBeFixed(frames []*data.Frame, datasourceType string) fun
 		}
 	}
 	return nil
+}
+
+const fieldLabelName = "field"
+
+// labelSeriesByField returns a function that adds a field label with the value field's name when two or more value fields share a label set.
+// It returns nil when every label set is unique or a value field already has a field label.
+func labelSeriesByField(valueFields []*data.Field) func(series mathexp.Series, valueField *data.Field) {
+	seen := make(map[string]struct{}, len(valueFields))
+	shared := false
+	for _, field := range valueFields {
+		if _, ok := field.Labels[fieldLabelName]; ok {
+			return nil
+		}
+		key := field.Labels.String()
+		if _, ok := seen[key]; ok {
+			shared = true
+		}
+		seen[key] = struct{}{}
+	}
+	if !shared {
+		return nil
+	}
+
+	return func(series mathexp.Series, valueField *data.Field) {
+		labels := valueField.Labels.Copy()
+		labels[fieldLabelName] = valueField.Name
+		series.SetLabels(labels)
+	}
 }

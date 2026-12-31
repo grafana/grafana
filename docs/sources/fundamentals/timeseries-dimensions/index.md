@@ -111,6 +111,8 @@ For more information, see the documentation on [creating alerts with multiple se
 
 ### Multiple values
 
-In the case of SQL-like data sources, more than one numeric column can be selected, with or without additional string columns to be used as dimensions. For example, `AVG(Temperature) AS AvgTemp, MAX(Temperature) AS MaxTemp`. This, if combined with multiple dimensions, can result in a lot of series. Selecting multiple values is currently only designed to be used with visualization.
+In the case of SQL-like data sources, more than one numeric column can be selected, with or without additional string columns to be used as dimensions. For example, `AVG(Temperature) AS AvgTemp, MAX(Temperature) AS MaxTemp`. This, if combined with multiple dimensions, can result in a lot of series.
+
+In alert rules and expressions, each value column becomes a separate series. When two or more value columns have the same labels, Grafana adds a `field` label with the column name, for example `{field=AvgTemp}` and `{field=MaxTemp}`. Each column then becomes a separate alert instance.
 
 Additional technical information on tabular time series formats and how dimensions are extracted can be found in [the developer documentation on data frames as time series](https://grafana.com/developers/plugin-tools/key-concepts/data-frames#data-frames-as-time-series).
