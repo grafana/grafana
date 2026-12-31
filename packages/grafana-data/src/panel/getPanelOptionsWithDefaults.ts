@@ -298,17 +298,27 @@ export function restoreCustomOverrideRules(current: FieldConfigSource, old: Fiel
     delete result.defaults.varMappings;
   }
 
+  let searchFrom = 0;
+
   for (const override of old.overrides) {
     for (const prop of override.properties) {
-      if (isCustomFieldProp(prop)) {
-        const currentOverride = result.overrides.find((o) => isEqual(o.matcher, override.matcher));
-        if (currentOverride) {
-          if (currentOverride !== override) {
-            currentOverride.properties.push(prop);
-          }
-        } else {
-          result.overrides.push(override);
+      if (!isCustomFieldProp(prop)) {
+        continue;
+      }
+
+      const currentIndex = result.overrides.findIndex(
+        (rule, index) => index >= searchFrom && isEqual(rule.matcher, override.matcher)
+      );
+
+      if (currentIndex === -1) {
+        result.overrides.push(override);
+        searchFrom = result.overrides.length - 1;
+      } else {
+        const currentOverride = result.overrides[currentIndex];
+        if (currentOverride !== override) {
+          currentOverride.properties.push(prop);
         }
+        searchFrom = currentIndex;
       }
     }
   }
