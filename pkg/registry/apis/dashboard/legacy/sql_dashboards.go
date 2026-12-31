@@ -22,7 +22,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	gapiutil "github.com/grafana/grafana/pkg/services/apiserver/utils"
 	"github.com/grafana/grafana/pkg/services/libraryelements"
@@ -63,43 +62,43 @@ type dashboardSqlAccess struct {
 	namespacer   request.NamespaceMapper
 	provisioning provisioning.StubProvisioningService
 
-	accessControl accesscontrol.AccessControl
-	log           log.Logger
+	accessClient claims.AccessClient
+	log          log.Logger
 }
 
 func ProvideMigrator(
 	sql legacysql.LegacyDatabaseProvider,
 	provisioning provisioning.StubProvisioningService,
-	accessControl accesscontrol.AccessControl,
+	accessClient claims.AccessClient,
 ) Migrator {
-	return NewMigratorAccess(sql, provisioning, accessControl)
+	return NewMigratorAccess(sql, provisioning, accessClient)
 }
 
 func NewMigratorAccess(
 	sql legacysql.LegacyDatabaseProvider,
 	provisioning provisioning.StubProvisioningService,
-	accessControl accesscontrol.AccessControl,
+	accessClient claims.AccessClient,
 ) *dashboardSqlAccess {
 	return &dashboardSqlAccess{
-		sql:           sql,
-		namespacer:    claims.OrgNamespaceFormatter,
-		provisioning:  provisioning,
-		accessControl: accessControl,
-		log:           log.New("legacy.migrator.accessor"),
+		sql:          sql,
+		namespacer:   claims.OrgNamespaceFormatter,
+		provisioning: provisioning,
+		accessClient: accessClient,
+		log:          log.New("legacy.migrator.accessor"),
 	}
 }
 
 func NewDashboardSQLAccess(sql legacysql.LegacyDatabaseProvider,
 	namespacer request.NamespaceMapper,
 	provisioning provisioning.ProvisioningService,
-	accessControl accesscontrol.AccessControl,
+	accessClient claims.AccessClient,
 ) *dashboardSqlAccess {
 	return &dashboardSqlAccess{
-		sql:           sql,
-		namespacer:    namespacer,
-		provisioning:  provisioning,
-		accessControl: accessControl,
-		log:           log.New("legacy.dashboard.accessor"),
+		sql:          sql,
+		namespacer:   namespacer,
+		provisioning: provisioning,
+		accessClient: accessClient,
+		log:          log.New("legacy.dashboard.accessor"),
 	}
 }
 
@@ -980,6 +979,10 @@ func (a *dashboardSqlAccess) GetLibraryPanels(ctx context.Context, query Library
 		return nil, fmt.Errorf("expected non zero orgID")
 	}
 
+	if a.accessClient == nil {
+		return nil, errors.New("library panel authorization is not configured")
+	}
+
 	user, err := identity.GetRequester(ctx)
 	if err != nil {
 		return nil, err
@@ -1007,10 +1010,8 @@ func (a *dashboardSqlAccess) GetLibraryPanels(ctx context.Context, query Library
 	}
 
 	res, err := collectLibraryPanelPage(rows, limit, func(item dashboardV0.LibraryPanel) (bool, error) {
-		return a.accessControl.Evaluate(ctx, user, accesscontrol.EvalPermission(
-			libraryelements.ActionLibraryPanelsRead,
-			libraryelements.ScopeLibraryPanelsProvider.GetResourceScopeUID(item.Name),
-		))
+		return libraryelements.CheckLibraryPanelAccess(ctx, a.accessClient, user, a.namespacer(query.OrgID),
+			utils.VerbGet, item.Name, item.Annotations[utils.AnnoKeyFolder])
 	})
 	if err != nil {
 		return res, err

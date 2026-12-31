@@ -84,7 +84,7 @@ func (tc *foldersAndDashboardsTestCase) Setup(t *testing.T, helper *apis.K8sTest
 	cfg := helper.GetEnv().Cfg
 
 	libraryElements := libraryelements.ProvideService(cfg, sqlDB, nil, nil, nil,
-		&alwaysYesAccessControl{}, nil, nil, nil)
+		&alwaysYesAccessControl{}, nil, nil, nil, nil)
 
 	// Create parent folder
 	parent := createTestFolder(t, helper, tc.parentFolderUID, "parent-folder", "")

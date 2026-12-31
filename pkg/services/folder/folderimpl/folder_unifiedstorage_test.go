@@ -305,7 +305,7 @@ func TestIntegrationFolderServiceViaUnifiedStorage(t *testing.T) {
 
 	mockDashboardService := dashboards.NewFakeDashboardService(t)
 	mockFolderService := foldertest.NewFakeService()
-	elementService := libraryelements.ProvideService(cfg, db, routing.NewRouteRegister(), mockFolderService, featuremgmt.WithFeatures(), actest.FakeAccessControl{ExpectedEvaluate: true}, mockDashboardService, nil, nil)
+	elementService := libraryelements.ProvideService(cfg, db, routing.NewRouteRegister(), mockFolderService, featuremgmt.WithFeatures(), actest.FakeAccessControl{ExpectedEvaluate: true}, mockDashboardService, nil, nil, nil)
 	lps := librarypanels.LibraryPanelService{
 		Cfg:                   cfg,
 		SQLStore:              db,
@@ -1332,7 +1332,7 @@ func TestIntegrationDeleteFolders(t *testing.T) {
 
 	mockDashboardService := dashboards.NewFakeDashboardService(t)
 	mockFolderService := foldertest.NewFakeService()
-	elementService := libraryelements.ProvideService(cfg, db, routing.NewRouteRegister(), mockFolderService, featuremgmt.WithFeatures(), actest.FakeAccessControl{ExpectedEvaluate: true}, mockDashboardService, nil, nil)
+	elementService := libraryelements.ProvideService(cfg, db, routing.NewRouteRegister(), mockFolderService, featuremgmt.WithFeatures(), actest.FakeAccessControl{ExpectedEvaluate: true}, mockDashboardService, nil, nil, nil)
 	lps := librarypanels.LibraryPanelService{
 		Cfg:                   cfg,
 		SQLStore:              db,

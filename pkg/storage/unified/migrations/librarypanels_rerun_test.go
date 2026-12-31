@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	authzlib "github.com/grafana/authlib/authz"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -55,7 +56,7 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 	env := helper.GetEnv()
 	ac := acmock.New() // nolint:staticcheck
 	ac.EvaluateFunc = func(context.Context, identity.Requester, accesscontrol.Evaluator) (bool, error) { return true, nil }
-	library := libraryelements.ProvideService(env.Cfg, env.SQLStore, nil, nil, nil, ac, nil, nil, nil)
+	library := libraryelements.ProvideService(env.Cfg, env.SQLStore, nil, nil, nil, ac, nil, nil, nil, nil)
 	createNeighbor := func(uid string) {
 		t.Helper()
 		_, err := library.CreateElement(t.Context(), helper.Org1.Admin.Identity, model.CreateLibraryElementCommand{
@@ -104,7 +105,7 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 	require.EqualValues(t, 100, getSetting())
 
 	registry := migrations.NewMigrationRegistry()
-	migrator := dashboardmigrator.ProvideFoldersDashboardsMigrator(legacy.NewMigratorAccess(legacysql.NewDatabaseProvider(env.SQLStore), nil, ac))
+	migrator := dashboardmigrator.ProvideFoldersDashboardsMigrator(legacy.NewMigratorAccess(legacysql.NewDatabaseProvider(env.SQLStore), nil, authzlib.NewClient(nil)))
 	registry.Register(dashboard.LibraryPanelsMigration(migrator))
 	unified := migrations.NewUnifiedMigrator(env.ResourceClient, registry)
 	ctx := identity.WithServiceIdentityForSingleNamespaceContext(t.Context(), "default")
