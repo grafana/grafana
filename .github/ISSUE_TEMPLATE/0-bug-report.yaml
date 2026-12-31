@@ -55,12 +55,11 @@ body:
   - type: dropdown
     attributes:
       label: How did you find this?
-      description: This helps us route the issue to the right people. All sources are welcome.
+      description: How did you first notice the problem, even if you later reproduced it another way?
       options:
         - While using Grafana
-        - While reading or developing against the source code
-        - Static analysis, fuzzing, or a security scanner
-        - AI-assisted code review or an AI agent
+        - While manually testing Grafana or reviewing its code
+        - Using an AI agent, automated test, or analysis tool
         - Other
     validations:
       required: true
