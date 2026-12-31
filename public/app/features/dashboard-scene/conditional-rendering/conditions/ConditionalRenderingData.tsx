@@ -130,7 +130,11 @@ export class ConditionalRenderingData extends SceneObjectBase<ConditionalRenderi
   }
 
   private _check() {
-    const result = this._evaluate();
+    const hasData = this._readHasData();
+    if (hasData !== undefined) {
+      this._lastHasData = hasData;
+    }
+    const result = this.evaluate();
 
     if (result !== this.state.result) {
       this.setState({ ...this.state, result });
@@ -138,39 +142,26 @@ export class ConditionalRenderingData extends SceneObjectBase<ConditionalRenderi
     }
   }
 
-  private _evaluate(): boolean | undefined {
-    if (
-      !this._dataProvider ||
-      !this._dataProvider.state.data ||
-      this._dataProvider.state.data.state === LoadingState.Loading ||
-      this._dataProvider.state.data.state === LoadingState.NotStarted
-    ) {
-      // Hold the last completed evaluation while a query is (re)running.
-      // Returning undefined makes the group fall back to its "no valid
-      // conditions" default of true, which flashes "has data" panels on every
-      // load and refresh (see #134713).
-      if (this._lastHasData === undefined) {
-        return undefined;
-      }
-      return this.state.value === this._lastHasData;
-    }
-
-    const series = this._dataProvider?.state.data?.series ?? [];
-    let hasData = false;
-
-    for (let seriesIdx = 0; seriesIdx < series.length; seriesIdx++) {
-      if (series[seriesIdx].length > 0) {
-        hasData = true;
-        break;
-      }
-    }
-
-    this._lastHasData = hasData;
+  /** The result for the current state, without storing it. */
+  public evaluate(): boolean | undefined {
+    const hasData = this._readHasData() ?? this._lastHasData;
 
     // The logic here is pretty simple:
     // If value is true (meaning "has data"), then we check if the object has data
     // If value is false (meaning "no data"), then we check if the object doesn't have data
-    return this.state.value === hasData;
+    return hasData === undefined ? undefined : this.state.value === hasData;
+  }
+
+  // Undefined while a query is (re)running. The last completed evaluation is held then, because returning undefined
+  // makes the group fall back to its "no valid conditions" default of true, which flashes "has data" panels on every
+  // load and refresh (see #134713).
+  private _readHasData(): boolean | undefined {
+    const data = this._dataProvider?.state.data;
+    if (!data || data.state === LoadingState.Loading || data.state === LoadingState.NotStarted) {
+      return undefined;
+    }
+
+    return (data.series ?? []).some((frame) => frame.length > 0);
   }
 
   public changeValue(value: boolean) {

@@ -49,7 +49,7 @@ export class ConditionalRenderingTimeRangeSize extends SceneObjectBase<Condition
   }
 
   private _check() {
-    const result = this._evaluate();
+    const result = this.evaluate();
 
     if (result !== this.state.result) {
       this.setState({ ...this.state, result });
@@ -59,7 +59,8 @@ export class ConditionalRenderingTimeRangeSize extends SceneObjectBase<Condition
     return result;
   }
 
-  private _evaluate(): boolean | undefined {
+  /** The result for the current state, without storing it. */
+  public evaluate(): boolean | undefined {
     try {
       if (!this.validateIntervalRegex.test(this.state.value)) {
         return undefined;
