@@ -18,6 +18,10 @@ export function isColorOnly(options: Partial<Pick<StatV2Options, 'showLabel' | '
   return options.textMode === BigValueTextMode.None && !options.showValue && !resolveShowLabel(options);
 }
 
+export function isNameOnly(options: Partial<Pick<StatV2Options, 'showLabel' | 'showValue' | 'textMode'>>): boolean {
+  return options.textMode === BigValueTextMode.Name && !options.showValue && resolveShowLabel(options);
+}
+
 export function resolveLabel(
   options: Partial<Pick<StatV2Options, 'showLabel' | 'textMode' | 'labelText'>>,
   dataName: string | undefined,

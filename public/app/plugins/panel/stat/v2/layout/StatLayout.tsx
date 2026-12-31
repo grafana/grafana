@@ -2,12 +2,13 @@ import { css, cx } from '@emotion/css';
 import { memo, type MouseEventHandler, type ReactNode } from 'react';
 import useMeasure from 'react-use/lib/useMeasure';
 
-import { colorManipulator, type DisplayValue, type GrafanaTheme2 } from '@grafana/data';
+import { colorManipulator, type DisplayValue, formattedValueToString, type GrafanaTheme2 } from '@grafana/data';
 import { clearButtonStyles, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { type StatColors } from '../color/statColors';
 import { type StatLayoutFormat, type StatSize } from '../types';
 
+import { getNameBox, getNameFontSize, isBadgeInHeader, NAME_LINE_HEIGHT } from './nameLayout';
 import { getTypeSpec, type StatTypeSpec } from './typeSpec';
 
 export interface StatLayoutProps {
@@ -19,6 +20,7 @@ export interface StatLayoutProps {
   className?: string;
   divider?: { left?: boolean; top?: boolean };
   chartPlacement?: ChartPlacement;
+  widestName?: string;
   /** Background, stat and label colors. Without it the panel keeps the theme's colors. */
   colors?: Pick<StatColors, 'background' | 'text' | 'label'>;
   /** Makes the panel a button, used as the data links menu target. */
@@ -64,7 +66,7 @@ function getChartBox(
   placement: ChartPlacement,
   size: StatSize,
   panel: { width: number; height: number },
-  text: { width: number; height: number },
+  text: { width: number },
   head: { height: number },
   padding: number,
   gap: number
@@ -89,11 +91,15 @@ function getChartBox(
       return {
         placement,
         width: panel.width - 2 * padding,
-        height: panel.height - 2 * padding - text.height - gap,
+        height: panel.height - 2 * padding - head.height - gap,
       };
     case 'below-bleed':
-      return { placement, width: panel.width - 2 * padding, height: panel.height - padding - text.height - gap };
+      return { placement, width: panel.width - 2 * padding, height: panel.height - padding - head.height - gap };
   }
+}
+
+function canHoldChart({ width, height }: ChartBox): boolean {
+  return width >= MIN_CHART_WIDTH && height >= MIN_CHART_HEIGHT;
 }
 
 export const StatLayout = memo(
@@ -106,6 +112,7 @@ export const StatLayout = memo(
     className,
     divider,
     chartPlacement,
+    widestName,
     colors,
     onClick,
     comparison,
@@ -113,7 +120,8 @@ export const StatLayout = memo(
   }: StatLayoutProps) => {
     const theme = useTheme2();
     const spec = getTypeSpec(size);
-    const badgeInHeader = size !== 'large';
+    const nameOnly = Boolean(widestName);
+    const badgeInHeader = isBadgeInHeader(size, nameOnly);
     const placement = chartPlacement ?? getChartPlacement(size, format);
     const padding = theme.spacing.gridSize * (size === 'small' ? 1.5 : 2);
     const gap = theme.spacing.gridSize;
@@ -123,9 +131,29 @@ export const StatLayout = memo(
 
     const box = getChartBox(placement, size, { width, height }, textSize, headSize, padding, gap);
     const chart =
-      renderChart && box.width >= MIN_CHART_WIDTH && box.height >= MIN_CHART_HEIGHT
+      renderChart && canHoldChart(box)
         ? renderChart({ ...box, width: Math.floor(box.width), height: Math.floor(box.height) })
         : null;
+
+    const hasComparison = Boolean(comparison);
+    const nameBox =
+      widestName && size !== 'small' ? getNameBox(widestName, size, width - 2 * padding, hasComparison) : undefined;
+    const leavesRoom =
+      Boolean(renderChart) &&
+      (!nameBox || canHoldChart(getChartBox(placement, size, { width, height }, nameBox, nameBox, padding, gap)));
+    const nameFontSize = widestName
+      ? getNameFontSize(widestName, { size, height, hasChart: leavesRoom, hasComparison })
+      : undefined;
+
+    const fillsPanel = placement === 'backdrop' || (nameOnly && !leavesRoom && !chart);
+    const centered = placement === 'beside' || (nameOnly && !chart);
+    const label = nameOnly ? (
+      <div className={cx(styles.label, styles.name)} title={[value.title, formattedValueToString(value)].join('\n')}>
+        <span style={{ fontSize: nameFontSize }}>{value.title}</span>
+      </div>
+    ) : (
+      value.title && <div className={styles.label}>{value.title}</div>
+    );
 
     const content = (
       <>
@@ -133,30 +161,35 @@ export const StatLayout = memo(
           ref={textRef}
           direction="column"
           alignItems="flex-start"
-          justifyContent={placement === 'backdrop' || format === 'tall' ? 'flex-start' : 'center'}
+          justifyContent={centered ? 'center' : 'flex-start'}
           gap={0}
-          minWidth={0}
-          flex={placement === 'backdrop' ? '1 1 auto' : undefined}
+          minWidth={nameBox ? `${nameBox.width}px` : 0}
+          minHeight={nameOnly ? 0 : undefined}
+          flex={fillsPanel ? '1 1 auto' : undefined}
           maxWidth={placement === 'backdrop' ? '100%' : undefined}
         >
-          <div className={styles.head} ref={headRef}>
+          <div className={cx(styles.head, nameOnly && styles.nameHead)} ref={headRef}>
             {badgeInHeader
               ? (value.title || comparison) && (
                   <div className={styles.header}>
-                    {value.title && <div className={styles.label}>{value.title}</div>}
+                    {label}
                     {comparison}
                   </div>
                 )
-              : value.title && <div className={styles.label}>{value.title}</div>}
-            <div className={cx(styles.stat, !value.title && !(badgeInHeader && comparison) && styles.statWithoutLabel)}>
-              <span>
-                {value.prefix}
-                {value.text}
-              </span>
-              {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
-            </div>
+              : label}
+            {!nameOnly && (
+              <div
+                className={cx(styles.stat, !value.title && !(badgeInHeader && comparison) && styles.statWithoutLabel)}
+              >
+                <span>
+                  {value.prefix}
+                  {value.text}
+                </span>
+                {value.suffix && <span className={styles.unit}>{value.suffix}</span>}
+              </div>
+            )}
+            {!badgeInHeader && comparison}
           </div>
-          {!badgeInHeader && comparison}
         </Stack>
         {chart && <div className={styles.chart}>{chart}</div>}
       </>
@@ -255,6 +288,16 @@ const getStyles = (
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
+  }),
+  nameHead: css({
+    lineHeight: 1.3,
+  }),
+  name: css({
+    containerType: 'inline-size',
+    flex: 1,
+    width: '100%',
+    lineHeight: NAME_LINE_HEIGHT,
+    color: 'inherit',
   }),
   stat: css({
     display: 'flex',

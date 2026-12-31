@@ -1,6 +1,6 @@
 import { BigValueTextMode } from '@grafana/schema';
 
-import { isColorOnly, mapLegacyTextMode, resolveLabel } from './label';
+import { isColorOnly, isNameOnly, mapLegacyTextMode, resolveLabel } from './label';
 import { type StatV2Options } from './types';
 
 const replace = (v: string) => v.replace('$host', 'web-1');
@@ -46,5 +46,16 @@ describe('label', () => {
     { options: {}, expected: false },
   ])('tells whether $options shows only the color: $expected', ({ options, expected }) => {
     expect(isColorOnly(options)).toBe(expected);
+  });
+
+  it.each<{ options: Partial<StatV2Options>; expected: boolean }>([
+    { options: { textMode: BigValueTextMode.Name }, expected: true },
+    { options: { textMode: BigValueTextMode.Name, showLabel: true, showValue: false }, expected: true },
+    { options: { textMode: BigValueTextMode.Name, showValue: true }, expected: false },
+    { options: { textMode: BigValueTextMode.Name, showLabel: false }, expected: false },
+    { options: { textMode: BigValueTextMode.ValueAndName, showValue: false }, expected: false },
+    { options: {}, expected: false },
+  ])('tells whether $options shows only the name: $expected', ({ options, expected }) => {
+    expect(isNameOnly(options)).toBe(expected);
   });
 });

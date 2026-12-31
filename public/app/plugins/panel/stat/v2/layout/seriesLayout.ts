@@ -20,7 +20,7 @@ const COLUMN_HEIGHT: Record<StatSize, number> = { small: 144, medium: 128, large
 export const COLOR_CELL_GAP = 3;
 const MIN_COLOR_CELL_SIZE = 4;
 
-const BADGE_MARGIN = 4;
+export const BADGE_MARGIN = 4;
 const LAYOUT_PADDING = 16;
 
 export function getMinBandHeight(size: StatSize): number {

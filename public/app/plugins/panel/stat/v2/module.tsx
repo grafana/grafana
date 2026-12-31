@@ -50,7 +50,9 @@ export const plugin = new PanelPlugin<StatV2Options>(StatPanel)
         path: 'showValue',
         name: t('stat.name-show-value', 'Show value'),
         category: mainCategory,
-        showIf: (config) => config.textMode === BigValueTextMode.None && config.showLabel === false,
+        showIf: (config) =>
+          (config.textMode === BigValueTextMode.None && config.showLabel === false) ||
+          (config.textMode === BigValueTextMode.Name && config.showLabel !== false),
       })
       .addRadio({
         path: 'size',
