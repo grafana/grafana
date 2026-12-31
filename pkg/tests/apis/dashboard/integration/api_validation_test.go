@@ -99,7 +99,7 @@ func TestIntegrationDashboardAPIZanzana(t *testing.T) {
 		DisableAuthZClientCache:             true,
 		DisableZanzanaCache:                 true,
 		DisableZanzanaServerCheckQueryCache: true,
-		ZanzanaReconciliationInterval:       1 * time.Second,
+		ZanzanaReconciliationInterval:       250 * time.Millisecond,
 		ZanzanaReconcilerMode:               setting.ZanzanaReconcilerModeMT,
 		APIServerStorageType:                "unified",
 		RBACSingleOrganization:              true,
@@ -134,7 +134,7 @@ func TestIntegrationDashboardAPIZanzanaCrossOrg(t *testing.T) {
 		DisableAuthZClientCache:             true,
 		DisableZanzanaCache:                 true,
 		DisableZanzanaServerCheckQueryCache: true,
-		ZanzanaReconciliationInterval:       1 * time.Second,
+		ZanzanaReconciliationInterval:       250 * time.Millisecond,
 		APIServerStorageType:                "unified",
 		DBMaxConns:                          10,
 		EnableFeatureToggles: []string{

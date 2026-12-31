@@ -56,7 +56,7 @@ done
 shift $((OPTIND - 1))
 
 if [[ ${#dirs[@]} -eq 0 ]]; then
-    readarray -t dirs <<< "$(find . -type f -name 'go.mod' -exec dirname '{}' ';' | awk '{ print $1 "/..."; }')"
+    readarray -t dirs <<< "$(find . -type f -name 'go.mod' | sed 's|/go\.mod$|/...|')"
 fi
 if [ -z "$beginningWith" ]; then
     for pkg in "${dirs[@]}"; do
@@ -75,13 +75,11 @@ if [ -n "$tags" ]; then
 fi
 
 packages=$(go list "${GO_LIST_ARGS[@]}" "${dirs[@]}")
+# Scan all test files, including build-tagged ones, without starting find and
+# grep for every package. Keep the package order from go list.
+shopt -s nullglob dotglob
 while IFS=$'\t' read -r import_path dir; do
     if [[ -z "$dir" ]]; then
-        continue
-    fi
-
-    readarray -t test_files <<< "$(find "$dir" -maxdepth 1 -type f -name '*_test.go')"
-    if [[ -z "${test_files[0]:-}" ]] || ! grep -q "^func $beginningWith" "${test_files[@]}"; then
         continue
     fi
 
@@ -89,9 +87,19 @@ while IFS=$'\t' read -r import_path dir; do
     if (( import_paths )); then
         pkg=$import_path
     fi
-    if [ $s -eq 1 ]; then
-        printf "%s " "$pkg"
-    else
-        printf "%s\n" "$pkg"
-    fi
-done <<< "$packages"
+    for file in "$dir"/*_test.go; do
+        [[ -f "$file" && ! -L "$file" ]] || continue
+        printf '%s\t%s\n' "$pkg" "$file"
+    done
+done <<< "$packages" | LC_ALL=C awk -F '\t' -v pattern="^func $beginningWith" -v spaces="$s" '
+    !matched[$1] {
+        while ((getline line < $2) > 0) {
+            if (line ~ pattern) {
+                printf "%s%s", $1, (spaces ? " " : "\n")
+                matched[$1] = 1
+                break
+            }
+        }
+        close($2)
+    }
+'
