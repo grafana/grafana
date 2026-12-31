@@ -1,6 +1,7 @@
 package liveserver
 
 import (
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -9,9 +10,9 @@ import (
 )
 
 // CheckOriginFunc returns the websocket Origin check: requests without an
-// Origin, from the request's own host, from appURL, or matching an allowed
-// origin pattern are accepted.
-func CheckOriginFunc(appURL *url.URL, originPatterns []string, originGlobs []glob.Glob) func(r *http.Request) bool {
+// Origin, from the request's own host or appURL, or matching a configured
+// CSRF host header or allowed origin pattern are accepted.
+func CheckOriginFunc(appURL *url.URL, originPatterns []string, originGlobs []glob.Glob, csrfAdditionalHeaders []string) func(r *http.Request) bool {
 	return func(r *http.Request) bool {
 		origin := r.Header.Get("Origin")
 		if origin == "" {
@@ -28,6 +29,25 @@ func CheckOriginFunc(appURL *url.URL, originPatterns []string, originGlobs []glo
 		}
 		if strings.EqualFold(originURL.Host, r.Host) {
 			return true
+		}
+		originHostname := originURL.Hostname()
+		for _, header := range csrfAdditionalHeaders {
+			headerHost := r.Header.Get(header)
+			if headerHost == "" {
+				continue
+			}
+			// Add a dummy port when absent so SplitHostPort also unwraps IPv6 brackets.
+			if !strings.Contains(headerHost, ":") || strings.HasSuffix(headerHost, "]") {
+				headerHost += ":0"
+			}
+			host, _, err := net.SplitHostPort(headerHost)
+			if err != nil {
+				logger.Warn("Error parsing additional CSRF header", "header", header, "error", err, "origin", origin)
+				return false
+			}
+			if strings.EqualFold(host, originHostname) {
+				return true
+			}
 		}
 		ok, err := checkAllowedOrigin(origin, originURL, appURL, originGlobs)
 		if err != nil {
