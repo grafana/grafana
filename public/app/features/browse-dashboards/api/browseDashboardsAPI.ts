@@ -6,6 +6,7 @@ import { invalidateQuotaUsage } from '@grafana/api-clients/rtkq/quotas/v0alpha1'
 import { AppEvents } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
+import { getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type Dashboard } from '@grafana/schema';
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { isProvisionedFolderCheck } from 'app/api/clients/folder/v1beta1/utils';
@@ -32,6 +33,13 @@ import { refetchChildren, refreshParents } from '../state/actions';
 import { findItem } from '../state/utils';
 
 import { PAGE_SIZE } from './constants';
+import {
+  BULK_POLL_TIMEOUT_MS,
+  type FolderDeleteOutcome,
+  deleteFolderViaK8s,
+  deleteFolderViaK8sAndWait,
+  notifyBulkDeleteOutcomes,
+} from './folderCascadeDelete';
 import { isProvisionedDashboard } from './isProvisioned';
 
 async function refreshTeamFolders() {
@@ -59,17 +67,25 @@ const deleteFolderParams = {
   forceDeleteRules: true,
 } as const;
 
+const isK8sFolderDeleteEnabled = () => getFeatureFlagClient().getBooleanValue('grafana.kubernetesFolderDelete', false);
+
 export const browseDashboardsAPI = createApi({
   reducerPath: 'browseDashboardsAPI',
   baseQuery: createBaseQuery({ baseURL: '/api' }),
   endpoints: (builder) => ({
     // delete an *individual* folder. used in the folder actions menu.
-    deleteFolder: builder.mutation<void, FolderDTO>({
-      query: ({ uid }) => ({
-        url: `/folders/${uid}`,
-        method: 'DELETE',
-        params: deleteFolderParams,
-      }),
+    deleteFolder: builder.mutation<FolderDeleteOutcome, FolderDTO>({
+      queryFn: async ({ uid }, api, _extraOptions, baseQuery) => {
+        if (isK8sFolderDeleteEnabled()) {
+          return deleteFolderViaK8s(api.dispatch, uid);
+        }
+        const response = await baseQuery({
+          url: `/folders/${uid}`,
+          method: 'DELETE',
+          params: deleteFolderParams,
+        });
+        return response.error ? { error: response.error } : { data: { kind: 'deleted' } };
+      },
       onQueryStarted: async ({ parentUid }, { queryFulfilled, dispatch }) => {
         try {
           await queryFulfilled;
@@ -137,6 +153,9 @@ export const browseDashboardsAPI = createApi({
         // TODO error handling here
         let attempted = 0;
         let deleted = 0;
+        const failedErrors: string[][] = [];
+        let inProgress = 0;
+        const bulkDeadline = Date.now() + BULK_POLL_TIMEOUT_MS;
         try {
           for (const folderUID of folderUIDs) {
             if (await isProvisionedFolderCheck(api.dispatch, folderUID)) {
@@ -144,6 +163,19 @@ export const browseDashboardsAPI = createApi({
             }
 
             attempted++;
+            if (isK8sFolderDeleteEnabled()) {
+              const { error, outcome } = await deleteFolderViaK8sAndWait(api.dispatch, folderUID, bulkDeadline);
+              if (outcome?.kind === 'failed') {
+                failedErrors.push(outcome.errors);
+              } else if (outcome?.kind === 'inProgress') {
+                inProgress++;
+              }
+              // An accepted cascade may already have removed starred dashboards, even if it failed or is still running
+              if (!error) {
+                deleted++;
+              }
+              continue;
+            }
             const response = await baseQuery({
               url: `/folders/${folderUID}`,
               method: 'DELETE',
@@ -153,6 +185,7 @@ export const browseDashboardsAPI = createApi({
               deleted++;
             }
           }
+          notifyBulkDeleteOutcomes(failedErrors, inProgress);
           // One refetch however many folders went: the search returns the remaining rows
           if (deleted > 0) {
             api.dispatch(invalidateStarredSearch());

@@ -3855,6 +3855,24 @@
     },
     {
       "metadata": {
+        "name": "grafana.kubernetesFolderDelete",
+        "resourceVersion": "1798584828821",
+        "creationTimestamp": "2026-12-24T15:43:38Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-29 22:53:48.821751091 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Delete folders from the UI through folder.grafana.app and show cascade delete progress and errors from status.cascadeDelete. Requires folder.asyncCascadeDeleteThroughController: without it the backend refuses to delete non-empty folders and no progress or errors are reported",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-search-and-storage",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.logDetailsDisplayedFieldControls",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-09-16T08:46:56Z",

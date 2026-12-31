@@ -5062,10 +5062,21 @@
     },
     "folder-actions-button": {
       "delete": "Delete this folder",
+      "delete-cascade-failed": "Folder deletion hit errors",
       "delete-folder-error": "Error deleting folder. Please try again later.",
+      "delete-in-progress": "Folder deletion in progress",
+      "delete-in-progress-counts": "{{remaining}} of {{total}} items directly inside it remain. The rest is deleted in the background.",
+      "delete-in-progress-message": "The folder and its contents are being deleted in the background.",
       "folder-actions": "Folder actions",
       "manage-permissions": "Manage permissions",
       "move": "Move this folder"
+    },
+    "folder-delete": {
+      "bulk-failed": "Some folders hit errors while being deleted",
+      "bulk-in-progress": "Folder deletion in progress",
+      "bulk-in-progress-message": "Folders still being deleted in the background: {{inProgress}}.",
+      "success": "Folder deleted",
+      "unexpected-response": "Unexpected response deleting folder. Please try again later."
     },
     "folder-owners": {
       "owned-by": "Owned by:"

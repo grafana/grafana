@@ -246,6 +246,8 @@ export const FlagKeys = {
   GrafanaGeomapProtomapsBasemap: "grafana.geomapProtomapsBasemap",
   /** Enables usage of the new annotations API client */
   GrafanaKubernetesAnnotationsClient: "grafana.kubernetesAnnotationsClient",
+  /** Delete folders from the UI through folder.grafana.app and show cascade delete progress and errors from status.cascadeDelete. Requires folder.asyncCascadeDeleteThroughController: without it the backend refuses to delete non-empty folders and no progress or errors are reported */
+  GrafanaKubernetesFolderDelete: "grafana.kubernetesFolderDelete",
   /** Enables log level inference from log line contents when level is not defined as a field or a label */
   GrafanaLogLevelInference: "grafana.logLevelInference",
   /** Enable infinite scroll for logs when scrolling top */
@@ -1716,6 +1718,17 @@ export const useFlagGrafanaGeomapProtomapsBasemap = (options?: ReactFlagEvaluati
  */
 export const useFlagGrafanaKubernetesAnnotationsClient = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.kubernetesAnnotationsClient", false, options).value;
+};
+
+/**
+ * Delete folders from the UI through folder.grafana.app and show cascade delete progress and errors from status.cascadeDelete. Requires folder.asyncCascadeDeleteThroughController: without it the backend refuses to delete non-empty folders and no progress or errors are reported
+ *
+ * **Details:**
+ * - flag key: `grafana.kubernetesFolderDelete`
+ * - default value: `false`
+ */
+export const useFlagGrafanaKubernetesFolderDelete = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.kubernetesFolderDelete", false, options).value;
 };
 
 /**

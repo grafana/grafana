@@ -1,6 +1,8 @@
 import { render, screen, userEvent } from 'test/test-utils';
 
 import { AppEvents } from '@grafana/data';
+import { locationService, reportInteraction } from '@grafana/runtime';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { appEvents } from 'app/core/app_events';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -20,6 +22,11 @@ jest.mock('../permissions', () => makeSpyable('../permissions'));
 // Mock out the Permissions component for now
 jest.mock('app/core/components/AccessControl/Permissions', () => ({
   Permissions: () => <div>Hello!</div>,
+}));
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn(),
 }));
 
 jest.mock('../api/browseDashboardsAPI', () => ({
@@ -372,5 +379,80 @@ describe('browse-dashboards FolderActionsButton', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
     expect(screen.getByRole('menuitem', { name: moveMenuItemLabel })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: deleteMenuItemLabel })).toBeInTheDocument();
+  });
+
+  describe('with grafana.kubernetesFolderDelete', () => {
+    // Spied after render: the test renderer installs its own locationService
+    const confirmDelete = async (folder = mockFolder) => {
+      render(<FolderActionsButton folder={folder} />);
+      const pushSpy = jest.spyOn(locationService, 'push').mockImplementation();
+      await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: deleteMenuItemLabel }));
+      return pushSpy;
+    };
+
+    beforeEach(() => {
+      jest.mocked(reportInteraction).mockClear();
+      setTestFlags({ 'grafana.kubernetesFolderDelete': true });
+    });
+
+    // Reset once the components are unmounted: changing a flag under a mounted component triggers an act warning
+    afterAll(() => {
+      setTestFlags({});
+    });
+
+    it('shows the cascade progress and still redirects when the delete is in progress', async () => {
+      const mockDeleteFolder = jest.fn().mockResolvedValue({
+        data: { kind: 'inProgress', cascade: { state: 'InProgress', total: 50, remaining: 30 } },
+      });
+      (useDeleteFolderMutation as jest.Mock).mockReturnValue([mockDeleteFolder, {}]);
+      const publishSpy = jest.spyOn(appEvents, 'publish');
+      const pushSpy = await confirmDelete();
+      await (publishSpy.mock.calls[0][0] as ShowModalReactEvent).payload.props.onConfirm();
+
+      expect(publishSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: AppEvents.alertInfo.name,
+          payload: [
+            'Folder deletion in progress',
+            '30 of 50 items directly inside it remain. The rest is deleted in the background.',
+          ],
+        })
+      );
+      expect(pushSpy).toHaveBeenCalledWith('/dashboards');
+      expect(reportInteraction).not.toHaveBeenCalled();
+    });
+
+    it('shows the cascade errors and still redirects when the cascade failed', async () => {
+      const mockDeleteFolder = jest.fn().mockResolvedValue({ data: { kind: 'failed', errors: ['boom', 'bang'] } });
+      (useDeleteFolderMutation as jest.Mock).mockReturnValue([mockDeleteFolder, {}]);
+      const publishSpy = jest.spyOn(appEvents, 'publish');
+      const pushSpy = await confirmDelete();
+      await (publishSpy.mock.calls[0][0] as ShowModalReactEvent).payload.props.onConfirm();
+
+      expect(publishSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: AppEvents.alertError.name,
+          payload: ['Folder deletion hit errors', 'boom\nbang'],
+        })
+      );
+      expect(pushSpy).toHaveBeenCalledWith('/dashboards');
+      expect(reportInteraction).not.toHaveBeenCalled();
+    });
+
+    it('shows no extra toast for a finished delete, the helper already shows one', async () => {
+      const mockDeleteFolder = jest.fn().mockResolvedValue({ data: { kind: 'deleted' } });
+      (useDeleteFolderMutation as jest.Mock).mockReturnValue([mockDeleteFolder, {}]);
+      const publishSpy = jest.spyOn(appEvents, 'publish');
+      const pushSpy = await confirmDelete();
+      await (publishSpy.mock.calls[0][0] as ShowModalReactEvent).payload.props.onConfirm();
+
+      expect(publishSpy).toHaveBeenCalledTimes(1); // only the modal
+      expect(pushSpy).toHaveBeenCalledWith('/dashboards');
+      expect(reportInteraction).toHaveBeenCalledWith('grafana_manage_dashboards_item_deleted', {
+        item_counts: { folder: 1, dashboard: 0 },
+        source: 'folder_actions',
+      });
+    });
   });
 });
