@@ -2075,51 +2075,40 @@ describe('TableNG utils', () => {
         expect(timeFields[0].display).not.toHaveBeenCalled();
       });
 
-      it('passes the raw value to pill measurers so pill tokens are formatted exactly once', () => {
-        // Non-idempotent mapping: formatting 'short' again would give a longer label.
+      it('passes raw arrays to pill measurers on other fields instead of formatting the whole value', () => {
         const display = jest.fn((value: unknown) => ({
-          text:
-            value === 1 || value === '1'
-              ? 'short'
-              : value === 'short'
-                ? 'a much longer second formatting result'
-                : String(value),
+          text: String(value),
           numeric: NaN,
           color: undefined,
           title: undefined,
         }));
-        const pillFields: Field[] = [
+        const value = ['a,b', 'c'];
+        const fields: Field[] = [
           {
-            name: 'Level',
-            type: FieldType.string,
-            values: ['1'],
+            name: 'Tags',
+            type: FieldType.other,
+            values: [value],
             config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
             display,
           },
         ];
-        const measureWidth = jest.fn((str: string) => str.length * 5);
         const pillMeasurer = {
-          measure: getPillCellHeightMeasurer(measureWidth, 12, 4, 20),
+          measure: getPillCellHeightMeasurer((str) => str.length * 5, 12, 4, 20),
           fieldIdxs: [0],
           rawValue: true,
         };
 
-        const height = getRowHeight(
-          pillFields,
-          { __index: 0, __depth: 0, Level: '1' },
-          [100],
-          36,
-          [pillMeasurer],
-          20,
-          10
-        );
+        // TableCellValue omits arrays, but rows carry the raw array values of `other` fields.
+        const row = { __index: 0, __depth: 0, Tags: value } as unknown as TableRow;
+
+        // Two pills: ('a,b' 15px + 12) + 4 gap + ('c' 5px + 12) = 48, fitting one 50px line.
+        // Formatting the whole array first would give 'a,b,c', three pills that wrap to 54.
+        const height = getRowHeight(fields, row, [50], 36, [pillMeasurer], 20, 10);
 
         expect(height).toBe(36);
-        expect(display).toHaveBeenCalledTimes(1);
-        expect(display).toHaveBeenCalledWith('1');
-        expect(display).not.toHaveBeenCalledWith('short');
-        expect(measureWidth).toHaveBeenCalledWith('short');
-        expect(measureWidth).not.toHaveBeenCalledWith('a much longer second formatting result');
+        expect(display).not.toHaveBeenCalledWith(value);
+        expect(display).toHaveBeenCalledWith('a,b');
+        expect(display).toHaveBeenCalledWith('c');
       });
 
       it('formats the whole value once for a Pill option on a field that falls back to AutoCell', () => {

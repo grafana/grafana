@@ -1,9 +1,17 @@
-import { createTheme, type Field, FieldType, type LinkModel } from '@grafana/data';
+import {
+  createTheme,
+  type Field,
+  FieldType,
+  getDisplayProcessor,
+  type LinkModel,
+  MappingType,
+  type ValueMapping,
+} from '@grafana/data';
 
 import { TableCellDisplayMode } from '../types';
 
 import { buildCellHeightMeasurers } from './cellHeightMeasurers';
-import { computeContentAwareColWidths, getPillMetrics, getTypographyContext } from './utils';
+import { computeContentAwareColWidths, getPillMetrics, getRowHeight, getTypographyContext } from './utils';
 
 describe('buildCellHeightMeasurers', () => {
   const theme = createTheme();
@@ -123,6 +131,37 @@ describe('buildCellHeightMeasurers', () => {
     pillTheme.flags.visualDesignRefresh = true;
     pillTheme.typography.size.sm = '16px';
     expect(getPillMetrics(pillTheme)).toEqual({ fontSize: 16, height: 30, spacing: 16, gap: 4 });
+  });
+
+  it.each([
+    // 'a', 'b', 'c' pills (1px text + 12 spacing, 4 gap) fit one 50px line: 22 + 12 padding, clamped to 36.
+    { name: 'raw tokens without mappings', mappings: [], expected: 36 },
+    // Mapped labels (22, 25, 27px text + 12 spacing) each need their own 50px line: 3 * 22 + 2 * 4 + 12 padding.
+    {
+      name: 'mapped labels with value mappings',
+      mappings: [
+        {
+          type: MappingType.ValueToText,
+          options: {
+            a: { text: 'Production API service' },
+            b: { text: 'Staging background worker' },
+            c: { text: 'Customer analytics pipeline' },
+          },
+        } satisfies ValueMapping,
+      ],
+      expected: 86,
+    },
+  ])('sizes wrapped pill rows from the $name', ({ mappings, expected }) => {
+    const field: Field = {
+      name: 'Service',
+      type: FieldType.string,
+      values: ['a,b,c'],
+      config: { mappings, custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+    };
+    field.display = getDisplayProcessor({ field, theme });
+    const measurers = buildCellHeightMeasurers([field], ctx, theme);
+
+    expect(getRowHeight([field], { __index: 0, __depth: 0, Service: 'a,b,c' }, [50], 36, measurers)).toBe(expected);
   });
 
   it('sets up line counting for datalinks if present and wrapping is on', () => {
