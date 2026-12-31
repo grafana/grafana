@@ -3,10 +3,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { Provider } from 'react-redux';
+import { lastValueFrom } from 'rxjs';
 
 import {
   type AbsoluteTimeRange,
+  applyFieldOverrides,
   CoreApp,
+  createTheme,
   DataFrameType,
   type DataQueryRequest,
   type EventBus,
@@ -16,7 +19,9 @@ import {
   LogSortOrderChangeEvent,
   LogsSortOrder,
   type ScopedVars,
+  standardEditorsRegistry,
   toDataFrame,
+  transformDataFrame,
 } from '@grafana/data';
 import { mockTransformationsRegistry, organizeFieldsTransformer } from '@grafana/data/internal';
 import { FlagKeys } from '@grafana/runtime/internal';
@@ -24,6 +29,7 @@ import { defaultTableOptions } from '@grafana/schema';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { PanelContextProvider, type PanelContext } from '@grafana/ui';
 import { type TableNG } from '@grafana/ui/unstable';
+import { getAllOptionEditors } from 'app/core/components/OptionsUI/registry';
 import { prefetchRegistryNamespaces } from 'app/features/logs/components/otel/registry';
 import { LOGS_DATAPLANE_BODY_NAME, LOGS_DATAPLANE_TIMESTAMP_NAME } from 'app/features/logs/logsFrame';
 import { DownloadFormat, downloadLogs } from 'app/features/logs/utils';
@@ -33,9 +39,11 @@ import { configureStore } from 'app/store/configureStore';
 import { LOG_LINE_BODY_FIELD_NAME } from '../../../features/logs/components/fieldSelector/logFields';
 
 import { LogsTable } from './LogsTable';
+import { getLogsTableFieldConfigRegistry } from './logsTableFieldConfig';
 import { type Options } from './options/types';
 import { defaultOptions } from './panelcfg.gen';
 import { getPanelData } from './testsUtils';
+import { getLogsSystemTransformations } from './transforms/extractLogsFieldsTransform';
 
 let tableNGTimeZone: string | undefined;
 let tableNGProps: React.ComponentProps<typeof TableNG>;
@@ -160,6 +168,7 @@ describe('LogsTable', () => {
 
   beforeAll(() => {
     mockTransformationsRegistry([organizeFieldsTransformer, extractFieldsTransformer]);
+    standardEditorsRegistry.setInit(getAllOptionEditors);
   });
 
   it('passes panel timezone to TableNG for value filtering', async () => {
@@ -535,6 +544,83 @@ describe('LogsTable', () => {
         value: 'info',
         operator: '!=',
       });
+    });
+  });
+
+  describe('Labels extracted before the panel', () => {
+    // What a dashboard hands the panel: system transformations, then field overrides.
+    const getDashboardData = async (labels?: Array<Record<string, string>>) => {
+      const series = getPanelData().series.map((frame) => ({
+        ...frame,
+        fields: frame.fields.map((field) => (labels && field.name === 'labels' ? { ...field, values: labels } : field)),
+      }));
+      const data = await lastValueFrom(transformDataFrame(getLogsSystemTransformations({ series }), series));
+
+      return getPanelData({
+        series: applyFieldOverrides({
+          data,
+          fieldConfig,
+          fieldConfigRegistry: getLogsTableFieldConfigRegistry(),
+          replaceVariables: (value) => value,
+          theme: createTheme(),
+        }),
+      });
+    };
+
+    it('lists each label once in the field selector', async () => {
+      setUp({ data: await getDashboardData() });
+
+      expect(await screen.findByRole('checkbox', { name: 'service' })).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'service 1' })).not.toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: 'level' })).toBeInTheDocument();
+    });
+
+    it('downloads rows without the extracted columns', async () => {
+      const downloadLogsMock = jest.mocked(downloadLogs);
+      downloadLogsMock.mockClear();
+      setUp({ data: await getDashboardData() }, { showControls: true, allowDownload: true });
+
+      await userEvent.click(await screen.findByLabelText('Download logs'));
+      await userEvent.click(await screen.findByText('csv'));
+
+      const [, rows] = downloadLogsMock.mock.calls[0];
+      expect(rows[0].dataFrame.fields.map((field) => field.name)).toEqual(['timestamp', 'body', 'labels']);
+    });
+
+    it('keeps the level column, log details and downloads when a transformation removed the labels field', async () => {
+      const downloadLogsMock = jest.mocked(downloadLogs);
+      downloadLogsMock.mockClear();
+      const { series } = await getDashboardData();
+      const data = getPanelData({
+        series: series.map((frame) => ({ ...frame, fields: frame.fields.filter(({ name }) => name !== 'labels') })),
+      });
+      setUp({ data }, { showControls: true, allowDownload: true, enableLogDetails: true });
+
+      expect(await screen.findByRole('columnheader', { name: 'level' })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByLabelText('Download logs'));
+      await userEvent.click(await screen.findByText('csv'));
+      const [, rows] = downloadLogsMock.mock.calls[0];
+      expect(rows.map((row) => row.labels)).toEqual([
+        { service: 'frontend', level: 'info' },
+        { service: 'backend', level: 'error' },
+      ]);
+
+      await userEvent.click(screen.getAllByLabelText('Show details')[0]);
+      await screen.findByLabelText('Close log details sidebar');
+      // One button for each label: level and service.
+      expect(screen.getAllByLabelText('Filter for value')).toHaveLength(2);
+    });
+
+    it('does not read a severity label as the severity field of the log', async () => {
+      const labels = [
+        { severity: 'S1', level: 'info' },
+        { severity: 'S2', level: 'error' },
+      ];
+      setUp({ data: await getDashboardData(labels) });
+
+      expect(await screen.findByRole('columnheader', { name: 'level' })).toBeInTheDocument();
+      expect(screen.queryByRole('columnheader', { name: 'severity' })).not.toBeInTheDocument();
     });
   });
 

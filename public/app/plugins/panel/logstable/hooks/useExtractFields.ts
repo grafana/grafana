@@ -16,7 +16,7 @@ import { getTemplateSrv } from '@grafana/runtime';
 import { useTheme2 } from '@grafana/ui';
 
 import { getLogsTableFieldConfigRegistry } from '../logsTableFieldConfig';
-import { extractLogsFieldsTransform } from '../transforms/extractLogsFieldsTransform';
+import { extractLogsFieldsTransform, hasExtractedLabels } from '../transforms/extractLogsFieldsTransform';
 
 interface Props {
   rawTableFrame: DataFrame | null;
@@ -32,9 +32,11 @@ export function useExtractFields({ rawTableFrame, fieldConfig, timeZone, replace
   const dataLinkPostProcessor = dataLinksContext.dataLinkPostProcessor;
   const [extractedFrame, setExtractedFrame] = useState<DataFrame | null>(null);
   const theme = useTheme2();
+  // The host also applied field overrides to these columns. Applying them again would duplicate the default data links.
+  const isAlreadyExtracted = rawTableFrame !== null && hasExtractedLabels(rawTableFrame);
 
   useEffect(() => {
-    if (!fieldConfig || loadingState === LoadingState.Loading) {
+    if (isAlreadyExtracted || !fieldConfig || loadingState === LoadingState.Loading) {
       return;
     }
 
@@ -63,7 +65,17 @@ export function useExtractFields({ rawTableFrame, fieldConfig, timeZone, replace
       .catch((err) => {
         console.error('LogsTable: Extract fields transform error', err);
       });
-  }, [dataLinkPostProcessor, fieldConfig, isMounted, loadingState, rawTableFrame, replaceVariables, theme, timeZone]);
+  }, [
+    dataLinkPostProcessor,
+    fieldConfig,
+    isAlreadyExtracted,
+    isMounted,
+    loadingState,
+    rawTableFrame,
+    replaceVariables,
+    theme,
+    timeZone,
+  ]);
 
-  return { extractedFrame };
+  return { extractedFrame: isAlreadyExtracted ? rawTableFrame : extractedFrame };
 }

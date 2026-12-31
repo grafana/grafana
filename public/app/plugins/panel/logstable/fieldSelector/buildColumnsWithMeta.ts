@@ -103,8 +103,6 @@ export const buildColumnsWithMeta = (
     } else if (fieldName === LOG_LINE_BODY_FIELD_NAME && logsFrameFields?.bodyField?.name) {
       pendingLabelState[logsFrameFields.bodyField.name].active = true;
       pendingLabelState[logsFrameFields.bodyField.name].index = idx;
-    } else {
-      console.error(`Unknown field ${fieldName}`, { pendingLabelState, displayedFields });
     }
   });
 

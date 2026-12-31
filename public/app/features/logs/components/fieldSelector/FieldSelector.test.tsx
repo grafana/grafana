@@ -317,6 +317,25 @@ describe('LogsTableFieldSelector', () => {
     expect(toggle).toHaveBeenCalledWith('level');
   });
 
+  test('does not offer a label that has no column', () => {
+    const { level, ...columnsWithoutLevel } = columnsWithMeta;
+    render(
+      <LogsTableFieldSelector
+        columnsWithMeta={columnsWithoutLevel}
+        clear={clear}
+        dataFrames={dataFrames}
+        reorder={reorder}
+        setWidth={setSidebarWidth}
+        width={300}
+        toggle={toggle}
+        getSuggestedFields={() => [{ name: 'level', stats: { percentOfLinesWithLabel: 100 } }]}
+      />
+    );
+
+    expect(screen.getByText('service')).toBeInTheDocument();
+    expect(screen.queryByText('level')).not.toBeInTheDocument();
+  });
+
   test('should call clear when reset button is clicked', async () => {
     render(
       <LogsTableFieldSelector

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import useMountedState from 'react-use/lib/useMountedState';
 import { lastValueFrom } from 'rxjs';
 
-import { type DataFrame, type FieldConfigSource, transformDataFrame } from '@grafana/data';
+import { type DataFrame, type FieldConfigSource, getFieldDisplayName, transformDataFrame } from '@grafana/data';
 import { type CustomCellRendererProps, TableCellDisplayMode } from '@grafana/ui';
 import { type LogsFrame } from 'app/features/logs/logsFrame';
 
@@ -115,13 +115,17 @@ const organizeFields = async (
     if (field === LOG_LINE_BODY_FIELD_NAME) {
       field = bodyFieldName;
     }
-    indexByName[field] = idx;
     includeByName[field] = true;
+    // Unlike includeByName, the order is matched on the display name only.
+    for (const match of extractedFrame.fields.filter(({ name }) => name === field)) {
+      indexByName[getFieldDisplayName(match, extractedFrame, [extractedFrame])] = idx;
+    }
   }
 
-  const organizedFrame = await lastValueFrom(
-    transformDataFrame(organizeLogsFieldsTransform(indexByName, includeByName), [extractedFrame])
-  );
+  // `organize` keeps the field objects of its input, which can belong to the dashboard. Copy them before setting config.
+  const organizedFrame = (
+    await lastValueFrom(transformDataFrame(organizeLogsFieldsTransform(indexByName, includeByName), [extractedFrame]))
+  ).map((frame) => ({ ...frame, fields: frame.fields.map((field) => ({ ...field })) }));
 
   for (let frameIndex = 0; frameIndex < organizedFrame.length; frameIndex++) {
     const frame = organizedFrame[frameIndex];
@@ -148,11 +152,6 @@ const organizeFields = async (
           ...(levelEnhancements?.width !== undefined ? { width: levelEnhancements.width } : {}),
         },
       };
-
-      // We are mutating fields. Would it be possible to avoid it?
-      if (configAfterLevel.custom?.cellOptions?.cellComponent) {
-        configAfterLevel.custom.cellOptions = undefined;
-      }
 
       field.config = {
         ...configAfterLevel,
