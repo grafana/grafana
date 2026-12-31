@@ -266,7 +266,7 @@ All of these settings are optional.
 
 | Name                | Type   | Data source                        | Description                                              |
 | ------------------- | ------ | ---------------------------------- | -------------------------------------------------------- |
-| `tlsCACert`         | string | _HTTP\*_, MySQL, PostgreSQL        | CA cert for out going requests                           |
+| `tlsCACert`         | string | _HTTP\*_, MySQL, PostgreSQL        | CA cert for outgoing requests                            |
 | `tlsClientCert`     | string | _HTTP\*_, MySQL, PostgreSQL        | TLS Client cert for outgoing requests                    |
 | `tlsClientKey`      | string | _HTTP\*_, MySQL, PostgreSQL        | TLS Client key for outgoing requests                     |
 | `password`          | string | _HTTP\*_, MySQL, PostgreSQL, MSSQL | password                                                 |
