@@ -1,8 +1,11 @@
+import { http, HttpResponse } from 'msw';
 import { render, screen, within } from 'test/test-utils';
 import { byRole } from 'testing-library-selector';
 
 import { useAssistant } from '@grafana/assistant';
-import { setPluginComponentsHook, setPluginLinksHook } from '@grafana/runtime';
+import { selectors } from '@grafana/e2e-selectors';
+import { locationService, setPluginComponentsHook, setPluginLinksHook, setReturnToPreviousHook } from '@grafana/runtime';
+import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import {
   type GrafanaPromRecordingRuleDTO,
@@ -12,10 +15,11 @@ import {
 
 import { mockFolderApi, setupMswServer } from '../mockApi';
 import { grantUserPermissions, mockFolder, mockGrafanaPromAlertingRule } from '../mocks';
+import { setGrafanaPromRules } from '../mocks/server/configure';
 import { NO_GROUP_PREFIX } from '../utils/rules';
 import { formatPrometheusDuration } from '../utils/time';
 
-import { GrafanaRuleGroupListItem } from './PaginatedGrafanaLoader';
+import { GrafanaRuleGroupListItem, PaginatedGrafanaLoader } from './PaginatedGrafanaLoader';
 
 jest.mock('@grafana/assistant', () => ({
   useAssistant: jest.fn(),
@@ -25,6 +29,7 @@ const mockUseAssistant = jest.mocked(useAssistant);
 
 setPluginLinksHook(() => ({ links: [], isLoading: false }));
 setPluginComponentsHook(() => ({ components: [], isLoading: false }));
+setReturnToPreviousHook(() => () => {});
 
 const server = setupMswServer();
 
@@ -34,7 +39,7 @@ const ui = {
   ruleLink: (name: string | RegExp) => byRole('link', { name }),
 };
 
-describe('GrafanaRuleGroupListItem', () => {
+describe('PaginatedGrafanaLoader', () => {
   beforeEach(() => {
     mockUseAssistant.mockReturnValue({
       isLoading: false,
@@ -48,7 +53,38 @@ describe('GrafanaRuleGroupListItem', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     server.resetHandlers();
+  });
+
+  it('refreshes the grouped view without navigating after deleting folder rules', async () => {
+    jest.spyOn(contextSrv, 'hasRole').mockImplementation((role) => role === 'Admin');
+    const group: GrafanaPromRuleGroupDTO = {
+      name: 'MyGroup',
+      file: 'TestFolder',
+      folderUid: 'folder-123',
+      interval: 60,
+      rules: [mockGrafanaPromAlertingRule()],
+    };
+    setGrafanaPromRules([group]);
+    server.use(
+      http.delete('/api/ruler/grafana/api/v1/rules/folder-123', () => {
+        setGrafanaPromRules([]);
+        return HttpResponse.json({ deleted: 1, skipped: 0 });
+      })
+    );
+
+    const { user } = render(<PaginatedGrafanaLoader />, {
+      historyOptions: { initialEntries: ['/alerting/list'] },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Folder actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete all rules' }));
+    await user.type(await screen.findByTestId(selectors.pages.ConfirmModal.input), 'Delete');
+    await user.click(screen.getByTestId(selectors.pages.ConfirmModal.delete));
+
+    expect(await screen.findByText("You haven't created any rules yet")).toBeInTheDocument();
+    expect(ui.groupLink('MyGroup').query()).not.toBeInTheDocument();
+    expect(locationService.getLocation().search).toBe('');
   });
 
   it('should render an ungrouped alerting rule directly without a group wrapper', async () => {
