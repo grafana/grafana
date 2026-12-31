@@ -1,5 +1,6 @@
-import { type CurrentUserInfo } from '@grafana/api-clients/rtkq/iam/v0alpha1';
-import { type OrgRole, type CurrentUserDTO, type GrafanaConfig, type NavLinkDTO } from '@grafana/data';
+import { type CurrentUserDTO, type GrafanaConfig, type NavLinkDTO } from '@grafana/data';
+
+import { initUserFromMT } from './user';
 
 const publicDashboardAccessToken = window.__grafanaPublicDashboardAccessToken;
 // Grafana can only fail to load once
@@ -201,20 +202,6 @@ function loadBootData(): Promise<{ redirect: string } | BootApiResponse> {
   });
 }
 
-async function fetchWhoami(): Promise<CurrentUserInfo | undefined> {
-  const resp = await fetch('/apis/iam.grafana.app/v0alpha1/whoami');
-
-  if (resp.status === 401) {
-    return undefined;
-  }
-
-  if (!resp.ok) {
-    throw new Error(`Unexpected whoami response: ${resp.status}`);
-  }
-
-  return resp.json();
-}
-
 function applyCustomFavIcon() {
   // @ts-ignore - enterprise only setting.
   const customFavIcon = window.grafanaBootData.settings.whitelabeling?.favIcon;
@@ -286,28 +273,12 @@ async function initBootDataFromLegacy() {
 async function initBootDataFromMT() {
   await rotateExpiredSession();
 
-  const whoami = await fetchWhoami();
-  if (whoami) {
-    window.grafanaBootData.user = {
-      ...window.grafanaBootData.user,
-      isSignedIn: true,
-      id: whoami.internalId ?? 0,
-      uid: whoami.identity?.name ?? '',
-      name: whoami.displayName,
-      email: whoami.email ?? '',
-      login: whoami.username ?? '',
-      authenticatedBy: whoami.authenticatedBy ?? '',
-      orgId: 1,
-      gravatarUrl: whoami.avatarURL ?? '',
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      orgRole: (whoami.role as OrgRole) ?? '',
-    };
-  } else {
-    window.grafanaBootData.user = {
-      ...window.grafanaBootData.user,
-      isSignedIn: false,
-    };
-  }
+  const userFromMT = await initUserFromMT();
+
+  window.grafanaBootData.user = {
+    ...window.grafanaBootData.user,
+    ...userFromMT,
+  };
 }
 
 async function initGrafana() {
