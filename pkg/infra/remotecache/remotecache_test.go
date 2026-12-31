@@ -2,6 +2,7 @@ package remotecache
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"testing"
@@ -90,6 +91,27 @@ func TestNewTestCache(t *testing.T) {
 		}
 		wg.Wait()
 	})
+}
+
+func TestRemoteCacheRunDelegatesThroughWrappers(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	stopped := errors.New("backend stopped")
+	client := &RemoteCache{client: &encryptedCacheStorage{cache: &prefixCacheStorage{
+		cache: &backgroundCacheStorage{CacheStorage: NewFakeCacheStorage(), stopped: stopped},
+	}}}
+
+	require.ErrorIs(t, client.Run(ctx), stopped)
+}
+
+type backgroundCacheStorage struct {
+	CacheStorage
+	stopped error
+}
+
+func (s *backgroundCacheStorage) Run(context.Context) error {
+	return s.stopped
 }
 
 func TestInvalidCacheTypeReturnsError(t *testing.T) {

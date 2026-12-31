@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/bradfitz/gomemcache/memcache"
+	"github.com/grafana/gomemcache/memcache"
 
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -19,9 +19,17 @@ type memcachedStorage struct {
 }
 
 func newMemcachedStorage(opts *setting.RemoteCacheSettings) *memcachedStorage {
-	return &memcachedStorage{
-		c: memcache.New(opts.ConnStr),
-	}
+	client := memcache.New(opts.ConnStr)
+	// Keep the TCP dial and socket timeouts used by the upstream client.
+	client.Timeout = 500 * time.Millisecond
+	client.ConnectTimeout = client.Timeout
+	return &memcachedStorage{c: client}
+}
+
+func (s *memcachedStorage) Run(ctx context.Context) error {
+	defer s.c.Close()
+	<-ctx.Done()
+	return ctx.Err()
 }
 
 func newItem(sid string, data []byte, expire int32) *memcache.Item {

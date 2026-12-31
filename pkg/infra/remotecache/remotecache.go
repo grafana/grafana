@@ -99,8 +99,11 @@ func (ds *RemoteCache) Delete(ctx context.Context, key string) error {
 
 // Run starts the backend processes for cache clients.
 func (ds *RemoteCache) Run(ctx context.Context) error {
-	// create new interface if more clients need GC jobs
-	backgroundjob, ok := ds.client.(registry.BackgroundService)
+	return runCacheStorage(ctx, ds.client)
+}
+
+func runCacheStorage(ctx context.Context, cache CacheStorage) error {
+	backgroundjob, ok := cache.(registry.BackgroundService)
 	if ok {
 		return backgroundjob.Run(ctx)
 	}
@@ -136,6 +139,10 @@ func createClient(opts *setting.RemoteCacheSettings, sqlstore db.DB, secretsServ
 type encryptedCacheStorage struct {
 	cache          CacheStorage
 	secretsService encryptionService
+}
+
+func (pcs *encryptedCacheStorage) Run(ctx context.Context) error {
+	return runCacheStorage(ctx, pcs.cache)
 }
 
 type encryptionService interface {
@@ -176,4 +183,8 @@ func (pcs *prefixCacheStorage) Set(ctx context.Context, key string, value []byte
 }
 func (pcs *prefixCacheStorage) Delete(ctx context.Context, key string) error {
 	return pcs.cache.Delete(ctx, pcs.prefix+key)
+}
+
+func (pcs *prefixCacheStorage) Run(ctx context.Context) error {
+	return runCacheStorage(ctx, pcs.cache)
 }

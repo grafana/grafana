@@ -27,7 +27,6 @@ import (
 	_ "github.com/aws/aws-sdk-go-v2/service/secretsmanager/types"
 	_ "github.com/aws/aws-sdk-go-v2/service/sts"
 	_ "github.com/beevik/etree"
-	_ "github.com/bradfitz/gomemcache/memcache"
 	_ "github.com/centrifugal/centrifuge"
 	_ "github.com/charmbracelet/bubbles/textinput"
 	_ "github.com/charmbracelet/bubbletea"
