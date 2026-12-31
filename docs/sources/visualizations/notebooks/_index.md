@@ -41,6 +41,7 @@ You can search the page by notebook title, and filter by tags or by notebooks yo
 Each notebook row includes an **Edit** button and a menu where you can access the following actions:
 
 - Copy a shareable link
+- [Duplicate the notebook](#duplicate-a-notebook)
 - Export by copying the raw Markdown
 - Export by downloading a .md file
 - Export as a PDF, when a compatible image renderer is available
@@ -71,6 +72,19 @@ When you export a notebook as raw Markdown or in an .md file, panels render as J
 ```
 
 PDF exports retain the rendered visualizations.
+
+### Duplicate a notebook
+
+Duplicate a notebook to reuse its blocks, tags, and time settings without changing the original.
+This requires the permission to create notebooks.
+
+To duplicate a notebook, do one of the following:
+
+- On the **Notebooks** page, open **More actions** on the notebook's row and click **Duplicate**.
+- In an open notebook, open **More actions** in the toolbar and click **Duplicate**.
+
+Grafana opens the copy in edit mode and adds the prefix **Copy of** to its title.
+The copy uses the same data sources and linked library panels. Grafana doesn't copy the original notebook's version history.
 
 ## Add notebooks
 
