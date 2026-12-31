@@ -123,7 +123,7 @@ func ProvideAuthZClients(
 		if err != nil {
 			return nil, err
 		}
-		var legacyAccessClient legacyclient.LegacyUserPermissionsClient = rbacClient.LegacyUserPermissionsClient
+		legacyAccessClient := rbacClient.LegacyUserPermissionsClient
 		if binder, ok := acService.(legacypermissions.EmbeddedLegacyCheckClientBinder); ok {
 			legacyAccessClient, err = binder.BindEmbeddedLegacyCheck(func(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
 				//nolint:staticcheck // Forward the legacy RPC over the configured RBAC connection.
