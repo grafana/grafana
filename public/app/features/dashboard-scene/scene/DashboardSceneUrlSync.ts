@@ -1,6 +1,12 @@
 import { Subscription, type Unsubscribable } from 'rxjs';
 
-import { type SceneObjectUrlSyncHandler, type SceneObjectUrlValues, type VizPanel } from '@grafana/scenes';
+import {
+  sceneGraph,
+  SceneGridLayout,
+  type SceneObjectUrlSyncHandler,
+  type SceneObjectUrlValues,
+  type VizPanel,
+} from '@grafana/scenes';
 
 import { openPanelEditor } from '../panel-edit/openPanelEditor';
 import { createDashboardEditViewFor } from '../settings/createDashboardEditViewFor';
@@ -11,7 +17,7 @@ import { findEditPanel, getLibraryPanelBehavior } from '../utils/utils';
 import { type DashboardScene } from './DashboardScene';
 import { type LibraryPanelBehavior } from './LibraryPanelBehavior';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from './UnconfiguredPanel';
-import { DefaultGridLayoutManager } from './layout-default/DefaultGridLayoutManager';
+import { RowItem } from './layout-rows/RowItem';
 import { refuseWhilePlanning } from './refuseWhilePlanning';
 import { isFullDashboardEditing, type DashboardSceneState } from './types/dashboard';
 
@@ -26,6 +32,7 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
   private _heldEditPanelId?: string;
   private _editPanelRequest?: Promise<void>;
   private _libPanelSub?: Unsubscribable;
+  private _wantsAutoFitPanels = false;
 
   constructor(private _scene: DashboardScene) {}
 
@@ -77,12 +84,39 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
     this._libPanelSub = undefined;
   }
 
-  private getAutoFitPanels(): string | undefined {
-    if (this._scene.state.body instanceof DefaultGridLayoutManager) {
-      return this._scene.state.body.state.grid.state.UNSAFE_fitPanels ? 'true' : undefined;
-    }
+  private getGridLayouts(): SceneGridLayout[] {
+    return sceneGraph
+      .findAllObjects(this._scene.state.body, (obj) => obj instanceof SceneGridLayout)
+      .filter((obj): obj is SceneGridLayout => obj instanceof SceneGridLayout);
+  }
 
-    return undefined;
+  private canAutoFitGrid(grid: SceneGridLayout): boolean {
+    let current = grid.parent;
+    while (current) {
+      // RowContainer only grows when fillScreen is enabled; a fitted SceneGridLayout
+      // measures its wrapper height and renders no panels at 0px.
+      if (current instanceof RowItem && !current.state.fillScreen) {
+        return false;
+      }
+      current = current.parent;
+    }
+    return true;
+  }
+
+  public syncAutoFitPanels(): void {
+    const grids = this.getGridLayouts();
+    for (const grid of grids) {
+      const UNSAFE_fitPanels = this._wantsAutoFitPanels && this.canAutoFitGrid(grid);
+      if (Boolean(grid.state.UNSAFE_fitPanels) !== UNSAFE_fitPanels) {
+        grid.setState({ UNSAFE_fitPanels });
+      }
+    }
+  }
+
+  private getAutoFitPanels(): string | undefined {
+    return this._wantsAutoFitPanels || this.getGridLayouts().some((grid) => grid.state.UNSAFE_fitPanels)
+      ? 'true'
+      : undefined;
   }
 
   updateFromUrl(values: SceneObjectUrlValues): void {
@@ -194,14 +228,8 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
       update.shareView = undefined;
     }
 
-    const layout = this._scene.state.body;
-    if (layout instanceof DefaultGridLayoutManager) {
-      const UNSAFE_fitPanels = typeof values.autofitpanels === 'string';
-
-      if (!!layout.state.grid.state.UNSAFE_fitPanels !== UNSAFE_fitPanels) {
-        layout.state.grid.setState({ UNSAFE_fitPanels });
-      }
-    }
+    this._wantsAutoFitPanels = typeof values.autofitpanels === 'string';
+    this.syncAutoFitPanels();
 
     if (Object.keys(update).length > 0) {
       this._scene.setState(update);
