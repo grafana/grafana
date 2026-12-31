@@ -335,6 +335,19 @@ describe('fieldReducer.ts', () => {
     });
   });
 
+  describe('NaN values', () => {
+    it.each`
+      reducer               | expected
+      ${ReducerID.median}   | ${3}
+      ${ReducerID.p50}      | ${4}
+      ${ReducerID.variance} | ${2.5}
+    `('$reducer should skip NaN like mean does', ({ reducer, expected }) => {
+      const field = createField('x', [4, NaN, 1, 5, 2]);
+
+      expect(reduce(field, reducer)).toBe(expected);
+    });
+  });
+
   describe('getFieldTypeForReducer', () => {
     it.each`
       reducer            | expectedType
