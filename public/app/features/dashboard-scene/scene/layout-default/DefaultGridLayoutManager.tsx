@@ -145,7 +145,7 @@ export class DefaultGridLayoutManager
       this._subs.add(
         this.subscribeToEvent(SceneGridLayoutDragStartEvent, ({ payload: { evt, panel } }) => {
           const gridItem = panel.parent;
-          if (gridItem instanceof DashboardGridItem) {
+          if (gridItem instanceof DashboardGridItem && !isRepeatCloneOrChildOf(gridItem)) {
             getLayoutOrchestratorFor(this)?.startDraggingSync(evt, gridItem);
           }
         })

@@ -22,7 +22,6 @@ import { remapQuestionSources } from '../../questions/questionSources';
 import { serializeRowsLayout } from '../../serialization/layoutSerializers/RowsLayoutSerializer';
 import { dashboardSceneGraph, type PanelIdGenerator } from '../../utils/dashboardSceneGraph';
 import { getDashboardSceneFor } from '../../utils/utils';
-import { AutoGridItem } from '../layout-auto-grid/AutoGridItem';
 import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutManager';
@@ -121,18 +120,7 @@ export class RowsLayoutManager
       collapse: false,
     });
 
-    // Convert AutoGridItem to DashboardGridItem if needed
-    if (gridItem instanceof AutoGridItem) {
-      const vizPanel = gridItem.state.body;
-      const newGridItem = new DashboardGridItem({
-        body: vizPanel.clone(),
-        width: 12,
-        height: 8,
-      });
-      newLayout.addGridItem(newGridItem);
-    } else if (gridItem instanceof DashboardGridItem) {
-      newLayout.addGridItem(gridItem);
-    }
+    newLayout.addGridItem(gridItem);
 
     // Add the row to this layout
     this.setState({ rows: [...this.state.rows, newRow], isDropTarget: false });

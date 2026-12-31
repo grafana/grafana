@@ -1,4 +1,5 @@
 import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createElement, Fragment } from 'react';
 import { of } from 'rxjs';
 import { render } from 'test/test-utils';
@@ -33,6 +34,7 @@ import {
   VizPanel,
   VizPanelMenu,
 } from '@grafana/scenes';
+import { mockComboboxRect } from '@grafana/test-utils';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { setupDataSources } from 'app/features/alerting/unified/testSetup/datasources';
 import { mockDataSource } from 'app/features/alerting/unified/testSetup/mockDataSource';
@@ -52,11 +54,13 @@ import { AutoGridItem } from '../scene/layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../scene/layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../scene/layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
+import { getDashboardGridItemOptions } from '../scene/layout-default/DashboardGridItemEditor';
 import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
 import { PanelTimeRange } from '../scene/panel-timerange/PanelTimeRange';
 import { setupPanelNotices } from '../scene/setupPanelNotices';
 import { vizPanelToPanel } from '../serialization/transformSceneToSaveModel';
 import { VizPanelEditableElement } from '../sidebar/VizPanelEditableElement';
+import { DashboardEditActionEvent, type DashboardEditActionEventPayload } from '../sidebar/events';
 import { findVizPanelByKey } from '../utils/findVizPanel';
 import { getQueryRunnerFor } from '../utils/getQueryRunnerFor';
 import { DashboardInteractions } from '../utils/interactions';
@@ -142,7 +146,10 @@ registerRuntimePanelPlugin({ pluginId: OTHER_HISTORY_VIZ, plugin: getPanelPlugin
 let deactivate: CancelActivationHandler | undefined;
 
 describe('PanelEditor', () => {
-  beforeAll(() => standardTransformersRegistry.setInit(getStandardTransformers));
+  beforeAll(() => {
+    standardTransformersRegistry.setInit(getStandardTransformers);
+    mockComboboxRect();
+  });
   afterEach(() => {
     if (deactivate) {
       deactivate();
@@ -792,6 +799,65 @@ describe('PanelEditor', () => {
         [8, 24],
       ]);
     });
+
+    it.each([
+      {
+        option: 'the repeat direction',
+        initial: { variableName: 'server', repeatDirection: 'v' as const, width: 12, height: 24 },
+        change: () => userEvent.click(screen.getByRole('radio', { name: 'Horizontal' })),
+        inEditor: { variableName: 'server', repeatDirection: 'h', width: 12, height: 24 },
+        onDashboard: { variableName: 'server', repeatDirection: 'h', width: 24, height: 8 },
+      },
+      {
+        option: 'the variable to repeat by',
+        initial: { variableName: undefined, repeatDirection: undefined, width: 12, height: 8 },
+        change: async () => {
+          await userEvent.click(screen.getByLabelText(/^Repeat by variable/));
+          await userEvent.click(await screen.findByRole('option', { name: 'server' }));
+        },
+        inEditor: { variableName: 'server', repeatDirection: 'h', width: 24, height: 8 },
+        onDashboard: { variableName: 'server', repeatDirection: 'h', width: 24, height: 8 },
+      },
+    ])(
+      'undo and redo of $option restore the size, in the editor and on the dashboard',
+      async ({ initial, change, inEditor, onDashboard }) => {
+        const { panel, layoutItem, openEditor, backToDashboard } = setupHistory(
+          (body) => new DashboardGridItem({ body, x: 0, y: 0, itemHeight: 8, ...initial })
+        );
+        const getRepeat = () => {
+          const { variableName, repeatDirection, width, height } = layoutItem.state;
+          return { variableName, repeatDirection, width, height };
+        };
+        const editActions: DashboardEditActionEventPayload[] = [];
+        openEditor();
+        layoutItem.subscribeToEvent(DashboardEditActionEvent, ({ payload }) => editActions.push(payload));
+        render(
+          createElement(
+            Fragment,
+            null,
+            ...getDashboardGridItemOptions(layoutItem)[0].items.map((item) => item.renderElement())
+          )
+        );
+
+        await change();
+        expect(getRepeat()).toEqual(inEditor);
+
+        act(() => editActions[0].undo());
+        expect(getRepeat()).toEqual(initial);
+
+        act(() => editActions[0].perform());
+        expect(getRepeat()).toEqual(inEditor);
+
+        act(() => {
+          panel.setState({ title: 'CPU edited' });
+          backToDashboard();
+        });
+        expect(getRepeat()).toEqual(onDashboard);
+
+        act(() => editActions[0].undo());
+        expect(getRepeat()).toEqual(initial);
+      }
+    );
 
     it('re-renders the grid on undo and redo so it lays out the restored size', () => {
       const { dashboard, panel, layoutItem, openEditor, backToDashboard } = setupHistory(

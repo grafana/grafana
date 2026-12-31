@@ -6,8 +6,9 @@ import { test, expect } from '../fixtures';
 import { dragAndDrop, expectNoUnsavedChanges, flows, startPointerDrag } from '../helpers';
 
 import { buildDashboardRowsWithAutoGridsSpec } from './fixtures/dashboard-rows-with-auto-grids-spec';
-import { COLLAPSED_ROW, expectRowsToHold } from './helpers/assertions';
-import { getPanelHalfPoint } from './helpers/utils';
+import { buildDashboardRowsWithCustomGridSpec } from './fixtures/dashboard-rows-with-custom-grid-spec';
+import { COLLAPSED_ROW, expectPanelBoxesToBe, expectRowsToHold } from './helpers/assertions';
+import { getPanelBoxes, getPanelHalfPoint } from './helpers/utils';
 
 test.use({
   viewport: { width: 1920, height: 1080 },
@@ -106,6 +107,52 @@ test.describe('Dashboard panels cross-row drag and drop', { tag: ['@dashboards']
 
     await flows.dashboards.saveDashboard(page, controls);
     await expectRowsToHold(rows, panels, insertedAfter);
+    await controls.enterEditMode();
+    await expectNoUnsavedChanges(controls);
+  });
+
+  test('undoes a panel moved out of a custom grid in one step, after which it can be moved again', async ({
+    page,
+    request,
+    selectors,
+    controls,
+    rows,
+    panels,
+  }) => {
+    await flows.dashboards.createAndOpenDashboard({
+      page,
+      request,
+      selectors,
+      spec: buildDashboardRowsWithCustomGridSpec,
+    });
+    await controls.enterEditMode();
+    const initialRows = { 'Row A': ['A1'], 'Row B': ['B1', 'B2', 'B3'] };
+    const movedRows = { 'Row A': ['A1', 'B1'], 'Row B': ['B2', 'B3'] };
+    await expectRowsToHold(rows, panels, initialRows);
+    const initialBoxes = await getPanelBoxes(panels, ['A1', 'B1', 'B2', 'B3']);
+
+    const moveToRowA = async () => {
+      const drag = await startPointerDrag(page, 'panel "B1"', panels.getHeader('B1'));
+      await drag.moveToPoint(await getPanelHalfPoint(panels, 'A1', 'left'));
+      await drag.moveToPoint(await getPanelHalfPoint(panels, 'A1', 'right'));
+      await drag.drop();
+      await expectRowsToHold(rows, panels, movedRows);
+    };
+
+    await moveToRowA();
+    await controls.undo();
+    await expectRowsToHold(rows, panels, initialRows);
+    await expectPanelBoxesToBe(panels, initialBoxes);
+    await expect(controls.getUndoButton()).toBeDisabled();
+
+    await controls.redo();
+    await expectRowsToHold(rows, panels, movedRows);
+    await controls.undo();
+    await expectRowsToHold(rows, panels, initialRows);
+
+    await moveToRowA();
+    await flows.dashboards.saveDashboard(page, controls);
+    await expectRowsToHold(rows, panels, movedRows);
     await controls.enterEditMode();
     await expectNoUnsavedChanges(controls);
   });

@@ -199,6 +199,14 @@ describe('RowRepeaterBehavior', () => {
       expect(row1.state.y).toBe(10);
       expect(row2.state.y).toBe(11);
     });
+
+    it('Should keep the row at the bottom below the repeated rows', () => {
+      const rowAtTheBottom = grid.state.children[6] as SceneGridRow;
+
+      expect(rowAtTheBottom.state.title).toBe('Row at the bottom');
+      expect(rowAtTheBottom.state.y).toBe(15);
+      expect(rowAtTheBottom.state.children[0].state.y).toBe(16);
+    });
   });
 
   describe('Given a scene with empty variable', () => {

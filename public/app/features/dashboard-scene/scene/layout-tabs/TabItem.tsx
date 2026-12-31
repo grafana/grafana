@@ -34,6 +34,7 @@ import { AutoGridLayout } from '../layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { RowsLayoutManager } from '../layout-rows/RowsLayoutManager';
+import { removeLayoutItem } from '../layouts-shared/layoutItems';
 import { clearClipboard } from '../layouts-shared/paste';
 import { scrollCanvasElementIntoView } from '../layouts-shared/scrollCanvasElementIntoView';
 import { getLayoutSwitchCallbacks } from '../layouts-shared/utils';
@@ -262,10 +263,10 @@ export class TabItem
   public draggedGridItemOutside?(gridItem: SceneGridItemLike): void {
     // Remove from source layout
     if (gridItem instanceof DashboardGridItem || gridItem instanceof AutoGridItem) {
-      const layout = gridItem.parent;
+      const layout = sceneGraph.getLayout(gridItem);
       if (gridItem instanceof DashboardGridItem && layout instanceof SceneGridLayout) {
-        const newChildren = layout.state.children.filter((child) => child !== gridItem);
-        layout.setState({ children: newChildren });
+        removeLayoutItem(gridItem);
+        layout.forceRender();
       } else if (gridItem instanceof AutoGridItem && layout instanceof AutoGridLayout) {
         const newChildren = layout.state.children.filter((child) => child !== gridItem);
         layout.setState({ children: newChildren });

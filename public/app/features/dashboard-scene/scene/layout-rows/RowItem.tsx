@@ -33,6 +33,7 @@ import { AutoGridItem } from '../layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager';
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
+import { removeLayoutItem } from '../layouts-shared/layoutItems';
 import { clearClipboard } from '../layouts-shared/paste';
 import { scrollCanvasElementIntoView } from '../layouts-shared/scrollCanvasElementIntoView';
 import { getLayoutSwitchCallbacks } from '../layouts-shared/utils';
@@ -250,7 +251,7 @@ export class RowItem
   public draggedGridItemOutside?(gridItem: SceneGridItemLike): void {
     // Remove from source layout
     if (gridItem instanceof DashboardGridItem || gridItem instanceof AutoGridItem) {
-      const layout = gridItem.parent;
+      const layout = sceneGraph.getLayout(gridItem);
       if (gridItem instanceof DashboardGridItem && layout instanceof SceneGridLayout) {
         // Toggle isDraggable off to force react-grid-layout to exit drag mode
         // This clears react-grid-layout's internal drag state
@@ -260,8 +261,7 @@ export class RowItem
           layout.setState({ isDraggable: false });
         }
 
-        const newChildren = layout.state.children.filter((child) => child !== gridItem);
-        layout.setState({ children: newChildren });
+        removeLayoutItem(gridItem);
 
         // Restore isDraggable after a microtask to ensure react-grid-layout processes the change
         if (wasDraggable) {
