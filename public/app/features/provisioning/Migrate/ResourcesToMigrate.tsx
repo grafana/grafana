@@ -29,8 +29,8 @@ interface Props {
    */
   folders: FolderRow[];
   /**
-   * Resource-less ancestors of `folders`, shown only so subfolders nest under
-   * their parents. They are never selectable on their own.
+   * Resource-less ancestors of `folders`, shown so subfolders nest under their
+   * parents. They are selectable, which selects everything beneath them.
    */
   containers?: FolderRow[];
   selectedFolderUids: Set<string>;
@@ -56,10 +56,12 @@ interface Props {
 /**
  * Foldable, searchable tree of folders that hold resources to migrate. Only whole
  * folders can be selected; selecting a folder also selects every folder beneath
- * it, and the resources inside are shown but move with their folder. A folder that
- * holds unsupported resources, or sits under one, carries a `warning` on its row but can still be
- * selected. The migrate footer action hands the selection to the migrate drawer. The hook only surfaces folders with
- * unmanaged resources somewhere beneath them, so empty and already-managed
+ * it. Those folders move with it, so they cannot be deselected on their own.
+ * Selecting or deselecting a folder never changes the folders above it. The
+ * resources inside are shown but move with their folder. A folder that holds unsupported resources, or sits under one,
+ * carries a `warning` on its row but can still be selected. The migrate footer
+ * action hands the selection to the migrate drawer. The hook only surfaces folders
+ * with unmanaged resources somewhere beneath them, so empty and already-managed
  * folders never appear here.
  */
 export function ResourcesToMigrate({
@@ -98,9 +100,28 @@ export function ResourcesToMigrate({
     return uidsByFolder;
   }, [tree]);
 
+  // Each folder with the folders above it, topmost first.
+  const pathUids = useMemo(() => {
+    const pathsByFolder = new Map<string, string[]>();
+    const walk = (node: FolderNode, above: string[]) => {
+      const path = [...above, node.row.uid];
+      pathsByFolder.set(node.row.uid, path);
+      node.children.forEach((child) => walk(child, path));
+    };
+    tree.forEach((node) => walk(node, []));
+    return pathsByFolder;
+  }, [tree]);
+
   const setSubtreesSelected = (rootUids: string[], selected: boolean) => {
     const folderUids = new Set(rootUids.flatMap((uid) => subtreeUids.get(uid) ?? [uid]));
     onSetFoldersSelected([...folderUids], selected);
+  };
+
+  // A folder under a selected folder moves with it. Clearing it means clearing the topmost
+  // selected folder above it, with everything beneath that folder.
+  const clearSubtrees = (uids: string[]) => {
+    const roots = uids.map((uid) => (pathUids.get(uid) ?? [uid]).find((u) => selectedFolderUids.has(u)) ?? uid);
+    setSubtreesSelected(roots, false);
   };
 
   // While searching, the folders leading to a match open so it is visible
@@ -140,7 +161,8 @@ export function ResourcesToMigrate({
   // pages, not just the page on screen — matching standard table behaviour
   // where search narrows the target but pagination doesn't. It never reaches
   // past the filter to tick the whole instance, except for the subfolders of a
-  // matching folder, which a folder tick selects too.
+  // matching folder, which a folder tick selects too. A folder that is on screen
+  // only as the path to a match is left alone.
   const filteredFolderUids = selectableUids(filtered);
   const allFilteredSelected =
     filteredFolderUids.length > 0 && filteredFolderUids.every((uid) => selectedFolderUids.has(uid));
@@ -170,7 +192,8 @@ export function ResourcesToMigrate({
         </Text>
         <Text color="secondary" variant="bodySmall">
           <Trans i18nKey="provisioning.migrate.resources-to-migrate-subtitle">
-            Pick whole folders to migrate. Selecting a folder also selects everything in its subfolders.
+            Pick whole folders to migrate. Selecting a folder also selects everything inside it. To migrate a subfolder
+            on its own, select it without its parent folder. It becomes a top-level folder in the repository.
           </Trans>
         </Text>
       </Stack>
@@ -238,7 +261,9 @@ export function ResourcesToMigrate({
           <div className={styles.selectAllRow}>
             <Checkbox
               value={allFilteredSelected}
-              onChange={() => setSubtreesSelected(filteredFolderUids, !allFilteredSelected)}
+              onChange={() =>
+                allFilteredSelected ? clearSubtrees(filteredFolderUids) : setSubtreesSelected(filteredFolderUids, true)
+              }
               label={t('provisioning.migrate.resources-select-all', 'Select all')}
             />
           </div>
@@ -250,7 +275,6 @@ export function ResourcesToMigrate({
               expanded={visibleExpanded}
               selectedFolderUids={selectedFolderUids}
               onToggleExpanded={toggleExpanded}
-              subtreeUids={subtreeUids}
               onSetFolderSelected={(uid, selected) => setSubtreesSelected([uid], selected)}
             />
           ))}
