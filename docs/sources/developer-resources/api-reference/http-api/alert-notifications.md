@@ -1348,6 +1348,17 @@ When you migrate, consider the following differences:
 - **Provenance:** Instead of sending the `X-Disable-Provenance` request header, set `metadata.annotations["grafana.com/provenance"]` to `"api"` when you want a resource locked from UI edits.
 - **Alert rules:** Alert rules and recording rules are managed through the [Alert rules HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/alert-rules/).
 
+## Reuse resources exported from Grafana 12
+
+Grafana 12 serves receivers, routing trees, template groups, and time intervals as `v0alpha1`. Alpha versions can change between releases. To learn more, refer to [API structure in Grafana](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/apis/).
+
+Before you send those exports to `v0alpha1` or `v1beta1` on a newer instance, consider the following differences:
+
+- **Provenance:** Grafana 12 sets `metadata.annotations["grafana.com/provenance"]` to `"none"` when a resource isn't provisioned. Grafana now leaves the annotation out, and treats `"none"` in a request as no provenance.
+- **Status:** Exports from Grafana 12.2 and earlier include an empty `status`, which these resources no longer have. Grafana ignores it and returns a warning. Clients that use strict field validation, such as `kubectl`, get an error instead, so remove `status` or use `kubectl` with `--validate=warn`.
+- **Name:** To create a resource, remove `metadata.name`. Names from Grafana 12 can contain uppercase letters, which aren't valid for new resources.
+- **Resource version:** To update a resource, set `metadata.resourceVersion` to the current value on the target instance.
+
 ## Related resources
 
 Use the following resources to keep working with Grafana Alerting APIs:
