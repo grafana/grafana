@@ -7,6 +7,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestReadClassicProvisioningDashboardsWaitForReady(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		config   string
+		expected bool
+	}{
+		{name: "defaults to off"},
+		{name: "enabled", config: "[classic_provisioning]\ndashboards_wait_for_ready = true\n", expected: true},
+		{name: "disabled", config: "[classic_provisioning]\ndashboards_wait_for_ready = false\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := NewCfgFromBytes([]byte(tc.config))
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, cfg.ClassicProvisioningDashboardsWaitForReady)
+		})
+	}
+
+	t.Run("environment overrides the default", func(t *testing.T) {
+		t.Setenv("GF_CLASSIC_PROVISIONING_DASHBOARDS_WAIT_FOR_READY", "true")
+		cfg := NewCfg()
+		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
+		assert.True(t, cfg.ClassicProvisioningDashboardsWaitForReady)
+	})
+}
+
 func TestReadProvisioningResources(t *testing.T) {
 	t.Run("defaults when [provisioning] resources is unset", func(t *testing.T) {
 		cfg, err := NewCfgFromBytes([]byte(``))

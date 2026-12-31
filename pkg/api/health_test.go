@@ -1,16 +1,21 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/db/dbtest"
 	"github.com/grafana/grafana/pkg/infra/localcache"
+	"github.com/grafana/grafana/pkg/infra/serverready"
+	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/web"
 )
@@ -170,6 +175,102 @@ func TestHealthAPI_DatabaseHealthCached(t *testing.T) {
 	require.True(t, healthy.(bool))
 }
 
+func TestHealthAPI_APIServerReadiness(t *testing.T) {
+	m, hs := setupHealthAPITestEnvironment(t)
+	hs.Cfg.Anonymous.HideVersion = true
+	provider := &healthRestConfigProvider{}
+	hs.clientConfigProvider = provider
+
+	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)
+	rec := httptest.NewRecorder()
+	m.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	require.JSONEq(t, `{"database":"ok","apiserver":"not ready"}`, rec.Body.String())
+
+	provider.ready.Store(true)
+	rec = httptest.NewRecorder()
+	m.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `{"database":"ok"}`, rec.Body.String())
+}
+
+func TestHTTPServerWaitForReadiness(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, hs := setupHealthAPITestEnvironment(t)
+		hs.serverReady = serverready.ProvideService()
+		provider := &healthRestConfigProvider{}
+		hs.clientConfigProvider = provider
+		hs.CacheService.Set("db-healthy", false, time.Minute)
+
+		ready := make(chan error, 1)
+		go func() { ready <- hs.serverReady.Wait(t.Context()) }()
+		checkerDone := make(chan struct{})
+		go func() {
+			hs.waitForReadiness(t.Context())
+			close(checkerDone)
+		}()
+		synctest.Wait()
+		require.Empty(t, ready)
+
+		hs.CacheService.Set("db-healthy", true, time.Minute)
+		time.Sleep(time.Second)
+		synctest.Wait()
+		require.Empty(t, ready)
+
+		provider.ready.Store(true)
+		time.Sleep(time.Second)
+		require.NoError(t, <-ready)
+		<-checkerDone
+
+		provider.ready.Store(false)
+		require.NoError(t, hs.serverReady.Wait(t.Context()))
+	})
+}
+
+func TestHTTPServerWaitForReadinessCancellation(t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		alreadyCanceled bool
+	}{
+		{name: "waiting"},
+		{name: "before checking", alreadyCanceled: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				_, hs := setupHealthAPITestEnvironment(t)
+				hs.serverReady = serverready.ProvideService()
+				hs.CacheService.Set("db-healthy", tt.alreadyCanceled, time.Minute)
+				ctx, cancel := context.WithCancel(t.Context())
+				if tt.alreadyCanceled {
+					cancel()
+				}
+
+				waitCtx, cancelWait := context.WithCancel(t.Context())
+				defer cancelWait()
+				ready := make(chan error, 1)
+				go func() { ready <- hs.serverReady.Wait(waitCtx) }()
+				checkerDone := make(chan struct{})
+				go func() {
+					hs.waitForReadiness(ctx)
+					close(checkerDone)
+				}()
+				synctest.Wait()
+				cancel()
+				<-checkerDone
+				synctest.Wait()
+				require.Empty(t, ready)
+			})
+		})
+	}
+}
+
+type healthRestConfigProvider struct {
+	apiserver.DirectRestConfigProvider
+	ready atomic.Bool
+}
+
+func (p *healthRestConfigProvider) IsReady() bool { return p.ready.Load() }
+
 func setupHealthAPITestEnvironment(t *testing.T, cbs ...func(*setting.Cfg)) (*web.Mux, *HTTPServer) {
 	t.Helper()
 
@@ -179,7 +280,7 @@ func setupHealthAPITestEnvironment(t *testing.T, cbs ...func(*setting.Cfg)) (*we
 		cb(cfg)
 	}
 	hs := &HTTPServer{
-		CacheService: localcache.New(5*time.Minute, 10*time.Minute),
+		CacheService: localcache.New(5*time.Minute, 0),
 		Cfg:          cfg,
 		SQLStore:     dbtest.NewFakeDB(),
 	}

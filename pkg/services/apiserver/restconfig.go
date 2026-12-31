@@ -106,7 +106,7 @@ func (e *eventualRestConfigProvider) DirectlyServeHTTP(w http.ResponseWriter, r 
 func (e *eventualRestConfigProvider) IsReady() bool {
 	select {
 	case <-e.ready:
-		return true
+		return e.cfg.IsReady()
 	default:
 		return false
 	}
