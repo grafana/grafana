@@ -1038,10 +1038,10 @@ func (s *server) Stop(ctx context.Context) error {
 	return nil
 }
 
-// Old value indicates an update -- otherwise a create
+// A previous storage response indicates an update.
 //
 //nolint:gocyclo
-func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resourcepb.ResourceKey, rv int64, value, oldValue []byte) (*WriteEvent, *resourcepb.ErrorResult) {
+func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resourcepb.ResourceKey, rv int64, value []byte, previous *BackendReadResponse) (*WriteEvent, *resourcepb.ErrorResult) {
 	tmp := &unstructured.Unstructured{}
 	err := tmp.UnmarshalJSON(value)
 	if err != nil {
@@ -1080,14 +1080,16 @@ func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resour
 		GUID:   uuid.NewV4().String(),
 	}
 
-	if oldValue == nil {
+	var currentRV int64
+	if previous == nil {
 		event.Type = resourcepb.WatchEvent_ADDED
 	} else {
 		event.Type = resourcepb.WatchEvent_MODIFIED
 		event.PreviousRV = rv
+		currentRV = previous.ResourceVersion
 
 		temp := &unstructured.Unstructured{}
-		err = temp.UnmarshalJSON(oldValue)
+		err = temp.UnmarshalJSON(previous.Value)
 		if err != nil {
 			return nil, AsErrorResult(err)
 		}
@@ -1095,11 +1097,6 @@ func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resour
 		if err != nil {
 			return nil, AsErrorResult(err)
 		}
-	}
-
-	// Verify that this resource can reference secure values
-	if err := canReferenceSecureValues(ctx, obj, event.ObjectOld, s.secure); err != nil {
-		return nil, err
 	}
 
 	if key.Namespace != obj.GetNamespace() {
@@ -1134,7 +1131,7 @@ func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resour
 	}
 	// Only new names are reserved: objects saved under them earlier must stay updatable so they
 	// can be relabeled, moved or renamed away.
-	if oldValue == nil {
+	if previous == nil {
 		if errs := validation.IsReservedName(obj.GetName()); errs != nil {
 			return nil, NewBadRequestError(errs[0])
 		}
@@ -1178,6 +1175,11 @@ func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resour
 		}
 	}
 
+	if err := canReferenceSecureValues(ctx, event, currentRV, s.secure, func() *BackendReadResponse {
+		return s.backend.ReadResource(ctx, &resourcepb.ReadRequest{Key: key})
+	}); err != nil {
+		return nil, err
+	}
 	return event, nil
 }
 
@@ -1426,7 +1428,7 @@ func (s *server) update(ctx context.Context, user claims.AuthInfo, req *resource
 		return rsp, nil
 	}
 
-	event, e := s.newEvent(ctx, user, req.Key, req.ResourceVersion, req.Value, latest.Value)
+	event, e := s.newEvent(ctx, user, req.Key, req.ResourceVersion, req.Value, latest)
 	if e != nil {
 		return nil, s.rpcFailure(ctx, op, req.Key, e)
 	}

@@ -15,10 +15,12 @@ import (
 // The "CanReference" check exists to avoid writing references to secrets
 // the user should not allow granting access.  We only check it when the value changes
 func canReferenceSecureValues(ctx context.Context,
-	obj utils.GrafanaMetaAccessor,
-	old utils.GrafanaMetaAccessor,
+	event *WriteEvent,
+	currentRV int64,
 	secrets secrets.InlineSecureValueSupport,
+	readCurrent func() *BackendReadResponse,
 ) *resourcepb.ErrorResult {
+	obj := event.Object
 	secure, err := obj.GetSecureValues()
 	if err != nil || len(secure) == 0 {
 		return AsErrorResult(err)
@@ -53,22 +55,37 @@ func canReferenceSecureValues(ctx context.Context,
 		names = append(names, v.Name)
 	}
 
-	// This will call the real service to check access, converting any errors to protobuf
 	canReference := func() *resourcepb.ErrorResult {
+		// A concurrent update may have already removed a secret from this
+		// stale write. Let the caller retry with the current references.
+		if rv := event.PreviousRV; rv != 0 && ToSnowflakeRV(rv) != ToSnowflakeRV(currentRV) {
+			return AsErrorResult(conflictError(*event, "requested RV does not match current RV"))
+		}
 		slices.Sort(names)
-		names = slices.Compact(names) //
+		names = slices.Compact(names)
 		if err := secrets.CanReference(ctx, utils.ToObjectReference(obj), names...); err != nil {
+			if event.PreviousRV != 0 && readCurrent != nil {
+				latest := readCurrent()
+				if latest != nil {
+					if latest.Error != nil && latest.Error.Code == http.StatusNotFound {
+						return AsErrorResult(conflictError(*event, "resource not found"))
+					}
+					if latest.Error == nil && ToSnowflakeRV(event.PreviousRV) != ToSnowflakeRV(latest.ResourceVersion) {
+						return AsErrorResult(conflictError(*event, "requested RV does not match current RV"))
+					}
+				}
+			}
 			return AsErrorResult(err)
 		}
 		return nil
 	}
 
 	// Always check for create
-	if old == nil {
+	if event.ObjectOld == nil {
 		return canReference()
 	}
 
-	oldSecureValues, err := old.GetSecureValues()
+	oldSecureValues, err := event.ObjectOld.GetSecureValues()
 	if err != nil || len(secure) != len(oldSecureValues) {
 		return canReference()
 	}
