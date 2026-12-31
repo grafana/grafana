@@ -66,6 +66,19 @@ func (c *ResultConverter) Convert(ctx context.Context,
 				Values: vals,
 			}, nil
 		}
+
+		// Handle a numeric-wide snapshot: several numeric fields and no time
+		// field, one row, with the distinguishing values on field labels.
+		// Grouped stats queries (e.g. ServiceNow count by state) return this
+		// shape; without this branch they fall through to the wide-series
+		// check below and alerting rejects them as "type not", even though
+		// each field is a single labelled number. See #131800.
+		if frame.TimeSeriesSchema().Type == data.TimeSeriesTypeNot && isNumericWideSnapshot(frame) {
+			vals := extractNumericWideSnapshot(frame)
+			return "number set", mathexp.Results{
+				Values: vals,
+			}, nil
+		}
 	}
 
 	filtered := make([]*data.Frame, 0, len(frames))
@@ -222,26 +235,90 @@ func extractNumberSet(frame *data.Frame) ([]mathexp.Number, error) {
 	numbers := make([]mathexp.Number, frame.Rows())
 
 	for rowIdx := 0; rowIdx < frame.Rows(); rowIdx++ {
-		val, _ := frame.FloatAt(numericField, rowIdx)
+		// Seed with the numeric field's own labels: when a grouped query
+		// collapses to a single group it arrives as one labelled numeric
+		// field with no string columns, and dropping the labels would
+		// merge its alert instance into the unlabelled one. String
+		// columns below override on key collisions.
 		var labels data.Labels
+		if frame.Fields[numericField].Labels != nil {
+			labels = frame.Fields[numericField].Labels.Copy()
+		}
 		for i := 0; i < len(stringFieldIdxs); i++ {
-			if i == 0 {
+			key := stringFieldNames[i] // TODO check for duplicate string column names
+			val, ok := frame.ConcreteAt(stringFieldIdxs[i], rowIdx)
+			if !ok {
+				// A null string cell carries no label value; asserting it
+				// to string would panic on nullable string fields.
+				continue
+			}
+			if labels == nil {
 				labels = make(data.Labels)
 			}
-			key := stringFieldNames[i] // TODO check for duplicate string column names
-			val, _ := frame.ConcreteAt(stringFieldIdxs[i], rowIdx)
-			labels[key] = val.(string) // TODO check assertion / return error
+			labels[key] = val.(string)
 		}
 
 		n := mathexp.NewNumber(frame.Fields[numericField].Name, labels)
 
 		// The new value fields' configs gets pointed to the one in the original frame
 		n.Frame.Fields[0].Config = frame.Fields[numericField].Config
-		n.SetValue(&val)
+		// A null numeric cell is NoData for that row, not zero. FloatAt
+		// reports nulls as NaN with a nil error, so use NullableFloatAt
+		// and pass its pointer through.
+		if val, err := frame.Fields[numericField].NullableFloatAt(rowIdx); err == nil {
+			n.SetValue(val)
+		} else {
+			n.SetValue(nil)
+		}
 
 		numbers[rowIdx] = n
 	}
 	return numbers, nil
+}
+
+// isNumericWideSnapshot reports whether frame is a single-row frame whose
+// fields are all numeric and carry their identity in labels, with no time
+// field. A single numeric field is already handled as a number table, and
+// a multi-row frame without a time field has no defined ordering, so both
+// are excluded.
+func isNumericWideSnapshot(frame *data.Frame) bool {
+	if frame == nil || len(frame.Fields) < 2 {
+		return false
+	}
+	for _, field := range frame.Fields {
+		// frame.Rows() only reflects the first field, so check every field:
+		// a ragged frame would otherwise drop values past index 0 (or turn a
+		// shorter field into NoData) in extractNumericWideSnapshot.
+		if field.Len() != 1 || !field.Type().Numeric() {
+			return false
+		}
+	}
+	return true
+}
+
+// extractNumericWideSnapshot converts each numeric field of a numeric-wide
+// snapshot into a labelled Number, preserving the field name, labels and
+// config so alert instances stay distinguishable per group.
+func extractNumericWideSnapshot(frame *data.Frame) []mathexp.Value {
+	vals := make([]mathexp.Value, 0, len(frame.Fields))
+	for _, field := range frame.Fields {
+		var labels data.Labels
+		if field.Labels != nil {
+			labels = field.Labels.Copy()
+		}
+		n := mathexp.NewNumber(field.Name, labels)
+		n.Frame.Fields[0].Config = field.Config
+		// NullableFloatAt, not FloatAt: the latter reports a null cell
+		// as NaN with a nil error, which thresholds then read as a
+		// real (firing/resolved) value instead of NoData.
+		if val, err := field.NullableFloatAt(0); err == nil {
+			n.SetValue(val)
+		} else {
+			n.SetValue(nil)
+		}
+		vals = append(vals, n)
+	}
+	return vals
 }
 
 // WideToMany converts a data package wide type Frame to one or multiple Series. A series
