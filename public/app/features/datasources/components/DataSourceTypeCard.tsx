@@ -3,6 +3,7 @@ import { css, cx } from '@emotion/css';
 import { type DataSourcePluginMeta, type GrafanaTheme2 } from '@grafana/data';
 import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
+import { locationService } from '@grafana/runtime';
 import { Card, LinkButton, PluginSignatureBadge, useStyles2 } from '@grafana/ui';
 
 export type Props = {
@@ -16,10 +17,26 @@ export function DataSourceTypeCard({ onClick, dataSourcePlugin }: Props) {
   const learnMoreLink = dataSourcePlugin.info?.links?.length > 0 ? dataSourcePlugin.info.links[0] : null;
   const learnMoreLinkTarget = learnMoreLink?.target ?? '_blank';
 
+  const handleClick = () => {
+    if (isClickable) {
+      onClick();
+      return;
+    }
+    // Phantom enterprise plugins and unlicensed plugins cannot be set up here. Take the user
+    // to the plugin page instead of silently ignoring the click.
+    if (learnMoreLink) {
+      if (/^(https?:)?\/\//i.test(learnMoreLink.url)) {
+        window.open(learnMoreLink.url, learnMoreLinkTarget, 'noopener,noreferrer');
+      } else {
+        locationService.push(learnMoreLink.url);
+      }
+    }
+  };
+
   const styles = useStyles2(getStyles);
 
   return (
-    <Card noMargin className={cx(styles.card, 'card-parent')} onClick={isClickable ? onClick : () => {}}>
+    <Card noMargin className={cx(styles.card, 'card-parent')} onClick={handleClick}>
       {/* Name */}
       <Card.Heading
         className={styles.heading}
