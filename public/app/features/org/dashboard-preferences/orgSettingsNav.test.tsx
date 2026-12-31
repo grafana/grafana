@@ -32,4 +32,19 @@ describe('useOrgSettingsPageNav', () => {
       'Dashboards',
     ]);
   });
+
+  // The page header shows pageNav in place of the node, so it needs the node's icon.
+  it("keeps the node's icon for the page header", async () => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
+    const node = { id: 'org-settings', text: 'Default preferences', url: '/org', icon: 'sliders-v-alt' as const };
+    const wrapper = getWrapper({
+      renderWithRouter: true,
+      store: configureStore({ navIndex: { 'org-settings': node } }),
+    });
+
+    const { result } = renderHook(() => useOrgSettingsPageNav('general'), { wrapper });
+    await waitFor(() => expect(result.current).toBeDefined());
+
+    expect(result.current?.icon).toBe('sliders-v-alt');
+  });
 });
