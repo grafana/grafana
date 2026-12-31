@@ -89,6 +89,10 @@ type Settings struct {
 	// LocalFolderCacheTTL, when non-zero, adds an in-memory L1 cache in front
 	// of the remote folder cache to reduce round-trips and deserialization cost.
 	LocalFolderCacheTTL time.Duration
+	// UseResourceAccessMapper translates requests with the ResourceAccess
+	// declarations instead of the mapper. The authz.resourceAccessMapper
+	// feature toggle sets it.
+	UseResourceAccessMapper bool
 }
 
 func NewService(
@@ -120,7 +124,7 @@ func NewService(
 		logger:                   logger,
 		tracer:                   tracer,
 		metrics:                  newMetrics(reg),
-		mapper:                   NewMapperRegistry(),
+		mapper:                   NewMapperRegistryFor(settings.UseResourceAccessMapper),
 		idCache:                  newCacheWrap[store.UserIdentifiers](cache, logger, tracer, longCacheTTL),
 		permCache:                newCacheWrap[map[string]bool](cache, logger, tracer, settings.CacheTTL),
 		permDenialCache:          newCacheWrap[bool](cache, logger, tracer, settings.CacheTTL),

@@ -37,14 +37,23 @@ func cloudRBACRolesEnabled(ctx context.Context) bool {
 	)
 }
 
+// resourceAccessMapperEnabled checks whether token permissions are translated
+// with the ResourceAccess declarations instead of the mapper.
+func resourceAccessMapperEnabled(ctx context.Context) bool {
+	return openfeature.NewDefaultClient().Boolean(
+		ctx, featuremgmt.FlagAuthzResourceAccessMapper, false, openfeature.TransactionContext(ctx),
+	)
+}
+
 func ProvideRBACSync(cfg *setting.Cfg, acService accesscontrol.Service, tracer tracing.Tracer, permRegistry permreg.PermissionRegistry) *RBACSync {
 	return &RBACSync{
-		cfg:          cfg,
-		ac:           acService,
-		log:          log.New("permissions.sync"),
-		permRegistry: permRegistry,
-		tracer:       tracer,
-		mapper:       rbac.NewMapperRegistry(),
+		cfg:                  cfg,
+		ac:                   acService,
+		log:                  log.New("permissions.sync"),
+		permRegistry:         permRegistry,
+		tracer:               tracer,
+		mapper:               rbac.NewMapperRegistry(),
+		resourceAccessMapper: rbac.NewResourceAccessRegistry(),
 	}
 }
 
@@ -55,6 +64,8 @@ type RBACSync struct {
 	log          log.Logger
 	tracer       tracing.Tracer
 	mapper       rbac.MapperRegistry
+	// resourceAccessMapper replaces mapper when authz.resourceAccessMapper is on.
+	resourceAccessMapper rbac.MapperRegistry
 }
 
 func (s *RBACSync) SyncPermissionsHook(ctx context.Context, ident *authn.Identity, _ *authn.Request) error {
@@ -131,7 +142,7 @@ func (s *RBACSync) fetchPermissions(ctx context.Context, ident *authn.Identity) 
 	// from local Zanzana, the merge would have to happen here and be reconciled against the token's
 	// delegated scope.
 	if len(roles) > 0 || len(actions) > 0 || len(k8s) > 0 {
-		permissions, err := s.tokenPermissionExpander().Expand(ctx, ident.GetOrgID(), roles, actions, k8s)
+		permissions, err := s.tokenPermissionExpander(ctx).Expand(ctx, ident.GetOrgID(), roles, actions, k8s)
 		if err != nil {
 			return nil, errSyncPermissionsForbidden
 		}
@@ -154,12 +165,16 @@ func (s *RBACSync) fetchPermissions(ctx context.Context, ident *authn.Identity) 
 	return permissions, nil
 }
 
-func (s *RBACSync) tokenPermissionExpander() *rbac.TokenPermissionExpander {
-	return rbac.NewTokenPermissionExpander(s.ac, s.permRegistry, s.mapper, s.log)
+func (s *RBACSync) tokenPermissionExpander(ctx context.Context) *rbac.TokenPermissionExpander {
+	mapper := s.mapper
+	if s.resourceAccessMapper != nil && resourceAccessMapperEnabled(ctx) {
+		mapper = s.resourceAccessMapper
+	}
+	return rbac.NewTokenPermissionExpander(s.ac, s.permRegistry, mapper, s.log)
 }
 
 func (s *RBACSync) translateK8sPermissions(ctx context.Context, permissions []string) []accesscontrol.Permission {
-	return s.tokenPermissionExpander().TranslateK8sPermissions(ctx, permissions)
+	return s.tokenPermissionExpander(ctx).TranslateK8sPermissions(ctx, permissions)
 }
 
 func (s *RBACSync) cloudRolesToAddAndRemove(ctx context.Context, ident *authn.Identity) ([]string, []string, error) {
