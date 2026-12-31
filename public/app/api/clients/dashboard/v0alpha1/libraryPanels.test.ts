@@ -1,9 +1,19 @@
-import { of } from 'rxjs';
+import { type Observable, of, throwError } from 'rxjs';
 
-import { type BackendSrv, setBackendSrv } from '@grafana/runtime';
+import { type CurrentUserDTO, OrgRole } from '@grafana/data';
+import {
+  type BackendSrv,
+  type BackendSrvRequest,
+  config,
+  invalidateAPIDiscovery,
+  setBackendSrv,
+} from '@grafana/runtime';
+import { FlagKeys, setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
+import { mockLogger, setTestFlags } from '@grafana/test-utils/unstable';
 import { ManagerKind } from 'app/features/apiserver/types';
 
 import {
+  isK8sLibraryPanelsClientEnabled,
   k8sResourceToLegacyDTO,
   k8sResourceToLegacyModel,
   legacyModelToSpecAndStatus,
@@ -467,5 +477,92 @@ describe('libraryPanelsK8sClient request options', () => {
       data: { message: 'the library element has been changed by someone else' },
     });
     expect(put).not.toHaveBeenCalled();
+  });
+});
+
+describe('isK8sLibraryPanelsClientEnabled', () => {
+  const originalUser = config.bootData.user;
+  const resourceListUrl = '/apis/dashboard.grafana.app/v0alpha1';
+  const fetch = jest.fn<Observable<{ data: unknown }>, [BackendSrvRequest]>();
+  const allVerbs = ['get', 'list', 'create', 'update', 'delete', 'patch', 'watch'];
+
+  function serveResources(...resources: Array<{ name: string; verbs: string[] }>) {
+    fetch.mockImplementation(({ url }) =>
+      url === resourceListUrl
+        ? of({
+            data: { resources: resources.map((resource) => ({ ...resource, kind: 'LibraryPanel', namespaced: true })) },
+          })
+        : throwError(() => new Error(`Unexpected URL: ${url}`))
+    );
+  }
+
+  function resourceListRequests() {
+    return fetch.mock.calls.filter(([request]) => request.url === resourceListUrl).length;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+    config.bootData.user = { isSignedIn: true, orgRole: OrgRole.Viewer } as CurrentUserDTO;
+    setBackendSrv({ fetch } as unknown as BackendSrv);
+    mockLogger('grafana/runtime.apis.discovery');
+    setTestFlags({ [FlagKeys.LibraryelementsKubernetesLibraryPanels]: true });
+    setAPIDiscoveryForTesting([
+      { group: 'dashboard.grafana.app', versions: ['v1beta1', 'v0alpha1'], preferredVersion: 'v1beta1' },
+    ]);
+  });
+
+  afterEach(() => {
+    invalidateAPIDiscovery();
+    setTestFlags({});
+  });
+
+  afterAll(() => {
+    config.bootData.user = originalUser;
+  });
+
+  it('is enabled when librarypanels supports get, list, create, update and delete', async () => {
+    serveResources({ name: 'librarypanels', verbs: allVerbs });
+
+    await expect(isK8sLibraryPanelsClientEnabled()).resolves.toBe(true);
+  });
+
+  it('is disabled when librarypanels does not support delete', async () => {
+    serveResources({ name: 'librarypanels', verbs: ['get', 'list', 'create', 'update', 'patch', 'watch'] });
+
+    await expect(isK8sLibraryPanelsClientEnabled()).resolves.toBe(false);
+    expect(resourceListRequests()).toBe(1);
+  });
+
+  it('is disabled when dashboard.grafana.app/v0alpha1 does not serve librarypanels', async () => {
+    serveResources({ name: 'dashboards', verbs: allVerbs });
+
+    await expect(isK8sLibraryPanelsClientEnabled()).resolves.toBe(false);
+    expect(resourceListRequests()).toBe(1);
+  });
+
+  it('is disabled without requesting resources when dashboard.grafana.app/v0alpha1 is not served', async () => {
+    setAPIDiscoveryForTesting([{ group: 'dashboard.grafana.app', versions: ['v1beta1'], preferredVersion: 'v1beta1' }]);
+    serveResources({ name: 'librarypanels', verbs: allVerbs });
+
+    await expect(isK8sLibraryPanelsClientEnabled()).resolves.toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('is disabled while discovery cannot answer, and asks again on the next call', async () => {
+    fetch.mockReturnValueOnce(throwError(() => ({ status: 500, data: {}, config: { url: resourceListUrl } })));
+    await expect(isK8sLibraryPanelsClientEnabled()).resolves.toBe(false);
+
+    serveResources({ name: 'librarypanels', verbs: allVerbs });
+    await expect(isK8sLibraryPanelsClientEnabled()).resolves.toBe(true);
+    expect(resourceListRequests()).toBe(2);
+  });
+
+  it('is disabled without asking discovery when the feature flag is off', async () => {
+    setTestFlags({});
+    serveResources({ name: 'librarypanels', verbs: allVerbs });
+
+    await expect(isK8sLibraryPanelsClientEnabled()).resolves.toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
