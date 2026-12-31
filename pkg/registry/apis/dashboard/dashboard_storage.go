@@ -8,6 +8,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	genericregistry "k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/util/dryrun"
 
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -77,7 +78,10 @@ func (d dashboardStorageWrapper) Update(ctx context.Context, name string, objInf
 	}
 
 	obj, created, err := d.Storage.Update(ctx, name, objInfo, createValidation, updateValidation, forceAllowCreate, options)
-	if err == nil && ns.OrgID > 0 && d.live != nil {
+	if err != nil || (options != nil && dryrun.IsDryRun(options.DryRun)) {
+		return obj, created, err
+	}
+	if ns.OrgID > 0 && d.live != nil {
 		m, err := utils.MetaAccessor(obj)
 		if err == nil {
 			if err := d.live.DashboardSaved(ns.Value, name, m.GetResourceVersion()); err != nil {
@@ -94,7 +98,7 @@ func (d dashboardStorageWrapper) Delete(ctx context.Context, name string, delete
 		return nil, false, err
 	}
 	obj, async, err := d.Storage.Delete(ctx, name, deleteValidation, options)
-	if err != nil {
+	if err != nil || (options != nil && dryrun.IsDryRun(options.DryRun)) {
 		return obj, async, err
 	}
 	if ns.OrgID > 0 && d.live != nil {

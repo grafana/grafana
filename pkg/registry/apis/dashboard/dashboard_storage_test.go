@@ -51,6 +51,74 @@ func TestDashboardStorageWrapperDelete(t *testing.T) {
 		require.NoError(t, err)
 		perms.AssertNotCalled(t, "DeleteResourcePermissions", mock.Anything, mock.Anything, mock.Anything)
 	})
+
+	t.Run("broadcasts the delete to live", func(t *testing.T) {
+		perms := &acmock.MockPermissionsService{}
+		perms.On("DeleteResourcePermissions", mock.Anything, int64(1), "dash-uid").Return(nil)
+		w := newWrapper(iamapi.Features{}, perms)
+		live := &fakeDashboardActivity{}
+		w.live = live
+
+		_, _, err := w.Delete(ctx, "dash-uid", nil, &metav1.DeleteOptions{})
+		require.NoError(t, err)
+		require.Equal(t, []string{"default/dash-uid"}, live.deleted)
+	})
+
+	t.Run("dry run neither broadcasts nor deletes permissions", func(t *testing.T) {
+		perms := &acmock.MockPermissionsService{}
+		w := newWrapper(iamapi.Features{}, perms)
+		live := &fakeDashboardActivity{}
+		w.live = live
+
+		_, _, err := w.Delete(ctx, "dash-uid", nil, &metav1.DeleteOptions{DryRun: []string{metav1.DryRunAll}})
+		require.NoError(t, err)
+		require.Empty(t, live.deleted)
+		perms.AssertNotCalled(t, "DeleteResourcePermissions", mock.Anything, mock.Anything, mock.Anything)
+	})
+}
+
+func TestDashboardStorageWrapperUpdate(t *testing.T) {
+	ctx := apirequest.WithNamespace(t.Context(), "default")
+
+	update := func(t *testing.T, options *metav1.UpdateOptions) *fakeDashboardActivity {
+		t.Helper()
+		obj := &unstructured.Unstructured{}
+		obj.SetResourceVersion("42")
+		storage := grafanarest.NewMockStorage(t)
+		storage.On("Update", mock.Anything, "dash-uid", mock.Anything, mock.Anything, mock.Anything, false, options).
+			Return(obj, false, nil)
+		live := &fakeDashboardActivity{}
+		w := dashboardStorageWrapper{Storage: storage, live: live}
+
+		_, _, err := w.Update(ctx, "dash-uid", nil, nil, nil, false, options)
+		require.NoError(t, err)
+		return live
+	}
+
+	t.Run("broadcasts the save to live", func(t *testing.T) {
+		live := update(t, &metav1.UpdateOptions{})
+		require.Equal(t, []string{"default/dash-uid@42"}, live.saved)
+	})
+
+	t.Run("dry run does not broadcast", func(t *testing.T) {
+		live := update(t, &metav1.UpdateOptions{DryRun: []string{metav1.DryRunAll}})
+		require.Empty(t, live.saved)
+	})
+}
+
+type fakeDashboardActivity struct {
+	saved   []string
+	deleted []string
+}
+
+func (f *fakeDashboardActivity) DashboardSaved(ns string, uid string, rv string) error {
+	f.saved = append(f.saved, ns+"/"+uid+"@"+rv)
+	return nil
+}
+
+func (f *fakeDashboardActivity) DashboardDeleted(ns string, uid string) error {
+	f.deleted = append(f.deleted, ns+"/"+uid)
+	return nil
 }
 
 func TestDashboardStorageWrapperListHidesDrafts(t *testing.T) {
