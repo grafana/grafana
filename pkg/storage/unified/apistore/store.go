@@ -26,6 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/conversion"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/apiserver/pkg/storage"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
@@ -327,6 +328,8 @@ func (s *Storage) cleanupSecretsAfterFailedPreparation(ctx context.Context, v ob
 	return err
 }
 
+const createRollbackTimeout = 10 * time.Second
+
 // Create adds a new object at a key unless it already exists. 'ttl' is time-to-live
 // in seconds (0 means forever). If no error is returned and out is not nil, out will be
 // set to the read value from database.
@@ -396,7 +399,83 @@ func (s *Storage) Create(ctx context.Context, key string, obj runtime.Object, ou
 		})
 	}
 
-	return v.finish(ctx, nil, s.opts.SecureValues)
+	if err := v.finish(ctx, nil, s.opts.SecureValues); err != nil {
+		s.rollbackCreate(ctx, key, rkey, rsp.ResourceVersion, v)
+		return err
+	}
+	return nil
+}
+
+// rollbackCreate removes an object whose default permissions could not be set. Without this,
+// only admins can open the object and retrying the create fails because it already exists.
+func (s *Storage) rollbackCreate(ctx context.Context, key string, rkey *resourcepb.ResourceKey, rv int64, v objectForStorage) {
+	logger := logging.FromContext(ctx)
+
+	ns, err := authtypes.ParseNamespace(rkey.Namespace)
+	if err != nil {
+		logger.Error("failed to roll back create", "key", key, "err", err)
+		return
+	}
+
+	// Record the creator as the deleter, so they can find the object in the trash.
+	actingUser, ok := identity.MetadataIdentityUIDFrom(ctx)
+	if !ok {
+		if info, found := authtypes.AuthInfoFrom(ctx); found {
+			actingUser = info.GetUID()
+		}
+	}
+
+	// The request may already be canceled, and the creator has no permission to delete the object yet.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), createRollbackTimeout)
+	defer cancel()
+	ctx, _ = identity.WithServiceIdentity(ctx, ns.OrgID, func(r *identity.StaticRequester) {
+		r.Namespace = ns.Value
+	})
+
+	if err := s.deleteCreated(ctx, key, rkey, rv, v.ref.UID, actingUser); err != nil {
+		logger.Error("failed to roll back create", "key", key, "err", err)
+		return
+	}
+
+	for _, name := range v.createdSecureValues {
+		if err := s.opts.SecureValues.DeleteWhenOwnedByResource(ctx, v.ref, name); err != nil {
+			logger.Warn("unable to clean up new secure value", "name", name, "err", err)
+		}
+	}
+}
+
+// deleteCreated deletes the object with the given UID, even if it was updated after the create.
+// The UID check keeps a retry from deleting a different object that reused the name.
+func (s *Storage) deleteCreated(ctx context.Context, key string, rkey *resourcepb.ResourceKey, rv int64, uid types.UID, actingUser string) error {
+	var lastErr error
+	bo := backoff.New(ctx, updateRetryConfig)
+	for bo.Ongoing() {
+		_, err := s.store.Delete(ctx, &resourcepb.DeleteRequest{Key: rkey, ResourceVersion: rv, ActingUserUid: actingUser})
+		if err == nil {
+			return nil
+		}
+		if !isRetryableStorageError(err) {
+			return err
+		}
+		lastErr = err
+		bo.Wait()
+
+		current := s.newFunc()
+		if err := s.Get(ctx, key, storage.GetOptions{}, current); err != nil {
+			return err
+		}
+		if err := (&storage.Preconditions{UID: &uid}).Check(key, current); err != nil {
+			return err
+		}
+		meta, err := utils.MetaAccessor(current)
+		if err != nil {
+			return err
+		}
+		if rv, err = meta.GetResourceVersionInt64(); err != nil {
+			return err
+		}
+	}
+	return retriesExhausted(ctx, bo, lastErr)
 }
 
 // createWithRetry distinguishes an existing object from a temporarily busy write lease.
