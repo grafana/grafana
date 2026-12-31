@@ -6,11 +6,22 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	"github.com/grafana/grafana/apps/provisioning/pkg/safepath"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
 func isManagedByRepository(manager utils.ManagerProperties, repositoryName string) bool {
 	return manager.Kind == utils.ManagerKindRepo && manager.Identity == repositoryName
+}
+
+// isRepositoryFolderAt reports whether a stored folder stands for the path dir:
+// this repository manages it, and storage records dir as its source path, so
+// the folder sits at dir in Grafana. A folder that has dir's UID but was moved
+// or copied to another path by a push, or that another manager owns, stands
+// for some other path. A repository root has no source path, which matches the
+// root's empty dir.
+func isRepositoryFolderAt(manager utils.ManagerProperties, source utils.SourceProperties, repositoryName, dir string) bool {
+	return isManagedByRepository(manager, repositoryName) && safepath.EnsureTrailingSlash(source.Path) == dir
 }
 
 // ResourceIdentifier uniquely identifies a resource for takeover allowlisting
