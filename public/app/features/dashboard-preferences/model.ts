@@ -136,7 +136,7 @@ export function countPatchChanges(
   return Object.keys(dashboard).length + cleared.length;
 }
 
-export type InheritedSources = Partial<Record<PreferenceField, DashboardPreferencesMergedSource>>;
+type InheritedSources = Partial<Record<PreferenceField, DashboardPreferencesMergedSource>>;
 
 /** What a tier inherits: the values a field would take if the tier did not set it, and which tier supplies each. */
 export interface Inherited {
