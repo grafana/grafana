@@ -30,7 +30,7 @@ import {
 } from 'app/features/transformers/calculateHeatmap/heatmap';
 
 import { type CellValues, type Options } from './panelcfg.gen';
-import { boundedMinMax, valuesToFills } from './utils';
+import { boundedMinMax, getDenseXStep, valuesToFills } from './utils';
 
 export interface HeatmapData {
   heatmap?: DataFrame; // data we will render
@@ -382,7 +382,9 @@ const getDenseHeatmapData = (
   let yBinQty = dlen - ys.lastIndexOf(ys[0]);
   let xBinQty = dlen / yBinQty;
   let yBinIncr = ys[1] - ys[0];
-  let xBinIncr = xs[yBinQty] - xs[0];
+  // with a single column and no interval the width is unknown: report an empty time range, or 1 for numeric x
+  let xBinIncr =
+    getDenseXStep(xs, yBinQty, frame.fields[0].config.interval) ?? (frame.fields[0].type === FieldType.time ? 0 : 1);
 
   let [minValue, maxValue] = boundedMinMax(
     valueField.values,
