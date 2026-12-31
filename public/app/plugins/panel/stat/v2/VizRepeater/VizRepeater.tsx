@@ -24,7 +24,7 @@ interface Props<V, D> {
   getValues: () => V[];
   renderCounter: number; // force update of values & render
   orientation: VizOrientation;
-  getLayout?: (count: number) => Pick<Props<V, D>, 'orientation' | 'minVizWidth' | 'minVizHeight'> & { wrap?: boolean };
+  getLayout?: (values: V[]) => Pick<Props<V, D>, 'orientation' | 'minVizWidth' | 'minVizHeight'> & { wrap?: boolean };
   itemSpacing?: number;
   /** When orientation is set to auto layout items in a grid */
   autoGrid?: boolean;
@@ -70,7 +70,7 @@ function VizRepeaterComponent<V, D = {}>({
     setState({ values: getValues(), source, renderCounter });
   }
   const { values } = state;
-  const layout = getLayout?.(values.length);
+  const layout = getLayout?.(values);
   const orientation = layout?.orientation ?? defaultOrientation;
   const minVizWidth = layout ? layout.minVizWidth : defaultMinVizWidth;
   const minVizHeight = layout ? layout.minVizHeight : defaultMinVizHeight;
