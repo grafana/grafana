@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	dashboard "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/quotas"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/apps/provisioning/pkg/safepath"
@@ -182,7 +184,7 @@ func shouldSkipChange(ctx context.Context, change ResourceFileChange, progress j
 }
 
 // applyChange applies a single resource or folder change, handling delete/create/update and recording progress.
-// A file create blocked by quota returns true without recording a result, so it can be retried after other writes finish.
+// A create deferred by quota returns true without recording a result, so it can be retried after other writes finish.
 // folderMoves lists the stable-UID folder relocations in this batch so the
 // folder-path ensure can tolerate the same UID temporarily existing at both its
 // old and new path — but only for the current folder and its relocating ancestors
@@ -197,6 +199,8 @@ func applyChange(
 	tracer tracing.Tracer,
 	quotaTracker quotas.QuotaTracker,
 	folderMoves []folderMove,
+	writtenPanels *sync.Map,
+	stopOnFolderQuota bool,
 ) bool {
 	if ctx.Err() != nil {
 		return false
@@ -232,6 +236,15 @@ func applyChange(
 			Resource: change.Existing.Resource,
 		}
 
+		if writtenPanels != nil && versionlessGVR.GroupResource() == dashboard.LibraryPanelResourceInfo.GroupResource() {
+			if written, _ := writtenPanels.Load(change.Existing.Name); written == true {
+				// Only the old path disappeared. The live panel still consumes quota.
+				progress.Record(deleteCtx, resultBuilder.WithName(change.Existing.Name).WithGVK(dashboard.LibraryPanelResourceInfo.GroupVersionKind()).Build())
+				deleteSpan.End()
+				return false
+			}
+		}
+
 		// TODO: should we use the clients or the resource manager instead?
 		client, gvk, err := clients.ForResource(deleteCtx, versionlessGVR)
 		if err != nil {
@@ -251,6 +264,9 @@ func applyChange(
 			resultBuilder.WithError(fmt.Errorf("deleting resource %s/%s %s: %w", change.Existing.Group, gvk.Kind, change.Existing.Name, err))
 		} else {
 			quotaTracker.Release()
+			if writtenPanels != nil && versionlessGVR.GroupResource() == dashboard.LibraryPanelResourceInfo.GroupResource() {
+				writtenPanels.Delete(change.Existing.Name)
+			}
 			if change.Warning != nil {
 				resultBuilder.WithWarning(change.Warning)
 			}
@@ -293,6 +309,11 @@ func applyChange(
 
 		folder, err := repositoryResources.EnsureFolderPathExist(ensureFolderCtx, change.Path, currentRef, ensureOpts...)
 		if err != nil {
+			var quotaErr *quotas.QuotaExceededError
+			if stopOnFolderQuota && errors.As(err, &quotaErr) {
+				ensureFolderSpan.End()
+				return true
+			}
 			resultBuilder.WithError(fmt.Errorf("ensuring folder exists at path %s: %w", change.Path, err))
 			ensureFolderSpan.RecordError(err)
 			ensureFolderSpan.End()
@@ -340,6 +361,16 @@ func applyChange(
 	} else {
 		name, gvk, size, err = repositoryResources.WriteResourceFromFile(writeCtx, change.Path, currentRef, writeOpts...)
 	}
+	// A replacement can persist the new UID and then fail deleting the previous one.
+	// Protect the reported target on ambiguous replacement failures until the next sync.
+	if writtenPanels != nil && name != "" && gvk.GroupKind() == dashboard.LibraryPanelResourceInfo.GroupVersionKind().GroupKind() &&
+		(err == nil || errors.Is(err, resources.ErrInvalidAnnotations) || errors.Is(err, resources.ErrResourceManagedByOtherFile) ||
+			(change.Action == repository.FileActionUpdated && change.Existing != nil && change.Existing.Name != "" && change.Existing.Name != name)) {
+		if markExistingPanel(writtenPanels, name) && change.Action == repository.FileActionCreated && (err == nil || !createdNothing(err)) {
+			// Each create reserved a slot, even when several files reused the same UID.
+			quotaTracker.Release()
+		}
+	}
 	resultBuilder.WithName(name).WithGVK(gvk).WithBytes(size)
 	if err != nil {
 		if change.Action == repository.FileActionCreated && createdNothing(err) {
@@ -352,6 +383,16 @@ func applyChange(
 	progress.Record(writeCtx, resultBuilder.Build())
 	writeSpan.End()
 	return false
+}
+
+// markExistingPanel reports reuse only for UIDs seeded by deferred deletions.
+// Cleanup and writes run in separate phases, so membership is stable during writes.
+func markExistingPanel(panels *sync.Map, name string) bool {
+	if _, tracked := panels.Load(name); !tracked {
+		return false
+	}
+	panels.Store(name, true)
+	return true
 }
 
 // instrumentedFullSyncPhase records timing metrics around a full-sync phase.
@@ -385,6 +426,18 @@ func applyChanges(
 	defer applyChangesSpan.End()
 
 	buckets := categorizeChanges(changes)
+	// A move with edits can appear as a create plus a deferred delete.
+	// Track the identities returned by successful writes across both write phases.
+	var writtenPanels *sync.Map
+	if len(buckets.panelDeletions) > 0 {
+		writtenPanels = &sync.Map{}
+		// false marks an existing UID awaiting deletion, true a surviving write.
+		for _, deletion := range buckets.panelDeletions {
+			if deletion.Existing != nil {
+				writtenPanels.Store(deletion.Existing.Name, false)
+			}
+		}
+	}
 
 	// Collect the stable-UID folder relocations in this batch. Each folder ensure
 	// then exempts only the moving folders on its own ancestor chain from the
@@ -396,14 +449,15 @@ func applyChanges(
 	// Folder renames (FolderRenamed) are net-zero: each creates a new folder
 	// and deletes the old one in the cleanup phase. Temporarily raise the
 	// quota limit so the creations succeed before the deletions free the slots.
+	// Deferred panel deletes may fail or be skipped. Only spend slots they actually free.
 	if buckets.folderRenames > 0 {
 		quotaTracker.AllowOverLimit(buckets.folderRenames)
 	}
 
 	applyChangesSpan.SetAttributes(
 		attribute.Int("file_renames", len(buckets.fileRenames)),
-		attribute.Int("file_deletions", len(buckets.fileDeletions)),
-		attribute.Int("folder_deletions", len(buckets.folderDeletions)),
+		attribute.Int("file_deletions", len(buckets.fileDeletions)+len(buckets.panelDeletions)),
+		attribute.Int("folder_deletions", len(buckets.folderDeletions)+len(buckets.panelFolderDeletions)),
 		attribute.Int("orphan_folder_cleanups", len(buckets.orphanFolderCleanups)),
 		attribute.Int("folder_creations", len(buckets.folderCreations)),
 		attribute.Int("file_creations", len(buckets.fileCreations)),
@@ -411,10 +465,105 @@ func applyChanges(
 
 	if len(buckets.fileDeletions) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileDeletions, func() error {
-			return applyResourcesInParallel(ctx, buckets.fileDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+			return applyResourcesInParallel(ctx, buckets.fileDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
 		}, metrics); err != nil {
 			return err
 		}
+	}
+
+	cleanupPanels := func() error {
+		if len(buckets.panelDeletions) > 0 {
+			if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileDeletions, func() error {
+				return applyResourcesInParallel(ctx, buckets.panelDeletions, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
+			}, metrics); err != nil {
+				return err
+			}
+		}
+
+		if len(buckets.panelFolderDeletions) > 0 {
+			if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFolderDeletions, func() error {
+				// Folder deletions do not ensure a folder path, so no relocations are needed.
+				return applyFoldersSerially(ctx, buckets.panelFolderDeletions, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, nil, false)
+			}, metrics); err != nil {
+				return err
+			}
+		}
+
+		buckets.panelDeletions = nil
+		buckets.panelFolderDeletions = nil
+		return nil
+	}
+
+	// Only retry after checking every outstanding file at this revision. A moved
+	// panel keeps its UID, but its new parent may need a temporary slot.
+	moveTargets := make(map[string]string)
+	resolveQuota := func(files []ResourceFileChange, denied error) error {
+		inspector, ok := repositoryResources.(interface {
+			InspectResourceFile(context.Context, string, string) (*resources.ParsedResource, error)
+		})
+		if !ok || currentRef == "" {
+			return denied
+		}
+		protected := make(map[string]bool)
+		for i, change := range files {
+			if change.Action == repository.FileActionIgnored {
+				continue
+			}
+			var parsed *resources.ParsedResource
+			var err error
+			wrapWithTimeout(ctx, resourceTimeout, func(readCtx context.Context) {
+				parsed, err = inspector.InspectResourceFile(readCtx, change.Path, currentRef)
+			})
+			if err != nil {
+				return fmt.Errorf("inspecting %s before panel cleanup: %w", change.Path, err)
+			}
+			if parsed == nil || parsed.Obj == nil {
+				return denied
+			}
+			if parsed.GVK.GroupKind() == dashboard.LibraryPanelResourceInfo.GroupVersionKind().GroupKind() {
+				if pending, ok := writtenPanels.Load(parsed.Obj.GetName()); ok && pending == false {
+					protected[parsed.Obj.GetName()] = true
+					if change.Action == repository.FileActionCreated {
+						// Keep the original UID even if the move fails.
+						writtenPanels.Store(parsed.Obj.GetName(), true)
+						files[i].Action = repository.FileActionRenamed
+						moveTargets[parsed.Obj.GetName()] = change.Path
+					}
+				}
+			}
+			collectPanelReferences(parsed.Obj.Object["spec"], writtenPanels, protected)
+		}
+		ancestors := pendingMoveAncestors(files)
+		if len(protected) == 0 && len(ancestors) == 0 {
+			return cleanupPanels()
+		}
+		// Keep ancestors until pending moves and protected panels have been processed.
+		var deferredPanels, deferredFolders []ResourceFileChange
+		ready := buckets.panelDeletions[:0]
+		for _, deletion := range buckets.panelDeletions {
+			if deletion.Existing == nil || protected[deletion.Existing.Name] {
+				deferredPanels = append(deferredPanels, deletion)
+				for dir := safepath.Dir(deletion.Path); dir != ""; dir = safepath.Dir(dir) {
+					ancestors[dir] = true
+				}
+			} else {
+				ready = append(ready, deletion)
+			}
+		}
+		readyFolders := buckets.panelFolderDeletions[:0]
+		for _, folder := range buckets.panelFolderDeletions {
+			if ancestors[folder.Path] {
+				deferredFolders = append(deferredFolders, folder)
+			} else {
+				readyFolders = append(readyFolders, folder)
+			}
+		}
+		buckets.panelDeletions, buckets.panelFolderDeletions = ready, readyFolders
+		if err := cleanupPanels(); err != nil {
+			return err
+		}
+		buckets.panelDeletions, buckets.panelFolderDeletions = deferredPanels, deferredFolders
+		return nil
 	}
 
 	if len(buckets.folderCreations) > 0 {
@@ -422,7 +571,44 @@ func applyChanges(
 		// before children are walked to ensure consistency in moves and renames.
 		safepath.SortByDepth(buckets.folderCreations, func(c ResourceFileChange) string { return c.Path }, true)
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFolderCreations, func() error {
-			return applyFoldersSerially(ctx, buckets.folderCreations, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, folderMoves)
+			err := applyFoldersSerially(ctx, buckets.folderCreations, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, folderMoves, writtenPanels != nil)
+			blocked, ok := err.(*quotaBlockedChanges)
+			if !ok {
+				return err
+			}
+			// In-place updates can drop live dashboard references. Apply them
+			// before spending the quota freed by removing those panels.
+			updates, remaining := splitInPlaceUpdates(buckets.fileCreations, blocked.pending)
+			if len(updates) > 0 {
+				if err := applyResourcesInParallel(ctx, updates, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels); err != nil {
+					return err
+				}
+				buckets.fileCreations = remaining
+			}
+			files := slices.Concat(buckets.fileRenames, buckets.fileCreations)
+			if err := resolveQuota(files, blocked); err != nil {
+				return err
+			}
+			buckets.fileRenames = files[:len(buckets.fileRenames)]
+			buckets.fileCreations = files[len(buckets.fileRenames):]
+			// Only a destination replacing a deferred source folder can
+			// borrow its slot. Do not lend it to unrelated creates.
+			replacements := panelFolderReplacements(moveTargets, buckets.panelDeletions, buckets.panelFolderDeletions, blocked.pending)
+			allowance := 0
+			for _, folder := range blocked.pending {
+				overlap := 0
+				if replacements[folder.Path] {
+					allowance++
+					overlap = allowance
+				}
+				err := quotas.WithTemporaryAllowance(quotaTracker, overlap, func() error {
+					return applyFoldersSerially(ctx, []ResourceFileChange{folder}, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, folderMoves, writtenPanels != nil)
+				})
+				if err != nil {
+					return err
+				}
+			}
+			return nil
 		}, metrics); err != nil {
 			return err
 		}
@@ -430,7 +616,7 @@ func applyChanges(
 
 	if len(buckets.fileRenames) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileRenames, func() error {
-			return applyResourcesInParallel(ctx, buckets.fileRenames, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+			return applyResourcesInParallel(ctx, buckets.fileRenames, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
 		}, metrics); err != nil {
 			return err
 		}
@@ -439,7 +625,7 @@ func applyChanges(
 	if len(buckets.folderDeletions) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFolderDeletions, func() error {
 			// Folder deletions do not ensure a folder path, so no relocations are needed.
-			return applyFoldersSerially(ctx, buckets.folderDeletions, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, nil)
+			return applyFoldersSerially(ctx, buckets.folderDeletions, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, resourceTimeout, nil, false)
 		}, metrics); err != nil {
 			return err
 		}
@@ -447,10 +633,24 @@ func applyChanges(
 
 	if len(buckets.fileCreations) > 0 {
 		if err := instrumentedFullSyncPhase(jobs.FullSyncPhaseFileCreations, func() error {
-			return applyResourcesInParallel(ctx, buckets.fileCreations, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout)
+			err := applyResourcesInParallel(ctx, buckets.fileCreations, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
+			blocked, ok := err.(*quotaBlockedChanges)
+			if !ok {
+				return err
+			}
+			files := blocked.pending
+			if err := resolveQuota(files, blocked); err != nil {
+				return err
+			}
+
+			return applyResourcesInParallel(ctx, blocked.pending, clients, currentRef, repositoryResources, progress, tracer, maxSyncWorkers, quotaTracker, resourceTimeout, writtenPanels)
 		}, metrics); err != nil {
 			return err
 		}
+	}
+
+	if err := cleanupPanels(); err != nil {
+		return err
 	}
 
 	orphanFolders := make([]ResourceFileChange, 0, buckets.folderRenames+len(buckets.orphanFolderCleanups))
@@ -532,6 +732,8 @@ func relocatingFoldersForPath(path string, moves []folderMove) []folderMove {
 
 // changeBuckets groups resource changes by the phase in which they must be applied.
 type changeBuckets struct {
+	panelDeletions       []ResourceFileChange
+	panelFolderDeletions []ResourceFileChange
 	fileDeletions        []ResourceFileChange
 	folderCreations      []ResourceFileChange
 	fileRenames          []ResourceFileChange
@@ -542,16 +744,20 @@ type changeBuckets struct {
 }
 
 // categorizeChanges separates changes into ordered phases:
-// 1. File deletions (free up folder contents early, must happen before folder deletions)
+// 1. Non-panel file deletions (free up folder contents early, must happen before folder deletions)
 // 2. Folder creations (destination folders must exist before renames/creates)
 // 3. File renames (after destination folders exist, before old folders are deleted)
 // 4. Folder deletions for folders that are already empty
 // 5. File creations/updates (must happen after folder creations)
-// 6. Deferred folder deletions (must happen after all children have been re-parented)
+// 6. Library panel deletions (dashboard writes may remove the last references)
+// 7. Folder deletions for ancestors of deleted panels
+// 8. Deferred folder deletions (must happen after all children have been re-parented)
 // It also counts folder renames so callers can temporarily lift the quota for the
 // creation phase (the matching deletions happen later in the old-folder cleanup).
 func categorizeChanges(changes []ResourceFileChange) changeBuckets {
 	var buckets changeBuckets
+	panel := dashboard.LibraryPanelResourceInfo.GroupResource()
+	panelFolders := make(map[string]bool)
 	for _, change := range changes {
 		isFolder := safepath.IsDir(change.Path)
 
@@ -559,6 +765,13 @@ func categorizeChanges(changes []ResourceFileChange) changeBuckets {
 		case change.Action == repository.FileActionRenamed && !isFolder:
 			buckets.fileRenames = append(buckets.fileRenames, change)
 		case change.Action == repository.FileActionDeleted && !isFolder:
+			if existing := change.Existing; existing != nil && existing.Group == panel.Group && existing.Resource == panel.Resource {
+				buckets.panelDeletions = append(buckets.panelDeletions, change)
+				for dir := safepath.Dir(change.Path); dir != ""; dir = safepath.Dir(dir) {
+					panelFolders[dir] = true
+				}
+				continue
+			}
 			buckets.fileDeletions = append(buckets.fileDeletions, change)
 		case change.IsOrphanFolderCleanup():
 			buckets.orphanFolderCleanups = append(buckets.orphanFolderCleanups, change)
@@ -572,6 +785,18 @@ func categorizeChanges(changes []ResourceFileChange) changeBuckets {
 		default:
 			buckets.fileCreations = append(buckets.fileCreations, change)
 		}
+	}
+	// Preserve the deepest-first order supplied by compare in both phases.
+	if len(panelFolders) > 0 {
+		early := buckets.folderDeletions[:0]
+		for _, folder := range buckets.folderDeletions {
+			if panelFolders[folder.Path] {
+				buckets.panelFolderDeletions = append(buckets.panelFolderDeletions, folder)
+			} else {
+				early = append(early, folder)
+			}
+		}
+		buckets.folderDeletions = early
 	}
 	return buckets
 }
@@ -671,8 +896,9 @@ func applyFoldersSerially(
 	quotaTracker quotas.QuotaTracker,
 	resourceTimeout time.Duration,
 	folderMoves []folderMove,
+	stopOnQuota bool,
 ) error {
-	for _, folder := range folders {
+	for index, folder := range folders {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -681,9 +907,14 @@ func applyFoldersSerially(
 			return err
 		}
 
+		var blocked bool
 		wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
-			applyChange(timeoutCtx, folder, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, folderMoves)
+			blocked = applyChange(timeoutCtx, folder, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, folderMoves, nil, stopOnQuota)
 		})
+		if blocked {
+			// Neither dependent writes nor panel cleanup are safe without the parent.
+			return &quotaBlockedChanges{quotas.NewQuotaExceededError(fmt.Errorf("cannot ensure %s before panel cleanup", folder.Path)), folders[index:]}
+		}
 	}
 
 	return nil
@@ -702,6 +933,7 @@ func applyResourcesInParallel(
 	maxSyncWorkers int,
 	quotaTracker quotas.QuotaTracker,
 	resourceTimeout time.Duration,
+	writtenPanels *sync.Map,
 ) error {
 	if len(resources) == 0 {
 		return nil
@@ -726,7 +958,7 @@ loop:
 			// A previous worker may have failed while this task waited for a slot.
 			if progress.TooManyErrors() == nil && ctx.Err() == nil {
 				wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
-					quotaBlocked[i] = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, nil)
+					quotaBlocked[i] = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, nil, writtenPanels, false)
 				})
 			}
 		})
@@ -736,7 +968,7 @@ loop:
 	// These files were blocked by quota before any write was attempted. Recheck
 	// quota after active writes finish; if capacity is available, attempt the first
 	// write. Keep this pass ordered so a manager-kind rejection can free capacity
-	// for the next file. Files still blocked receive a quota warning without I/O.
+	// for the next file. Stop before pending panel deletions or record a quota warning.
 	for i, blocked := range quotaBlocked {
 		if !blocked {
 			continue
@@ -746,9 +978,20 @@ loop:
 		}
 		change := resources[i]
 		wrapWithTimeout(ctx, resourceTimeout, func(timeoutCtx context.Context) {
-			blocked = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, nil)
+			blocked = applyChange(timeoutCtx, change, clients, currentRef, repositoryResources, progress, tracer, quotaTracker, nil, writtenPanels, false)
 		})
 		if blocked {
+			// An unread file could adopt a panel UID or reference a panel.
+			// Never delete panels to fund a write whose dependencies are unknown.
+			if writtenPanels != nil {
+				var pending []ResourceFileChange
+				for j := i; j < len(resources); j++ {
+					if quotaBlocked[j] {
+						pending = append(pending, resources[j])
+					}
+				}
+				return &quotaBlockedChanges{quotas.NewQuotaExceededError(fmt.Errorf("cannot write %s before panel cleanup", change.Path)), pending}
+			}
 			progress.Record(ctx, jobs.NewPathOnlyResult(change.Path).
 				WithError(quotas.NewQuotaExceededError(fmt.Errorf("resource quota exceeded, skipping creation of %s", change.Path))).
 				AsSkipped().
@@ -827,4 +1070,126 @@ func checkQuotaBeforeSync(ctx context.Context, repo repository.Repository, chang
 	}
 
 	return nil
+}
+
+type quotaBlockedChanges struct {
+	error
+	pending []ResourceFileChange
+}
+
+func (q *quotaBlockedChanges) Unwrap() error { return q.error }
+
+func splitInPlaceUpdates(files, folders []ResourceFileChange) (updates, remaining []ResourceFileChange) {
+	blocked := make(map[string]bool, len(folders))
+	for _, folder := range folders {
+		blocked[folder.Path] = true
+	}
+	for _, file := range files {
+		waiting := false
+		for dir := safepath.Dir(file.Path); dir != ""; dir = safepath.Dir(dir) {
+			if blocked[dir] {
+				waiting = true
+				break
+			}
+		}
+		if !waiting && file.Action == repository.FileActionUpdated && file.Existing != nil && (file.Existing.Path == "" || file.Existing.Path == file.Path) {
+			updates = append(updates, file)
+		} else {
+			remaining = append(remaining, file)
+		}
+	}
+	return
+}
+
+// Match each destination to at most one source ancestor awaiting deletion.
+// Several panels leaving one folder must not grant several extra slots.
+func panelFolderReplacements(targets map[string]string, panels, sources, pending []ResourceFileChange) map[string]bool {
+	available := make(map[string]bool)
+	for _, folder := range sources {
+		available[folder.Path] = true
+	}
+	destinations := make(map[string]bool)
+	for _, folder := range pending {
+		if folder.Action == repository.FileActionCreated && !folder.FolderRenamed {
+			destinations[folder.Path] = true
+		}
+	}
+	candidates := make(map[string][]string)
+	for _, panel := range panels {
+		if panel.Existing == nil {
+			continue
+		}
+		for dest := safepath.Dir(targets[panel.Existing.Name]); dest != ""; dest = safepath.Dir(dest) {
+			if !destinations[dest] {
+				continue
+			}
+			for source := safepath.Dir(panel.Path); source != ""; source = safepath.Dir(source) {
+				if available[source] {
+					candidates[dest] = append(candidates[dest], source)
+				}
+			}
+		}
+	}
+
+	// Earlier retries consume ordinary slots freed by quota recovery first.
+	// Reserve shared sources for later retries, reassigning a source only
+	// when its destination can borrow from another ancestor.
+	owner := make(map[string]string)
+	var assign func(string, map[string]bool) bool
+	assign = func(dest string, seen map[string]bool) bool {
+		for _, source := range candidates[dest] {
+			if seen[source] {
+				continue
+			}
+			seen[source] = true
+			if previous := owner[source]; previous == "" || assign(previous, seen) {
+				owner[source] = dest
+				return true
+			}
+		}
+		return false
+	}
+	matched := make(map[string]bool)
+	for i := len(pending) - 1; i >= 0; i-- {
+		dest := pending[i].Path
+		if !matched[dest] && assign(dest, make(map[string]bool)) {
+			matched[dest] = true
+		}
+	}
+	return matched
+}
+
+// A pending move still occupies its old folder during quota recovery.
+func pendingMoveAncestors(files []ResourceFileChange) map[string]bool {
+	ancestors := make(map[string]bool)
+	for _, file := range files {
+		if file.Action != repository.FileActionRenamed && file.Action != repository.FileActionUpdated {
+			continue
+		}
+		if file.Existing == nil || file.Existing.Path == "" || file.Existing.Path == file.Path {
+			continue
+		}
+		for dir := safepath.Dir(file.Existing.Path); dir != ""; dir = safepath.Dir(dir) {
+			ancestors[dir] = true
+		}
+	}
+	return ancestors
+}
+
+// Collect every tracked UID, including nested panels and escaped values.
+func collectPanelReferences(value any, panels *sync.Map, protected map[string]bool) {
+	switch v := value.(type) {
+	case string:
+		if _, ok := panels.Load(v); ok {
+			protected[v] = true
+		}
+	case map[string]any:
+		for _, item := range v {
+			collectPanelReferences(item, panels, protected)
+		}
+	case []any:
+		for _, item := range v {
+			collectPanelReferences(item, panels, protected)
+		}
+	}
 }

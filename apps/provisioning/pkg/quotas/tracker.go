@@ -67,3 +67,19 @@ func (q *inMemoryQuotaTracker) AllowOverLimit(n int) {
 	defer q.mu.Unlock()
 	q.extra += int64(n)
 }
+
+// WithTemporaryAllowance permits overlapping source and destination folders
+// during a move. Actual usage remains charged even if cleanup later fails.
+func WithTemporaryAllowance(tracker QuotaTracker, n int, fn func() error) error {
+	q, ok := tracker.(*inMemoryQuotaTracker)
+	if !ok || n <= 0 || q.limit == 0 {
+		return fn()
+	}
+	q.AllowOverLimit(n)
+	defer func() {
+		q.mu.Lock()
+		q.extra -= int64(n)
+		q.mu.Unlock()
+	}()
+	return fn()
+}
