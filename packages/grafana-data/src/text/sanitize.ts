@@ -15,48 +15,74 @@ XSSWL.iframe = ['src', 'width', 'height'];
 // Event handlers (onclick etc.) are stripped by the xss library automatically.
 XSSWL.button = ['class', 'style', 'type', 'disabled'];
 
-const sanitizeTextPanelWhitelist = new xss.FilterXSS({
-  // Add sandbox attribute to iframe tags if an attribute is allowed.
-  onTagAttr(tag, name, value, isWhiteAttr) {
-    if (tag === 'iframe') {
-      return isWhiteAttr
-        ? ` ${name}="${xss.escapeAttrValue(sanitizeUrl(value))}" sandbox credentialless referrerpolicy=no-referrer`
-        : '';
-    }
-    return;
+/** A tag, or an attribute on a tag, that the Text panel sanitizer removed. */
+export interface FilteredMarkup {
+  tag: string;
+  attribute?: string;
+}
+
+/** The sanitizer sets these on every iframe, so an author's own value is replaced rather than lost. */
+const IFRAME_MANAGED_ATTRS = new Set(['sandbox', 'credentialless', 'referrerpolicy']);
+
+const CSS_FILTER = {
+  whiteList: {
+    ...xss.getDefaultCSSWhiteList(),
+    'flex-direction': true,
+    'flex-wrap': true,
+    'flex-basis': true,
+    'flex-grow': true,
+    'flex-shrink': true,
+    'flex-flow': true,
+    gap: true,
+    order: true,
+    'justify-content': true,
+    'justify-items': true,
+    'justify-self': true,
+    'align-items': true,
+    'align-content': true,
+    'align-self': true,
+    overflow: true,
+    'overflow-x': true,
+    'overflow-y': true,
+    'table-layout': true,
+    'white-space': true,
   },
-  onTag(tag, html, options) {
-    if (html === '<input disabled="" type="checkbox">' || html === '<input checked="" disabled="" type="checkbox">') {
-      return html;
-    }
-    return;
-  },
-  whiteList: XSSWL,
-  css: {
-    whiteList: {
-      ...xss.getDefaultCSSWhiteList(),
-      'flex-direction': true,
-      'flex-wrap': true,
-      'flex-basis': true,
-      'flex-grow': true,
-      'flex-shrink': true,
-      'flex-flow': true,
-      gap: true,
-      order: true,
-      'justify-content': true,
-      'justify-items': true,
-      'justify-self': true,
-      'align-items': true,
-      'align-content': true,
-      'align-self': true,
-      overflow: true,
-      'overflow-x': true,
-      'overflow-y': true,
-      'table-layout': true,
-      'white-space': true,
+};
+
+function textPanelFilter(report?: (item: FilteredMarkup) => void) {
+  return new xss.FilterXSS({
+    // Add sandbox attribute to iframe tags if an attribute is allowed.
+    onTagAttr(tag, name, value, isWhiteAttr) {
+      if (tag === 'iframe') {
+        if (!isWhiteAttr && !IFRAME_MANAGED_ATTRS.has(name)) {
+          report?.({ tag, attribute: name });
+        }
+        return isWhiteAttr
+          ? ` ${name}="${xss.escapeAttrValue(sanitizeUrl(value))}" sandbox credentialless referrerpolicy=no-referrer`
+          : '';
+      }
+      return;
     },
-  },
-});
+    onIgnoreTag(tag) {
+      report?.({ tag });
+      return;
+    },
+    onIgnoreTagAttr(tag, name) {
+      report?.({ tag, attribute: name });
+      return;
+    },
+    onTag(tag, html, options) {
+      if (html === '<input disabled="" type="checkbox">' || html === '<input checked="" disabled="" type="checkbox">') {
+        return html;
+      }
+      return;
+    },
+    whiteList: XSSWL,
+    css: CSS_FILTER,
+  });
+}
+
+const sanitizeTextPanelWhitelist = textPanelFilter();
 
 /**
  * Return a sanitized string that is going to be rendered in the browser to prevent XSS attacks.
@@ -110,6 +136,28 @@ export function sanitizeTextPanelContent(unsanitizedString: string): string {
   } catch (error) {
     console.error('String could not be sanitized', unsanitizedString);
     return 'Text string could not be sanitized';
+  }
+}
+
+/**
+ * Same output as sanitizeTextPanelContent, plus each distinct tag or attribute it removed,
+ * so an editor can tell the author why part of their markup does nothing.
+ */
+export function sanitizeTextPanelContentWithReport(unsanitizedString: string): {
+  html: string;
+  filtered: FilteredMarkup[];
+} {
+  const seen = new Map<string, FilteredMarkup>();
+  const filter = textPanelFilter((item) => {
+    const tag = item.tag.toLowerCase();
+    const attribute = item.attribute?.toLowerCase();
+    seen.set(`${tag} ${attribute ?? ''}`, attribute ? { tag, attribute } : { tag });
+  });
+  try {
+    return { html: filter.process(unsanitizedString), filtered: [...seen.values()] };
+  } catch (error) {
+    console.error('String could not be sanitized', unsanitizedString);
+    return { html: 'Text string could not be sanitized', filtered: [] };
   }
 }
 
@@ -215,6 +263,7 @@ export const textUtil = {
   hasAnsiCodes,
   sanitize,
   sanitizeTextPanelContent,
+  sanitizeTextPanelContentWithReport,
   sanitizeUrl,
   sanitizeSVGContent,
   sanitizeUntrustedSVGContent,
