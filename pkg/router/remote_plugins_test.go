@@ -793,11 +793,11 @@ func TestPrepareRemotePluginPrefersPluginManifest(t *testing.T) {
 		require.NotNil(t, operator)
 		require.Equal(t, "https://operator.example", operator.URL)
 		backend := remoteBackend(t, newTestRemotePlugins(t, PluginDependencies{}), entry, false)
-		published := publishedManifests([]Backend{backend}, nil)[backend.Group().Name]
-		require.NotNil(t, published)
+		published, ok := publishedGroups([]Backend{backend}, nil)[backend.Group().Name]
+		require.True(t, ok)
 		require.Len(t, published.Versions, 1)
-		require.Len(t, published.Versions[0].Kinds, 1)
-		require.Equal(t, "Thing", published.Versions[0].Kinds[0].Kind)
+		require.Len(t, published.Kinds, 1)
+		require.Contains(t, published.Kinds, "Thing")
 		require.NotNil(t, entry.Definition.Settings, "settings come from the plugin manifest")
 	})
 

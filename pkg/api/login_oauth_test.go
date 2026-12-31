@@ -73,6 +73,7 @@ func TestOAuthLogin_Redirect(t *testing.T) {
 
 			res, err := server.Send(server.NewGetRequest("/login/generic_oauth"))
 			require.NoError(t, err)
+			defer func() { require.NoError(t, res.Body.Close()) }()
 
 			assert.Equal(t, http.StatusFound, res.StatusCode)
 

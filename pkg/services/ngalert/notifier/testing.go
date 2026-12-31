@@ -1,6 +1,7 @@
 package notifier
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/md5"
@@ -8,16 +9,18 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"testing"
 	"time"
 
-	"github.com/matttproud/golang_protobuf_extensions/pbutil"
 	"github.com/prometheus/alertmanager/flushlog/flushlogpb"
 	"github.com/prometheus/alertmanager/nflog/nflogpb"
 	"github.com/prometheus/alertmanager/silence/silencepb"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protodelim"
+	"google.golang.org/protobuf/protoadapt"
 
 	alertingCluster "github.com/grafana/alerting/cluster"
 	alertingImages "github.com/grafana/alerting/images"
@@ -270,7 +273,7 @@ func (s silenceState) MarshalBinary() ([]byte, error) {
 	var buf bytes.Buffer
 
 	for _, e := range s {
-		if _, err := pbutil.WriteDelimited(&buf, e); err != nil {
+		if _, err := protodelim.MarshalTo(&buf, protoadapt.MessageV2Of(e)); err != nil {
 			return nil, err
 		}
 	}
@@ -279,10 +282,12 @@ func (s silenceState) MarshalBinary() ([]byte, error) {
 
 // decodeSilenceState copied from decodeState in prometheus-alertmanager/silence/silence.go.
 func decodeSilenceState(r io.Reader) (silenceState, error) {
+	reader := bufio.NewReader(r)
+	decoder := protodelim.UnmarshalOptions{MaxSize: math.MaxUint32}
 	st := silenceState{}
 	for {
 		var s silencepb.MeshSilence
-		_, err := pbutil.ReadDelimited(r, &s)
+		err := decoder.UnmarshalFrom(reader, protoadapt.MessageV2Of(&s))
 		if err == nil {
 			if s.Silence == nil {
 				return nil, errInvalidState
@@ -342,7 +347,7 @@ func (s nflogState) MarshalBinary() ([]byte, error) {
 	var buf bytes.Buffer
 
 	for _, e := range s {
-		if _, err := pbutil.WriteDelimited(&buf, e); err != nil {
+		if _, err := protodelim.MarshalTo(&buf, protoadapt.MessageV2Of(e)); err != nil {
 			return nil, err
 		}
 	}
@@ -351,10 +356,12 @@ func (s nflogState) MarshalBinary() ([]byte, error) {
 
 // decodeNflogState copied from decodeState in prometheus-alertmanager/nflog/nflog.go.
 func decodeNflogState(r io.Reader) (nflogState, error) {
+	reader := bufio.NewReader(r)
+	decoder := protodelim.UnmarshalOptions{MaxSize: math.MaxUint32}
 	st := nflogState{}
 	for {
 		var e nflogpb.MeshEntry
-		_, err := pbutil.ReadDelimited(r, &e)
+		err := decoder.UnmarshalFrom(reader, protoadapt.MessageV2Of(&e))
 		if err == nil {
 			if e.Entry == nil || e.Entry.Receiver == nil {
 				return nil, errInvalidState
@@ -390,7 +397,7 @@ func (s flushLogState) MarshalBinary() ([]byte, error) {
 	var buf bytes.Buffer
 
 	for _, e := range s {
-		if _, err := pbutil.WriteDelimited(&buf, e); err != nil {
+		if _, err := protodelim.MarshalTo(&buf, protoadapt.MessageV2Of(e)); err != nil {
 			return nil, err
 		}
 	}
@@ -409,10 +416,12 @@ func createFlushLog(groupFingerprint uint64, ts, expiresAt time.Time) *flushlogp
 
 // decodeFlushLogState copied from decodeState in prometheus-alertmanager/flushlog/flushlog.go
 func decodeFlushLogState(r io.Reader) (flushLogState, error) {
+	reader := bufio.NewReader(r)
+	decoder := protodelim.UnmarshalOptions{MaxSize: math.MaxUint32}
 	st := flushLogState{}
 	for {
 		var e flushlogpb.MeshFlushLog
-		_, err := pbutil.ReadDelimited(r, &e)
+		err := decoder.UnmarshalFrom(reader, protoadapt.MessageV2Of(&e))
 		if err == nil {
 			if e.FlushLog == nil || e.FlushLog.GroupFingerprint == 0 || e.FlushLog.Timestamp.IsZero() {
 				return nil, errInvalidState

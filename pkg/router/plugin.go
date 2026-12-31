@@ -362,6 +362,7 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, group *manifest.G
 			group = &settings
 		}
 	}
+	declared := declarationOf(plugin)
 	plugin.Manifests = nil
 	plugin.Plugin = nil
 	if !settingsBackend {
@@ -371,7 +372,8 @@ func pluginManifestKeyData(plugin definition.PluginDefinition, group *manifest.G
 		Definition definition.PluginDefinition
 		Group      *manifest.GroupDefinition
 		Host       string
-	}{plugin, group, host})
+		Declared   pluginDeclaration
+	}{plugin, group, host, declared})
 }
 
 // ErrNoServedVersions is returned for a manifest that declares no served
@@ -422,6 +424,7 @@ func newPluginBackend(plugin definition.PluginDefinition, name string, client Pl
 	if err != nil {
 		return nil, err
 	}
+	backend.declared = declarationOf(plugin)
 	return backend, nil
 }
 
@@ -498,6 +501,7 @@ func newPluginSettingsBackend(plugin definition.PluginDefinition, client PluginC
 		client:     client,
 		deps:       deps,
 		hasBackend: plugin.JSONData.Backend,
+		declared:   declarationOf(plugin),
 	}, nil
 }
 
@@ -526,9 +530,17 @@ type PluginBackend struct {
 	// place of its plugin.json routes.
 	settings *definition.PluginDefinition
 
-	// hasBackend is whether the plugin runs a backend process, for the
-	// status page.
+	// hasBackend is whether the router has a plugin process to call, for the
+	// status page and the plugin list.
 	hasBackend bool
+
+	// inProcess is whether the plugin is Grafana's own app, called in this
+	// process, so the group works without a plugin running.
+	inProcess bool
+
+	// declared is what the plugin declares about itself. It is part of the
+	// key, for the plugin list.
+	declared pluginDeclaration
 
 	// ownedBy, when set, is the manifest handler's pluginroute.Options.OwnedBy.
 	ownedBy func(identity.Requester) bool
@@ -557,6 +569,10 @@ func (b *PluginBackend) Group() metav1.APIGroup {
 
 // Source implements [Backend].
 func (b *PluginBackend) Source() string { return cmp.Or(b.source, sourceLocalPlugin) }
+
+func (b *PluginBackend) processedBy() string { return processedByManaged }
+
+func (b *PluginBackend) pluginBackend() *PluginBackend { return b }
 
 // GroupDefinition implements [GroupDefinitionProvider]. The settings backend
 // serves the settings group.

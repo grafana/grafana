@@ -1894,10 +1894,14 @@ func TestConnectionController_Run_DrainTimeoutForcesShutdown(t *testing.T) {
 		drainTimeout: 200 * time.Millisecond,
 	}
 
-	// processFn blocks forever to simulate a stuck reconciliation
+	// processFn blocks forever to simulate a stuck reconciliation. The release channel exists only so the test does not
+	// leave the worker goroutine running after it ends; it is not part of what is being tested.
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
 	cc.processFn = func(ctx context.Context, key string) error {
 		close(processingStarted)
-		select {}
+		<-release
+		return nil
 	}
 
 	cc.queue.Add("test/stuck")

@@ -477,7 +477,10 @@ func (p *redisPeer) receiveLoop(channel *redis.PubSub) {
 		select {
 		case <-p.shutdownc:
 			return
-		case data := <-channel.Channel():
+		case data, ok := <-channel.Channel():
+			if !ok {
+				return
+			}
 			p.mergePartialState([]byte(data.Payload))
 		default:
 			time.Sleep(waitForMsgIdle)
@@ -525,7 +528,10 @@ func (p *redisPeer) fullStateReqReceiveLoop() {
 			}
 
 			select {
-			case data := <-sub.Channel():
+			case data, ok := <-sub.Channel():
+				if !ok {
+					return
+				}
 				// The payload of a full state request is the name of the peer that is
 				// requesting the full state. In case we received our own request, we
 				// can just ignore it. Redis pub/sub fanouts to all clients, regardless
@@ -557,7 +563,10 @@ func (p *redisPeer) fullStateSyncReceiveLoop() {
 			}
 
 			select {
-			case data := <-sub.Channel():
+			case data, ok := <-sub.Channel():
+				if !ok {
+					return
+				}
 				p.mergeFullState([]byte(data.Payload))
 			default:
 				time.Sleep(waitForMsgIdle)

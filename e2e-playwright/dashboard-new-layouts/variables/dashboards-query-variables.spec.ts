@@ -113,7 +113,7 @@ test.describe(
       panels,
     }) => {
       await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
-      await expect(page.getByText(DASHBOARD_NAME)).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: DASHBOARD_NAME })).toBeVisible();
       // create a data source and a constant variables
 
       await flows.variables.addNewGenericVariable(sidebar, controls, {

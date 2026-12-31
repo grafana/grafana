@@ -384,12 +384,14 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     groups left out, and the same ETag. `TestAggregatedDiscoveryMatchesAPIServer` checks it.
 - **App manifest discovery** (`/apis/discovery`) is published in `publish` with the root documents, from
   the `GroupDefinitionProvider` backends (plugin backends from every source). Nothing is fetched per request.
+  - Everything is built from v3 groups (`publishedGroups`). Only `appManifest` converts one to an app
+    manifest, for the `AppManifest` documents.
   - The backend's own group (`GroupDefinitionProvider`) is the source of truth. `resource.AppManifests`
-    (the manifests compiled into the binary, set in `ProvideGrafanaRouter`) is only a fallback, for a
-    served group whose backend advertises no manifest, so the router does not know what it serves
-    (`publishedManifests`). It is a best guess, since a remote backend may run another release, so
-    it is limited to the versions the backend serves. The status page's `manifest` field reports
-    only what the backend advertises, never the fallback.
+    (the manifests compiled into the binary, converted once in `ProvideGrafanaRouter`) is only a
+    fallback, for a served group whose backend advertises none, so the router does not know what it
+    serves. It is a best guess, since a remote backend may run another release, so it is limited to
+    the versions the backend serves. The status page's `manifest` field reports only what the
+    backend advertises, never the fallback.
   - `Backend.Group` must change only when `Key` does. Reconcile keeps a served `Backend` while its
     key is unchanged, so the manifest documents, like `/apis`, are rebuilt only on a key change.
   - Keep it cheap, since `publish` runs on every reconcile: `publishManifestDocs` does nothing when
@@ -426,11 +428,29 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     groups, with the same source and fallback as the manifests. They are plain JSON, not Kubernetes
     objects, so the `APIResourceList` leaves them out and the OpenAPI document has them. They are
     rendered on a group's first request. A kind's hooks are left out: their scripts can be large,
-    and API clients have no use for them.
-  - `Operator` is dropped: its webhook URLs are addresses inside the app's deployment.
-    `ExtraPermissions`, `Roles` and `RoleBindings` are dropped from every document, compiled-in
-    ones too, so access is in a known state: nothing grants access from discovery. Search drops
-    them too (`searchManifest`), so both of its sources hash the same.
+    and API clients have no use for them. A served group always has one: when the router knows only
+    its versions, or the definition does not convert, it is a stub without kinds
+    (`stubGroupDefinition`). The manifests never have stubs, since search and the frontend would read
+    one as a group without kinds.
+  - `/groups` lists those groups as a `GroupSummaryList`: names, versions, kinds, resources and
+    declared capabilities, which engines run a kind's hooks, and how many custom routes there are, never
+    schemas, the routes themselves or hook scripts. It is
+    rendered once per view, like the index, and lists only what the caller may see. Its
+    `backend.handler` says where requests are processed (`backendProcessedBy`): `managed`, `plugin`
+    (managed, but some hooks or custom routes call a plugin process), `proxy`, `mixed`, or
+    `embedded` (temporary, single-tenant only). Any caller can read it, so it never holds the
+    source, which can name an internal deployment; that is on the status page. A new backend that
+    processes requests in this process must implement `localProcessor`.
+  - `/plugins` lists the plugins that serve those groups as a `PluginSummaryList`: what is true of a
+    whole plugin, by ID, not of one group. A plugin with no group the caller may see is not listed,
+    and neither are its hidden groups. What it declares (`pluginDeclaration`: title,
+    version, runnables, access and roles) is in the format of the plugin manifest. It is part
+    of the backend's key (`pluginManifestKeyData`), so a change in it alone republishes the list.
+    `server` is not declared: it is whether the router has a plugin process to call (`hasBackend`).
+  - No manifest or group document has `Operator`, `ExtraPermissions`, `Roles` or `RoleBindings`, since
+    a v3 group holds none of them. Keep it so: an operator's webhook URLs are addresses inside the app's deployment,
+    and nothing grants access from discovery. Search drops them too (`searchManifest`), so both of
+    its sources hash the same.
   - `discovery` is reserved. A target that is itself a router lists it, so `DiscoverGroups`
     drops it for the aggregate and single-tenant sources, quietly and without counting a skip.
     Plugin groups need a dot, so plugin sources can't report it. `reconcile` skips, with a warning,

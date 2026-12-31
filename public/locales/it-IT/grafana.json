@@ -62,14 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Aggiungi",
-      "aria-label-delete": "Elimina",
+      "aria-label-delete-entry": "",
       "label-content-type": "",
-      "placeholder-key": "Codice",
-      "placeholder-name": "Nome",
-      "placeholder-value": "Valore"
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Tipo"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1300,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "Formato di provisioning API",
           "fileprovisioning-format": "Formato di provisioning file",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Formato di provisioning Terraform"
         }
       },
       "file-provisioning": "Il formato {{name}} è valido solo per il provisioning API. <3>Scopri di più nella documentazione.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "Il formato {{name}} è valido solo per il provisioning API. <3>Scopri di più nella documentazione.</3>"
     },
     "file-export-preview": {
@@ -1477,6 +1479,7 @@
         "delete-confirm-title": "Elimina regola di avviso",
         "delete-error": "Impossibile eliminare la regola di avviso",
         "duplicate": "Duplica",
+        "export": "",
         "manage-enrichments": "Gestisci arricchimenti",
         "pause": "Pausa",
         "pause-action": "pausa",
@@ -1595,6 +1598,7 @@
         "delete-confirm-title": "Elimina la regola di registrazione",
         "delete-error": "Impossibile eliminare la regola di avviso",
         "duplicate": "Duplica",
+        "export": "",
         "pause": "Pausa",
         "pause-action": "pausa",
         "pause-error": "Impossibile eseguire la seguente azione: {{action}}",
@@ -2046,6 +2050,11 @@
         "description": "Digita per cercare uno spazio dei nomi esistente",
         "label": "Namespace"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Importa regole di avviso",
       "pause": {
         "label": "Sospendi le regole di avviso importate"
@@ -2347,6 +2356,11 @@
       "new-integration-description": "Verrà creata automaticamente una nuova integrazione IRM senza catene di escalation",
       "recommended": "Consigliato",
       "validation-failed": "Impossibile convalidare il nome dell'integrazione IRM. L'API OnCall è disponibile?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Nome",
@@ -16871,6 +16885,12 @@
       "heading": "{{type}} {{name}}",
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Elementi editor sovrapposti"
+    },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
     },
     "transformation-debug": {
       "copy-input-data": "Copia i dati di input negli appunti",

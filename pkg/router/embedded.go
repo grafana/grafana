@@ -150,6 +150,7 @@ type embeddedBackend struct {
 func (b *embeddedBackend) Group() metav1.APIGroup { return b.group }
 func (b *embeddedBackend) Key() string            { return b.key }
 func (b *embeddedBackend) Source() string         { return embeddedSource }
+func (b *embeddedBackend) processedBy() string    { return processedByEmbedded }
 
 func (b *embeddedBackend) Load(context.Context) (http.Handler, error) { return b.handler, nil }
 

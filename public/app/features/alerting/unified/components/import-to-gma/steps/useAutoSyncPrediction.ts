@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useStagedConfig } from '../../../settings/import/useStagedConfig';
 import { type PredictedSyncIdentifier } from '../../../utils/autoSync';
 import { useListNotificationPolicyRoutes } from '../../notification-policies/useNotificationPolicyRoute';
-import { useAutoSyncConfiguration } from '../../settings/useAutoSyncConfiguration';
+import { useAutoSyncStatus } from '../../settings/useAutoSyncStatus';
 
 /**
  * Predicts the policy tree name of the first sync. Returns undefined until the policy trees, the staged
@@ -15,7 +15,7 @@ export function useAutoSyncPrediction(
   datasourceUID: string | undefined,
   datasourceName: string | null | undefined
 ): PredictedSyncIdentifier | undefined {
-  const { predictSyncIdentifier, isLoading: isLoadingAutoSyncConfig } = useAutoSyncConfiguration({
+  const { predictSyncIdentifier, isLoading: isLoadingAutoSyncConfig } = useAutoSyncStatus({
     skip: !autoSyncActive,
   });
   const {

@@ -19,6 +19,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
 	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -521,7 +522,7 @@ func TestIsRelativePath(t *testing.T) {
 
 func TestIndexLinksEscapeNamesAndKeys(t *testing.T) {
 	odd := &fakeBackend{key: "k) [x](https://evil.example)", group: testAPIGroup("a(b) c", "v1")}
-	index := renderManifestIndex([]Backend{odd}, publishedManifests([]Backend{odd}, nil), nil)
+	index := renderManifestIndex([]Backend{odd}, publishedGroups([]Backend{odd}, nil), nil)
 	require.Contains(t, index, "OpenAPI: [`/openapi/v3/apis/a(b) c/v1`](/openapi/v3/apis/a%28b%29%20c/v1?hash=k%29+%5Bx%5D%28https%3A%2F%2Fevil.example%29)")
 	_, page := (&manifestDocs{backends: []Backend{odd}}).indexDocs(false)
 	require.NotContains(t, string(page.body), `href="https://evil`)
@@ -712,6 +713,16 @@ func TestManifestDiscoveryBeforeFirstReconcile(t *testing.T) {
 	require.True(t, apierrors.IsNotFound(err))
 }
 
+// backendManifest is the app manifest discovery publishes for b's own group.
+func backendManifest(b Backend) (*app.ManifestData, bool) {
+	group, ok := backendGroupDefinition(b)
+	if !ok {
+		return nil, false
+	}
+	m, err := appManifest(b, group)
+	return m, err == nil
+}
+
 // buildManifestDocs builds the documents for backends without a cache.
 func buildManifestDocs(ctx context.Context, backends []Backend) *manifestDocs {
 	docs, _ := buildManifestDocsFrom(ctx, sortedManifestBackends(backends), nil, nil)
@@ -737,7 +748,7 @@ func TestBuiltinManifestsFillInForBackendsWithout(t *testing.T) {
 		return app.ManifestVersion{Name: name, Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Gadget", Plural: "gadgets", Resource: "gadgets", Scope: "Cluster"}}}
 	}
 	r := NewGrafanaRouter(dummyRoutesLoader{}, nil)
-	r.builtinManifests = manifestsByGroup([]*app.ManifestData{
+	r.builtinGroups = builtinGroups(t.Context(), []*app.ManifestData{
 		{
 			AppName: "gadgets", Group: "gadgets.example.com", PreferredVersion: "v3",
 			Versions: []app.ManifestVersion{builtinVersion("v1"), builtinVersion("v2"), builtinVersion("v3")},
@@ -761,7 +772,7 @@ func TestBuiltinManifestsFillInForBackendsWithout(t *testing.T) {
 
 	gadgets, err := r.GetManifest(t.Context(), "gadgets.example.com")
 	require.NoError(t, err)
-	require.Equal(t, "gadgets", gadgets.Spec.AppName)
+	require.Equal(t, "gadgets.example.com", gadgets.Spec.AppName, "without a plugin, the app is named by the group")
 	require.Equal(t, []string{"v2"}, versionNames(gadgets.Spec.Versions), "only the served versions")
 	require.Equal(t, "v2", *gadgets.Spec.PreferredVersion, "the backend's preferred version replaces one it does not serve")
 
@@ -774,26 +785,38 @@ func TestBuiltinManifestsFillInForBackendsWithout(t *testing.T) {
 	require.Contains(t, string(index.body), "No app manifest is published for this group", "old.example.com still has none")
 }
 
-func TestServedManifestVersions(t *testing.T) {
-	manifest := &app.ManifestData{
-		Group: "g.example.com", PreferredVersion: "v2",
-		Versions: []app.ManifestVersion{{Name: "v1", Served: true}, {Name: "v2", Served: true}, {Name: "v3", Served: true}},
+func TestServedGroupVersions(t *testing.T) {
+	kind := func(versions ...string) manifest.KindDefinition {
+		k := manifest.KindDefinition{Resource: "things", Versions: map[string]manifest.VersionedKindDefinition{}}
+		for _, v := range versions {
+			k.Versions[v] = manifest.VersionedKindDefinition{}
+		}
+		return k
 	}
+	group := manifest.GroupDefinition{
+		Group: "g.example.com", PreferredVersion: "v2",
+		// This binary no longer serves v1, but a backend of another release may.
+		Versions: []manifest.VersionDefinition{{Name: "v1"}, {Name: "v2", Served: true}, {Name: "v3", Served: true}},
+		Kinds:    map[string]manifest.KindDefinition{"All": kind("v1", "v2", "v3"), "Old": kind("v1")},
+	}
+	before := group.DeepCopy()
 	tests := []struct {
 		name      string
-		group     metav1.APIGroup
+		served    metav1.APIGroup
 		versions  []string
 		preferred string
+		kinds     []string
 	}{
-		{name: "all served", group: testAPIGroup("g.example.com", "v3", "v2", "v1"), versions: []string{"v1", "v2", "v3"}, preferred: "v2"},
-		{name: "preferred kept", group: testAPIGroup("g.example.com", "v3", "v2"), versions: []string{"v2", "v3"}, preferred: "v2"},
-		{name: "preferred dropped", group: testAPIGroup("g.example.com", "v3", "v1"), versions: []string{"v1", "v3"}, preferred: "v3"},
-		{name: "neither preferred kept", group: testAPIGroup("g.example.com", "v4", "v1"), versions: []string{"v1"}, preferred: ""},
-		{name: "none served", group: testAPIGroup("g.example.com", "v4")},
+		{name: "all served", served: testAPIGroup("g.example.com", "v3", "v2", "v1"), versions: []string{"v1", "v2", "v3"}, preferred: "v2", kinds: []string{"All", "Old"}},
+		{name: "preferred kept", served: testAPIGroup("g.example.com", "v3", "v2"), versions: []string{"v2", "v3"}, preferred: "v2", kinds: []string{"All"}},
+		{name: "preferred dropped", served: testAPIGroup("g.example.com", "v3", "v1"), versions: []string{"v1", "v3"}, preferred: "v3", kinds: []string{"All", "Old"}},
+		{name: "neither preferred kept", served: testAPIGroup("g.example.com", "v4", "v1"), versions: []string{"v1"}, preferred: "", kinds: []string{"All", "Old"}},
+		{name: "none served", served: testAPIGroup("g.example.com", "v4")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := servedManifestVersions(manifest, tt.group)
+			got, ok := servedGroupVersions(group, tt.served)
+			require.Equal(t, before, group, "the compiled-in group is never changed")
 			if tt.versions == nil {
 				require.False(t, ok)
 				return
@@ -801,31 +824,39 @@ func TestServedManifestVersions(t *testing.T) {
 			require.True(t, ok)
 			var names []string
 			for _, v := range got.Versions {
+				require.True(t, v.Served, "%s: the backend decides what is served", v.Name)
 				names = append(names, v.Name)
 			}
 			require.Equal(t, tt.versions, names)
 			require.Equal(t, tt.preferred, got.PreferredVersion)
+			require.ElementsMatch(t, tt.kinds, slices.Collect(maps.Keys(got.Kinds)))
+			require.ElementsMatch(t, tt.versions, slices.Collect(maps.Keys(got.Kinds["All"].Versions)))
 		})
 	}
-	require.Len(t, manifest.Versions, 3, "the compiled-in manifest is never changed")
-
-	got, _ := servedManifestVersions(manifest, testAPIGroup("g.example.com", "v1", "v2", "v3"))
-	require.Same(t, manifest, got, "not copied when every version is served")
 }
 
-// The backend may run another release, and still serve a version this binary
-// no longer serves: the backend's group decides what is served.
-func TestServedManifestVersionsMarksTheBackendsVersionsServed(t *testing.T) {
-	manifest := &app.ManifestData{
-		Group: "g.example.com", PreferredVersion: "v2",
-		Versions: []app.ManifestVersion{{Name: "v1", Served: false}, {Name: "v2", Served: true}},
+// Publishing a compiled-in manifest from its v3 group must not change what
+// search does with it: a different search fields hash rebuilds every index.
+func TestBuiltinGroupsKeepWhatSearchReads(t *testing.T) {
+	compiledIn := resource.AppManifests()
+	groups := builtinGroups(t.Context(), compiledIn)
+	published := make([]*app.ManifestData, 0, len(compiledIn))
+	for _, m := range compiledIn {
+		group, ok := groups[m.Group]
+		require.True(t, ok, "%s converts", m.Group)
+		converted, err := appManifest(&fakeBackend{group: metav1.APIGroup{Name: m.Group}}, group)
+		require.NoError(t, err, m.Group)
+		_, err = appManifestJSON(converted)
+		require.NoError(t, err, m.Group)
+		published = append(published, converted)
 	}
-	got, ok := servedManifestVersions(manifest, testAPIGroup("g.example.com", "v2", "v1"))
-	require.True(t, ok)
-	require.NotSame(t, manifest, got)
-	require.Equal(t, []app.ManifestVersion{{Name: "v1", Served: true}, {Name: "v2", Served: true}}, got.Versions)
-	require.Equal(t, "v2", got.PreferredVersion)
-	require.False(t, manifest.Versions[0].Served, "the compiled-in manifest is never changed")
+	wantSelectable, wantHashes, _, err := resource.SearchFieldsForManifests(compiledIn...)
+	require.NoError(t, err)
+	selectable, hashes, _, err := resource.SearchFieldsForManifests(published...)
+	require.NoError(t, err)
+	require.NotEmpty(t, wantHashes)
+	require.Equal(t, wantHashes, hashes)
+	require.Equal(t, wantSelectable, selectable)
 }
 
 // A group whose hooks an app manifest can't name, such as a script or a

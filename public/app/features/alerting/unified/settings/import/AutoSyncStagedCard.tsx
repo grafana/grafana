@@ -15,7 +15,8 @@ import { SyncedCopyStatusBadge } from '../../components/settings/AutoSyncStatusB
 import { type useAutoSyncConfiguration } from '../../components/settings/useAutoSyncConfiguration';
 import { hasAutoSyncSource, isOperatorManaged } from '../../utils/autoSync';
 
-import { StagedCard, StagedConfiguration } from './StagedConfiguration';
+import { StagedCard } from './StagedCard';
+import { StagedConfiguration } from './StagedConfiguration';
 import { type StagedExtraConfig } from './stagedConfig';
 
 interface Props {

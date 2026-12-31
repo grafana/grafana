@@ -7,7 +7,6 @@ require (
 	github.com/centrifugal/protocol v0.23.1
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/gobwas/glob v0.2.3
-	github.com/golang/mock v1.7.0-rc.1
 	github.com/golang/snappy v1.0.0
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
@@ -21,6 +20,7 @@ require (
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
+	go.uber.org/mock v0.6.0
 	google.golang.org/protobuf v1.36.12
 	k8s.io/apimachinery v0.37.4
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098

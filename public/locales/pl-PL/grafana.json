@@ -62,14 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Dodaj",
-      "aria-label-delete": "Usuń",
+      "aria-label-delete-entry": "",
       "label-content-type": "",
-      "placeholder-key": "Klucz",
-      "placeholder-name": "Imię",
-      "placeholder-value": "Wartość"
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Typ"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1314,10 +1314,12 @@
         "title": {
           "apiprovisioning-format": "Format aprowizacji za pomocą API",
           "fileprovisioning-format": "Format aprowizacji za pomocą plików",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Format aprowizacji za pomocą Terraform"
         }
       },
       "file-provisioning": "Format {{name}} jest prawidłowy tylko w przypadku aprowizacji za pomocą pliku. <3>Więcej informacji znajdziesz w dokumentach.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "Format {{name}} jest prawidłowy tylko w przypadku aprowizacji za pomocą Terraform. <3>Więcej informacji znajdziesz w dokumentach.</3>"
     },
     "file-export-preview": {
@@ -1491,6 +1493,7 @@
         "delete-confirm-title": "Usuń regułę alertu",
         "delete-error": "Nie udało się usunąć reguły",
         "duplicate": "Duplikuj",
+        "export": "",
         "manage-enrichments": "Zarządzaj wzbogaceniami",
         "pause": "Wstrzymaj",
         "pause-action": "wstrzymać",
@@ -1621,6 +1624,7 @@
         "delete-confirm-title": "Usuń regułę rejestrowania",
         "delete-error": "Nie udało się usunąć reguły",
         "duplicate": "Duplikuj",
+        "export": "",
         "pause": "Wstrzymaj",
         "pause-action": "wstrzymać",
         "pause-error": "Nie udało się {{action}} reguły",
@@ -2078,6 +2082,11 @@
         "description": "Wpisz, aby wyszukać istniejącą przestrzeń nazw",
         "label": "Przestrzeń nazw"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Importuj reguły alertów",
       "pause": {
         "label": "Wstrzymaj zaimportowane reguły alertów"
@@ -2389,6 +2398,11 @@
       "new-integration-description": "Nowa integracja z usługą IRM bez łańcuchów eskalacji zostanie utworzona automatycznie",
       "recommended": "Zalecane",
       "validation-failed": "Nie udało się zweryfikować nazwy integracji z usługą IRM. Czy jest dostępny interfejs API OnCall?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Imię",
@@ -17191,6 +17205,12 @@
       "heading": "{{type}} {{name}}",
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Skumulowane elementy edytora"
+    },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
     },
     "transformation-debug": {
       "copy-input-data": "Kopiuj dane wejściowe do schowka",

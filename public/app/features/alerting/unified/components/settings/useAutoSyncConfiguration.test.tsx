@@ -11,6 +11,7 @@ import { setupMswServer } from '../../mockApi';
 import { grantUserPermissions } from '../../mocks';
 import { setupAlertmanagersStatus } from '../../mocks/server/configure/alertmanagers';
 import { setupDatasourcesEndpoint } from '../../mocks/server/configure/datasources';
+import { captureRequests } from '../../mocks/server/events';
 import {
   CONFIG_READ_FAILURE_MESSAGE,
   SYNC_NOT_CONFIGURED_CONDITION,
@@ -120,6 +121,7 @@ beforeEach(() => {
 // Only the polling test fakes timers; leaving them faked would stall every test after it.
 afterEach(() => {
   jest.useRealTimers();
+  server.events.removeAllListeners();
 });
 
 describe('useAutoSyncConfiguration — state resolution', () => {
@@ -230,6 +232,19 @@ describe('useAutoSyncConfiguration — state resolution', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.state).toEqual({ kind: 'unconfigured' });
+  });
+
+  it('makes no request while skipped', async () => {
+    setupAutoSyncConfig(server, { specUid: 'mimir-uid' });
+    setupDatasourcesEndpoint(server, [MIMIR_DS]);
+    const requests = await captureRequests();
+
+    const { result } = renderHook(() => useAutoSyncConfiguration({ skip: true }), { wrapper: wrapper() });
+
+    // Absence of a request cannot be waited for, so give a stray one time to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(requests).toEqual([]);
+    expect(result.current.isReady).toBe(false);
   });
 
   it('skips the Config query without the read permission', async () => {

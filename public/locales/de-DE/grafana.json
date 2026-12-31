@@ -62,14 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Hinzufügen",
-      "aria-label-delete": "Löschen",
+      "aria-label-delete-entry": "",
       "label-content-type": "",
-      "placeholder-key": "Key",
-      "placeholder-name": "Name",
-      "placeholder-value": "Wert"
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Typ"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1300,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "API-Bereitstellungsformat",
           "fileprovisioning-format": "Dateibereitstellungsformat",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraform-Bereitstellungsformat"
         }
       },
       "file-provisioning": "{{name}} Format ist nur für die Dateibereitstellung gültig. <3>Lesen Sie mehr in den Dokumenten.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}} Format ist nur für die Terraform-Bereitstellung gültig. <3>Lesen Sie mehr in den Dokumenten.</3>"
     },
     "file-export-preview": {
@@ -1477,6 +1479,7 @@
         "delete-confirm-title": "Warnregel löschen",
         "delete-error": "Löschen der Regel fehlgeschlagen",
         "duplicate": "Duplizieren",
+        "export": "",
         "manage-enrichments": "Anreicherungen verwalten",
         "pause": "Pause",
         "pause-action": "Pausieren",
@@ -1595,6 +1598,7 @@
         "delete-confirm-title": "Aufnahmeregel löschen",
         "delete-error": "Löschen der Regel fehlgeschlagen",
         "duplicate": "Duplizieren",
+        "export": "",
         "pause": "Pause",
         "pause-action": "Pausieren",
         "pause-error": "Die Regel konnte nicht {{action}} werden",
@@ -2046,6 +2050,11 @@
         "description": "Tippen Sie, um einen vorhandenen Namensraum zu suchen",
         "label": "Namensraum"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Warnregeln importieren",
       "pause": {
         "label": "Importierte Warnregeln pausieren"
@@ -2347,6 +2356,11 @@
       "new-integration-description": "Eine neue IRM-Integration ohne Eskalationsketten wird automatisch erstellt",
       "recommended": "Empfohlen",
       "validation-failed": "Der Name der IRM-Integration konnte nicht validiert werden. Ist die OnCall-API verfügbar?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Name",
@@ -16871,6 +16885,12 @@
       "heading": "{{type}} {{name}}",
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Gestapelte Editor-Elemente"
+    },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
     },
     "transformation-debug": {
       "copy-input-data": "Eingabedaten in die Zwischenablage kopieren",

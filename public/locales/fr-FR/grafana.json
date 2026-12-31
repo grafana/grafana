@@ -62,14 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Ajouter",
-      "aria-label-delete": "Supprimer",
+      "aria-label-delete-entry": "",
       "label-content-type": "",
-      "placeholder-key": "Clé",
-      "placeholder-name": "Nom",
-      "placeholder-value": "Valeur"
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Type"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1300,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "Format de provisionnement de l’API",
           "fileprovisioning-format": "Format de provisionnement de fichiers",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Format de provisionnement de Terraform"
         }
       },
       "file-provisioning": "Le format {{name}} n’est valide que pour la mise en service de fichiers. <3>En savoir plus dans la documentation.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "Le format {{name}} n’est valide que pour la mise en service de Terraform. <3>En savoir plus dans la documentation.</3>"
     },
     "file-export-preview": {
@@ -1477,6 +1479,7 @@
         "delete-confirm-title": "Supprimer la règle d’alerte",
         "delete-error": "Échec de la suppression de la règle",
         "duplicate": "Dupliquer",
+        "export": "",
         "manage-enrichments": "Gérer les enrichissements",
         "pause": "Mettre en pause",
         "pause-action": "mettre en pause",
@@ -1595,6 +1598,7 @@
         "delete-confirm-title": "Supprimer la règle d’enregistrement",
         "delete-error": "Échec de la suppression de la règle",
         "duplicate": "Dupliquer",
+        "export": "",
         "pause": "Mettre en pause",
         "pause-action": "mettre en pause",
         "pause-error": "Échec de l’action {{action}} sur la règle",
@@ -2046,6 +2050,11 @@
         "description": "Saisir le texte pour rechercher un namespace existant",
         "label": "Namespace"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Importer des règles d’alerte",
       "pause": {
         "label": "Suspendre les règles d’alerte importées"
@@ -2347,6 +2356,11 @@
       "new-integration-description": "Une nouvelle intégration IRM sans chaînes d'escalade sera automatiquement créée",
       "recommended": "Recommandée",
       "validation-failed": "Échec de la validation du nom de l'intégration IRM. L'API OnCall est-elle disponible ?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Nom",
@@ -16871,6 +16885,12 @@
       "heading": "{{type}} {{name}}",
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Éléments de l’éditeur empilés"
+    },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
     },
     "transformation-debug": {
       "copy-input-data": "Copier les données d’entrée dans le presse-papiers",

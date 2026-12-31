@@ -3,7 +3,7 @@ package commands
 import (
 	"context"
 
-	"github.com/hashicorp/go-version"
+	"github.com/Masterminds/semver/v3"
 
 	"github.com/grafana/grafana/pkg/cmd/grafana-cli/logger"
 	"github.com/grafana/grafana/pkg/cmd/grafana-cli/models"
@@ -17,13 +17,13 @@ func shouldUpgrade(installed plugins.FoundPlugin, remote models.Plugin) bool {
 	if installedVer == "" {
 		installedVer = "0.0.0"
 	}
-	installedVersion, err := version.NewVersion(installedVer)
+	installedVersion, err := semver.NewVersion(installedVer)
 	if err != nil {
 		return false
 	}
 
 	latest := latestSupportedVersion(remote)
-	latestVersion, err := version.NewVersion(latest.Version)
+	latestVersion, err := semver.NewVersion(latest.Version)
 	if err != nil {
 		return false
 	}

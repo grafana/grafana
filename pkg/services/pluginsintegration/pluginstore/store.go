@@ -12,6 +12,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
+	pluginlog "github.com/grafana/grafana/pkg/plugins/log"
 	"github.com/grafana/grafana/pkg/plugins/manager/loader"
 	"github.com/grafana/grafana/pkg/plugins/manager/registry"
 	"github.com/grafana/grafana/pkg/plugins/manager/sources"
@@ -88,7 +89,11 @@ func (s *Service) Run(ctx context.Context) error {
 	return s.AwaitTerminated(stopCtx)
 }
 
-func NewPluginStoreForTest(pluginRegistry registry.Service, pluginLoader loader.Service, pluginSources sources.Registry) (*Service, error) {
+// cleanuper is satisfied by testing.TB, which this non-test file does not import.
+type cleanuper interface{ Cleanup(func()) }
+
+// NewPluginStoreForTest starts a plugin store and stops it when the test ends.
+func NewPluginStoreForTest(t cleanuper, pluginRegistry registry.Service, pluginLoader loader.Service, pluginSources sources.Registry) (*Service, error) {
 	s := New(pluginRegistry, pluginLoader, pluginSources)
 	s.loadOnStartup = true
 	if err := s.StartAsync(context.Background()); err != nil {
@@ -97,6 +102,15 @@ func NewPluginStoreForTest(pluginRegistry registry.Service, pluginLoader loader.
 	if err := s.AwaitRunning(context.Background()); err != nil {
 		return nil, err
 	}
+	t.Cleanup(func() {
+		// plugins registered by tests have no logger, which shutdown needs
+		for _, p := range pluginRegistry.Plugins(context.Background()) {
+			if p.Logger() == nil {
+				p.SetLogger(pluginlog.NewTestLogger())
+			}
+		}
+		_ = services.StopAndAwaitTerminated(context.Background(), s)
+	})
 	return s, nil
 }
 

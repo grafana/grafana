@@ -13,8 +13,8 @@ import (
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	"k8s.io/kube-openapi/pkg/spec3"
 
-	"github.com/grafana/grafana-app-sdk/app"
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 )
 
 // maxIndexTextLen bounds each piece of manifest-supplied text in the markdown
@@ -32,25 +32,31 @@ func (d *manifestDocs) indexDocs(internal bool) (index, page *cachedDoc) {
 		docs = &d.internalIndex
 	}
 	docs.once.Do(func() {
-		backends := d.backends
-		if !internal && len(d.internal) > 0 {
-			backends = make([]Backend, 0, len(d.backends))
-			for _, b := range d.backends {
-				if _, hidden := d.internal[b.Group().Name]; !hidden {
-					backends = append(backends, b)
-				}
-			}
-		}
-		markdown := []byte(renderManifestIndex(backends, d.sources, d.manifests))
+		markdown := []byte(renderManifestIndex(d.backendsIn(internal), d.groups, d.manifests))
 		docs.index = newCachedDoc("text/markdown; charset=utf-8", markdown)
 		docs.page = newCachedDoc("text/html; charset=utf-8", renderIndexHTML(markdown))
 	})
 	return &docs.index, &docs.page
 }
 
+// backendsIn returns the backends of one view: with internal, every one, and
+// without it, only those whose group is not internal.
+func (d *manifestDocs) backendsIn(internal bool) []Backend {
+	if internal || len(d.internal) == 0 {
+		return d.backends
+	}
+	backends := make([]Backend, 0, len(d.backends))
+	for _, b := range d.backends {
+		if _, hidden := d.internal[b.Group().Name]; !hidden {
+			backends = append(backends, b)
+		}
+	}
+	return backends
+}
+
 // renderManifestIndex renders the markdown index of every served group, for
 // agents and other clients that read documentation rather than schemas.
-func renderManifestIndex(backends []Backend, sources map[string]*app.ManifestData, published map[string]*cachedDoc) string {
+func renderManifestIndex(backends []Backend, groups map[string]manifest.GroupDefinition, published map[string]*cachedDoc) string {
 	var b strings.Builder
 	b.WriteString(`# Grafana API index
 
@@ -59,7 +65,10 @@ Grafana's APIs follow Kubernetes API conventions. Every request needs the same c
 ## Discovery
 
 - ` + "`GET " + manifestDiscoveryList + "`" + ` (the ` + "`manifests`" + ` resource of the ` + "`" + discoveryGroup + "`" + ` group, so ` + "`kubectl get manifests." + discoveryGroup + "`" + ` works too): every app manifest listed below, as an ` + "`AppManifestList` (`" + appmanifestv1alpha2.GroupVersion.String() + "`)" + `.
-- ` + "`GET " + manifestDiscoveryGroups + "{group}`" + `: one group's ` + "`AppManifest`" + `, with its kinds, schemas, custom routes and roles.
+- ` + "`GET " + manifestDiscoveryGroups + "{group}`" + `: one group's ` + "`AppManifest`" + `, with its kinds, schemas and custom routes.
+- ` + "`GET " + definitionDiscoveryList + "`" + `: a short summary of every group: each one's versions, kinds, resources, capabilities and hooks, and whether this server processes its requests or forwards them.
+- ` + "`GET " + definitionDiscoveryGroups + "{group}`" + `: one group's definition, as in a plugin manifest. Add ` + "`/{Kind}`" + ` for one of its kinds.
+- ` + "`GET " + pluginDiscoveryList + "`" + `: the plugins that serve those groups: each one's title and version, whether it has a server, its background tasks, and the access and roles it declares.
 - ` + "`GET " + discoveryAgentsMD + "`" + `: this index; ` + "`" + discoveryAgentsHTML + "`" + ` renders it for browsers.
 - ` + "`GET " + manifestDiscoveryStatus + "`" + `: the router's live status, for debugging: each group's source, breaker and backend.
 - ` + "`GET /apis`" + `: Kubernetes API discovery. Send ` + "`Accept: " + aggregatedDiscoveryJSON + "`" + ` to get every resource in one response. Groups listed there but not here publish no manifest.
@@ -76,10 +85,9 @@ A list request returns a ` + "`{Kind}List`" + `.
 	b.WriteString("\n## Groups\n\n| Group | App | Preferred version | Versions |\n| --- | --- | --- | --- |\n")
 	for _, backend := range backends {
 		group := backend.Group()
-		manifest := sources[group.Name]
 		appName := ""
-		if manifest != nil {
-			appName = manifest.AppName
+		if _, ok := groups[group.Name]; ok {
+			appName = backendAppName(backend)
 		}
 		versions := make([]string, 0, len(group.Versions))
 		for _, v := range group.Versions {
@@ -90,22 +98,25 @@ A list request returns a ` + "`{Kind}List`" + `.
 
 	for _, backend := range backends {
 		group := backend.Group()
-		manifest := sources[group.Name]
 		fmt.Fprintf(&b, "\n## %s\n\n", mdCode(group.Name))
 		if _, ok := published[group.Name]; ok {
 			b.WriteString("Manifest: " + mdLink(manifestDiscoveryGroups+group.Name, manifestDiscoveryGroups+url.PathEscape(group.Name)) + "\n")
 		} else {
 			b.WriteString("No app manifest is published for this group; see `/apis` and OpenAPI for its resources.\n")
 		}
-		writeGroupVersions(&b, backend, manifest)
+		var def *manifest.GroupDefinition
+		if g, ok := groups[group.Name]; ok {
+			def = &g
+		}
+		writeGroupVersions(&b, backend, def)
 	}
 	return b.String()
 }
 
 // writeGroupVersions writes each served version of a group: its kinds and
-// custom routes from the manifest, or else the resources the backend
+// custom routes from its definition, or else the resources the backend
 // provides for discovery.
-func writeGroupVersions(b *strings.Builder, backend Backend, manifest *app.ManifestData) {
+func writeGroupVersions(b *strings.Builder, backend Backend, def *manifest.GroupDefinition) {
 	group := backend.Group()
 	var discovery *apidiscoveryv2.APIGroupDiscovery
 	if provider, ok := backend.(DiscoveryProvider); ok {
@@ -124,19 +135,22 @@ func writeGroupVersions(b *strings.Builder, backend Backend, manifest *app.Manif
 		fmt.Fprintf(b, "\n### %s\n\nOpenAPI: %s\n", mdText(heading), mdLink(path, target))
 
 		switch {
-		case manifest != nil:
-			idx := slices.IndexFunc(manifest.Versions, func(v app.ManifestVersion) bool { return v.Name == gv.Version })
+		case def != nil:
+			idx := slices.IndexFunc(def.Versions, func(v manifest.VersionDefinition) bool { return v.Name == gv.Version })
 			if idx < 0 {
 				continue
 			}
-			version := manifest.Versions[idx]
-			if len(version.Kinds) > 0 {
+			if kinds := def.KindNamesForVersion(gv.Version); len(kinds) > 0 {
 				b.WriteString("\n| Kind | Resource | Scope |\n| --- | --- | --- |\n")
-				for _, kind := range version.Kinds {
-					fmt.Fprintf(b, "| %s | %s | %s |\n", mdText(kind.Kind), mdCode(kind.Resource), mdText(kindScope(kind.Scope)))
+				for _, name := range kinds {
+					kind := def.Kinds[name]
+					fmt.Fprintf(b, "| %s | %s | %s |\n", mdText(name), mdCode(kind.Resource), kindScope(kind))
 				}
 			}
-			writeCustomRoutes(b, "/apis/"+gv.GroupVersion, version.OpenAPI.Paths)
+			// It fails only on conflicting declarations, which nothing serves.
+			if paths, err := def.Versions[idx].ResolvedPaths(def.Kinds); err == nil {
+				writeCustomRoutes(b, "/apis/"+gv.GroupVersion, paths)
+			}
 		case discovery != nil:
 			idx := slices.IndexFunc(discovery.Versions, func(v apidiscoveryv2.APIVersionDiscovery) bool { return v.Version == gv.Version })
 			if idx < 0 || len(discovery.Versions[idx].Resources) == 0 {
@@ -154,13 +168,11 @@ func writeGroupVersions(b *strings.Builder, backend Backend, manifest *app.Manif
 	}
 }
 
-// kindScope names a manifest kind's scope; manifests leave it empty for the
-// default, namespaced.
-func kindScope(scope string) string {
-	if scope == "" {
-		return "Namespaced"
+func kindScope(kind manifest.KindDefinition) string {
+	if kind.ClusterScoped != nil {
+		return string(apidiscoveryv2.ScopeCluster)
 	}
-	return scope
+	return string(apidiscoveryv2.ScopeNamespace)
 }
 
 // writeCustomRoutes lists a version's custom routes. Their paths are relative
