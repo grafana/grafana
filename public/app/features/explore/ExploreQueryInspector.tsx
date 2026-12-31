@@ -74,7 +74,10 @@ export function ExploreQueryInspector(props: Props) {
         options={dataOptions}
         timeZone={timeZone}
         app={CoreApp.Explore}
-        formattedDataDescription="Matches the format in the panel"
+        formattedDataDescription={t(
+          'explore.explore-query-inspector.formatted-data-description',
+          'Matches the format in the panel'
+        )}
         onOptionsChange={setDataOptions}
       />
     ),
@@ -110,7 +113,7 @@ export function ExploreQueryInspector(props: Props) {
       <TabbedContainer
         tabs={tabs}
         onClose={onClose}
-        closeIconTooltip="Close query inspector"
+        closeIconTooltip={t('explore.explore-query-inspector.close-query-inspector', 'Close query inspector')}
         testId={selectors.pages.Explore.QueryInspector.container}
       />
     </ExploreDrawer>
