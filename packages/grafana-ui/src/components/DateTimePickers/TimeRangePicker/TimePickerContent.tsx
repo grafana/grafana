@@ -41,6 +41,8 @@ interface Props extends Pick<TimeRangePickerProps, 'compactDesign' | 'hideFiscal
   quickOptions?: TimeOption[];
   history?: TimeRange[];
   showHistory?: boolean;
+  /** Show the copy and paste buttons for absolute time ranges. Defaults to true. */
+  showClipboardActions?: boolean;
   className?: string;
   hideTimeZone?: boolean;
   /** Reverse the order of relative and absolute range pickers. Used to left align the picker in forms */
@@ -217,6 +219,7 @@ const NarrowScreenForm = (props: NarrowScreenFormProps) => {
               isFullscreen={false}
               onError={onError}
               weekStart={weekStart}
+              showClipboardActions={props.showClipboardActions}
             />
           </div>
           {showHistory && (
@@ -268,6 +271,7 @@ const FullScreenForm = (props: FullScreenFormProps) => {
           isReversed={isReversed}
           onError={onError}
           weekStart={weekStart}
+          showClipboardActions={props.showClipboardActions}
         />
       </div>
       {props.showHistory && (
