@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,7 +21,7 @@ func Test_Service(t *testing.T) {
 	usageStats := &usagestats.UsageStatsMock{}
 	settings := setting.NewCfg()
 
-	svc, err := ProvideEncryptionService(tracing.InitializeTracerForTest(), encProvider, usageStats, settings)
+	svc, err := ProvideEncryptionService(ctx, tracing.InitializeTracerForTest(), encProvider, usageStats, settings)
 	require.NoError(t, err)
 
 	t.Run("decrypt empty payload should return error", func(t *testing.T) {
@@ -79,15 +80,24 @@ func Test_Service_MissingProvider(t *testing.T) {
 	usageStats := &usagestats.UsageStatsMock{}
 	settings := setting.NewCfg()
 
-	service, err := ProvideEncryptionService(tracing.InitializeTracerForTest(), encProvider, usageStats, settings)
+	service, err := ProvideEncryptionService(t.Context(), tracing.InitializeTracerForTest(), encProvider, usageStats, settings)
 	assert.Nil(t, service)
 	assert.Error(t, err)
 }
 
+func TestServicePropagatesCipherProviderError(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	svc, err := ProvideEncryptionService(ctx, tracing.InitializeTracerForTest(), fakeProvider{}, &usagestats.UsageStatsMock{}, setting.NewCfg())
+	require.ErrorIs(t, err, context.Canceled)
+	require.Nil(t, svc)
+}
+
 type fakeProvider struct{}
 
-func (p fakeProvider) ProvideCiphers() map[string]encryption.Cipher {
-	return nil
+func (p fakeProvider) ProvideCiphers(ctx context.Context) (map[string]encryption.Cipher, error) {
+	return nil, ctx.Err()
 }
 
 func (p fakeProvider) ProvideDeciphers() map[string]encryption.Decipher {

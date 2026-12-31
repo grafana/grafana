@@ -18,7 +18,7 @@ func SetupTestService(tb testing.TB) *Service {
 	provider := encryptionprovider.ProvideEncryptionProvider()
 	settings := setting.NewCfg()
 
-	service, err := ProvideEncryptionService(tracing.InitializeTracerForTest(), provider, usMock, settings)
+	service, err := ProvideEncryptionService(tb.Context(), tracing.InitializeTracerForTest(), provider, usMock, settings)
 	require.NoError(tb, err)
 
 	return service
