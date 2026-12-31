@@ -488,6 +488,37 @@ You can overwrite existing dashboards with provisioning.
 Be careful not to reuse the same `title` multiple times within a folder or `uid` within the same Grafana instance to avoid inconsistent behavior.
 {{< /admonition >}}
 
+### Provision dashboards exported for another instance
+
+When you [export a dashboard as code](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/share-dashboards-panels/#export-a-dashboard-as-code) with **Share dashboard with another instance** turned on, Grafana replaces instance-specific values with placeholders.
+It lists each placeholder in the `__inputs` section of the JSON file.
+When you import the file in the UI, Grafana asks you for a value for each input.
+File provisioning can't ask, so Grafana resolves the inputs as follows:
+
+- **Constant inputs:** Grafana replaces each `${VAR_<NAME>}` placeholder with the `value` stored in `__inputs`.
+- **Data source inputs:** If the organization has exactly one data source of the input's `pluginId`, Grafana replaces each `${DS_<NAME>}` placeholder with the UID of that data source.
+  If the organization has no data source of that type, or more than one, the placeholder stays and the panel shows a data source not found error.
+
+Grafana resolves the inputs each time it reads the dashboard, not when it provisions the file.
+If you later add a second data source of the same type, the placeholder stops resolving.
+The stored dashboard keeps the placeholders, and the `GET /api/dashboards/uid/{uid}` endpoint returns them unchanged.
+
+To choose the data source yourself, replace the placeholder with the data source UID in the JSON file before you provision it.
+For example, change this panel data source reference:
+
+```json
+"datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" }
+```
+
+to the following:
+
+```json
+"datasource": { "type": "prometheus", "uid": "<DATA_SOURCE_UID>" }
+```
+
+Replace _`<DATA_SOURCE_UID>`_ with the UID of the data source in your Grafana instance.
+Change every occurrence of the placeholder, including the ones in queries and template variables.
+
 ### Provision folders structure from filesystem to Grafana
 
 If you already store your dashboards using folders in a Git repository or on a filesystem, and want to have the same folder names in the Grafana menu, use `foldersFromFilesStructure` option.
