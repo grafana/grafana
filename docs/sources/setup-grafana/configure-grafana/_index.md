@@ -3446,6 +3446,15 @@ Use a key-value pair to set feature flag values explicitly, overriding any defau
 
 For example, to disable an on-by-default feature toggle named `exploreMixedDatasource`, specify `exploreMixedDatasource = false`.
 
+To enable a boolean feature toggle, set it to `true` in the `[feature_toggles]` section of your Grafana configuration file. Replace `FEATURE_NAME` with the toggle name:
+
+```ini
+[feature_toggles]
+FEATURE_NAME = true
+```
+
+Restart Grafana for the change to take effect.
+
 #### `enable`
 
 {{< admonition type="note" >}}
