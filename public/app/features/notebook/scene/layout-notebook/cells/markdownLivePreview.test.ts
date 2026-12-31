@@ -414,6 +414,16 @@ describe('checklists', () => {
     expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toEqual({ from: 9, to: doc.length });
   });
 
+  it('does not mark a fenced code line inside a bullet task as an empty task', () => {
+    const doc = '- [x] Parent\n  ```\n  2. [ ] \n  ```';
+    expect(emptyOrderedTaskMarkerRange(createState(doc), 28)).toBeUndefined();
+  });
+
+  it('does not mark an indented code line inside a bullet task as an empty task', () => {
+    const doc = '- [x] Parent\n\n      2. [ ] ';
+    expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toBeUndefined();
+  });
+
   it('keeps the blockquote marker when a quoted empty numbered task exits the list', () => {
     const doc = '> 2. [ ] ';
     expect(emptyOrderedTaskMarkerRange(createState(doc), doc.length)).toEqual({ from: 2, to: doc.length });

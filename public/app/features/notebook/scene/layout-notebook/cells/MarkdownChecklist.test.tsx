@@ -233,6 +233,21 @@ describe('notebook checklists', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it.each(['Enter', 'Shift-Enter'])('leaves a nested numbered task folded into a bullet item on %s', async (key) => {
+    const onChange = jest.fn();
+    const onSubmit = jest.fn();
+    const text = '- Parent\n  2. [ ] ';
+    render(
+      <MarkdownCellEditor content={{ kind: 'Markdown', spec: { text } }} onChange={onChange} onSubmit={onSubmit} />
+    );
+    const editor = await screen.findByRole('textbox', { name: 'Markdown' });
+    const view = EditorView.findFromDOM(editor)!;
+    act(() => view.dispatch({ selection: { anchor: text.length } }));
+    fireEvent.keyDown(editor, { key: 'Enter', code: 'Enter', shiftKey: key === 'Shift-Enter' });
+    expect(onChange).toHaveBeenLastCalledWith({ kind: 'Markdown', spec: { text: '- Parent\n' } });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it.each(['Enter', 'Shift-Enter'])('preserves nested checklist indentation on %s', async (key) => {
     const onChange = jest.fn();
     const onSubmit = jest.fn();

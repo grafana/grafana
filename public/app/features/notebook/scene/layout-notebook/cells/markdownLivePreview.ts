@@ -370,6 +370,11 @@ function unparsedEmptyOrderedTaskRange(state: EditorState, pos: number): { from:
   if (!/^\s*(?:>\s*)*\d+[.)]\s+\[[ xX]\]\s*$/.test(line.text)) {
     return undefined;
   }
+  // The line can be literal code inside the item instead — a fenced or indented block whose
+  // text happens to look like an empty task. Code is not a list item, so it never exits.
+  if (findEnclosingMarkNode(syntaxTree(state), pos, ['FencedCode', 'CodeBlock'])) {
+    return undefined;
+  }
   if (!findEnclosingMarkNode(syntaxTree(state), pos, ['ListItem'])) {
     return undefined;
   }

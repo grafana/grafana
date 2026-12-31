@@ -122,7 +122,10 @@ export function MarkdownCellEditor({
           const tree = syntaxTree(view.state);
           const insertAt = newlineInsertionPoint(tree, pos);
 
-          if (enclosingListKind(tree, pos) === 'checklist') {
+          // continueChecklist also owns the empty numbered task exit, and a nested empty task
+          // folded into a plain bullet item is classified as that item, not as a checklist, so
+          // route by the exit range too or that exit never happens.
+          if (enclosingListKind(tree, pos) === 'checklist' || emptyOrderedTaskMarkerRange(view.state, pos)) {
             return continueChecklist(view);
           }
 
@@ -160,7 +163,7 @@ export function MarkdownCellEditor({
           const pos = state.selection.main.head;
           const tree = syntaxTree(state);
 
-          if (enclosingListKind(tree, pos) === 'checklist') {
+          if (enclosingListKind(tree, pos) === 'checklist' || emptyOrderedTaskMarkerRange(state, pos)) {
             return continueChecklist(view);
           }
 
