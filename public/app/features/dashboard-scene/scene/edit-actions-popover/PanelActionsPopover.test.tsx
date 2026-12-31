@@ -144,6 +144,14 @@ function createDashboard(panel: VizPanel, state: Partial<ConstructorParameters<t
   });
 }
 
+function composerSession(state: Pick<ComposerSession, 'assistantWorking'>): ComposerSession {
+  return {
+    ...state,
+    subscribe: () => () => {},
+    getOverlayState: () => ({ picking: false, paused: false, capturing: false }),
+  } as unknown as ComposerSession;
+}
+
 function buildDashboardWithRepeatedRow() {
   const panel = createPanel();
   const row = new RowItem({
@@ -276,10 +284,6 @@ describe('<PanelActionsWrapper />', () => {
   });
 
   describe('when grafana.panelActionsPopover is on', () => {
-    beforeEach(async () => {
-      await setPanelActionsPopoverFlag(true);
-    });
-
     test('in view mode, Edit, Explore, Expand and More actions are shown, with Edit and Explore grouped', async () => {
       const panel = createPanel();
       createDashboard(panel);
@@ -298,9 +302,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('in view mode on a small screen, Edit is not shown, like in the panel menu', async () => {
-      await act(async () => {
-        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
-      });
       setMobileViewport();
       const panel = createPanel();
       createDashboard(panel);
@@ -360,6 +361,41 @@ describe('<PanelActionsWrapper />', () => {
       await hoverAndRest(screen.getByTestId('reference-child'));
 
       expect(within(getToolbar()).queryByRole('button', { name: 'Edit visualization (e)' })).not.toBeInTheDocument();
+    });
+
+    test('in composer mode over Editing, Duplicate and Remove are shown next to Explore', async () => {
+      const panel = createPanel();
+      const dashboard = createDashboard(panel, { mode: 'composer', isEditing: true, composerEditing: true });
+      jest.spyOn(dashboard, 'getComposerSession').mockReturnValue(composerSession({ assistantWorking: false }));
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+
+      expect(await within(getToolbar()).findByRole('link', { name: 'Explore (p x)' })).toBeInTheDocument();
+      expect(getToolbarLayout()).toEqual([
+        'Explore (p x)',
+        '|',
+        'Duplicate',
+        'Remove (p r)',
+        '|',
+        'Expand (v)',
+        'More actions',
+      ]);
+    });
+
+    test.each([
+      { when: 'over Viewing', composerEditing: false, assistantWorking: false },
+      { when: 'over Editing during an Assistant turn', composerEditing: true, assistantWorking: true },
+    ])('in composer mode $when, Duplicate and Remove are not shown', async ({ composerEditing, assistantWorking }) => {
+      const panel = createPanel();
+      const dashboard = createDashboard(panel, { mode: 'composer', isEditing: true, composerEditing });
+      jest.spyOn(dashboard, 'getComposerSession').mockReturnValue(composerSession({ assistantWorking }));
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+
+      expect(await within(getToolbar()).findByRole('link', { name: 'Explore (p x)' })).toBeInTheDocument();
+      expect(getToolbarLayout()).toEqual(['Explore (p x)', '|', 'Expand (v)', 'More actions']);
     });
 
     function createRepeatedPanel({ isEditing }: { isEditing: boolean }) {
@@ -499,10 +535,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('when explicit sidebar opening is enabled, clicking Settings opens the panel settings', async () => {
-      setTestFlags({
-        [FlagKeys.GrafanaPanelActionsPopover]: true,
-        [FlagKeys.GrafanaDashboardSidebarExplicitOpen]: true,
-      });
       const panel = createPanel();
       const dashboard = createDashboard(panel, { isEditing: true });
       const user = userEvent.setup();
@@ -516,10 +548,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('when explicit sidebar opening is enabled, Settings in a repeated row opens the source panel settings', async () => {
-      setTestFlags({
-        [FlagKeys.GrafanaPanelActionsPopover]: true,
-        [FlagKeys.GrafanaDashboardSidebarExplicitOpen]: true,
-      });
       const { dashboard, panel } = buildDashboardWithRepeatedRow();
       const user = userEvent.setup();
 
@@ -571,7 +599,6 @@ describe('<PanelActionsWrapper />', () => {
     test('clicking Edit while viewing switches to edit mode, crediting the popover, and reports the view mode it was clicked in', async () => {
       await act(async () => {
         setTestFlags({
-          [FlagKeys.GrafanaPanelActionsPopover]: true,
           [FlagKeys.GrafanaDashboardPreviewMode]: true,
           dashboardNewLayouts: true,
         });
@@ -1017,7 +1044,7 @@ describe('<PanelActionsWrapper />', () => {
         // The active dashboard applies the edits, and its keyboard shortcuts unsubscribe from app events on deactivate.
         jest.mocked(appEvents.subscribe).mockReturnValue(new Subscription());
         await act(async () => {
-          setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true, [FlagKeys.GrafanaPanelQuickEdits]: true });
+          setTestFlags({ [FlagKeys.GrafanaPanelQuickEdits]: true });
         });
       });
 

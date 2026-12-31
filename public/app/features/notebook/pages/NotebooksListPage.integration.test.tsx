@@ -141,6 +141,9 @@ describe('NotebooksListPage (integration)', () => {
       kind: 'SearchQuery',
       fields: ['title', 'tags', 'createdBy', 'created', 'updated'],
       limit: NOTEBOOKS_PAGE_LIMIT,
+      labelSelector: {
+        matchExpressions: [{ key: 'grafana.app/terminating', operator: 'NotIn', values: ['true'] }],
+      },
     });
   });
 

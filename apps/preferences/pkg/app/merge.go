@@ -18,7 +18,7 @@ import (
 func (c *Config) Merge(items []v1.Preferences) (*v1.Preferences, error) {
 	defaults := c.Defaults
 	p := &v1.Preferences{
-		TypeMeta: v1.PreferencesResourceInfo.TypeMeta(),
+		TypeMeta: metav1.TypeMeta{APIVersion: v1.APIVERSION, Kind: "Preferences"},
 	}
 
 	sources := make([]string, 0, len(items))

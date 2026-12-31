@@ -29,7 +29,7 @@ func TestLoadedResultsFromRuleState(t *testing.T) {
 
 	reader := AlertingResultsFromRuleState{
 		Manager: p,
-		Rule:    rule,
+		Key:     rule.GetKey(),
 	}
 
 	t.Run("should return pending and alerting states", func(t *testing.T) {

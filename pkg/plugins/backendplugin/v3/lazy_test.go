@@ -9,8 +9,8 @@ import (
 	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	clientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 )
 
 func TestLazyClientDataAndDiagnostics(t *testing.T) {
@@ -24,15 +24,15 @@ func TestLazyClientDataAndDiagnostics(t *testing.T) {
 			var call func() (any, error)
 			switch method {
 			case "QueryChunkedData":
-				in := &pluginv3.QueryChunkedDataRequest{}
+				in := &pluginproto.QueryChunkedDataRequest{}
 				req = in
 				call = func() (any, error) { return client.QueryChunkedData(ctx, in) }
 			case "CheckHealth":
-				in := &pluginv3.CheckHealthRequest{}
+				in := &pluginproto.CheckHealthRequest{}
 				req = in
 				call = func() (any, error) { return client.CheckHealth(ctx, in) }
 			case "CollectMetrics":
-				in := &pluginv3.CollectMetricsRequest{}
+				in := &pluginproto.CollectMetricsRequest{}
 				req = in
 				call = func() (any, error) { return client.CollectMetrics(ctx, in) }
 			}
@@ -73,27 +73,27 @@ type dataDiagnosticsClient struct {
 	err    error
 }
 
-func (c *dataDiagnosticsClient) QueryChunkedData(ctx context.Context, in *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+func (c *dataDiagnosticsClient) QueryChunkedData(ctx context.Context, in *pluginproto.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse], error) {
 	c.ctx, c.req = ctx, in
 	stream := &queryTestStream{}
 	c.result = stream
 	return stream, c.err
 }
 
-func (c *dataDiagnosticsClient) CheckHealth(ctx context.Context, in *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+func (c *dataDiagnosticsClient) CheckHealth(ctx context.Context, in *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
 	c.ctx, c.req = ctx, in
-	response := &pluginv3.CheckHealthResponse{}
+	response := &pluginproto.CheckHealthResponse{}
 	c.result = response
 	return response, c.err
 }
 
-func (c *dataDiagnosticsClient) CollectMetrics(ctx context.Context, in *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+func (c *dataDiagnosticsClient) CollectMetrics(ctx context.Context, in *pluginproto.CollectMetricsRequest) (*pluginproto.CollectMetricsResponse, error) {
 	c.ctx, c.req = ctx, in
-	response := &pluginv3.CollectMetricsResponse{}
+	response := &pluginproto.CollectMetricsResponse{}
 	c.result = response
 	return response, c.err
 }
 
 type queryTestStream struct {
-	grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse]
+	grpc.ServerStreamingClient[pluginproto.QueryChunkedDataResponse]
 }

@@ -157,7 +157,7 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   groups are read. A source may own a whole space of names: the custom APIs own every name ending in
   `.x.grafana.app`, and one no group can have (`Namespace` returns true with no namespace) gets the
   same 404, never the snapshot or the ST fallback. Root discovery lists them only for callers in their namespace, from their
-  `DiscoveryProvider` and `ManifestProvider`, without loading them. Their handlers are loaded on a
+  `DiscoveryProvider` and `GroupDefinitionProvider`, without loading them. Their handlers are loaded on a
   group's first request, replaced when its key changes, and retired when idle or past
   `CustomAPILimits.MaxHandlers`, through the same drain-then-destroy rule. A handler serving a
   request, a watch included, is never idle, and its idle time counts from the end of its last
@@ -306,8 +306,10 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
 | `/openapi/v3/apis/{group}/{version}` | GET and HEAD only (405 otherwise). Proxied, and cached against the backend key unless the response is private, `no-cache` or `no-store`, or larger than `maxCachedOpenAPIDocBytes`. |
 | `/apis/discovery` | Synthesized `APIGroup` for the router's own `discovery` group. |
 | `/apis/discovery/v1alpha2` | Synthesized `APIResourceList`: the cluster-scoped `manifests` resource, kind `apps.grafana.app/v1alpha2` `AppManifest`, verbs `get` and `list`. |
-| `/apis/discovery/v1alpha2/manifests` | Synthesized `AppManifestList` (`apps.grafana.app/v1alpha2`) of every served group with a manifest: the backend's own (`ManifestProvider`), or, as a fallback when it advertises none, the one compiled in for the group. |
+| `/apis/discovery/v1alpha2/manifests` | Synthesized `AppManifestList` (`apps.grafana.app/v1alpha2`) of every served group with a manifest: the backend's own (`GroupDefinitionProvider`), or, as a fallback when it advertises none, the one compiled in for the group. |
 | `/apis/discovery/v1alpha2/manifests/{group}` | One group's `AppManifest`; 404 for a group without a manifest. |
+| `/apis/discovery/v1alpha2/groups/{group}` | One group's v3 `GroupDefinition`, as in the `apis` of a `plugin.api.json`; 404 for a group without one. `/groups` alone is a 404: it lists nothing. |
+| `/apis/discovery/v1alpha2/groups/{group}/{Kind}` | One of the group's kinds, a v3 `KindDefinition`. The kind's name is case-sensitive. |
 | `/apis/discovery/v1alpha2/status` | Never filtered by visibility: it lists every group to whoever can read it. Live status for debugging, Grafana admins only (403 for anyone else), plus access policies whose signed token carries the `discovery/status:get` permission (`statusReadPermission`; delegated permissions don't count), plus users with the Admin role where `[router] status_open_to_admin = true`, the default in a development environment, built per request (`no-store`): the answering pod's name (`pod`, from `POD_NAME`, else the hostname), readiness, the reconcile loop (`reconciler`: phase, last run, counts), each served group's source, key, visibility (`internal` or `public`), breaker (state, counts, failures until it opens), plugin (when it serves one), caches and watches, plus source status, shadowed groups, the loader's own counters (`LoaderCounter`, such as the ST fallback's stack lookup counts by result, `stackLookups`), and the groups whose backend keeps failing to load (`loadFailures`: key, failure count, since, next retry, and whether a last-known-good backend still serves). |
 | `/apis/discovery/v1alpha2/AGENTS.md` | Synthesized markdown index of every served group, for agents. |
 | `/openapi/v3/apis/discovery/v1alpha2` | Synthesized OpenAPI v3 document for the discovery group. |
@@ -381,13 +383,15 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     It must answer exactly as that manager would: groups sorted by name, versions in order, empty
     groups left out, and the same ETag. `TestAggregatedDiscoveryMatchesAPIServer` checks it.
 - **App manifest discovery** (`/apis/discovery`) is published in `publish` with the root documents, from
-  the `ManifestProvider` backends (plugin backends from every source). Nothing is fetched per request.
-  - The backend's own manifest (`ManifestProvider`) is the source of truth. `resource.AppManifests`
-    (the manifests compiled into the binary, set in `ProvideGrafanaRouter`) is only a fallback, for a
-    served group whose backend advertises no manifest, so the router does not know what it serves
-    (`publishedManifests`). It is a best guess, since a remote backend may run another release, so
-    it is limited to the versions the backend serves. The status page's `manifest` field reports
-    only what the backend advertises, never the fallback.
+  the `GroupDefinitionProvider` backends (plugin backends from every source). Nothing is fetched per request.
+  - Everything is built from v3 groups (`publishedGroups`). Only `appManifest` converts one to an app
+    manifest, for the `AppManifest` documents.
+  - The backend's own group (`GroupDefinitionProvider`) is the source of truth. `resource.AppManifests`
+    (the manifests compiled into the binary, converted once in `ProvideGrafanaRouter`) is only a
+    fallback, for a served group whose backend advertises none, so the router does not know what it
+    serves. It is a best guess, since a remote backend may run another release, so it is limited to
+    the versions the backend serves. The status page's `manifest` field reports only what the
+    backend advertises, never the fallback.
   - `Backend.Group` must change only when `Key` does. Reconcile keeps a served `Backend` while its
     key is unchanged, so the manifest documents, like `/apis`, are rebuilt only on a key change.
   - Keep it cheap, since `publish` runs on every reconcile: `publishManifestDocs` does nothing when
@@ -420,9 +424,33 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     discovery reports.
   - The version segment is the `AppManifest` kind version the documents use (`v1alpha2`). A new
     manifest format gets a new tree; don't change the shape of an existing one.
-  - `Operator` is dropped: its webhook URLs are addresses inside the app's deployment. Keep
-    `ExtraPermissions`: whoever deploys the app's backend reads the access it needs from them, and
-    plugin manifests are already public in the plugin bundle.
+  - Group definitions (`discovery_groups.go`, `/groups/{group}[/{Kind}]`) are the v3 form of the same
+    groups, with the same source and fallback as the manifests. They are plain JSON, not Kubernetes
+    objects, so the `APIResourceList` leaves them out and the OpenAPI document has them. They are
+    rendered on a group's first request. A kind's hooks are left out: their scripts can be large,
+    and API clients have no use for them. A served group always has one: when the router knows only
+    its versions, or the definition does not convert, it is a stub without kinds
+    (`stubGroupDefinition`). The manifests never have stubs, since search and the frontend would read
+    one as a group without kinds.
+  - `/groups` lists those groups as a `GroupSummaryList`: names, versions, kinds, resources and
+    declared capabilities, which engines run a kind's hooks, and how many custom routes there are, never
+    schemas, the routes themselves or hook scripts. It is
+    rendered once per view, like the index, and lists only what the caller may see. Its
+    `backend.handler` says where requests are processed (`backendProcessedBy`): `managed`, `plugin`
+    (managed, but some hooks or custom routes call a plugin process), `proxy`, `mixed`, or
+    `embedded` (temporary, single-tenant only). Any caller can read it, so it never holds the
+    source, which can name an internal deployment; that is on the status page. A new backend that
+    processes requests in this process must implement `localProcessor`.
+  - `/plugins` lists the plugins that serve those groups as a `PluginSummaryList`: what is true of a
+    whole plugin, by ID, not of one group. A plugin with no group the caller may see is not listed,
+    and neither are its hidden groups. What it declares (`pluginDeclaration`: title,
+    version, runnables, access and roles) is in the format of the plugin manifest. It is part
+    of the backend's key (`pluginManifestKeyData`), so a change in it alone republishes the list.
+    `server` is not declared: it is whether the router has a plugin process to call (`hasBackend`).
+  - No manifest or group document has `Operator`, `ExtraPermissions`, `Roles` or `RoleBindings`, since
+    a v3 group holds none of them. Keep it so: an operator's webhook URLs are addresses inside the app's deployment,
+    and nothing grants access from discovery. Search drops them too (`searchManifest`), so both of
+    its sources hash the same.
   - `discovery` is reserved. A target that is itself a router lists it, so `DiscoverGroups`
     drops it for the aggregate and single-tenant sources, quietly and without counting a skip.
     Plugin groups need a dot, so plugin sources can't report it. `reconcile` skips, with a warning,
@@ -452,8 +480,11 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
     `routerCollector` (also in `metrics.go`), from atomics and the snapshot, so reconcile and
     serving never update gauges.
   - Labels stay bounded. `group` is only a served group; any other is `unknown` (`KnownGroup`), and a request that names no group is `none`.
+    `caller` is the service identity of the signed access token, an internal identity's name
+    (`service` or `provisioning`), or else the identity type (`unknown` without one). Clients can't
+    choose it, but it isn't a fixed set.
     `verb` is limited to `metricVerbs`, and any other value is `other`. `route`, `reason`, `state`
-    and `result` have fixed sets of values. A new label value must come from a fixed set too.
+    and `result` have fixed sets of values. Other new label values must come from a fixed set too.
   - In middleware mode, every request in the `/apis` and `/openapi/v3` trees is instrumented,
     the embedded server's groups included; other paths go to `next` and are not.
   - New backends must name their source (`Backend.Source`), and new sources should report through

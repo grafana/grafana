@@ -8,6 +8,7 @@ import {
   NO_CONFIGS,
   frameMatcherFor,
   precedingTransformations,
+  type TransformationConfigs,
   useInterpolatedConfigs,
   useTransformedFrames,
 } from './useTransformedFrames';
@@ -15,6 +16,7 @@ import {
 interface UseTransformationInputDataOptions {
   selectedTransformation: Transformation | null;
   allTransformations: Transformation[];
+  systemTransformations: TransformationConfigs;
   rawData: DataFrame[];
 }
 
@@ -28,7 +30,8 @@ interface UseTransformationInputDataOptions {
  * filter picks out the single frame it runs over.
  *
  * @param selectedTransformation - The transformation currently open in the editor.
- * @param allTransformations - The full ordered list of transformations in the pipeline.
+ * @param allTransformations - The full ordered list of user transformations in the pipeline.
+ * @param systemTransformations - Plugin-registered transformations, which run before all of those.
  * @param rawData - Raw frames of the selected transformation's topic (series or annotations) from the
  *   query runner, before any transformations.
  * @returns Data frames that feed into the selected transformation.
@@ -36,14 +39,17 @@ interface UseTransformationInputDataOptions {
 export function useTransformationInputData({
   selectedTransformation,
   allTransformations,
+  systemTransformations,
   rawData,
 }: UseTransformationInputDataOptions): DataFrame[] {
   const precedingConfigs = useMemo(
     () =>
       // TransformationEditorRenderer won't render without a selected transformation, but the hook
       // accepts null so we guard here too and fall back to rawData.
-      selectedTransformation ? precedingTransformations(selectedTransformation, allTransformations) : NO_CONFIGS,
-    [selectedTransformation, allTransformations]
+      selectedTransformation
+        ? precedingTransformations(selectedTransformation, allTransformations, systemTransformations)
+        : NO_CONFIGS,
+    [selectedTransformation, allTransformations, systemTransformations]
   );
 
   const precedingOutput = useTransformedFrames(precedingConfigs, rawData);

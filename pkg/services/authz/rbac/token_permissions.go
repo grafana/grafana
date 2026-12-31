@@ -3,7 +3,8 @@ package rbac
 import (
 	"context"
 	"errors"
-	"strings"
+
+	"github.com/grafana/authlib/authz"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/datasourcek8s"
@@ -68,20 +69,22 @@ func (s *TokenPermissionExpander) permissionsForAction(action string) []accessco
 	return permissions
 }
 
+// TranslateK8sPermissions selects exact resource or subresource mappings, while
+// group grants include all mappings in the group. Wildcard API groups are not expanded.
+// Legacy actions lose datasource-type and verb distinctions; mappings that share
+// an action (such as config and config-status reads) remain indistinguishable.
 func (s *TokenPermissionExpander) TranslateK8sPermissions(_ context.Context, k8sPerms []string) []accesscontrol.Permission {
 	permissions := make([]accesscontrol.Permission, 0, len(k8sPerms))
 	for _, k8sPerm := range k8sPerms {
-		parts := strings.Split(k8sPerm, ":")
-		if len(parts) != 2 {
+		grant, ok := authz.ParseTokenPermission(k8sPerm)
+		if !ok {
 			s.log.Warn("Invalid K8s permission format", "permission", k8sPerm)
 			continue
 		}
 
-		groupResource := strings.Split(parts[0], "/")
-		group := groupResource[0]
-		verb := parts[1]
-		switch {
-		case len(groupResource) == 1:
+		group, resource, subresource, verb := grant.Group, grant.Resource, grant.Subresource, grant.Verb
+		switch resource {
+		case "":
 			// Case group:verb
 			resourceMappings := s.tokenGroupMappings(group)
 			if len(resourceMappings) == 0 {
@@ -105,12 +108,10 @@ func (s *TokenPermissionExpander) TranslateK8sPermissions(_ context.Context, k8s
 				}
 				permissions = append(permissions, s.permissionsForAction(action)...)
 			}
-		case len(groupResource) == 2:
-			// Case group/resource:verb
-			resource := groupResource[1]
-			resourceMappings, ok := s.mapper.Get(group, resource, "")
+		default:
+			resourceMappings, ok := s.mapper.Get(group, resource, subresource)
 			if !ok {
-				s.log.Warn("Unknown K8s resource", "group", group, "resource", resource)
+				s.log.Warn("Unknown K8s resource", "group", group, "resource", resource, "subresource", subresource)
 				continue
 			}
 			if verb == "*" {
@@ -122,13 +123,10 @@ func (s *TokenPermissionExpander) TranslateK8sPermissions(_ context.Context, k8s
 			}
 			action, ok := resourceMappings.Action(verb)
 			if !ok {
-				s.log.Warn("Unknown K8s verb", "group", group, "resource", resource, "verb", verb)
+				s.log.Warn("Unknown K8s verb", "group", group, "resource", resource, "subresource", subresource, "verb", verb)
 				continue
 			}
 			permissions = append(permissions, s.permissionsForAction(action)...)
-		default:
-			s.log.Warn("Invalid K8s permission format", "permission", k8sPerm)
-			continue
 		}
 	}
 	return permissions

@@ -17,12 +17,11 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1.CustomRouteClient":        schema_pkg_apis_preferences_v1_CustomRouteClient(ref),
 		"github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1.MergedPreferencesRequest": schema_pkg_apis_preferences_v1_MergedPreferencesRequest(ref),
 		Preferences{}.OpenAPIModelName(): schema_pkg_apis_preferences_v1_Preferences(ref),
-		"github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1.PreferencesClient":    schema_pkg_apis_preferences_v1_PreferencesClient(ref),
-		"github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1.PreferencesJSONCodec": schema_pkg_apis_preferences_v1_PreferencesJSONCodec(ref),
-		PreferencesList{}.OpenAPIModelName():                                                       schema_pkg_apis_preferences_v1_PreferencesList(ref),
-		PreferencesNavbarPreference{}.OpenAPIModelName():                                           schema_pkg_apis_preferences_v1_PreferencesNavbarPreference(ref),
-		PreferencesQueryHistoryPreference{}.OpenAPIModelName():                                     schema_pkg_apis_preferences_v1_PreferencesQueryHistoryPreference(ref),
-		PreferencesSpec{}.OpenAPIModelName():                                                       schema_pkg_apis_preferences_v1_PreferencesSpec(ref),
+		"github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1.PreferencesClient": schema_pkg_apis_preferences_v1_PreferencesClient(ref),
+		PreferencesList{}.OpenAPIModelName():                                                    schema_pkg_apis_preferences_v1_PreferencesList(ref),
+		PreferencesNavbarPreference{}.OpenAPIModelName():                                        schema_pkg_apis_preferences_v1_PreferencesNavbarPreference(ref),
+		PreferencesQueryHistoryPreference{}.OpenAPIModelName():                                  schema_pkg_apis_preferences_v1_PreferencesQueryHistoryPreference(ref),
+		PreferencesSpec{}.OpenAPIModelName():                                                    schema_pkg_apis_preferences_v1_PreferencesSpec(ref),
 	}
 }
 
@@ -124,28 +123,17 @@ func schema_pkg_apis_preferences_v1_PreferencesClient(ref common.ReferenceCallba
 			SchemaProps: spec.SchemaProps{
 				Type: []string{"object"},
 				Properties: map[string]spec.Schema{
-					"client": {
+					"TypedClient": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref("github.com/grafana/grafana-app-sdk/resource.TypedClient[T,L]"),
+							Ref: ref("github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient.TypedClient[T,L]"),
 						},
 					},
 				},
-				Required: []string{"client"},
+				Required: []string{"TypedClient"},
 			},
 		},
 		Dependencies: []string{
-			"github.com/grafana/grafana-app-sdk/resource.TypedClient[T,L]"},
-	}
-}
-
-func schema_pkg_apis_preferences_v1_PreferencesJSONCodec(ref common.ReferenceCallback) common.OpenAPIDefinition {
-	return common.OpenAPIDefinition{
-		Schema: spec.Schema{
-			SchemaProps: spec.SchemaProps{
-				Description: "PreferencesJSONCodec is an implementation of resource.Codec for kubernetes JSON encoding",
-				Type:        []string{"object"},
-			},
-		},
+			"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient.TypedClient[T,L]"},
 	}
 }
 

@@ -108,6 +108,7 @@ describe('openAddFilterForm', () => {
     });
     const sidebar = dashboard.state.sidebar;
     deactivate = sidebar.activate();
+    sidebar.openElementSettings(row);
 
     const pending = openAddFilterForm(dashboard, row);
     sidebar.selectObject(dashboard);

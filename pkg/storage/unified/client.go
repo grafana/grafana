@@ -133,13 +133,14 @@ func ProvideUnifiedStorageClient(opts *Options,
 	gcGate *resource.GCGate,
 ) (resource.ResourceClient, error) {
 	apiserverCfg := opts.Cfg.SectionWithEnvOverrides("grafana-apiserver")
+	if err := resource.ValidateBlobURL(apiserverCfg.Key("blob_url").String()); err != nil {
+		return nil, err
+	}
 	client, err := newClient(options.StorageOptions{
 		StorageType:             options.StorageType(apiserverCfg.Key("storage_type").MustString(string(options.StorageTypeUnified))),
 		DataPath:                apiserverCfg.Key("storage_path").MustString(filepath.Join(opts.Cfg.DataPath, "grafana-apiserver")),
 		Address:                 apiserverCfg.Key("address").MustString(""),
 		SearchServerAddress:     apiserverCfg.Key("search_server_address").MustString(""),
-		BlobStoreURL:            apiserverCfg.Key("blob_url").MustString(""),
-		BlobThresholdBytes:      apiserverCfg.Key("blob_threshold_bytes").MustInt(options.BlobThresholdDefault),
 		GrpcClientKeepaliveTime: apiserverCfg.Key("grpc_client_keepalive_time").MustDuration(options.DefaultGrpcClientKeepaliveTime),
 	}, opts.Cfg, opts.Features, opts.Tracer, opts.Reg, opts.Authzc, opts.Docs, storageMetrics, indexMetrics, vectorMetrics, opts.SecureValues, opts.VectorBackend, opts.Embedder, opts.Reranker, opts.DashboardStats, opts.KV, opts.EDB, gcGate, opts.Publisher, opts.Subscriber, opts.WatchExpiry, opts.ManifestDiscovery)
 	if err == nil {
@@ -193,9 +194,6 @@ func newClient(opts options.StorageOptions,
 		server, err := resource.NewResourceServer(resource.ResourceServerOptions{
 			Backend:              backend,
 			SeededWatchesEnabled: cfg.SeededWatchesEnabled,
-			Blob: resource.BlobConfig{
-				URL: opts.BlobStoreURL,
-			},
 		})
 		if err != nil {
 			return nil, err

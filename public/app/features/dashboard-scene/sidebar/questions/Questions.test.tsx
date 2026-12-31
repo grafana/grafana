@@ -271,7 +271,7 @@ describe('editing questions', () => {
   it('returns to the dashboard options when the question open in the sidebar is deleted', () => {
     const dashboard = setup([{ text: 'What stands out?' }, { text: 'Why did errors rise?' }]);
     const { sidebar } = dashboard.state;
-    act(() => openEditQuestionPane(dashboard, 'dashboard', 1));
+    act(() => openEditQuestionPane(dashboard, 'dashboard', 1, true));
     const open = sidebar.getSelectedObject();
     expect(open).toBeInstanceOf(QuestionEdit);
 

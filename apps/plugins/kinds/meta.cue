@@ -163,6 +163,7 @@ metaV0Alpha1: {
 }
 
 #Include: {
+	slug?:       string
 	uid?:        string
 	type?:       "dashboard" | "page" | "panel" | "datasource"
 	name?:       string

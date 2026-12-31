@@ -13,6 +13,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/grafana/dskit/services"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -96,10 +98,12 @@ func setupBackendTest(t *testing.T) (testBackend, context.Context) {
 	dbp := test.NewDBProviderMatchWords(t)
 	b, err := NewBackend(BackendOptions{DBProvider: dbp})
 	require.NoError(t, err)
+	stopBackendOnCleanup(t, b)
 	require.NotNil(t, b)
 	svc, ok := b.(services.Service)
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	bb, ok := b.(*backend)
 	require.True(t, ok)
@@ -178,6 +182,7 @@ func TestNewBackend(t *testing.T) {
 		dbp := test.NewDBProviderNopSQL(t)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 	})
 
@@ -187,6 +192,7 @@ func TestNewBackend(t *testing.T) {
 		dbp := test.NewDBProviderNopSQL(t)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp, DisableStorageServices: true})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 	})
 
@@ -197,6 +203,7 @@ func TestNewBackend(t *testing.T) {
 		dbp := test.NewDBProviderNopSQL(t)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp, TmpDir: tmpDir})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 
 		// The directory should NOT have been created at construction time.
@@ -210,6 +217,7 @@ func TestNewBackend(t *testing.T) {
 		dbp := test.NewDBProviderNopSQL(t)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp, TmpDir: ""})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 	})
 
@@ -246,11 +254,13 @@ func TestBackend_Init(t *testing.T) {
 		dbp.SQLMock.ExpectPing().WillReturnError(nil)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 
 		svc, ok := b.(services.Service)
 		require.True(t, ok)
 		require.NoError(t, services.StartAndAwaitRunning(t.Context(), svc))
+		t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 		// cannot start service twice
 		require.ErrorContains(t, services.StartAndAwaitRunning(ctx, svc), "invalid service state")
@@ -266,11 +276,13 @@ func TestBackend_Init(t *testing.T) {
 		dbp.SQLMock.ExpectPing().WillReturnError(nil)
 		b, err := NewBackend(BackendOptions{DBProvider: dbp, DisableStorageServices: true})
 		require.NoError(t, err)
+		stopBackendOnCleanup(t, b)
 		require.NotNil(t, b)
 
 		svc, ok := b.(services.Service)
 		require.True(t, ok)
 		require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+		t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 		svc.StopAsync()
 		require.NoError(t, svc.AwaitTerminated(ctx))
 	})
@@ -291,6 +303,7 @@ func TestBackend_Init(t *testing.T) {
 
 		mockDB, _, err := sqlmock.New()
 		require.NoError(t, err)
+		t.Cleanup(func() { _ = mockDB.Close() })
 		dbp := test.TestDBProvider{
 			DB: dbimpl.NewDB(mockDB, "juancarlo"),
 		}
@@ -319,11 +332,13 @@ func TestBackend_IsHealthy(t *testing.T) {
 	dbp.SQLMock.ExpectPing().WillReturnError(nil) // for Init
 	b, err := NewBackend(BackendOptions{DBProvider: dbp})
 	require.NoError(t, err)
+	stopBackendOnCleanup(t, b)
 	require.NotNil(t, dbp.DB)
 	svc, ok := b.(services.Service)
 	require.True(t, ok)
 
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	dbp.SQLMock.ExpectPing().WillReturnError(nil)
 	res, err := b.IsHealthy(ctx, nil) //nolint:staticcheck
@@ -1095,10 +1110,12 @@ func setupBackendTestStorageDisabled(t *testing.T) (testBackend, context.Context
 	dbp := test.NewDBProviderMatchWords(t)
 	b, err := NewBackend(BackendOptions{DBProvider: dbp, DisableStorageServices: true})
 	require.NoError(t, err)
+	stopBackendOnCleanup(t, b)
 	require.NotNil(t, b)
 	svc, ok := b.(services.Service)
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	bb, ok := b.(*backend)
 	require.True(t, ok)
@@ -1414,5 +1431,109 @@ func TestListLatestMigrationReadStatementTimeout(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, b.SQLMock.ExpectationsWereMet())
 		})
+	}
+}
+
+func TestBackend_rowIterationErrors(t *testing.T) {
+	t.Run("ListModifiedSince yields mid-stream errors", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectQuery("select resource_version from resource_version").
+			WillReturnRows(sqlmock.NewRows([]string{"resource_version", "unix_timestamp"}).AddRow(10, 0))
+		b.SQLMock.ExpectQuery("select from resource_history").
+			WillReturnRows(sqlmock.NewRows([]string{"namespace", "group", "resource", "name", "resource_version", "action", "value"}).
+				AddRow("ns", "gr", "rs", "a", 5, 1, []byte("{}")).
+				AddRow("ns", "gr", "rs", "b", 4, 1, []byte("{}")).
+				RowError(1, errTest))
+
+		_, seq := b.ListModifiedSince(ctx, resource.NamespacedResource{Namespace: "ns", Group: "gr", Resource: "rs"}, 1, nil)
+		var names []string
+		var iterErr error
+		for mr, err := range seq {
+			if err != nil {
+				iterErr = err
+				break
+			}
+			names = append(names, mr.Key.Name)
+		}
+		require.Equal(t, []string{"a"}, names)
+		require.ErrorIs(t, iterErr, errTest)
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+
+	t.Run("GetResourceStats returns iteration errors", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectBegin()
+		b.SQLMock.ExpectQuery("select from resource").
+			WillReturnRows(sqlmock.NewRows([]string{"namespace", "group", "resource", "count", "resource_version"}).
+				AddRow("ns", "gr", "rs", 3, 10).
+				RowError(0, errTest))
+		b.SQLMock.ExpectRollback()
+
+		_, err := b.GetResourceStats(ctx, resource.NamespacedResource{Namespace: "ns"}, 0)
+		require.ErrorIs(t, err, errTest)
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+
+	t.Run("GetResourceLastImportTimes queries lazily and yields iteration errors", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectQuery("select from resource_last_import_time").
+			WillReturnRows(sqlmock.NewRows([]string{"namespace", "group", "resource", "last_import_time"}).
+				AddRow("ns", "gr", "rs", time.Unix(100, 0)).
+				AddRow("ns", "gr", "rs2", time.Unix(100, 0)).
+				RowError(1, errTest))
+
+		seq := b.GetResourceLastImportTimes(ctx)
+		require.Error(t, b.SQLMock.ExpectationsWereMet(), "query must not run before the sequence is consumed")
+
+		var resources []string
+		var iterErr error
+		for row, err := range seq {
+			if err != nil {
+				iterErr = err
+				break
+			}
+			resources = append(resources, row.Resource)
+		}
+		require.Equal(t, []string{"rs"}, resources)
+		require.ErrorIs(t, iterErr, errTest)
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+
+	t.Run("GetResourceBlob surfaces iteration errors instead of not found", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectBegin()
+		b.SQLMock.ExpectQuery("select from resource_blob").
+			WillReturnRows(sqlmock.NewRows([]string{"uuid", "value", "content_type"}).
+				AddRow("uid", []byte("{}"), "application/json").
+				RowError(0, errTest))
+		b.SQLMock.ExpectRollback()
+
+		rsp, err := b.GetResourceBlob(ctx, resKey, &utils.BlobInfo{UID: "uid"}, false)
+		require.Nil(t, rsp)
+		require.Equal(t, codes.Internal, status.Code(err))
+		require.ErrorContains(t, err, errTest.Error())
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+
+	t.Run("GetResourceBlob returns scan errors before comparing uid", func(t *testing.T) {
+		b, ctx := setupBackendTest(t)
+		b.SQLMock.ExpectBegin()
+		b.SQLMock.ExpectQuery("select from resource_blob").
+			WillReturnRows(sqlmock.NewRows([]string{"uuid", "value"}).
+				AddRow("uid", []byte("{}")))
+		b.SQLMock.ExpectRollback()
+
+		rsp, err := b.GetResourceBlob(ctx, resKey, &utils.BlobInfo{UID: "uid"}, false)
+		require.Nil(t, rsp)
+		require.ErrorContains(t, err, "Scan")
+		require.NoError(t, b.SQLMock.ExpectationsWereMet())
+	})
+}
+
+// stopBackendOnCleanup stops the history pruner, resource version manager and other goroutines that NewBackend starts.
+func stopBackendOnCleanup(t *testing.T, b Backend) {
+	t.Helper()
+	if bb, ok := b.(*backend); ok {
+		t.Cleanup(func() { require.NoError(t, bb.Stop(context.WithoutCancel(t.Context()))) })
 	}
 }

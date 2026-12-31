@@ -131,6 +131,7 @@ func TestLegacyModelToLibraryPanel(t *testing.T) {
 		"transparent": true,
 		"transformations": [{"id": "reduce", "options": {}}],
 		"maxDataPoints": 100,
+		"additionalProperties": {"enabled": false},
 		"libraryPanel": {"uid": "uid", "name": "my library panel"},
 		"id": 4
 	}`)
@@ -149,6 +150,8 @@ func TestLegacyModelToLibraryPanel(t *testing.T) {
 	// while spec-mapped keys are stripped from it
 	require.Contains(t, status.Missing.Object, "transformations")
 	require.Contains(t, status.Missing.Object, "maxDataPoints")
+	require.Nil(t, spec.AdditionalProperties)
+	require.Equal(t, map[string]any{"enabled": false}, status.Missing.Object["additionalProperties"])
 	require.NotContains(t, status.Missing.Object, "type")
 	require.NotContains(t, status.Missing.Object, "title")
 	require.NotContains(t, status.Missing.Object, "links")

@@ -93,8 +93,7 @@ func RegisterClientMetrics(reg prometheus.Registerer) *ClientMetrics {
 // because that is a programming error the caller must fix.
 func registerOrExisting[T prometheus.Collector](reg prometheus.Registerer, c T) T {
 	if err := reg.Register(c); err != nil {
-		var already prometheus.AlreadyRegisteredError
-		if errors.As(err, &already) {
+		if already, ok := errors.AsType[prometheus.AlreadyRegisteredError](err); ok {
 			return already.ExistingCollector.(T)
 		}
 		panic(err)

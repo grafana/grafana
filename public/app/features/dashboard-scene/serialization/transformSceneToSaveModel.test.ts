@@ -211,6 +211,21 @@ describe('transformSceneToSaveModel', () => {
       expect(saveModel).toMatchSnapshot();
     });
 
+    it('Should persist hideControlsInKiosk only when true and keep JSON byte-identical otherwise', () => {
+      const save = (extra?: Record<string, unknown>) =>
+        transformSceneToSaveModel(
+          transformSaveModelToScene({
+            dashboard: { ...dashboardWithCustomSettings, ...extra } as DashboardDataDTO,
+            meta: {},
+          })
+        );
+      const savedUnset = save();
+      expect('hideControlsInKiosk' in savedUnset).toBe(false);
+      expect(JSON.stringify(save({ hideControlsInKiosk: false }))).toBe(JSON.stringify(savedUnset));
+      expect(JSON.stringify(save({ hideControlsInKiosk: 'true' }))).toBe(JSON.stringify(savedUnset));
+      expect(save({ hideControlsInKiosk: true }).hideControlsInKiosk).toBe(true);
+    });
+
     it('Should not transform back links that are registered by a datasource', () => {
       const scene = transformSaveModelToScene({
         dashboard: {
@@ -401,6 +416,27 @@ describe('transformSceneToSaveModel', () => {
 
       expect(timeRange).toBeInstanceOf(PanelTimeRange);
       expect(timeRange.state.compareWith).toBe('1w');
+    });
+
+    it('keeps the description in the save model as an empty string when it is cleared', () => {
+      const gridItem = buildGridItemFromPanelSchema({ description: '' });
+      const saveModel = gridItemToPanel(gridItem);
+
+      expect(saveModel).toHaveProperty('description', '');
+    });
+
+    it('leaves description undefined when the panel has none', () => {
+      const gridItem = buildGridItemFromPanelSchema({});
+      const saveModel = gridItemToPanel(gridItem);
+
+      expect(saveModel.description).toBeUndefined();
+    });
+
+    it('keeps the description text in the save model when it is set', () => {
+      const gridItem = buildGridItemFromPanelSchema({ description: 'My description' });
+      const saveModel = gridItemToPanel(gridItem);
+
+      expect(saveModel.description).toBe('My description');
     });
 
     it('transparent panel', () => {

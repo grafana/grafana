@@ -1,7 +1,6 @@
 package folder
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,7 +9,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"github.com/xlab/treeprint"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -110,17 +108,20 @@ func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
 				},
 			},
 			Expected: []ExpectedTree{
-				{User: helper.Org1.Admin, Listing: `
-						└── top (admin,edit,save,delete)
-						....└── middle (admin,edit,save,delete)
-						........└── child (admin,edit,save,delete)`},
-				{User: helper.Org1.Viewer, Listing: `
-						└── top (view)
-						....└── middle (view)
-						........└── child (view)`},
-				{User: helper.Org1.None, Listing: `
-						└── sharedwithme (???)
-						....└── child (view)`,
+				{User: helper.Org1.Admin, Listing: map[string]string{
+					"top":              "admin,edit,save,delete",
+					"top/middle":       "admin,edit,save,delete",
+					"top/middle/child": "admin,edit,save,delete",
+				}},
+				{User: helper.Org1.Viewer, Listing: map[string]string{
+					"top":              "view",
+					"top/middle":       "view",
+					"top/middle/child": "view",
+				}},
+				{User: helper.Org1.None, Listing: map[string]string{
+					"sharedwithme":       "???",
+					"sharedwithme/child": "view",
+				},
 					E403: []string{"top", "middle"},
 				},
 			},
@@ -192,7 +193,7 @@ func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
 
 type ExpectedTree struct {
 	User    apis.User
-	Listing string
+	Listing map[string]string
 	E403    []string
 }
 
@@ -321,18 +322,12 @@ func (n *FolderView) forEach(cb func(*FolderView)) {
 	}
 }
 
-func (n *FolderView) requireEqual(t *testing.T, expect string, msg string) {
-	input := strings.Split(expect, "\n")
-	output := make([]string, 0, len(input))
-	for _, v := range input {
-		v = strings.TrimSpace(v)
-		if len(v) > 0 {
-			output = append(output, v)
-		}
-	}
-	expect = strings.Join(output, "\n")
-	found := dotify(n.build(treeprint.New()))
-	require.Equal(t, expect, found, fmt.Sprintf("%s // EXPECT:\n%s\n\nFOUND:\n%s", msg, expect, found))
+func (n *FolderView) requireEqual(t *testing.T, expect map[string]string, msg string) {
+	t.Helper()
+
+	listing := make(map[string]string)
+	n.addToListing(listing, "")
+	require.Equal(t, expect, listing, msg)
 }
 
 func accessDescription(access *folderV1.FolderAccessInfo) string {
@@ -358,11 +353,12 @@ func accessDescription(access *folderV1.FolderAccessInfo) string {
 	return strings.Join(perms, ",")
 }
 
-func (n *FolderView) build(tree treeprint.Tree) treeprint.Tree {
+func (n *FolderView) addToListing(listing map[string]string, prefix string) {
 	for _, child := range n.Children {
-		child.build(tree.AddBranch(fmt.Sprintf("%s (%s)", child.Name, accessDescription(child.Access))))
+		path := prefix + child.Name
+		listing[path] = accessDescription(child.Access)
+		child.addToListing(listing, path+"/")
 	}
-	return tree
 }
 
 func getFoldersFromLegacyAPISearch(t *testing.T, client *rest.RESTClient) *FolderView {
@@ -529,26 +525,4 @@ func getFoldersFromAPIServerList(t *testing.T, client dynamic.ResourceInterface)
 	}
 
 	return makeRoot(lookup, "folders/list")
-}
-
-func dotify(t treeprint.Tree) string {
-	buff := bytes.Buffer{}
-	for line := range strings.SplitSeq(t.String(), "\n") {
-		if line == "." || line == " " || len(line) == 0 {
-			continue
-		}
-		runes := []rune(line)
-		for j, r := range runes {
-			if r == rune(' ') {
-				runes[j] = '.'
-				continue
-			}
-			break
-		}
-		if buff.Len() > 0 {
-			buff.WriteRune('\n')
-		}
-		buff.WriteString(string(runes))
-	}
-	return buff.String()
 }

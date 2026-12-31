@@ -10,19 +10,18 @@ import {
   type PanelPluginMeta,
   PluginLoadingStrategy,
   type PluginMeta,
-  throwIfAngular,
 } from '@grafana/data';
 import { getLogger } from '@grafana/runtime/unstable';
 import { type GenericDataSourcePlugin } from 'app/features/datasources/types';
 import { getPanelPluginLoadError } from 'app/features/panel/components/PanelPluginError';
 
 import { getPluginExtensionRegistries } from '../extensions/registry/setup';
+import { registerEChartsForPanel } from '../loader/echartsDependencies';
 
 import { importPluginModule } from './importPluginModule';
 import { type PluginImporter, type PostImportStrategy, type PreImportStrategy } from './types';
 
 const defaultPreImport: PreImportStrategy = (plugin) => {
-  throwIfAngular(plugin);
   const fallbackLoadingStrategy = plugin.loadingStrategy ?? PluginLoadingStrategy.fetch;
 
   const args = {
@@ -32,7 +31,6 @@ const defaultPreImport: PreImportStrategy = (plugin) => {
     pluginId: plugin.id,
     moduleHash: plugin.moduleHash,
     translations: plugin.translations,
-    hasUpdate: plugin.hasUpdate,
     pluginName: plugin.name,
   };
 
@@ -51,7 +49,6 @@ const panelPluginPostImport: PostImportStrategy<PanelPlugin, PanelPluginMeta> = 
       return plugin;
     }
 
-    throwIfAngular(pluginExports);
     throw new Error('missing export: plugin');
   } catch (error) {
     // TODO, maybe a different error plugin
@@ -201,7 +198,10 @@ const importPlugin = <M extends PluginMeta, P extends PanelPlugin | GenericDataS
 };
 
 export const pluginImporter: PluginImporter = {
-  importPanel: (meta: PanelPluginMeta) => importPlugin(meta, panelPluginPostImport),
+  importPanel: (meta: PanelPluginMeta) => {
+    registerEChartsForPanel(meta);
+    return importPlugin(meta, panelPluginPostImport);
+  },
   importDataSource: (meta: DataSourcePluginMeta) => importPlugin(meta, datasourcePluginPostImport),
   importApp: (meta: AppPluginMeta) => importPlugin(meta, appPluginPostImport),
   getPanel: (id: string) => getPluginFromCache<PanelPlugin>(id), // we need this sync because how the panel plugins are loaded in PanelRenderer

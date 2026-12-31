@@ -234,6 +234,9 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 		meta.Includes = make([]pluginsv0alpha1.MetaInclude, 0, len(jsonData.Includes))
 		for _, include := range jsonData.Includes {
 			v0Include := pluginsv0alpha1.MetaInclude{}
+			if include.Slug != "" {
+				v0Include.Slug = &include.Slug
+			}
 			if include.UID != "" {
 				v0Include.Uid = &include.UID
 			}
@@ -534,10 +537,10 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 	return meta
 }
 
-// pluginStorePluginToMeta converts a pluginstore.Plugin to a pluginsv0alpha1.MetaSpec.
+// PluginStorePluginToMeta converts a pluginstore.Plugin to a pluginsv0alpha1.MetaSpec.
 // This is similar to pluginToPluginMetaSpec but works with the plugin store DTO.
 // loadingStrategy and moduleHash are optional calculated values that can be provided.
-func pluginStorePluginToMeta(plugin pluginstore.Plugin, moduleHash string) pluginsv0alpha1.MetaSpec {
+func PluginStorePluginToMeta(plugin pluginstore.Plugin, moduleHash string) pluginsv0alpha1.MetaSpec {
 	metaSpec := pluginsv0alpha1.MetaSpec{
 		PluginJson: jsonDataToMetaJSONData(plugin.JSONData),
 	}

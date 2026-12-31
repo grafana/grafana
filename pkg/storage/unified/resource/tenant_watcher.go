@@ -303,6 +303,7 @@ func (tw *TenantWatcher) runPollCycle(ctx context.Context) {
 	listCtx, listSpan := tracer.Start(ctx, "resource.TenantWatcher.runPollCycle.list")
 	var continueToken string
 	var pageCount int
+	var retriedExpiredPage bool
 	for {
 		select {
 		case <-listCtx.Done():
@@ -319,6 +320,19 @@ func (tw *TenantWatcher) runPollCycle(ctx context.Context) {
 			Continue: continueToken,
 		})
 		if err != nil {
+			var status apierrors.APIStatus
+			if apierrors.IsResourceExpired(err) && !retriedExpiredPage && errors.As(err, &status) {
+				replacement := status.Status().Continue
+				if replacement != "" && replacement != continueToken {
+					// A replacement token may start a newer snapshot. Polling reconciles again,
+					// and the clear phase checks each absent tenant with a direct GET.
+					continueToken = replacement
+					retriedExpiredPage = true
+					tw.log.Warn("tenant watcher poll cycle: page expired, retrying with replacement token",
+						"pages_so_far", pageCount, "names_so_far", len(liveNames))
+					continue
+				}
+			}
 			tw.log.Error("tenant watcher poll cycle: list failed, skipping clear phase",
 				"error", err, "pages_so_far", pageCount, "names_so_far", len(liveNames))
 			listSpan.RecordError(err)
@@ -329,6 +343,7 @@ func (tw *TenantWatcher) runPollCycle(ctx context.Context) {
 			return
 		}
 		pageCount++
+		retriedExpiredPage = false
 		for i := range page.Items {
 			item := &page.Items[i]
 			if item.GetLabels()[labelPendingDelete] != "true" {

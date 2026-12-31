@@ -218,6 +218,7 @@ type sqlResourceHistoryPollRequest struct {
 	Resource             string
 	Group                string
 	SinceResourceVersion int64
+	Limit                int
 	Response             *historyPollResponse
 }
 

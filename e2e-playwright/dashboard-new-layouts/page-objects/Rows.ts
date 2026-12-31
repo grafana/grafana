@@ -1,5 +1,6 @@
 import { type Locator, test } from '@playwright/test';
 
+import { SectionEditActions } from './EditActions';
 import { PageObject } from './PageObject';
 
 /** A row of a rows layout in the dashboard canvas */
@@ -41,15 +42,17 @@ export class Rows extends PageObject {
     return this.getTitles(rowTitle).first();
   }
 
-  /** Returns the row's content wrapper (grid or nested tabs) right after the row header */
+  /** Returns the row's content wrapper (grid or nested tabs) after the row header */
   getContent(rowTitle: string): Locator {
-    // The row's content (grid or nested tabs) is the direct sibling right after the
-    // row header, inside the row wrapper.
+    // The row's content (grid or nested tabs) is the sibling div after the row header that
+    // carries the id the row toggle's aria-controls points at.
+    // It's not always the adjacent sibling: while the row's edit actions popover is open, its
+    // floating-ui portal renders hidden focus-guard spans right after the header.
     // Note: it's not LayoutContainer(`row ...`): that testid
     // only exists when the row's body is a grid, never when it hosts a tabs layout.
     return this.page
       .getByTestId(this.selectors.components.DashboardRow.wrapper(rowTitle))
-      .locator('> .dashboard-row-header + div');
+      .locator('> .dashboard-row-header ~ div[id]');
   }
 
   /**
@@ -69,6 +72,11 @@ export class Rows extends PageObject {
         }
       });
     }
+  }
+
+  /** Returns the edit actions popover of a row, opened through its title */
+  editActions(rowTitle: string): SectionEditActions<'Row'> {
+    return new SectionEditActions(this.page, this.getTitle(rowTitle), `row "${rowTitle}"`, 'Row');
   }
 
   /** Collapses an expanded row, expands a collapsed one */

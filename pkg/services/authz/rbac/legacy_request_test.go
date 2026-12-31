@@ -26,20 +26,20 @@ func TestLegacyCheckRequesterOrgID(t *testing.T) {
 		wantError       string
 	}{
 		{name: "missing requester org", wantError: "legacy check requires requester org ID"},
-		{name: "organization request", orgID: proto.Int64(orgID)},
+		{name: "organization request", orgID: new(orgID)},
 		{name: "cloud organization", namespace: "stacks-123", orgID: proto.Int64(1)},
 		{name: "root global request", orgID: proto.Int64(accesscontrol.GlobalOrgID), globalStore: true},
-		{name: "root no membership request", orgID: proto.Int64(accesscontrol.NoOrgID), globalStore: true},
+		{name: "root no membership request", orgID: new(accesscontrol.NoOrgID), globalStore: true},
 		{
-			name: "invalid negative org", orgID: proto.Int64(accesscontrol.NoOrgID - 1),
+			name: "invalid negative org", orgID: new(accesscontrol.NoOrgID - 1),
 			wantError: "requester org must be positive, 0 or NoOrgID",
 		},
 		{
-			name: "organization mismatch", orgID: proto.Int64(orgID + 1),
+			name: "organization mismatch", orgID: new(orgID + 1),
 			wantError: "requester org does not match namespace",
 		},
 		{
-			name: "cloud organization mismatch", namespace: "stacks-123", orgID: proto.Int64(orgID),
+			name: "cloud organization mismatch", namespace: "stacks-123", orgID: new(orgID),
 			wantError: "requester org does not match namespace",
 		},
 		{
@@ -55,13 +55,13 @@ func TestLegacyCheckRequesterOrgID(t *testing.T) {
 			wantError: "internal legacy identity requires an organization requester",
 		},
 		{
-			name: "internal profile cannot select no membership", orgID: proto.Int64(accesscontrol.NoOrgID), internal: true,
+			name: "internal profile cannot select no membership", orgID: new(accesscontrol.NoOrgID), internal: true,
 			wantError: "internal legacy identity requires an organization requester",
 		},
 		{name: "internal profile derives org from namespace", internal: true},
-		{name: "internal profile with matching org", orgID: proto.Int64(orgID), internal: true},
+		{name: "internal profile with matching org", orgID: new(orgID), internal: true},
 		{
-			name: "internal profile with mismatched org", orgID: proto.Int64(orgID + 1), internal: true,
+			name: "internal profile with mismatched org", orgID: new(orgID + 1), internal: true,
 			wantError: "requester org does not match namespace",
 		},
 	} {
@@ -118,9 +118,9 @@ func TestLegacyCheckNamespace(t *testing.T) {
 		{name: "on-prem wildcard", namespace: "*", orgID: proto.Int64(12), wantNamespace: "org-12"},
 		{name: "cloud wildcard", namespace: "*", orgID: proto.Int64(1), stackID: "123", wantNamespace: "stacks-123"},
 		{name: "on-prem global wildcard", namespace: "*", orgID: proto.Int64(accesscontrol.GlobalOrgID), wantError: "wildcard legacy namespace requires a positive requester org ID"},
-		{name: "on-prem no-membership wildcard", namespace: "*", orgID: proto.Int64(accesscontrol.NoOrgID), wantError: "wildcard legacy namespace requires a positive requester org ID"},
+		{name: "on-prem no-membership wildcard", namespace: "*", orgID: new(accesscontrol.NoOrgID), wantError: "wildcard legacy namespace requires a positive requester org ID"},
 		{name: "cloud global wildcard", namespace: "*", orgID: proto.Int64(accesscontrol.GlobalOrgID), stackID: "123", wantError: "wildcard legacy namespace requires a positive requester org ID"},
-		{name: "cloud no-membership wildcard", namespace: "*", orgID: proto.Int64(accesscontrol.NoOrgID), stackID: "123", wantError: "wildcard legacy namespace requires a positive requester org ID"},
+		{name: "cloud no-membership wildcard", namespace: "*", orgID: new(accesscontrol.NoOrgID), stackID: "123", wantError: "wildcard legacy namespace requires a positive requester org ID"},
 		{name: "explicit namespace is preserved", namespace: "stacks-456", orgID: proto.Int64(1), stackID: "123", wantNamespace: "stacks-456"},
 		{name: "standalone concrete namespace", namespace: "org-12", orgID: proto.Int64(12), standalone: true, wantNamespace: "org-12"},
 		{name: "caller can access resolved target", namespace: "*", orgID: proto.Int64(12), callerNamespace: "org-12", wantNamespace: "org-12"},

@@ -15,6 +15,7 @@ import {
   SERVICE_HEXAGON_CATEGORY_ICON,
   type GroupedOTelAttributes,
 } from '../otel/details';
+import { getRegistryNamespace } from '../otel/registry';
 import { useAttributesExtensionLinks } from '../useAttributesExtensionLinks';
 
 import { LogLineDetailsCollapsible } from './LogLineDetailsCollapsible';
@@ -84,10 +85,13 @@ export const LogLineDetailsOTelComponent = ({
   );
 
   const groupedFields = useMemo(
-    () => groupOTelAttributes(fieldsWithoutLinks, (field) => field.keys[0] ?? ''),
+    () => groupOTelAttributes(fieldsWithoutLinks, (field) => field.keys[0] ?? '', getRegistryNamespace),
     [fieldsWithoutLinks]
   );
-  const groupedLabels = useMemo(() => groupOTelAttributes(labelsWithLinks, (label) => label.key), [labelsWithLinks]);
+  const groupedLabels = useMemo(
+    () => groupOTelAttributes(labelsWithLinks, (label) => label.key, getRegistryNamespace),
+    [labelsWithLinks]
+  );
   const trace = useMemo(
     () =>
       getTempoTraceFromLinks(
@@ -255,7 +259,7 @@ function OTelCategory<T>({
 }) {
   const { fontSize } = useLogListContext();
   const styles = useStyles2(getStyles);
-  const label = t(category.labelKey, category.defaultLabel);
+  const label = category.labelKey ? t(category.labelKey, category.defaultLabel) : category.defaultLabel;
   const filteredItems = useMemo(() => (search !== undefined ? filter(items, search) : items), [filter, items, search]);
 
   if (!items.length) {

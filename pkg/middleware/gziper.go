@@ -102,6 +102,7 @@ var gzipIgnoredPaths = []matcher{
 	prefix("/api/live/ws"),   // WebSocket does not support gzip compression.
 	prefix("/api/live/push"), // WebSocket does not support gzip compression.
 	substr("/resources"),
+	substr("/public/maps/basemap/"), // Read with byte ranges.
 }
 
 func Gziper() func(http.Handler) http.Handler {

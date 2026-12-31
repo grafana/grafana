@@ -53,7 +53,7 @@ var healthCalls = []healthCall{
 func TestInterceptorsRecordRejectedRequests(t *testing.T) {
 	for _, tc := range healthCalls {
 		t.Run(tc.name, func(t *testing.T) {
-			reg := withFreshServerMetrics(t)
+			reg := prometheus.NewRegistry()
 			authenticating := make(chan struct{})
 			release := make(chan struct{})
 			client := startInterceptorTestServer(t, reg, "test", interceptors.AuthenticatorFunc(func(context.Context) (context.Context, error) {
@@ -90,7 +90,7 @@ func TestInterceptorsRecordRejectedRequests(t *testing.T) {
 func TestInterceptorsRecoverAuthenticationPanics(t *testing.T) {
 	for _, tc := range healthCalls {
 		t.Run(tc.name, func(t *testing.T) {
-			reg := withFreshServerMetrics(t)
+			reg := prometheus.NewRegistry()
 			client := startInterceptorTestServer(t, reg, "test", interceptors.AuthenticatorFunc(func(context.Context) (context.Context, error) {
 				panic("authenticator panic")
 			}))
@@ -120,28 +120,32 @@ func TestInterceptorsReportPerServer(t *testing.T) {
 	const route = "/grpc.health.v1.Health/Check"
 
 	t.Run("separate registries", func(t *testing.T) {
-		regA := withFreshServerMetrics(t)
+		regA := prometheus.NewRegistry()
 		regB := prometheus.NewRegistry()
 		check(t, startInterceptorTestServer(t, regA, "a", allow), 1)
-		check(t, startInterceptorTestServer(t, regB, "b", allow), 2)
+		check(t, startInterceptorTestServer(t, regB, "a", allow), 2)
 
 		require.Equal(t, uint64(1), requireHistogram(t, regA, "grafana_grpc_requests_in_flight_at_arrival", map[string]string{"route": route}).GetSampleCount())
+		require.Equal(t, uint64(1), requireHistogram(t, regA, "grafana_grpc_request_duration_seconds", map[string]string{"route": route}).GetSampleCount())
 		require.Equal(t, uint64(2), requireHistogram(t, regB, "grafana_grpc_requests_in_flight_at_arrival", map[string]string{"route": route}).GetSampleCount())
+		require.Equal(t, uint64(2), requireHistogram(t, regB, "grafana_grpc_request_duration_seconds", map[string]string{"route": route}).GetSampleCount())
 	})
 
 	t.Run("shared registry", func(t *testing.T) {
 		// Core Grafana and a dskit gRPC server can share a registerer in one process.
-		reg := withFreshServerMetrics(t)
+		reg := prometheus.NewRegistry()
 		check(t, startInterceptorTestServer(t, reg, "a", allow), 1)
 		check(t, startInterceptorTestServer(t, reg, "b", allow), 2)
 
 		require.Equal(t, uint64(1), requireHistogram(t, reg, "grafana_grpc_requests_in_flight_at_arrival", map[string]string{"route": route, "component": "a"}).GetSampleCount())
+		require.Equal(t, uint64(1), requireHistogram(t, reg, "grafana_grpc_request_duration_seconds", map[string]string{"route": route, "component": "a"}).GetSampleCount())
 		require.Equal(t, uint64(2), requireHistogram(t, reg, "grafana_grpc_requests_in_flight_at_arrival", map[string]string{"route": route, "component": "b"}).GetSampleCount())
+		require.Equal(t, uint64(2), requireHistogram(t, reg, "grafana_grpc_request_duration_seconds", map[string]string{"route": route, "component": "b"}).GetSampleCount())
 	})
 }
 
 func TestProvideServiceWithComponent(t *testing.T) {
-	reg := withFreshServerMetrics(t)
+	reg := prometheus.NewRegistry()
 	tracer := noop.NewTracerProvider().Tracer("")
 	_, err := ProvideService(setting.NewCfg(), nil, tracer, reg)
 	require.NoError(t, err)
@@ -150,16 +154,6 @@ func TestProvideServiceWithComponent(t *testing.T) {
 	require.Panics(t, func() {
 		_, _ = ProvideServiceWithComponent(setting.NewCfg(), nil, tracer, reg, "other")
 	}, "wiring the same component twice must fail loudly")
-}
-
-// withFreshServerMetrics makes the next server register its process-wide
-// request duration metric on a new registry, restoring it afterwards.
-func withFreshServerMetrics(t *testing.T) *prometheus.Registry {
-	t.Helper()
-	previous := grpcRequestDuration
-	grpcRequestDuration = nil
-	t.Cleanup(func() { grpcRequestDuration = previous })
-	return prometheus.NewRegistry()
 }
 
 func startInterceptorTestServer(t *testing.T, reg prometheus.Registerer, component string, authenticator interceptors.Authenticator) grpc_health_v1.HealthClient {

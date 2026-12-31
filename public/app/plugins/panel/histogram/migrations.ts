@@ -1,4 +1,4 @@
-import { isNil, omitBy } from 'lodash';
+import { isEmpty, isEqual, isNil, omitBy, pick } from 'lodash';
 
 import { type FieldConfigSource, type PanelTypeChangedHandler } from '@grafana/data';
 import { LegendDisplayMode, SortOrder, StackingMode, TooltipDisplayMode } from '@grafana/schema';
@@ -28,10 +28,57 @@ export const changeToHistogramPanelMigrationHandler: PanelTypeChangedHandler = (
 
       return options;
     }
+    return {};
   }
 
-  return {};
+  const options = omitBy(pick(prevOptions, optionKeys), isNil);
+
+  // Panel state always holds the previous plugin's defaults under the shared names (legend, fillOpacity),
+  // so only a panel that was showing a histogram has settings worth keeping.
+  if (prevOptions?.seriesType !== 'histogram' && !histogramKeys.some((key) => key in options)) {
+    return {};
+  }
+
+  // The caller clears custom field config before this runs, so matching settings have to be put back here.
+  const custom = omitBy(pick(prevFieldConfig?.defaults?.custom, customKeys), isNil);
+  const customOverrides = (prevFieldConfig?.overrides ?? [])
+    .map((rule) => ({
+      ...rule,
+      properties: rule.properties.filter((p) => customKeys.some((key) => p.id === `custom.${key}`)),
+    }))
+    .filter((rule) => rule.properties.length > 0);
+
+  if (!isEmpty(custom) || customOverrides.length > 0) {
+    // The current list holds the rules the caller kept or restored from this edit session. An imported property
+    // replaces the same property under the same matcher, so a round trip applies it once and never grows the list.
+    const overrides = (panel.fieldConfig?.overrides ?? []).map((rule) => ({ ...rule }));
+    for (const imported of customOverrides) {
+      const ids = imported.properties.map((p) => p.id);
+      const sameMatcher = overrides.filter((rule) => isEqual(rule.matcher, imported.matcher));
+      for (const rule of sameMatcher) {
+        rule.properties = rule.properties.filter((p) => !ids.includes(p.id));
+      }
+      let target = sameMatcher[0];
+      if (!target) {
+        target = { ...imported, properties: [] };
+        overrides.push(target);
+      }
+      target.properties = [...target.properties, ...imported.properties];
+    }
+
+    panel.fieldConfig = {
+      ...panel.fieldConfig,
+      defaults: { ...panel.fieldConfig?.defaults, custom: { ...panel.fieldConfig?.defaults?.custom, ...custom } },
+      overrides: overrides.filter((rule) => rule.properties.length > 0),
+    };
+  }
+
+  return { ...panel.options, ...options };
 };
+
+const histogramKeys = ['bucketCount', 'bucketSize', 'bucketOffset', 'combine'];
+const optionKeys = [...histogramKeys, 'legend', 'tooltip'];
+const customKeys = ['stacking', 'lineWidth', 'fillOpacity', 'gradientMode'];
 
 function graphToHistogramOptions(graphOptions: GraphOptions): {
   fieldConfig: FieldConfigSource;

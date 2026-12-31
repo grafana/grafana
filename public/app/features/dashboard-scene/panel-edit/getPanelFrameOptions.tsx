@@ -169,19 +169,28 @@ export function PanelDescriptionTextArea({ panel, id }: { panel: VizPanel; id?: 
   const propName: 'description' | 'subtitle' = !description && subtitle ? 'subtitle' : 'description';
   const value = (propName === 'subtitle' ? subtitle : description) ?? '';
   const [prevValue, setPrevValue] = React.useState(value);
+  // The value as stored on focus, where a missing description is undefined rather than ''.
+  const rawPrevValue = React.useRef<string | undefined>(undefined);
 
   const onCommitDescriptionChange = (evt: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (value === prevValue) {
+      // onChange writes every keystroke to the panel, so typing and deleting leaves '' where the description was
+      // undefined. Putting the original back keeps the panel from reading as changed.
+      if (panel.state[propName] !== rawPrevValue.current) {
+        panel.setState({ [propName]: rawPrevValue.current });
+      }
+      return;
+    }
+
+    const originalValue = rawPrevValue.current;
     edit({
       meta: { actionId: 'panel.changeDescription' },
       description: t('dashboard.edit-actions.panel-description', 'panel description change'),
       source: panel,
       perform: () => panel.setState({ [propName]: value }),
-      undo: () => panel.setState({ [propName]: prevValue }),
+      undo: () => panel.setState({ [propName]: originalValue }),
     });
-    // The field commits on every blur, so only report a description that changed.
-    if (value !== prevValue) {
-      trackPanelSettingChange(panel, 'change_panel_description');
-    }
+    trackPanelSettingChange(panel, 'change_panel_description');
   };
 
   const onToggleSubtitle = (evt: React.ChangeEvent<HTMLInputElement>) => {
@@ -247,7 +256,10 @@ export function PanelDescriptionTextArea({ panel, id }: { panel: VizPanel; id?: 
           id={id}
           value={value}
           onChange={(evt) => panel.setState({ [propName]: evt.currentTarget.value })}
-          onFocus={() => setPrevValue(value)}
+          onFocus={() => {
+            setPrevValue(value);
+            rawPrevValue.current = propName === 'subtitle' ? subtitle : description;
+          }}
           onBlur={onCommitDescriptionChange}
         />
       </Field>

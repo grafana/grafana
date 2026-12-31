@@ -172,15 +172,6 @@ describe('RepositoryListItem', () => {
     const terraformRepo = () =>
       managedRepo({ [AnnoKeyManagerKind]: ManagerKind.Terraform, [AnnoKeyManagerIdentity]: 'terraform' });
 
-    // A disabled LinkButton keeps its href and stays keyboard-reachable, so assert the settings
-    // route is unreachable rather than just that the control looks disabled.
-    const expectSettingsUnreachable = () => {
-      expect(screen.queryByRole('link', { name: /settings/i })).not.toBeInTheDocument();
-      const settings = screen.getByRole('button', { name: /settings/i });
-      expect(settings).toHaveAttribute('aria-disabled', 'true');
-      expect(settings).not.toHaveAttribute('href');
-    };
-
     const expectSettingsReachable = () => {
       expect(screen.getByRole('link', { name: /settings/i })).toHaveAttribute(
         'href',
@@ -188,10 +179,10 @@ describe('RepositoryListItem', () => {
       );
     };
 
-    it('makes the Settings route unreachable and shows the managed badge', () => {
+    it('keeps Settings reachable and shows the managed badge', () => {
       render(<RepositoryListItem repository={terraformRepo()} />);
 
-      expectSettingsUnreachable();
+      expectSettingsReachable();
       expect(screen.getByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
     });
 
@@ -205,14 +196,6 @@ describe('RepositoryListItem', () => {
       await user.hover(screen.getByTestId('icon-exchange-alt-lock'));
 
       expect(await screen.findByText('Read only, Managed by: Plugin grafana-slo-app')).toBeInTheDocument();
-    });
-
-    it('explains why Settings is unavailable on hover', async () => {
-      const { user } = render(<RepositoryListItem repository={terraformRepo()} />);
-
-      await user.hover(screen.getByRole('button', { name: /settings/i }));
-
-      expect(await screen.findByText('This resource is managed externally and is read-only')).toBeInTheDocument();
     });
 
     it('keeps Settings reachable and hides the badge for an unmanaged repository', () => {
@@ -236,14 +219,14 @@ describe('RepositoryListItem', () => {
     });
 
     // A repository declared by another repository (e.g. the bootstrap one) is configured in that
-    // repository's files, so Settings is closed here and it is badged read-only like any other
-    // externally managed one.
-    it('makes Settings unreachable and badges a git-provisioned repository read-only', () => {
+    // repository's files, so it is badged read-only like any other externally
+    // managed one.
+    it('keeps Settings reachable and badges a git-provisioned repository read-only', () => {
       const repo = managedRepo({ [AnnoKeyManagerKind]: ManagerKind.Repo, [AnnoKeyManagerIdentity]: 'some-repo' });
 
       render(<RepositoryListItem repository={repo} />);
 
-      expectSettingsUnreachable();
+      expectSettingsReachable();
       expect(screen.getByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
     });
 
@@ -265,7 +248,7 @@ describe('RepositoryListItem', () => {
       });
       const { user } = render(<RepositoryListItem repository={repo} />);
 
-      expectSettingsUnreachable();
+      expectSettingsReachable();
       await user.hover(screen.getByTestId('icon-exchange-alt-lock'));
 
       expect(await screen.findByText('Read only, Managed by: Grafana configuration')).toBeInTheDocument();

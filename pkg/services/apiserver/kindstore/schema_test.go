@@ -3,27 +3,26 @@ package kindstore
 import (
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/validation/spec"
-
-	"github.com/grafana/grafana-app-sdk/app"
 )
 
 func buildTestKindValidator(t *testing.T, version string) validation.SchemaValidator {
 	t.Helper()
-	manifest := testManifest(t)
+	group := testManifest(t)
 
 	// Same construction as UpdateAPIGroupInfo: bare-name refs so the expander
 	// can resolve them directly against the definition map.
 	defs := LoadOpenAPIDefinitions(func(name string) spec.Ref {
 		return spec.MustCreateRef(name)
-	}, manifest.Group, manifest)
+	}, group)
 
-	gvk := schema.GroupVersionKind{Group: manifest.Group, Version: version, Kind: "TestKind"}
+	gvk := schema.GroupVersionKind{Group: group.Group, Version: version, Kind: "TestKind"}
 	obj, ok := defs[OpenAPIName(gvk)]
 	require.True(t, ok, "missing definition for %s", OpenAPIName(gvk))
 	return newSchemaValidator(obj.Schema, defs)
@@ -34,11 +33,11 @@ func buildTestKindValidator(t *testing.T, version string) validation.SchemaValid
 // self-contained schema that validates realistic bodies (which always carry
 // metadata by the time the Store strategy validates them).
 func TestSchemaValidator(t *testing.T) {
-	manifest := testManifest(t)
+	group := testManifest(t)
 	validator := buildTestKindValidator(t, "v0alpha1")
 
 	valid := map[string]interface{}{
-		"apiVersion": manifest.Group + "/v0alpha1",
+		"apiVersion": group.Group + "/v0alpha1",
 		"kind":       "TestKind",
 		"metadata":   map[string]interface{}{"name": "x", "namespace": "default"},
 		"spec":       map[string]interface{}{"testField": int64(42)},
@@ -100,23 +99,17 @@ func TestSchemaValidatorNestedRefs(t *testing.T) {
 
 func TestStoreValidatesOpenMapWrites(t *testing.T) {
 	store := testStore(false, false)
-	manifest := testManifest(t)
 	gvk := store.gvk
-	manifest.Group = gvk.Group
-	manifest.Versions = []app.ManifestVersion{{
-		Name: gvk.Version, Served: true,
-		Kinds: []app.ManifestVersionKind{{
-			Kind: gvk.Kind, Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-			Schema: testVersionSchema(t, `{
+	group := testGroup(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{
+		Schema: testSchema(t, `{
 				"TestKind":{"type":"object","properties":{"spec":{"type":"object","properties":{
 					"open":{"type":"object","additionalProperties":{"type":"object"}},
 					"typed":{"type":"object","x-kubernetes-preserve-unknown-fields":true,
 						"additionalProperties":{"type":"object","required":["label"],"properties":{"label":{"type":"string"}}}}
 				}}}}
 			}`),
-		}},
-	}}
-	defs := LoadOpenAPIDefinitions(spec.MustCreateRef, manifest.Group, manifest)
+	}))
+	defs := LoadOpenAPIDefinitions(spec.MustCreateRef, group)
 	def := defs[OpenAPIName(gvk)]
 	store.validator = newSchemaValidator(def.Schema, defs)
 	var err error

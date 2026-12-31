@@ -13,20 +13,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grafana/grafana-app-sdk/k8s"
+	"github.com/grafana/grafana-app-sdk/resource"
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/definition"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/endpoints/request"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/k8s"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana-app-sdk/resource"
 )
 
 const httpTestGroup = "widgets.ext.grafana.app"
@@ -112,32 +113,36 @@ func newHTTPTestOperator(t *testing.T) (*httptest.Server, *[]string) {
 	return server, &calls
 }
 
-func newHTTPTestClient(t *testing.T, host string) appclientv3.Client {
+func newHTTPTestClient(t *testing.T, host string) clientv3.Client {
 	t.Helper()
-	client, err := NewClient(host, httpTestManifest(), Options{RouteCredentials: httpTestCredentials})
+	client, err := NewClient(host, httpTestGroupDefinition(), definition.OperatorWebhooks{}, Options{RouteCredentials: httpTestCredentials})
 	require.NoError(t, err)
 	return client
 }
 
-func httpTestManifest() *app.ManifestData {
-	ops := []app.AdmissionOperation{app.AdmissionOperationCreate, app.AdmissionOperationUpdate}
-	return &app.ManifestData{Group: httpTestGroup, Versions: []app.ManifestVersion{{
-		Name: "v1",
-		Kinds: []app.ManifestVersionKind{{
-			Kind:   "Widget",
-			Plural: "widgets", Resource: "widgets",
-			Admission: &app.AdmissionCapabilities{
-				Validation: &app.ValidationCapability{Operations: ops},
-				Mutation:   &app.MutationCapability{Operations: ops},
-			},
-		}, {
-			Kind:   "Gadget",
-			Plural: "gadgets", Resource: "gadgets",
-			Admission: &app.AdmissionCapabilities{
-				Validation: &app.ValidationCapability{Operations: []app.AdmissionOperation{app.AdmissionOperationAny}},
-			},
-		}},
-	}}}
+// httpTestGroupDefinition declares the operator's hooks: widgets are mutated
+// and validated, gadgets only validated. A scripted hook is not the
+// operator's to run.
+func httpTestGroupDefinition() manifest.GroupDefinition {
+	ops := []manifest.AdmissionOperation{manifest.AdmissionOperationCreate, manifest.AdmissionOperationUpdate}
+	plugin := &manifest.HookHandler{Engine: "plugin"}
+	v1 := map[string]manifest.VersionedKindDefinition{"v1": {}}
+	return manifest.GroupDefinition{
+		Group:    httpTestGroup,
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}},
+		Kinds: map[string]manifest.KindDefinition{
+			"Widget": {Resource: "widgets", Versions: v1, Hooks: manifest.KindHooks{
+				Mutation:   &manifest.AdmissionHook{Operations: ops, Default: plugin},
+				Validation: []manifest.AdmissionHook{{Operations: ops, Default: plugin}},
+			}},
+			"Gadget": {Resource: "gadgets", Versions: v1, Hooks: manifest.KindHooks{
+				Mutation: &manifest.AdmissionHook{Operations: ops, Default: &manifest.HookHandler{Engine: "cel", Script: "object"}},
+				Validation: []manifest.AdmissionHook{{
+					Operations: []manifest.AdmissionOperation{manifest.AdmissionOperationAny}, Default: plugin,
+				}},
+			}},
+		},
+	}
 }
 
 // httpTestCredentials sets the headers the router sends a route for a requester.
@@ -152,14 +157,14 @@ func httpTestCredentials(ctx context.Context, header http.Header) error {
 
 type httpTestNoCredentials struct{}
 
-func httpTestAdmissionRequest(kind, name string) *pluginv3.AdmissionReviewRequest {
-	gvk := &pluginv3.GroupVersionKind{}
+func httpTestAdmissionRequest(kind, name string) *pluginproto.AdmissionReviewRequest {
+	gvk := &pluginproto.GroupVersionKind{}
 	gvk.SetGroup(httpTestGroup)
 	gvk.SetVersion("v1")
 	gvk.SetKind(kind)
-	req := &pluginv3.AdmissionReviewRequest{}
+	req := &pluginproto.AdmissionReviewRequest{}
 	req.SetKind(gvk)
-	req.SetOperation(pluginv3.AdmissionReviewRequest_OPERATION_CREATE)
+	req.SetOperation(pluginproto.AdmissionReviewRequest_OPERATION_CREATE)
 	req.SetObjectBytes([]byte(`{"apiVersion":"` + httpTestGroup + `/v1","kind":"` + kind + `","metadata":{"name":"` + name + `","namespace":"default"},"spec":{"size":"big"}}`))
 	return req
 }
@@ -204,11 +209,11 @@ func TestClientAdmissionReview(t *testing.T) {
 
 func TestClientConvertObjects(t *testing.T) {
 	server, _ := newHTTPTestOperator(t)
-	target := &pluginv3.GroupVersionKind{}
+	target := &pluginproto.GroupVersionKind{}
 	target.SetGroup(httpTestGroup)
 	target.SetVersion("v0alpha1")
 	target.SetKind("Widget")
-	req := &pluginv3.ConvertObjectsRequest{}
+	req := &pluginproto.ConvertObjectsRequest{}
 	req.SetTarget(target)
 	req.SetUid("conversion-1")
 	req.SetObjects([][]byte{
@@ -243,22 +248,20 @@ func TestClientWebhookPaths(t *testing.T) {
 		operator.Config.Handler.ServeHTTP(w, r)
 	}))
 	t.Cleanup(server.Close)
-	manifest := httpTestManifest()
-	manifest.Operator = &app.ManifestOperatorInfo{Webhooks: &app.ManifestOperatorWebhookProperties{
+	client, err := NewClient(server.URL, httpTestGroupDefinition(), definition.OperatorWebhooks{
 		ConversionPath: "/hooks/convert",
 		MutationPath:   "/hooks/mutate",
-	}}
-	client, err := NewClient(server.URL, manifest, Options{})
+	}, Options{})
 	require.NoError(t, err)
 
 	rsp, err := client.AdmissionReview(t.Context(), httpTestAdmissionRequest("Widget", "example"))
 	require.NoError(t, err)
 	require.True(t, rsp.GetAllowed(), rsp.GetError().GetMessage())
-	target := &pluginv3.GroupVersionKind{}
+	target := &pluginproto.GroupVersionKind{}
 	target.SetGroup(httpTestGroup)
 	target.SetVersion("v0alpha1")
 	target.SetKind("Widget")
-	req := &pluginv3.ConvertObjectsRequest{}
+	req := &pluginproto.ConvertObjectsRequest{}
 	req.SetTarget(target)
 	req.SetObjects([][]byte{[]byte(`{"apiVersion":"` + httpTestGroup + `/v1","kind":"Widget","metadata":{"name":"a"}}`)})
 	conv, err := client.ConvertObjects(t.Context(), req)
@@ -269,14 +272,14 @@ func TestClientWebhookPaths(t *testing.T) {
 
 func TestClientCallRoute(t *testing.T) {
 	server, _ := newHTTPTestOperator(t)
-	req := &pluginv3.CallRouteRequest{}
+	req := &pluginproto.CallRouteRequest{}
 	req.SetMethod(http.MethodGet)
 	req.SetUrl("/apis/" + httpTestGroup + "/v1/namespaces/default/widgets/example/render?pretty=true")
-	req.SetHeaders(map[string]*pluginv3.StringList{
-		"X-Remote-User":         pluginv3.StringList_builder{Values: []string{"admin"}}.Build(),
-		"X-Access-Token":        pluginv3.StringList_builder{Values: []string{"Bearer spoofed"}}.Build(),
-		"X-Remote-Extra-Scopes": pluginv3.StringList_builder{Values: []string{"admin"}}.Build(),
-		"Upgrade":               pluginv3.StringList_builder{Values: []string{"websocket"}}.Build(),
+	req.SetHeaders(map[string]*pluginproto.StringList{
+		"X-Remote-User":         pluginproto.StringList_builder{Values: []string{"admin"}}.Build(),
+		"X-Access-Token":        pluginproto.StringList_builder{Values: []string{"Bearer spoofed"}}.Build(),
+		"X-Remote-Extra-Scopes": pluginproto.StringList_builder{Values: []string{"admin"}}.Build(),
+		"Upgrade":               pluginproto.StringList_builder{Values: []string{"websocket"}}.Build(),
 	})
 
 	stream, err := newHTTPTestClient(t, server.URL).CallRoute(t.Context(), req)
@@ -312,7 +315,7 @@ func TestClientUnavailable(t *testing.T) {
 	_, err := client.AdmissionReview(t.Context(), httpTestAdmissionRequest("Widget", "example"))
 	require.Equal(t, codes.Unavailable, status.Code(err))
 
-	req := &pluginv3.CallRouteRequest{}
+	req := &pluginproto.CallRouteRequest{}
 	req.SetMethod(http.MethodGet)
 	req.SetUrl("/apis/" + httpTestGroup + "/v1/namespaces/default/widgets/example/render")
 	_, err = client.CallRoute(t.Context(), req)
@@ -356,19 +359,19 @@ func TestClientAdmissionReviewTimeout(t *testing.T) {
 
 // The conversion response is checked as apiextensions-apiserver checks it.
 func TestClientConvertObjectsResponseChecks(t *testing.T) {
-	target := &pluginv3.GroupVersionKind{}
+	target := &pluginproto.GroupVersionKind{}
 	target.SetGroup(httpTestGroup)
 	target.SetVersion("v0alpha1")
 	for name, tt := range map[string]struct {
 		respond func(apiextensionsv1.ConversionReview) apiextensionsv1.ConversionReview
-		check   func(t *testing.T, rsp *pluginv3.ConvertObjectsResponse, err error)
+		check   func(t *testing.T, rsp *pluginproto.ConvertObjectsResponse, err error)
 	}{
 		"a status other than Success fails": {
 			respond: func(in apiextensionsv1.ConversionReview) apiextensionsv1.ConversionReview {
 				in.Response = &apiextensionsv1.ConversionResponse{UID: in.Request.UID}
 				return in
 			},
-			check: func(t *testing.T, rsp *pluginv3.ConvertObjectsResponse, err error) {
+			check: func(t *testing.T, rsp *pluginproto.ConvertObjectsResponse, err error) {
 				require.NoError(t, err)
 				require.Equal(t, metav1.StatusFailure, rsp.GetError().GetStatus())
 				require.Contains(t, rsp.GetError().GetMessage(), "not \"Success\"")
@@ -379,7 +382,7 @@ func TestClientConvertObjectsResponseChecks(t *testing.T) {
 				in.Response = &apiextensionsv1.ConversionResponse{UID: "other", Result: metav1.Status{Status: metav1.StatusSuccess}}
 				return in
 			},
-			check: func(t *testing.T, _ *pluginv3.ConvertObjectsResponse, err error) {
+			check: func(t *testing.T, _ *pluginproto.ConvertObjectsResponse, err error) {
 				require.ErrorContains(t, err, "answered request \"other\"")
 			},
 		},
@@ -391,7 +394,7 @@ func TestClientConvertObjectsResponseChecks(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(tt.respond(review))
 			}))
 			t.Cleanup(server.Close)
-			req := &pluginv3.ConvertObjectsRequest{}
+			req := &pluginproto.ConvertObjectsRequest{}
 			req.SetTarget(target)
 			req.SetObjects([][]byte{[]byte(`{}`)})
 			rsp, err := newHTTPTestClient(t, server.URL).ConvertObjects(t.Context(), req)
@@ -403,7 +406,7 @@ func TestClientConvertObjectsResponseChecks(t *testing.T) {
 // A body larger than one chunk arrives whole, over several responses.
 func TestClientCallRouteLargeBody(t *testing.T) {
 	server, _ := newHTTPTestOperator(t)
-	req := &pluginv3.CallRouteRequest{}
+	req := &pluginproto.CallRouteRequest{}
 	req.SetMethod(http.MethodGet)
 	req.SetUrl("/apis/" + httpTestGroup + "/v1/namespaces/default/widgets/large/render")
 	stream, err := newHTTPTestClient(t, server.URL).CallRoute(t.Context(), req)
@@ -436,7 +439,7 @@ func TestClientCallRouteAbandoned(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	ctx, cancel := context.WithCancel(t.Context())
-	req := &pluginv3.CallRouteRequest{}
+	req := &pluginproto.CallRouteRequest{}
 	req.SetMethod(http.MethodGet)
 	req.SetUrl("/apis/" + httpTestGroup + "/v1/stream")
 	stream, err := newHTTPTestClient(t, server.URL).CallRoute(ctx, req)
@@ -471,13 +474,13 @@ func TestClientCallRouteHeadersFirst(t *testing.T) {
 	t.Cleanup(server.Close)
 	t.Cleanup(func() { close(release) })
 
-	req := &pluginv3.CallRouteRequest{}
+	req := &pluginproto.CallRouteRequest{}
 	req.SetMethod(http.MethodGet)
 	req.SetUrl("/apis/" + httpTestGroup + "/v1/watch")
 	stream, err := newHTTPTestClient(t, server.URL).CallRoute(t.Context(), req)
 	require.NoError(t, err)
 
-	first := make(chan *pluginv3.CallRouteResponse, 1)
+	first := make(chan *pluginproto.CallRouteResponse, 1)
 	go func() {
 		msg, _ := stream.Recv()
 		first <- msg
@@ -509,7 +512,7 @@ func TestClientCallRouteRedirect(t *testing.T) {
 	t.Cleanup(server.Close)
 	client := newHTTPTestClient(t, server.URL)
 
-	req := &pluginv3.CallRouteRequest{}
+	req := &pluginproto.CallRouteRequest{}
 	req.SetMethod(http.MethodGet)
 	req.SetUrl("/apis/" + httpTestGroup + "/v1/namespaces/default/widgets/example/render")
 	_, err := client.CallRoute(t.Context(), req)
@@ -550,10 +553,10 @@ func TestClientCallRouteResponseHeaderTimeout(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 	t.Cleanup(func() { close(release) })
-	client, err := NewClient(server.URL, nil, Options{HTTPClient: &http.Client{Transport: NewTransport(nil, timeout)}})
+	client, err := NewClient(server.URL, manifest.GroupDefinition{}, definition.OperatorWebhooks{}, Options{HTTPClient: &http.Client{Transport: NewTransport(nil, timeout)}})
 	require.NoError(t, err)
 
-	req := &pluginv3.CallRouteRequest{}
+	req := &pluginproto.CallRouteRequest{}
 	req.SetMethod(http.MethodGet)
 	req.SetUrl("/apis/" + httpTestGroup + "/v1/hang")
 	_, err = client.CallRoute(t.Context(), req)
@@ -577,7 +580,7 @@ func TestClientCallRouteResponseHeaderTimeout(t *testing.T) {
 func TestClientCallRouteEscapedPath(t *testing.T) {
 	server, _ := newHTTPTestOperator(t)
 	for _, name := range []string{"a%2Fb", "100%25", "a%20b"} {
-		req := &pluginv3.CallRouteRequest{}
+		req := &pluginproto.CallRouteRequest{}
 		req.SetMethod(http.MethodGet)
 		req.SetUrl("/apis/" + httpTestGroup + "/v1/namespaces/default/widgets/" + name + "/render")
 		stream, err := newHTTPTestClient(t, server.URL).CallRoute(t.Context(), req)
@@ -594,7 +597,7 @@ func TestClientCallRouteEscapedPath(t *testing.T) {
 func TestClientRouteCredentialsError(t *testing.T) {
 	server, calls := newHTTPTestOperator(t)
 	ctx := context.WithValue(t.Context(), httpTestNoCredentials{}, true)
-	req := &pluginv3.CallRouteRequest{}
+	req := &pluginproto.CallRouteRequest{}
 	req.SetMethod(http.MethodGet)
 	req.SetUrl("/apis/" + httpTestGroup + "/v1/namespaces/default/widgets/example/render")
 	_, err := newHTTPTestClient(t, server.URL).CallRoute(ctx, req)
@@ -616,7 +619,29 @@ func TestIsHTTPHost(t *testing.T) {
 
 func TestNewClientRejectsInvalidHost(t *testing.T) {
 	for _, host := range []string{"http://", "ftp://example.com", "http://%zz"} {
-		_, err := NewClient(host, nil, Options{})
+		_, err := NewClient(host, manifest.GroupDefinition{}, definition.OperatorWebhooks{}, Options{})
 		require.Error(t, err, host)
 	}
+}
+
+// A hook may name the plugin for only some versions; the others send nothing.
+func TestHTTPAdmissionKindsFollowEachVersion(t *testing.T) {
+	ops := []manifest.AdmissionOperation{manifest.AdmissionOperationCreate}
+	group := manifest.GroupDefinition{
+		Group:    httpTestGroup,
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: true}, {Name: "v2", Served: true}},
+		Kinds: map[string]manifest.KindDefinition{"Widget": {Resource: "widgets",
+			Versions: map[string]manifest.VersionedKindDefinition{"v1": {}, "v2": {}},
+			Hooks: manifest.KindHooks{Validation: []manifest.AdmissionHook{{
+				Operations: ops, Versions: map[string]manifest.HookHandler{"v2": {Engine: "plugin"}},
+			}}},
+		}},
+	}
+	kinds := httpAdmissionKinds(group)
+	require.Len(t, kinds, 1)
+	v2, ok := kinds[schema.GroupVersionKind{Group: httpTestGroup, Version: "v2", Kind: "Widget"}]
+	require.True(t, ok)
+	require.Equal(t, "widgets", v2.plural)
+	require.True(t, v2.validation[pluginproto.AdmissionReviewRequest_OPERATION_CREATE])
+	require.Nil(t, v2.mutation)
 }

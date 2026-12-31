@@ -43,6 +43,7 @@ export function EditableQueryName({ query, queries, onQueryUpdate }: EditableQue
       onCommit={(name) => onQueryUpdate({ ...query, refId: name }, query.refId)}
       onEditStart={trackRenameInitiated}
       label={t('query-editor-next.edit-query-name', 'Edit query name')}
+      inputLabel={t('query-editor-next.query-name-input', 'Query name')}
       data-testid={selectors.components.QueryEditorNext.queryName}
       inputTestId="query-name-input"
     />

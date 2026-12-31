@@ -1,7 +1,7 @@
 import { type DefaultBodyType, HttpResponse, type HttpResponseResolver, type PathParams, http } from 'msw';
 
 import { type PluginMeta } from '@grafana/data';
-import { invalidatePluginSettingsCache } from '@grafana/runtime/internal';
+import { invalidatePluginSettingsCache, setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
 import server from '@grafana/test-utils/server';
 import { type RulesAPIVersion } from 'app/features/alerting/unified/api/rulesApiVersion';
 import { mockDataSource } from 'app/features/alerting/unified/mocks';
@@ -10,7 +10,6 @@ import {
   grafanaAlertingConfigurationStatusHandler,
 } from 'app/features/alerting/unified/mocks/server/handlers/alertmanagers';
 import { getFolderAccessHandler, getFolderHandlers } from 'app/features/alerting/unified/mocks/server/handlers/folders';
-import { getRulesAPIGroupHandler } from 'app/features/alerting/unified/mocks/server/handlers/k8s/alertRules.k8s';
 import { listNamespacedTimeIntervalHandler } from 'app/features/alerting/unified/mocks/server/handlers/k8s/timeIntervals.k8s';
 import {
   getDisabledPluginHandler,
@@ -121,9 +120,12 @@ export const setReplaceGrafanaRuleResolver = (
   );
 };
 
-/** Sets which versions the mocked apiserver serves for the rules API group. */
+/**
+ * Sets the versions API discovery reports for the rules API group, the first one preferred. Other groups
+ * read as not served, which callers treat like the unknown answer tests get without a session.
+ */
 export const setRulesAPIGroupVersions = (versions: RulesAPIVersion[]) => {
-  server.use(getRulesAPIGroupHandler(versions));
+  setAPIDiscoveryForTesting([{ group: 'rules.alerting.grafana.app', versions, preferredVersion: versions[0] }]);
 };
 export const setUpdateRulerRuleNamespaceResolver = (
   resolver: HttpResponseResolver<{ dataSourceUid: string; namespace: string }, RulerRuleGroupDTO, undefined>

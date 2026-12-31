@@ -6,6 +6,7 @@ import (
 	v2alpha1 "github.com/grafana/grafana/sdkkinds/dashboard/v2alpha1"
 	v2beta1 "github.com/grafana/grafana/sdkkinds/dashboard/v2beta1"
 	v2 "github.com/grafana/grafana/sdkkinds/dashboard/v2"
+	"strings"
 )
 
 // _dashboardSearchFields is shared by every served Dashboard version so their
@@ -205,7 +206,7 @@ manifest: {
 		"v1beta1": {
 			codegen: {
 				ts: {enabled: false}
-				go: {enabled: false} // v1beta1 is a thin wrapper around v1, so we don't need to generate it
+				go: {enabled: false} // Dashboard is a thin wrapper around v1.
 			}
 			kinds: [
 				{
@@ -220,6 +221,25 @@ manifest: {
 						global: true
 					}
 					searchFields: _dashboardSearchFields
+				},
+				{
+					kind:       "LibraryPanel"
+					pluralName: "LibraryPanels"
+					codegen: go: enabled: true
+					search: {
+						endpoint: false
+						trash:    false
+					}
+					// The dashboard API validates panel data against the shared Dashboard CUE schema.
+					schema: {
+						spec: {
+							title: string & strings.MinRunes(1)
+							panel: {...}
+						}
+						status: {
+							warnings?: [...string]
+						}
+					}
 				},
 			]
 		}

@@ -1,18 +1,27 @@
 import { HttpResponse, http } from 'msw';
 
 import { API_GROUP, API_VERSION, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+import { API_VERSION as API_VERSION_V1BETA1 } from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
 
-export const getRecordingRuleHandler = (rules: RecordingRule[] = []) =>
-  http.get<{ namespace: string; name: string }>(
-    `/apis/${API_GROUP}/${API_VERSION}/namespaces/:namespace/recordingrules/:name`,
+function recordingRuleGetHandler(version: string, rules: RecordingRule[]) {
+  return http.get<{ namespace: string; name: string }>(
+    `/apis/${API_GROUP}/${version}/namespaces/:namespace/recordingrules/:name`,
     ({ params: { name } }) => {
       const rule = rules.find((r) => r.metadata.name === name);
       if (!rule) {
         return HttpResponse.json({ kind: 'Status', status: 'Failure', reason: 'NotFound', code: 404 }, { status: 404 });
       }
-      return HttpResponse.json(rule);
+      return HttpResponse.json({ ...rule, apiVersion: `${API_GROUP}/${version}` });
     }
   );
+}
 
-const handlers = [getRecordingRuleHandler()];
+export const getRecordingRuleHandler = (rules: RecordingRule[] = []) => recordingRuleGetHandler(API_VERSION, rules);
+
+// v1beta1 GET is served by the same backend; the mock mirrors the version so the k8s manifest export
+// (which reads through v1beta1) sees the right apiVersion.
+export const getRecordingRuleHandlerV1Beta1 = (rules: RecordingRule[] = []) =>
+  recordingRuleGetHandler(API_VERSION_V1BETA1, rules);
+
+const handlers = [getRecordingRuleHandler(), getRecordingRuleHandlerV1Beta1()];
 export default handlers;

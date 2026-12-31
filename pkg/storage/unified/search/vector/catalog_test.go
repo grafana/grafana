@@ -206,7 +206,7 @@ func TestEnsureCollectionExhaustsOccupiedCandidates(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
 	b := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
 	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())
-	for i := uint32(0); i < maxCollectionKeyCandidates; i++ {
+	for i := range uint32(maxCollectionKeyCandidates) {
 		key := collectionPartitionKey("a.example", "widgets", false, i)
 		rdb.SQLMock.ExpectExec("INSERT INTO embedding_collections").WithArgs("a.example", "widgets", key, false, ScopeTenant).WillReturnResult(sqlmock.NewResult(0, 0))
 		rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(emptyCatalogRows())

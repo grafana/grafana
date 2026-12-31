@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 import { memo, useState, useCallback, useLayoutEffect, useRef } from 'react';
 import * as React from 'react';
 
-import { type StandardEditorProps, type StringFieldConfigSettings, type GrafanaTheme2 } from '@grafana/data';
+import { type StandardEditorProps, type StringFieldConfigSettings } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Button, Icon, IconButton, Input, useStyles2 } from '@grafana/ui';
 
@@ -217,13 +217,10 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
 
 StringArrayEditor.displayName = 'StringArrayEditor';
 
-const getStyles = (theme: GrafanaTheme2) => {
+const getStyles = () => {
   return {
     textInput: css({
       marginBottom: '5px',
-      '&:hover': {
-        border: `1px solid ${theme.components.input.borderHover}`,
-      },
     }),
   };
 };

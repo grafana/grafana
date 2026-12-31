@@ -46,6 +46,8 @@ const MAX_AROUND_LENGTH = 40;
 const MAX_TEXT_RECTS = 20;
 /** The most elements one Select drag picks, as many as a comment covers. */
 const MAX_DRAG_ELEMENTS = 20;
+/** Frames measured again, about a second, while an annotation's element has not mounted. */
+const MEASURE_RETRY_FRAMES = 60;
 /** The point a root is resolved at to learn which element it is; the pick itself uses where the drag ended. */
 const NO_POINT = { x: 0, y: 0 };
 
@@ -181,10 +183,11 @@ export function ComposerOverlay({
     return { top: rect.top - root.top, left: rect.left - root.left, width: rect.width, height: rect.height };
   }, []);
 
-  const measure = useCallback(() => {
+  /** Measures everything Composer draws. True when an annotation's element should show but has not mounted. */
+  const measure = useCallback((): boolean => {
     const root = rootRef.current;
     if (!root) {
-      return;
+      return false;
     }
     coverContent(root);
     const rootRect = root.getBoundingClientRect();
@@ -208,8 +211,12 @@ export function ComposerOverlay({
         textBasis.delete(id);
       }
     }
+    let unmounted = false;
     for (const item of items) {
       const box = session.resolveAnnotationBox(item, rootRect);
+      // A Text pick's repeat or chart can mount after the element that stands in for it until then.
+      const anchored = session.isTextAnchored(item);
+      unmounted ||= (!box || !anchored) && session.expectsElement(item);
       if (box) {
         next.items[item.id] = box;
         const pin = placePin(box, item, next, session.scrollsUnderControls(item.ref));
@@ -219,13 +226,19 @@ export function ComposerOverlay({
         }
       }
       if (item.textRects) {
+        // Measured only on the element the text was picked in, not on one standing in for it.
         const basis = textBasis.get(item.id);
-        if (!basis && box && box.width > 0 && box.height > 0) {
+        if (anchored && !basis && box && box.width > 0 && box.height > 0) {
           textBasis.set(item.id, { width: box.width, height: box.height, moved: false });
-        } else if (basis && box && (Math.abs(basis.width - box.width) > 1 || Math.abs(basis.height - box.height) > 1)) {
+        } else if (
+          anchored &&
+          basis &&
+          box &&
+          (Math.abs(basis.width - box.width) > 1 || Math.abs(basis.height - box.height) > 1)
+        ) {
           basis.moved = true;
         }
-        if (basis?.moved || !session.isTextAnchored(item)) {
+        if (basis?.moved || !anchored) {
           next.textHidden[item.id] = true;
         }
       }
@@ -256,11 +269,20 @@ export function ComposerOverlay({
       Object.assign(anchor.style, { display: '', left: `${position.left}px`, top: `${position.top}px` });
     });
     setLayout(next);
+    return unmounted;
   }, [session]);
 
   const scheduleMeasure = useCallback(() => {
     cancelAnimationFrame(frameRef.current);
-    frameRef.current = requestAnimationFrame(measure);
+    // Panels mount a few frames after what shows them (going back from panel view, a tab, a scroll), lazily
+    // once in view, with no resize or scroll after: measure again until they have, for a second at most.
+    let retries = MEASURE_RETRY_FRAMES;
+    const run = () => {
+      if (measure() && retries-- > 0) {
+        frameRef.current = requestAnimationFrame(run);
+      }
+    };
+    frameRef.current = requestAnimationFrame(run);
   }, [measure]);
 
   // Measure after every session change, and again on the next frame: a spec apply re-renders the
@@ -295,8 +317,8 @@ export function ComposerOverlay({
     const root = rootRef.current;
     if (root) {
       observer?.observe(root);
-      // The overlay covers at least the content it measured, so a page that narrows (the extension sidebar
-      // docking next to it) does not resize the overlay itself: watch the container and its content too.
+      // When content overflows, the overlay's minimum size can keep it from shrinking with the container.
+      // Watch the container and its content too, so we know when to update or clear that minimum.
       const container = root.parentElement;
       if (container) {
         observer?.observe(container);
@@ -346,9 +368,24 @@ export function ComposerOverlay({
       cancelDrag();
       return;
     }
-    // Escape cancels a drag and otherwise does nothing: a stray key press must not end the session. It is
-    // still swallowed before any other Escape handler (exit edit, close view panel) sees it, except inside an
-    // annotation anchor: that Escape belongs to the plugin's editor.
+    window.addEventListener('blur', cancelDrag);
+    window.addEventListener('scroll', cancelDrag, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('blur', cancelDrag);
+      window.removeEventListener('scroll', cancelDrag, { capture: true });
+    };
+  }, [picking, cancelDrag]);
+
+  // A tool stays selected between picks, such as while a comment is written, so Escape is held then too.
+  const holdsEscape = session.optionalTool && tool !== null;
+  useEffect(() => {
+    if (!picking && !holdsEscape) {
+      return;
+    }
+    // Escape cancels a drag and does nothing else. The tool changes only when the user chooses another one.
+    // The key is still swallowed before other Escape handlers see it, such as leaving Editing or closing panel view,
+    // so a stray press cannot end the session.
+    // Inside a comment pin it is not, because there it belongs to the plugin's editor.
     const onKeyDown = (event: KeyboardEvent) => {
       const fromAnchor = event.target instanceof Node && anchorHostRef.current?.contains(event.target);
       if (event.key !== 'Escape' || fromAnchor) {
@@ -356,17 +393,13 @@ export function ComposerOverlay({
       }
       event.preventDefault();
       event.stopPropagation();
-      cancelDrag();
+      if (dragStartRef.current) {
+        cancelDrag();
+      }
     };
     window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('blur', cancelDrag);
-    window.addEventListener('scroll', cancelDrag, { capture: true, passive: true });
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('blur', cancelDrag);
-      window.removeEventListener('scroll', cancelDrag, { capture: true });
-    };
-  }, [picking, cancelDrag]);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [picking, holdsEscape, cancelDrag]);
 
   /**
    * The rectangle between the press and the pointer, in viewport coordinates, clamped to the overlay (the
@@ -490,7 +523,8 @@ export function ComposerOverlay({
     setHintCopy(null);
   }, []);
 
-  // 12px down-right of the pointer, flipped left or up near the viewport's right or bottom edge.
+  // 12px down-right of the pointer, flipped left or up near the right or bottom edge of the overlay or the viewport,
+  // whichever is nearer.
   const positionHint = useCallback(() => {
     const element = hintRef.current;
     const pointer = hintPointerRef.current;
@@ -500,13 +534,15 @@ export function ComposerOverlay({
     }
     const rootRect = root.getBoundingClientRect();
     const { width, height } = element.getBoundingClientRect();
+    const right = Math.min(window.innerWidth, rootRect.right);
+    const bottom = Math.min(window.innerHeight, rootRect.bottom);
     let x = pointer.x + HINT_OFFSET;
     let y = pointer.y + HINT_OFFSET;
-    if (x + width > window.innerWidth) {
-      x = pointer.x - HINT_OFFSET - width;
+    if (x + width > right) {
+      x = Math.max(rootRect.left, pointer.x - HINT_OFFSET - width);
     }
-    if (y + height > window.innerHeight) {
-      y = pointer.y - HINT_OFFSET - height;
+    if (y + height > bottom) {
+      y = Math.max(rootRect.top, pointer.y - HINT_OFFSET - height);
     }
     element.style.transform = `translate(${Math.round(x - rootRect.left)}px, ${Math.round(y - rootRect.top)}px)`;
   }, []);
@@ -1033,10 +1069,11 @@ export function ComposerOverlay({
   ]);
 
   // The cursor says what a press does: a crosshair while Select is on, the arrow otherwise, since nothing in
-  // the document body responds to a click. Set on the container, so the dashboard controls keep theirs.
+  // the document body responds to a click. Set on the container, so the dashboard controls keep theirs. With
+  // no tool selected the dashboard works as it does without Composer, so it keeps its own cursors too.
   useEffect(() => {
     const container = rootRef.current?.parentElement;
-    if (!container) {
+    if (!container || (tool === null && !paused && !capturing)) {
       return;
     }
     const active = picking && !paused && !capturing;
@@ -1060,15 +1097,17 @@ export function ComposerOverlay({
     styles.cursorPickingVariables,
   ]);
 
-  const belowControls = (ref: ElementRef, box: Box) =>
-    isControlRef(ref)
-      ? clipToControls(box, layout)
-      : session.scrollsUnderControls(ref)
-        ? clipBelowControls(box, layout.controlsBottom)
-        : box;
-  const hoverBox =
-    hovered &&
-    (hovered.inBody ? clipBelowControls(hovered.box, layout.controlsBottom) : clipToControls(hovered.box, layout));
+  const belowControls = (ref: ElementRef, box: Box) => {
+    const inside = clipToOverlay(box, layout);
+    if (!inside) {
+      return null;
+    }
+    if (isControlRef(ref)) {
+      return clipToControls(inside, layout);
+    }
+    return session.scrollsUnderControls(ref) ? clipBelowControls(inside, layout.controlsBottom) : inside;
+  };
+  const hoverBox = hovered && clipHover(hovered, layout);
   // Select can still pick individual variables and layers, which get their own outlines.
   const draftBox = draft && dragSelectsElements ? clipBelowControls(draft, layout.controlsBottom) : draft;
   const highlightBox =
@@ -1148,7 +1187,7 @@ export function ComposerOverlay({
           <div className={cx(styles.box, styles.hover)} style={hoverBox} data-testid="composer-hover" />
         )}
         {covered.map(({ box, inBody }, index) => {
-          const shown = inBody ? clipBelowControls(box, layout.controlsBottom) : clipToControls(box, layout);
+          const shown = clipHover({ box, inBody }, layout);
           return (
             shown && (
               <div
@@ -1222,6 +1261,9 @@ export function ComposerOverlay({
  * Stretches the overlay over everything its container lays out, including content that overflows the
  * container, so outlines and pins of regions further down are never cut short. Writes only on change, and
  * leaves the overlay itself out of the measurement so its own size never feeds back into it.
+ *
+ * `min-width` and `min-height` are set only when the content is larger than the container, so a page scrollbar
+ * shrinking the container does not leave the overlay overflowing it and keep that scrollbar showing.
  */
 function coverContent(root: HTMLElement) {
   const container = root.parentElement;
@@ -1237,8 +1279,8 @@ function coverContent(root: HTMLElement) {
     height = Math.max(height, child.offsetTop + Math.max(child.offsetHeight, child.scrollHeight));
     width = Math.max(width, child.offsetLeft + Math.max(child.offsetWidth, child.scrollWidth));
   }
-  const minHeight = `${Math.ceil(height)}px`;
-  const minWidth = `${Math.ceil(width)}px`;
+  const minHeight = height > container.clientHeight ? `${Math.ceil(height)}px` : '';
+  const minWidth = width > container.clientWidth ? `${Math.ceil(width)}px` : '';
   if (root.style.minHeight !== minHeight) {
     root.style.minHeight = minHeight;
   }
@@ -1295,6 +1337,32 @@ function clipToControls(box: Box, { controlsTop, controlsBottom }: Pick<Layout, 
   // The side that is not clipped keeps room for the outline.
   const inset = (cut: number) => (cut > 0 ? cut : -OUTLINE_BLEED);
   return { ...box, clipPath: `inset(${inset(above)}px -${OUTLINE_BLEED}px ${inset(below)}px -${OUTLINE_BLEED}px)` };
+}
+
+/**
+ * A box with the part past the overlay's right and bottom edges cut off, so an element only partly in view does not
+ * stretch the page's scrollable area beneath the overlay, which would scroll the view. Returned as it is until the
+ * overlay has been measured; null when none of it lies inside.
+ */
+function clipToOverlay(box: Box, { width, height }: Pick<Layout, 'width' | 'height'>): Box | null {
+  if (width <= 0 || height <= 0) {
+    return box;
+  }
+  const fitWidth = Math.min(box.width, width - box.left);
+  const fitHeight = Math.min(box.height, height - box.top);
+  if (fitWidth <= 0 || fitHeight <= 0) {
+    return null;
+  }
+  return fitWidth === box.width && fitHeight === box.height ? box : { ...box, width: fitWidth, height: fitHeight };
+}
+
+/** The outline Select, Text and Remove draw under the pointer, kept inside the overlay and clear of the controls. */
+function clipHover({ box, inBody }: { box: Box; inBody: boolean }, layout: Layout) {
+  const inside = clipToOverlay(box, layout);
+  if (!inside) {
+    return null;
+  }
+  return inBody ? clipBelowControls(inside, layout.controlsBottom) : clipToControls(inside, layout);
 }
 
 /** A dashboard body box with the part under the sticky controls clipped off; null when they cover all of it. */
@@ -1405,8 +1473,11 @@ function containsPoint(box: Box, x: number, y: number): boolean {
   return x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height;
 }
 
-/** Which hint shows over the document body: Select's depends on what a drag picks. */
-function hintAt(tool: ComposerTool, drag: 'region' | 'elements', overElement: boolean): HintCopy | null {
+/** Which hint shows over the document body: Select's depends on what a drag picks. None without a tool. */
+function hintAt(tool: ComposerTool | null, drag: 'region' | 'elements', overElement: boolean): HintCopy | null {
+  if (tool === null) {
+    return null;
+  }
   switch (tool) {
     case 'select':
       return overElement ? 'element' : drag === 'elements' ? 'elements' : 'region';
@@ -1420,9 +1491,12 @@ function hintAt(tool: ComposerTool, drag: 'region' | 'elements', overElement: bo
 
 /**
  * Which hint shows over a variable's or a layer's control. Text, which picks nothing there, shows none before
- * this.
+ * this. With no tool nothing is picked anywhere, so the hint is left to `hintAt`.
  */
-function controlHint(tool: ComposerTool, drag: 'region' | 'elements', layer: boolean): HintCopy {
+function controlHint(tool: ComposerTool | null, drag: 'region' | 'elements', layer: boolean): HintCopy | undefined {
+  if (tool === null) {
+    return undefined;
+  }
   switch (tool) {
     case 'remove':
       return 'remove';
@@ -1438,7 +1512,7 @@ function controlHint(tool: ComposerTool, drag: 'region' | 'elements', layer: boo
 }
 
 /** Whether a press with `tool` can become a drag. */
-function drags(tool: ComposerTool): boolean {
+function drags(tool: ComposerTool | null): boolean {
   return tool === 'select' || tool === 'screenshot';
 }
 
@@ -1856,7 +1930,7 @@ function isDataLayer(ref: ElementRef): boolean {
 }
 
 /** `pick` marked with the tool that made it, when that is Remove: the other tools' picks carry no mark. */
-function withTool(pick: ElementPick, tool: ComposerTool): ElementPick {
+function withTool(pick: ElementPick, tool: ComposerTool | null): ElementPick {
   return tool === 'remove' ? { ...pick, tool } : pick;
 }
 
@@ -1901,18 +1975,19 @@ function getStyles(theme: GrafanaTheme2) {
       background: 'transparent',
       pointerEvents: 'none',
     }),
-    // On the container the overlay covers, outside the dashboard controls, which keep their own cursors.
+    // On the container the overlay covers, outside the dashboard controls, which keep their own cursors. A tool's
+    // cursor is important because a draggable panel header sets the move cursor inline, and the tool owns the press.
     cursorPicking: css({
-      [`& *:not(${OWN_CURSORS})`]: { cursor: 'crosshair' },
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'crosshair !important' },
     }),
     cursorInert: css({
       [`& *:not(${OWN_CURSORS})`]: { cursor: 'default' },
     }),
     cursorText: css({
-      [`& *:not(${OWN_CURSORS})`]: { cursor: 'text', userSelect: 'text' },
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'text !important', userSelect: 'text' },
     }),
     cursorRemove: css({
-      [`& *:not(${OWN_CURSORS})`]: { cursor: 'pointer' },
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'pointer !important' },
     }),
     // With Select, variables and annotation layers in the controls are picked like panels.
     cursorPickingVariables: css({
@@ -2015,7 +2090,7 @@ function getStyles(theme: GrafanaTheme2) {
       left: 0,
       zIndex: 1,
       pointerEvents: 'none',
-      maxWidth: 400,
+      maxWidth: 'min(400px, 100%)',
       padding: theme.spacing(0.5, 1),
       borderRadius: theme.shape.radius.default,
       border: `1px solid ${theme.components.tooltip.borderColor}`,
@@ -2023,7 +2098,8 @@ function getStyles(theme: GrafanaTheme2) {
       color: theme.components.tooltip.text,
       boxShadow: theme.shadows.z2,
       fontSize: theme.typography.bodySmall.fontSize,
-      whiteSpace: 'nowrap',
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
     }),
     anchorHost: css({
       position: 'absolute',

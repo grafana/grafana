@@ -233,90 +233,93 @@ export function ContentOutline({
         />
       )}
 
-      <div className={styles.outlineSection}>
-        <ScrollContainer>
-          <div className={styles.content}>
-            {!signalExplorerVisible && toggleButton}
-            {visibleOutlineItems.map((item) => {
-              // Icon-only mode has no label to save space on, so sections render open and lose the
-              // collapse affordance — a lone chevron next to an icon reads as nothing at all.
-              // `sectionsExpanded` is left untouched, so the user's choice is still there when the
-              // outline is expanded again.
-              const childrenRendered = isCollapsible(item) && (!contentOutlineExpanded || !!sectionsExpanded[item.id]);
-              // Children carry the section's own icon while the outline is icon-only, so a section
-              // row there is an unlabelled duplicate of the row right below it. Let the children
-              // stand for the section instead, as long as they all lead back into it.
-              const sectionRowRendered =
-                contentOutlineExpanded || !childrenRendered || !childrenScrollIntoSection(item);
+      {(!signalExplorerVisible || visibleOutlineItems.length > 0) && (
+        <div className={styles.outlineSection}>
+          <ScrollContainer>
+            <div className={styles.content}>
+              {!signalExplorerVisible && toggleButton}
+              {visibleOutlineItems.map((item) => {
+                // Icon-only mode has no label to save space on, so sections render open and lose the
+                // collapse affordance — a lone chevron next to an icon reads as nothing at all.
+                // `sectionsExpanded` is left untouched, so the user's choice is still there when the
+                // outline is expanded again.
+                const childrenRendered =
+                  isCollapsible(item) && (!contentOutlineExpanded || !!sectionsExpanded[item.id]);
+                // Children carry the section's own icon while the outline is icon-only, so a section
+                // row there is an unlabelled duplicate of the row right below it. Let the children
+                // stand for the section instead, as long as they all lead back into it.
+                const sectionRowRendered =
+                  contentOutlineExpanded || !childrenRendered || !childrenScrollIntoSection(item);
 
-              return (
-                <Fragment key={item.id}>
-                  {sectionRowRendered && (
-                    <ContentOutlineItemButton
-                      key={item.id}
-                      title={contentOutlineExpanded ? item.title : undefined}
-                      contentOutlineExpanded={contentOutlineExpanded}
-                      className={cx(styles.buttonStyles, {
-                        [styles.justifyCenter]: !contentOutlineExpanded && !outlineItemsHaveDeleteButton,
-                        [styles.sectionHighlighter]:
-                          isChildActive(item, activeSectionChildId) && !contentOutlineExpanded,
-                      })}
-                      indentStyle={cx({
-                        [styles.indentRoot]: !isCollapsible(item) && outlineItemsShouldIndent,
-                      })}
-                      icon={item.icon}
-                      onClick={() => handleItemClicked(item)}
-                      tooltip={item.title}
-                      collapsible={isCollapsible(item) && contentOutlineExpanded}
-                      collapsed={!childrenRendered}
-                      toggleCollapsed={() => toggleSection(item.id)}
-                      isActive={shouldBeActive(item, activeSectionId, activeSectionChildId, childrenRendered)}
-                      sectionId={item.id}
-                      color={item.color}
-                    />
-                  )}
-                  <div id={item.id} data-testid={`section-wrapper-${item.id}`}>
-                    {childrenRendered &&
-                      item.children?.map((child, i) => (
-                        <div key={child.id} className={styles.itemWrapper}>
-                          {contentOutlineExpanded && (
-                            <div
-                              className={cx(styles.itemConnector, {
-                                [styles.firstItemConnector]: i === 0,
-                                [styles.lastItemConnector]: i === (item.children?.length || 0) - 1,
+                return (
+                  <Fragment key={item.id}>
+                    {sectionRowRendered && (
+                      <ContentOutlineItemButton
+                        key={item.id}
+                        title={contentOutlineExpanded ? item.title : undefined}
+                        contentOutlineExpanded={contentOutlineExpanded}
+                        className={cx(styles.buttonStyles, {
+                          [styles.justifyCenter]: !contentOutlineExpanded && !outlineItemsHaveDeleteButton,
+                          [styles.sectionHighlighter]:
+                            isChildActive(item, activeSectionChildId) && !contentOutlineExpanded,
+                        })}
+                        indentStyle={cx({
+                          [styles.indentRoot]: !isCollapsible(item) && outlineItemsShouldIndent,
+                        })}
+                        icon={item.icon}
+                        onClick={() => handleItemClicked(item)}
+                        tooltip={item.title}
+                        collapsible={isCollapsible(item) && contentOutlineExpanded}
+                        collapsed={!childrenRendered}
+                        toggleCollapsed={() => toggleSection(item.id)}
+                        isActive={shouldBeActive(item, activeSectionId, activeSectionChildId, childrenRendered)}
+                        sectionId={item.id}
+                        color={item.color}
+                      />
+                    )}
+                    <div id={item.id} data-testid={`section-wrapper-${item.id}`}>
+                      {childrenRendered &&
+                        item.children?.map((child, i) => (
+                          <div key={child.id} className={styles.itemWrapper}>
+                            {contentOutlineExpanded && (
+                              <div
+                                className={cx(styles.itemConnector, {
+                                  [styles.firstItemConnector]: i === 0,
+                                  [styles.lastItemConnector]: i === (item.children?.length || 0) - 1,
+                                })}
+                              />
+                            )}
+                            <ContentOutlineItemButton
+                              key={child.id}
+                              title={contentOutlineExpanded ? child.title : undefined}
+                              contentOutlineExpanded={contentOutlineExpanded}
+                              icon={contentOutlineExpanded ? undefined : item.icon}
+                              className={cx(styles.buttonStyles, {
+                                [styles.justifyCenter]: !contentOutlineExpanded && !outlineItemsHaveDeleteButton,
+                                [styles.sectionHighlighter]:
+                                  isChildActive(item, activeSectionChildId) && !contentOutlineExpanded,
                               })}
+                              indentStyle={styles.indentChild}
+                              onClick={(e) => {
+                                handleItemClicked(child);
+                                child.onClick?.(e);
+                              }}
+                              tooltip={child.title}
+                              isActive={shouldBeActive(child, activeSectionId, activeSectionChildId, childrenRendered)}
+                              extraHighlight={child.highlight}
+                              color={child.color}
+                              onRemove={child.onRemove ? () => child.onRemove?.(child.id) : undefined}
                             />
-                          )}
-                          <ContentOutlineItemButton
-                            key={child.id}
-                            title={contentOutlineExpanded ? child.title : undefined}
-                            contentOutlineExpanded={contentOutlineExpanded}
-                            icon={contentOutlineExpanded ? undefined : item.icon}
-                            className={cx(styles.buttonStyles, {
-                              [styles.justifyCenter]: !contentOutlineExpanded && !outlineItemsHaveDeleteButton,
-                              [styles.sectionHighlighter]:
-                                isChildActive(item, activeSectionChildId) && !contentOutlineExpanded,
-                            })}
-                            indentStyle={styles.indentChild}
-                            onClick={(e) => {
-                              handleItemClicked(child);
-                              child.onClick?.(e);
-                            }}
-                            tooltip={child.title}
-                            isActive={shouldBeActive(child, activeSectionId, activeSectionChildId, childrenRendered)}
-                            extraHighlight={child.highlight}
-                            color={child.color}
-                            onRemove={child.onRemove ? () => child.onRemove?.(child.id) : undefined}
-                          />
-                        </div>
-                      ))}
-                  </div>
-                </Fragment>
-              );
-            })}
-          </div>
-        </ScrollContainer>
-      </div>
+                          </div>
+                        ))}
+                    </div>
+                  </Fragment>
+                );
+              })}
+            </div>
+          </ScrollContainer>
+        </div>
+      )}
     </PanelContainer>
   );
 }

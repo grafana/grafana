@@ -1378,7 +1378,7 @@
                                         "type": "string"
                                     },
                                     "resources": {
-                                        "description": "Resources to export.\nWhen empty, every unmanaged resource in the namespace is exported (legacy behavior).\nWhen non-empty, only the listed resources are exported — the folder hierarchy is still\nemitted so parent paths resolve. Currently only unmanaged Dashboards are supported.",
+                                        "description": "Resources to export.\nWhen empty, every unmanaged resource in the namespace is exported (legacy behavior).\nWhen non-empty, only the listed resources are exported — the folder hierarchy is still\nemitted so parent paths resolve. A Folder ref includes its subfolders at any depth and\nthe supported resources in them, skipping anything owned by another manager. The root\nfolder cannot be selected; select its subfolders instead.",
                                         "items": {
                                             "$ref": "#/components/schemas/ResourceRef"
                                         },
@@ -1484,7 +1484,7 @@
                                         "type": "string"
                                     },
                                     "resources": {
-                                        "description": "Resources to migrate.\nWhen empty, every unmanaged resource in the namespace is migrated (legacy behavior).\nWhen non-empty, only the listed resources are exported to the repository — the folder\nhierarchy is still emitted so parent paths resolve, and the subsequent pull phase only\ntakes ownership of those resources. Currently only unmanaged Dashboards are supported.",
+                                        "description": "Resources to migrate.\nWhen empty, every unmanaged resource in the namespace is migrated (legacy behavior).\nWhen non-empty, only the listed resources are exported to the repository — the folder\nhierarchy is still emitted so parent paths resolve, and the subsequent pull phase only\ntakes ownership of those resources. A Folder ref includes its subfolders at any depth\nand the supported resources in them, skipping anything owned by another manager. The\nroot folder cannot be selected; select its subfolders instead.",
                                         "items": {
                                             "$ref": "#/components/schemas/ResourceRef"
                                         },
@@ -1811,7 +1811,7 @@
                                         "type": "string"
                                     },
                                     "resources": {
-                                        "description": "Resources to export.\nWhen empty, every unmanaged resource in the namespace is exported (legacy behavior).\nWhen non-empty, only the listed resources are exported — the folder hierarchy is still\nemitted so parent paths resolve. Currently only unmanaged Dashboards are supported.",
+                                        "description": "Resources to export.\nWhen empty, every unmanaged resource in the namespace is exported (legacy behavior).\nWhen non-empty, only the listed resources are exported — the folder hierarchy is still\nemitted so parent paths resolve. A Folder ref includes its subfolders at any depth and\nthe supported resources in them, skipping anything owned by another manager. The root\nfolder cannot be selected; select its subfolders instead.",
                                         "items": {
                                             "$ref": "#/components/schemas/ResourceRef"
                                         },
@@ -1917,7 +1917,7 @@
                                         "type": "string"
                                     },
                                     "resources": {
-                                        "description": "Resources to migrate.\nWhen empty, every unmanaged resource in the namespace is migrated (legacy behavior).\nWhen non-empty, only the listed resources are exported to the repository — the folder\nhierarchy is still emitted so parent paths resolve, and the subsequent pull phase only\ntakes ownership of those resources. Currently only unmanaged Dashboards are supported.",
+                                        "description": "Resources to migrate.\nWhen empty, every unmanaged resource in the namespace is migrated (legacy behavior).\nWhen non-empty, only the listed resources are exported to the repository — the folder\nhierarchy is still emitted so parent paths resolve, and the subsequent pull phase only\ntakes ownership of those resources. A Folder ref includes its subfolders at any depth\nand the supported resources in them, skipping anything owned by another manager. The\nroot folder cannot be selected; select its subfolders instead.",
                                         "items": {
                                             "$ref": "#/components/schemas/ResourceRef"
                                         },
@@ -3552,7 +3552,7 @@
                                         "type": "string"
                                     },
                                     "resources": {
-                                        "description": "Resources to export.\nWhen empty, every unmanaged resource in the namespace is exported (legacy behavior).\nWhen non-empty, only the listed resources are exported — the folder hierarchy is still\nemitted so parent paths resolve. Currently only unmanaged Dashboards are supported.",
+                                        "description": "Resources to export.\nWhen empty, every unmanaged resource in the namespace is exported (legacy behavior).\nWhen non-empty, only the listed resources are exported — the folder hierarchy is still\nemitted so parent paths resolve. A Folder ref includes its subfolders at any depth and\nthe supported resources in them, skipping anything owned by another manager. The root\nfolder cannot be selected; select its subfolders instead.",
                                         "items": {
                                             "$ref": "#/components/schemas/ResourceRef"
                                         },
@@ -3658,7 +3658,7 @@
                                         "type": "string"
                                     },
                                     "resources": {
-                                        "description": "Resources to migrate.\nWhen empty, every unmanaged resource in the namespace is migrated (legacy behavior).\nWhen non-empty, only the listed resources are exported to the repository — the folder\nhierarchy is still emitted so parent paths resolve, and the subsequent pull phase only\ntakes ownership of those resources. Currently only unmanaged Dashboards are supported.",
+                                        "description": "Resources to migrate.\nWhen empty, every unmanaged resource in the namespace is migrated (legacy behavior).\nWhen non-empty, only the listed resources are exported to the repository — the folder\nhierarchy is still emitted so parent paths resolve, and the subsequent pull phase only\ntakes ownership of those resources. A Folder ref includes its subfolders at any depth\nand the supported resources in them, skipping anything owned by another manager. The\nroot folder cannot be selected; select its subfolders instead.",
                                         "items": {
                                             "$ref": "#/components/schemas/ResourceRef"
                                         },
@@ -3985,7 +3985,7 @@
                                         "type": "string"
                                     },
                                     "resources": {
-                                        "description": "Resources to export.\nWhen empty, every unmanaged resource in the namespace is exported (legacy behavior).\nWhen non-empty, only the listed resources are exported — the folder hierarchy is still\nemitted so parent paths resolve. Currently only unmanaged Dashboards are supported.",
+                                        "description": "Resources to export.\nWhen empty, every unmanaged resource in the namespace is exported (legacy behavior).\nWhen non-empty, only the listed resources are exported — the folder hierarchy is still\nemitted so parent paths resolve. A Folder ref includes its subfolders at any depth and\nthe supported resources in them, skipping anything owned by another manager. The root\nfolder cannot be selected; select its subfolders instead.",
                                         "items": {
                                             "$ref": "#/components/schemas/ResourceRef"
                                         },
@@ -4091,7 +4091,7 @@
                                         "type": "string"
                                     },
                                     "resources": {
-                                        "description": "Resources to migrate.\nWhen empty, every unmanaged resource in the namespace is migrated (legacy behavior).\nWhen non-empty, only the listed resources are exported to the repository — the folder\nhierarchy is still emitted so parent paths resolve, and the subsequent pull phase only\ntakes ownership of those resources. Currently only unmanaged Dashboards are supported.",
+                                        "description": "Resources to migrate.\nWhen empty, every unmanaged resource in the namespace is migrated (legacy behavior).\nWhen non-empty, only the listed resources are exported to the repository — the folder\nhierarchy is still emitted so parent paths resolve, and the subsequent pull phase only\ntakes ownership of those resources. A Folder ref includes its subfolders at any depth\nand the supported resources in them, skipping anything owned by another manager. The\nroot folder cannot be selected; select its subfolders instead.",
                                         "items": {
                                             "$ref": "#/components/schemas/ResourceRef"
                                         },

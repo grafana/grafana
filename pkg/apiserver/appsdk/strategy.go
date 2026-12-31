@@ -18,11 +18,11 @@ import (
 
 type strategy struct {
 	ObjectTyper runtime.ObjectTyper
-	kind        resource.Kind
+	kind        Kind
 	namer       names.NameGenerator
 }
 
-func newStrategy(scheme *runtime.Scheme, kind resource.Kind) *strategy {
+func newStrategy(scheme *runtime.Scheme, kind Kind) *strategy {
 	return &strategy{
 		ObjectTyper: scheme,
 		kind:        kind,
@@ -31,7 +31,7 @@ func newStrategy(scheme *runtime.Scheme, kind resource.Kind) *strategy {
 }
 
 func (s *strategy) NamespaceScoped() bool {
-	return s.kind.Scope() == resource.NamespacedScope
+	return s.kind.Namespaced
 }
 
 func (s *strategy) GetResetFields() map[fieldpath.APIVersion]*fieldpath.Set {
@@ -69,18 +69,8 @@ func (*strategy) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) 
 	if obj == nil || old == nil {
 		return
 	}
-	newObj, ok1 := obj.(resource.Object)
-	oldObj, ok2 := old.(resource.Object)
-	if !ok1 || !ok2 {
-		logging.FromContext(ctx).Error("PrepareForUpdate called with non-resource.Object object")
-		return
-	}
-	status, ok := oldObj.GetSubresource(string(resource.SubresourceStatus))
-	if ok {
-		err := newObj.SetSubresource(string(resource.SubresourceStatus), status)
-		if err != nil {
-			logging.FromContext(ctx).Error("PrepareForUpdate set status error", "error", err)
-		}
+	if err := copySubresource(obj, old, string(resource.SubresourceStatus)); err != nil {
+		logging.FromContext(ctx).Error("PrepareForUpdate set status error", "error", err)
 	}
 }
 
@@ -155,20 +145,8 @@ func (*genericStatusStrategy) PrepareForUpdate(ctx context.Context, obj, old run
 	if obj == nil || old == nil {
 		return
 	}
-	oldObj, ok1 := old.(resource.Object)
-	newObj, ok2 := obj.(resource.Object)
-	if !ok1 || !ok2 {
-		logging.FromContext(ctx).Error("Status PrepareForUpdate called with non-resource.Object object")
+	if !keepMetadataAndSpec(ctx, obj, old) {
 		return
-	}
-	newObj.SetAnnotations(oldObj.GetAnnotations())
-	newObj.SetLabels(oldObj.GetLabels())
-	newObj.SetFinalizers(oldObj.GetFinalizers())
-	newObj.SetOwnerReferences(oldObj.GetOwnerReferences())
-	// TODO: we shouldn't have to do this, right? It's not being done in OSS grafana, but we lose the spec otherwise here...
-	err := newObj.SetSpec(oldObj.GetSpec())
-	if err != nil {
-		logging.FromContext(ctx).Error("Status PrepareForUpdate set spec error", "error", err)
 	}
 }
 
@@ -238,32 +216,16 @@ func (g *genericSubresourceStrategy) PrepareForUpdate(ctx context.Context, obj, 
 	if obj == nil || old == nil {
 		return
 	}
-	oldObj, ok1 := old.(resource.Object)
-	newObj, ok2 := obj.(resource.Object)
-	if !ok1 || !ok2 {
-		logging.FromContext(ctx).Error("Status PrepareForUpdate called with non-resource.Object object")
+	if !keepMetadataAndSpec(ctx, obj, old) {
 		return
-	}
-	newObj.SetAnnotations(oldObj.GetAnnotations())
-	newObj.SetLabels(oldObj.GetLabels())
-	newObj.SetFinalizers(oldObj.GetFinalizers())
-	newObj.SetOwnerReferences(oldObj.GetOwnerReferences())
-	// TODO: we shouldn't have to do this, right? It's not being done in OSS grafana, but we lose the spec otherwise here...
-	err := newObj.SetSpec(oldObj.GetSpec())
-	if err != nil {
-		logging.FromContext(ctx).Error("Status PrepareForUpdate set spec error", "error", err)
 	}
 	// set other subresources
 	for _, sr := range g.resetFields {
 		if sr == "metadata" || sr == "spec" {
 			continue
 		}
-		oldSubresource, ok := oldObj.GetSubresource(sr)
-		if ok {
-			err := newObj.SetSubresource(sr, oldSubresource)
-			if err != nil {
-				logging.FromContext(ctx).Error(fmt.Sprintf("Subresource %s PrepareForUpdate set %s error", g.subresource, sr), "error", err)
-			}
+		if err := copySubresource(obj, old, sr); err != nil {
+			logging.FromContext(ctx).Error(fmt.Sprintf("Subresource %s PrepareForUpdate set %s error", g.subresource, sr), "error", err)
 		}
 	}
 }
@@ -288,4 +250,25 @@ func (*genericSubresourceStrategy) ValidateUpdate(_ context.Context, _, _ runtim
 // WarningsOnUpdate returns warnings for the given update.
 func (*genericSubresourceStrategy) WarningsOnUpdate(_ context.Context, _, _ runtime.Object) []string {
 	return nil
+}
+
+// keepMetadataAndSpec sets obj's annotations, labels, finalizers, owner
+// references and spec to old's, for an update of a subresource. It reports
+// whether both are objects with metadata.
+func keepMetadataAndSpec(ctx context.Context, obj, old runtime.Object) bool {
+	oldObj, err1 := objectMeta(old)
+	newObj, err2 := objectMeta(obj)
+	if err1 != nil || err2 != nil {
+		logging.FromContext(ctx).Error("Status PrepareForUpdate called with an object without metadata")
+		return false
+	}
+	newObj.SetAnnotations(oldObj.GetAnnotations())
+	newObj.SetLabels(oldObj.GetLabels())
+	newObj.SetFinalizers(oldObj.GetFinalizers())
+	newObj.SetOwnerReferences(oldObj.GetOwnerReferences())
+	// TODO: we shouldn't have to do this, right? It's not being done in OSS grafana, but we lose the spec otherwise here...
+	if err := copySpec(obj, old); err != nil {
+		logging.FromContext(ctx).Error("Status PrepareForUpdate set spec error", "error", err)
+	}
+	return true
 }

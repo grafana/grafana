@@ -1562,6 +1562,9 @@
               "None"
             ]
           },
+          "slug": {
+            "type": "string"
+          },
           "type": {
             "type": "string",
             "enum": [

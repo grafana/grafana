@@ -184,4 +184,4 @@ Refer to the following documents to learn more:
 - [Testing sandboxes with Git Sync](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/scenarios/testing-sandboxes/)
 - [Git Sync key concepts](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/key-concepts/)
 - [Set up Git Sync](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/)
-- [Configure Git repository protection](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-git/)
+- [Configure Git repository protection](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/permissions-git/)

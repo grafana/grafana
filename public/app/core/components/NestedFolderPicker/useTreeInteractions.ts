@@ -10,10 +10,15 @@ interface TreeInteractionProps {
   tree: DashboardsTreeItem[];
   handleCloseOverlay: () => void;
   handleFolderSelect: (item: DashboardViewItem) => void;
-  handleFolderExpand: (row: DashboardsTreeItem, newOpenState: boolean) => Promise<void>;
+  handleFolderExpand: (row: DashboardsTreeItem, newOpenState: boolean) => void;
   idPrefix: string;
   search: string;
   visible: boolean;
+}
+
+/** Stands for a folder that is still loading, so the focus waits in front of it */
+function isPlaceholder({ item }: DashboardsTreeItem) {
+  return item.kind === 'ui' && item.uiKind === 'pagination-placeholder';
 }
 
 export function useTreeInteractions({
@@ -67,7 +72,7 @@ export function useTreeInteractions({
           }
           break;
         case 'ArrowDown':
-          if (focusedItemIndex < tree.length - 1) {
+          if (focusedItemIndex < tree.length - 1 && !isPlaceholder(tree[focusedItemIndex + 1])) {
             ev.preventDefault();
             setFocusedItemIndex(focusedItemIndex + 1);
           }

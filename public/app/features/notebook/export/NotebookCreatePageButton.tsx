@@ -7,11 +7,25 @@ import { Dropdown, Menu, Sidebar } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
 
 import { NotebookAnalytics } from '../analytics/main';
-import { NOTEBOOK_EXPORT_DESTINATION, NOTEBOOK_EXPORT_SOURCE } from '../analytics/types';
+import {
+  NOTEBOOK_EXPORT_DESTINATION,
+  NOTEBOOK_EXPORT_PAGE_KIND,
+  NOTEBOOK_EXPORT_SOURCE,
+  type NotebookExportPageKind,
+} from '../analytics/types';
 import { type Spec as NotebookSpec } from '../types';
 
 import { PagesIcon } from './PagesIcon';
 import { type NotebookPageKind, notebookPageAssistantProps } from './openNotebookAsPage';
+
+function exportPageKind(kind: NotebookPageKind): NotebookExportPageKind {
+  switch (kind) {
+    case 'presentation':
+      return NOTEBOOK_EXPORT_PAGE_KIND.PRESENTATION;
+    case 'exec-summary':
+      return NOTEBOOK_EXPORT_PAGE_KIND.EXEC_SUMMARY;
+  }
+}
 
 interface Props {
   uid: string;
@@ -63,7 +77,12 @@ export function NotebookCreatePageButton({ uid, getSpec, flushPendingChanges }: 
     try {
       const spec = await getSpec();
       openAssistant(notebookPageAssistantProps(uid, spec, kind));
-      NotebookAnalytics.exported(uid, NOTEBOOK_EXPORT_DESTINATION.PAGE, NOTEBOOK_EXPORT_SOURCE.NOTEBOOK_TOOLBAR);
+      NotebookAnalytics.exported(
+        uid,
+        NOTEBOOK_EXPORT_DESTINATION.PAGE,
+        NOTEBOOK_EXPORT_SOURCE.NOTEBOOK_TOOLBAR,
+        exportPageKind(kind)
+      );
     } catch (error) {
       notifyApp.error(t('notebooks.create-page.error', 'Failed to create page'));
     }

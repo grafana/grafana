@@ -131,6 +131,22 @@ func (s *legacyCheckShadow) evaluate(ctx context.Context, ac *AccessControl, use
 				recheck, shadowErr = prepareLegacyCheck(ac.legacyCheckClient, freshRequest)
 			}
 
+			// The runner drops caller-owned context values. Snapshot only the identity
+			// and token needed by embedded resolvers to authenticate downstream API calls.
+			var resolverCaller *identity.StaticRequester
+			if caller, err := identity.GetRequester(ctx); err == nil && caller.GetIDToken() != "" {
+				resolverCaller = &identity.StaticRequester{
+					Type:      caller.GetIdentityType(),
+					UserUID:   caller.GetIdentifier(),
+					OrgID:     caller.GetOrgID(),
+					Namespace: caller.GetNamespace(),
+					IDToken:   caller.GetIDToken(),
+				}
+				if userID, err := caller.GetInternalID(); err == nil {
+					resolverCaller.UserID = userID
+				}
+			}
+
 			var expected, actual bool
 			var primaryErr error
 			var outcome shadow.Outcome
@@ -140,6 +156,9 @@ func (s *legacyCheckShadow) evaluate(ctx context.Context, ac *AccessControl, use
 					expected, primaryErr = allowed, err
 				},
 				Call: func(ctx context.Context) {
+					if resolverCaller != nil {
+						ctx = identity.WithRequester(ctx, resolverCaller)
+					}
 					if shadowErr == nil {
 						actual, shadowErr = call(ctx)
 					}

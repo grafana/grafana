@@ -118,7 +118,7 @@ export function EditActionsPopover({
 }: EditActionsPopoverProps) {
   const theme = useTheme2();
   // Read from the client on each render rather than with the hook, so a popover doesn't need an OpenFeatureProvider above it.
-  const isActionsPopoverEnabled = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, false);
+  const isActionsPopoverEnabled = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, true);
   const styles = useStyles2(getPopoverStyles, isActionsPopoverEnabled);
   const [isOpen, setIsOpen] = useState(false);
   const heldByContentRef = useRef(false);

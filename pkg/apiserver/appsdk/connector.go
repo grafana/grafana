@@ -72,7 +72,7 @@ type SubresourceConnectorResponseObject struct {
 }
 type SubresourceConnector struct {
 	Route CustomRoute
-	Kind  resource.Kind
+	Kind  Kind
 	// Methods is a map of uppercase HTTP methods (ex. GET, PUT) to their response types
 	Methods map[string]SubresourceConnectorResponseObject
 }
@@ -125,7 +125,7 @@ func (r *SubresourceConnector) Connect(ctx context.Context, id string, opts runt
 		Namespace: info.Namespace,
 		Group:     info.APIGroup,
 		Version:   info.APIVersion,
-		Kind:      r.Kind.Kind(),
+		Kind:      r.Kind.Kind,
 	}
 	return &handlerWrapper{
 		id:      identifier,
@@ -141,7 +141,7 @@ func (r *SubresourceConnector) Connect(ctx context.Context, id string, opts runt
 			// Split up the path into segments
 			parts := strings.Split(path, "/")
 			// Check for namespaces/cluster
-			if r.Kind.Scope() == resource.ClusterScope {
+			if !r.Kind.Namespaced {
 				if len(parts) <= 2 {
 					return ""
 				}

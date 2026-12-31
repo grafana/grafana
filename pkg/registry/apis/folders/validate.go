@@ -55,6 +55,21 @@ func isRepoManaged(f *folders.Folder) bool {
 	return kind != "" && utils.ParseManagerKindString(kind) == utils.ManagerKindRepo
 }
 
+// deletedByItsRepository reports whether provisioning is deleting a folder its repository manages. Delete
+// does not cascade such a delete, so a forced one must not get past the empty check. It reads the
+// manager as apistore does, so it matches the writes apistore would route to the repository.
+func deletedByItsRepository(user identity.Requester, f *folders.Folder) bool {
+	if !identity.IsProvisioningServiceIdentity(user) {
+		return false
+	}
+	meta, err := utils.MetaAccessor(f)
+	if err != nil {
+		return false
+	}
+	manager, ok := meta.GetManagerProperties()
+	return ok && manager.Kind == utils.ManagerKindRepo
+}
+
 func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Folder) error {
 	if !isRepoManaged(obj) && (old == nil || !isRepoManaged(old)) {
 		return nil
@@ -77,6 +92,36 @@ func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Fo
 	}
 
 	return nil
+}
+
+// serverOwnTerminatingLabel makes the terminating label server-owned on an API create or update (old
+// is nil on create). It blocks every change to the folder's tree, so only the server's cascade, whose
+// writes skip admission, sets it: a client's value is dropped, so a folder exported mid-delete can be
+// applied again. An update that omits it keeps it, so a client rewriting a folder cannot end the protection while a
+// sync cascade still walks its tree. Setting it to "false" removes it, even mid-walk: the way to
+// recover a label no walk is behind (an older release's, or one whose best-effort removal failed).
+//
+// The walk's token (utils.AnnoKeyFolderTerminatingWalk) goes with the label and is server-owned too.
+func serverOwnTerminatingLabel(f, old *folders.Folder) {
+	wasTerminating := old != nil && old.Labels[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating
+	if !wasTerminating || f.Labels[utils.LabelKeyFolderTerminating] == "false" {
+		delete(f.Labels, utils.LabelKeyFolderTerminating)
+		delete(f.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+		return
+	}
+	if f.Labels == nil {
+		f.Labels = map[string]string{}
+	}
+	f.Labels[utils.LabelKeyFolderTerminating] = utils.LabelValueFolderTerminating
+	token, ok := old.Annotations[utils.AnnoKeyFolderTerminatingWalk]
+	if !ok {
+		delete(f.Annotations, utils.AnnoKeyFolderTerminatingWalk)
+		return
+	}
+	if f.Annotations == nil {
+		f.Annotations = map[string]string{}
+	}
+	f.Annotations[utils.AnnoKeyFolderTerminatingWalk] = token
 }
 
 // the k6 app manages its own subfolders through a service account, so only
@@ -607,7 +652,9 @@ func validateOnDelete(ctx context.Context,
 	// subtree; keying on the finalizer rather than a flag keeps folders without it from being deleted
 	// around their contents.
 	finalizer := hasCascadeFinalizerOnDelete(ctx, f)
-	if (cascadeDeleteEnabled || finalizer) && forceDeleteFromDeleteOptions(deleteOptions) {
+	// Without a requester, Delete has already failed, so the lookup error is not handled here.
+	user, _ := identity.GetRequester(ctx)
+	if (cascadeDeleteEnabled || finalizer) && forceDeleteFromDeleteOptions(deleteOptions) && !deletedByItsRepository(user, f) {
 		msg := "folder force-delete bypassing empty check; its subtree (child folders and dashboards) will be cascade-deleted, along with alert rules and library elements when running in-process (monolith)"
 		if finalizer {
 			// Delete hands these folders to the cascade controller, which removes the contents it handles.

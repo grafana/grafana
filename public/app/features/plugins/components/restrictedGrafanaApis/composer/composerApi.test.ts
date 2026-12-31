@@ -11,6 +11,7 @@ import {
   requestComposerEnter,
 } from 'app/features/dashboard-scene/composer/composerEntryRequests';
 import { DashboardMutationClient } from 'app/features/dashboard-scene/mutation-api/DashboardMutationClient';
+import { getDashboardMode } from 'app/features/dashboard-scene/scene/dashboardModes';
 import { transformSaveModelToScene } from 'app/features/dashboard-scene/serialization/transformSaveModelToScene';
 
 import { setDashboardMutationClientForTests } from '../dashboardMutation/dashboardMutationApi';
@@ -111,6 +112,22 @@ it('refuses notebook targets, never resolving them to the mounted dashboard', as
   await expect(composerApi.enter(notebook)).rejects.toThrow('unsupported');
 });
 
+it('enters a session with no tool when asked, which closing the sidebar still ends', async () => {
+  const scene = mountDashboard();
+  expect(composerApi.optionalToolSessions).toBe(true);
+
+  const session = await composerApi.enter(DASHBOARD, { optionalTool: true });
+
+  expect(session.tool).toBeNull();
+  expect(getDashboardMode(scene.state)).toBe('view');
+  expect(scene.getComposerSession()).toBe(session);
+
+  notifyExtensionSidebarClosed();
+
+  expect(session.signal.reason).toBe('sidebar_closed');
+  expect(scene.getComposerSession()).toBeUndefined();
+});
+
 describe('presentation', () => {
   const FLOATING_FLAG = 'grafana.extensionSidebarFloating';
   const COMPOSER_FLAGS = {
@@ -197,6 +214,17 @@ describe('presentation', () => {
 
     expect(session.signal.aborted).toBe(true);
     expect(session.signal.reason).toBe('sidebar_closed');
+    expect(sidebarPresentation()).toBe('docked');
+  });
+
+  it('refuses an entry whose sidebar closed while the session loaded', async () => {
+    const scene = mountDashboard();
+    const entering = composerApi.enter(DASHBOARD, { optionalTool: true });
+
+    notifyExtensionSidebarClosed();
+
+    await expect(entering).rejects.toThrow('the sidebar closed');
+    expect(scene.getComposerSession()).toBeUndefined();
     expect(sidebarPresentation()).toBe('docked');
   });
 

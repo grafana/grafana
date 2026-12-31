@@ -167,7 +167,7 @@ func (s *decryptStorage) decryptOne(ctx context.Context, namespace xkube.Namespa
 	}
 
 	if sv.Spec.Ref != nil {
-		exposedValue, err := keeper.RetrieveReference(ctx, keeperConfig, *sv.Spec.Ref)
+		exposedValue, err := keeper.RetrieveReference(ctx, keeperConfig, namespace, *sv.Spec.Ref)
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				return "", fmt.Errorf("operation canceled while exposing secret using reference: %v (%w)", err, context.Canceled)

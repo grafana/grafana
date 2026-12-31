@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	history_model "github.com/grafana/grafana/pkg/services/ngalert/state/historian/model"
 	"github.com/grafana/grafana/pkg/services/screenshot"
@@ -57,7 +58,7 @@ func (f *FakeInstanceStore) DeleteAlertInstances(ctx context.Context, q ...model
 	return nil
 }
 
-func (f *FakeInstanceStore) SaveAlertInstancesForRule(ctx context.Context, key models.AlertRuleKeyWithGroup, instances []models.AlertInstance) error {
+func (f *FakeInstanceStore) SaveAlertInstancesForRule(ctx context.Context, key models.RuleKey, instances []models.AlertInstance) error {
 	f.mtx.Lock()
 	defer f.mtx.Unlock()
 
@@ -72,7 +73,7 @@ func (f *FakeInstanceStore) SaveAlertInstancesForRule(ctx context.Context, key m
 	return nil
 }
 
-func (f *FakeInstanceStore) DeleteAlertInstancesByRule(ctx context.Context, key models.AlertRuleKeyWithGroup) error {
+func (f *FakeInstanceStore) DeleteAlertInstancesByRule(ctx context.Context, key models.RuleKey) error {
 	return nil
 }
 
@@ -84,12 +85,6 @@ func (f *FakeInstanceStore) FullSync(ctx context.Context, instances []models.Ale
 		f.recordedOps = append(f.recordedOps, instance)
 	}
 	return nil
-}
-
-type FakeRuleReader struct{}
-
-func (f *FakeRuleReader) ListAlertRules(_ context.Context, q *models.ListAlertRulesQuery) (models.RulesGroup, error) {
-	return nil, nil
 }
 
 type FakeHistorian struct {
@@ -106,14 +101,14 @@ func (f *FakeHistorian) Record(ctx context.Context, rule history_model.RuleMeta,
 // NotAvailableImageService is a service that returns ErrScreenshotsUnavailable.
 type NotAvailableImageService struct{}
 
-func (s *NotAvailableImageService) NewImage(_ context.Context, _ *models.AlertRule) (*models.Image, error) {
+func (s *NotAvailableImageService) NewImageForRule(_ context.Context, _ *enginerule.Rule) (*models.Image, error) {
 	return nil, screenshot.ErrScreenshotsUnavailable
 }
 
 // NoopImageService is a no-op image service.
 type NoopImageService struct{}
 
-func (s *NoopImageService) NewImage(_ context.Context, _ *models.AlertRule) (*models.Image, error) {
+func (s *NoopImageService) NewImageForRule(_ context.Context, _ *enginerule.Rule) (*models.Image, error) {
 	return &models.Image{}, nil
 }
 
@@ -127,7 +122,7 @@ type CountingImageService struct {
 	Err    error
 }
 
-func (c *CountingImageService) NewImage(_ context.Context, _ *models.AlertRule) (*models.Image, error) {
+func (c *CountingImageService) NewImageForRule(_ context.Context, _ *enginerule.Rule) (*models.Image, error) {
 	c.mtx.Lock()
 	defer c.mtx.Unlock()
 	c.Called += 1

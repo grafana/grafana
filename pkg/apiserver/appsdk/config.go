@@ -1,6 +1,7 @@
 package appsdk
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 
@@ -100,6 +101,9 @@ func (c *Config) NewServer(delegate genericapiserver.DelegationTarget) (*generic
 		runner := app.NewMultiRunner()
 		for _, installer := range c.installers {
 			installerApp, err := installer.App()
+			if errors.Is(err, ErrNoAppSDKApp) {
+				continue // an app installed from handlers has nothing to run
+			}
 			if err != nil {
 				return fmt.Errorf("error getting app on startup: %w", err)
 			}

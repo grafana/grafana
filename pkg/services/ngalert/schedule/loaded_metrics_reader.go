@@ -12,10 +12,10 @@ import (
 
 var _ eval.AlertingResultsReader = AlertingResultsFromRuleState{}
 
-func (a *alertRule) newLoadedMetricsReader(rule *ngmodels.AlertRule) eval.AlertingResultsReader {
+func (a *alertRule) newLoadedMetricsReader(key ngmodels.AlertRuleKey) eval.AlertingResultsReader {
 	return &AlertingResultsFromRuleState{
 		Manager: a.stateManager,
-		Rule:    rule,
+		Key:     key,
 	}
 }
 
@@ -27,11 +27,12 @@ type RuleStateProvider interface {
 // It returns results fingerprints only for Alerting and Pending states that have empty StateReason.
 type AlertingResultsFromRuleState struct {
 	Manager RuleStateProvider
-	Rule    *ngmodels.AlertRule
+	// Key is the alert rule whose states are read.
+	Key ngmodels.AlertRuleKey
 }
 
 func (n AlertingResultsFromRuleState) Read(ctx context.Context) map[data.Fingerprint]struct{} {
-	states := n.Manager.GetStatesForRuleUID(ctx, n.Rule.OrgID, n.Rule.UID)
+	states := n.Manager.GetStatesForRuleUID(ctx, n.Key.OrgID, n.Key.UID)
 
 	active := map[data.Fingerprint]struct{}{}
 	for _, st := range states {

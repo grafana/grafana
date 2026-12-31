@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 	"pgregory.net/rapid"
 
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
@@ -51,6 +50,8 @@ func (m versionMap) requireSame(t require.TestingT, namespace, name string, vers
 
 //nolint:gocyclo
 func TestPropertyStateMachine(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name                   string
 		opts                   []func(*testutils.SetupConfig)
@@ -60,6 +61,8 @@ func TestPropertyStateMachine(t *testing.T) {
 		{name: "kv", opts: []func(*testutils.SetupConfig){testutils.WithKVStorage()}, rejectCreateOverActive: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tt := t
 
 			rapid.Check(tt, func(t *rapid.T) {
@@ -279,6 +282,8 @@ func TestPropertyStateMachine(t *testing.T) {
 
 //nolint:gocyclo
 func TestKVAndSQLBackendMatch(t *testing.T) {
+	t.Parallel()
+
 	tt := t
 	rapid.Check(t, func(t *rapid.T) {
 		sqlSut := testutils.Setup(tt)
@@ -781,7 +786,7 @@ func Test_KV_SecureValueMetadataStorage_CreateAndRead(t *testing.T) {
 		testSecureValue := &secretv1beta1.SecureValue{
 			Spec: secretv1beta1.SecureValueSpec{
 				Description: "test description",
-				Value:       ptr.To(secretv1beta1.NewExposedSecureValue("test-value")),
+				Value:       new(secretv1beta1.NewExposedSecureValue("test-value")),
 			},
 		}
 		testSecureValue.Name = "sv-test"
@@ -833,7 +838,7 @@ func Test_KV_SecureValueMetadataStorage_CreateAndRead(t *testing.T) {
 		testSecureValue := &secretv1beta1.SecureValue{
 			Spec: secretv1beta1.SecureValueSpec{
 				Description: "test description 2",
-				Value:       ptr.To(secretv1beta1.NewExposedSecureValue("test-value-2")),
+				Value:       new(secretv1beta1.NewExposedSecureValue("test-value-2")),
 			},
 		}
 		testSecureValue.Name = "sv-test-2"
@@ -868,7 +873,7 @@ func Test_KV_SecureValueMetadataStorage_CreateAndRead(t *testing.T) {
 		testSecureValue := &secretv1beta1.SecureValue{
 			Spec: secretv1beta1.SecureValueSpec{
 				Description: "version 1",
-				Value:       ptr.To(secretv1beta1.NewExposedSecureValue("v1")),
+				Value:       new(secretv1beta1.NewExposedSecureValue("v1")),
 			},
 		}
 		testSecureValue.Name = "sv-multi"
@@ -905,7 +910,7 @@ func Test_KV_SetExternalID(t *testing.T) {
 	testSecureValue := &secretv1beta1.SecureValue{
 		Spec: secretv1beta1.SecureValueSpec{
 			Description: "test",
-			Value:       ptr.To(secretv1beta1.NewExposedSecureValue("value")),
+			Value:       new(secretv1beta1.NewExposedSecureValue("value")),
 		},
 	}
 	testSecureValue.Name = "sv-external"
@@ -970,16 +975,16 @@ func Test_KV_SetVersionToActive(t *testing.T) {
 }
 
 func Test_KV_LeaseInactiveSecureValues(t *testing.T) {
-	ctx := t.Context()
-	sut := testutils.Setup(t, testutils.WithKVStorage())
-
 	t.Run("no secure value exists", func(t *testing.T) {
-		svs, err := sut.SecureValueMetadataStorage.LeaseInactiveSecureValues(ctx, 10)
+		sut := testutils.Setup(t, testutils.WithKVStorage())
+		svs, err := sut.SecureValueMetadataStorage.LeaseInactiveSecureValues(t.Context(), 10)
 		require.NoError(t, err)
 		require.Empty(t, svs)
 	})
 
 	t.Run("lease inactive secure values", func(t *testing.T) {
+		ctx := t.Context()
+		sut := testutils.Setup(t, testutils.WithKVStorage())
 		testSecureValue := &secretv1beta1.SecureValue{
 			Spec: secretv1beta1.SecureValueSpec{
 				Description: "test",

@@ -189,7 +189,7 @@ export function makeDataFramesForLogs(sortedRows: LogRowModel[], bucketSize: num
   });
 }
 
-function isLogsData(series: DataFrame) {
+export function isLogsData(series: DataFrame) {
   return series.fields.some((f) => f.type === FieldType.time) && series.fields.some((f) => f.type === FieldType.string);
 }
 

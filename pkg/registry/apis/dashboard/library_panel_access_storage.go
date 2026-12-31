@@ -2,8 +2,10 @@ package dashboard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
@@ -13,10 +15,14 @@ import (
 	"k8s.io/apimachinery/pkg/watch"
 	requestcontext "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/warning"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/libraryelements"
 )
 
 type libraryPanelAuthorizer func(ctx context.Context, obj runtime.Object, verb, namespace string) error
@@ -117,6 +123,10 @@ func (s *libraryPanelAccessStorage) Create(ctx context.Context, obj runtime.Obje
 	if err := s.validateFolder(ctx, obj); err != nil {
 		return nil, err
 	}
+	syncLibraryPanelSettings(obj, nil)
+	if options != nil {
+		warnOnAlphaLibraryPanelSchema(ctx, obj, options.FieldValidation)
+	}
 	return s.store.Create(ctx, obj, createValidation, options)
 }
 
@@ -141,6 +151,10 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 		}
 		if updateErr = s.validateFolder(ctx, newObj); updateErr != nil {
 			return nil, false, updateErr
+		}
+		syncLibraryPanelSettings(newObj, nil)
+		if options != nil {
+			warnOnAlphaLibraryPanelSchema(ctx, newObj, options.FieldValidation)
 		}
 		// If another request creates the panel after our lookup, make the caller
 		// retry so the next attempt uses update authorization for that object.
@@ -179,6 +193,10 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 		}
 	}
 
+	syncLibraryPanelSettings(newObj, oldObj)
+	if options != nil {
+		warnOnAlphaLibraryPanelSchema(ctx, newObj, options.FieldValidation)
+	}
 	return s.store.Update(
 		ctx,
 		name,
@@ -188,6 +206,65 @@ func (s *libraryPanelAccessStorage) Update(ctx context.Context, name string, obj
 		forceAllowCreate,
 		options,
 	)
+}
+
+func warnOnAlphaLibraryPanelSchema(ctx context.Context, obj runtime.Object, fieldValidation string) {
+	// Beta requests already apply their own validation before reaching this store.
+	info, ok := requestcontext.RequestInfoFrom(ctx)
+	if !ok || info.APIVersion != dashv0.VERSION || fieldValidation == metav1.FieldValidationIgnore {
+		return
+	}
+	panel, ok := obj.(*dashv0.LibraryPanel)
+	if !ok {
+		return
+	}
+	spec, err := libraryelements.ToCanonicalLibraryPanelSpec(panel)
+	if err == nil {
+		var data []byte
+		data, err = json.Marshal(spec)
+		if err == nil {
+			err = dashv1.ValidateLibraryPanelSpec(data).ToAggregate()
+		}
+	}
+	if err != nil {
+		warning.AddWarning(ctx, "", err.Error())
+	}
+}
+
+func syncLibraryPanelSettings(obj, previous runtime.Object) {
+	panel, ok := obj.(*dashv0.LibraryPanel)
+	if !ok {
+		return
+	}
+	old, _ := previous.(*dashv0.LibraryPanel)
+	mirror := panel.Spec.AdditionalProperties
+	hasStatus := panel.Status != nil && panel.Status.Missing.Object != nil
+	switch {
+	case hasStatus && (mirror == nil || old != nil &&
+		apiequality.Semantic.DeepEqual(mirror, old.Spec.AdditionalProperties) &&
+		(old.Status == nil || old.Status.Missing.Object == nil || !apiequality.Semantic.DeepEqual(panel.Status.Missing.Object, old.Status.Missing.Object))):
+		// Old clients edit settings in status, including sending {} to clear them.
+		if mirror != nil || len(panel.Status.Missing.Object) != 0 {
+			panel.Spec.AdditionalProperties = panel.Status.Missing.DeepCopy()
+		}
+		return
+	case mirror == nil && old != nil:
+		// A client that knows neither representation did not ask to delete settings.
+		mirror = old.Spec.AdditionalProperties
+		if old.Status != nil && old.Status.Missing.Object != nil {
+			mirror = &old.Status.Missing
+		}
+		if mirror != nil {
+			panel.Spec.AdditionalProperties = mirror.DeepCopy()
+		}
+	}
+	if mirror == nil {
+		return
+	}
+	if panel.Status == nil {
+		panel.Status = &dashv0.LibraryPanelStatus{}
+	}
+	panel.Status.Missing = *mirror.DeepCopy()
 }
 
 func (s *libraryPanelAccessStorage) Delete(ctx context.Context, name string, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {

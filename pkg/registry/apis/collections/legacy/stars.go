@@ -57,7 +57,7 @@ type DashboardStarsStorage struct {
 }
 
 func (s *DashboardStarsStorage) New() runtime.Object {
-	return collections.StarsKind().ZeroValue()
+	return collections.StarsKind().NewObject()
 }
 
 func (s *DashboardStarsStorage) Destroy() {}
@@ -67,11 +67,11 @@ func (s *DashboardStarsStorage) NamespaceScoped() bool {
 }
 
 func (s *DashboardStarsStorage) GetSingularName() string {
-	return strings.ToLower(collections.StarsKind().Kind())
+	return strings.ToLower(collections.StarsKind().Kind)
 }
 
 func (s *DashboardStarsStorage) NewList() runtime.Object {
-	return collections.StarsKind().ZeroListValue()
+	return collections.StarsKind().NewList()
 }
 
 func (s *DashboardStarsStorage) ConvertToTable(ctx context.Context, object runtime.Object, tableOptions runtime.Object) (*metav1.Table, error) {
@@ -291,7 +291,7 @@ func asStarsResource(ns string, v *dashboardStars) collections.Stars {
 	stars := collections.Stars{
 		TypeMeta: metav1.TypeMeta{
 			APIVersion: collections.APIGroup + "/" + collections.APIVersion,
-			Kind:       collections.StarsKind().Kind(),
+			Kind:       collections.StarsKind().Kind,
 		},
 		ObjectMeta: metav1.ObjectMeta{
 			Name:              fmt.Sprintf("user-%s", v.UserUID),

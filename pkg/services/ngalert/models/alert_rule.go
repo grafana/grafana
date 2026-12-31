@@ -685,6 +685,27 @@ func (k AlertRuleKey) LogContext() []any {
 	return []any{"rule_uid", k.UID, "org_id", k.OrgID}
 }
 
+// RuleKey identifies a rule within its kind. An alert rule and a recording rule may share a UID,
+// so the rule engine and rule state key rules by kind as well.
+type RuleKey struct {
+	OrgID int64
+	Type  RuleType
+	UID   string
+}
+
+// AlertRuleKey returns the key without the kind, as storage and the APIs use it.
+func (k RuleKey) AlertRuleKey() AlertRuleKey {
+	return AlertRuleKey{OrgID: k.OrgID, UID: k.UID}
+}
+
+func (k RuleKey) LogContext() []any {
+	return []any{"rule_uid", k.UID, "org_id", k.OrgID, "rule_type", k.Type}
+}
+
+func (k RuleKey) String() string {
+	return fmt.Sprintf("{orgID: %d, type: %s, UID: %s}", k.OrgID, k.Type, k.UID)
+}
+
 type AlertRuleKeyWithVersion struct {
 	Version      int64
 	AlertRuleKey `xorm:"extends"`
@@ -749,6 +770,11 @@ func (alertRule *AlertRule) GetKey() AlertRuleKey {
 	return AlertRuleKey{OrgID: alertRule.OrgID, UID: alertRule.UID}
 }
 
+// GetRuleKey returns the identifier of the rule within its kind.
+func (alertRule *AlertRule) GetRuleKey() RuleKey {
+	return RuleKey{OrgID: alertRule.OrgID, Type: alertRule.Type(), UID: alertRule.UID}
+}
+
 // GetKeyWithGroup returns the alert definitions identifier
 func (alertRule *AlertRule) GetKeyWithGroup() AlertRuleKeyWithGroup {
 	return AlertRuleKeyWithGroup{AlertRuleKey: alertRule.GetKey(), RuleGroup: alertRule.RuleGroup}
@@ -759,13 +785,16 @@ func (alertRule *AlertRule) GetGroupKey() AlertRuleGroupKey {
 	return AlertRuleGroupKey{OrgID: alertRule.OrgID, NamespaceUID: alertRule.NamespaceUID, RuleGroup: alertRule.RuleGroup}
 }
 
+// DefaultMissingSeriesEvalsToResolve is the number of missing evaluations after which an alert instance
+// resolves when the rule does not set one.
+const DefaultMissingSeriesEvalsToResolve int64 = 2
+
 // GetMissingSeriesEvalsToResolve returns the number of consecutive evaluation intervals
 // to wait before resolving an alert rule instance when its data is missing.
-// If not configured, it returns the default value (2), which means the alert
-// resolves after missing for two evaluation intervals.
+// If not configured, it returns DefaultMissingSeriesEvalsToResolve.
 func (alertRule *AlertRule) GetMissingSeriesEvalsToResolve() int64 {
 	if alertRule.MissingSeriesEvalsToResolve == nil {
-		return 2 // default value
+		return DefaultMissingSeriesEvalsToResolve
 	}
 
 	return *alertRule.MissingSeriesEvalsToResolve

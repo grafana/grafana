@@ -109,7 +109,7 @@ func (s *Service) getLegacyGlobalPermissions(
 func legacyGlobalResolverRequester(
 	req legacyScopeRequest,
 	permissions map[string][]string,
-) identity.Requester {
+) *identity.StaticRequester {
 	requester := req.globalIdentity.requester
 	grants := make(map[string][]string, len(permissions))
 	for action, scopes := range permissions {

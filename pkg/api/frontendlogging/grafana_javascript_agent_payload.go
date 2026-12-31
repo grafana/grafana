@@ -11,18 +11,9 @@ import (
 	"strings"
 	"time"
 
-	om "github.com/wk8/go-ordered-map"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/ptrace"
 )
-
-// KeyVal is an ordered map of string to interface
-type KeyVal = om.OrderedMap
-
-// NewKeyVal creates new empty KeyVal
-func NewKeyVal() *KeyVal {
-	return om.New()
-}
 
 func KeyValAdd(kv *KeyVal, key string, value string) {
 	if len(value) > 0 {

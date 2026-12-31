@@ -14,6 +14,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/grafana/grafana-app-sdk/app"
+	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/apimachinery/manifestcompat"
+	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -25,9 +31,6 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/kube-openapi/pkg/handler3"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
 )
 
 const manifestTestGroup = "widgets.ext.grafana.app"
@@ -37,7 +40,22 @@ type fakeManifestBackend struct {
 	manifest *app.ManifestData
 }
 
-func (b *fakeManifestBackend) Manifest() (*app.ManifestData, bool) { return b.manifest, true }
+func (b *fakeManifestBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
+	return testGroupDefinition(b.manifest), true
+}
+
+func (b *fakeManifestBackend) PluginStatus() (PluginStatus, bool) {
+	return PluginStatus{ID: b.manifest.AppName}, true
+}
+
+// testGroupDefinition is m as the v3 group a backend serves.
+func testGroupDefinition(m *app.ManifestData) manifest.GroupDefinition {
+	group, err := definition.GroupFromAppManifest(m)
+	if err != nil {
+		panic(err)
+	}
+	return group
+}
 
 type fakeDiscoveryBackend struct {
 	fakeBackend
@@ -62,7 +80,6 @@ func testManifestBackends() []Backend {
 		fakeBackend: fakeBackend{key: "widgets-key", group: testAPIGroup(manifestTestGroup, "v1")},
 		manifest: &app.ManifestData{
 			AppName:          "widgets",
-			AppDisplayName:   "Widgets",
 			Group:            manifestTestGroup,
 			PreferredVersion: "v1",
 			Operator:         &app.ManifestOperatorInfo{URL: "https://operator.internal"},
@@ -120,16 +137,13 @@ func TestBuildManifestDocs(t *testing.T) {
 	require.Len(t, manifest.Spec.Versions, 1)
 	require.Equal(t, "Widget", manifest.Spec.Versions[0].Kinds[0].Kind)
 	require.Nil(t, manifest.Spec.Operator, "deployment details are not published")
-	require.NotNil(t, manifest.Spec.ExtraPermissions, "the backend's permissions are published, for whoever deploys it")
-	published, err := manifest.Spec.ToManifestData()
-	require.NoError(t, err)
-	require.Equal(t, testManifestBackends()[0].(*fakeManifestBackend).manifest.ExtraPermissions, published.ExtraPermissions)
+	require.Nil(t, manifest.Spec.ExtraPermissions, "access is not published")
 
 	indexDoc, _ := docs.indexDocs(false)
 	index := string(indexDoc.body)
 	require.Equal(t, "text/markdown; charset=utf-8", indexDoc.contentType)
-	require.Contains(t, index, "| `"+manifestTestGroup+"` | Widgets | v1 | v1 |")
-	require.Contains(t, index, "## Widgets (`"+manifestTestGroup+"`)")
+	require.Contains(t, index, "| `"+manifestTestGroup+"` | widgets | v1 | v1 |")
+	require.Contains(t, index, "## `"+manifestTestGroup+"`\n")
 	require.Contains(t, index, "Manifest: [`/apis/discovery/v1alpha2/manifests/"+manifestTestGroup+"`](/apis/discovery/v1alpha2/manifests/"+manifestTestGroup+")")
 	require.Contains(t, index, "| Widget | `widgets` | Namespaced |")
 	require.Contains(t, index, "- `GET /apis/"+manifestTestGroup+"/v1/namespaces/{namespace}/stats`: Widget stats \\| totals per namespace\n",
@@ -424,7 +438,7 @@ func TestManifestTextCannotBreakTheIndex(t *testing.T) {
 	const hostile = "a`b\\ | [x](https://evil.example) ![i](https://evil.example/i.png) *em* _u_ <b>h</b> &amp; \\"
 	backends := testManifestBackends()
 	m := backends[0].(*fakeManifestBackend).manifest
-	m.AppDisplayName = hostile
+	m.AppName = hostile
 	m.Versions[0].Kinds[0].Kind = hostile
 	m.Versions[0].OpenAPI.Paths["/namespaces/{namespace}/stats"].Get.Summary = hostile
 	_, pageDoc := buildManifestDocs(t.Context(), backends).indexDocs(false)
@@ -508,7 +522,7 @@ func TestIsRelativePath(t *testing.T) {
 
 func TestIndexLinksEscapeNamesAndKeys(t *testing.T) {
 	odd := &fakeBackend{key: "k) [x](https://evil.example)", group: testAPIGroup("a(b) c", "v1")}
-	index := renderManifestIndex([]Backend{odd}, publishedManifests([]Backend{odd}, nil), nil)
+	index := renderManifestIndex([]Backend{odd}, publishedGroups([]Backend{odd}, nil), nil)
 	require.Contains(t, index, "OpenAPI: [`/openapi/v3/apis/a(b) c/v1`](/openapi/v3/apis/a%28b%29%20c/v1?hash=k%29+%5Bx%5D%28https%3A%2F%2Fevil.example%29)")
 	_, page := (&manifestDocs{backends: []Backend{odd}}).indexDocs(false)
 	require.NotContains(t, string(page.body), `href="https://evil`)
@@ -524,16 +538,16 @@ func TestMDText(t *testing.T) {
 	require.Equal(t, "`"+strings.Repeat(`\|`, maxIndexTextLen)+"…`", mdCode(strings.Repeat("|", maxIndexTextLen+5)), "truncated before escaping")
 }
 
-// countingManifestBackend counts how often its manifest is read, which is
-// once per conversion.
+// countingManifestBackend counts how often its group is read, which is once
+// per conversion.
 type countingManifestBackend struct {
 	fakeManifestBackend
 	reads *int
 }
 
-func (b *countingManifestBackend) Manifest() (*app.ManifestData, bool) {
+func (b *countingManifestBackend) GroupDefinition() (manifest.GroupDefinition, bool) {
 	*b.reads++
-	return b.manifest, true
+	return testGroupDefinition(b.manifest), true
 }
 
 func TestPublishManifestDocsReusesUnchangedWork(t *testing.T) {
@@ -560,7 +574,7 @@ func TestPublishManifestDocsReusesUnchangedWork(t *testing.T) {
 	require.Zero(t, reads)
 
 	b2 := manifestBackend("b.ext.grafana.app", "b2")
-	b2.manifest.AppDisplayName = "B, revised"
+	b2.manifest.AppName = "b-revised"
 	r.publishManifestDocs(t.Context(), []Backend{a, b2})
 	second := r.manifestDocs.Load()
 	require.NotSame(t, first, second)
@@ -699,6 +713,16 @@ func TestManifestDiscoveryBeforeFirstReconcile(t *testing.T) {
 	require.True(t, apierrors.IsNotFound(err))
 }
 
+// backendManifest is the app manifest discovery publishes for b's own group.
+func backendManifest(b Backend) (*app.ManifestData, bool) {
+	group, ok := backendGroupDefinition(b)
+	if !ok {
+		return nil, false
+	}
+	m, err := appManifest(b, group)
+	return m, err == nil
+}
+
 // buildManifestDocs builds the documents for backends without a cache.
 func buildManifestDocs(ctx context.Context, backends []Backend) *manifestDocs {
 	docs, _ := buildManifestDocsFrom(ctx, sortedManifestBackends(backends), nil, nil)
@@ -724,7 +748,7 @@ func TestBuiltinManifestsFillInForBackendsWithout(t *testing.T) {
 		return app.ManifestVersion{Name: name, Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Gadget", Plural: "gadgets", Resource: "gadgets", Scope: "Cluster"}}}
 	}
 	r := NewGrafanaRouter(dummyRoutesLoader{}, nil)
-	r.builtinManifests = manifestsByGroup([]*app.ManifestData{
+	r.builtinGroups = builtinGroups(t.Context(), []*app.ManifestData{
 		{
 			AppName: "gadgets", Group: "gadgets.example.com", PreferredVersion: "v3",
 			Versions: []app.ManifestVersion{builtinVersion("v1"), builtinVersion("v2"), builtinVersion("v3")},
@@ -748,7 +772,7 @@ func TestBuiltinManifestsFillInForBackendsWithout(t *testing.T) {
 
 	gadgets, err := r.GetManifest(t.Context(), "gadgets.example.com")
 	require.NoError(t, err)
-	require.Equal(t, "gadgets", gadgets.Spec.AppName)
+	require.Equal(t, "gadgets.example.com", gadgets.Spec.AppName, "without a plugin, the app is named by the group")
 	require.Equal(t, []string{"v2"}, versionNames(gadgets.Spec.Versions), "only the served versions")
 	require.Equal(t, "v2", *gadgets.Spec.PreferredVersion, "the backend's preferred version replaces one it does not serve")
 
@@ -761,26 +785,38 @@ func TestBuiltinManifestsFillInForBackendsWithout(t *testing.T) {
 	require.Contains(t, string(index.body), "No app manifest is published for this group", "old.example.com still has none")
 }
 
-func TestServedManifestVersions(t *testing.T) {
-	manifest := &app.ManifestData{
-		Group: "g.example.com", PreferredVersion: "v2",
-		Versions: []app.ManifestVersion{{Name: "v1", Served: true}, {Name: "v2", Served: true}, {Name: "v3", Served: true}},
+func TestServedGroupVersions(t *testing.T) {
+	kind := func(versions ...string) manifest.KindDefinition {
+		k := manifest.KindDefinition{Resource: "things", Versions: map[string]manifest.VersionedKindDefinition{}}
+		for _, v := range versions {
+			k.Versions[v] = manifest.VersionedKindDefinition{}
+		}
+		return k
 	}
+	group := manifest.GroupDefinition{
+		Group: "g.example.com", PreferredVersion: "v2",
+		// This binary no longer serves v1, but a backend of another release may.
+		Versions: []manifest.VersionDefinition{{Name: "v1"}, {Name: "v2", Served: true}, {Name: "v3", Served: true}},
+		Kinds:    map[string]manifest.KindDefinition{"All": kind("v1", "v2", "v3"), "Old": kind("v1")},
+	}
+	before := group.DeepCopy()
 	tests := []struct {
 		name      string
-		group     metav1.APIGroup
+		served    metav1.APIGroup
 		versions  []string
 		preferred string
+		kinds     []string
 	}{
-		{name: "all served", group: testAPIGroup("g.example.com", "v3", "v2", "v1"), versions: []string{"v1", "v2", "v3"}, preferred: "v2"},
-		{name: "preferred kept", group: testAPIGroup("g.example.com", "v3", "v2"), versions: []string{"v2", "v3"}, preferred: "v2"},
-		{name: "preferred dropped", group: testAPIGroup("g.example.com", "v3", "v1"), versions: []string{"v1", "v3"}, preferred: "v3"},
-		{name: "neither preferred kept", group: testAPIGroup("g.example.com", "v4", "v1"), versions: []string{"v1"}, preferred: ""},
-		{name: "none served", group: testAPIGroup("g.example.com", "v4")},
+		{name: "all served", served: testAPIGroup("g.example.com", "v3", "v2", "v1"), versions: []string{"v1", "v2", "v3"}, preferred: "v2", kinds: []string{"All", "Old"}},
+		{name: "preferred kept", served: testAPIGroup("g.example.com", "v3", "v2"), versions: []string{"v2", "v3"}, preferred: "v2", kinds: []string{"All"}},
+		{name: "preferred dropped", served: testAPIGroup("g.example.com", "v3", "v1"), versions: []string{"v1", "v3"}, preferred: "v3", kinds: []string{"All", "Old"}},
+		{name: "neither preferred kept", served: testAPIGroup("g.example.com", "v4", "v1"), versions: []string{"v1"}, preferred: "", kinds: []string{"All", "Old"}},
+		{name: "none served", served: testAPIGroup("g.example.com", "v4")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, ok := servedManifestVersions(manifest, tt.group)
+			got, ok := servedGroupVersions(group, tt.served)
+			require.Equal(t, before, group, "the compiled-in group is never changed")
 			if tt.versions == nil {
 				require.False(t, ok)
 				return
@@ -788,29 +824,76 @@ func TestServedManifestVersions(t *testing.T) {
 			require.True(t, ok)
 			var names []string
 			for _, v := range got.Versions {
+				require.True(t, v.Served, "%s: the backend decides what is served", v.Name)
 				names = append(names, v.Name)
 			}
 			require.Equal(t, tt.versions, names)
 			require.Equal(t, tt.preferred, got.PreferredVersion)
+			require.ElementsMatch(t, tt.kinds, slices.Collect(maps.Keys(got.Kinds)))
+			require.ElementsMatch(t, tt.versions, slices.Collect(maps.Keys(got.Kinds["All"].Versions)))
 		})
 	}
-	require.Len(t, manifest.Versions, 3, "the compiled-in manifest is never changed")
-
-	got, _ := servedManifestVersions(manifest, testAPIGroup("g.example.com", "v1", "v2", "v3"))
-	require.Same(t, manifest, got, "not copied when every version is served")
 }
 
-// The backend may run another release, and still serve a version this binary
-// no longer serves: the backend's group decides what is served.
-func TestServedManifestVersionsMarksTheBackendsVersionsServed(t *testing.T) {
-	manifest := &app.ManifestData{
-		Group: "g.example.com", PreferredVersion: "v2",
-		Versions: []app.ManifestVersion{{Name: "v1", Served: false}, {Name: "v2", Served: true}},
+// Publishing a compiled-in manifest from its v3 group must not change what
+// search does with it: a different search fields hash rebuilds every index.
+func TestBuiltinGroupsKeepWhatSearchReads(t *testing.T) {
+	compiledIn := resource.AppManifests()
+	groups := builtinGroups(t.Context(), compiledIn)
+	published := make([]*app.ManifestData, 0, len(compiledIn))
+	for _, m := range compiledIn {
+		group, ok := groups[m.Group]
+		require.True(t, ok, "%s converts", m.Group)
+		converted, err := appManifest(&fakeBackend{group: metav1.APIGroup{Name: m.Group}}, group)
+		require.NoError(t, err, m.Group)
+		_, err = appManifestJSON(converted)
+		require.NoError(t, err, m.Group)
+		published = append(published, converted)
 	}
-	got, ok := servedManifestVersions(manifest, testAPIGroup("g.example.com", "v2", "v1"))
-	require.True(t, ok)
-	require.NotSame(t, manifest, got)
-	require.Equal(t, []app.ManifestVersion{{Name: "v1", Served: true}, {Name: "v2", Served: true}}, got.Versions)
-	require.Equal(t, "v2", got.PreferredVersion)
-	require.False(t, manifest.Versions[0].Served, "the compiled-in manifest is never changed")
+	wantSelectable, wantHashes, _, err := resource.SearchFieldsForManifests(compiledIn...)
+	require.NoError(t, err)
+	selectable, hashes, _, err := resource.SearchFieldsForManifests(published...)
+	require.NoError(t, err)
+	require.NotEmpty(t, wantHashes)
+	require.Equal(t, wantHashes, hashes)
+	require.Equal(t, wantSelectable, selectable)
 }
+
+// A group whose hooks an app manifest can't name, such as a script or a
+// version-specific conversion, is still published, with the hooks it has.
+func TestBackendManifestPublishesEveryHook(t *testing.T) {
+	group := testGroupDefinition(&app.ManifestData{Group: manifestTestGroup, Versions: []app.ManifestVersion{{
+		Name: "v1", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: "Namespaced"}},
+	}, {
+		Name: "v2", Served: true, Kinds: []app.ManifestVersionKind{{Kind: "Widget", Plural: "widgets", Resource: "widgets", Scope: "Namespaced"}},
+	}}})
+	widget := group.Kinds["Widget"]
+	widget.Hooks = manifest.KindHooks{
+		Mutation:    &manifest.AdmissionHook{Operations: []manifest.AdmissionOperation{"CREATE"}, Default: &manifest.HookHandler{Engine: "cel", Script: "object"}},
+		Validation:  []manifest.AdmissionHook{{Operations: []manifest.AdmissionOperation{"UPDATE"}, Versions: map[string]manifest.HookHandler{"v2": {Engine: "cel", Script: "true"}}}},
+		Conversions: []manifest.ObjectConversion{{Engine: "cel", Source: "v1", Target: "v2"}},
+	}
+	group.Kinds["Widget"] = widget
+	backend := &fakeGroupBackend{fakeBackend: fakeBackend{key: "k", group: testAPIGroup(manifestTestGroup, "v1", "v2")}, def: group}
+
+	published, ok := backendManifest(backend)
+	require.True(t, ok)
+	require.Equal(t, manifestTestGroup, published.AppName, "without a plugin, the app is named by the group")
+	for _, v := range published.Versions {
+		kind := v.Kinds[0]
+		require.True(t, kind.Conversion, v.Name)
+		require.NotNil(t, kind.Admission, v.Name)
+		require.NotNil(t, kind.Admission.Mutation, v.Name)
+		require.Equal(t, v.Name == "v2", kind.Admission.Validation != nil, "%s: a hook for one version is published for it only", v.Name)
+	}
+	_, err := manifestcompat.AppManifest(group)
+	require.Error(t, err, "the served group itself does not convert")
+	require.Equal(t, "cel", group.Kinds["Widget"].Hooks.Mutation.Default.Engine, "publishing does not change the served group")
+}
+
+type fakeGroupBackend struct {
+	fakeBackend
+	def manifest.GroupDefinition
+}
+
+func (b *fakeGroupBackend) GroupDefinition() (manifest.GroupDefinition, bool) { return b.def, true }

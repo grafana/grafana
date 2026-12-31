@@ -46,6 +46,7 @@ var WireSetExts = wire.NewSet(
 	wire.InterfaceValue(new(legacy.ExternalGroupReconciler), legacy.NoopExternalGroupReconciler{}),
 
 	dashboardinternal.ProvideNoopDashboardLifecycleExtras,
+	dashboardinternal.ProvideNoopNotebookDeleteExtras,
 
 	// Auditing Options
 	auditing.ProvideNoopBackend,

@@ -5,26 +5,24 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/kube-openapi/pkg/spec3"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana/pkg/plugins"
-	"github.com/grafana/grafana/pkg/plugins/definition"
 )
 
 // routesOnlyPlugin declares routes but no kinds, so there is nothing to store.
-func routesOnlyPlugin() definition.PluginDefinition {
+func routesOnlyPlugin() testAppPlugin {
 	plugin := testPlugin()
-	plugin.Manifests[0].Versions[0].Kinds = nil
+	plugin.Group.Kinds = nil
 	return plugin
 }
 
 func TestRoutesOnlyHandler(t *testing.T) {
 	plugin := routesOnlyPlugin()
 	opts := allowAll(testOptions())
-	opts.PluginInfo = plugin.JSONData.Info
+	opts.PluginInfo = plugin.Info
 	// No storage is needed when there is nothing to store.
 	opts.Storage = nil
 	handler := withRequester(loadHandler(t, plugin, opts))
@@ -113,10 +111,10 @@ func TestRoutesOnlyHandlerAuthorization(t *testing.T) {
 // it without any resource.
 func TestMixedManifestRoutesOnlyVersion(t *testing.T) {
 	plugin := testPlugin()
-	plugin.Manifests[0].Versions[1] = app.ManifestVersion{
+	plugin.Group.Versions[1] = manifest.VersionDefinition{
 		Name:   "v2alpha1",
 		Served: true,
-		OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{
+		OpenAPI: manifest.VersionOpenAPI{Paths: map[string]spec3.PathProps{
 			"/namespaces/{namespace}/reports": {Get: testOperation("listReports")},
 		}},
 	}
@@ -155,7 +153,7 @@ func TestMixedManifestRoutesOnlyVersion(t *testing.T) {
 
 func TestBuildOpenAPIRoutesOnly(t *testing.T) {
 	plugin := routesOnlyPlugin()
-	oas, err := BuildOpenAPI(plugin.JSONData.ID, plugin.Manifests[0], "", OpenAPIOptions{
+	oas, err := BuildOpenAPI(plugin.ID, plugin.Group, "", OpenAPIOptions{
 		PluginInfo: plugins.Info{Description: "An example"},
 	})
 	require.NoError(t, err)
@@ -164,9 +162,13 @@ func TestBuildOpenAPIRoutesOnly(t *testing.T) {
 }
 
 func TestHasKinds(t *testing.T) {
-	require.True(t, hasKinds(testPlugin().Manifests[0]))
-	require.False(t, hasKinds(routesOnlyPlugin().Manifests[0]))
-	require.False(t, hasKinds(&app.ManifestData{Versions: []app.ManifestVersion{{
-		Name: "v1", Served: false, Kinds: []app.ManifestVersionKind{{Kind: "Unserved"}},
-	}}}), "kinds of an unserved version are never stored")
+	require.True(t, hasKinds(testPlugin().Group))
+	require.False(t, hasKinds(routesOnlyPlugin().Group))
+	require.False(t, hasKinds(manifest.GroupDefinition{
+		Group:    "example.ext.grafana.app",
+		Versions: []manifest.VersionDefinition{{Name: "v1", Served: false}},
+		Kinds: map[string]manifest.KindDefinition{
+			"Unserved": {Resource: "unserveds", Versions: inVersions(manifest.VersionedKindDefinition{}, "v1")},
+		},
+	}), "kinds of an unserved version are never stored")
 }

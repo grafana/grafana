@@ -172,18 +172,18 @@ type mapProvider struct {
 // callers must not mutate them after the call.
 //
 // Panics on an invalid definition: in static build-time config that is a
-// programmer error. Runtime callers use newMapProvider instead.
+// programmer error. Runtime callers use MapProvider instead.
 func NewMapProvider(fields map[schema.GroupVersionResource][]SearchFieldDefinition, preferredVersions map[schema.GroupResource]string) SearchFieldsProvider {
-	p, err := newMapProvider(fields, preferredVersions)
+	p, err := MapProvider(fields, preferredVersions)
 	if err != nil {
 		panic(err.Error())
 	}
 	return p
 }
 
-// newMapProvider is NewMapProvider's error-returning core, so a caller
+// MapProvider is NewMapProvider's error-returning core, so a caller
 // ingesting definitions at runtime can reject a bad set instead of crashing.
-func newMapProvider(fields map[schema.GroupVersionResource][]SearchFieldDefinition, preferredVersions map[schema.GroupResource]string) (SearchFieldsProvider, error) {
+func MapProvider(fields map[schema.GroupVersionResource][]SearchFieldDefinition, preferredVersions map[schema.GroupResource]string) (SearchFieldsProvider, error) {
 	if fields == nil {
 		fields = map[schema.GroupVersionResource][]SearchFieldDefinition{}
 	}

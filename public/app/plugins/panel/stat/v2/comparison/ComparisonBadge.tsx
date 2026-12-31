@@ -17,12 +17,14 @@ export interface ComparisonBadgeProps {
   size: StatSize;
   /** Show the basis text beside the badge. */
   showBasis: boolean;
+  /** Overrides the colors, for a panel with a colored fill. Without it the badge tints `color` over the panel. */
+  appearance?: { background: string; icon: string; text: string };
   /** Drops the top margin, for the small size where the badge sits beside the label. */
   inline?: boolean;
 }
 
-export const ComparisonBadge = memo(({ content, color, size, showBasis, inline }: ComparisonBadgeProps) => {
-  const styles = useStyles2(getStyles, color, getTypeSpec(size).badgeHeight, Boolean(inline));
+export const ComparisonBadge = memo(({ content, color, size, showBasis, inline, appearance }: ComparisonBadgeProps) => {
+  const styles = useStyles2(getStyles, color, getTypeSpec(size).badgeHeight, Boolean(inline), appearance);
 
   return (
     <div className={styles.container}>
@@ -72,7 +74,13 @@ export function getBadgeBackground(theme: GrafanaTheme2, color: string): string 
   return `rgb(${mixed.join(', ')})`;
 }
 
-const getStyles = (theme: GrafanaTheme2, color: string, height: number, inline: boolean) => ({
+const getStyles = (
+  theme: GrafanaTheme2,
+  color: string,
+  height: number,
+  inline: boolean,
+  appearance?: { background: string; icon: string; text: string }
+) => ({
   container: css({
     display: 'flex',
     alignItems: 'center',
@@ -87,9 +95,9 @@ const getStyles = (theme: GrafanaTheme2, color: string, height: number, inline: 
     height,
     padding: theme.spacing(0, 0.75),
     borderRadius: height / 2,
-    background: getBadgeBackground(theme, color),
+    background: appearance?.background ?? getBadgeBackground(theme, color),
     // Neutral text keeps contrast on any badge color.
-    color: theme.colors.text.primary,
+    color: appearance?.text ?? theme.colors.text.primary,
     fontFamily: theme.typography.fontFamily,
     fontSize: Math.round(height * 0.7),
     lineHeight: 1,
@@ -98,12 +106,13 @@ const getStyles = (theme: GrafanaTheme2, color: string, height: number, inline: 
   icon: css({
     width: Math.round(height * 0.5),
     height: Math.round(height * 0.5),
-    color,
+    color: appearance?.icon ?? color,
     flexShrink: 0,
   }),
   basis: css({
     fontSize: Math.round(height * 0.7),
-    color: theme.colors.text.secondary,
+    // On a colored fill the secondary text color is not readable, so the basis uses the stat's text color.
+    color: appearance?.text ?? theme.colors.text.secondary,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',

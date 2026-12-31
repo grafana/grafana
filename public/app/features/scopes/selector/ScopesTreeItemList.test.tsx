@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 
 import { type ScopeNode } from '@grafana/data';
 
-import { ScopesTreeItemList } from './ScopesTreeItemList';
+import { ScopesTreeItemList } from './ScopesTree';
 import { type NodesMap, type SelectedScope, type TreeNode } from './types';
 
 // Mock the ScopesContextProvider hook since it requires a full context setup

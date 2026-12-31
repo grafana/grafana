@@ -227,8 +227,8 @@ func (k *fakeKeeper) Store(ctx context.Context, cfg secretv1beta1.KeeperConfig, 
 func (k *fakeKeeper) Expose(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, name string, version int64) (secretv1beta1.ExposedSecureValue, error) {
 	return k.inner.Expose(ctx, cfg, namespace, name, version)
 }
-func (k *fakeKeeper) RetrieveReference(ctx context.Context, cfg secretv1beta1.KeeperConfig, ref string) (secretv1beta1.ExposedSecureValue, error) {
-	return k.inner.RetrieveReference(ctx, cfg, ref)
+func (k *fakeKeeper) RetrieveReference(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, ref string) (secretv1beta1.ExposedSecureValue, error) {
+	return k.inner.RetrieveReference(ctx, cfg, namespace, ref)
 }
 func (k *fakeKeeper) Delete(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, name string, version int64) error {
 	return fmt.Errorf("Delete: fake error")

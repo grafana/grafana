@@ -16,7 +16,10 @@ export interface StatChartProps {
   sparkline: FieldSparkline;
   width: number;
   height: number;
+  /** Color of the line and the end dot. */
   color: string;
+  areaColor: string;
+  areaOpacity: number;
   showArea: boolean;
   showAxes: boolean;
   bleed?: boolean;
@@ -26,7 +29,18 @@ export interface StatChartProps {
 // A line or area with no box, background or border. It is a fixed size, so it never takes room from the
 // label, stat or comparison.
 export const StatChart = memo(
-  ({ sparkline, width, height, color, showArea, showAxes, bleed, timeZone }: StatChartProps) => {
+  ({
+    sparkline,
+    width,
+    height,
+    color,
+    areaColor,
+    areaOpacity,
+    showArea,
+    showAxes,
+    bleed,
+    timeZone,
+  }: StatChartProps) => {
     const theme = useTheme2();
     const styles = useStyles2(getStyles);
     const [hover, setHover] = useState<ChartHover | null>(null);
@@ -43,6 +57,8 @@ export const StatChart = memo(
           frame,
           theme,
           color,
+          areaColor,
+          areaOpacity,
           showArea,
           showAxes,
           bleed,
@@ -50,7 +66,7 @@ export const StatChart = memo(
           onHover: setHover,
         }),
       };
-    }, [sparkline, theme, color, showArea, showAxes, bleed, timeZone]);
+    }, [sparkline, theme, color, areaColor, areaOpacity, showArea, showAxes, bleed, timeZone]);
 
     const labels = useMemo(
       () => (showAxes && width >= MIN_LABELS_WIDTH ? getXLabels(sparkline, timeZone) : undefined),

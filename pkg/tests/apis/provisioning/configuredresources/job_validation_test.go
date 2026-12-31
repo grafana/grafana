@@ -131,11 +131,12 @@ func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) 
 
 			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
-				// Spec validation runs before the authorizer. An Invalid error would be spec validation failed instead. The config-added kind is not served,
-				// so the authorizer refuses the job.
+				// Spec validation runs before the authorizer. An Invalid error would mean spec validation failed.
+				// The config-added kind is not served, so the authorizer cannot resolve it through discovery
+				// and refuses the job.
 				require.Error(t, err, "the authorizer should refuse a kind that is not served")
-				require.True(t, apierrors.IsForbidden(err), "job referencing a configured kind should pass validation and be refused by the authorizer, got: %v", err)
-				require.Contains(t, err.Error(), "examples.example.grafana.app is forbidden")
+				require.False(t, apierrors.IsInvalid(err), "job referencing a configured kind should pass spec validation, got: %v", err)
+				require.Contains(t, err.Error(), "preferred version not found for kind Example in group example.grafana.app")
 				return
 			}
 

@@ -17,6 +17,55 @@ function panel(options: Partial<StatV2Options>, pluginVersion = '12.0.0'): Panel
 }
 
 describe('Stat v2 migrations', () => {
+  describe('label', () => {
+    it.each([
+      ['auto', true],
+      ['value_and_name', true],
+      ['name', true],
+      ['value', false],
+      ['none', false],
+    ])('maps the v1 text mode %s to showLabel %s', (textMode, showLabel) => {
+      expect(statV2MigrationHandler(panel({ textMode: textMode as never })).showLabel).toBe(showLabel);
+    });
+
+    it('keeps the v1 text mode so the panel still works with the flag off', () => {
+      expect(statV2MigrationHandler(panel({ textMode: 'value' as never })).textMode).toBe('value');
+    });
+
+    it('keeps a saved showLabel', () => {
+      expect(statV2MigrationHandler(panel({ textMode: 'value' as never, showLabel: true })).showLabel).toBe(true);
+    });
+
+    it('migrates a v1 panel that only has a text mode', () => {
+      expect(shouldMigrateStatV2(panel({ textMode: 'value' as never }))).toBe(true);
+    });
+  });
+
+  describe('color', () => {
+    it.each([
+      ['value', 'wash'],
+      ['background', 'gradient'],
+      ['background_solid', 'solid'],
+      ['none', 'default'],
+    ])('maps the v1 color mode %s to the %s style', (colorMode, style) => {
+      expect(statV2MigrationHandler(panel({ colorMode: colorMode as never })).colorStyle).toBe(style);
+    });
+
+    it('keeps the v1 color mode so the panel still works with the flag off', () => {
+      expect(statV2MigrationHandler(panel({ colorMode: 'background' as never })).colorMode).toBe('background');
+    });
+
+    it('keeps a style that is already saved', () => {
+      const result = statV2MigrationHandler(panel({ colorMode: 'background' as never, colorStyle: 'fixed' }));
+
+      expect(result.colorStyle).toBe('fixed');
+    });
+
+    it('leaves a new panel without options to get the default style', () => {
+      expect(statV2MigrationHandler(panel({})).colorStyle).toBeUndefined();
+    });
+  });
+
   describe('size', () => {
     it('migrates a saved panel without a size to small', () => {
       const result = statV2MigrationHandler(panel({ colorMode: 'value' as never }));
@@ -83,9 +132,17 @@ describe('Stat v2 migrations', () => {
 
   it('runs on already saved panels regardless of the saved plugin version', () => {
     expect(shouldMigrateStatV2(panel({ showPercentChange: true }, '99.0.0'))).toBe(true);
-    expect(shouldMigrateStatV2(panel({ showPercentChange: true, size: 'medium' }))).toBe(true);
-    expect(shouldMigrateStatV2(panel({ showPercentChange: false, size: 'medium' }))).toBe(false);
-    expect(shouldMigrateStatV2(panel({ showPercentChange: true, comparison: 'off', size: 'medium' }))).toBe(false);
+    expect(
+      shouldMigrateStatV2(panel({ showPercentChange: true, size: 'medium', showLabel: true, colorStyle: 'default' }))
+    ).toBe(true);
+    expect(
+      shouldMigrateStatV2(panel({ showPercentChange: false, size: 'medium', showLabel: true, colorStyle: 'default' }))
+    ).toBe(false);
+    expect(
+      shouldMigrateStatV2(
+        panel({ showPercentChange: true, comparison: 'off', size: 'medium', showLabel: true, colorStyle: 'default' })
+      )
+    ).toBe(false);
   });
 
   it('handles panels with no options', () => {

@@ -262,6 +262,10 @@ func (d *dualWriter) Create(ctx context.Context, in runtime.Object, createValida
 		return nil, err
 	}
 
+	// Checks in unified storage can tell this copy from a client's create: legacy, the source of
+	// truth here, already accepted it.
+	ctx = grafanarest.WithMirroredCreate(ctx)
+
 	createdCopy := createdFromLegacy.DeepCopyObject()
 	accCreated, err := utils.MetaAccessor(createdCopy)
 	if err != nil {

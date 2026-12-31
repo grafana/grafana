@@ -7,6 +7,7 @@ import { Box, Spinner } from '@grafana/ui';
 import { type DashboardScene } from '../scene/DashboardScene';
 
 import { ViewPanelWrapper } from './ViewPanelWrapper';
+import { matchesViewPanel } from './matchesViewPanel';
 
 export interface SoloPanelContextValue {
   matches: (VizPanel: VizPanel) => boolean;
@@ -28,14 +29,7 @@ export class SoloPanelContextWithPathIdFilter implements SoloPanelContextValue {
   ) {}
 
   public matches(panel: VizPanel): boolean {
-    let found = false;
-
-    // Check if keyPath is just an old legacy panel id
-    if (/^\d+$/.test(this.keyPath) && `panel-${this.keyPath}` === panel.state.key!) {
-      found = true;
-    } else if (this.keyPath === panel.getPathId()) {
-      found = true;
-    }
+    const found = matchesViewPanel(panel, this.keyPath);
 
     if (found) {
       this.matchFound = true;

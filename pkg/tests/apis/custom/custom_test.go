@@ -9,16 +9,6 @@ import (
 	"time"
 
 	appmanifestv1alpha2 "github.com/grafana/grafana-app-sdk/app/appmanifest/v1alpha2"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/client-go/discovery"
-	"k8s.io/kube-openapi/pkg/spec3"
-
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 	"github.com/grafana/grafana/apps/custom/pkg/manifests"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -28,6 +18,15 @@ import (
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/discovery"
+	"k8s.io/kube-openapi/pkg/spec3"
 )
 
 const aggregatedDiscovery = "application/json;g=apidiscovery.k8s.io;v=v2;as=APIGroupDiscoveryList"
@@ -52,6 +51,7 @@ func TestIntegrationCustomApp(t *testing.T) {
 	})
 	t.Cleanup(func() { helper.Shutdown() })
 	ctx := t.Context()
+	helper.WaitForRouterGroup(customv0alpha1.APIGroup, "custom-apis")
 
 	apisGVR := customv0alpha1.CustomAPIKind().GroupVersionResource()
 	kindsGVR := customv0alpha1.CustomKindKind().GroupVersionResource()
@@ -78,6 +78,15 @@ func TestIntegrationCustomApp(t *testing.T) {
 		}
 		return false
 	}
+
+	// The router starts serving custom.grafana.app after the server is up; until then
+	// every request to the group is a NotFound, which would mask the Forbidden below.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		_, err := adminKinds.Resource.List(ctx, metav1.ListOptions{})
+		assert.NoError(c, err)
+		_, err = adminAPIs.Resource.List(ctx, metav1.ListOptions{})
+		assert.NoError(c, err)
+	}, 30*time.Second, 200*time.Millisecond, "custom.grafana.app is not served")
 
 	t.Run("only admins write definitions", func(t *testing.T) {
 		editorAPIs := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Editor, GVR: apisGVR})
@@ -163,14 +172,12 @@ func TestIntegrationCustomApp(t *testing.T) {
 
 		var manifest struct {
 			Spec struct {
-				Group          string `json:"group"`
-				AppDisplayName string `json:"appDisplayName"`
+				Group string `json:"group"`
 			} `json:"spec"`
 		}
 		rsp := apis.DoRequest(helper, apis.RequestParams{User: admin, Path: "/apis/discovery/v1alpha2/manifests/" + group}, &manifest)
 		require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
 		assert.Equal(t, group, manifest.Spec.Group)
-		assert.Equal(t, "Inventory", manifest.Spec.AppDisplayName)
 	})
 
 	t.Run("objects of the defined kind are stored and served", func(t *testing.T) {

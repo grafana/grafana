@@ -159,13 +159,14 @@ func newReverseProxy(logger log.Logger, transport http.RoundTripper, target func
 
 // allowed reports whether a request is for something the proxy serves: a
 // read of the router's discovery documents or OpenAPI specs, on a canonical
-// path, so nothing can reach another group through it.
+// path, so nothing can reach another group through it. One trailing slash is
+// fine: the router reads the path as if it weren't there.
 func (p *routerProxy) allowed(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
 	// RawPath is set when the path has escapes, which none of these do.
-	if r.URL.RawPath != "" || path.Clean(r.URL.Path) != r.URL.Path {
+	if r.URL.RawPath != "" || path.Clean(r.URL.Path) != strings.TrimSuffix(r.URL.Path, "/") {
 		return false
 	}
 	p2 := r.URL.Path

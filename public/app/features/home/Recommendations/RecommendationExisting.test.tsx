@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from 'test/test-utils';
+import { act, render, screen, waitFor, within } from 'test/test-utils';
 
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { type AppPluginConfig } from '@grafana/runtime';
@@ -96,6 +96,26 @@ describe('RecommendationExisting', () => {
       placement: 'card',
       solution: 'metrics',
     });
+  });
+
+  it('points the switch solution chevron up while the menu is open and down once it closes', async () => {
+    const metrics = solution('metrics', { status: 'active', data: stubDatasource, title: 'Metrics' });
+    const { user } = render(<RecommendationExisting solutions={[metrics]} />);
+
+    const trigger = await screen.findByRole('button', { name: /switch solution/i });
+    expect(within(trigger).getByTestId('icon-angle-down')).toBeInTheDocument();
+
+    await user.click(trigger);
+    expect(screen.getByRole('menuitem', { name: metrics.title })).toBeInTheDocument();
+    expect(within(trigger).getByTestId('icon-angle-up')).toBeInTheDocument();
+
+    await user.click(trigger);
+    await waitFor(() => expect(within(trigger).getByTestId('icon-angle-down')).toBeInTheDocument());
+
+    await user.click(trigger);
+    expect(within(trigger).getByTestId('icon-angle-up')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(within(trigger).getByTestId('icon-angle-down')).toBeInTheDocument());
   });
 
   it('clears the previous solution facts while the newly selected solution loads', async () => {

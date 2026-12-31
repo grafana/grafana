@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
-import { config, useAppPluginEnabled } from '@grafana/runtime';
+import { useAppPluginEnabled } from '@grafana/runtime';
+import { useFlagAlertEnrichment } from '@grafana/runtime/internal';
 import { contextSrv as ctx } from 'app/core/services/context_srv';
 import { useFolder } from 'app/features/alerting/unified/hooks/useFolder';
 import { AlertmanagerChoice } from 'app/plugins/datasource/alertmanager/types';
@@ -20,6 +21,7 @@ import {
   rulerRuleType,
 } from '../utils/rules';
 
+import { type SkipToken, skipToken } from './abilities/rules/ruleAbilities.utils';
 import { type FolderBulkAction } from './abilities/types';
 import { useIsRuleEditable } from './useIsRuleEditable';
 
@@ -41,12 +43,6 @@ export enum AlertRuleAction {
   Pause = 'pause-alert-rule',
   Restore = 'restore-alert-rule',
   DeletePermanently = 'delete-alert-rule-permanently',
-}
-
-// this enum lists all of the available actions we can perform with enrichments
-export enum EnrichmentAction {
-  Read = 'read-enrichment',
-  Write = 'write-enrichment',
 }
 
 // this enum lists all of the actions we can perform within alerting in general, not linked to a specific
@@ -71,7 +67,7 @@ export enum AlertingAction {
 const AlwaysSupported = true;
 const NotSupported = false;
 
-type Action = AlertingAction | AlertRuleAction | FolderBulkAction | EnrichmentAction;
+type Action = AlertingAction | AlertRuleAction | FolderBulkAction;
 
 /**
  * Represents the ability to perform an action, with two distinct checks:
@@ -122,25 +118,27 @@ export const useAlertingAbility = (action: AlertingAction): Ability => {
 };
 
 /**
- * This one will check for enrichment abilities
+ * @deprecated Use `EnrichmentAction` from `hooks/abilities/types` instead.
+ * Kept only for grafana-enterprise callers until they migrate.
  */
-const useEnrichmentAbilities = (): Abilities<EnrichmentAction> => {
-  const userIsAdmin = isAdmin();
-  const hasReadPermission = ctx.hasPermission(AccessControlAction.AlertingEnrichmentsRead);
-  const hasWritePermission = ctx.hasPermission(AccessControlAction.AlertingEnrichmentsWrite);
+export enum EnrichmentAction {
+  Read = 'read-enrichment',
+  Write = 'write-enrichment',
+}
 
-  // Enrichments are only available when the feature toggle is enabled
-  const enrichmentsSupported = Boolean(config.featureToggles.alertEnrichment);
-
-  return {
-    [EnrichmentAction.Read]: [enrichmentsSupported, userIsAdmin || hasReadPermission],
-    [EnrichmentAction.Write]: [enrichmentsSupported, userIsAdmin || hasWritePermission],
-  };
-};
-
+/**
+ * @deprecated Use `useEnrichmentAbility` from `hooks/abilities/otherAbilities` (returns a modular `Ability`).
+ * Kept only for grafana-enterprise callers until they migrate; returns the legacy `[supported, allowed]` tuple.
+ */
 export const useEnrichmentAbility = (action: EnrichmentAction): Ability => {
-  const allAbilities = useEnrichmentAbilities();
-  return allAbilities[action];
+  const userIsAdmin = isAdmin();
+  const permission =
+    action === EnrichmentAction.Read
+      ? AccessControlAction.AlertingEnrichmentsRead
+      : AccessControlAction.AlertingEnrichmentsWrite;
+  const supported = useFlagAlertEnrichment();
+
+  return [supported, userIsAdmin || ctx.hasPermission(permission)];
 };
 
 /**
@@ -380,9 +378,6 @@ function useIsGrafanaPromRuleEditable(rule?: GrafanaPromRuleDTO): IsGrafanaPromR
     };
   }, [rule, folderUID, folder, loading]);
 }
-
-export const skipToken = Symbol('ability-skip-token');
-type SkipToken = typeof skipToken;
 
 /**
  * Hook for checking a single ability on a GrafanaPromRuleDTO

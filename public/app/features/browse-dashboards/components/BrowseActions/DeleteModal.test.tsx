@@ -1,10 +1,11 @@
 import { render as rtlRender, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 import { TestProvider } from 'test/helpers/TestProvider';
 
 import { setBackendSrv } from '@grafana/runtime';
 import { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures } from '@grafana/test-utils/unstable';
+import { folderHandlers, getFolderFixtures } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 
 import { DeleteModal, type Props } from './DeleteModal';
@@ -16,7 +17,7 @@ function render(...[ui, options]: Parameters<typeof rtlRender>) {
 const [_, { folderA }] = getFolderFixtures();
 
 setBackendSrv(backendSrv);
-setupMockServer();
+const server = setupMockServer();
 
 describe('browse-dashboards DeleteModal', () => {
   const mockOnDismiss = jest.fn();
@@ -85,7 +86,21 @@ describe('browse-dashboards DeleteModal', () => {
     expect(mockOnDismiss).toHaveBeenCalled();
   });
 
-  it('warns that the selected folder contains resources', async () => {
+  it('shows direct counts by resource type from one request for the selected folder', async () => {
+    const getCounts = jest.fn(() =>
+      HttpResponse.json({
+        counts: [
+          { resource: 'dashboards', count: 3 },
+          { resource: 'alertrules', count: 2 },
+          { resource: 'recordingrules', count: 1 },
+          { resource: 'librarypanels', count: 2 },
+          { resource: 'variables', count: 1 },
+          { resource: 'folders', count: 1 },
+        ],
+      })
+    );
+    server.use(http.get(`${folderHandlers.FOLDERS}/${folderA.item.uid}/counts`, getCounts));
+
     render(
       <DeleteModal
         {...defaultProps}
@@ -94,12 +109,18 @@ describe('browse-dashboards DeleteModal', () => {
           folder: {
             [folderA.item.uid]: true,
           },
-          dashboard: {},
+          dashboard: { 'separately-selected-dashboard': true },
           panel: {},
         }}
       />
     );
 
-    expect(await screen.findByRole('alert', { name: /contains resources that will be deleted/i })).toBeInTheDocument();
+    const warning = await screen.findByRole('alert', {
+      name: 'Selected folder contains resources that will be deleted',
+    });
+    expect(warning).toHaveTextContent(
+      'Direct contents: 3 dashboards, 2 alert rules, 1 recording rule, 2 library panels, 1 variable, and 1 subfolder. Resources inside subfolders will also be deleted.'
+    );
+    expect(getCounts).toHaveBeenCalledTimes(1);
   });
 });

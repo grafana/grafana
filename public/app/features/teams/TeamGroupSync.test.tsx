@@ -1,3 +1,4 @@
+import { HttpResponse, http } from 'msw';
 import { render, screen, waitFor } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
@@ -8,21 +9,29 @@ import { backendSrv } from 'app/core/services/backend_srv';
 import TeamGroupSync from './TeamGroupSync';
 
 setBackendSrv(backendSrv);
-setupMockServer();
+const server = setupMockServer();
 
 const setup = () => {
   return render(<TeamGroupSync teamUid={MOCK_TEAMS[0].metadata.name} isReadOnly={false} />);
 };
 
 describe('TeamGroupSync', () => {
-  it('should render component', () => {
-    setup();
-    expect(screen.getByRole('heading', { name: /External group sync/i })).toBeInTheDocument();
-  });
-
   it('should render groups table', async () => {
     setup();
     expect(await screen.findAllByRole('row')).toHaveLength(MOCK_TEAM_GROUPS.length + 1); // items plus table header
+  });
+
+  it('offers to add a group when there are none', async () => {
+    server.use(http.get('/api/teams/:uid/groups', () => HttpResponse.json([])));
+    const { user } = setup();
+
+    expect(await screen.findByText('There are no external groups to sync with')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+    // The hidden add form has its own "Add group" submit button, so take the empty state's.
+    await user.click(screen.getAllByRole('button', { name: /add group/i })[0]);
+
+    expect(screen.getByRole('textbox', { name: /add external group/i })).toBeVisible();
   });
 
   it('should call add group', async () => {

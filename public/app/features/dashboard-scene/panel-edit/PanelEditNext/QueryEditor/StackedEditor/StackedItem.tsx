@@ -108,7 +108,7 @@ interface StackedTransformationItemProps {
 
 export function StackedTransformationItem({ transformation, headingId, isCurrent }: StackedTransformationItemProps) {
   const styles = useStyles2(getStyles);
-  const { transformations } = usePanelContext();
+  const { transformations, systemTransformations } = usePanelContext();
   const { data } = useQueryRunnerContext();
   const { updateTransformation } = useActionsContext();
 
@@ -127,6 +127,7 @@ export function StackedTransformationItem({ transformation, headingId, isCurrent
         <TransformationEditorPanel
           transformation={transformation}
           transformations={transformations}
+          systemTransformations={systemTransformations.prepend}
           data={data}
           updateTransformation={updateTransformation}
           showSupplementalDisplays={isCurrent}

@@ -29,8 +29,7 @@ func parseJSONOrYAML(ctx *contextmodel.ReqContext, target interface{}, maxBodyBy
 
 	body, err := io.ReadAll(ctx.Req.Body)
 	if err != nil {
-		var maxBytesError *http.MaxBytesError
-		if errors.As(err, &maxBytesError) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return fmt.Errorf("request body too large: max size %d bytes: %w", maxBodyBytes, err)
 		}
 		return err

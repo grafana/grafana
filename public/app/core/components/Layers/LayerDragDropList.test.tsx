@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { DATA_TEST_ID, LayerDragDropList, type LayerDragDropListProps } from './LayerDragDropList';
@@ -109,6 +109,29 @@ describe('LayerDragDropList', () => {
     fireEvent.keyDown(layerRows[0], { key: 'Escape' });
 
     expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
+  it('keeps spaces typed while renaming a layer', async () => {
+    const user = userEvent.setup();
+    const { props } = renderScenario({});
+
+    await user.click(screen.getAllByTestId('layer-name-div')[0]);
+    const input = screen.getByTestId('layer-name-input');
+    await user.clear(input);
+    await user.type(input, 'My stores{Enter}');
+
+    expect(props.onNameChange).toHaveBeenCalledTimes(1);
+    expect(props.onNameChange).toHaveBeenCalledWith({ name: layerTwoName, getName: expect.any(Function) }, 'My stores');
+  });
+
+  it.each(['{Enter}', ' '])('activates a focused row action with the keyboard (%j)', async (key) => {
+    const user = userEvent.setup();
+    const { props } = renderScenario({ showActions: () => true });
+
+    act(() => screen.getAllByLabelText('Duplicate')[0].focus());
+    await user.keyboard(key);
+
+    expect(props.onDuplicate).toHaveBeenCalledTimes(1);
   });
 
   function renderScenario(overrides: Partial<LayerDragDropListProps<testLayer>>) {

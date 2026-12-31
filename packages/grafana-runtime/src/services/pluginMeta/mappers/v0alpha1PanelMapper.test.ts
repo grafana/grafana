@@ -94,12 +94,6 @@ describe('v0alpha1PanelMapper', () => {
       expect(result[pluginId].module).toEqual(panels[pluginId].module);
     });
 
-    it('should map angular property correctly', () => {
-      const result = v0alpha1PanelMapper(v0alpha1Response);
-
-      expect(result[pluginId].angular).toEqual({ detected: false });
-    });
-
     it('should map loadingStrategy property correctly', () => {
       const result = v0alpha1PanelMapper(v0alpha1Response);
 

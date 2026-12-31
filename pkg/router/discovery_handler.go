@@ -139,11 +139,9 @@ func (r *GrafanaRouter) serveAggregatedDiscovery(w http.ResponseWriter, req *htt
 		}
 		f := &fetch{name: name}
 		fetches = append(fetches, f)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			f.result = r.groupDiscovery(req, name, entry)
-		}()
+		})
 	}
 	wg.Wait()
 	for _, f := range fetches {

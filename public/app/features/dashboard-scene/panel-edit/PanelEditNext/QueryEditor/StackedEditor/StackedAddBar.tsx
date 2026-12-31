@@ -14,9 +14,11 @@ interface StackedAddBarProps {
   variant: 'query' | 'transformation';
   /** refId for query bars, transformId for transformation bars. */
   afterId: string;
+  /** Display name of the item above, used in the button's accessible name. */
+  afterName: string;
 }
 
-export function StackedAddBar({ variant, afterId }: StackedAddBarProps) {
+export function StackedAddBar({ variant, afterId, afterName }: StackedAddBarProps) {
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const typeConfig = useQueryEditorTypeConfig();
@@ -39,9 +41,14 @@ export function StackedAddBar({ variant, afterId }: StackedAddBarProps) {
         <button
           type="button"
           className={styles.button}
-          aria-label={t('query-editor-next.sidebar.add-transformation-below', 'Add transformation below {{id}}', {
-            id: afterId,
-          })}
+          aria-label={t(
+            'query-editor-next.sidebar.add-transformation-below-card',
+            'Add transformation below {{name}}',
+            {
+              name: afterName,
+              interpolation: { escapeValue: false },
+            }
+          )}
           onClick={addTransformationAfter}
         >
           <Icon name="plus" size="sm" />
@@ -73,7 +80,10 @@ export function StackedAddBar({ variant, afterId }: StackedAddBarProps) {
         <button
           type="button"
           className={styles.button}
-          aria-label={t('query-editor-next.sidebar.add-below', 'Add below {{id}}', { id: afterId })}
+          aria-label={t('query-editor-next.sidebar.add-below-card', 'Add below {{name}}', {
+            name: afterName,
+            interpolation: { escapeValue: false },
+          })}
         >
           <Icon name="plus" size="sm" />
           {t('query-editor-next.sidebar.add', 'Add')}

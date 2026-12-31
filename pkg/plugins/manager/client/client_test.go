@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"testing"
 
@@ -273,9 +274,7 @@ func TestCallResource(t *testing.T) {
 		}
 
 		resHeaders := make(map[string][]string, len(reqHeaders))
-		for k, v := range reqHeaders {
-			resHeaders[k] = v
-		}
+		maps.Copy(resHeaders, reqHeaders)
 
 		req := &backend.CallResourceRequest{
 			PluginContext: backend.PluginContext{
@@ -336,9 +335,7 @@ func TestCallResource(t *testing.T) {
 		}
 
 		resHeaders := make(map[string][]string, len(reqHeaders))
-		for k, v := range reqHeaders {
-			resHeaders[k] = v
-		}
+		maps.Copy(resHeaders, reqHeaders)
 
 		req := &backend.CallResourceRequest{
 			PluginContext: backend.PluginContext{

@@ -1,4 +1,8 @@
-import { type GrafanaManagedContactPoint, type Receiver } from '../../../../plugins/datasource/alertmanager/types';
+import {
+  type GrafanaManagedContactPoint,
+  type GrafanaManagedReceiverConfig,
+  type Receiver,
+} from '../../../../plugins/datasource/alertmanager/types';
 import { grafanaAlertNotifiers } from '../mockGrafanaNotifiers';
 import {
   type CloudChannelValues,
@@ -252,6 +256,34 @@ describe('formValuesToGrafanaReceiver', () => {
           disableResolveMessage: false,
         },
       ],
+    });
+  });
+
+  describe('integration version', () => {
+    const legacyWebhook: GrafanaManagedReceiverConfig = {
+      uid: 'webhook-1',
+      name: 'my-receiver',
+      type: 'webhook',
+      version: 'v0mimir1',
+      settings: { url: 'https://example.com' },
+      secureFields: {},
+    };
+
+    function submittedVersion(type: GrafanaChannelValues['type']) {
+      const formValues: ReceiverFormValues<GrafanaChannelValues> = {
+        name: 'my-receiver',
+        items: [{ ...emailChannelValues, __id: '__1', type, version: undefined }],
+      };
+      const result = formValuesToGrafanaReceiver(formValues, { __1: legacyWebhook }, defaultChannelValues);
+      return result.grafana_managed_receiver_configs?.[0].version;
+    }
+
+    it('keeps the existing version when the type is unchanged and the form has none', () => {
+      expect(submittedVersion('webhook')).toBe('v0mimir1');
+    });
+
+    it('does not carry the existing version over to a different type', () => {
+      expect(submittedVersion('slack')).toBeUndefined();
     });
   });
 

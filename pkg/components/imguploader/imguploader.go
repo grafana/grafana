@@ -17,7 +17,7 @@ const (
 	defaultS3PresignedURLExpiration = 7 * 24 * time.Hour // 7 days
 )
 
-//go:generate mockgen -destination=mock.go -package=imguploader github.com/grafana/grafana/pkg/components/imguploader ImageUploader
+//go:generate go run go.uber.org/mock/mockgen -destination=mock.go -package=imguploader github.com/grafana/grafana/pkg/components/imguploader ImageUploader
 type ImageUploader interface {
 	Upload(ctx context.Context, path string) (string, error)
 }

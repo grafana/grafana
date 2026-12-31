@@ -2,6 +2,9 @@ import { HttpResponse, http } from 'msw';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
+import { OrgRole } from '@grafana/data';
+import { config } from '@grafana/runtime';
+import { setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
 import { getCustomSearchHandler, searchRoute } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
@@ -277,6 +280,15 @@ describe('useMigrationData (folder-scoped kinds)', () => {
 });
 
 describe('useMigrationData (non-folder kinds)', () => {
+  // Discovery asks the server only when there is a user session.
+  const originalUser = config.bootData.user;
+  beforeEach(() => {
+    config.bootData.user = { ...originalUser, isSignedIn: true, orgRole: OrgRole.Viewer };
+  });
+  afterEach(() => {
+    config.bootData.user = originalUser;
+  });
+
   it('groups unmanaged playlists under a synthetic Playlists folder', async () => {
     mockSearch([]);
     mockPlaylists([
@@ -301,12 +313,19 @@ describe('useMigrationData (non-folder kinds)', () => {
   // group: the collection the registry entry names is not a group a job can address.
   it('keeps the serving group on each member of a collection kind', async () => {
     mockSearch([]);
+    const groups = ['prometheus', 'loki'].map((plugin) => `${plugin}.datasource.grafana.app`);
+    setAPIDiscoveryForTesting(groups.map((group) => ({ group, versions: ['v0alpha1'], preferredVersion: 'v0alpha1' })));
     server.use(
       http.get('/apis', () =>
         HttpResponse.json({
-          items: ['prometheus', 'loki'].map((plugin) => ({
-            metadata: { name: `${plugin}.datasource.grafana.app` },
-            versions: [{ version: 'v0alpha1', resources: [{ resource: 'datasources', responseKind: {} }] }],
+          items: groups.map((name) => ({
+            metadata: { name },
+            versions: [
+              {
+                version: 'v0alpha1',
+                resources: [{ resource: 'datasources', responseKind: {}, scope: 'Namespaced', verbs: ['list'] }],
+              },
+            ],
           })),
         })
       ),

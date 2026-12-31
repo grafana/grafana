@@ -157,17 +157,6 @@ describe('QueryEditorDetailsSidebar', () => {
         })
       );
     });
-
-    it('should not call onQueryOptionsChange with invalid relative time', () => {
-      renderSidebar();
-
-      const input = screen.getByLabelText('Relative time');
-      fireEvent.change(input, { target: { value: 'invalid' } });
-      fireEvent.blur(input);
-
-      // onQueryOptionsChange should not be called for invalid time
-      expect(mockActions.onQueryOptionsChange).not.toHaveBeenCalled();
-    });
   });
 
   describe('timeShift input', () => {
@@ -186,16 +175,72 @@ describe('QueryEditorDetailsSidebar', () => {
         })
       );
     });
+  });
 
-    it('should not call onQueryOptionsChange with invalid time shift', () => {
+  describe('time span validation', () => {
+    const errorMessage = 'Not a valid time span. Use a value such as 5m or 1h.';
+
+    it.each([
+      { label: 'Min interval', saved: { minInterval: '10s' } },
+      { label: 'Relative time', saved: { timeRange: expect.objectContaining({ from: '10s' }) } },
+      { label: 'Time shift', saved: { timeRange: expect.objectContaining({ shift: '10s' }) } },
+    ])('flags an invalid $label without saving, then clears the error and saves once fixed', ({ label, saved }) => {
       renderSidebar();
 
-      const input = screen.getByLabelText('Time shift');
-      fireEvent.change(input, { target: { value: 'invalid' } });
+      const input = screen.getByRole('textbox', { name: label });
+      fireEvent.change(input, { target: { value: 'nonsense' } });
       fireEvent.blur(input);
 
-      // onQueryOptionsChange should not be called for invalid time
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(input).toHaveAccessibleDescription(errorMessage);
+      expect(screen.getByRole('alert')).toHaveTextContent(errorMessage);
+      expect(input).toHaveValue('nonsense');
       expect(mockActions.onQueryOptionsChange).not.toHaveBeenCalled();
+
+      fireEvent.change(input, { target: { value: '10s' } });
+      fireEvent.blur(input);
+
+      expect(input).toHaveAttribute('aria-invalid', 'false');
+      expect(input).not.toHaveAttribute('aria-describedby');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(mockActions.onQueryOptionsChange).toHaveBeenCalledWith(expect.objectContaining(saved));
+    });
+
+    it('clears the error when an invalid field is emptied', () => {
+      renderSidebar();
+
+      const input = screen.getByRole('textbox', { name: 'Relative time' });
+      fireEvent.change(input, { target: { value: 'nonsense' } });
+      fireEvent.blur(input);
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+
+      fireEvent.change(input, { target: { value: '' } });
+      fireEvent.blur(input);
+
+      expect(input).toHaveAttribute('aria-invalid', 'false');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('closes the sidebar without saving when an invalid value is focused on outside click', async () => {
+      const { user } = renderSidebar();
+
+      await user.type(screen.getByRole('textbox', { name: 'Time shift' }), 'nonsense');
+      await user.click(document.body);
+
+      expect(mockCloseSidebar).toHaveBeenCalled();
+      expect(mockActions.onQueryOptionsChange).not.toHaveBeenCalled();
+    });
+
+    it('saves a valid value focused on outside click before closing the sidebar', async () => {
+      const { user } = renderSidebar();
+
+      await user.type(screen.getByRole('textbox', { name: 'Time shift' }), '2h');
+      await user.click(document.body);
+
+      expect(mockActions.onQueryOptionsChange).toHaveBeenCalledWith(
+        expect.objectContaining({ timeRange: expect.objectContaining({ shift: '2h' }) })
+      );
+      expect(mockCloseSidebar).toHaveBeenCalled();
     });
   });
 

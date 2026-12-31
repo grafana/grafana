@@ -1,12 +1,11 @@
 import { type UnknownAction } from '@reduxjs/toolkit';
 
-import { getBackendSrv } from '@grafana/runtime';
+import { type APIGroupInfo, getAllAPIResources, getAPIGroup, getBackendSrv } from '@grafana/runtime';
 import { type KindInfo } from '@grafana/runtime/unstable';
 import { playlistAPIv1 } from 'app/api/clients/playlist/v1';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
 import { getAPIBaseURL } from 'app/api/utils';
 import { CORE_KINDS, coversGroup, findKind } from 'app/core/kinds/coreKinds';
-import { getAPIGroupDiscoveryList } from 'app/features/apiserver/discovery';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
 import { getGrafanaSearcher } from 'app/features/search/service/searcher';
@@ -313,24 +312,38 @@ async function listCollectionMembers(
   kind: string,
   availableResources?: SupportedResource[]
 ): Promise<ListedResource[]> {
-  const apis = await getAPIGroupDiscoveryList();
+  const served = await getAllAPIResources();
+  if (!served) {
+    // Rejecting reports the kind as failed to list, instead of a list that looks complete without it.
+    throw new Error(`API discovery could not tell which groups serve ${resource}`);
+  }
+
+  const servingVersions = new Map<string, string[]>();
+  for (const info of served) {
+    if (
+      info.resource === resource &&
+      info.group.endsWith(`.${collection}`) &&
+      actsOnMember(collection, info.group, kind, availableResources)
+    ) {
+      servingVersions.set(info.group, [...(servingVersions.get(info.group) ?? []), info.version]);
+    }
+  }
+
   const perGroup = await Promise.all(
-    apis.items
-      .filter((api) => api.metadata.name.endsWith(`.${collection}`))
-      .flatMap((api) => {
-        if (!actsOnMember(collection, api.metadata.name, kind, availableResources)) {
-          return [];
-        }
-        // Versions are listed preferred-first.
-        const version = api.versions.find((v) => v.resources?.some((r) => r.resource === resource));
-        return version ? [{ group: api.metadata.name, version: version.version }] : [];
-      })
-      .map(async ({ group, version }) => {
-        const listed = await listViaApiserver(group, version, resource);
-        return listed.map((item) => ({ ...item, group }));
-      })
+    Array.from(servingVersions, async ([group, versions]) => {
+      const version = pickServingVersion(versions, await getAPIGroup(group));
+      const listed = await listViaApiserver(group, version, resource);
+      return listed.map((item) => ({ ...item, group }));
+    })
   );
   return perGroup.flat();
+}
+
+// The resource list doesn't promise an order, so the group's preference decides. A version the list
+// names still serves the resource when the group's answer is unknown or disagrees.
+function pickServingVersion(servingVersions: string[], info: APIGroupInfo | undefined): string {
+  const preference = info ? [info.preferredVersion, ...info.versions] : [];
+  return preference.find((version) => servingVersions.includes(version)) ?? servingVersions[0];
 }
 
 /**

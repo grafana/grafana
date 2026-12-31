@@ -1,3 +1,5 @@
+import { type RulesImportSpec } from '../types';
+
 import {
   getImportPlan,
   getNextStep,
@@ -85,12 +87,18 @@ describe('getImportPlan', () => {
     notificationsSource: 'yaml' as const,
     step1Completed: false,
     step1Skipped: false,
-    step2Completed: false,
-    step2Skipped: false,
+  };
+  const rulesSpec: RulesImportSpec = {
+    type: 'datasource',
+    datasource: { uid: 'prometheus-uid', name: 'Prometheus' },
+    selectedRoutingTree: 'imported',
+    pauseAlertingRules: true,
+    pauseRecordingRules: true,
+    targetDatasourceUID: 'prometheus-uid',
   };
 
   it('plans nothing before any step is completed', () => {
-    expect(getImportPlan(base)).toEqual({
+    expect(getImportPlan(base, undefined)).toEqual({
       willEnableAutoSync: false,
       willImportNotifications: false,
       willImportRules: false,
@@ -98,31 +106,33 @@ describe('getImportPlan', () => {
   });
 
   it('plans a notifications import once step 1 is completed', () => {
-    expect(getImportPlan({ ...base, step1Completed: true })).toMatchObject({ willImportNotifications: true });
+    expect(getImportPlan({ ...base, step1Completed: true }, undefined)).toMatchObject({
+      willImportNotifications: true,
+    });
   });
 
   it('plans nothing for step 1 when it was skipped, even if it had been completed', () => {
-    expect(getImportPlan({ ...base, step1Completed: true, step1Skipped: true })).toMatchObject({
+    expect(getImportPlan({ ...base, step1Completed: true, step1Skipped: true }, undefined)).toMatchObject({
       willImportNotifications: false,
     });
   });
 
-  it('plans a rules import once step 2 is completed and not skipped', () => {
-    expect(getImportPlan({ ...base, step2Completed: true })).toMatchObject({ willImportRules: true });
-    expect(getImportPlan({ ...base, step2Completed: true, step2Skipped: true })).toMatchObject({
-      willImportRules: false,
-    });
+  it('plans a rules import only when the rules step produced a spec', () => {
+    expect(getImportPlan(base, undefined)).toMatchObject({ willImportRules: false });
+    expect(getImportPlan(base, rulesSpec)).toMatchObject({ willImportRules: true });
   });
 
   it('plans Auto-sync only for the data source source, and not when step 1 was skipped', () => {
     const autoSync = { ...base, autoSyncNotificationsEnabled: true, notificationsSource: 'datasource' as const };
-    expect(getImportPlan(autoSync)).toMatchObject({ willEnableAutoSync: true });
-    expect(getImportPlan({ ...autoSync, step1Skipped: true })).toMatchObject({ willEnableAutoSync: false });
-    expect(getImportPlan({ ...autoSync, notificationsSource: 'yaml' })).toMatchObject({ willEnableAutoSync: false });
+    expect(getImportPlan(autoSync, undefined)).toMatchObject({ willEnableAutoSync: true });
+    expect(getImportPlan({ ...autoSync, step1Skipped: true }, undefined)).toMatchObject({ willEnableAutoSync: false });
+    expect(getImportPlan({ ...autoSync, notificationsSource: 'yaml' }, undefined)).toMatchObject({
+      willEnableAutoSync: false,
+    });
   });
 
   it('treats a missing Auto-sync flag as off', () => {
-    expect(getImportPlan({ ...base, autoSyncNotificationsEnabled: undefined })).toMatchObject({
+    expect(getImportPlan({ ...base, autoSyncNotificationsEnabled: undefined }, undefined)).toMatchObject({
       willEnableAutoSync: false,
     });
   });

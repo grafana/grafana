@@ -1,3 +1,4 @@
+import { createAction } from '@reduxjs/toolkit';
 import { type JSX, useCallback, useMemo, useState } from 'react';
 
 import { t } from '@grafana/i18n';
@@ -60,6 +61,7 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
       await dispatch(fetchRulerRulesAction({ rulesSourceName }));
     }
 
+    dispatch(ruleDeleted(ruleIdentifier));
     dismissModal();
 
     if (redirectToListView) {
@@ -93,3 +95,5 @@ export const useDeleteModal = (redirectToListView = false): DeleteModalHook => {
 
   return [modal, showModal, dismissModal];
 };
+
+export const ruleDeleted = createAction<EditableRuleIdentifier>('unifiedAlerting/ruleDeleted');

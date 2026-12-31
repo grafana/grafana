@@ -109,10 +109,15 @@ func TestKvStorageBackend_ResourceVersionOrderingAcrossPods(t *testing.T) {
 						opts.DisableStorageServices = true
 						opts.Holder = "pod-a"
 					})
+					maxWait := 3 * time.Millisecond
+					if !tc.wantRejected {
+						// Success only needs the next millisecond; the bound is for the rejection cases.
+						maxWait = time.Minute
+					}
 					podB := setupTestStorageBackend(t, withKV(podA.KV()), func(opts *KVBackendOptions) {
 						opts.DisableStorageServices = true
 						opts.Holder = "pod-b"
-						opts.ResourceVersionMaxWait = 3 * time.Millisecond
+						opts.ResourceVersionMaxWait = maxWait
 					})
 					start := time.Now()
 					podA.resourceVersions = newResourceVersionGenerator(42, func() time.Time { return start })

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -203,6 +204,9 @@ func convertDashboardSpec_V1_to_V2alpha1(in *dashv1.DashboardSpec, out *dashv2al
 			out.Revision = &revisionUint
 		}
 	}
+	if hideControlsInKiosk, ok := dashboard["hideControlsInKiosk"].(bool); ok && hideControlsInKiosk {
+		out.HideControlsInKiosk = &hideControlsInKiosk
+	}
 
 	// Transform time settings
 	out.TimeSettings = transformTimeSettings(dashboard, timeSettingsDefaults)
@@ -313,11 +317,6 @@ func getUnionField[T ~string](m map[string]interface{}, key string) *T {
 		}
 	}
 	return nil
-}
-
-// Helper function to create int64 pointer
-func int64Ptr(i int64) *int64 {
-	return &i
 }
 
 // isTemplateVariable checks if a string is a Grafana template variable reference
@@ -596,12 +595,14 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 			// Handle collapsed row panels
 			rowElements := make([]dashv2alpha1.DashboardGridLayoutItemKind, 0)
 			if collapsedPanels, ok := panelMap["panels"].([]interface{}); ok {
+				// Normalize both relative and absolute collapsed-panel coordinates to start at zero.
+				minY := minCollapsedPanelY(collapsedPanels)
 				for _, panel := range collapsedPanels {
 					if collapsedPanelMap, ok := panel.(map[string]interface{}); ok {
 						element, name, err := buildElement(ctx, collapsedPanelMap, dsIndexProvider)
 						if err == nil {
 							elements[name] = element
-							rowElements = append(rowElements, buildGridItemKind(ctx, collapsedPanelMap, name, int64Ptr(yOffsetInRows(collapsedPanelMap, legacyRowY)), leIndexProvider))
+							rowElements = append(rowElements, buildGridItemKind(ctx, collapsedPanelMap, name, new(panelY(collapsedPanelMap)-minY), leIndexProvider))
 						}
 					}
 				}
@@ -622,7 +623,7 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 				if currentRow.Spec.Layout.GridLayoutKind != nil {
 					currentRow.Spec.Layout.GridLayoutKind.Spec.Items = append(
 						currentRow.Spec.Layout.GridLayoutKind.Spec.Items,
-						buildGridItemKind(ctx, panelMap, elementName, int64Ptr(yOffsetInRows(panelMap, legacyRowY)), leIndexProvider),
+						buildGridItemKind(ctx, panelMap, elementName, new(yOffsetInRows(panelMap, legacyRowY)), leIndexProvider),
 					)
 				}
 			} else {
@@ -631,7 +632,7 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 				// The Y position does not matter for the rows layout, but it's used to calculate the position of the panels in the grid layout in the row.
 				legacyRowY = -1
 				gridItems := []dashv2alpha1.DashboardGridLayoutItemKind{
-					buildGridItemKind(ctx, panelMap, elementName, int64Ptr(0), leIndexProvider),
+					buildGridItemKind(ctx, panelMap, elementName, new(int64(0)), leIndexProvider),
 				}
 
 				hideHeader := true
@@ -896,6 +897,26 @@ func yOffsetInRows(panelMap map[string]interface{}, rowY int64) int64 {
 		return panelY - rowY - GRID_ROW_HEIGHT
 	}
 	return 0
+}
+
+func panelY(panelMap map[string]interface{}) int64 {
+	if gridPos, ok := panelMap["gridPos"].(map[string]interface{}); ok {
+		return int64(getIntField(gridPos, "y", 0))
+	}
+	return 0
+}
+
+func minCollapsedPanelY(panels []interface{}) int64 {
+	var minY int64
+	found := false
+	for _, p := range panels {
+		if panelMap, ok := p.(map[string]interface{}); ok {
+			if y := panelY(panelMap); !found || y < minY {
+				minY, found = y, true
+			}
+		}
+	}
+	return minY
 }
 
 // LEGACY_STRING_VALUE_KEY is used for QueryVariableKind's query prop. Historically, queries
@@ -2420,26 +2441,13 @@ func transformDataLinks(panelMap map[string]interface{}) []dashv2alpha1.Dashboar
 	return result
 }
 
-// knownPanelProperties lists all properties defined in the Panel schema (dashboard_kind.cue)
-// that should NOT be passed to Angular migration handlers. Only "unknown" Angular-specific
-// properties should be passed to migration handlers.
-var knownPanelProperties = map[string]bool{
-	"type": true, "id": true, "pluginVersion": true, "targets": true,
-	"title": true, "description": true, "transparent": true, "datasource": true,
-	"gridPos": true, "links": true, "repeat": true, "repeatDirection": true,
-	"maxPerRow": true, "maxDataPoints": true, "transformations": true,
-	"interval": true, "timeFrom": true, "timeShift": true, "hideTimeOverride": true,
-	"timeCompare": true, "libraryPanel": true, "cacheTimeout": true,
-	"queryCachingTTL": true, "options": true, "fieldConfig": true, "autoMigrateFrom": true,
-}
-
 // extractAngularOptions extracts only the Angular-specific options from a panel map,
 // filtering out all known Panel schema properties. This is used to pass just the
 // Angular options to migration handlers (e.g., sparkline, valueName, format for singlestat).
 func extractAngularOptions(panelMap map[string]interface{}) map[string]interface{} {
 	result := make(map[string]interface{})
 	for key, value := range panelMap {
-		if !knownPanelProperties[key] {
+		if !migration.IsPanelProperty(key) {
 			result[key] = value
 		}
 	}
@@ -2459,9 +2467,7 @@ func buildVizConfig(panelMap map[string]interface{}) dashv2alpha1.DashboardVizCo
 	options := make(map[string]interface{})
 	if opts, ok := panelMap["options"].(map[string]interface{}); ok {
 		// Deep copy options to avoid modifying the original
-		for k, v := range opts {
-			options[k] = v
-		}
+		maps.Copy(options, opts)
 	}
 
 	// Handle Angular panel migrations

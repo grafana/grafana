@@ -44,10 +44,7 @@ func (hs *HTTPServer) snapshotClient(c *contextmodel.ReqContext) (rest.Interface
 	if err != nil {
 		return nil, nil, "", err
 	}
-	orgID := c.GetOrgID()
-	if orgID < 1 {
-		orgID = 1
-	}
+	orgID := max(c.GetOrgID(), 1)
 	namespace := request.GetNamespaceMapper(hs.Cfg)(orgID)
 	// Match the ordinary API proxy, including namespace assignment for public reads.
 	requester := *c.SignedInUser

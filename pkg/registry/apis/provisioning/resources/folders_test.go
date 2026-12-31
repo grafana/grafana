@@ -336,7 +336,7 @@ func TestFolderManager_FindExistingAncestor(t *testing.T) {
 				} else {
 					lookupErr = apierrors.NewNotFound(FolderResource.GroupResource(), folderID)
 				}
-				client.On("Get", folderContext, folderID, metav1.GetOptions{}, []string(nil)).Return(folder, lookupErr).
+				client.On("Get", folderContext, folderID, metav1.GetOptions{}).Return(folder, lookupErr).
 					Run(func(args mock.Arguments) { probes = append(probes, args.String(1)) }).Once()
 				dir = safepath.Dir(dir)
 			}
@@ -419,7 +419,7 @@ func TestFolderManager_FindExistingAncestorValidatesOwnership(t *testing.T) {
 			client.Test(t)
 			t.Cleanup(func() { client.AssertExpectations(t) })
 			var probes []string
-			client.On("Get", mock.Anything, folderID, metav1.GetOptions{}, []string(nil)).Return(folder, nil).
+			client.On("Get", mock.Anything, folderID, metav1.GetOptions{}).Return(folder, nil).
 				Run(func(args mock.Arguments) { probes = append(probes, args.String(1)) }).Once()
 			wantProbes := []string{folderID}
 			if tt.wantMissing && tt.dir != "" {
@@ -428,7 +428,7 @@ func TestFolderManager_FindExistingAncestorValidatesOwnership(t *testing.T) {
 					repo.EXPECT().Read(mock.Anything, "a/"+folderMetadataFileName, "").Return(nil, repository.ErrFileNotFound).Once()
 				}
 				for _, id := range []string{parentID, cfg.Name} {
-					client.On("Get", mock.Anything, id, metav1.GetOptions{}, []string(nil)).
+					client.On("Get", mock.Anything, id, metav1.GetOptions{}).
 						Return(nil, apierrors.NewNotFound(FolderResource.GroupResource(), id)).
 						Run(func(args mock.Arguments) { probes = append(probes, args.String(1)) }).Once()
 					wantProbes = append(wantProbes, id)
@@ -1389,9 +1389,9 @@ func TestCreateFolderWithUID(t *testing.T) {
 
 		mockClient := &MockDynamicResourceInterface{}
 		// EnsureFolderExists: Get returns NotFound, then Create succeeds.
-		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{}, stableUID))
-		mockClient.On("Create", mock.Anything, mock.Anything, metav1.CreateOptions{}, []string(nil)).
+		mockClient.On("Create", mock.Anything, mock.Anything, metav1.CreateOptions{}).
 			Return(nil, nil)
 
 		fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind)
@@ -1418,9 +1418,9 @@ func TestCreateFolderWithUID(t *testing.T) {
 
 		mockClient := &MockDynamicResourceInterface{}
 		// EnsureFolderExists for child only: Get returns NotFound, then Create succeeds.
-		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{}, stableUID))
-		mockClient.On("Create", mock.Anything, mock.Anything, metav1.CreateOptions{}, []string(nil)).
+		mockClient.On("Create", mock.Anything, mock.Anything, metav1.CreateOptions{}).
 			Return(nil, nil)
 
 		fm := NewFolderManager(rw, mockClient, tree, FolderKind)
@@ -1443,14 +1443,14 @@ func TestCreateFolderWithUID(t *testing.T) {
 
 		mockClient := &MockDynamicResourceInterface{}
 		// EnsureFolderExists for parent: Get returns NotFound, then Create succeeds.
-		mockClient.On("Get", mock.Anything, parentFolder.ID, metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, parentFolder.ID, metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{}, parentFolder.ID))
-		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}, []string(nil)).
+		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}).
 			Return(nil, nil).Once()
 		// EnsureFolderExists for child: Get returns NotFound, then Create succeeds.
-		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{}, stableUID))
-		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}, []string(nil)).
+		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}).
 			Return(nil, nil).Once()
 
 		fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind)
@@ -1473,14 +1473,14 @@ func TestCreateFolderWithUID(t *testing.T) {
 
 		mockClient := &MockDynamicResourceInterface{}
 		// EnsureFolderExists for parent with stable UID from _folder.json
-		mockClient.On("Get", mock.Anything, stableParentUID, metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, stableParentUID, metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{}, stableParentUID))
-		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}, []string(nil)).
+		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}).
 			Return(nil, nil).Once()
 		// EnsureFolderExists for child
-		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{}, stableUID))
-		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}, []string(nil)).
+		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}).
 			Return(nil, nil).Once()
 
 		fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind)
@@ -1504,14 +1504,14 @@ func TestCreateFolderWithUID(t *testing.T) {
 
 		mockClient := &MockDynamicResourceInterface{}
 		// EnsureFolderExists for parent with hash-derived UID (fallback)
-		mockClient.On("Get", mock.Anything, parentFolder.ID, metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, parentFolder.ID, metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{}, parentFolder.ID))
-		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}, []string(nil)).
+		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}).
 			Return(nil, nil).Once()
 		// EnsureFolderExists for child
-		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}, []string(nil)).
+		mockClient.On("Get", mock.Anything, stableUID, metav1.GetOptions{}).
 			Return(nil, apierrors.NewNotFound(schema.GroupResource{}, stableUID))
-		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}, []string(nil)).
+		mockClient.On("Create", mock.Anything, mock.AnythingOfType("*unstructured.Unstructured"), metav1.CreateOptions{}).
 			Return(nil, nil).Once()
 
 		fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind)

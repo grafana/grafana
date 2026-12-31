@@ -117,8 +117,6 @@ function ImportWizardContent({ notificationsLock: liveNotificationsLock }: { not
       notificationsTemplateFiles: [],
       autoSyncNotificationsEnabled: false,
       // Step 2
-      step2Completed: false,
-      step2Skipped: false,
       selectedRoutingTree: '',
       rulesSource: 'datasource',
       rulesDatasourceUID: undefined,
@@ -152,7 +150,7 @@ function ImportWizardContent({ notificationsLock: liveNotificationsLock }: { not
   const getImportValues = useCallback(() => ({ ...getValues(), ...step1Snapshot }), [getValues, step1Snapshot]);
 
   const formValues = getImportValues();
-  const plan = getImportPlan(formValues);
+  const plan = getImportPlan(formValues, rulesSpec);
 
   // What the review shows and the import sends, so the two can't disagree. Nothing is read until the rules
   // step is completed. The rules step shows the overwrite warning, so no target folder is passed here.

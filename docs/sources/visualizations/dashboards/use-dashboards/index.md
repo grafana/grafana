@@ -226,6 +226,9 @@ This can be useful if you want to display as much information as possible on the
 - **Turn on kiosk mode**: Click your user icon and select **Enable kiosk mode**.
 - **Turn off kiosk mode**: Press `Esc`.
 
+To also hide the time picker, variables, links, and other dashboard controls in kiosk mode, turn on **Hide controls in kiosk mode** in the dashboard settings.
+For steps on how to update this setting, refer to [Hide controls in kiosk mode](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/modify-dashboard-settings/#hide-controls-in-kiosk-mode).
+
 ## Set dashboard time range
 
 Grafana provides several ways to manage the time ranges of the data being visualized, for dashboard, panels and also for alerting.

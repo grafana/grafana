@@ -2,7 +2,6 @@
 
 package v1
 
-// +k8s:openapi-gen=true
 type PlayliststatusOperatorState struct {
 	// lastEvaluation is the ResourceVersion last evaluated
 	LastEvaluation string `json:"lastEvaluation"`
@@ -25,7 +24,6 @@ func (PlayliststatusOperatorState) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.playlist.pkg.apis.playlist.v1.PlayliststatusOperatorState"
 }
 
-// +k8s:openapi-gen=true
 type PlaylistStatus struct {
 	// operatorStates is a map of operator ID to operator state evaluations.
 	// Any operator which consumes this kind SHOULD add its state evaluation information to this field.
@@ -44,7 +42,6 @@ func (PlaylistStatus) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.playlist.pkg.apis.playlist.v1.PlaylistStatus"
 }
 
-// +k8s:openapi-gen=true
 type PlaylistStatusOperatorStateState string
 
 const (

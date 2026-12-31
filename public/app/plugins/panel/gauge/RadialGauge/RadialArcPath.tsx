@@ -17,6 +17,8 @@ interface RadialArcPathPropsBase {
   shape: RadialShape;
   endpointMarker?: 'point' | 'glow';
   markerAtStart?: boolean;
+  /** SVG path data to draw instead of the single arc described by `startAngle` and `arcLengthDeg` */
+  pathData?: string;
   startAngle: number;
   glowFilter?: string;
   endpointMarkerGlowFilter?: string;
@@ -41,6 +43,7 @@ export const RadialArcPath = memo(
     shape,
     endpointMarker,
     markerAtStart,
+    pathData,
     barEndcaps,
     startAngle: angle,
     glowFilter: rawGlowFilter,
@@ -54,7 +57,10 @@ export const RadialArcPath = memo(
     const boxY = Math.round(centerY - radius - barWidth);
     const boxSize = Math.ceil((radius + barWidth) * 2);
 
-    const path = useMemo(() => drawRadialArcPath(angle, arcLengthDeg, radius), [angle, arcLengthDeg, radius]);
+    const path = useMemo(
+      () => pathData ?? drawRadialArcPath(angle, arcLengthDeg, radius),
+      [pathData, angle, arcLengthDeg, radius]
+    );
 
     const startRadians = toRad(angle);
     const endRadians = toRad(angle + arcLengthDeg);

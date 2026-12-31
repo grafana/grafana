@@ -18,7 +18,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
-	"k8s.io/utils/ptr"
 
 	claims "github.com/grafana/authlib/types"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
@@ -94,7 +93,7 @@ func TestRulesForSubjectRESTGetRulesForUser(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, requester.IsIdentityType(claims.TypeAccessPolicy))
 		return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{
-			{Team: "team-a"}, {Team: "unrelated-team"}, {Team: "team-old", TeamInternalId: ptr.To(int64(42))},
+			{Team: "team-a"}, {Team: "unrelated-team"}, {Team: "team-old", TeamInternalId: new(int64(42))},
 		}}, nil
 	})
 	handler := NewRulesForSubjectREST(getter, membershipSelector(backend), tracing.NewNoopTracerService(), nil)
@@ -123,7 +122,7 @@ func TestRulesForSubjectRESTLargePolicy(t *testing.T) {
 		for _, member := range []bool{false, true} {
 			t.Run(fmt.Sprintf("numeric=%t/member=%t", numeric, member), func(t *testing.T) {
 				calls := 0
-				team := iamv0.GetUserTeamsUserTeam{User: "user-a", Team: fmt.Sprintf("team-%d", teamCount), TeamInternalId: ptr.To(int64(teamCount))}
+				team := iamv0.GetUserTeamsUserTeam{User: "user-a", Team: fmt.Sprintf("team-%d", teamCount), TeamInternalId: new(int64(teamCount))}
 				backend := membershipsFunc(func(_ context.Context, query user.UserTeamsQuery) (*user.UserTeamsPage, error) {
 					calls++
 					require.Equal(t, "user-a", query.UserUID)
@@ -173,7 +172,7 @@ func TestRulesForSubjectRESTPaginatesMemberships(t *testing.T) {
 					return &user.UserTeamsPage{Next: []string{"team-deleted"}}, nil
 				case 3:
 					require.Equal(t, []string{"team-deleted"}, query.After)
-					return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: "team-b", TeamInternalId: ptr.To(int64(42))}}}, nil
+					return &user.UserTeamsPage{Items: []iamv0.GetUserTeamsUserTeam{{User: "user-a", Team: "team-b", TeamInternalId: new(int64(42))}}}, nil
 				default:
 					t.Fatal("unexpected extra page")
 					return nil, nil
@@ -249,12 +248,12 @@ func TestRulesForSubjectRESTNumericKeysUseLegacyID(t *testing.T) {
 		id        *int64
 		want      bool
 	}{
-		{name: "numeric ID", key: "42", id: ptr.To(int64(42)), want: true},
-		{name: "leading zeros", key: "0042", id: ptr.To(int64(42)), want: true},
+		{name: "numeric ID", key: "42", id: new(int64(42)), want: true},
+		{name: "leading zeros", key: "0042", id: new(int64(42)), want: true},
 		{name: "missing ID", key: "42"},
-		{name: "zero", key: "0", id: ptr.To(int64(0))},
-		{name: "negative", key: "-42", id: ptr.To(int64(-42))},
-		{name: "different ID", key: "42", id: ptr.To(int64(43))},
+		{name: "zero", key: "0", id: new(int64(0))},
+		{name: "negative", key: "-42", id: new(int64(-42))},
+		{name: "different ID", key: "42", id: new(int64(43))},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			backend := membershipsFunc(func(context.Context, user.UserTeamsQuery) (*user.UserTeamsPage, error) {

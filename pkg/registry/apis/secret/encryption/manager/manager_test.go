@@ -35,11 +35,11 @@ func TestMain(m *testing.M) {
 }
 
 func TestEncryptionService_EnvelopeEncryption(t *testing.T) {
-	svc := setupTestService(t)
-	ctx := t.Context()
 	namespace := xkube.Namespace("test-namespace")
 
 	t.Run("encrypting should create DEK", func(t *testing.T) {
+		svc := setupTestService(t)
+		ctx := t.Context()
 		plaintext := []byte("very secret string")
 
 		encrypted, err := svc.Encrypt(t.Context(), namespace, plaintext, contracts.EncryptionOption{})
@@ -55,10 +55,15 @@ func TestEncryptionService_EnvelopeEncryption(t *testing.T) {
 	})
 
 	t.Run("encrypting another secret should use the same DEK", func(t *testing.T) {
+		svc := setupTestService(t)
+		ctx := t.Context()
+		first, err := svc.Encrypt(ctx, namespace, []byte("first secret"), contracts.EncryptionOption{})
+		require.NoError(t, err)
 		plaintext := []byte("another very secret string")
 
 		encrypted, err := svc.Encrypt(t.Context(), namespace, plaintext, contracts.EncryptionOption{})
 		require.NoError(t, err)
+		require.Equal(t, first.DataKeyID, encrypted.DataKeyID)
 
 		decrypted, err := svc.Decrypt(t.Context(), namespace, encrypted, contracts.EncryptionOption{})
 		require.NoError(t, err)
@@ -70,6 +75,7 @@ func TestEncryptionService_EnvelopeEncryption(t *testing.T) {
 	})
 
 	t.Run("usage stats should be registered", func(t *testing.T) {
+		svc := setupTestService(t)
 		reports, err := svc.usageStats.GetUsageReport(t.Context())
 		require.NoError(t, err)
 
@@ -79,31 +85,33 @@ func TestEncryptionService_EnvelopeEncryption(t *testing.T) {
 }
 
 func TestEncryptionService_DataKeys(t *testing.T) {
-	// Initialize data key storage with a fake db
-	testDB := sqlstore.NewTestStore(t, sqlstore.WithMigrator(migrator.New()))
-	tracer := noop.NewTracerProvider().Tracer("test")
-	store, err := encryptionstorage.ProvideDataKeyStorage(database.ProvideDatabase(testDB, tracer), tracer, nil)
-	require.NoError(t, err)
-
-	ctx := t.Context()
-	namespace := "test-namespace"
-
-	dataKey := &contracts.SecretDataKey{
-		UID:           util.GenerateShortUID(),
-		Label:         "test1",
-		Active:        true,
-		Provider:      "test",
-		EncryptedData: []byte{0x62, 0xAF, 0xA1, 0x1A},
-		Namespace:     namespace,
+	const namespace = "test-namespace"
+	setup := func(t *testing.T) (contracts.DataKeyStorage, *contracts.SecretDataKey) {
+		t.Helper()
+		testDB := sqlstore.NewTestStore(t, sqlstore.WithMigrator(migrator.New()))
+		tracer := noop.NewTracerProvider().Tracer("test")
+		store, err := encryptionstorage.ProvideDataKeyStorage(database.ProvideDatabase(testDB, tracer), tracer, nil)
+		require.NoError(t, err)
+		return store, &contracts.SecretDataKey{
+			UID:           util.GenerateShortUID(),
+			Label:         "test1",
+			Active:        true,
+			Provider:      "test",
+			EncryptedData: []byte{0x62, 0xAF, 0xA1, 0x1A},
+			Namespace:     namespace,
+		}
 	}
 
 	t.Run("querying for a DEK that does not exist", func(t *testing.T) {
-		res, err := store.GetDataKey(ctx, namespace, dataKey.UID)
-		assert.ErrorIs(t, contracts.ErrDataKeyNotFound, err)
+		store, dataKey := setup(t)
+		res, err := store.GetDataKey(t.Context(), namespace, dataKey.UID)
+		assert.ErrorIs(t, err, contracts.ErrDataKeyNotFound)
 		assert.Nil(t, res)
 	})
 
 	t.Run("creating an active DEK", func(t *testing.T) {
+		store, dataKey := setup(t)
+		ctx := t.Context()
 		err := store.CreateDataKey(ctx, dataKey)
 		require.NoError(t, err)
 
@@ -125,6 +133,8 @@ func TestEncryptionService_DataKeys(t *testing.T) {
 	})
 
 	t.Run("creating an inactive DEK", func(t *testing.T) {
+		store, _ := setup(t)
+		ctx := t.Context()
 		k := &contracts.SecretDataKey{
 			UID:           util.GenerateShortUID(),
 			Namespace:     namespace,
@@ -143,6 +153,9 @@ func TestEncryptionService_DataKeys(t *testing.T) {
 	})
 
 	t.Run("deleting DEK when no id provided must fail", func(t *testing.T) {
+		store, dataKey := setup(t)
+		ctx := t.Context()
+		require.NoError(t, store.CreateDataKey(ctx, dataKey))
 		beforeDelete, err := store.ListDataKeys(ctx, namespace)
 		require.NoError(t, err)
 		err = store.DeleteDataKey(ctx, namespace, "")
@@ -154,6 +167,9 @@ func TestEncryptionService_DataKeys(t *testing.T) {
 	})
 
 	t.Run("deleting a DEK", func(t *testing.T) {
+		store, dataKey := setup(t)
+		ctx := t.Context()
+		require.NoError(t, store.CreateDataKey(ctx, dataKey))
 		err := store.DeleteDataKey(ctx, namespace, dataKey.UID)
 		require.NoError(t, err)
 

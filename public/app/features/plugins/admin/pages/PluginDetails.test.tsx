@@ -130,7 +130,7 @@ describe('Plugin details page', () => {
       // @ts-ignore
       usePluginConfig.mockReturnValue({
         value: {
-          meta: { type: PluginType.app, enabled: false, pinned: false, jsonData: {} },
+          meta: { type: PluginType.app, enabled: false, jsonData: {} },
           configPages: [
             {
               title: 'Config',
@@ -525,7 +525,7 @@ describe('Plugin details page', () => {
       const name = 'Akumuli';
 
       // @ts-ignore
-      usePluginConfig.mockReturnValue({ value: { meta: { enabled: false, pinned: false, jsonData: {} } } });
+      usePluginConfig.mockReturnValue({ value: { meta: { enabled: false, jsonData: {} } } });
 
       const { queryByText, queryByRole } = renderPluginDetails({ name, isInstalled: true, type: PluginType.app });
 
@@ -539,7 +539,7 @@ describe('Plugin details page', () => {
       const name = 'Akumuli';
 
       // @ts-ignore
-      usePluginConfig.mockReturnValue({ value: { meta: { enabled: true, pinned: false, jsonData: {} } } });
+      usePluginConfig.mockReturnValue({ value: { meta: { enabled: true, jsonData: {} } } });
 
       const { queryByText, queryByRole } = renderPluginDetails({ name, isInstalled: true, type: PluginType.app });
 
@@ -554,7 +554,7 @@ describe('Plugin details page', () => {
       const name = 'Akumuli';
 
       // @ts-ignore
-      usePluginConfig.mockReturnValue({ value: { meta: { enabled: false, pinned: false, jsonData: {} } } });
+      usePluginConfig.mockReturnValue({ value: { meta: { enabled: false, jsonData: {} } } });
 
       const { queryByText, getByRole, user } = renderPluginDetails({
         id,
@@ -571,7 +571,7 @@ describe('Plugin details page', () => {
 
       // Check if the API request was initiated
       expect(updateAppPluginSettingsMock).toHaveBeenCalledTimes(1);
-      expect(updateAppPluginSettingsMock).toHaveBeenCalledWith(id, { enabled: true, pinned: true, jsonData: {} });
+      expect(updateAppPluginSettingsMock).toHaveBeenCalledWith(id, { enabled: true, jsonData: {} });
     });
 
     it('should be possible to disable an app plugin', async () => {
@@ -579,7 +579,7 @@ describe('Plugin details page', () => {
       const name = 'Akumuli';
 
       // @ts-ignore
-      usePluginConfig.mockReturnValue({ value: { meta: { enabled: true, pinned: true, jsonData: {} } } });
+      usePluginConfig.mockReturnValue({ value: { meta: { enabled: true, jsonData: {} } } });
 
       const { queryByText, getByRole, user } = renderPluginDetails({
         id,
@@ -596,7 +596,7 @@ describe('Plugin details page', () => {
 
       // Check if the API request was initiated
       expect(updateAppPluginSettingsMock).toHaveBeenCalledTimes(1);
-      expect(updateAppPluginSettingsMock).toHaveBeenCalledWith(id, { enabled: false, pinned: false, jsonData: {} });
+      expect(updateAppPluginSettingsMock).toHaveBeenCalledWith(id, { enabled: false, jsonData: {} });
     });
 
     it('should not display versions tab for plugins not published to gcom', async () => {

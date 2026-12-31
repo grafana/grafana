@@ -7,7 +7,7 @@ import { alertRuleApi } from '../../api/alertRuleApi';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, fileAndTerraformExportProviders } from './providers';
 interface MuteTimingsExporterPreviewProps {
   exportFormat: ExportFormats;
   onClose: () => void;
@@ -27,7 +27,7 @@ const GrafanaMuteTimingsExporterPreview = ({ exportFormat, onClose }: MuteTiming
   }
   return (
     <FileExportPreview
-      format={exportFormat}
+      provider={fileAndTerraformExportProviders[exportFormat]}
       textDefinition={muteTimingsDefinition}
       downloadFileName={downloadFileName}
       onClose={onClose}
@@ -55,7 +55,7 @@ const GrafanaMuteTimingExporterPreview = ({
   }
   return (
     <FileExportPreview
-      format={exportFormat}
+      provider={fileAndTerraformExportProviders[exportFormat]}
       textDefinition={muteTimingsDefinition}
       downloadFileName={downloadFileName}
       onClose={onClose}
@@ -74,7 +74,7 @@ export const GrafanaMuteTimingsExporter = ({ onClose, muteTimingName }: GrafanaM
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onClose={onClose}
-      formatProviders={Object.values(allGrafanaExportProviders)}
+      formatProviders={Object.values(fileAndTerraformExportProviders)}
     >
       {muteTimingName ? (
         <GrafanaMuteTimingExporterPreview exportFormat={activeTab} onClose={onClose} muteTimingName={muteTimingName} />

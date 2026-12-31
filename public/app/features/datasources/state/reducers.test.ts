@@ -29,12 +29,9 @@ const mockPlugin = () =>
   ({
     defaultNavUrl: 'defaultNavUrl',
     enabled: true,
-    hasUpdate: true,
     id: 'id',
     info: {} as PluginMetaInfo,
-    latestVersion: 'latestVersion',
     name: 'name',
-    pinned: true,
     type: PluginType.datasource,
     module: 'path/to/module',
   }) as PluginMeta;

@@ -21,9 +21,10 @@ var (
 
 var _ LegacyUserPermissionsClient = (*LegacyClient)(nil)
 
-// LegacyGetUserPermissions implements the embedded-only compatibility contract.
-// It deliberately bypasses the client cache: cache ownership and invalidation
-// belong to the embedded loader. The caller is a service, not the target user.
+// LegacyGetUserPermissions implements the legacy compatibility contract for the
+// embedded and the remote server. It deliberately bypasses the client cache:
+// cache ownership and invalidation belong to the server's loader. The caller is
+// a service, not the target user.
 // Client checks do not replace server-side authentication and scope validation.
 func (c *LegacyClient) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req LegacyGetUserPermissionsRequest) (LegacyGetUserPermissionsResponse, error) {
 	ctx, span := c.tracer.Start(ctx, "LegacyClient.LegacyGetUserPermissions")

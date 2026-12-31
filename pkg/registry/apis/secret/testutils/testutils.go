@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/dgraph-io/badger/v4"
-	"github.com/madflojo/testcerts"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -40,6 +39,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/secret/metadata"
 	"github.com/grafana/grafana/pkg/storage/secret/migrator"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/util/testutil/testcerts"
 )
 
 type SetupConfig struct {
@@ -432,39 +432,9 @@ func CreateOBOAuthContext(
 	return types.WithAuthInfo(ctx, requester)
 }
 
-type TestCertPaths struct {
-	ClientCert string
-	ClientKey  string
-	ServerCert string
-	ServerKey  string
-	CA         string
-}
+type TestCertPaths = testcerts.MTLSFiles
 
 func CreateX509TestDir(t *testing.T) TestCertPaths {
 	t.Helper()
-
-	tmpDir := t.TempDir()
-
-	ca := testcerts.NewCA()
-	caCertFile, _, err := ca.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	serverKp, err := ca.NewKeyPair("localhost")
-	require.NoError(t, err)
-
-	serverCertFile, serverKeyFile, err := serverKp.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	clientKp, err := ca.NewKeyPair()
-	require.NoError(t, err)
-	clientCertFile, clientKeyFile, err := clientKp.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	return TestCertPaths{
-		ClientCert: clientCertFile.Name(),
-		ClientKey:  clientKeyFile.Name(),
-		ServerCert: serverCertFile.Name(),
-		ServerKey:  serverKeyFile.Name(),
-		CA:         caCertFile.Name(),
-	}
+	return testcerts.WriteMTLSFiles(t)
 }

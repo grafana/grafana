@@ -1009,6 +1009,13 @@ func NewMapperRegistry() MapperRegistry {
 			// No actionSetMapping — dashboard action sets don't apply to org-level annotations.
 			"annotations": newResourceTranslation("annotations", "type", false, nil),
 		},
+		// The comments app authorizes each request itself, by the kind of the comment's target, and checks
+		// the target in admission. Storage cannot see the target, so it only asks for a kind-neutral action
+		// without a scope. Every kind's comment role grants comments:read / comments:write, so adding a
+		// kind (dashboards, ...) needs no change here: only a per-target entry such as "notebooks/comments".
+		"comments.grafana.app": {
+			"comments": newUnscopedTranslation("comments", "comments:read", "comments:write", "comments:write"),
+		},
 		"setting.grafana.app": {
 			"settings": newSettingsTranslation(),
 		},

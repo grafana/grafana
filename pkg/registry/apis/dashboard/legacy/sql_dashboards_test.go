@@ -58,9 +58,15 @@ func TestMigrateLibraryPanelPages(t *testing.T) {
 				},
 			}, nil
 		case 10:
-			return &dashboardV0.LibraryPanelList{
-				Items: []dashboardV0.LibraryPanel{{ObjectMeta: metav1.ObjectMeta{Name: "third"}}},
-			}, nil
+			item, err := parseLibraryPanelRow(panel{
+				ID: 9, UID: "third", Name: "Library title", Type: "text",
+				Model: json.RawMessage(`{
+					"type":"text","title":"Display title","options":{"content":"hello"},
+					"transformations":[{"id":"organize","options":{}}]
+				}`),
+			})
+			require.NoError(t, err)
+			return &dashboardV0.LibraryPanelList{Items: []dashboardV0.LibraryPanel{item}}, nil
 		default:
 			t.Fatalf("unexpected cursor: %d", query.LastID)
 			return nil, nil
@@ -82,13 +88,20 @@ func TestMigrateLibraryPanelPages(t *testing.T) {
 		stream.requests[1].Key.Name,
 		stream.requests[2].Key.Name,
 	})
+	require.Equal(t, resourcepb.BulkRequest_MODIFIED, stream.requests[1].Action)
 	for _, req := range stream.requests {
 		require.Equal(t, "org-7", req.Key.Namespace)
 		var panel dashboardV0.LibraryPanel
 		require.NoError(t, json.Unmarshal(req.Value, &panel))
 		require.Equal(t, "org-7", panel.Namespace)
+		if req.Key.Name == "third" {
+			require.Equal(t, "Library title", panel.Spec.Title)
+			require.Equal(t, "Display title", panel.Spec.PanelTitle)
+			require.NotNil(t, panel.Status)
+			require.Equal(t, []any{map[string]any{"id": "organize", "options": map[string]any{}}}, panel.Status.Missing.Object["transformations"])
+			require.Equal(t, &panel.Status.Missing, panel.Spec.AdditionalProperties)
+		}
 	}
-	require.Equal(t, resourcepb.BulkRequest_MODIFIED, stream.requests[1].Action)
 }
 
 func TestMigrateLibraryPanelPagesRejectsInvalidCursor(t *testing.T) {

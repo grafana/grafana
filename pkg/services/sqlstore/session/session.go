@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
@@ -15,11 +16,17 @@ type Session interface {
 }
 
 type SessionDB struct {
-	sqlxdb *sqlx.DB
+	sqlxdb             *sqlx.DB
+	transactionContext bool
 }
 
 func GetSession(sqlxdb *sqlx.DB) *SessionDB {
 	return &SessionDB{sqlxdb: sqlxdb}
+}
+
+// GetSessionWithTransactionContext binds each WithTransaction transaction to its caller context.
+func GetSessionWithTransactionContext(sqlxdb *sqlx.DB) *SessionDB {
+	return &SessionDB{sqlxdb: sqlxdb, transactionContext: true}
 }
 
 func (gs *SessionDB) Get(ctx context.Context, dest any, query string, args ...any) error {
@@ -52,15 +59,32 @@ func (gs *SessionDB) Beginx() (*SessionTx, error) {
 }
 
 func (gs *SessionDB) WithTransaction(ctx context.Context, callback func(*SessionTx) error) error {
-	// Instead of begin a transaction, we need to check the transaction in context, if it exists,
-	// we can reuse it.
-	tx, err := gs.Beginx()
+	var tx *SessionTx
+	var err error
+	if gs.transactionContext {
+		var sqlxtx *sqlx.Tx
+		sqlxtx, err = gs.sqlxdb.BeginTxx(ctx, nil)
+		tx = &SessionTx{sqlxtx: sqlxtx}
+	} else {
+		tx, err = gs.Beginx()
+	}
 	if err != nil {
 		return err
+	}
+	if gs.transactionContext {
+		// Roll back if the callback exits without completing the transaction.
+		defer func() { _ = tx.sqlxtx.Rollback() }()
 	}
 	err = callback(tx)
 	if err != nil {
 		if rbErr := tx.sqlxtx.Rollback(); rbErr != nil {
+			if gs.transactionContext {
+				// Cancellation can cause database/sql to roll back before the callback returns.
+				if errors.Is(rbErr, sql.ErrTxDone) {
+					return err
+				}
+				return errors.Join(err, fmt.Errorf("rollback transaction: %w", rbErr))
+			}
 			return fmt.Errorf("tx err: %v, rb err: %v", err, rbErr)
 		}
 		return err

@@ -18,33 +18,14 @@ import (
 // schema, which refers to it as the kind schemas the app-sdk generates do.
 const settingsSpecSchemaName = "spec"
 
-// withPluginSchema adds to the settings manifest's Settings kind and version
-// what the plugin's schema for the settings API version describes, so the
-// manifest publishes it as the settings API does: the settings spec, with
-// enabled next to jsonData as the schema defines it (any object when it does
-// not), its secure values, and the routes below the resources subresource
-// with the components they refer to. What the settings manifest's foundation
-// declares is kept: a route, or a component, it declares under the same name
-// is not replaced.
-//
-// Only resource routes are taken from the schema. A proxy route must say
-// where it forwards to, which the schema does not.
-func withPluginSchema(kind *app.ManifestVersionKind, version *app.ManifestVersion, resources map[string]spec3.PathProps, schema *pluginschema.PluginSchema) error {
+// withPluginSchema adds resource routes and components from the legacy schema.
+// The app manifest takes precedence over the schema.
+func withPluginSchema(version *app.ManifestVersion, resources map[string]spec3.PathProps, schema *pluginschema.PluginSchema) error {
+	if schema.IsZero() || schema.Routes.IsZero() {
+		return nil
+	}
 	var errs []error
-	var settings *pluginschema.Settings
-	if schema != nil {
-		settings = schema.SettingsSchema
-	}
-	if err := withSettingsSchema(kind, settings); err != nil {
-		errs = append(errs, fmt.Errorf("the settings schema is left out: %w", err))
-	}
-	if schema.IsZero() {
-		return errors.Join(errs...)
-	}
 	routes := schema.Routes
-	if routes.IsZero() {
-		return errors.Join(errs...)
-	}
 	for _, path := range slices.Sorted(maps.Keys(routes.Paths)) {
 		item := routes.Paths[path]
 		if item == nil || !IsBelow(path, "/resources") {

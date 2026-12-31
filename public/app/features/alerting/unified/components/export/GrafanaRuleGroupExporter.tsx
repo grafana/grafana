@@ -7,7 +7,7 @@ import { alertRuleApi } from '../../api/alertRuleApi';
 
 import { FileExportPreview } from './FileExportPreview';
 import { GrafanaExportDrawer } from './GrafanaExportDrawer';
-import { type ExportFormats, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, fileAndTerraformExportProviders } from './providers';
 
 interface GrafanaRuleGroupExporterProps {
   folderUid: string;
@@ -24,7 +24,7 @@ export function GrafanaRuleGroupExporter({ folderUid, groupName, onClose }: Graf
       activeTab={activeTab}
       onTabChange={setActiveTab}
       onClose={onClose}
-      formatProviders={Object.values(allGrafanaExportProviders)}
+      formatProviders={Object.values(fileAndTerraformExportProviders)}
     >
       <GrafanaRuleGroupExportPreview
         folderUid={folderUid}
@@ -61,7 +61,7 @@ function GrafanaRuleGroupExportPreview({
 
   return (
     <FileExportPreview
-      format={exportFormat}
+      provider={fileAndTerraformExportProviders[exportFormat]}
       textDefinition={ruleGroupTextDefinition}
       downloadFileName={groupName}
       onClose={onClose}

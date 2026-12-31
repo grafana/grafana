@@ -167,7 +167,7 @@ func Test_ValidateKey(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		err := client.ValidateKey(ctx, session)
 		require.NoError(t, err)
@@ -202,7 +202,7 @@ func Test_ValidateKey(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		err := client.ValidateKey(ctx, session)
 		require.Error(t, err)
@@ -255,7 +255,7 @@ func Test_StartSnapshot(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		resp, err := client.StartSnapshot(ctx, session, cloudmigration.EncryptionAlgoNacl)
 		require.NoError(t, err)
@@ -292,7 +292,7 @@ func Test_StartSnapshot(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		resp, err := client.StartSnapshot(ctx, session, cloudmigration.EncryptionAlgoNacl)
 		require.Error(t, err)
@@ -341,7 +341,7 @@ func Test_GetSnapshotStatus(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		g, gctx := errgroup.WithContext(ctx)
 		for range runtime.NumCPU() * 2 { // run a couple of concurrent requests to check for race condition.
@@ -390,7 +390,7 @@ func Test_GetSnapshotStatus(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		resp, err := client.GetSnapshotStatus(ctx, session, snapshot, 0)
 		require.Error(t, err)
@@ -438,7 +438,7 @@ func Test_CreatePresignedUploadUrl(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		url, err := client.CreatePresignedUploadUrl(ctx, session, snapshot)
 		require.NoError(t, err)
@@ -478,7 +478,7 @@ func Test_CreatePresignedUploadUrl(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		url, err := client.CreatePresignedUploadUrl(ctx, session, snapshot)
 		require.Error(t, err)
@@ -524,7 +524,7 @@ func Test_ReportEvent(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		client.ReportEvent(ctx, session, event)
 
@@ -555,7 +555,7 @@ func Test_ReportEvent(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		client.ReportEvent(ctx, cloudmigration.CloudMigrationSession{}, event)
 
@@ -596,7 +596,7 @@ func Test_ReportEvent(t *testing.T) {
 			},
 		}
 		logger := &logtest.Fake{}
-		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: http.DefaultClient}
+		client := gmsClientImpl{cfg: cfg, log: logger, httpClient: server.Client()}
 
 		client.ReportEvent(ctx, session, event)
 

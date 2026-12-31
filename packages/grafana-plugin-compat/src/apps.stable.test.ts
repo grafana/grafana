@@ -22,7 +22,7 @@ const mockStableGetPluginSettings = jest.mocked(stableGetPluginSettings);
 const mockStableUpdateAppPluginSettings = jest.mocked(stableUpdateAppPluginSettings);
 const mockStableGetAppPluginHealth = jest.mocked(stableGetAppPluginHealth);
 const mockStableCallAppPluginProxy = jest.mocked(stableCallAppPluginProxy);
-const mockData: Partial<PluginMeta> = { enabled: true, pinned: true };
+const mockData: Partial<PluginMeta> = { enabled: true };
 const result: HealthCheckResult = { status: HealthStatus.OK, message: 'All good', details: { set: true } };
 
 describe('getPluginSettings', () => {

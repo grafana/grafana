@@ -43,8 +43,8 @@ type DB interface {
 	InTransaction(ctx context.Context, fn func(ctx context.Context) error) error
 	// Quote wraps an identifier so that it cannot be mistaken for an SQL keyword.
 	Quote(value string) string
-	// RecursiveQueriesAreSupported runs a dummy recursive query and it returns true
-	// if the query runs successfully or false if it fails with mysqlerr.ER_PARSE_ERROR error or any other error
+	// RecursiveQueriesAreSupported probes the database with a recursive query.
+	// MySQL parse and unsupported-feature errors report lack of support. Other failures return an error.
 	RecursiveQueriesAreSupported() (bool, error)
 }
 

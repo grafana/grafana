@@ -79,7 +79,7 @@ func TestLegacyCheckActionRestrictionParity(t *testing.T) {
 						require.Equal(t, tc.allowed, local)
 						req := legacyclient.LegacyCheckRequest{Namespace: "org-12", Subject: requester.GetUID(), Evaluator: tc.evaluator, SkipScopeResolution: true}
 						req.Restriction = &legacyclient.LegacyActionRestriction{Actions: slices.Sorted(maps.Keys(effective))}
-						req.RequesterOrgID = ptr.To(orgID)
+						req.RequesterOrgID = new(orgID)
 						permissions.queries = nil
 						allowed, err := client.LegacyCheck(t.Context(), req)
 						require.NoError(t, err)
@@ -141,7 +141,7 @@ func TestLegacyCheckResolverActionRestriction(t *testing.T) {
 
 				req := legacyclient.LegacyCheckRequest{Namespace: "org-12", RequesterOrgID: ptr.To[int64](12), Subject: "user:checked-user", Evaluator: accesscontrol.EvalPermission("library.panels:read", "library.panels:uid:panel"), Restriction: &legacyclient.LegacyActionRestriction{Actions: actions}}
 				if global {
-					req.RequesterOrgID = ptr.To(int64(accesscontrol.GlobalOrgID))
+					req.RequesterOrgID = new(int64(accesscontrol.GlobalOrgID))
 				}
 				allowed, err := newEmbeddedLegacyCheckTestClient(t, service).LegacyCheck(t.Context(), req)
 				require.Equal(t, delegateFolders, allowed)

@@ -46,7 +46,23 @@ On the **Contact Points** tab, you can:
 Contact points are assigned to a [specific Alertmanager](/docs/grafana/<GRAFANA_VERSION>/alerting/set-up/configure-alertmanager/) and cannot be used by notification policies in other Alertmanagers.
 {{< /admonition >}}
 
-## Protected fields
+{{< admonition type="caution" >}}
+
+When you save a Grafana-managed contact point in the UI, Grafana removes object properties whose values are `null` or an empty string (`""`).
+This applies even if you edit a different field or originally set the values through the API or an import.
+Grafana also removes these properties from nested objects, including objects in arrays. It keeps `null` and `""` when they are array elements themselves.
+
+{{< /admonition >}}
+
+## Secure and protected fields
+
+Secure fields control who can read a value. [Protected fields](#protected-fields) control who can change it. A field can be both, such as the Discord webhook URL in the Grafana integration (v1).
+
+### Secure fields
+
+Grafana encrypts secure fields, such as passwords and API keys, before storing them. The integration tables mark these fields as **secret**.
+
+### Protected fields
 
 For Grafana users, contact points may contain protected fields that require admin permissions to modify. Protected fields are sensitive configuration settings that affect where notifications are sent, such as:
 
@@ -65,37 +81,34 @@ The ability to modify protected fields is controlled by the RBAC action `alert.n
 
 ## Supported contact point integrations
 
-Each contact point integration has its own configuration options and setup process. The following list shows the contact point integrations supported by Grafana.
+Use Grafana integrations (v1) for new contact points. Grafana uses Legacy integrations (v0) when you [import an Alertmanager configuration](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/import-alertmanager-configuration/). A receiver is the Alertmanager equivalent of a contact point.
 
-{{< column-list >}}
-
-- [Alertmanager](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-alertmanager/)
-- [AWS SNS](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-amazon-sns/)
-- Cisco Webex Teams
-- DingDing
-- [Discord](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-discord/)
-- [Email](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-email/)
-- [Google Chat](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-google-chat/)
-- [Grafana IRM](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-irm/)
-- Kafka REST Proxy
-- [Jira](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-jira/)
-- Line
-- [Microsoft Teams](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-teams/)
-- [MQTT](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-mqtt/)
-- [Opsgenie](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-opsgenie/)
-- [PagerDuty](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/pager-duty/)
-- Pushover
-- Sensu Go
-- [Slack](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-slack/)
-- [Telegram](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-telegram/)
-- Threema Gateway
-- VictorOps
-- [Webhook](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/)
-- WeCom
-
-{{< /column-list >}}
-
-Some of the integrations above are not supported by Prometheus Alertmanager. For the list of supported integrations, refer to the [Prometheus Alertmanager receiver settings](https://prometheus.io/docs/alerting/latest/configuration/#receiver-integration-settings).
+| Integration                                                                                                                                 | Grafana (v1) | Legacy (v0) |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----------- |
+| [Alertmanager](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-alertmanager/) | ✓            | —           |
+| [AWS SNS](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-amazon-sns/)        | ✓            | ✓           |
+| [Cisco Webex Teams](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-webex/)   | ✓            | ✓           |
+| DingDing                                                                                                                                    | ✓            | —           |
+| [Discord](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-discord/)           | ✓            | ✓           |
+| [Email](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-email/)               | ✓            | ✓           |
+| [Google Chat](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-google-chat/)   | ✓            | —           |
+| [Grafana IRM](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-irm/)           | ✓            | —           |
+| [Jira](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-jira/)                 | ✓            | ✓           |
+| Kafka REST Proxy                                                                                                                            | ✓            | —           |
+| Line                                                                                                                                        | ✓            | —           |
+| [Microsoft Teams](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-teams/)     | ✓            | ✓           |
+| [MQTT](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-mqtt/)                 | ✓            | —           |
+| [Opsgenie](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-opsgenie/)         | ✓            | ✓           |
+| [PagerDuty](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/pager-duty/)                | ✓            | ✓           |
+| [Pushover](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-pushover/)         | ✓            | ✓           |
+| Sensu Go                                                                                                                                    | ✓            | —           |
+| [Slack](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-slack/)               | ✓            | ✓           |
+| [Telegram](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-telegram/)         | ✓            | ✓           |
+| Threema Gateway                                                                                                                             | ✓            | —           |
+| [VictorOps](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-victorops/)       | ✓            | ✓           |
+| [Webhook](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/)            | ✓            | ✓           |
+| [WeChat](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-wechat/)             | —            | ✓           |
+| [WeCom](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points/integrations/configure-wecom/)               | ✓            | —           |
 
 ## Allowlist notification source IP addresses
 
@@ -108,7 +121,7 @@ Complete the following steps to add a contact point.
 1. In the left-side menu, click **Alerts & IRM** and then **Alerting**.
 1. Click **Notification configuration**, then select the **Contact points** tab.
 1. From the **Choose Alertmanager** dropdown, select an Alertmanager. By default, **Grafana Alertmanager** is selected.
-1. Click **+ New contact point**.
+1. Click **New contact point**.
 1. Enter a descriptive name for the contact point.
 1. From **Integration**, select a type and fill out mandatory fields. For example, if you choose email, enter the email addresses. Or if you choose Slack, enter the Slack channel and users who should be contacted.
 1. Some [contact point integrations](#supported-contact-point-integrations), like email or Webhook, have optional settings. In **Optional settings**, specify additional settings for the selected contact point integration.

@@ -1,9 +1,17 @@
-import { createTheme, type Field, FieldType, type LinkModel } from '@grafana/data';
+import {
+  createTheme,
+  type Field,
+  FieldType,
+  getDisplayProcessor,
+  type LinkModel,
+  MappingType,
+  type ValueMapping,
+} from '@grafana/data';
 
 import { TableCellDisplayMode } from '../types';
 
 import { buildCellHeightMeasurers } from './cellHeightMeasurers';
-import { computeContentAwareColWidths, getPillMetrics, getTypographyContext } from './utils';
+import { computeContentAwareColWidths, getPillMetrics, getRowHeight, getTypographyContext } from './utils';
 
 describe('buildCellHeightMeasurers', () => {
   const theme = createTheme();
@@ -63,6 +71,41 @@ describe('buildCellHeightMeasurers', () => {
     expect(measurers![0].measure).toEqual(expect.any(Function));
     expect(measurers![0].measure('tag1,tag2', 100, fields[0], 0, 22)).toEqual(expect.any(Number));
     expect(measurers![0].fieldIdxs).toEqual([0]);
+    expect(measurers![0].rawValue).toBe(true);
+  });
+
+  it('measures a Pill option on a number field as text, matching the AutoCell fallback', () => {
+    const fields: Field[] = [
+      {
+        name: 'Level',
+        type: FieldType.number,
+        values: [1, 2],
+        config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+      },
+    ];
+    const measurers = buildCellHeightMeasurers(fields, ctx, theme);
+    // The Auto measurer carries the cheap estimate; the pill measurer does not.
+    expect(measurers).toHaveLength(1);
+    expect(measurers![0].estimate).toEqual(expect.any(Function));
+    expect(measurers![0].fieldIdxs).toEqual([0]);
+    expect(measurers![0].rawValue).toBeUndefined();
+  });
+
+  it('measures an other Pill column as pills regardless of values, as nested frames may differ on arrays', () => {
+    // Nested measurers come from the first frame, so a value-based check (e.g. for arrays)
+    // would not hold for later frames; only the pill measurer covers the column.
+    for (const values of [[{ a: 1 }], [['tag1', 'tag2']]]) {
+      const field: Field = {
+        name: 'Tags',
+        type: FieldType.other,
+        values,
+        config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+      };
+      const measurers = buildCellHeightMeasurers([field], ctx, theme)!;
+      expect(measurers).toHaveLength(1);
+      expect(measurers[0].rawValue).toBe(true);
+      expect(measurers[0].fieldIdxs).toEqual([0]);
+    }
   });
 
   it.each([
@@ -75,12 +118,12 @@ describe('buildCellHeightMeasurers', () => {
     const field: Field = {
       name: 'Tags',
       type: FieldType.string,
-      values: ['tag1,tag2'],
+      values: ['tag1', 'tag1,tag2'],
       config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
     };
     const measurers = buildCellHeightMeasurers([field], ctx, pillTheme)!;
     expect(measurers[0].measure('tag1', 1000, field, 0, 22)).toBe(singleHeight);
-    expect(measurers[0].measure('tag1,tag2', 1, field, 0, 22)).toBe(wrappedHeight);
+    expect(measurers[0].measure('tag1,tag2', 1, field, 1, 22)).toBe(wrappedHeight);
   });
 
   it('uses theme tag typography for refreshed pill measurements', () => {
@@ -88,6 +131,37 @@ describe('buildCellHeightMeasurers', () => {
     pillTheme.flags.visualDesignRefresh = true;
     pillTheme.typography.size.sm = '16px';
     expect(getPillMetrics(pillTheme)).toEqual({ fontSize: 16, height: 30, spacing: 16, gap: 4 });
+  });
+
+  it.each([
+    // 'a', 'b', 'c' pills (1px text + 12 spacing, 4 gap) fit one 50px line: 22 + 12 padding, clamped to 36.
+    { name: 'raw tokens without mappings', mappings: [], expected: 36 },
+    // Mapped labels (22, 25, 27px text + 12 spacing) each need their own 50px line: 3 * 22 + 2 * 4 + 12 padding.
+    {
+      name: 'mapped labels with value mappings',
+      mappings: [
+        {
+          type: MappingType.ValueToText,
+          options: {
+            a: { text: 'Production API service' },
+            b: { text: 'Staging background worker' },
+            c: { text: 'Customer analytics pipeline' },
+          },
+        } satisfies ValueMapping,
+      ],
+      expected: 86,
+    },
+  ])('sizes wrapped pill rows from the $name', ({ mappings, expected }) => {
+    const field: Field = {
+      name: 'Service',
+      type: FieldType.string,
+      values: ['a,b,c'],
+      config: { mappings, custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+    };
+    field.display = getDisplayProcessor({ field, theme });
+    const measurers = buildCellHeightMeasurers([field], ctx, theme);
+
+    expect(getRowHeight([field], { __index: 0, __depth: 0, Service: 'a,b,c' }, [50], 36, measurers)).toBe(expected);
   });
 
   it('sets up line counting for datalinks if present and wrapping is on', () => {

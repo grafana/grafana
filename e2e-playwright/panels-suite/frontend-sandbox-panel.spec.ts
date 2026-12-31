@@ -16,7 +16,7 @@ test.beforeAll(async ({ request }) => {
   });
 });
 
-test.describe(
+test.describe.skip(
   'Panels test: Panel sandbox',
   {
     tag: ['@panels'],

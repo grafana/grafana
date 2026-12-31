@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
+	kjson "k8s.io/apimachinery/pkg/util/json"
+
 	"github.com/grafana/grafana/pkg/api/routing"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/db"
@@ -127,7 +129,7 @@ func (l *LibraryElementService) GetAllElements(c context.Context, signedInUser i
 
 func (l *LibraryElementService) addUidToLibraryPanel(model []byte, newUid string) (json.RawMessage, error) {
 	var modelMap map[string]any
-	err := json.Unmarshal(model, &modelMap)
+	err := kjson.Unmarshal(model, &modelMap)
 	if err != nil {
 		return nil, err
 	}

@@ -23,7 +23,7 @@ var (
 	ErrPluginNotRegistered = errors.New("plugin not registered")
 )
 
-//go:generate mockgen -destination=mock.go -package=runstream github.com/grafana/grafana/apps/live/pkg/runstream ChannelLocalPublisher,NumLocalSubscribersGetter,StreamRunner,PluginContextGetter
+//go:generate go run go.uber.org/mock/mockgen -destination=mock.go -package=runstream github.com/grafana/grafana/apps/live/pkg/runstream ChannelLocalPublisher,NumLocalSubscribersGetter,StreamRunner,PluginContextGetter
 
 type ChannelLocalPublisher interface {
 	PublishLocal(channel string, data []byte) error

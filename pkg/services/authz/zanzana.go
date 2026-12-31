@@ -39,6 +39,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/infra/tracingsetting"
+	"github.com/grafana/grafana/pkg/modules"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	authzextv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
@@ -533,11 +534,12 @@ func (z *Zanzana) start(ctx context.Context) error {
 		)
 	}
 
-	z.handle, err = grpcserver.ProvideService(
+	z.handle, err = grpcserver.ProvideServiceWithComponent(
 		z.cfg,
 		authenticatorInterceptor,
 		z.tracer,
-		prometheus.DefaultRegisterer,
+		z.reg,
+		modules.ZanzanaServer,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create zanzana grpc server: %w", err)

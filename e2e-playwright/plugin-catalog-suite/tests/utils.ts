@@ -85,10 +85,21 @@ export async function assertInstallUninstallRoundtrip(page: Page, pluginId: stri
   await expect(installButton).toBeVisible();
 }
 
+// Logs the page's context in with a session of its own. The stored admin session is shared by every worker, and
+// their browsers rotate it about ten minutes into the run: requests still carrying the old token then get 401.
+export async function loginWithOwnSession(page: Page, credentials: { user: string; password: string }): Promise<void> {
+  const res = await page.request.post('/login', { data: credentials });
+  expect(res.ok(), `login returned ${res.status()}`).toBeTruthy();
+}
+
 // afterEach safety net: best-effort uninstall via both paths, ignoring 404s (already uninstalled / no CR).
-export async function resetInstalled(request: APIRequestContext, pluginId: string): Promise<void> {
+export async function resetInstalled(
+  request: APIRequestContext,
+  pluginId: string,
+  namespace = 'default'
+): Promise<void> {
   await request.post(`/api/plugins/${pluginId}/uninstall`).catch(() => undefined);
   await request
-    .delete(`/apis/plugins.grafana.app/v0alpha1/namespaces/default/plugins/${pluginId}`)
+    .delete(`/apis/plugins.grafana.app/v0alpha1/namespaces/${namespace}/plugins/${pluginId}`)
     .catch(() => undefined);
 }

@@ -3326,6 +3326,10 @@
               "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2alpha1.DashboardPanelKindOrLibraryPanelKind"
             }
           },
+          "hideControlsInKiosk": {
+            "description": "When set to true, dashboard controls are hidden when viewing the dashboard in kiosk mode.",
+            "type": "boolean"
+          },
           "layout": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind"
           },

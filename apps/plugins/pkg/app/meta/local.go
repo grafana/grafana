@@ -39,5 +39,5 @@ func (p *LocalProvider) Resolve(ctx context.Context, ref PluginRef) Resolution {
 	}
 
 	moduleHash := p.moduleHashCalc.ModuleHash(ctx, ref.ID, ref.Version)
-	return Found(pluginStorePluginToMeta(plugin, moduleHash), defaultLocalTTL)
+	return Found(PluginStorePluginToMeta(plugin, moduleHash), defaultLocalTTL)
 }

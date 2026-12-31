@@ -16,7 +16,6 @@ use (
 	./apps/custom
 	./apps/dashboard
 	./apps/dashvalidator
-	./apps/example
 	./apps/folder
 	./apps/iam
 	./apps/live
@@ -48,4 +47,5 @@ use (
 	./pkg/storage/unified/resourceclient
 	./pkg/storage/unified/resourcepb
 	./pkg/util/sqlite
+	./pkg/util/swrcache
 )

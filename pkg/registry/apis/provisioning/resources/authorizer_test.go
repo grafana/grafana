@@ -500,7 +500,7 @@ func testAuthorizeResourceReadExistingAncestor(t *testing.T, gvr schema.GroupVer
 				if id == tt.lookupErrorID {
 					getErr = lookupErr
 				}
-				folderClient.On("Get", isProvisioning, id, metav1.GetOptions{}, []string(nil)).Return(obj, getErr).
+				folderClient.On("Get", isProvisioning, id, metav1.GetOptions{}).Return(obj, getErr).
 					Run(func(args mock.Arguments) { probes = append(probes, args.String(1)) }).Once()
 			}
 			clients := NewMockResourceClients(t)
@@ -733,7 +733,7 @@ func TestAuthorizeResourcePreview_SkipsUnrelatedAncestors(t *testing.T) {
 					folderClient.Test(t)
 					t.Cleanup(func() { folderClient.AssertExpectations(t) })
 					var probes []string
-					folderClient.On("Get", mock.Anything, decoyID, metav1.GetOptions{}, []string(nil)).Return(decoy, nil).
+					folderClient.On("Get", mock.Anything, decoyID, metav1.GetOptions{}).Return(decoy, nil).
 						Run(func(args mock.Arguments) { probes = append(probes, args.String(1)) }).Once()
 					wantProbes := []string{decoyID}
 					canAuthorize := !tt.root
@@ -744,7 +744,7 @@ func TestAuthorizeResourcePreview_SkipsUnrelatedAncestors(t *testing.T) {
 						if tt.skipParent {
 							parentPath = "elsewhere/"
 						}
-						folderClient.On("Get", mock.Anything, parentID, metav1.GetOptions{}, []string(nil)).
+						folderClient.On("Get", mock.Anything, parentID, metav1.GetOptions{}).
 							Return(newManagedAncestorFolder(t, cfg, parentID, parentPath), nil).
 							Run(func(args mock.Arguments) { probes = append(probes, args.String(1)) }).Once()
 						wantProbes = append(wantProbes, parentID)
@@ -760,7 +760,7 @@ func TestAuthorizeResourcePreview_SkipsUnrelatedAncestors(t *testing.T) {
 								} else {
 									root = newManagedAncestorFolder(t, cfg, authorizationFolder, "")
 								}
-								folderClient.On("Get", mock.Anything, authorizationFolder, metav1.GetOptions{}, []string(nil)).
+								folderClient.On("Get", mock.Anything, authorizationFolder, metav1.GetOptions{}).
 									Return(root, rootErr).
 									Run(func(args mock.Arguments) { probes = append(probes, args.String(1)) }).Once()
 								wantProbes = append(wantProbes, authorizationFolder)
@@ -976,7 +976,7 @@ func TestAuthorizeResourcePreview_MatchingPRMetadataRetainsSourceCheck(t *testin
 			folderClient.Test(t)
 			t.Cleanup(func() { folderClient.AssertExpectations(t) })
 			found := false
-			folderClient.On("Get", mock.Anything, ancestor, metav1.GetOptions{}, []string(nil)).
+			folderClient.On("Get", mock.Anything, ancestor, metav1.GetOptions{}).
 				Return(newManagedAncestorFolder(t, cfg, ancestor, "team/new/"), nil).Run(func(mock.Arguments) { found = true }).Once()
 			denied := apierrors.NewForbidden(gvr.GroupResource(), parsed.Existing.GetName(), errors.New("no source access"))
 			access := auth.NewMockAccessChecker(t)
@@ -1152,7 +1152,7 @@ func TestAuthorizeResourcePreview_StopsOnWrappedAccessErrors(t *testing.T) {
 							obj = nil
 							lookupErr = apierrors.NewNotFound(FolderResource.GroupResource(), id)
 						}
-						call := folders.On("Get", isProvisioning, id, metav1.GetOptions{}, []string(nil)).Return(obj, lookupErr).
+						call := folders.On("Get", isProvisioning, id, metav1.GetOptions{}).Return(obj, lookupErr).
 							Run(func(args mock.Arguments) { probed = append(probed, args.String(1)) })
 						if id == destination || (id == parent && !tt.destinationExists) {
 							call.Once()

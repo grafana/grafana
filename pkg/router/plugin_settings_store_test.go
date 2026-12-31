@@ -12,7 +12,7 @@ import (
 	claims "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
@@ -53,7 +53,7 @@ func TestPluginSettingsStoreProvider(t *testing.T) {
 			}{}
 			deps.Unified = &resource.MockResourceClient{}
 			deps.AccessControl = &actest.FakeAccessControl{ExpectedEvaluate: true}
-			client := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+			client := func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 				return struct{ plugins.Client }{}, nil, nil
 			}
 			for _, id := range []string{"example-app", "other-app"} {
@@ -106,7 +106,7 @@ func TestPluginSettingsStoreProviderFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			backend, err := newPluginSettingsBackend(definition.PluginDefinition{
 				JSONData: plugins.JSONData{ID: "example-app", Type: plugins.TypeApp},
-			}, func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+			}, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 				return struct{ plugins.Client }{}, nil, nil
 			}, PluginDependencies{Settings: SettingsDependencies{
 				LegacyStore: func(ctx context.Context, id string) (grafanarest.Storage, error) {

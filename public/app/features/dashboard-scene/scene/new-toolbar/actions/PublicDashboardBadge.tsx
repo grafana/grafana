@@ -3,7 +3,6 @@ import { css } from '@emotion/css';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-import { useFlagDashboardsPublicDashboardBadgeFromApi } from '@grafana/runtime/internal';
 import { Badge, useStyles2 } from '@grafana/ui';
 import { useGetPublicDashboardQuery } from 'app/features/dashboard/api/publicDashboardApi';
 
@@ -14,34 +13,15 @@ export const PublicDashboardBadge = ({ dashboard }: ToolbarActionProps) => {
     return null;
   }
 
-  return (
-    <PublicDashboardBadgeInternal
-      uid={dashboard.state.uid}
-      hasPublicDashboard={dashboard.state.meta.publicDashboardEnabled}
-    />
-  );
+  return <PublicDashboardBadgeInternal uid={dashboard.state.uid} />;
 };
 
-function PublicDashboardBadgeInternal({ uid, hasPublicDashboard }: { uid: string; hasPublicDashboard?: boolean }) {
-  // When enabled, always call the public dashboard API to check if the dashboard is a public dashboard
-  // and decouple the usage of `meta.publicDashboardEnabled`
-  const fromApi = useFlagDashboardsPublicDashboardBadgeFromApi();
-
-  const { data: publicDashboard, isError } = useGetPublicDashboardQuery(uid, {
-    skip: !fromApi && hasPublicDashboard !== undefined && !hasPublicDashboard,
-  });
+function PublicDashboardBadgeInternal({ uid }: { uid: string }) {
+  const { data: publicDashboard, isError } = useGetPublicDashboardQuery(uid);
   const styles = useStyles2(getStyles);
 
   // RTK Query keeps the last successful data after a failed refetch.
-  const isPublicInApi = !isError && !!publicDashboard;
-  let showBadge: boolean;
-  if (fromApi) {
-    showBadge = isPublicInApi;
-  } else {
-    showBadge = hasPublicDashboard !== undefined ? hasPublicDashboard : isPublicInApi;
-  }
-
-  if (!showBadge) {
+  if (isError || !publicDashboard) {
     return null;
   }
 

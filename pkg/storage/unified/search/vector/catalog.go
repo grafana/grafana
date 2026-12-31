@@ -103,7 +103,7 @@ func (b *pgvectorBackend) EnsureCollectionWithScope(ctx context.Context, group, 
 		return b.ensureStoredCollection(ctx, c, isExternal, scope)
 	}
 
-	for candidate := uint32(0); candidate < maxCollectionKeyCandidates; candidate++ {
+	for candidate := range uint32(maxCollectionKeyCandidates) {
 		if err := ctx.Err(); err != nil {
 			return Collection{}, fmt.Errorf("provision collection %s/%s: %w", group, resource, err)
 		}

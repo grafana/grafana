@@ -111,6 +111,11 @@ func (s *elasticsearchAdapter) ListDocumentRefs(req *enginepb.ListDocumentRefsRe
 		body["pit"] = elasticsearchObject{"id": pit.ID, "keep_alive": documentRefsPITTTL}
 		var page documentRefsPage
 		if err := s.backend.JSON(ctx, http.MethodPost, "/_search?allow_partial_search_results=false", body, &page); err != nil {
+			// A missing point in time does not mean the index is missing.
+			var httpErr *HTTPError
+			if errors.As(err, &httpErr) && httpErr.Status == http.StatusNotFound {
+				return status.Error(codes.Unavailable, "Elasticsearch point-in-time search context is no longer available")
+			}
 			return elasticsearchRPCError(err)
 		}
 		if page.PITID != "" {

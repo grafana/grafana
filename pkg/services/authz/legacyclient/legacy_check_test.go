@@ -272,11 +272,11 @@ func TestClient_LegacyCheckRequest(t *testing.T) {
 			name: "NoOrgID remains distinct from organization evaluation",
 			req: LegacyCheckRequest{
 				Namespace: "stacks-123", Subject: "user:checked-user", Evaluator: accesscontrol.EvalPermission("users:read"),
-				RequesterOrgID: proto.Int64(accesscontrol.NoOrgID),
+				RequesterOrgID: new(accesscontrol.NoOrgID),
 			},
 			want: &authzextv1.LegacyCheckRequest{
 				Namespace: "stacks-123", Subject: "user:checked-user", Expression: permission("users:read"),
-				RequesterOrgId: proto.Int64(accesscontrol.NoOrgID),
+				RequesterOrgId: new(accesscontrol.NoOrgID),
 			},
 		},
 	} {
@@ -325,9 +325,9 @@ func TestClient_LegacyCheckRequesterOrgID(t *testing.T) {
 		{name: "organization", namespace: "org-12", orgID: proto.Int64(12)},
 		{name: "cloud organization", namespace: "stacks-123", orgID: proto.Int64(1)},
 		{name: "global", namespace: "org-12", orgID: proto.Int64(accesscontrol.GlobalOrgID)},
-		{name: "no membership", namespace: "org-12", orgID: proto.Int64(accesscontrol.NoOrgID)},
+		{name: "no membership", namespace: "org-12", orgID: new(accesscontrol.NoOrgID)},
 		{name: "missing org forwarded for server validation", namespace: "org-12"},
-		{name: "invalid org forwarded for server validation", namespace: "org-12", orgID: proto.Int64(accesscontrol.NoOrgID - 1)},
+		{name: "invalid org forwarded for server validation", namespace: "org-12", orgID: new(accesscontrol.NoOrgID - 1)},
 		{name: "mismatched org forwarded for server validation", namespace: "org-13", orgID: proto.Int64(12)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
