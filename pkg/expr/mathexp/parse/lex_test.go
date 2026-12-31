@@ -90,6 +90,16 @@ var lexTests = []lexTest{
 		tMod,
 		tEOF,
 	}},
+	{"adjacent operators", "$A>-1&&!$B", []item{
+		{itemVar, 0, "$A"},
+		tGt,
+		tMinus,
+		{itemNumber, 0, "1"},
+		tAnd,
+		tNot,
+		{itemVar, 0, "$B"},
+		tEOF,
+	}},
 	{"numbers", "1 02 0x14 7.2 1e3 1.2e-4", []item{
 		{itemNumber, 0, "1"},
 		{itemNumber, 0, "02"},
@@ -121,6 +131,9 @@ var lexTests = []lexTest{
 	}},
 	{"single quote", "'single quote is invalid'", []item{
 		{itemError, 0, "invalid character: '"},
+	}},
+	{"invalid symbol", "&-1", []item{
+		{itemError, 0, "&"},
 	}},
 	{"invalid var", "$", []item{
 		{itemError, 0, "incomplete variable"},

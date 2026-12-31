@@ -64,6 +64,15 @@ func TestScalarExpr(t *testing.T) {
 			Results:   resultValuesNoErr(makeNumber("", nil, new(3.0))),
 		},
 		{
+			name:      "binary: number Op negative scalar, without spaces",
+			expr:      "$A>-3",
+			vars:      Vars{"A": resultValuesNoErr(makeNumber("temp", nil, new(2.0)))},
+			newErrIs:  assert.NoError,
+			execErrIs: assert.NoError,
+			resultIs:  assert.Equal,
+			Results:   resultValuesNoErr(makeNumber("", nil, new(1.0))),
+		},
+		{
 			name:      "binary: number Op Scalar",
 			expr:      "$A - 3",
 			vars:      Vars{"A": resultValuesNoErr(makeNumber("temp", nil, new(2.0)))},
