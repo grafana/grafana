@@ -136,6 +136,7 @@ describe('OptionPicker', () => {
       });
 
       expect(screen.getByRole('textbox')).toBeInTheDocument();
+      expect(screen.getByRole('textbox')).toHaveFocus();
       expect(screen.getByRole('textbox')).toHaveValue('');
       expect(
         screen.getByTestId(selectors.pages.Dashboard.SubMenu.submenuItemValueDropDownDropDown)
