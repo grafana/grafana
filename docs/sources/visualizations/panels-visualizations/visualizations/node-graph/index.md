@@ -273,3 +273,48 @@ Optional fields:
 | fixedY        | number        | Fixed y-coordinate for the node. If you use `fixedY`, all nodes must provide a value.                                                                                                                                                                                                                                                                                    |
 
 <!-- `isInstrumented` is not included here as it's only used internally at this time -->
+
+### Set field options
+
+The tables above reference `config.displayName`, `config.color.fixedColor`, and `field.config.color.mode`. Set these values in each field's `config` object when you build the data frame in your data source.
+
+The following example shows the field definitions for a node graph data frame, with these options set on the `config` object of each field.
+
+```json
+{
+  "fields": [
+    {
+      "name": "arc__success",
+      "type": "number",
+      "values": [0.7],
+      "config": {
+        "displayName": "Success rate",
+        "color": {
+          "fixedColor": "green",
+          "mode": "fixed"
+        }
+      }
+    },
+    {
+      "name": "detail__latency",
+      "type": "number",
+      "values": [42],
+      "config": {
+        "displayName": "Latency (ms)",
+        "unit": "ms"
+      }
+    }
+  ]
+}
+```
+
+Common field properties used by the node graph visualization:
+
+| Property                  | Description                                                                                                 |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `config.displayName`      | Readable label shown in the legend and context menu instead of the raw field name.                          |
+| `config.color.fixedColor` | Fixed color for `arc__*` fields (for example, `"green"`, `"red"`, `"#FF5733"`).                             |
+| `config.color.mode`       | Color mode for the `color` field. Use `"fixed"` for a single color or `"continuous-GrYlRd"` for a gradient. |
+| `config.unit`             | Unit displayed alongside numeric values (for example, `"ms"`, `"percent"`, `"bytes"`).                      |
+
+For more details about the data frame format, refer to [Data frames](https://grafana.com/developers/dataplane/).
