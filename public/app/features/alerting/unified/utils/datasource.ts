@@ -121,6 +121,21 @@ const grafanaAlertManagerDataSource: AlertManagerDataSource = {
 };
 
 /**
+ * The user can access the built-in Grafana Alertmanager if they have any one of the bundled permissions.
+ */
+export function hasBuiltInAlertmanagerReadAccess(): boolean {
+  return hasAnyPermission([
+    instancesPermissions.read.grafana,
+    notificationsPermissions.read.grafana,
+    silencesPermissions.read.grafana,
+    ...PERMISSIONS_CONTACT_POINTS,
+    ...PERMISSIONS_NOTIFICATION_POLICIES,
+    ...PERMISSIONS_TEMPLATES,
+    ...PERMISSIONS_TIME_INTERVALS,
+  ]);
+}
+
+/**
  * This method gets all alert managers that the user has access to and then split them into two groups:
  * 1. Internal alert managers
  * 2. External alert managers
@@ -134,21 +149,9 @@ export function getAlertManagerDataSourcesByPermission(permission: 'instance' | 
   const permissions = {
     instance: instancesPermissions.read,
     notification: notificationsPermissions.read,
-    silence: silencesPermissions.read,
   };
 
-  const builtinAlertmanagerPermissions = [
-    ...Object.values(permissions).flatMap((permissions) => permissions.grafana),
-    ...PERMISSIONS_CONTACT_POINTS,
-    ...PERMISSIONS_NOTIFICATION_POLICIES,
-    ...PERMISSIONS_TEMPLATES,
-    ...PERMISSIONS_TIME_INTERVALS,
-  ];
-
-  // anyOf: can access the internal alertmanager if any one of the bundled permissions is held
-  const hasPermissionsForInternalAlertmanager = hasAnyPermission(builtinAlertmanagerPermissions);
-
-  if (hasPermissionsForInternalAlertmanager) {
+  if (hasBuiltInAlertmanagerReadAccess()) {
     availableInternalDataSources.push(grafanaAlertManagerDataSource);
   }
 

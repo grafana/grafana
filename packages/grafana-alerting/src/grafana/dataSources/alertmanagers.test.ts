@@ -3,7 +3,9 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { config } from '@grafana/runtime';
 
 import {
+  GRAFANA_BUILT_IN_ALERTMANAGER,
   getAlertmanagerDataSources,
+  isGrafanaBuiltInAlertmanager,
   isVanillaPrometheusAlertmanager,
   isVanillaPrometheusAlertmanagerInSettings,
 } from './alertmanagers';
@@ -109,5 +111,20 @@ describe('isVanillaPrometheusAlertmanagerInSettings', () => {
     ['unknown', false],
   ])('for the data source %s, returns %s', (name, expected) => {
     expect(isVanillaPrometheusAlertmanagerInSettings(name)).toBe(expected);
+  });
+});
+
+describe('isGrafanaBuiltInAlertmanager', () => {
+  it('is true for the built-in Alertmanager', () => {
+    expect(isGrafanaBuiltInAlertmanager(GRAFANA_BUILT_IN_ALERTMANAGER)).toBe(true);
+  });
+
+  it('is false for an Alertmanager data source with the uid and name grafana', async () => {
+    setupDataSources(alertmanager('grafana'));
+
+    const [dataSource] = await getAlertmanagerDataSources();
+
+    expect(dataSource.uid).toBe('grafana');
+    expect(isGrafanaBuiltInAlertmanager(dataSource)).toBe(false);
   });
 });
