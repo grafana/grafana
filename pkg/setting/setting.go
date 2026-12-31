@@ -293,7 +293,9 @@ type Cfg struct {
 	CSPReportOnlyTemplate string
 	// FormActionAdditionalHosts is the list of additional hostnames for the CSP form-action directive.
 	// These are appended to the template; 'self' should be in the template itself.
-	FormActionAdditionalHosts       []string
+	FormActionAdditionalHosts []string
+	// AllowEmbeddingHosts is the list of hostnames for the CSP frame-ancestors directive ($ALLOW_EMBEDDING_HOSTS).
+	AllowEmbeddingHosts             []string
 	EnableFrontendSandboxForPlugins []string
 	DisableGravatar                 bool
 	GravatarURL                     string
@@ -2154,6 +2156,7 @@ func readSecuritySettings(iniFile *ini.File, cfg *Cfg) error {
 	cfg.CSPReportOnlyEnabled = security.Key("content_security_policy_report_only").MustBool(false)
 	cfg.CSPReportOnlyTemplate = security.Key("content_security_policy_report_only_template").MustString("")
 	cfg.FormActionAdditionalHosts = security.Key("form_action_additional_hosts").Strings(" ")
+	cfg.AllowEmbeddingHosts = security.Key("allow_embedding_hosts").Strings(" ")
 
 	if cfg.CSPEnabled && cfg.CSPTemplate == "" {
 		return fmt.Errorf("enabling content_security_policy requires a content_security_policy_template configuration")

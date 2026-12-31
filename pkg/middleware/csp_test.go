@@ -1,9 +1,17 @@
 package middleware
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/services/contexthandler/ctxkey"
+	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestReplacePolicyVariables(t *testing.T) {
@@ -63,5 +71,50 @@ func TestReplacePolicyVariables(t *testing.T) {
 		template := "script-src 'self' $NONCE; connect-src ws://$ROOT_PATH; frame-ancestors $ALLOW_EMBEDDING_HOSTS; form-action 'self' $FORM_ACTION_ADDITIONAL_HOSTS"
 		result := ReplacePolicyVariables(template, "https://grafana.example.com/", hosts, "testnonce")
 		assert.Equal(t, "script-src 'self' 'nonce-testnonce'; connect-src ws://grafana.example.com/; frame-ancestors embed.example.com; form-action 'self' login.example.com", result)
+	})
+}
+
+func TestContentSecurityPolicyMiddleware(t *testing.T) {
+	t.Run("passes AllowEmbeddingHosts to CSP and CSP-Report-Only headers", func(t *testing.T) {
+		cfg := setting.NewCfg()
+		cfg.AppURL = "https://grafana.example.com/"
+		cfg.CSPEnabled = true
+		cfg.CSPTemplate = "frame-ancestors $ALLOW_EMBEDDING_HOSTS; form-action 'self' $FORM_ACTION_ADDITIONAL_HOSTS"
+		cfg.CSPReportOnlyEnabled = true
+		cfg.CSPReportOnlyTemplate = "frame-ancestors $ALLOW_EMBEDDING_HOSTS"
+		cfg.AllowEmbeddingHosts = []string{"portal.example.com", "wiki.example.com"}
+		cfg.FormActionAdditionalHosts = []string{"login.example.com"}
+
+		mw := ContentSecurityPolicy(cfg, log.NewNopLogger())
+		handler := mw(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			rw.WriteHeader(http.StatusOK)
+		}))
+
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req = req.WithContext(context.WithValue(req.Context(), ctxkey.Key{}, &contextmodel.ReqContext{}))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		assert.Equal(t, "frame-ancestors portal.example.com wiki.example.com; form-action 'self' login.example.com", rec.Header().Get("Content-Security-Policy"))
+		assert.Equal(t, "frame-ancestors portal.example.com wiki.example.com", rec.Header().Get("Content-Security-Policy-Report-Only"))
+	})
+
+	t.Run("defaults $ALLOW_EMBEDDING_HOSTS to 'none' when AllowEmbeddingHosts is empty", func(t *testing.T) {
+		cfg := setting.NewCfg()
+		cfg.AppURL = "https://grafana.example.com/"
+		cfg.CSPEnabled = true
+		cfg.CSPTemplate = "frame-ancestors $ALLOW_EMBEDDING_HOSTS"
+
+		mw := ContentSecurityPolicy(cfg, log.NewNopLogger())
+		handler := mw(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			rw.WriteHeader(http.StatusOK)
+		}))
+
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req = req.WithContext(context.WithValue(req.Context(), ctxkey.Key{}, &contextmodel.ReqContext{}))
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		assert.Equal(t, "frame-ancestors 'none'", rec.Header().Get("Content-Security-Policy"))
 	})
 }
