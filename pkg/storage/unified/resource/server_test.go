@@ -137,7 +137,7 @@ func TestSimpleServer(t *testing.T) {
 		require.NotNil(t, failure)
 		require.Equal(t, "name is reserved", failure.Message)
 
-		event, failure := srv.newEvent(ctx, user, key, 100, value, value)
+		event, failure := srv.newEvent(ctx, user, key, 100, value, &BackendReadResponse{Value: value, ResourceVersion: 100})
 		require.Nil(t, failure)
 		require.NotNil(t, event)
 	})

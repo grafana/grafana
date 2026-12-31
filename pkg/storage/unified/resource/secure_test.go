@@ -7,11 +7,16 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	claims "github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana-app-sdk/resource"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 type fakeSecureValueSupport struct {
@@ -31,6 +36,9 @@ func (f *fakeSecureValueSupport) DeleteWhenOwnedByResource(_ context.Context, _ 
 }
 
 func TestSecureValues(t *testing.T) {
+	checkReferences := func(ctx context.Context, obj, old utils.GrafanaMetaAccessor, secure contracts.InlineSecureValueSupport) *resourcepb.ErrorResult {
+		return canReferenceSecureValues(ctx, &WriteEvent{Object: obj, ObjectOld: old}, 0, secure)
+	}
 	raw := &unstructured.Unstructured{
 		Object: map[string]any{
 			"apiVersion": "playlist.grafana.app/v0alpha1",
@@ -55,7 +63,7 @@ func TestSecureValues(t *testing.T) {
 			},
 		}
 		fake := &fakeSecureValueSupport{}
-		pberr := canReferenceSecureValues(t.Context(), obj, nil, nil)
+		pberr := checkReferences(t.Context(), obj, nil, nil)
 		require.Equal(t, http.StatusServiceUnavailable, int(pberr.Code), "missing store")
 
 		t.Run("create", func(t *testing.T) {
@@ -64,7 +72,7 @@ func TestSecureValues(t *testing.T) {
 					Create: resource.NewSecretValue("XXX"),
 				},
 			}
-			pberr = canReferenceSecureValues(t.Context(), obj, nil, fake)
+			pberr = checkReferences(t.Context(), obj, nil, fake)
 			require.Equal(t, http.StatusUnprocessableEntity, int(pberr.Code))
 			require.Equal(t, "secure.A.create", pberr.Details.Causes[0].Field)
 		})
@@ -75,7 +83,7 @@ func TestSecureValues(t *testing.T) {
 					Remove: true,
 				},
 			}
-			pberr = canReferenceSecureValues(t.Context(), obj, nil, fake)
+			pberr = checkReferences(t.Context(), obj, nil, fake)
 			require.Equal(t, http.StatusUnprocessableEntity, int(pberr.Code))
 			require.Equal(t, "secure.A.remove", pberr.Details.Causes[0].Field)
 		})
@@ -86,7 +94,7 @@ func TestSecureValues(t *testing.T) {
 					Name: "", // EMPTY
 				},
 			}
-			pberr = canReferenceSecureValues(t.Context(), obj, nil, fake)
+			pberr = checkReferences(t.Context(), obj, nil, fake)
 			require.Equal(t, http.StatusUnprocessableEntity, int(pberr.Code))
 			require.Equal(t, "secure.A.name", pberr.Details.Causes[0].Field)
 		})
@@ -102,7 +110,7 @@ func TestSecureValues(t *testing.T) {
 			},
 		}
 
-		pberr := canReferenceSecureValues(t.Context(), obj, nil, &fakeSecureValueSupport{})
+		pberr := checkReferences(t.Context(), obj, nil, &fakeSecureValueSupport{})
 		require.Nil(t, pberr)
 	})
 
@@ -118,7 +126,7 @@ func TestSecureValues(t *testing.T) {
 
 		old, _ := utils.MetaAccessor(&unstructured.Unstructured{})
 
-		pberr := canReferenceSecureValues(t.Context(), obj, old, &fakeSecureValueSupport{})
+		pberr := checkReferences(t.Context(), obj, old, &fakeSecureValueSupport{})
 		require.Nil(t, pberr)
 	})
 
@@ -143,7 +151,7 @@ func TestSecureValues(t *testing.T) {
 					},
 				}}})
 
-		pberr := canReferenceSecureValues(t.Context(), obj, old, &fakeSecureValueSupport{})
+		pberr := checkReferences(t.Context(), obj, old, &fakeSecureValueSupport{})
 		require.Nil(t, pberr)
 	})
 
@@ -155,7 +163,7 @@ func TestSecureValues(t *testing.T) {
 		}
 
 		// CanReference should not be called; if it were, the error would surface.
-		pberr := canReferenceSecureValues(t.Context(), obj, obj, &fakeSecureValueSupport{
+		pberr := checkReferences(t.Context(), obj, obj, &fakeSecureValueSupport{
 			canReferenceErr: fmt.Errorf("should not be called"),
 		})
 		require.Nil(t, pberr)
@@ -168,7 +176,7 @@ func TestSecureValues(t *testing.T) {
 			},
 		}
 
-		pberr := canReferenceSecureValues(t.Context(), obj, nil, &fakeSecureValueSupport{
+		pberr := checkReferences(t.Context(), obj, nil, &fakeSecureValueSupport{
 			canReferenceErr: fmt.Errorf("nope"),
 		})
 		require.NotNil(t, pberr)
@@ -177,7 +185,50 @@ func TestSecureValues(t *testing.T) {
 		old, _ := utils.MetaAccessor(&unstructured.Unstructured{
 			Object: map[string]any{"secure": t}})
 
-		pberr = canReferenceSecureValues(t.Context(), obj, old, &fakeSecureValueSupport{})
+		pberr = checkReferences(t.Context(), obj, old, &fakeSecureValueSupport{})
 		require.Nil(t, pberr)
 	})
+}
+
+func TestUpdateConflictsAfterSecureValueRotation(t *testing.T) {
+	srv, access, _ := newBlobAuthzTestServer(t, nil)
+	secure := &fakeSecureValueSupport{}
+	srv.secure = secure
+	ctx := ctxWithUserInNs("default")
+	key := &resourcepb.ResourceKey{Group: "provisioning.grafana.app", Resource: "repositories", Namespace: "default", Name: "repo"}
+	body := func(token, deletionMetadata string) []byte {
+		return fmt.Appendf(nil, `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"Repository","metadata":{"name":"repo","namespace":"default","uid":"resource-uid","finalizers":["cleanup"]%s},"secure":{"token":{"name":%q}}}`, deletionMetadata, token)
+	}
+
+	created, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: body("initial-token", "")})
+	require.NoError(t, err)
+
+	// The client prepared a deletion update before the controller rotated the token.
+	const deletionMetadata = `,"deletionTimestamp":"2026-01-01T00:00:00Z","deletionGracePeriodSeconds":0`
+	stale := &resourcepb.UpdateRequest{Key: key, Value: body("initial-token", deletionMetadata), ResourceVersion: created.ResourceVersion}
+	rotated, err := srv.Update(ctx, &resourcepb.UpdateRequest{
+		Key: key, Value: body("rotated-token", ""), ResourceVersion: created.ResourceVersion,
+	})
+	require.NoError(t, err)
+	secure.canReferenceErr = contracts.ErrInlineSecureValueNotFound
+
+	_, err = srv.Update(ctx, stale)
+	result := rpcErrorResult(t, err)
+	require.EqualValues(t, http.StatusConflict, result.Code, result.Message)
+	require.Equal(t, string(metav1.StatusReasonConflict), result.Reason)
+
+	access.fn = func(claims.CheckRequest, string) (claims.CheckResponse, error) { return deny() }
+	_, err = srv.Update(ctx, stale)
+	require.EqualValues(t, http.StatusForbidden, rpcErrorResult(t, err).Code)
+	access.fn = func(claims.CheckRequest, string) (claims.CheckResponse, error) { return allow() }
+
+	_, err = srv.Update(ctx, &resourcepb.UpdateRequest{
+		Key: key, Value: stale.Value, ResourceVersion: rotated.ResourceVersion,
+	})
+	require.Equal(t, contracts.ErrInlineSecureValueNotFound.Error(), rpcErrorResult(t, err).Message)
+
+	_, err = srv.Update(ctx, &resourcepb.UpdateRequest{
+		Key: key, Value: body("rotated-token", deletionMetadata), ResourceVersion: rotated.ResourceVersion,
+	})
+	require.NoError(t, err)
 }
