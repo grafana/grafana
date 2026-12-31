@@ -24,6 +24,7 @@ import { type DataSourceRef, VariableHide, type VariableType } from '@grafana/sc
 
 import { getIntervalsQueryFromNewIntervalModel } from '../../utils/getIntervalsQueryFromNewIntervalModel';
 import { isPredefinedOrigin } from '../../utils/predefinedVariables';
+import { reconcilePredefinedVariable } from '../../utils/reconcilePredefinedVariable';
 
 // NOTE: type names/descriptions live here and the editor component registry lives
 // in `editableVariablesRegistry.ts`. Keep editor imports out
@@ -483,11 +484,8 @@ export function replaceShadowedPredefinedVariables(set: SceneVariableSet, variab
   const previous = new Map(stash);
   stash.clear();
   for (const variable of variables) {
-    const old = previous.get(variable.state.name);
-    if (old && hasVariableOptions(old) && hasVariableOptions(variable)) {
-      variable.setState({ value: old.state.value, text: old.state.text });
-    }
-    stash.set(variable.state.name, variable);
+    const { name } = variable.state;
+    stash.set(name, reconcilePredefinedVariable(previous.get(name), variable));
   }
 }
 

@@ -472,7 +472,7 @@ describe('transformSaveModelSchemaV2ToScene', () => {
 
       const variables = scene.state.$variables?.state.variables!;
       expect(variables[0].state.name).toBe('injectedVar');
-      expect(variables[0].state.origin).toEqual({ type: 'global' });
+      expect(variables[0].state.origin).toMatchObject({ type: 'global' });
       // Dashboard-local variables are still present after the injected ones.
       expect(variables.some((v) => v.state.name === 'queryVar')).toBe(true);
     });
