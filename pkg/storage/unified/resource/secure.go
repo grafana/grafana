@@ -18,6 +18,7 @@ func canReferenceSecureValues(ctx context.Context,
 	event *WriteEvent,
 	currentRV int64,
 	secrets secrets.InlineSecureValueSupport,
+	readCurrent func() *BackendReadResponse,
 ) *resourcepb.ErrorResult {
 	obj := event.Object
 	secure, err := obj.GetSecureValues()
@@ -63,6 +64,12 @@ func canReferenceSecureValues(ctx context.Context,
 		slices.Sort(names)
 		names = slices.Compact(names)
 		if err := secrets.CanReference(ctx, utils.ToObjectReference(obj), names...); err != nil {
+			if event.PreviousRV != 0 && readCurrent != nil {
+				latest := readCurrent()
+				if latest != nil && latest.Error == nil && ToSnowflakeRV(event.PreviousRV) != ToSnowflakeRV(latest.ResourceVersion) {
+					return AsErrorResult(conflictError(*event, "requested RV does not match current RV"))
+				}
+			}
 			return AsErrorResult(err)
 		}
 		return nil

@@ -1175,7 +1175,9 @@ func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resour
 		}
 	}
 
-	if err := canReferenceSecureValues(ctx, event, currentRV, s.secure); err != nil {
+	if err := canReferenceSecureValues(ctx, event, currentRV, s.secure, func() *BackendReadResponse {
+		return s.backend.ReadResource(ctx, &resourcepb.ReadRequest{Key: key})
+	}); err != nil {
 		return nil, err
 	}
 	return event, nil

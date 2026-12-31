@@ -21,9 +21,13 @@ import (
 
 type fakeSecureValueSupport struct {
 	canReferenceErr error
+	onCanReference  func()
 }
 
 func (f *fakeSecureValueSupport) CanReference(_ context.Context, _ common.ObjectReference, _ ...string) error {
+	if f.onCanReference != nil {
+		f.onCanReference()
+	}
 	return f.canReferenceErr
 }
 
@@ -37,7 +41,7 @@ func (f *fakeSecureValueSupport) DeleteWhenOwnedByResource(_ context.Context, _ 
 
 func TestSecureValues(t *testing.T) {
 	checkReferences := func(ctx context.Context, obj, old utils.GrafanaMetaAccessor, secure contracts.InlineSecureValueSupport) *resourcepb.ErrorResult {
-		return canReferenceSecureValues(ctx, &WriteEvent{Object: obj, ObjectOld: old}, 0, secure)
+		return canReferenceSecureValues(ctx, &WriteEvent{Object: obj, ObjectOld: old}, 0, secure, nil)
 	}
 	raw := &unstructured.Unstructured{
 		Object: map[string]any{
@@ -231,4 +235,37 @@ func TestUpdateConflictsAfterSecureValueRotation(t *testing.T) {
 		Key: key, Value: body("rotated-token", deletionMetadata), ResourceVersion: rotated.ResourceVersion,
 	})
 	require.NoError(t, err)
+}
+
+func TestUpdateConflictsWhenTokenRotatesDuringReferenceCheck(t *testing.T) {
+	srv, _, _ := newBlobAuthzTestServer(t, nil)
+	secure := &fakeSecureValueSupport{}
+	srv.secure = secure
+	ctx := ctxWithUserInNs("default")
+	key := &resourcepb.ResourceKey{Group: "provisioning.grafana.app", Resource: "repositories", Namespace: "default", Name: "repo"}
+	body := func(token, title string) []byte {
+		return fmt.Appendf(nil, `{"apiVersion":"provisioning.grafana.app/v0alpha1","kind":"Repository","metadata":{"name":"repo","namespace":"default","uid":"resource-uid"},"spec":{"title":%q},"secure":{"token":{"name":%q}}}`, title, token)
+	}
+
+	created, err := srv.Create(ctx, &resourcepb.CreateRequest{Key: key, Value: body("old-token", "original")})
+	require.NoError(t, err)
+	secure.canReferenceErr = contracts.ErrInlineSecureValueNotFound
+	secure.onCanReference = func() {
+		secure.onCanReference = nil
+		rotatedBody := body("new-token", "original")
+		rotated := &unstructured.Unstructured{}
+		require.NoError(t, rotated.UnmarshalJSON(rotatedBody))
+		obj, err := utils.MetaAccessor(rotated)
+		require.NoError(t, err)
+		_, err = srv.backend.WriteEvent(ctx, WriteEvent{
+			Type: resourcepb.WatchEvent_MODIFIED, Key: key, PreviousRV: created.ResourceVersion,
+			Value: rotatedBody, Object: obj,
+		})
+		require.NoError(t, err)
+	}
+
+	_, err = srv.Update(ctx, &resourcepb.UpdateRequest{
+		Key: key, Value: body("requested-token", "updated"), ResourceVersion: created.ResourceVersion,
+	})
+	require.EqualValues(t, http.StatusConflict, rpcErrorResult(t, err).Code)
 }
