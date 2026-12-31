@@ -14,7 +14,7 @@ import { ElementEditPaneRenderer } from '../../sidebar/ElementEditPaneRenderer';
 import { type DashboardSidebarLike } from '../../sidebar/types';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
-import { AnnotationControlsDisplayPicker } from './AnnotationBasicOptions';
+import { AnnotationControlsDisplayPicker, AnnotationDescriptionInput } from './AnnotationBasicOptions';
 import { annotationEditActions } from './actions';
 
 jest.mock('@grafana/runtime', () => ({
@@ -103,6 +103,52 @@ describe('AnnotationControlsDisplayPicker', () => {
       newValue: { isHidden: true, placement: undefined },
     });
     spy.mockRestore();
+  });
+});
+
+describe('AnnotationDescriptionInput', () => {
+  function setup(description?: string) {
+    const layer = new DashboardAnnotationsDataLayer({
+      name: 'Deploys',
+      isHidden: false,
+      query: { name: 'Deploys', enable: true, iconColor: 'red', description },
+    });
+    // No data source is available in the test to run the annotation query
+    jest.spyOn(layer, 'runLayer').mockImplementation(() => undefined);
+    const dashboard = new DashboardScene({
+      isEditing: true,
+      $data: new DashboardDataLayerSet({ annotationLayers: [layer] }),
+    });
+    activateFullSceneTree(dashboard);
+    render(<AnnotationDescriptionInput layer={layer} />);
+    return { layer, dashboard, user: userEvent.setup(), input: screen.getByRole('textbox') };
+  }
+
+  it('changes the description on blur and supports undo and redo', async () => {
+    const { layer, dashboard, user, input } = setup('Old description');
+
+    await user.clear(input);
+    await user.type(input, 'New description');
+    await user.tab();
+
+    expect(layer.state.query.description).toBe('New description');
+
+    act(() => dashboard.state.sidebar.undoAction());
+    expect(layer.state.query.description).toBe('Old description');
+    expect(input).toHaveValue('Old description');
+
+    act(() => dashboard.state.sidebar.redoAction());
+    expect(layer.state.query.description).toBe('New description');
+  });
+
+  it('removes the description when the input is cleared', async () => {
+    const { layer, user, input } = setup('Old description');
+
+    await user.clear(input);
+    await user.tab();
+
+    expect(layer.state.query.name).toBe('Deploys');
+    expect(layer.state.query.description).toBeUndefined();
   });
 });
 

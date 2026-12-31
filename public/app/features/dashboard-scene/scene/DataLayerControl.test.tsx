@@ -1,4 +1,5 @@
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { makeDataSourceSettings } from 'test/helpers/makeDataSourceSettings';
 import {
   type DataSourceFallbackWatcher,
@@ -71,6 +72,37 @@ describe('<DataLayerControl />', () => {
     const wrapper = container.querySelector('[data-dashboard-element-key="annotation-layer-key"]');
     expect(wrapper).toBeInTheDocument();
     expect(wrapper).toHaveAttribute('data-dashboard-element-type', 'annotation');
+  });
+
+  it('should show no info icon when the annotation has no description', async () => {
+    await renderControl(buildAnnotationLayer());
+
+    expect(screen.getByText('test-annotation')).toBeInTheDocument();
+    expect(screen.getByText('test-annotation').querySelector('svg')).toBeNull();
+  });
+
+  it("should prefer the layer's own description over the annotation query description", async () => {
+    const layer = buildAnnotationLayer();
+    layer.setState({ description: 'From the layer', query: { ...layer.state.query, description: 'From the query' } });
+
+    await renderControl(layer);
+    await userEvent.hover(screen.getByText('test-annotation').querySelector('svg')!);
+
+    expect(await screen.findByText('From the layer')).toBeInTheDocument();
+    expect(screen.queryByText('From the query')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'default', inMenu: false },
+    { name: 'in-menu', inMenu: true },
+  ])('should show the annotation query description as a tooltip on the $name control', async ({ inMenu }) => {
+    const layer = buildAnnotationLayer();
+    layer.setState({ query: { ...layer.state.query, description: 'Production deploys' } });
+
+    await renderControl(layer, inMenu);
+    await userEvent.hover(screen.getByText('test-annotation').querySelector('svg')!);
+
+    expect(await screen.findByText('Production deploys')).toBeInTheDocument();
   });
 
   it('should expose data-layer type for non-annotation layers', async () => {

@@ -252,6 +252,7 @@ const partialAnnotationQueryKindSchema = z.object({
       enable: z.optional(z.boolean()),
       hide: z.optional(z.boolean()),
       iconColor: z.optional(z.string()),
+      description: z.optional(z.string()).check(z.describe('Shown as a tooltip on the annotation toggle')),
       placement: z.optional(z.literal('inControlsMenu')),
       filter: z.optional(partialAnnotationPanelFilterSchema),
       mappings: z.optional(z.record(z.string(), annotationEventFieldMappingSchema)),

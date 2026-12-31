@@ -27,6 +27,11 @@ export function DataLayerControl({ layer, inMenu }: Props) {
         })
       : layer.state.name;
 
+  // Annotation layers keep their description on the saved query, other layers set it on their own state
+  const description =
+    layer.state.description ??
+    (layer instanceof dataLayers.AnnotationsDataLayer ? layer.state.query.description : undefined);
+
   if (inMenu) {
     return (
       <div
@@ -46,7 +51,7 @@ export function DataLayerControl({ layer, inMenu }: Props) {
           isLoading={showLoading}
           onCancel={() => layer.cancelQuery?.()}
           label={label}
-          description={layer.state.description}
+          description={description}
           error={layer.state.data?.errors?.[0].message}
           layout={'vertical'}
           className={cx(styles.menuLabel, isSelectable && styles.labelSelectable)}
@@ -70,7 +75,7 @@ export function DataLayerControl({ layer, inMenu }: Props) {
         isLoading={showLoading}
         onCancel={() => layer.cancelQuery?.()}
         label={label}
-        description={layer.state.description}
+        description={description}
         error={layer.state.data?.errors?.[0].message}
         className={cx(isSelectable && styles.labelSelectable)}
       />

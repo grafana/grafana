@@ -1,11 +1,15 @@
 import { type AnnotationQuery } from '@grafana/data';
 import {
   type AnnotationQueryKind,
+  type AnnotationQuerySpec,
   defaultAnnotationQuerySpec,
   defaultDataQueryKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 
 import { getRuntimePanelDataSource } from './layoutSerializers/utils';
+
+// The description is not in the generated spec type until the backend schema that adds it is released
+type AnnotationQuerySpecWithDescription = AnnotationQuerySpec & { description?: string };
 
 export function transformV1ToV2AnnotationQuery(
   annotation: AnnotationQuery,
@@ -58,6 +62,14 @@ export function transformV1ToV2AnnotationQuery(
     result.spec.query.datasource = {
       name: dsUID,
     };
+  }
+
+  // The description also stays in legacyOptions, because a backend without the typed field drops it on save
+  if (annotation.description) {
+    const spec: AnnotationQuerySpecWithDescription = result.spec;
+    spec.description = annotation.description;
+  } else {
+    delete legacyOptions.description;
   }
 
   // Add placement if it exists
@@ -130,6 +142,12 @@ export function transformV2ToV1AnnotationQuery(annotation: AnnotationQueryKind):
       ...annoQuerySpec,
       ...annotationQuery.legacyOptions,
     };
+  }
+
+  // Set after the legacy options so the typed field wins over a description stored in legacyOptions
+  const { description }: AnnotationQuerySpecWithDescription = annotation.spec;
+  if (description) {
+    annoQuerySpec.description = description;
   }
 
   // get data source from annotation query
