@@ -31,10 +31,10 @@ import (
 	_ "golang.org/x/time/rate"
 	_ "xorm.io/builder"
 
+	_ "github.com/crewjam/saml"
 	_ "github.com/grafana/dskit/backoff"
 	_ "github.com/grafana/dskit/flagext"
 	_ "github.com/grafana/e2e"
 	_ "github.com/grafana/gofpdf"
 	_ "github.com/grafana/gomemcache/memcache"
-	_ "github.com/grafana/saml"
 )
