@@ -492,3 +492,92 @@ func TestRegisteredManagerKind(t *testing.T) {
 		})
 	})
 }
+
+func takeoverBy(t *testing.T, value string) utils.GrafanaMetaAccessor {
+	t.Helper()
+	meta := unmanaged(t)
+	if value != "" {
+		meta.SetAnnotation(utils.AnnoKeyTakeoverBy, value)
+	}
+	return meta
+}
+
+func clearedTakeoverBy(t *testing.T) utils.GrafanaMetaAccessor {
+	t.Helper()
+	meta := unmanaged(t)
+	meta.SetAnnotations(map[string]string{utils.AnnoKeyTakeoverBy: ""})
+	return meta
+}
+
+func TestApplyTakeoverByOnWrite(t *testing.T) {
+	who := identities(t)
+	repo := utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"}
+
+	managedWithTakeover := func(t *testing.T) utils.GrafanaMetaAccessor {
+		t.Helper()
+		meta := takeoverBy(t, "repo:a")
+		meta.SetManagerProperties(repo)
+		return meta
+	}
+	kubectlManaged := func(t *testing.T) utils.GrafanaMetaAccessor {
+		t.Helper()
+		return managedBy(t, utils.ManagerProperties{Kind: utils.ManagerKindKubectl, Identity: "kubectl-user"})
+	}
+	kubectlWithTakeover := func(t *testing.T) utils.GrafanaMetaAccessor {
+		t.Helper()
+		meta := kubectlManaged(t)
+		meta.SetAnnotation(utils.AnnoKeyTakeoverBy, "repo:a")
+		return meta
+	}
+
+	tests := []struct {
+		name     string
+		auth     authtypes.AuthInfo
+		old      func(t *testing.T) utils.GrafanaMetaAccessor
+		proposed func(t *testing.T) utils.GrafanaMetaAccessor
+		expected string
+	}{
+		{name: "create: the provisioner sets it", auth: who.provisioner, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, expected: "repo:a"},
+		{name: "create: a user is ignored", auth: who.user, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, expected: ""},
+		{name: "create: an admin is ignored", auth: who.orgAdmin, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, expected: ""},
+		{name: "create: a repository-managed object loses it", auth: who.provisioner, proposed: managedWithTakeover, expected: ""},
+		{name: "create: a kubectl-managed object keeps it", auth: who.provisioner, proposed: kubectlWithTakeover, expected: "repo:a"},
+
+		{name: "update: the provisioner sets it", auth: who.provisioner, old: unmanaged, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, expected: "repo:a"},
+		{name: "update: the provisioner changes it", auth: who.provisioner, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:b") }, expected: "repo:b"},
+		{name: "update: the provisioner leaves it out", auth: who.provisioner, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: unmanaged, expected: ""},
+		{name: "update: the provisioner sends an empty value", auth: who.provisioner, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: clearedTakeoverBy, expected: ""},
+		{name: "update: a claim drops it", auth: who.provisioner, old: kubectlWithTakeover, proposed: managedWithTakeover, expected: ""},
+		{name: "update: the provisioner marks a kubectl-managed object", auth: who.provisioner, old: kubectlManaged, proposed: kubectlWithTakeover, expected: "repo:a"},
+		{name: "update: a user keeps the mark on a kubectl-managed object", auth: who.user, old: kubectlWithTakeover, proposed: kubectlManaged, expected: "repo:a"},
+
+		{name: "update: an admin clears it with an empty value", auth: who.orgAdmin, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: clearedTakeoverBy, expected: ""},
+		{name: "update: a server admin clears it with an empty value", auth: who.serverAdmin, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: clearedTakeoverBy, expected: ""},
+		{name: "update: an admin leaves it out", auth: who.orgAdmin, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: unmanaged, expected: "repo:a"},
+		{name: "update: an admin changes it", auth: who.orgAdmin, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:b") }, expected: "repo:a"},
+		{name: "update: an admin sets it", auth: who.orgAdmin, old: unmanaged, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, expected: ""},
+
+		{name: "update: a user leaves it out", auth: who.user, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: unmanaged, expected: "repo:a"},
+		{name: "update: a user sends an empty value", auth: who.user, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: clearedTakeoverBy, expected: "repo:a"},
+		{name: "update: a user changes it", auth: who.user, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:b") }, expected: "repo:a"},
+		{name: "update: a user sets it", auth: who.user, old: unmanaged, proposed: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, expected: ""},
+		{name: "update: a service leaves it out", auth: who.service, old: func(t *testing.T) utils.GrafanaMetaAccessor { return takeoverBy(t, "repo:a") }, proposed: unmanaged, expected: "repo:a"},
+		{name: "update: nothing stored", auth: who.user, old: unmanaged, proposed: unmanaged, expected: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var old utils.GrafanaMetaAccessor
+			if tt.old != nil {
+				old = tt.old(t)
+			}
+			proposed := tt.proposed(t)
+
+			identity.ApplyTakeoverByOnWrite(tt.auth, proposed, old)
+
+			require.Equal(t, tt.expected, proposed.GetAnnotation(utils.AnnoKeyTakeoverBy))
+			_, present := proposed.GetAnnotations()[utils.AnnoKeyTakeoverBy]
+			require.Equal(t, tt.expected != "", present, "an empty annotation must not be stored")
+		})
+	}
+}

@@ -185,6 +185,7 @@ func (s *Storage) prepareObjectForStorage(ctx context.Context, newObject runtime
 	if v.grantPermissions != "" {
 		obj.SetAnnotation(utils.AnnoKeyGrantPermissions, "") // remove the annotation
 	}
+	identity.ApplyTakeoverByOnWrite(info, obj, nil)
 	if err := identity.CheckManagerOnCreate(info, obj); err != nil {
 		// That error sends a repo-managed create to the repository, which would commit the file before a
 		// write into a folder being deleted is refused, so the tree is checked first.
@@ -325,6 +326,8 @@ func (s *Storage) prepareObjectForUpdate(ctx context.Context, updateObject runti
 	obj.SetCreationTimestamp(previous.GetCreationTimestamp())
 	obj.SetResourceVersion("")                           // removed from saved JSON because the RV is not yet calculated
 	obj.SetAnnotation(utils.AnnoKeyGrantPermissions, "") // Grant is ignored for update requests
+
+	identity.ApplyTakeoverByOnWrite(info, obj, previous)
 
 	// Make sure the deprecated internalID does not change
 	obj.SetDeprecatedInternalID(previous.GetDeprecatedInternalID()) // nolint:staticcheck

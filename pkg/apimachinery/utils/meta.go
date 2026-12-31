@@ -89,6 +89,16 @@ const AnnoKeyManagerIdentity = "grafana.app/managerId"
 const AnnoKeyManagerAllowsEdits = "grafana.app/managerAllowsEdits"
 const AnnoKeyManagerSuspended = "grafana.app/managerSuspended"
 
+// AnnoKeyTakeoverBy names the repository that may take over a resource. The resource can be
+// unmanaged, or managed by another kind, such as kubectl.
+// The value is the manager kind, the repository name and the repository UID, for example "repo:my-repository@1a2b3c".
+// The UID stops a new repository that reuses a name from using an old mark.
+// For now, the provisioning pull job only honors the mark on unmanaged resources.
+// The server owns this annotation. Only the provisioning identity may set, change or clear it.
+// An admin may clear it, by sending the key with an empty value. The server ignores any other write.
+// The server also removes it from an object that a repository manages.
+const AnnoKeyTakeoverBy = "grafana.app/takeoverBy"
+
 // Annotations used to store source properties. Only managers that reconcile from a
 // source set these; Terraform and kubectl have no source.
 
