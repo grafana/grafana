@@ -23,9 +23,10 @@ import (
 // failure can only be reported in the stream, as a Kubernetes Status line. Before that, nothing has been written
 // and the caller can still answer with a regular error response, even when the first record could not be written.
 type streamSink struct {
-	w       *writeTracker
-	writer  chunked.RawChunkReceiver // created with the first record
-	flusher http.Flusher
+	w           *writeTracker
+	writer      chunked.RawChunkReceiver // created with the first record
+	flusher     http.Flusher
+	contentType string
 
 	// failures has, for each query whose records carried an error, the last of those errors, as the response of a
 	// regular query would have it. finish reports the status that query.GetResponseCode gives for them, so a streamed
@@ -87,6 +88,9 @@ func (s *streamSink) commit() {
 	s.w.Header().Set("X-Accel-Buffering", "no")
 	s.w.Header().Set("Cache-Control", "no-store")
 	s.writer = chunked.NewChunkedHTTPWriter(s.w)
+	if s.contentType != "" {
+		s.w.Header().Set("Content-Type", s.contentType)
+	}
 }
 
 // OnChunk implements [chunked.RawChunkReceiver].

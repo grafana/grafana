@@ -18,8 +18,8 @@ import (
 // QueryDataStream runs a request and hands each record of the datasource response to sink as it
 // arrives, instead of returning one QueryDataResponse. It returns handled=true when it did.
 //
-// Only a request for a single datasource without expressions that does not come from alerting is
-// sent to the client as a chunked query. For any other request it returns handled=false, a nil
+// Only single-datasource requests without expressions can stream. The only rule
+// queries supported are single instant Prometheus recording queries. Otherwise it returns handled=false, a nil
 // response and an unused sink, and the caller is expected to use QueryData.
 //
 // A client that cannot stream the request answers it as a regular query: QueryDataStream then returns
@@ -57,8 +57,17 @@ func QueryDataStream(
 }
 
 func (s *ServiceImpl) queryDataStream(ctx context.Context, user identity.Requester, reqDTO dtos.MetricRequest, sink chunked.RawChunkReceiver) (*backend.QueryDataResponse, bool, error) {
-	if s.headers[models.FromAlertHeaderName] == "true" {
-		return nil, false, nil
+	recording := s.headers[models.FromAlertHeaderName] == "true"
+	if recording {
+		// The ruler converts instant vectors to numbers itself. Other rules
+		// still need the expression engine, even without explicit expressions.
+		if s.headers["X-Rule-Type"] != string(models.RuleTypeRecording) || len(reqDTO.Queries) != 1 {
+			return nil, false, nil
+		}
+		q := reqDTO.Queries[0]
+		if !q.Get("instant").MustBool() || q.Get("range").MustBool() {
+			return nil, false, nil
+		}
 	}
 
 	parsedReq, err := parseMetricRequest(ctx, s.log, s.dataSourceCache, user, false, reqDTO, true)
@@ -74,6 +83,9 @@ func (s *ServiceImpl) queryDataStream(ctx context.Context, user identity.Request
 	req, ds, err := s.singleDatasourceRequest(parsedReq)
 	if err != nil {
 		return nil, false, err
+	}
+	if recording && ds.Type != datasources.DS_PROMETHEUS {
+		return nil, false, nil
 	}
 
 	qsDsClient, ok, err := s.qsDatasourceClientBuilder.BuildClient(ds.Type, ds.UID)

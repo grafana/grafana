@@ -346,8 +346,13 @@ func handleQueryOrStream(
 		return nil, false, err
 	}
 
-	if chunked.IsRequestingChunkedResponse(httpreq.Header.Get("Accept")) {
+	accept := httpreq.Header.Get("Accept")
+	recording := accept == "application/jsonl" && pq.headers["FromAlert"] == "true" && pq.headers["X-Rule-Type"] == "recording"
+	if recording || (pq.headers["FromAlert"] != "true" && chunked.IsRequestingChunkedResponse(accept)) {
 		sink := newStreamSink(w)
+		if recording {
+			sink.contentType = accept
+		}
 		rsp, handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
 		switch {
 		case rsp != nil && !sink.committed():

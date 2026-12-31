@@ -148,6 +148,24 @@ func TestQueryDataStream(t *testing.T) {
 			queries: []string{streamQueryA},
 			headers: map[string]string{models.FromAlertHeaderName: "true"},
 		},
+		{
+			name:    "a recording rule with a range query",
+			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{} },
+			queries: []string{`{"refId":"A","datasource":{"uid":"demo","type":"prometheus"},"instant":true,"range":true}`},
+			headers: map[string]string{models.FromAlertHeaderName: "true", "X-Rule-Type": "recording"},
+		},
+		{
+			name:    "a recording rule with an expression",
+			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{} },
+			queries: []string{streamQueryA, streamExpr},
+			headers: map[string]string{models.FromAlertHeaderName: "true", "X-Rule-Type": "recording"},
+		},
+		{
+			name:    "a non-Prometheus recording rule",
+			client:  func() clientapi.QueryDataClient { return &chunkedTestClient{} },
+			queries: []string{`{"refId":"A","datasource":{"uid":"gIEkMvIVz","type":"postgres"},"instant":true}`},
+			headers: map[string]string{models.FromAlertHeaderName: "true", "X-Rule-Type": "recording"},
+		},
 	}
 	for _, tt := range notStreamable {
 		t.Run("falls back to the buffered path for "+tt.name, func(t *testing.T) {

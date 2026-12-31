@@ -18,9 +18,6 @@ import (
 	dataapi "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/expr"
-	"github.com/grafana/grafana/pkg/expr/metrics"
-	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -53,7 +50,7 @@ func (c *streamHandlerClient) QueryChunkedData(_ context.Context, _ dataapi.Quer
 }
 
 const streamHandlerQuery = `{
-	"queries": [{"refId": "A", "datasource": {"type": "prometheus", "uid": "demo-prom"}, "expr": "1"}],
+	"queries": [{"refId": "A", "datasource": {"type": "prometheus", "uid": "demo-prom"}, "expr": "1", "instant": true}],
 	"from": "now-1h",
 	"to": "now"
 }`
@@ -63,8 +60,9 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 	downstreamFailure := backend.DataResponse{Error: errors.New("bad query"), Status: backend.StatusInternal, ErrorSource: backend.ErrorSourceDownstream}
 
 	tests := []struct {
-		name   string
-		client *streamHandlerClient
+		name      string
+		client    *streamHandlerClient
+		recording bool
 
 		wantHTTPStatus int
 		wantStreamed   bool
@@ -72,6 +70,24 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 		wantLastKind   string // the kind of the last line, when it is a Status
 		wantReported   int    // the status given to reportStatus
 	}{
+		{
+			name:           "a recording rule can request application/jsonl",
+			recording:      true,
+			client:         &streamHandlerClient{chunks: []*pluginv2.QueryChunkedDataResponse{frameChunk("A", "0")}},
+			wantHTTPStatus: http.StatusOK,
+			wantStreamed:   true,
+			wantLines:      1,
+			wantReported:   http.StatusOK,
+		},
+		{
+			name:      "a recording rule can receive a buffered response from the streaming client",
+			recording: true,
+			client: &streamHandlerClient{fallback: &backend.QueryDataResponse{Responses: backend.Responses{
+				"A": {Status: backend.StatusOK},
+			}}},
+			wantHTTPStatus: http.StatusOK,
+			wantReported:   http.StatusOK,
+		},
 		{
 			name:           "an error before the first record is a regular error response",
 			client:         &streamHandlerClient{err: errors.New("the datasource is down")},
@@ -127,22 +143,20 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var reported []int
-			builder := &QueryAPIBuilder{
-				metrics: metrics.NewQueryServiceExpressionsMetrics(prometheus.NewRegistry()),
-				converter: &expr.ResultConverter{
-					Features: featuremgmt.WithFeatures(),
-					Tracer:   tracing.InitializeTracerForTest(),
-				},
-				instanceProvider:       mockInstanceProvider{client: tt.client},
-				tracer:                 tracing.InitializeTracerForTest(),
-				log:                    log.New("test"),
-				legacyDatasourceLookup: &mockLegacyDataSourceLookup{},
-				reportStatus:           func(_ context.Context, code int) { reported = append(reported, code) },
-			}
+			reg := prometheus.NewRegistry()
+			builder, err := NewQueryAPIBuilder(featuremgmt.WithFeatures(), mockInstanceProvider{client: tt.client},
+				nil, nil, reg, tracing.InitializeTracerForTest(), &mockLegacyDataSourceLookup{}, nil, 4,
+				func(_ context.Context, code int) { reported = append(reported, code) })
+			require.NoError(t, err)
 			ctx := claims.WithAuthInfo(identity.WithRequester(t.Context(), mockUser{}), &mockAuthInfo{})
 			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/query", bytes.NewReader([]byte(streamHandlerQuery)))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Accept", "text/jsonl")
+			if tt.recording {
+				req.Header.Set("FromAlert", "true")
+				req.Header.Set("X-Rule-Type", "recording")
+				req.Header.Set("Accept", "application/jsonl")
+			}
 			rec := httptest.NewRecorder()
 
 			builder.QueryDatasources(rec, req)
@@ -157,7 +171,7 @@ func TestQueryDatasourcesStreaming(t *testing.T) {
 				assert.True(t, json.Valid(rec.Body.Bytes()), "a regular response is one JSON body: %s", rec.Body.String())
 				return
 			}
-			assert.Equal(t, "text/jsonl", rec.Header().Get("Content-Type"))
+			assert.Equal(t, req.Header.Get("Accept"), rec.Header().Get("Content-Type"))
 			assert.Equal(t, "no", rec.Header().Get("X-Accel-Buffering"))
 			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 			lines := readLines(t, rec.Body.String())
