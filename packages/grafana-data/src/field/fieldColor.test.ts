@@ -49,6 +49,18 @@ function getCalculator(options: GetCalcOptions): FieldValueColorCalculator {
 }
 
 describe('fieldColorModeRegistry', () => {
+  it('registers every non-deprecated field color mode', () => {
+    const registeredIds = fieldColorModeRegistry.list().map((mode) => mode.id);
+
+    for (const id of Object.values(FieldColorModeId)) {
+      if (id === FieldColorModeId.PaletteSaturated) {
+        continue;
+      }
+
+      expect(registeredIds).toContain(id);
+    }
+  });
+
   it('Schemes should interpolate', () => {
     const calcFn = getCalculator({ mode: 'continuous-GrYlRd' });
     expect(calcFn(70, 0.5, undefined)).toEqual('rgb(226, 192, 61)');
