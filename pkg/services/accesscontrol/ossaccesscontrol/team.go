@@ -64,15 +64,37 @@ func ProvideTeamPermissions(
 	directRestConfigProvider apiserver.DirectRestConfigProvider,
 	legacyWatch *legacywatch.Publisher,
 ) (*TeamPermissionsService, error) {
-	// The hooks below run inside transactions that resourcepermissions opens on sql,
-	// so their table names must resolve for that same database. Deriving the helper
-	// from sql keeps the two in step.
-	dbHelper, err := legacysql.NewDatabaseProvider(sql)(context.Background())
+	helper, err := legacysql.NewDatabaseProvider(sql)(context.Background())
 	if err != nil {
 		return nil, err
 	}
+	options := teamPermissionsOptions(helper, teamService, directRestConfigProvider, legacyWatch)
+	srv, err := resourcepermissions.New(cfg, options, features, router, license, ac, service, sql, teamService, userService, serviceAccountRetriever, actionSetService, iamFeatures)
+	if err != nil {
+		return nil, err
+	}
+	return &TeamPermissionsService{srv}, nil
+}
 
-	options := resourcepermissions.Options{
+// NewInternalTeamPermissions uses the same database and table resolver for the
+// permission write, membership hook, and post-commit watch notification.
+func NewInternalTeamPermissions(
+	cfg *setting.Cfg, features featuremgmt.FeatureToggles, helper *legacysql.LegacyDatabaseHelper, license licensing.Licensing,
+	teamService team.Service, userService user.Service, actionSetService resourcepermissions.ActionSetService,
+	directRestConfigProvider apiserver.DirectRestConfigProvider, legacyWatch *legacywatch.Publisher,
+) (*TeamPermissionsService, error) {
+	options := teamPermissionsOptions(helper, teamService, directRestConfigProvider, legacyWatch)
+	srv, err := resourcepermissions.NewInternal(cfg, options, features, license, helper, teamService, userService, actionSetService)
+	if err != nil {
+		return nil, err
+	}
+	return &TeamPermissionsService{srv}, nil
+}
+
+func teamPermissionsOptions(dbHelper *legacysql.LegacyDatabaseHelper, teamService team.Service,
+	directRestConfigProvider apiserver.DirectRestConfigProvider, legacyWatch *legacywatch.Publisher,
+) resourcepermissions.Options {
+	return resourcepermissions.Options{
 		Resource:           teamPermissionsResource,
 		ResourceAttribute:  "id",
 		OnlyManaged:        true,
@@ -163,10 +185,4 @@ func ProvideTeamPermissions(
 		},
 		RestConfigProvider: directRestConfigProvider,
 	}
-
-	srv, err := resourcepermissions.New(cfg, options, features, router, license, ac, service, sql, teamService, userService, serviceAccountRetriever, actionSetService, iamFeatures)
-	if err != nil {
-		return nil, err
-	}
-	return &TeamPermissionsService{srv}, nil
 }

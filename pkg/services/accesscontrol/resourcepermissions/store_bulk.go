@@ -98,7 +98,7 @@ func (s *store) setUserResourcePermissions(
 		return nil, err
 	}
 
-	current, err := getPermissionsForRoles(sess, slices.Collect(maps.Values(roleIDs)), scope)
+	current, err := s.getPermissionsForRoles(sess, slices.Collect(maps.Values(roleIDs)), scope)
 	if err != nil {
 		return nil, err
 	}
@@ -134,13 +134,13 @@ func (s *store) setUserResourcePermissions(
 	}
 
 	for chunk := range slices.Chunk(remove, bulkLookupChunkSize) {
-		if err := deletePermissions(sess, chunk); err != nil {
+		if err := s.deletePermissions(sess, chunk); err != nil {
 			return nil, err
 		}
 	}
 
 	for chunk := range slices.Chunk(create, bulkInsertChunkSize) {
-		if _, err := sess.InsertMulti(&chunk); err != nil {
+		if _, err := sess.Table(s.table("permission")).InsertMulti(&chunk); err != nil {
 			return nil, err
 		}
 	}
@@ -194,7 +194,7 @@ func (s *store) getOrCreateManagedUserRoles(sess *db.Session, orgID int64, userI
 	}
 
 	roleIDs := make(map[int64]int64, len(userIDs))
-	existing, err := getRolesByName(sess, orgID, names)
+	existing, err := s.getRolesByName(sess, orgID, names)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (s *store) getOrCreateManagedUserRoles(sess *db.Session, orgID int64, userI
 		return roleIDs, nil
 	}
 
-	uids, err := generateNewRoleUIDs(sess, orgID, len(missingNames))
+	uids, err := s.generateNewRoleUIDs(sess, orgID, len(missingNames))
 	if err != nil {
 		return nil, err
 	}
@@ -229,13 +229,13 @@ func (s *store) getOrCreateManagedUserRoles(sess *db.Session, orgID int64, userI
 		})
 	}
 	for chunk := range slices.Chunk(roles, bulkInsertChunkSize) {
-		if _, err := sess.InsertMulti(&chunk); err != nil {
+		if _, err := sess.Table(s.table("role")).InsertMulti(&chunk); err != nil {
 			return nil, err
 		}
 	}
 
 	// Multi-row inserts don't report the new IDs on every database, so read them back.
-	created, err := getRolesByName(sess, orgID, missingNames)
+	created, err := s.getRolesByName(sess, orgID, missingNames)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +256,7 @@ func (s *store) getOrCreateManagedUserRoles(sess *db.Session, orgID int64, userI
 		})
 	}
 	for chunk := range slices.Chunk(userRoles, bulkInsertChunkSize) {
-		if _, err := sess.InsertMulti(&chunk); err != nil {
+		if _, err := sess.Table(s.table("user_role")).InsertMulti(&chunk); err != nil {
 			return nil, err
 		}
 	}
@@ -264,11 +264,11 @@ func (s *store) getOrCreateManagedUserRoles(sess *db.Session, orgID int64, userI
 	return roleIDs, nil
 }
 
-func getRolesByName(sess *db.Session, orgID int64, names []string) ([]accesscontrol.Role, error) {
+func (s *store) getRolesByName(sess *db.Session, orgID int64, names []string) ([]accesscontrol.Role, error) {
 	roles := make([]accesscontrol.Role, 0, len(names))
 	for chunk := range slices.Chunk(names, bulkLookupChunkSize) {
 		var found []accesscontrol.Role
-		if err := sess.Where("org_id = ?", orgID).In("name", chunk).Find(&found); err != nil {
+		if err := sess.Table(s.table("role")).Where("org_id = ?", orgID).In("name", chunk).Find(&found); err != nil {
 			return nil, err
 		}
 		roles = append(roles, found...)
@@ -277,7 +277,7 @@ func getRolesByName(sess *db.Session, orgID int64, names []string) ([]accesscont
 }
 
 // generateNewRoleUIDs returns n distinct role UIDs that are unused in the org.
-func generateNewRoleUIDs(sess *db.Session, orgID int64, n int) ([]string, error) {
+func (s *store) generateNewRoleUIDs(sess *db.Session, orgID int64, n int) ([]string, error) {
 	uids := make([]string, 0, n)
 	seen := make(map[string]struct{}, n)
 
@@ -295,7 +295,7 @@ func generateNewRoleUIDs(sess *db.Session, orgID int64, n int) ([]string, error)
 		taken := make(map[string]struct{})
 		for chunk := range slices.Chunk(candidates, bulkLookupChunkSize) {
 			var found []string
-			if err := sess.Table("role").Where("org_id = ?", orgID).In("uid", chunk).Cols("uid").Find(&found); err != nil {
+			if err := sess.Table(s.table("role")).Where("org_id = ?", orgID).In("uid", chunk).Cols("uid").Find(&found); err != nil {
 				return nil, err
 			}
 			for _, uid := range found {
@@ -317,10 +317,10 @@ func generateNewRoleUIDs(sess *db.Session, orgID int64, n int) ([]string, error)
 }
 
 // getPermissionsForRoles returns the permissions on scope of each role, keyed by role ID.
-func getPermissionsForRoles(sess *db.Session, roleIDs []int64, scope string) (map[int64][]accesscontrol.Permission, error) {
+func (s *store) getPermissionsForRoles(sess *db.Session, roleIDs []int64, scope string) (map[int64][]accesscontrol.Permission, error) {
 	result := make(map[int64][]accesscontrol.Permission, len(roleIDs))
 	for chunk := range slices.Chunk(roleIDs, bulkLookupChunkSize) {
-		rawSQL := `SELECT p.* FROM permission as p WHERE p.scope = ? AND p.role_id IN (?` + strings.Repeat(",?", len(chunk)-1) + `)`
+		rawSQL := `SELECT p.* FROM ` + s.quotedTable("permission") + ` as p WHERE p.scope = ? AND p.role_id IN (?` + strings.Repeat(",?", len(chunk)-1) + `)`
 		args := make([]any, 0, len(chunk)+1)
 		args = append(args, scope)
 		for _, id := range chunk {
@@ -351,10 +351,10 @@ func (s *store) getPermissionsForRolesWithAssignments(sess *db.Session, roleIDs 
 			u.login AS user_login,
 			u.email AS user_email,
 			r.name as role_name
-		FROM permission p
-			INNER JOIN role r ON p.role_id = r.id
-			INNER JOIN user_role ur ON r.id = ur.role_id
-			LEFT JOIN ` + s.sql.GetDialect().Quote("user") + ` u ON ur.user_id = u.id
+		FROM ` + s.quotedTable("permission") + ` p
+			INNER JOIN ` + s.quotedTable("role") + ` r ON p.role_id = r.id
+			INNER JOIN ` + s.quotedTable("user_role") + ` ur ON r.id = ur.role_id
+			LEFT JOIN ` + s.quotedTable("user") + ` u ON ur.user_id = u.id
 		WHERE p.scope = ? AND r.id IN (?` + strings.Repeat(",?", len(chunk)-1) + `)
 		`
 		args := make([]any, 0, len(chunk)+1)
