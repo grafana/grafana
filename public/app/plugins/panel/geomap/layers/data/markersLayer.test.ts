@@ -85,6 +85,82 @@ describe('markersLayer', () => {
     expect([features[0].get('red'), features[0].get('green'), features[0].get('blue')]).toEqual([32, 64, 96]);
   });
 
+  it.each([
+    {
+      name: 'scales numeric sizes and rotates by degrees',
+      sizeType: FieldType.number,
+      trackType: FieldType.number,
+      sizes: [15, 20, 25],
+      tracks: [90, 180, 270],
+      diameters: [2, 101, 200],
+      radians: [Math.PI / 2, Math.PI, 1.5 * Math.PI],
+    },
+    {
+      name: 'scales numeric sizes when angles are strings',
+      sizeType: FieldType.number,
+      trackType: FieldType.string,
+      sizes: [15, 20, 25],
+      tracks: ['90', '180', '270'],
+      diameters: [2, 101, 200],
+      radians: [0, 0, 0],
+    },
+    {
+      name: 'uses the minimum diameter for a constant numeric size field',
+      sizeType: FieldType.number,
+      trackType: FieldType.number,
+      sizes: [20, 20, 20],
+      tracks: [90, 180, 270],
+      diameters: [2, 2, 2],
+      radians: [Math.PI / 2, Math.PI, 1.5 * Math.PI],
+    },
+    {
+      name: 'keeps numeric rotation when only size is converted to strings',
+      sizeType: FieldType.string,
+      trackType: FieldType.number,
+      sizes: ['15', '20', '25'],
+      tracks: [90, 180, 270],
+      diameters: [10, 10, 10],
+      radians: [Math.PI / 2, Math.PI, 1.5 * Math.PI],
+    },
+    {
+      name: 'ignores string sizes and angles',
+      sizeType: FieldType.string,
+      trackType: FieldType.string,
+      sizes: ['15', '20', '25'],
+      tracks: ['90', '180', '270'],
+      diameters: [10, 10, 10],
+      radians: [0, 0, 0],
+    },
+    {
+      name: 'scales zero and falls back for null values',
+      sizeType: FieldType.number,
+      trackType: FieldType.number,
+      sizes: [0, null, 25],
+      tracks: [0, null, 450],
+      diameters: [2, 10, 200],
+      radians: [0, 0, Math.PI / 2],
+    },
+  ])('$name', async ({ sizeType, trackType, sizes, tracks, diameters, radians }) => {
+    const { handler, group } = await setup({
+      style: {
+        ...defaultStyleConfig,
+        size: { field: 'size', fixed: 5, min: 1, max: 100 },
+        rotation: { ...defaultStyleConfig.rotation, field: 'track' },
+      },
+    });
+    const data = pointData([37, 35, 31], [126, 136, 121]);
+    data.series[0].fields.push(
+      { name: 'size', type: sizeType, values: sizes, config: {} },
+      { name: 'track', type: trackType, values: tracks, config: {} }
+    );
+    handler.update!(data);
+
+    const source = ensureInstanceOf(group.getLayers().item(0), WebGLPointsLayer).getSource()!;
+    const features = source.getFeatures().sort((a, b) => a.get('rowIndex') - b.get('rowIndex'));
+    expect(features.map((feature) => feature.get('size'))).toEqual(diameters);
+    expect(features.map((feature) => feature.get('rotation'))).toEqual(radians);
+  });
+
   it('update() skips markers that would render identically on top of each other', async () => {
     const { handler, group } = await setup();
     handler.update!(pointData([46, 46], [6, 6]));

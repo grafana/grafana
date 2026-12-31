@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { useCallback, useId, useMemo } from 'react';
 
-import { type GrafanaTheme2, type SelectableValue, type StandardEditorProps } from '@grafana/data';
+import { type DataFrame, type GrafanaTheme2, type SelectableValue, type StandardEditorProps } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type ScaleDimensionConfig } from '@grafana/schema';
 import { Combobox, InlineField, InlineFieldRow, useStyles2 } from '@grafana/ui';
@@ -10,8 +10,45 @@ import { NumberInput } from 'app/core/components/OptionsUI/NumberInput';
 
 import { validateScaleOptions, validateScaleConfig } from '../scale';
 import { type ScaleDimensionOptions } from '../types';
+import { findField } from '../utils';
 
-export const ScaleDimensionEditor = (props: StandardEditorProps<ScaleDimensionConfig, ScaleDimensionOptions>) => {
+export function useDimensionFieldOptions(
+  data: DataFrame[],
+  fieldName: string | undefined,
+  fixedValueOption: { label: string; value: string },
+  fieldType?: string
+) {
+  const names = useFieldDisplayNames(data);
+  const options = useMatcherSelectOptions(names, fieldName, {
+    firstItem: fixedValueOption,
+    scope: fieldType ? 'series' : undefined,
+  });
+  // Dimensions resolve the first matching raw or display name in each top-level frame.
+  return useMemo(() => {
+    if (!fieldType) {
+      return { selectOptions: options, filtered: false };
+    }
+    const seen = new Set<string>();
+    const selectOptions = options.filter(({ value }) => {
+      if (value === fixedValueOption.value || !names.fields.has(value)) {
+        return true;
+      }
+      if (seen.has(value)) {
+        return false;
+      }
+      seen.add(value);
+      return data.some((frame) => findField(frame, value)?.type === fieldType);
+    });
+    const filtered = Boolean(
+      fieldName && names.fields.has(fieldName) && !selectOptions.some(({ value }) => value === fieldName)
+    );
+    return { selectOptions, filtered };
+  }, [data, fieldName, fixedValueOption, fieldType, names, options]);
+}
+
+export const ScaleDimensionEditor = (
+  props: StandardEditorProps<ScaleDimensionConfig, ScaleDimensionOptions> & { fixedForFilteredField?: boolean }
+) => {
   const { value, context, onChange, item, id } = props;
   const { settings } = item;
   const styles = useStyles2(getStyles);
@@ -25,12 +62,13 @@ export const ScaleDimensionEditor = (props: StandardEditorProps<ScaleDimensionCo
   );
 
   const fieldName = value?.field;
-  const isFixed = Boolean(!fieldName);
-  const names = useFieldDisplayNames(context.data);
-  const selectOptions = useMatcherSelectOptions(names, fieldName, {
-    firstItem: fixedValueOption,
-    fieldType: settings?.filteredFieldType,
-  });
+  const { selectOptions, filtered } = useDimensionFieldOptions(
+    context.data,
+    fieldName,
+    fixedValueOption,
+    settings?.filteredFieldType
+  );
+  const isFixed = !fieldName || (props.fixedForFilteredField && filtered);
   const minMaxStep = useMemo(() => {
     return validateScaleOptions(settings);
   }, [settings]);
@@ -103,13 +141,12 @@ export const ScaleDimensionEditor = (props: StandardEditorProps<ScaleDimensionCo
   const maxInputId = useId();
 
   const val = value ?? {};
-  const selectedOption = isFixed ? fixedValueOption : selectOptions.find((v) => v.value === fieldName);
   return (
     <>
       <div>
         <Combobox
           id={id}
-          value={selectedOption}
+          value={fieldName || fixedValueOption.value}
           options={selectOptions}
           onChange={onSelectChange}
           noOptionsMessage={t('dimensions.scale-dimension-editor.noOptionsMessage-no-fields-found', 'No fields found')}

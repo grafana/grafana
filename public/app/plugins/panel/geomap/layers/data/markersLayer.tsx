@@ -10,9 +10,11 @@ import {
   type MapLayerRegistryItem,
   type MapLayerOptions,
   type PanelData,
+  FieldType,
   FrameGeometrySourceMode,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { findField } from 'app/features/dimensions/utils';
 import { FrameVectorSource } from 'app/features/geo/utils/frameVectorSource';
 import { getLocationMatchers } from 'app/features/geo/utils/location';
 
@@ -104,6 +106,8 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
 
         for (const frame of data.series) {
           style.dims = getStyleDimension(frame, style, theme);
+          // Constant ranges return a fixed dimension without the source field needed for null checks.
+          const sizeField = style.dims.size?.field ?? findField(frame, style.fields?.size);
 
           // Post updates to the legend component
           if (legend) {
@@ -142,7 +146,7 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
             if (dims?.color) {
               values.color = dims.color.get(idx);
             }
-            if (dims?.size) {
+            if (dims?.size && sizeField?.type === FieldType.number && sizeField.values[idx] != null) {
               values.size = dims.size.get(idx);
             }
             if (dims?.text) {
@@ -225,6 +229,7 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
             editor: StyleEditor,
             settings: {
               displayRotation: true,
+              sizeFieldType: FieldType.number,
             },
             defaultValue: defaultOptions.style,
           })

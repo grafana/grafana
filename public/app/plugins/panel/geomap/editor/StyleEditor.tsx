@@ -2,7 +2,7 @@ import { capitalize } from 'lodash';
 import { useId, useMemo } from 'react';
 import { type Observable, of } from 'rxjs';
 
-import { type StandardEditorProps, type FrameMatcher } from '@grafana/data';
+import { type FieldType, type StandardEditorProps, type FrameMatcher } from '@grafana/data';
 import { useObservable } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 import {
@@ -47,6 +47,7 @@ interface StyleEditorOptions {
   layerInfo?: Observable<LayerContentInfo>;
   simpleFixedValues?: boolean;
   displayRotation?: boolean;
+  sizeFieldType?: FieldType;
   hideSymbol?: boolean;
   frameMatcher?: FrameMatcher;
 }
@@ -233,6 +234,7 @@ export const StyleEditor = (props: Props) => {
     <Box display="flex" direction="column" gap={2} marginBottom={2}>
       <Field noMargin label={t('geomap.style-editor.label-size', 'Size')}>
         <ScaleDimensionEditor
+          fixedForFilteredField
           id={sizeId}
           value={value?.size ?? defaultStyleConfig.size}
           context={context}
@@ -243,6 +245,7 @@ export const StyleEditor = (props: Props) => {
             settings: {
               min: 1,
               max: 100,
+              filteredFieldType: settings?.sizeFieldType,
             },
           }}
         />

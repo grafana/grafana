@@ -7,6 +7,12 @@ import { type MatcherScope } from '@grafana/schema';
 import { getFieldTypeIcon } from '../../types/icon';
 import { type ComboboxOption } from '../Combobox/types';
 
+interface NameMatch {
+  display: boolean;
+  baseTypes: Set<string>;
+  fields: Map<string, Field>;
+}
+
 /**
  * @internal
  */
@@ -16,6 +22,9 @@ export interface FrameFieldsDisplayNames {
 
   // raw field names (that are explicitly not visible)
   raw: Set<string>;
+
+  // A base name can refer to different types across frames.
+  matches?: Map<MatcherScope, Map<string, NameMatch>>;
 
   // Field mappings (duplicates are not supported)
   fields: Map<string, Field>;
@@ -50,8 +59,12 @@ export function getFrameFieldsDisplayNames(
       display: new Set(),
       raw: new Set(),
       fields: new Map(),
+      matches: new Map<MatcherScope, Map<string, NameMatch>>(),
       scopes: new Map(),
     } satisfies FrameFieldsDisplayNames);
+
+  const matches = names.matches?.get(scope) ?? new Map<string, NameMatch>();
+  names.matches?.set(scope, matches);
 
   for (const frame of data) {
     for (const field of frame.fields) {
@@ -66,13 +79,29 @@ export function getFrameFieldsDisplayNames(
       }
       const disp = getFieldDisplayName(field, frame, parentData);
       names.display.add(disp);
-      names.fields.set(disp, field);
-      names.scopes.set(disp, scope);
-
       if (field.name && disp !== field.name) {
         names.raw.add(field.name);
-        names.fields.set(field.name, field);
-        names.scopes.set(field.name, scope);
+      }
+
+      for (const name of new Set([disp, field.name])) {
+        const display = name === disp;
+        let match = matches.get(name);
+        // A display name shadows base aliases in the same scope, regardless of traversal order.
+        if (!match || (display && !match.display)) {
+          match = { display, fields: new Map(), baseTypes: match?.baseTypes ?? new Set() };
+          matches.set(name, match);
+        }
+        if (!display) {
+          match.baseTypes.add(field.type);
+        }
+        if (match.display !== display) {
+          continue;
+        }
+        match.fields.set(field.type, field);
+        if (scope !== 'nested' || !names.scopes.has(name) || names.scopes.get(name) === 'nested') {
+          names.fields.set(name, field);
+          names.scopes.set(name, scope);
+        }
       }
     }
   }
@@ -160,7 +189,10 @@ export function useMatcherSelectOptions(
 
     const uniqueScopes = new Set(displayNames.scopes.values());
     const shouldShowScopes = !scope && uniqueScopes.size > 1;
-    const isFound = (name: string) => name === currentName && (scope ? displayNames.scopes.get(name) === scope : true);
+    const getMatch = (name: string) => {
+      const selectedScope = scope ?? displayNames.scopes.get(name);
+      return selectedScope && displayNames.matches?.get(selectedScope)?.get(name);
+    };
     const getGroup = (name: string) =>
       shouldShowScopes ? getGroupLabelForScope(displayNames.scopes.get(name)) : undefined;
     const optionFactory =
@@ -175,7 +207,7 @@ export function useMatcherSelectOptions(
     const displayNameBuilder = optionFactory(
       (name) => name,
       (name) => {
-        const field = displayNames.fields.get(name);
+        const field = (fieldType && getMatch(name)?.fields.get(fieldType)) || displayNames.fields.get(name);
         if (!field) {
           return;
         }
@@ -197,22 +229,33 @@ export function useMatcherSelectOptions(
       sets.push({ set: displayNames.raw, builder: baseFieldNameBuilder });
     } else {
       sets.push({ set: displayNames.display, builder: displayNameBuilder });
-    }
-    if (baseNameMode !== FieldNamePickerBaseNameMode.ExcludeBaseNames) {
-      sets.push({ set: displayNames.raw, builder: baseFieldNameBuilder });
+      if (baseNameMode !== FieldNamePickerBaseNameMode.ExcludeBaseNames) {
+        sets.push({ set: displayNames.raw, builder: baseFieldNameBuilder });
+      }
     }
 
     for (const { set, builder } of sets) {
-      const shouldCheckFieldType = fieldType && set === displayNames.display;
       for (const name of set) {
-        if (!found && isFound(name)) {
+        if (name === currentName) {
           found = true;
         }
-        if (scope && displayNames.scopes.get(name) !== scope) {
+        const match = getMatch(name);
+        // Untyped overrides save the scope from the single name-to-scope mapping.
+        if (scope && displayNames.scopes.get(name) !== scope && !(fieldType && match)) {
           continue;
         }
-        if (shouldCheckFieldType && fieldType !== displayNames.fields.get(name)?.type) {
-          continue;
+        if (fieldType) {
+          if (!match) {
+            if (displayNames.fields.get(name)?.type !== fieldType) {
+              continue;
+            }
+          } else if (baseNameMode === FieldNamePickerBaseNameMode.OnlyBaseNames) {
+            if (!match.baseTypes.has(fieldType)) {
+              continue;
+            }
+          } else if (match.display !== (set === displayNames.display) || !match.fields.has(fieldType)) {
+            continue;
+          }
         }
         options.push(builder(name));
       }

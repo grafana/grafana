@@ -4,10 +4,11 @@ import { FieldType, type SelectableValue, type StandardEditorProps } from '@graf
 import { t } from '@grafana/i18n';
 import { ScalarDimensionMode, type ScalarDimensionConfig } from '@grafana/schema';
 import { InlineField, InlineFieldRow, RadioButtonGroup, Combobox } from '@grafana/ui';
-import { useFieldDisplayNames, useMatcherSelectOptions } from '@grafana/ui/internal';
 import { NumberInput } from 'app/core/components/OptionsUI/NumberInput';
 
 import { type ScalarDimensionOptions } from '../types';
+
+import { useDimensionFieldOptions } from './ScaleDimensionEditor';
 
 type Props = StandardEditorProps<ScalarDimensionConfig, ScalarDimensionOptions>;
 
@@ -45,11 +46,7 @@ export const ScalarDimensionEditor = ({ value, context, onChange, item }: Props)
 
   const fieldName = value?.field;
   const isFixed = Boolean(!fieldName);
-  const names = useFieldDisplayNames(context.data);
-  const selectOptions = useMatcherSelectOptions(names, fieldName, {
-    firstItem: fixedValueOption,
-    fieldType: FieldType.number,
-  });
+  const { selectOptions } = useDimensionFieldOptions(context.data, fieldName, fixedValueOption, FieldType.number);
 
   const onSelectChange = useCallback(
     (selection: SelectableValue<string>) => {
@@ -96,7 +93,7 @@ export const ScalarDimensionEditor = ({ value, context, onChange, item }: Props)
 
   const val = value ?? {};
   const mode = value?.mode ?? ScalarDimensionMode.Mod;
-  const selectedOption = isFixed ? fixedValueOption : selectOptions.find((v) => v.value === fieldName);
+  const selectedOption = isFixed ? fixedValueOption : fieldName;
   return (
     <>
       <InlineFieldRow>
