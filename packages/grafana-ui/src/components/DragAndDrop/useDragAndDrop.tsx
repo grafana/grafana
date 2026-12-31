@@ -83,6 +83,10 @@ function loadDragAndDrop() {
   return modulePromise;
 }
 
+export async function preloadDragAndDrop(): Promise<void> {
+  await loadDragAndDrop().catch(() => {});
+}
+
 /**
  * Loads `@hello-pangea/dnd` on demand. Until the module arrives (or while `enabled` is false)
  * it returns inert passthrough components, so callers can render the same JSX unconditionally

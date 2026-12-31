@@ -74,6 +74,18 @@ describe('useDragAndDrop', () => {
   });
 });
 
+describe('preloadDragAndDrop', () => {
+  it('resolves when the module fails to load', async () => {
+    jest.resetModules();
+    jest.doMock('@hello-pangea/dnd', () => {
+      throw new Error('Loading chunk failed');
+    });
+    const { preloadDragAndDrop } = await import('./useDragAndDrop');
+
+    await expect(preloadDragAndDrop()).resolves.toBeUndefined();
+  });
+});
+
 function DndTree({ enabled }: { enabled: boolean }) {
   const { DragDropContext } = useDragAndDrop(enabled);
 

@@ -1,4 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit';
+import { renderHook } from '@testing-library/react';
 import { advanceBy } from 'jest-date-mock';
 import { type UnknownAction } from 'redux';
 import { of } from 'rxjs';
@@ -13,6 +14,7 @@ import {
   defaultSpec as defaultDashboardV2Spec,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
+import { useDragAndDrop } from '@grafana/ui/internal';
 import { provisioningAPIv0alpha1 } from 'app/api/clients/provisioning/v0alpha1';
 import { markAsUrlRewrite } from 'app/core/navigation/urlRewrite';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -41,6 +43,7 @@ import {
 } from '../lifecycle/pendingChangePreview';
 import { reloadPendingChangesPage } from '../lifecycle/pendingChangesPageReload';
 import { DashboardScene } from '../scene/DashboardScene';
+import { RowsLayoutManager } from '../scene/layout-rows/RowsLayoutManager';
 import * as DashboardTemplateExtensionModule from '../settings/enterprise-components/DashboardTemplateExtension';
 import { DashboardInteractions } from '../utils/interactions';
 import { setupLoadDashboardMock, setupLoadDashboardMockReject } from '../utils/test-utils';
@@ -51,6 +54,7 @@ import {
   UnifiedDashboardScenePageStateManager,
   DASHBOARD_CACHE_TTL,
   getDashboardScenePageStateManager,
+  getSceneCreationOptions,
   reloadDashboardInPlace,
 } from './DashboardScenePageStateManager';
 
@@ -3376,6 +3380,94 @@ describe('UnifiedDashboardScenePageStateManager', () => {
       expect(manager['activeManager']).toBeInstanceOf(DashboardScenePageStateManager);
     });
 
+    describe('with rows', () => {
+      async function loadTemplate() {
+        setTestFlags({ dashboardNewLayouts: true });
+        config.featureToggles.dashboardTemplates = true;
+
+        locationService.getLocation = jest.fn().mockReturnValue({
+          pathname: '/dashboard/template',
+          search: '?gnetId=969&mappings=%5B%5D',
+        });
+
+        const get = jest.fn().mockResolvedValue({
+          json: {
+            title: 'DORA Metrics',
+            schemaVersion: 42,
+            panels: [
+              { id: 1, type: 'text', title: 'Intro', gridPos: { x: 0, y: 0, w: 24, h: 5 } },
+              {
+                id: 2,
+                type: 'row',
+                title: 'Metrics',
+                gridPos: { x: 0, y: 5, w: 24, h: 1 },
+                collapsed: false,
+                panels: [],
+              },
+              { id: 3, type: 'text', title: 'Lead time', gridPos: { x: 6, y: 6, w: 6, h: 5 } },
+              {
+                id: 4,
+                type: 'row',
+                title: 'Trends',
+                gridPos: { x: 0, y: 11, w: 24, h: 1 },
+                repeat: 'team',
+                collapsed: true,
+                panels: [{ id: 5, type: 'text', title: 'Lead time trend', gridPos: { x: 0, y: 12, w: 12, h: 8 } }],
+              },
+            ],
+          },
+        });
+        setBackendSrv({ get } as unknown as BackendSrv);
+
+        const manager = new UnifiedDashboardScenePageStateManager({});
+        await manager.loadDashboard({ uid: '', route: DashboardRoutes.Template });
+
+        return manager.state.dashboard!;
+      }
+
+      it('opens in the same rows layout as other dashboards', async () => {
+        const { body } = (await loadTemplate()).state;
+
+        expect(
+          body instanceof RowsLayoutManager &&
+            body.state.rows.map(({ state }) => [state.title, state.layout.getVizPanels().map((p) => p.state.title)])
+        ).toEqual([
+          ['', ['Intro']],
+          ['Metrics', ['Lead time']],
+          ['Trends', ['Lead time trend']],
+        ]);
+      });
+
+      it('is still saved with the v1 schema', async () => {
+        const scene = await loadTemplate();
+
+        expect(scene.getSaveAsModel({ title: 'My metrics' })).toMatchObject({
+          title: 'My metrics',
+          panels: [
+            { id: 1, type: 'text', gridPos: { x: 0, y: 0, w: 24, h: 5 } },
+            { type: 'row', title: 'Metrics', gridPos: { x: 0, y: 5, w: 24, h: 1 }, collapsed: false },
+            { id: 3, type: 'text', gridPos: { x: 6, y: 6, w: 6, h: 5 } },
+            {
+              type: 'row',
+              title: 'Trends',
+              gridPos: { x: 0, y: 11, w: 24, h: 1 },
+              repeat: 'team',
+              collapsed: true,
+              panels: [{ id: 5, type: 'text', gridPos: { x: 0, y: 12, w: 12, h: 8 } }],
+            },
+          ],
+        });
+      });
+
+      it('has drag and drop ready on the first render', async () => {
+        await loadTemplate();
+
+        const { result } = renderHook(() => useDragAndDrop());
+
+        expect(result.current.isReady).toBe(true);
+      });
+    });
+
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
       config.featureToggles.suggestedDashboards = true;
       setMobileViewport();
@@ -3486,6 +3578,17 @@ describe('UnifiedDashboardScenePageStateManager', () => {
 
       jest.restoreAllMocks();
     });
+  });
+});
+
+describe('getSceneCreationOptions', () => {
+  it.each([
+    { name: 'reports', options: { uid: 'abc', route: DashboardRoutes.Report }, meta: {} },
+    { name: 'snapshots', options: undefined, meta: { isSnapshot: true } },
+  ])('keeps the v1 layout for $name', ({ options, meta }) => {
+    setTestFlags({ dashboardNewLayouts: true });
+
+    expect(getSceneCreationOptions(options, meta)).toBeUndefined();
   });
 });
 

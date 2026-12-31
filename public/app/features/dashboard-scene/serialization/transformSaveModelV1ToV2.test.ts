@@ -223,7 +223,7 @@ describe('V1 to V2 Dashboard Transformation Comparison', () => {
       'Panels after a collapsed row: the v1 scene shows them, the backend moves them into the collapsed row',
   };
 
-  // Dashboard templates load without the v2 layout creator, so their rows stay SceneGridRow children of the
+  // Reports and snapshots load without the v2 layout creator, so their rows stay SceneGridRow children of the
   // grid. Serializing that v1 scene to v2 must still give the layout of the backend conversion.
   function expectV1SceneLayoutToMatchBackend(
     dashboard: DashboardDataDTO & { snapshot?: unknown },
