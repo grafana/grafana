@@ -1487,6 +1487,61 @@ func TestBuildIndexReusesAnIndexWithAnOutdatedFieldsHash(t *testing.T) {
 	assert.Equal(t, "old", bi.SearchFieldsHash, "so the rebuild scan still sees it as outdated")
 }
 
+func TestSearchRefusesFilterOnFieldAnOutdatedIndexDoesNotHold(t *testing.T) {
+	ns := resource.NamespacedResource{Namespace: "test", Group: "group", Resource: "resource"}
+	tmpDir := t.TempDir()
+	filterable := func(name string, fieldType resource.SearchFieldType) resource.SearchFieldDefinition {
+		return resource.SearchFieldDefinition{Name: name, Type: fieldType, Capabilities: []resource.SearchCapability{resource.SearchCapabilityFilter}}
+	}
+	open := func(rebuild bool, fields ...resource.SearchFieldDefinition) (*bleveBackend, resource.ResourceIndex) {
+		providers := map[resource.LowerGroupResource]resource.SearchFieldsProvider{
+			resource.NewLowerGroupResource(ns.Group, ns.Resource): resource.NewMapProvider(map[schema.GroupVersionResource][]resource.SearchFieldDefinition{
+				{Group: ns.Group, Version: "v1", Resource: ns.Resource}: fields,
+			}, nil),
+		}
+		backend, _ := setupBleveBackend(t, withFileThreshold(1), withRootDir(tmpDir),
+			withSearchFields(resource.NewSearchFieldsRegistry(nil, resource.SearchFieldsHashesForProviders(providers), providers)))
+		index, err := backend.BuildIndex(t.Context(), ns, 10, "test", func(index resource.ResourceIndex) (int64, error) {
+			return 100, index.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{{Action: resource.ActionIndex, Doc: &resource.IndexableDocument{
+				Key:    &resourcepb.ResourceKey{Namespace: ns.Namespace, Group: ns.Group, Resource: ns.Resource, Name: "doc"},
+				Title:  "Document",
+				Fields: map[string]any{"color": "red", "shape": "round", "level": int64(3)},
+			}}}})
+		}, nil, rebuild, time.Time{}, 0, resource.BuildIndexOptions{})
+		require.NoError(t, err)
+		return backend, index
+	}
+	color, shape, level := filterable("color", resource.SearchFieldTypeString), filterable("shape", resource.SearchFieldTypeString), filterable("level", resource.SearchFieldTypeInt64)
+
+	backend, _ := open(false, color)
+	backend.Stop()
+	for _, rebuild := range []bool{false, true} {
+		backend, index := open(rebuild, color, shape, level)
+		for _, tc := range []struct {
+			field, operator, value string
+			missing                bool
+		}{
+			{"color", "in", "red", false},
+			{"shape", "in", "round", true},
+			{"shape", "notin", "square", true},
+			{resource.SEARCH_FIELD_PREFIX + "shape", "=", "round", true},
+			{"level", "in", "3", true},
+		} {
+			res, err := index.Search(t.Context(), nil, &resourcepb.ResourceSearchRequest{Limit: 10, Options: &resourcepb.ListOptions{
+				Key:    &resourcepb.ResourceKey{Namespace: ns.Namespace, Group: ns.Group, Resource: ns.Resource},
+				Fields: []*resourcepb.Requirement{{Key: tc.field, Operator: tc.operator, Values: []string{tc.value}}},
+			}}, nil, nil)
+			if tc.missing && !rebuild {
+				require.Equal(t, int32(http.StatusServiceUnavailable), resource.AsErrorResult(err).GetCode(), "%v", tc)
+				continue
+			}
+			require.NoError(t, err, "%v", tc)
+			require.Equal(t, int64(1), res.TotalHits, "%v", tc)
+		}
+		backend.Stop()
+	}
+}
+
 // TestValidateDownloadedIndexChecksRequiredFeatures covers the other way an
 // outdated index arrives: a snapshot from an older binary, which snapshot
 // selection accepts on version alone.

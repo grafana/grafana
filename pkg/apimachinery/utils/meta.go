@@ -73,6 +73,7 @@ const AnnoKeyUpdatedBy = "grafana.app/updatedBy"
 const AnnoKeyFolder = "grafana.app/folder"
 const AnnoKeyBlob = "grafana.app/blob"
 const AnnoKeyMessage = "grafana.app/message"
+const AnnoKeyUseCrossDashboardVariables = "grafana.app/useCrossDashboardVariables"
 
 // Deprecated predecessors of the manager and source annotations, still read as a fallback.
 

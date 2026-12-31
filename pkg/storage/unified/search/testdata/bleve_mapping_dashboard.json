@@ -134,6 +134,19 @@
         "enabled": true,
         "dynamic": false,
         "properties": {
+          "cross_dashboard_variables": {
+            "enabled": true,
+            "dynamic": true,
+            "fields": [
+              {
+                "type": "text",
+                "analyzer": "keyword",
+                "store": true,
+                "index": true,
+                "skip_freq_norm": true
+              }
+            ]
+          },
           "ds_types": {
             "enabled": true,
             "dynamic": true,

@@ -270,6 +270,42 @@ func TestDashboardDocumentBuilderResolvesV2DefaultDatasourceSelector(t *testing.
 	}, doc.References)
 }
 
+func TestDashboardDocumentBuilderCrossDashboardVariables(t *testing.T) {
+	key := &resourcepb.ResourceKey{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "example"}
+	builder := &DashboardDocumentBuilder{DatasourceLookup: dashboard.CreateDatasourceLookup(nil)}
+
+	for _, tc := range []struct {
+		folder, annotation string
+		expected           any
+	}{
+		{"", `{"global":["region","env"],"folder":["team","env"]}`, []string{"env", "own:cluster", "region", "team"}},
+		{"general", `{"global":["env"]}`, []string{"env", "own:cluster"}},
+		{"a", `{"global":["region","env"],"folder":["team","env"]}`, []string{"a/env", "a/region", "a/team", "env", "own:cluster", "region", "team"}},
+		{"a", `{"global":"all","folder":["env"]}`, []string{"a/all:global", "a/env", "all:global", "env", "own:cluster"}},
+		{"a", `{"folder":"all"}`, []string{"a/all:folder", "all:folder", "own:cluster"}},
+		{"a", `{"global":["cluster","env"],"values":{"region":{}}}`, []string{"a/env", "env", "own:cluster"}},
+		{"a", `{"global":["cluster"]}`, nil},
+		{"a", ``, nil},
+		{"a", `{"global":"none","folder":[]}`, nil},
+		{"a", `{"global":["env"]`, nil},
+		{"a", `["env"]`, nil},
+		{"a", `{"global":"some","folder":["env"]}`, nil},
+		{"a", `{"global":["env"],"folder":null}`, nil},
+		{"a", `{"global":["env"],"folder":[1]}`, nil},
+	} {
+		t.Run(tc.folder+tc.annotation, func(t *testing.T) {
+			value := fmt.Appendf(nil, `{
+				"apiVersion":"dashboard.grafana.app/v2beta1","kind":"Dashboard",
+				"metadata":{"name":"example","namespace":"default","annotations":{"grafana.app/folder":%q,%q:%q}},
+				"spec":{"title":"example","variables":[{"kind":"CustomVariable","spec":{"name":"cluster"}}]}
+			}`, tc.folder, utils.AnnoKeyUseCrossDashboardVariables, tc.annotation)
+			doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, doc.Fields[DASHBOARD_CROSS_DASHBOARD_VARIABLES])
+		})
+	}
+}
+
 func TestDashboardDocumentBuilderStoredSurrogateEscapes(t *testing.T) {
 	key := &resourcepb.ResourceKey{
 		Namespace: "default",

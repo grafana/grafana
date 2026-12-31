@@ -303,7 +303,7 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 
 		case "variables":
 			if checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginArray) {
-				readV2DatasourceVariables(iter, datasourceVariablesLookup)
+				dash.TemplateVars = readV2Variables(iter, datasourceVariablesLookup)
 			}
 
 		case "templating":
@@ -419,7 +419,8 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 
 var logger log.Logger = log.New("services.store.kind.dashboard")
 
-func readV2DatasourceVariables(iter *dashboardJSONReader, lookup *datasourceVariableLookup) {
+func readV2Variables(iter *dashboardJSONReader, lookup *datasourceVariableLookup) []string {
+	var names []string
 	for range iter.array() {
 		if iter.kind() != jsontext.KindBeginObject {
 			iter.skip()
@@ -432,18 +433,23 @@ func readV2DatasourceVariables(iter *dashboardJSONReader, lookup *datasourceVari
 			case field == "kind" && iter.kind() == jsontext.KindString:
 				kind = iter.string()
 			case field == "spec" && iter.kind() == jsontext.KindBeginObject:
-				variable = readV2DatasourceVariableSpec(iter)
+				variable = readV2VariableSpec(iter)
 			default:
 				iter.skip()
 			}
 		}
-		if kind == "DatasourceVariable" && variable.name != "" {
+		if variable.name == "" {
+			continue
+		}
+		names = append(names, variable.name)
+		if kind == "DatasourceVariable" {
 			lookup.add(variable)
 		}
 	}
+	return names
 }
 
-func readV2DatasourceVariableSpec(iter *dashboardJSONReader) templateVariable {
+func readV2VariableSpec(iter *dashboardJSONReader) templateVariable {
 	var variable templateVariable
 	for field := range iter.object() {
 		switch {
