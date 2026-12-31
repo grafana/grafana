@@ -3706,6 +3706,15 @@ var (
 			Expression:  "false",
 			Generate:    Generate{Go: true},
 		},
+		{
+			Name:         "grafana.drilldownFrontDoor",
+			Description:  "Shows the Drilldown home page with the services from the Knowledge Graph at /drilldown",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaObservabilityMetricsSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
 
 		{
 			Name:        "grafana.cujTracking",
