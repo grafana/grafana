@@ -17,7 +17,17 @@ import {
   toLokiLabelName,
 } from '../crossSignalConfig';
 
+import { SERVICE_NAME } from './constants/span';
 import { type Trace, type TraceSpan } from './types/trace';
+
+const PLACEHOLDER_SERVICE_NAMES = new Set([
+  'OTLPResourceNoServiceName',
+  'missing-service-name',
+  'empty-service-name',
+  'service-name-wrong-type',
+  'null-process-and-service-name',
+  'unknown',
+]);
 
 export function getTraceToLogsSpanQuery(
   span: TraceSpan,
@@ -38,7 +48,8 @@ export function getTraceToLogsSpanQuery(
 
 /**
  * Builds a trace-to-logs query for the whole trace (no span id filter).
- * Uses the root span for tag mapping and collects service names across the trace for Loki job variants.
+ * Uses the root span for tag mapping, widened to every span of the trace for Loki, and collects service names across
+ * the trace for Loki job variants.
  */
 export function getTraceToLogsTraceQuery(
   trace: Trace,
@@ -50,15 +61,15 @@ export function getTraceToLogsTraceQuery(
     return { query: undefined, tags: '' };
   }
 
-  const allTags = getSpanTags(rootSpan);
-  const serviceNames = getTraceServiceNames(trace);
+  const allTags = logsDataSourceSettings?.type === 'loki' ? getLokiSpanTags(rootSpan) : getSpanTags(rootSpan);
   return getTraceToLogsQuery(
     allTags,
     logsDataSourceSettings,
     traceToLogsOptions,
     trace.traceID,
     undefined,
-    serviceNames
+    [],
+    trace.spans
   );
 }
 
@@ -92,21 +103,14 @@ function getRootSpan(spans: TraceSpan[]): TraceSpan | undefined {
   return candidateSpan;
 }
 
-function getTraceServiceNames(trace: Trace): string[] {
-  const names: string[] = [];
-  for (const span of trace.spans) {
-    names.push(...getServiceNames(getSpanTags(span), span.process.serviceName));
-  }
-  return [...new Set(names)];
-}
-
 export function getTraceToLogsQuery(
   allTags: TraceToLogsTag[],
   logsDataSourceSettings: DataSourceInstanceSettings<DataSourceJsonData>,
   traceToLogsOptions: TraceToLogsOptionsV2,
   traceID: string,
   spanID?: string,
-  serviceNames: string[] = []
+  serviceNames: string[] = [],
+  traceSpans: TraceSpan[] = []
 ) {
   // Treat omitted customQuery + non-empty query as custom (provisioned V2); explicit false ignores leftover query text.
   const customQuery =
@@ -121,15 +125,17 @@ export function getTraceToLogsQuery(
   switch (logsDataSourceSettings?.type) {
     case 'loki':
       // Trace/OTel attributes use dots; Loki label names require underscores.
-      tags = getFormattedTags(allTags, tagsToUse, { normalizeLabelName: toLokiLabelName });
-      const tagMatchers = getFilteredTags(allTags, tagsToUse, { normalizeLabelName: toLokiLabelName });
+      const traceTags = traceSpans.length > 0 ? getLokiTraceTags(allTags, traceSpans, tagsToUse) : undefined;
+      const tagMatchers =
+        traceTags?.matchers ?? getFilteredTags(allTags, tagsToUse, { normalizeLabelName: toLokiLabelName });
+      tags = tagMatchers.join(', ');
       query = getQueryForLoki(
         traceID,
         spanID,
         tagMatchers,
         traceToLogsOptions,
         customQuery,
-        serviceNames.length > 0 ? serviceNames : getServiceNames(allTags)
+        serviceNames.length > 0 ? serviceNames : (traceTags?.serviceNames ?? getServiceNames(allTags))
       );
       break;
     case 'grafana-splunk-datasource':
@@ -161,20 +167,100 @@ export function getTraceToLogsQuery(
 }
 
 function getServiceNames(allTags: TraceToLogsTag[], processServiceName?: string): string[] {
-  const names = allTags
-    .filter((tag) => tag.key === 'service.name')
-    .map((tag) => String(tag.value))
-    .filter((name) => name.length > 0);
+  const names = new Set<string>();
+  addServiceNames(names, allTags, processServiceName);
+  return [...names];
+}
 
+function addServiceNames(names: Set<string>, tags: TraceToLogsTag[], processServiceName?: string) {
+  for (const tag of tags) {
+    const name = tag.key === SERVICE_NAME ? getLokiTagValue(tag) : undefined;
+    if (name) {
+      names.add(name);
+    }
+  }
   if (processServiceName) {
-    names.push(processServiceName);
+    names.add(processServiceName);
+  }
+}
+
+function getLokiTraceTags(rootTags: TraceToLogsTag[], traceSpans: TraceSpan[], tagsToUse: TraceToLogsTag[]) {
+  const labelNames = new Map<string, string>();
+  for (const { key, value } of tagsToUse) {
+    if (!labelNames.has(key)) {
+      labelNames.set(key, toLokiLabelName(value || key));
+    }
   }
 
-  return [...new Set(names)];
+  const valuesByLabel = new Map<string, Set<string>>();
+  for (const tag of rootTags) {
+    const labelName = labelNames.get(tag.key);
+    if (labelName !== undefined) {
+      const values = valuesByLabel.get(labelName) ?? new Set<string>();
+      valuesByLabel.set(labelName, values.add(getLokiTagValue(tag)));
+    }
+  }
+
+  const rootMatchers = getLokiMatchers(valuesByLabel);
+  const serviceNames = new Set<string>();
+  const lastSpanWithLabel = new Map<string, number>();
+  traceSpans.forEach((span, spanIndex) => {
+    const spanTags = getLokiSpanTags(span);
+    addServiceNames(serviceNames, spanTags, span.process.serviceName);
+    for (const tag of spanTags) {
+      const labelName = labelNames.get(tag.key);
+      const values = labelName === undefined ? undefined : valuesByLabel.get(labelName);
+      if (labelName !== undefined && values) {
+        values.add(getLokiTagValue(tag));
+        lastSpanWithLabel.set(labelName, spanIndex);
+      }
+    }
+    for (const labelName of valuesByLabel.keys()) {
+      if (lastSpanWithLabel.get(labelName) !== spanIndex) {
+        valuesByLabel.delete(labelName);
+      }
+    }
+  });
+
+  const matchers = getLokiMatchers(valuesByLabel);
+  return { matchers: matchers.length > 0 ? matchers : rootMatchers, serviceNames: [...serviceNames] };
+}
+
+function getLokiMatchers(valuesByLabel: Map<string, Set<string>>) {
+  return Array.from(valuesByLabel, ([labelName, values]) => {
+    const labelValues = [...values];
+    return labelValues.length === 1
+      ? `${labelName}="${escapeLokiString(labelValues[0])}"`
+      : `${labelName}=~"${labelValues.map(escapeLokiRegexValue).join('|')}"`;
+  });
+}
+
+function getLokiSpanTags(span: TraceSpan): TraceToLogsTag[] {
+  const tags = getSpanTags(span).filter((tag) => getLokiTagValue(tag));
+  const { serviceName } = span.process;
+  const useProcessName =
+    serviceName && !PLACEHOLDER_SERVICE_NAMES.has(serviceName) && !tags.some(({ key }) => key === SERVICE_NAME);
+  return useProcessName ? [{ key: SERVICE_NAME, value: serviceName }, ...tags] : tags;
+}
+
+function getLokiTagValue({ value }: TraceToLogsTag) {
+  return typeof value === 'string' ? value : String(value ?? '');
 }
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function escapeLokiString(value: string): string {
+  return value
+    .replace(/[\\"]/g, '\\$&')
+    .replace(/\n/g, '\\n')
+    .replace(/\$/g, '\\x24')
+    .replace(/\[(?=\[)/g, '\\x5b');
+}
+
+function escapeLokiRegexValue(value: string): string {
+  return escapeLokiString(escapeRegExp(value));
 }
 
 /** Field-name pairs used when probing which structured id labels exist in logs. */
@@ -218,7 +304,7 @@ function getQueryForLoki(
 
   const tagSelector = `{${tags.join(', ')}}`;
   const jobSelector =
-    serviceNames.length > 0 ? `{job=~"(.*/)?(${serviceNames.map(escapeRegExp).join('|')})"}` : undefined;
+    serviceNames.length > 0 ? `{job=~"(.*/)?(${serviceNames.map(escapeLokiRegexValue).join('|')})"}` : undefined;
 
   const queries: LokiQuery[] = [];
 
