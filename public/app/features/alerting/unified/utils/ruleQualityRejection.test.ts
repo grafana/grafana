@@ -1,4 +1,6 @@
-import { parseRuleQualityRejection } from './ruleQualityRejection';
+import { type useAppNotification } from 'app/core/copy/appNotification';
+
+import { notifyRuleQualityRejection, parseRuleQualityRejection } from './ruleQualityRejection';
 
 const detail = {
   ruleUID: 'abc',
@@ -70,5 +72,26 @@ describe('parseRuleQualityRejection', () => {
       })
     ).toBeUndefined();
     expect(parseRuleQualityRejection('str')).toBeUndefined();
+  });
+});
+
+describe('notifyRuleQualityRejection', () => {
+  const notifyApp = { error: jest.fn() } as unknown as ReturnType<typeof useAppNotification>;
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it('shows a toast naming each rejected rule and returns true', () => {
+    const second = { ...detail, ruleUID: 'def', title: '' };
+    expect(notifyRuleQualityRejection(notifyApp, { details: [detail, second] })).toBe(true);
+    expect(notifyApp.error).toHaveBeenCalledTimes(1);
+    expect(notifyApp.error).toHaveBeenCalledWith(
+      'The rule does not meet the alert rule quality policy',
+      'High CPU: annotations.summary; def: annotations.summary'
+    );
+  });
+
+  it('returns false for other errors', () => {
+    expect(notifyRuleQualityRejection(notifyApp, new Error('boom'))).toBe(false);
+    expect(notifyApp.error).not.toHaveBeenCalled();
   });
 });

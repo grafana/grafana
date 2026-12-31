@@ -13,6 +13,7 @@ import (
 	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -206,7 +207,9 @@ func TestPluginBackendLoad(t *testing.T) {
 			AppName: "playlist", Group: "playlist.grafana.app",
 			Versions: []app.ManifestVersion{{Name: "v1", Served: true}},
 		}}}
-		backend, err := buildPluginBackend("", core.Manifests[0], nil, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
+		group, err := core.APIGroup("playlist.grafana.app")
+		require.NoError(t, err)
+		backend, err := buildPluginBackend("", group, func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 			return nil, struct{ clientv3.Client }{}, nil
 		}, PluginDependencies{
 			Unified:        &resource.MockResourceClient{},
@@ -411,8 +414,10 @@ func TestPluginBackendCoreGroups(t *testing.T) {
 		require.ErrorContains(t, err, "must end in .ext.grafana.app", "a plugin never serves a core group")
 	}
 
-	manifest := plugin("dashboard.grafana.app").Manifests[0]
-	backend, err := buildPluginBackend("core-app", manifest, nil, nil, PluginDependencies{}, nil, true)
+	core := plugin("dashboard.grafana.app")
+	group, err := core.APIGroup("dashboard.grafana.app")
+	require.NoError(t, err)
+	backend, err := buildPluginBackend("core-app", group, nil, PluginDependencies{}, nil, true)
 	require.NoError(t, err)
 	require.Equal(t, "dashboard.grafana.app", backend.Group().Name, "a trusted source may serve a core group")
 	_, err = newBackend(".ext.grafana.app")
@@ -541,16 +546,14 @@ func TestInitLocalPluginsResolvesSettingsStorageWildcard(t *testing.T) {
 	require.EqualValues(t, 3, cfg.UnifiedStorage["app.explicit-app"].DualWriterMode, "explicit config wins over the wildcard")
 }
 
-// testPluginBackend retains definition fixtures while exercising the manifest backend.
+// testPluginBackend builds the backend of the plugin's first API group.
 func testPluginBackend(t *testing.T, plugin definition.PluginDefinition, client PluginClientProvider, deps PluginDependencies) (*PluginBackend, error) {
 	t.Helper()
-	key, err := json.Marshal(plugin)
-	require.NoError(t, err)
-	var manifest *app.ManifestData
-	if len(plugin.Manifests) > 0 {
-		manifest = plugin.Manifests[0]
+	var name string
+	if names := plugin.APIGroupNames(); len(names) > 0 {
+		name = names[0]
 	}
-	return newPluginBackend(plugin, manifest, client, deps, key)
+	return newPluginBackend(plugin, name, client, deps)
 }
 
 func TestPluginLoaderPreparesMultipleManifests(t *testing.T) {
@@ -572,8 +575,6 @@ func TestPluginLoaderPreparesMultipleManifests(t *testing.T) {
 	for _, backend := range backends {
 		require.Equal(t, "example-app", backend.(*PluginBackend).pluginID)
 	}
-	require.Same(t, first, backends[0].(*PluginBackend).manifest)
-	require.Same(t, second, backends[1].(*PluginBackend).manifest)
 
 	again, err := loader.prepareBackends(t.Context(), defs)
 	require.NoError(t, err)
@@ -606,14 +607,16 @@ func TestPluginManifestKeyDataLeavesOutSettings(t *testing.T) {
 		Manifests: []*app.ManifestData{manifest},
 		Settings:  &app.ManifestData{Group: "example-app", Versions: []app.ManifestVersion{{Name: "v0alpha1", Served: true}}},
 	}
-	before, err := pluginManifestKeyData(plugin, manifest, "")
+	group, err := plugin.APIGroup(manifest.Group)
+	require.NoError(t, err)
+	before, err := pluginManifestKeyData(plugin, &group, "")
 	require.NoError(t, err)
 	settingsBefore, err := pluginManifestKeyData(plugin, nil, "")
 	require.NoError(t, err)
 
 	plugin.Settings = &app.ManifestData{Group: "example-app", Versions: []app.ManifestVersion{{Name: "v0alpha1", Served: true,
 		OpenAPI: app.ManifestVersionOpenAPI{Paths: map[string]spec3.PathProps{definition.SettingsResourcesRoot + "/things": {}}}}}}
-	after, err := pluginManifestKeyData(plugin, manifest, "")
+	after, err := pluginManifestKeyData(plugin, &group, "")
 	require.NoError(t, err)
 	settingsAfter, err := pluginManifestKeyData(plugin, nil, "")
 	require.NoError(t, err)
@@ -625,17 +628,24 @@ func TestPluginManifestKeyDataLeavesOutSettings(t *testing.T) {
 func TestPluginLoaderIsolatesFingerprintFailure(t *testing.T) {
 	good := &app.ManifestData{AppName: "example", Group: "good.ext.grafana.app",
 		Versions: []app.ManifestVersion{{Name: "v1", Served: true}}}
-	bad := *good
+	goodGroup, err := definition.GroupFromAppManifest(good)
+	require.NoError(t, err)
+	// A plugin manifest is not converted, so only fingerprinting reaches the
+	// value that cannot be encoded.
+	bad := goodGroup
 	bad.Group = "bad.ext.grafana.app"
-	bad.Versions = append([]app.ManifestVersion(nil), good.Versions...)
+	bad.Versions = append([]manifest.VersionDefinition(nil), goodGroup.Versions...)
 	path := spec3.PathProps{Post: &spec3.Operation{}}
 	path.Post.AddExtension("x-unencodable", func() {})
 	bad.Versions[0].OpenAPI.Paths = map[string]spec3.PathProps{"/namespaces/{namespace}/bad": path}
 	defs := []definition.PluginDefinition{
-		{JSONData: plugins.JSONData{ID: "example-app"}, Manifests: []*app.ManifestData{&bad, good}},
+		{JSONData: plugins.JSONData{ID: "example-app"},
+			Plugin: &manifest.PluginManifest{ID: "example-app", APIs: []manifest.GroupDefinition{bad, goodGroup}}},
 		{JSONData: plugins.JSONData{ID: "other-app"}, Manifests: []*app.ManifestData{good}},
 	}
-	_, err := pluginManifestKeyData(defs[0], &bad, "")
+	group, err := defs[0].APIGroup(bad.Group)
+	require.NoError(t, err)
+	_, err = pluginManifestKeyData(defs[0], &group, "")
 	require.Error(t, err)
 	backends, err := (PluginLoader{}).prepareBackends(t.Context(), defs)
 	require.NoError(t, err)
@@ -672,9 +682,8 @@ func TestPluginLoaderServesSettingsUnderPluginID(t *testing.T) {
 	require.Equal(t, manifestKey, backends[1].Key(), "serving settings must not reload the manifest group")
 	settings := backends[0].(*PluginBackend)
 	require.Equal(t, "example-app", settings.pluginID)
-	require.Nil(t, settings.manifest)
-	_, ok := settings.Manifest()
-	require.False(t, ok, "the settings group publishes no app manifest")
+	_, ok := backendManifest(settings)
+	require.False(t, ok, "a plugin without a settings group publishes no app manifest")
 	require.Equal(t, "example-app/v0alpha1", settings.Group().PreferredVersion.GroupVersion)
 
 	// Settings do not depend on the manifest, so a manifest change keeps the settings group serving.

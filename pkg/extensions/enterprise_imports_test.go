@@ -102,6 +102,5 @@ import (
 	_ "k8s.io/kube-openapi/pkg/validation/strfmt"
 	_ "k8s.io/kube-openapi/pkg/validation/validate"
 	_ "pgregory.net/rapid"
-	_ "sigs.k8s.io/randfill"
 	_ "sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 )

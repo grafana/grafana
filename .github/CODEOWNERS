@@ -141,7 +141,6 @@
 /pkg/cmd/grafana-cli/commands/upgrade_all_command_test.go @grafana/grafana-catalog
 /pkg/components/apikeygen/ @grafana/identity-squad
 /pkg/components/satokengen/ @grafana/identity-squad
-/pkg/components/dashdiffs/ @grafana/grafana-app-platform-squad
 /pkg/components/imguploader/ @grafana/alerting-squad
 /pkg/components/loki/ @grafana/alerting-squad
 /pkg/components/simplejson/ @grafana/grafana-backend-services-squad
@@ -475,6 +474,7 @@ i18next.config.ts @grafana/grafana-frontend-platform
 /e2e-playwright/dashboards/DashboardLiveTest.json @grafana/dashboards-squad
 /e2e-playwright/dashboards/DataLinkWithoutSlugTest.json @grafana/dashboards-squad
 /e2e-playwright/dashboards/PanelSandboxDashboard.json @grafana/grafana-frontend-platform
+/e2e-playwright/dashboards/SharedEChartsDashboard.json @grafana/dataviz-squad
 /e2e-playwright/dashboards/TestDashboard.json @grafana/dashboards-squad @grafana/grafana-frontend-navigation
 /e2e-playwright/dashboards/TestV2Dashboard.json @grafana/dashboards-squad
 /e2e-playwright/dashboards/V2DashNestedTabs.json @grafana/dashboards-squad
@@ -1242,6 +1242,7 @@ scripts/verify-pkg-stig.sh @grafana/grafana-backend-services-squad
 
 /scripts/**/generate-transformations* @grafana/grafana-dashboards-edit
 /scripts/rspack/ @grafana/grafana-frontend-platform
+/scripts/echarts/ @grafana/dataviz-squad
 /scripts/release/ @grafana/grafana-frontend-platform
 /scripts/test-aliases.py @grafana/docs-tooling @jtvdez
 eslint-suppressions.json @grafanabot

@@ -10,9 +10,6 @@ import (
 	"strings"
 
 	"github.com/grafana/authlib/authn"
-	"github.com/open-feature/go-sdk/openfeature"
-	"k8s.io/client-go/rest"
-
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -34,6 +31,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/open-feature/go-sdk/openfeature"
+	"k8s.io/client-go/rest"
 )
 
 // registerCoreAPIs reports whether the router serves the core apps' groups.
@@ -230,7 +229,11 @@ func newCoreAppFromInstaller(installer appsdk.AppInstaller, pluginAuth *pluginau
 	if err != nil {
 		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
 	}
-	return CoreApp{PluginID: pluginID, Manifest: manifest, Client: client}, nil
+	group, err := definition.GroupFromAppManifest(manifest)
+	if err != nil {
+		return CoreApp{}, fmt.Errorf("%s: %w", pluginID, err)
+	}
+	return CoreApp{PluginID: pluginID, Group: group, Client: client, declared: appDeclaration(manifest)}, nil
 }
 
 // coreAppHandlers returns the handlers to serve an initialized installer's app

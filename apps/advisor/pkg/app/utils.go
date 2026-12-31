@@ -30,11 +30,11 @@ func getCheck(obj resource.Object, checkRegistry checkregistry.CheckService) (ch
 	}
 	c, ok := checkRegistry.Check(objTypeLabel)
 	if !ok {
-		supportedTypes := ""
+		var supportedTypes strings.Builder
 		for _, c := range checkRegistry.Checks() {
-			supportedTypes += c.ID() + ", "
+			supportedTypes.WriteString(c.ID() + ", ")
 		}
-		return nil, fmt.Errorf("unknown check type %s. Supported types are: %s", objTypeLabel, supportedTypes)
+		return nil, fmt.Errorf("unknown check type %s. Supported types are: %s", objTypeLabel, supportedTypes.String())
 	}
 
 	return c, nil
