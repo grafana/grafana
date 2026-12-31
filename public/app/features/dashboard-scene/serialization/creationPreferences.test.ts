@@ -6,6 +6,7 @@ import { defaultSpec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { DASHBOARD_PREFERENCES_MERGED_URL } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { getFolderFixtures, setMockDashboardPreferences, setTestFlags } from '@grafana/test-utils/unstable';
+import { type DashboardPreferencesDashboardDefaults } from 'app/api/clients/dashboard/v2beta1';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { configureStore } from 'app/store/configureStore';
 
@@ -41,7 +42,10 @@ describe('toCreationPreferences', () => {
   it.each([
     { desc: 'an auto refresh that is not a duration', defaults: { autoRefresh: 'often' } },
     { desc: 'a time range that is not a date', defaults: { timeRange: { from: 'last tuesday', to: 'now' } } },
-    { desc: 'an unknown cursor sync', defaults: { cursorSync: 'Sideways' } },
+    {
+      desc: 'an unknown cursor sync',
+      defaults: { cursorSync: 'Sideways' } as unknown as DashboardPreferencesDashboardDefaults,
+    },
     { desc: 'refresh intervals that are all invalid', defaults: { autoRefreshIntervals: ['soon'] } },
   ])('drops $desc', ({ defaults }) => {
     expect(toCreationPreferences(defaults)).toEqual({});

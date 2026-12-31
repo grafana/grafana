@@ -188,7 +188,12 @@ describe('dashboardAPIv2beta1 dashboard preferences', () => {
     await store
       .dispatch(
         dashboardAPIv2beta1.endpoints.createDashboardPreferences.initiate({
-          dashboardPreferences: { metadata: { name: folderTier }, spec: { dashboard: { preload: false } } },
+          dashboardPreferences: {
+            apiVersion: 'dashboard.grafana.app/v2beta1',
+            kind: 'DashboardPreferences',
+            metadata: { name: folderTier },
+            spec: { dashboard: { preload: false } },
+          },
         })
       )
       .unwrap();
@@ -203,7 +208,12 @@ describe('dashboardAPIv2beta1 dashboard preferences', () => {
     await store.dispatch(
       dashboardAPIv2beta1.endpoints.replaceDashboardPreferences.initiate({
         name: 'namespace',
-        dashboardPreferences: { metadata: { name: 'namespace' }, spec: { dashboard: { preload: true } } },
+        dashboardPreferences: {
+          apiVersion: 'dashboard.grafana.app/v2beta1',
+          kind: 'DashboardPreferences',
+          metadata: { name: 'namespace' },
+          spec: { dashboard: { preload: true } },
+        },
       })
     );
     expect(notificationTitles(store)).toEqual(['Dashboard preferences saved']);
