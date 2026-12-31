@@ -723,19 +723,19 @@ func TestIntegration_ResourcePermSqlBackend_ListDirectPermissionsForSubject(t *t
 	tests := []struct {
 		name      string
 		namespace string
-		subject   string
+		subject   Subject
 		wantPerms []v0alpha1.PermissionSpec
 		wantNil   bool
 	}{
 		{
 			name:    "empty subject UID returns nil",
-			subject: "",
+			subject: Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindUser},
 			wantNil: true,
 		},
 		{
 			name:      "returns permissions for a user UID",
 			namespace: "default",
-			subject:   "user-1",
+			subject:   Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindUser, Name: "user-1"},
 			wantPerms: []v0alpha1.PermissionSpec{
 				{Action: "folders:view", Scope: "folders:uid:fold1"},
 				{Action: "dashboards:edit", Scope: "dashboards:uid:dash1"},
@@ -744,7 +744,7 @@ func TestIntegration_ResourcePermSqlBackend_ListDirectPermissionsForSubject(t *t
 		{
 			name:      "returns permissions for a team UID",
 			namespace: "default",
-			subject:   "team-1",
+			subject:   Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindTeam, Name: "team-1"},
 			wantPerms: []v0alpha1.PermissionSpec{
 				{Action: "dashboards:admin", Scope: "dashboards:uid:dash1"},
 			},
@@ -752,7 +752,7 @@ func TestIntegration_ResourcePermSqlBackend_ListDirectPermissionsForSubject(t *t
 		{
 			name:      "returns permissions for a basic role",
 			namespace: "default",
-			subject:   "Editor",
+			subject:   Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindBasicRole, Name: "Editor"},
 			wantPerms: []v0alpha1.PermissionSpec{
 				{Action: "dashboards:edit", Scope: "dashboards:uid:dash1"},
 			},
@@ -760,13 +760,25 @@ func TestIntegration_ResourcePermSqlBackend_ListDirectPermissionsForSubject(t *t
 		{
 			name:      "returns empty for unknown subject",
 			namespace: "default",
-			subject:   "unknown-uid",
+			subject:   Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindUser, Name: "unknown-uid"},
+			wantPerms: []v0alpha1.PermissionSpec{},
+		},
+		{
+			name:      "a team UID searched as a user returns nothing",
+			namespace: "default",
+			subject:   Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindUser, Name: "team-1"},
+			wantPerms: []v0alpha1.PermissionSpec{},
+		},
+		{
+			name:      "a user UID searched as a service account returns nothing",
+			namespace: "default",
+			subject:   Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindServiceAccount, Name: "user-1"},
 			wantPerms: []v0alpha1.PermissionSpec{},
 		},
 		{
 			name:      "does not return permissions from a different org",
 			namespace: "org-2",
-			subject:   "user-1", // user-1's role is in org-1 only
+			subject:   Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindUser, Name: "user-1"}, // user-1's role is in org-1 only
 			wantPerms: []v0alpha1.PermissionSpec{},
 		},
 	}
@@ -817,7 +829,7 @@ func TestIntegration_ResourcePermSqlBackend_ListDirectPermissionsForSubject_SAMa
 	)
 	require.NoError(t, err)
 
-	result, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", "user-1")
+	result, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", Subject{Kind: v0alpha1.ResourcePermissionSpecPermissionKindUser, Name: "user-1"})
 	require.NoError(t, err)
 
 	got := make(map[string]string, len(result))

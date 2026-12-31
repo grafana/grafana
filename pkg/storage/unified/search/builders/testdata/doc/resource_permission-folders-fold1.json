@@ -1,0 +1,23 @@
+{
+  "apiVersion": "iam.grafana.app/v0alpha1",
+  "kind": "ResourcePermission",
+  "metadata": {
+    "name": "folders-fold1",
+    "namespace": "default",
+    "uid": "rp-uid-1",
+    "resourceVersion": "1",
+    "creationTimestamp": "2026-12-10T00:00:00Z"
+  },
+  "spec": {
+    "resource": {
+      "apiGroup": "folder.grafana.app",
+      "resource": "folders",
+      "name": "fold1"
+    },
+    "permissions": [
+      { "kind": "User", "name": "user-1", "verb": "edit" },
+      { "kind": "Team", "name": "team-1", "verb": "admin" },
+      { "kind": "BasicRole", "name": "Viewer", "verb": "view" }
+    ]
+  }
+}

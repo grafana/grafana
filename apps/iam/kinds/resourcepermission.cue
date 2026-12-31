@@ -23,4 +23,14 @@ resourcepermissionv0alpha1: resourcepermissionKind & {
 	schema: {
 		spec: v0alpha1.ResourcePermission
 	}
+	searchFields: [
+		{
+			name:  "subjects"
+			path:  "spec.permissions[*].name"
+			type:  "string"
+			array: true
+			capabilities: ["filter"]
+			description: "UIDs of the users, service accounts and teams, and names of the basic roles, that the permissions are granted to"
+		},
+	]
 }

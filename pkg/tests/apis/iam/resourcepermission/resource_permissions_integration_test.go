@@ -649,12 +649,21 @@ func getNamesFromList(list *unstructured.UnstructuredList) []string {
 func testIntegrationResourcePermissionSearch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
+	// Modes 0-2 read legacy SQL; modes 3-5 read unified storage and its search index.
+	for _, mode := range []rest.DualWriterMode{rest.Mode0, rest.Mode1, rest.Mode2, rest.Mode3, rest.Mode4, rest.Mode5} {
+		t.Run(fmt.Sprintf("dual writer mode %d", mode), func(t *testing.T) {
+			testResourcePermissionSearchInMode(t, mode)
+		})
+	}
+}
+
+func testResourcePermissionSearchInMode(t *testing.T, mode rest.DualWriterMode) {
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    false,
 		DisableAnonymous:     true,
 		APIServerStorageType: "unified",
 		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"resourcepermissions.iam.grafana.app": {DualWriterMode: rest.Mode0},
+			"resourcepermissions.iam.grafana.app": {DualWriterMode: mode},
 		},
 		EnableFeatureToggles: []string{
 			featuremgmt.FlagKubernetesAuthzResourcePermissionApis,
@@ -766,6 +775,33 @@ func testIntegrationResourcePermissionSearch(t *testing.T) {
 			}
 		}
 		require.True(t, found, "search result should contain permission for folder %q (editor with admin), got %+v", folderUID, result.Permissions)
+	})
+
+	t.Run("GET resourcepermissions/search only matches subjects of the requested kind", func(t *testing.T) {
+		folder := createTestFolder(t, helper, helper.Org1.Admin, "search-test-folder-kind", parentUID)
+		folderUID := folder.GetName()
+		editorUID := helper.Org1.Editor.Identity.GetIdentifier()
+		toCreate := createResourcePermissionObject(folderUID, gvrFolders.Group, gvrFolders.Resource, newPermission("User", editorUID, "admin"))
+		_, err := clients.rpAdmin.Resource.Create(ctx, toCreate, metav1.CreateOptions{})
+		require.NoError(t, err)
+		defer func() {
+			_ = clients.rpAdmin.Resource.Delete(ctx, toCreate.GetName(), metav1.DeleteOptions{})
+		}()
+
+		scope := "folders:uid:" + folderUID
+		for _, param := range []string{rp.SearchParamTeamUID, rp.SearchParamServiceAccountUID, rp.SearchParamBasicRole} {
+			raw, err := restClientAdmin.Get().
+				AbsPath("apis", iamv0.GROUP, iamv0.VERSION, "namespaces", ns, "resourcepermissions", "search").
+				Param(param, editorUID).
+				Do(ctx).
+				Raw()
+			require.NoError(t, err)
+			var result iamv0.PermissionsSearchResult
+			require.NoError(t, json.Unmarshal(raw, &result))
+			for _, p := range result.Permissions {
+				require.NotEqual(t, scope, p.Scope, "%s=%s must not return the user's permission on folder %q", param, editorUID, folderUID)
+			}
+		}
 	})
 
 	t.Run("GET resourcepermissions/search returns direct permission after creating ResourcePermission for team", func(t *testing.T) {

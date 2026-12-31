@@ -547,10 +547,10 @@ func (s *ResourcePermSqlBackend) deleteResourcePermission(ctx context.Context, s
 	return nil
 }
 
-// ListDirectPermissionsForSubject returns all direct resource permissions (dashboard/folder level) for the given subject UID (team or user) in the namespace (org).
+// ListDirectPermissionsForSubject returns all direct resource permissions for the given subject in the namespace (org).
 // Used by the ResourcePermissions search subresource
-func (s *ResourcePermSqlBackend) ListDirectPermissionsForSubject(ctx context.Context, namespace, subjectUID string) ([]v0alpha1.PermissionSpec, error) {
-	if subjectUID == "" {
+func (s *ResourcePermSqlBackend) ListDirectPermissionsForSubject(ctx context.Context, namespace string, subject Subject) ([]v0alpha1.PermissionSpec, error) {
+	if subject.Name == "" {
 		return nil, nil
 	}
 	ns, err := types.ParseNamespace(namespace)
@@ -576,7 +576,7 @@ func (s *ResourcePermSqlBackend) ListDirectPermissionsForSubject(ctx context.Con
 		assignments, err = s.getRbacAssignmentsWithTx(ctx, dbHelper, tx, &ListResourcePermissionsQuery{
 			OrgID:      ns.OrgID,
 			ActionSets: actionSets,
-			SubjectUID: subjectUID,
+			SubjectUID: subject.Name,
 		})
 		return err
 	})
@@ -585,6 +585,10 @@ func (s *ResourcePermSqlBackend) ListDirectPermissionsForSubject(ctx context.Con
 	}
 	result := make([]v0alpha1.PermissionSpec, 0, len(assignments))
 	for _, a := range assignments {
+		// The query matches the name against users, teams and basic roles alike.
+		if kind, err := a.kind(); err != nil || kind != subject.Kind {
+			continue
+		}
 		grn, err := s.mappers.ParseScopeCtx(ctx, ns, s.identityStore, a.Scope)
 		if err != nil {
 			logger.Warn("Dropping permission with unresolvable scope", "scope", a.Scope, "action", a.Action, "error", err)
