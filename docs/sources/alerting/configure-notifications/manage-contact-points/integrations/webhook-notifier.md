@@ -279,6 +279,43 @@ Example using JSON helper functions:
 
 {{< docs/shared lookup="alerts/example-custom-json-payload.md" source="grafana" version="<GRAFANA_VERSION>" >}}
 
+#### Example: Send alerts to Mezon
+
+[Mezon](https://mezon.ai) is a team chat platform. Its channel webhooks accept a JSON body with a `content` field.
+
+{{< admonition type="caution" >}}
+
+The Mezon webhook URL contains a token, and Grafana stores the v1 **URL** field in plain text. Anyone who can read the contact point, including users with the Viewer role, can read the URL and post to that channel. Create a webhook that you use only for alerts, and replace it if the URL is exposed.
+
+{{< /admonition >}}
+
+To send alerts to a Mezon channel, complete the following steps:
+
+1. [Create a contact point](#create-a-contact-point) with the webhook integration, and enter your Mezon channel webhook URL in **URL**.
+1. Expand **Optional Webhook settings** and set **Max Alerts** to `10` or lower. Mezon doesn't post messages larger than 4,000 bytes, and ten long summaries can still exceed that limit, so keep alert summaries short.
+1. In **Custom Payload**, edit the **Payload Template**, select **Enter custom payload template**, and paste the following template:
+
+```
+{{- $text := printf "%s (%d)" (toUpper .Status) (len .Alerts) -}}
+{{- range .Alerts -}}
+  {{- $text = printf "%s\n- [%s] %s" $text .Status .Labels.alertname -}}
+  {{- with or .Annotations.summary .Annotations.description }}{{ $text = printf "%s: %s" $text . }}{{ end -}}
+{{- end -}}
+{{- $more := data.ToJSON .TruncatedAlerts -}}
+{{- if and (ne $more "0") (ne $more "null") }}{{ $text = printf "%s\n... and %s more" $text $more }}{{ end -}}
+{{- coll.Dict "content" $text | data.ToJSON -}}
+```
+
+The template lists the state, name, and summary or description of each alert, and the number of alerts that **Max Alerts** leaves out. `data.ToJSON` keeps quotes and line breaks in your summaries valid JSON.
+
+A notification for two firing alerts looks like this in Mezon:
+
+```text
+FIRING (2)
+- [firing] HighCPU: CPU usage is above 90%
+- [firing] DiskFull: Disk usage is above 95%
+```
+
 ## Legacy integration (v0)
 
 The Legacy integration follows the same configuration and notification behavior as Prometheus Alertmanager v0.27 and [Grafana Mimir 3.0.x](https://grafana.com/docs/mimir/v3.0.x/references/architecture/components/alertmanager/), except as noted in [Limitations](#limitations).
