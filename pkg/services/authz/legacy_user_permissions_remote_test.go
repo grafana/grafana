@@ -79,16 +79,15 @@ func TestNewRemoteLegacyUserPermissionsClient(t *testing.T) {
 
 type remoteLegacySetterService struct {
 	accesscontrol.Service
-	remote legacyclient.LegacyUserPermissionsClient
-	err    error
-}
-
-type remoteLegacyBinderService struct {
-	remoteLegacySetterService
+	remote   legacyclient.LegacyUserPermissionsClient
 	embedded legacyclient.LegacyUserPermissionsClient
+	err      error
 }
 
-func (s *remoteLegacyBinderService) BindEmbeddedLegacyCheck(handler legacypermissions.EmbeddedLegacyCheckHandler) (legacyclient.LegacyUserPermissionsClient, error) {
+func (s *remoteLegacySetterService) BindEmbeddedLegacyCheck(handler legacypermissions.EmbeddedLegacyCheckHandler) (legacyclient.LegacyUserPermissionsClient, error) {
+	if s.embedded == nil {
+		s.embedded = legacypermissions.NewEmbeddedClient(nil, setting.NewCfg())
+	}
 	return legacypermissions.BindEmbeddedLegacyCheck(s.embedded, handler)
 }
 
@@ -136,9 +135,9 @@ func TestProvideAuthZClientsCloudModeSetsRemoteLegacyClient(t *testing.T) {
 func TestProvideAuthZClientsCloudModeBindsEmbeddedLegacyCheck(t *testing.T) {
 	cfg, err := setting.NewCfgFromBytes([]byte("[authorization]\nmode = cloud\nremote_address = authz:10000\n[grpc_client_authentication]\ntoken = t\ntoken_exchange_url = http://exchange\n"))
 	require.NoError(t, err)
-	service := &remoteLegacyBinderService{
-		remoteLegacySetterService: remoteLegacySetterService{Service: &recordingAccessControlService{}},
-		embedded:                  legacypermissions.NewEmbeddedClient(nil, cfg),
+	service := &remoteLegacySetterService{
+		Service:  &recordingAccessControlService{},
+		embedded: legacypermissions.NewEmbeddedClient(nil, cfg),
 	}
 	clients, err := ProvideAuthZClients(
 		cfg, featuremgmt.WithFeatures(featuremgmt.FlagAuthZGRPCServer), nil, tracing.InitializeTracerForTest(), prometheus.NewRegistry(),
@@ -175,9 +174,9 @@ func TestIntegrationProvideAuthZClientsInprocLegacyUserPermissionsConnection(t *
 				acimpl.ProvideAccessControlTest(), permreg.ProvidePermissionRegistry(),
 			)
 			require.NoError(t, err)
-			// LegacyCheck stays on the in-process channel in both cases.
-			legacyCheck, ok := ProvideAuthZLegacyAccessClient(clients).(*legacyclient.LegacyClient)
-			require.True(t, ok)
+			// LegacyCheck stays on the embedded client in both cases.
+			legacyCheck := ProvideAuthZLegacyAccessClient(clients)
+			require.Same(t, service.embedded, legacyCheck)
 			if !tc.remote {
 				require.Nil(t, service.remote)
 				return

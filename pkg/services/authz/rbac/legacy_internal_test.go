@@ -377,7 +377,7 @@ func TestLegacyCheckInternalIdentityRequiresEmbeddedServer(t *testing.T) {
 				return handler(types.WithAuthInfo(ctx, caller), req)
 			})
 			if tc.embedded {
-				require.NoError(t, RegisterEmbeddedLegacyCheckServer(channel, service))
+				authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{service: service})
 			} else {
 				authzv1.RegisterLegacyAuthzServiceServer(channel, service)
 			}
@@ -496,7 +496,7 @@ func newEmbeddedLegacyCheckTestClient(t *testing.T, service *Service) *legacycli
 
 		return handler(ctx, req)
 	})
-	require.NoError(t, RegisterEmbeddedLegacyCheckServer(channel, service))
+	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{service: service})
 
 	return legacyclient.NewLegacyClient(channel, legacyclient.WithLegacyTracerClientOption(service.tracer))
 }
