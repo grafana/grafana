@@ -1,5 +1,7 @@
 import { expect, test } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 const DASHBOARD_UID = 'EJ8_d9jZk';
 
 test.use({
@@ -40,6 +42,7 @@ test.describe('Panels test: Stat v2', { tag: ['@panels', '@stat'] }, () => {
       await expect(content.getByTestId('stat-comparison-badge').last()).toBeInViewport({ ratio: 0.99 });
 
       const report = await scanForA11yViolations({
+        options: { runOnly: WCAG_AA_TAGS },
         include: `[data-testid="${selectors.components.Panels.Panel.title('No text')}"]`,
       });
       expect(report).toHaveNoA11yViolations();

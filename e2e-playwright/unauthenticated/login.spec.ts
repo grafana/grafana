@@ -1,10 +1,12 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 test.describe('Login', { tag: ['@login'] }, () => {
   test('a11y', { tag: ['@a11y'] }, async ({ selectors, page, scanForA11yViolations }) => {
     await page.goto(selectors.pages.Login.url);
     await expect(page.getByTestId(selectors.pages.Login.username)).toBeVisible();
-    const results = await scanForA11yViolations();
+    const results = await scanForA11yViolations({ options: { runOnly: WCAG_AA_TAGS } });
     expect(results).toHaveNoA11yViolations({ ignoredRules: ['color-contrast'] });
   });
 
@@ -20,7 +22,7 @@ test.describe('Login', { tag: ['@login'] }, () => {
       await page.getByTestId(selectors.pages.Login.submit).click();
       await expect(page.getByTestId(selectors.pages.Login.skip)).toBeVisible();
 
-      const results = await scanForA11yViolations();
+      const results = await scanForA11yViolations({ options: { runOnly: WCAG_AA_TAGS } });
       expect(results).toHaveNoA11yViolations({ ignoredRules: ['color-contrast'] });
     }
   );

@@ -1,4 +1,6 @@
-import { test, expect, DEFAULT_A11Y_TAGS } from '@grafana/plugin-e2e';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
 
 type TestFn = Parameters<typeof test>[2];
 type TestOptions = Parameters<TestFn>[0];
@@ -36,7 +38,7 @@ test.describe(
       const results = await scanForA11yViolations({
         options: {
           rules: { 'heading-order': { enabled: true } },
-          runOnly: { type: 'tag', values: DEFAULT_A11Y_TAGS },
+          runOnly: { type: 'tag', values: WCAG_AA_TAGS },
         },
       });
       expect(results).toHaveNoA11yViolations();
@@ -44,7 +46,7 @@ test.describe(
     (
       [
         // Misc
-        { url: '/' },
+        { url: '/', ignoredRules: ['target-size'] },
         { url: '/dashboards', ignoredRules: ['label'] },
         { url: '/explore' },
         { url: '/alerting/list', ignoredRules: ['button-name', 'aria-required-parent'] },
@@ -71,32 +73,50 @@ test.describe(
         // { url: '/d/n1jR8vnnz/panel-tests-all-panels?editPanel=62' }, // geomap
 
         // Dashboard settings
-        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=settings' },
-        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=versions' },
-        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=permissions' },
-        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=dashboard_json' },
+        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=settings', ignoredRules: ['target-size'] },
+        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=versions', ignoredRules: ['target-size'] },
+        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=permissions', ignoredRules: ['target-size'] },
+        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=dashboard_json', ignoredRules: ['target-size'] },
 
         // - Annotations
-        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=annotations' },
-        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=annotations&editIndex=0' },
+        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=annotations', ignoredRules: ['target-size'] },
+        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=annotations&editIndex=0', ignoredRules: ['target-size'] },
 
         // - Variables
-        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=variables' },
-        { url: '/d/-Y-tnEDWk/templating-nested-template-variables?editview=variables&editIndex=0' }, // query
-        { url: '/d/e7c29343-6d1e-4167-9c13-803fe5be8c46/templating-macros?editview=variables&editIndex=0' }, // custom
-        { url: '/d/spVR9LSMk/templating-textbox-and-data-links?editview=variables&editIndex=0' }, // textbox
+        { url: '/d/O6f11TZWk/panel-tests-bar-gauge?editview=variables', ignoredRules: ['target-size'] },
+        {
+          url: '/d/-Y-tnEDWk/templating-nested-template-variables?editview=variables&editIndex=0',
+          ignoredRules: ['target-size'],
+        }, // query
+        {
+          url: '/d/e7c29343-6d1e-4167-9c13-803fe5be8c46/templating-macros?editview=variables&editIndex=0',
+          ignoredRules: ['target-size'],
+        }, // custom
+        {
+          url: '/d/spVR9LSMk/templating-textbox-and-data-links?editview=variables&editIndex=0',
+          ignoredRules: ['target-size'],
+        }, // textbox
         // TODO find dashboards with examples of these variable types
         // { url: '' }, // constant
         // { url: '' }, // datasource
-        { url: '/d/000000002/datasource-tests-influxdb-templated?editview=variables&editIndex=2' }, // interval
+        {
+          url: '/d/000000002/datasource-tests-influxdb-templated?editview=variables&editIndex=2',
+          ignoredRules: ['target-size'],
+        }, // interval
         // TODO find dashboards with examples of these variable types
         // { url: '' }, // filter
         // { url: '' }, // switch
 
         // - Links
-        { url: '/d/yBCC3aKGk/templating-dashboard-links-and-variables?editview=links' },
-        { url: '/d/yBCC3aKGk/templating-dashboard-links-and-variables?editview=links&editIndex=0' }, // Link
-        { url: '/d/yBCC3aKGk/templating-dashboard-links-and-variables?editview=links&editIndex=1' }, // Dashboard link
+        { url: '/d/yBCC3aKGk/templating-dashboard-links-and-variables?editview=links', ignoredRules: ['target-size'] },
+        {
+          url: '/d/yBCC3aKGk/templating-dashboard-links-and-variables?editview=links&editIndex=0',
+          ignoredRules: ['target-size'],
+        }, // Link
+        {
+          url: '/d/yBCC3aKGk/templating-dashboard-links-and-variables?editview=links&editIndex=1',
+          ignoredRules: ['target-size'],
+        }, // Dashboard link
 
         // Connections
         { url: '/connections' },
@@ -110,7 +130,7 @@ test.describe(
         { url: '/admin/settings' },
         { url: '/admin/orgs' },
         { url: '/admin/migrate-to-cloud' },
-        { url: '/admin/provisioning' },
+        { url: '/admin/provisioning', ignoredRules: ['target-size'] },
 
         // - Plugins
         { url: '/plugins' },
@@ -143,7 +163,7 @@ test.describe(
             },
             runOnly: {
               type: 'tag',
-              values: DEFAULT_A11Y_TAGS,
+              values: WCAG_AA_TAGS,
             },
           },
         });

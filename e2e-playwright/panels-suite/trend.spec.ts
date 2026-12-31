@@ -1,5 +1,7 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 const DASHBOARD_UID = 'b36b5576-2e3d-4b0c-8dce-e79514d99345';
 
 test.describe('Panels test: Trend', { tag: ['@panels', '@trend'] }, () => {
@@ -68,7 +70,7 @@ test.describe('Panels test: Trend', { tag: ['@panels', '@trend'] }, () => {
 
     const report = await scanForA11yViolations({
       options: {
-        runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'],
+        runOnly: [...WCAG_AA_TAGS, 'best-practice'],
       },
     });
 

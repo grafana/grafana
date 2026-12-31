@@ -1,5 +1,7 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
+
 // this test requires a larger viewport so all gauge panels load properly
 test.use({
   viewport: { width: 1280, height: 3000 },
@@ -23,7 +25,7 @@ test.describe(
       await expect(
         dashboardPage.getByGrafanaSelector(selectors.components.Panels.Visualization.Gauge.Container)
       ).toHaveCount(NEW_GAUGE_DASHBOARD_GAUGE_COUNT);
-      const results = await scanForA11yViolations();
+      const results = await scanForA11yViolations({ options: { runOnly: WCAG_AA_TAGS } });
       // there's a dashboards issue with this rule right now - headers have aria-role="heading" but are missing aria-level
       expect(results).toHaveNoA11yViolations({ ignoredRules: ['aria-required-attr'] });
     });

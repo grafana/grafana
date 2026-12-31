@@ -1,4 +1,6 @@
-import { test, expect, DEFAULT_A11Y_TAGS } from '@grafana/plugin-e2e';
+import { test, expect } from '@grafana/plugin-e2e';
+
+import { WCAG_AA_TAGS } from '../utils/axe-a11y/tags';
 
 const DASHBOARD_UID = '5SdHCasdf';
 
@@ -125,7 +127,7 @@ test(
       const results = await scanForA11yViolations({
         include: `[data-testid="${selectors.components.TimePicker.overlayContent}"]`,
         // The presentation-role-conflict rule is a best practice, outside the default WCAG tags.
-        options: { runOnly: { type: 'tag', values: [...DEFAULT_A11Y_TAGS, 'best-practice'] } },
+        options: { runOnly: { type: 'tag', values: [...WCAG_AA_TAGS, 'best-practice'] } },
       });
       expect.soft(results).toHaveNoA11yViolations();
     };
