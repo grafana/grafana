@@ -55,10 +55,11 @@ const (
 
 // supportedRemoteWriteTypes is the set of data source types that recording rules
 // can write to. In addition to core Prometheus, the purpose-built Amazon Managed
-// Prometheus data source plugin is supported.
+// Prometheus and VictoriaMetrics data source plugins are supported.
 var supportedRemoteWriteTypes = map[string]bool{
 	datasources.DS_PROMETHEUS:        true,
 	datasources.DS_AMAZON_PROMETHEUS: true,
+	datasources.DS_VICTORIA_METRICS:  true,
 }
 
 type DatasourceWriterConfig struct {
@@ -156,6 +157,12 @@ func getRemoteWriteURL(ds *datasources.DataSource) (*url.URL, error) {
 		return u.JoinPath(amazonPrometheusRemoteWritePath), nil
 	}
 
+	// VictoriaMetrics data sources do not set prometheusType, so they would otherwise
+	// fall through to the Mimir/Cortex handling below.
+	if ds.Type == datasources.DS_VICTORIA_METRICS {
+		return getVictoriaMetricsRemoteWriteURL(u), nil
+	}
+
 	if getPrometheusType(ds) == "Prometheus" {
 		return u.JoinPath("/api/v1/write"), nil
 	}
@@ -202,6 +209,25 @@ func getRemoteWriteURL(ds *datasources.DataSource) (*url.URL, error) {
 	return u, nil
 }
 
+// getVictoriaMetricsRemoteWriteURL derives the remote write URL from a VictoriaMetrics
+// data source URL. Single-node VictoriaMetrics accepts remote write at /api/v1/write
+// relative to both its root and its /prometheus prefix. Cluster data sources point at
+// the vmselect query route (/select/<tenant>/prometheus), which rejects writes, so the
+// matching vminsert route (/insert/<tenant>/prometheus) is used instead. The host is
+// kept as is: this only reaches vminsert when both routes are served from the same
+// address, e.g. behind vmauth.
+func getVictoriaMetricsRemoteWriteURL(u *url.URL) *url.URL {
+	segments := strings.Split(strings.TrimSuffix(u.Path, "/"), "/")
+	if n := len(segments); n >= 3 && segments[n-3] == "select" && segments[n-1] == "prometheus" {
+		segments[n-3] = "insert"
+		rewritten := *u
+		rewritten.Path = strings.Join(segments, "/")
+		rewritten.RawPath = ""
+		u = &rewritten
+	}
+	return u.JoinPath("/api/v1/write")
+}
+
 func (w *DatasourceWriter) makeWriter(ctx context.Context, orgID int64, dsUID string) (*PrometheusWriter, error) {
 	ds, err := w.datasources.GetDataSource(ctx, &datasources.GetDataSourceQuery{
 		UID:   dsUID,
@@ -212,8 +238,8 @@ func (w *DatasourceWriter) makeWriter(ctx context.Context, orgID int64, dsUID st
 	}
 
 	if !supportedRemoteWriteTypes[ds.Type] {
-		return nil, fmt.Errorf("can only write to data sources of type prometheus "+
-			"or amazon managed prometheus, but got %q", ds.Type)
+		return nil, fmt.Errorf("can only write to data sources of type prometheus, "+
+			"amazon managed prometheus or victoriametrics, but got %q", ds.Type)
 	}
 
 	is, err := adapters.ModelToInstanceSettings(ds, w.decrypt)

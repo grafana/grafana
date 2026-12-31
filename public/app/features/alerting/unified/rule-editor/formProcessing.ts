@@ -1,6 +1,5 @@
 import { isEmpty, omit } from 'lodash';
 
-import { isSupportedExternalRulesSourceType } from '@grafana/alerting/internal';
 import { ReducerID, getNextRefId } from '@grafana/data';
 import { isExpressionQuery } from 'app/features/expressions/guards';
 import { ExpressionDatasourceUID, type ExpressionQuery, ExpressionQueryType } from 'app/features/expressions/types';
@@ -9,7 +8,7 @@ import { type AlertDataQuery, type AlertQuery } from 'app/types/unified-alerting
 
 import { type KVObject, type RuleFormValues, type SimpleCondition } from '../types/rule-form';
 import { defaultAnnotations } from '../utils/constants';
-import { getInstantFromDataQuery } from '../utils/datasource';
+import { getInstantFromDataQuery, hasPromOrLokiQueryModel } from '../utils/datasource';
 
 export function setQueryEditorSettings(values: RuleFormValues): RuleFormValues {
   // data queries only
@@ -80,7 +79,7 @@ export function setInstantOrRange(values: RuleFormValues): RuleFormValues {
       }
       // data query
       const defaultToInstant = query.model.datasource?.type
-        ? isSupportedExternalRulesSourceType(query.model.datasource.type)
+        ? hasPromOrLokiQueryModel(query.model.datasource.type)
         : false;
       const isInstant =
         'instant' in query.model && query.model.instant !== undefined ? query.model.instant : defaultToInstant;

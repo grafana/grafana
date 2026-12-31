@@ -268,7 +268,7 @@ export function getInstantFromDataQuery(query: AlertQuery<AlertDataQuery>): bool
   }
 
   // if the datasource is not a supported prometheus flavor or loki, return "undefined"
-  if (!isSupportedExternalRulesSourceType(type)) {
+  if (!hasPromOrLokiQueryModel(type)) {
     return undefined;
   }
 
@@ -293,6 +293,13 @@ export function ruleIdentifierToRuleSourceIdentifier(ruleIdentifier: RuleIdentif
     name: ruleIdentifier.ruleSourceName,
     ruleSourceType: 'datasource',
   };
+}
+
+/**
+ * Returns true for data source types whose query model follows Prometheus/Loki conventions (e.g. the `instant` flag).
+ */
+export function hasPromOrLokiQueryModel(type: string): boolean {
+  return type === 'loki' || isSupportedExternalPrometheusFlavoredRulesSourceType(type);
 }
 
 export type SupportedRulesSourceType = 'grafana' | SupportedExternalRulesSourceType;
