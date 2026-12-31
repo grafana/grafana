@@ -1297,6 +1297,54 @@ func Test_isPathWithinRoot(t *testing.T) {
 			dir:  "/path/to/",
 			root: "",
 		},
+		{
+			name: "invalid path: sibling prefix without trailing slash",
+			dir:  "/path/to.txt",
+			root: "/path/to",
+		},
+		{
+			name: "invalid path: sibling directory prefix without trailing slash",
+			dir:  "/path/to-sibling/index",
+			root: "/path/to",
+		},
+		{
+			name: "invalid path: parent traversal to sibling prefix",
+			dir:  "/path/to/../to-sibling/index",
+			root: "/path/to",
+		},
+		{
+			name: "invalid path: equals root",
+			dir:  "/path/to",
+			root: "/path/to",
+		},
+		{
+			name: "invalid path: equals root with trailing slash",
+			dir:  "/path/to/",
+			root: "/path/to",
+		},
+		{
+			name: "invalid path: relative root",
+			dir:  "path/to/child",
+			root: "path/to",
+		},
+		{
+			name: "valid path: uncleaned root",
+			dir:  "/path/to/my-file",
+			root: "/path/other/../to",
+			want: true,
+		},
+		{
+			name: "valid path: child under filesystem root",
+			dir:  "/path/to",
+			root: "/",
+			want: true,
+		},
+		{
+			name: "valid path: dotdot-prefixed filename inside root",
+			dir:  "/path/to/..hidden",
+			root: "/path/to",
+			want: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
