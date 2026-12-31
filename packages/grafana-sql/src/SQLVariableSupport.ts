@@ -1,7 +1,14 @@
 import { type Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 
-import { CustomVariableSupport, type DataQueryRequest, type DataQueryResponse, type DataFrame } from '@grafana/data';
+import {
+  CustomVariableSupport,
+  type DataQueryRequest,
+  type DataQueryResponse,
+  type DataFrame,
+  getSearchFilterScopedVar,
+  type ScopedVars,
+} from '@grafana/data';
 import { EditorMode } from '@grafana/plugin-ui';
 
 import { SQLVariablesQueryEditor } from './SQLVariableEditor';
@@ -20,7 +27,8 @@ export class SQLVariableSupport extends CustomVariableSupport<SqlDatasource, SQL
       throw new Error('no variable query found');
     }
     const updatedQuery = migrateVariableQuery(request.targets[0]);
-    return this.datasource.query({ ...request, targets: [updatedQuery] }).pipe(
+    const scopedVars = withSearchFilterScopedVar(updatedQuery.rawSql || updatedQuery.query || '', request.scopedVars);
+    return this.datasource.query({ ...request, targets: [updatedQuery], scopedVars }).pipe(
       map((d: DataQueryResponse) => {
         return {
           ...d,
@@ -32,4 +40,16 @@ export class SQLVariableSupport extends CustomVariableSupport<SqlDatasource, SQL
   getDefaultQuery(): Partial<SQLQuery> {
     return applyQueryDefaults({ refId, editorMode: EditorMode.Builder, format: QueryFormat.Table });
   }
+}
+
+// Query variable requests carry the typed filter as `__searchFilter` (Scenes) or
+// `searchFilter` (legacy dashboard runner). Neither path appends the SQL wildcard.
+function withSearchFilterScopedVar(query: string, scopedVars?: ScopedVars): ScopedVars {
+  const searchFilterValue = scopedVars?.__searchFilter?.value ?? scopedVars?.searchFilter?.value;
+  const searchFilter = searchFilterValue == null ? undefined : String(searchFilterValue);
+
+  return {
+    ...scopedVars,
+    ...getSearchFilterScopedVar({ query, wildcardChar: '%', options: { searchFilter } }),
+  };
 }

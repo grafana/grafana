@@ -1,11 +1,30 @@
-import { type DataFrame, type Field, FieldType } from '@grafana/data';
+import { lastValueFrom, of } from 'rxjs';
+
+import {
+  CoreApp,
+  type DataFrame,
+  type DataQueryRequest,
+  type Field,
+  FieldType,
+  getDefaultTimeRange,
+  type ScopedVars,
+} from '@grafana/data';
 import { EditorMode } from '@grafana/plugin-ui';
 
+import { SQLVariableSupport } from './SQLVariableSupport';
 import { migrateVariableQuery, convertFieldsToVariableFields, updateFrame } from './SQLVariableUtils';
+import { type SqlDatasource } from './datasource/SqlDatasource';
 import { QueryFormat, type SQLQuery, type SQLQueryMeta } from './types';
 
 const refId = 'SQLVariableQueryEditor-VariableQuery';
 const sampleQuery = 'SELECT * FROM users';
+
+const field = (name: string, type: FieldType = FieldType.string, values: unknown[] = [1, 2, 3]): Field => ({
+  name,
+  type,
+  values,
+  config: {},
+});
 
 describe('migrateVariableQuery', () => {
   it('should handle string query', () => {
@@ -193,11 +212,176 @@ describe('updateFrame', () => {
     expect(result.fields[0].name).toBe('text');
     expect(result.fields[1].name).toBe('value');
   });
+
+  it('should return empty text and value fields when the query returns no fields', () => {
+    const inputFrame: DataFrame = {
+      name: 'test',
+      length: 0,
+      fields: [],
+    };
+    const result = updateFrame(inputFrame);
+    expect(result.length).toBe(0);
+    expect(result.fields).toEqual([
+      { name: 'text', type: FieldType.string, config: {}, values: [] },
+      { name: 'value', type: FieldType.string, config: {}, values: [] },
+    ]);
+  });
 });
 
-const field = (name: string, type: FieldType = FieldType.string, values: unknown[] = [1, 2, 3]): Field => ({
-  name,
-  type,
-  values,
-  config: {},
+describe('SQLVariableSupport.query', () => {
+  const searchQuery = "select job_id from job_table where job_id like '$__searchFilter'";
+  const resultFrame: DataFrame = {
+    name: 'result',
+    length: 1,
+    fields: [field('job_id', FieldType.string, ['job-1'])],
+  };
+
+  const setup = (frame: DataFrame = resultFrame) => {
+    const query = jest.fn().mockReturnValue(of({ data: [frame] }));
+    const datasource = { query } as unknown as SqlDatasource;
+    return { query, support: new SQLVariableSupport(datasource) };
+  };
+
+  const makeRequest = (target: SQLQuery | string, scopedVars: ScopedVars = {}): DataQueryRequest<SQLQuery> => ({
+    app: CoreApp.Dashboard,
+    requestId: 'variable-query',
+    timezone: 'utc',
+    range: getDefaultTimeRange(),
+    interval: '',
+    intervalMs: 0,
+    // Custom query runners can pass the stored variable query through as a raw SQL string.
+    targets: [target as SQLQuery],
+    scopedVars,
+    startTime: 0,
+  });
+
+  it('defaults $__searchFilter to % when the request has no search text', async () => {
+    const { query, support } = setup();
+    await lastValueFrom(support.query(makeRequest({ refId: 'A', rawSql: searchQuery, format: QueryFormat.Table })));
+
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0].scopedVars.__searchFilter).toEqual({ value: '%', text: '' });
+  });
+
+  it('appends % to typed $__searchFilter text from Scenes scopedVars', async () => {
+    const { query, support } = setup();
+    await lastValueFrom(
+      support.query(
+        makeRequest(
+          { refId: 'A', rawSql: searchQuery, format: QueryFormat.Table },
+          { __searchFilter: { value: 'job-1', text: 'job-1' } }
+        )
+      )
+    );
+
+    expect(query.mock.calls[0][0].scopedVars.__searchFilter).toEqual({ value: 'job-1%', text: '' });
+  });
+
+  it('appends % to typed searchFilter from the legacy dashboard runner', async () => {
+    const { query, support } = setup();
+    await lastValueFrom(
+      support.query(
+        makeRequest(
+          { refId: 'A', rawSql: searchQuery, format: QueryFormat.Table },
+          { searchFilter: { value: 'abc', text: 'abc' } }
+        )
+      )
+    );
+
+    expect(query.mock.calls[0][0].scopedVars.__searchFilter).toEqual({ value: 'abc%', text: '' });
+  });
+
+  it('defaults $__searchFilter to % when searchFilter is an empty string', async () => {
+    const { query, support } = setup();
+    await lastValueFrom(
+      support.query(
+        makeRequest(
+          { refId: 'A', rawSql: searchQuery, format: QueryFormat.Table },
+          { __searchFilter: { value: '', text: '' } }
+        )
+      )
+    );
+
+    expect(query.mock.calls[0][0].scopedVars.__searchFilter).toEqual({ value: '%', text: '' });
+  });
+
+  it('defaults $__searchFilter to % for a raw SQL string target', async () => {
+    const { query, support } = setup();
+    await lastValueFrom(support.query(makeRequest(searchQuery)));
+
+    expect(query.mock.calls[0][0].targets[0].rawSql).toBe(searchQuery);
+    expect(query.mock.calls[0][0].scopedVars.__searchFilter).toEqual({ value: '%', text: '' });
+  });
+
+  it('leaves scopedVars unchanged when the query does not use $__searchFilter', async () => {
+    const { query, support } = setup();
+    const scopedVars: ScopedVars = { hostname: { value: 'db-1', text: 'db-1' } };
+    await lastValueFrom(
+      support.query(makeRequest({ refId: 'A', rawSql: 'select id from hosts', format: QueryFormat.Table }, scopedVars))
+    );
+
+    expect(query.mock.calls[0][0].scopedVars).toEqual(scopedVars);
+    expect(query.mock.calls[0][0].scopedVars.__searchFilter).toBeUndefined();
+  });
+
+  it('does not mutate the caller scopedVars object', async () => {
+    const { query, support } = setup();
+    const scopedVars: ScopedVars = {
+      hostname: { value: 'db-1', text: 'db-1' },
+      __searchFilter: { value: 'job', text: 'job' },
+    };
+    const original = structuredClone(scopedVars);
+
+    await lastValueFrom(
+      support.query(makeRequest({ refId: 'A', rawSql: searchQuery, format: QueryFormat.Table }, scopedVars))
+    );
+
+    expect(scopedVars).toEqual(original);
+    expect(query.mock.calls[0][0].scopedVars).not.toBe(scopedVars);
+    expect(query.mock.calls[0][0].scopedVars.hostname).toEqual({ value: 'db-1', text: 'db-1' });
+    expect(query.mock.calls[0][0].scopedVars.__searchFilter).toEqual({ value: 'job%', text: '' });
+  });
+
+  it('defaults $__searchFilter to % when scopedVars is undefined', async () => {
+    const { query, support } = setup();
+    const request = makeRequest({ refId: 'A', rawSql: searchQuery, format: QueryFormat.Table });
+    // DataQueryRequest types scopedVars as required, but variable editors can omit it.
+    request.scopedVars = undefined as unknown as ScopedVars;
+
+    await lastValueFrom(support.query(request));
+
+    expect(query.mock.calls[0][0].scopedVars.__searchFilter).toEqual({ value: '%', text: '' });
+  });
+
+  it('returns empty variable fields when the SQL query returns no rows', async () => {
+    const { support } = setup({ name: 'empty', length: 0, fields: [] });
+    const response = await lastValueFrom(
+      support.query(makeRequest({ refId: 'A', rawSql: searchQuery, format: QueryFormat.Table }))
+    );
+
+    expect(response.data[0].fields).toEqual([
+      { name: 'text', type: FieldType.string, config: {}, values: [] },
+      { name: 'value', type: FieldType.string, config: {}, values: [] },
+    ]);
+    expect(response.data[0].length).toBe(0);
+  });
+
+  it('preserves the query error when an empty frame is returned with an error', async () => {
+    const query = jest.fn().mockReturnValue(
+      of({
+        data: [{ name: 'empty', length: 0, fields: [] }],
+        error: { message: 'db query error' },
+      })
+    );
+    const support = new SQLVariableSupport({ query } as unknown as SqlDatasource);
+    const response = await lastValueFrom(
+      support.query(makeRequest({ refId: 'A', rawSql: searchQuery, format: QueryFormat.Table }))
+    );
+
+    expect(response.error).toEqual({ message: 'db query error' });
+    expect(response.data[0].fields).toEqual([
+      { name: 'text', type: FieldType.string, config: {}, values: [] },
+      { name: 'value', type: FieldType.string, config: {}, values: [] },
+    ]);
+  });
 });

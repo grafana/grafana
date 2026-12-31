@@ -27,6 +27,19 @@ export const migrateVariableQuery = (rawQuery: string | SQLQuery): SQLVariableQu
 };
 
 export const updateFrame = (frame: DataFrame, meta?: SQLQueryMeta): DataFrame => {
+  // SQL backends clear Fields when a query returns zero rows. Surface that as an
+  // empty option list so variable refresh can succeed with no matches.
+  if (!frame.fields?.length) {
+    return {
+      ...frame,
+      length: 0,
+      fields: [
+        { name: 'text', type: FieldType.string, config: {}, values: [] },
+        { name: 'value', type: FieldType.string, config: {}, values: [] },
+      ],
+    };
+  }
+
   const fields = convertFieldsToVariableFields(frame.fields, meta);
   let length = fields.length > 0 ? fields[0].values.length : frame.length;
   return { ...frame, length, fields };
