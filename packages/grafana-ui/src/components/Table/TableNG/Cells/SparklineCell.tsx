@@ -49,29 +49,29 @@ export const SparklineCell = (props: SparklineCellProps) => {
     );
   }
 
-  // Get the step from the first two values to null-fill the x-axis based on timerange
-  if (sparkline.x && !sparkline.x.config.interval && sparkline.x.values.length > 1) {
-    sparkline.x.config.interval = sparkline.x.values[1] - sparkline.x.values[0];
+  // Nested frames share these fields with other cells. Keep display bounds local to this render.
+  const { x, y } = sparkline;
+  if (x && !x.config.interval && x.values.length > 1) {
+    sparkline.x = { ...x, config: { ...x.config, interval: x.values[1] - x.values[0] } };
   }
 
-  // Remove non-finite values, e.g: NaN, +/-Infinity
-  sparkline.y.values = sparkline.y.values.map((v) => {
-    if (!Number.isFinite(v)) {
-      return null;
-    } else {
-      return v;
-    }
-  });
+  const renderY = {
+    ...y,
+    state: { ...y.state },
+    values: y.values.map((v) => (Number.isFinite(v) ? v : null)),
+  };
 
   const cellOptions = getTableSparklineCellOptions(field);
 
   // A shared range draws sparklines on the same scale so they can be compared. Field min/max keeps meaning
   // "share the column" for panels saved before the range scope option existed.
   const rangeScope = cellOptions.rangeScope ?? (field.config.fieldMinMax ? 'column' : 'cell');
-  const range = getSparklineRangeForScope(rangeScope, field, frame, rowIdx) || getMinMaxAndDelta(sparkline.y);
-  sparkline.y.config.min = range.min;
-  sparkline.y.config.max = range.max;
-  sparkline.y.state = { range };
+  const range = getSparklineRangeForScope(rangeScope, field, frame, rowIdx) || getMinMaxAndDelta(renderY);
+  sparkline.y = {
+    ...renderY,
+    config: { ...y.config, min: range.min, max: range.max },
+    state: { ...renderY.state, range },
+  };
   sparkline.timeRange = timeRange;
 
   const config: FieldConfig<GraphFieldConfig> = {
