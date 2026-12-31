@@ -66,7 +66,7 @@ func (c *embeddedClient) LegacySearchUsersPermissions(ctx context.Context, calle
 			err = ctxErr
 		}
 	}()
-	return c.LegacyUserPermissionsClient.LegacySearchUsersPermissions(ctx, caller, req)
+	return c.LegacyClient.LegacySearchUsersPermissions(ctx, caller, req)
 }
 
 func (s *embeddedServer) LegacySearchUsersPermissions(req *authzv1.LegacySearchUsersPermissionsRequest, stream authzv1.LegacyAuthzService_LegacySearchUsersPermissionsServer) (err error) {

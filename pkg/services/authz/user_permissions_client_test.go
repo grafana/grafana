@@ -10,6 +10,9 @@ import (
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
+	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 func TestUserPermissionsClientAdaptsAccessControlRequest(t *testing.T) {
@@ -81,9 +84,17 @@ func (c *fakeAuthlibUserPermissionsClient) InvalidateUserPermissions(context.Con
 
 type recordingAccessControlService struct {
 	accesscontrol.Service
-	client accesscontrol.UserPermissionsClient
+	client   accesscontrol.UserPermissionsClient
+	embedded legacyclient.LegacyUserPermissionsClient
 }
 
 func (s *recordingAccessControlService) SetUserPermissionsClient(client accesscontrol.UserPermissionsClient) {
 	s.client = client
+}
+
+func (s *recordingAccessControlService) BindEmbeddedLegacyCheck(handler legacypermissions.EmbeddedLegacyCheckHandler) (legacyclient.LegacyUserPermissionsClient, error) {
+	if s.embedded == nil {
+		s.embedded = legacypermissions.NewEmbeddedClient(nil, setting.NewCfg())
+	}
+	return legacypermissions.BindEmbeddedLegacyCheck(s.embedded, handler)
 }

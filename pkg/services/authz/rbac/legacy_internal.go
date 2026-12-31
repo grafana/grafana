@@ -25,13 +25,9 @@ type embeddedLegacyCheckServer struct {
 	service *Service
 }
 
-// RegisterEmbeddedLegacyCheckServer permits internal identity assertions only on
-// an in-process channel. Ordinary Service registration rejects these assertions.
-func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Service) error {
-	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{
-		service: service,
-	})
-	return nil
+// NewEmbeddedLegacyCheckHandler preserves in-process identity and resolver handling.
+func NewEmbeddedLegacyCheckHandler(service *Service) func(context.Context, *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+	return (&embeddedLegacyCheckServer{service: service}).LegacyCheck
 }
 
 func (s *embeddedLegacyCheckServer) LegacyCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {

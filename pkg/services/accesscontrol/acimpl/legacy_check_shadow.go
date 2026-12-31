@@ -19,7 +19,7 @@ import (
 )
 
 // legacyCheckPreparer snapshots a check before the shadow goroutine runs it.
-// LegacyAccessClient only requires LegacyCheck; the concrete client implements this.
+// Legacy check clients can prepare a call before shadow work runs.
 type legacyCheckPreparer interface {
 	PrepareLegacyCheck(legacyclient.LegacyCheckRequest) (func(context.Context) (bool, error), error)
 }
@@ -225,7 +225,7 @@ func (s *legacyCheckShadow) skip(ctx context.Context) shadow.SkipReason {
 	return ""
 }
 
-func prepareLegacyCheck(client legacyclient.LegacyAccessClient, req legacyclient.LegacyCheckRequest) (func(context.Context) (bool, error), error) {
+func prepareLegacyCheck(client legacyclient.LegacyUserPermissionsClient, req legacyclient.LegacyCheckRequest) (func(context.Context) (bool, error), error) {
 	if client == nil {
 		return nil, errors.New("legacy check client is not configured")
 	}

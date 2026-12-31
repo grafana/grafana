@@ -21,8 +21,9 @@ func WithLegacyTracerClientOption(tracer trace.Tracer) LegacyClientOption {
 	return func(c *LegacyClient) { c.tracer = tracer }
 }
 
-// LegacyCheck and permission enumeration can use the RBAC connection.
-// Search requires the dedicated embedded service.
+// The connection determines which legacy RPCs are available. In-process
+// clients use a private channel for all three operations; standalone RBAC
+// connections do not serve permission search.
 func NewLegacyClient(cc grpc.ClientConnInterface, opts ...LegacyClientOption) *LegacyClient {
 	client := &LegacyClient{clientV1: authzv1.NewLegacyAuthzServiceClient(cc), tracer: noop.Tracer{}}
 	for _, opt := range opts {

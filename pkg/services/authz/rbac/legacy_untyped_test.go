@@ -120,7 +120,7 @@ func TestLegacyCheckUntypedRequesterParity(t *testing.T) {
 }
 
 type untypedLegacyCheckClient struct {
-	client legacyclient.LegacyAccessClient
+	client legacyclient.LegacyUserPermissionsClient
 	errors []error
 }
 
@@ -128,4 +128,12 @@ func (c *untypedLegacyCheckClient) LegacyCheck(ctx context.Context, req legacycl
 	allowed, err := c.client.LegacyCheck(ctx, req)
 	c.errors = append(c.errors, err)
 	return allowed, err
+}
+
+func (c *untypedLegacyCheckClient) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+	return c.client.LegacyGetUserPermissions(ctx, caller, req)
+}
+
+func (c *untypedLegacyCheckClient) LegacySearchUsersPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacySearchUsersPermissionsRequest) (legacyclient.LegacySearchUsersPermissionsResponse, error) {
+	return c.client.LegacySearchUsersPermissions(ctx, caller, req)
 }

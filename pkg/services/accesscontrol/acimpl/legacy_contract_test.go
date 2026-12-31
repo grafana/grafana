@@ -21,6 +21,10 @@ type contractEmbeddedClient struct {
 	get func() legacyclient.LegacyUserPermissionsClient
 }
 
+func (c contractEmbeddedClient) LegacyCheck(ctx context.Context, req legacyclient.LegacyCheckRequest) (bool, error) {
+	return c.get().LegacyCheck(ctx, req)
+}
+
 func (c contractEmbeddedClient) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	return c.get().LegacyGetUserPermissions(ctx, caller, req)
 }

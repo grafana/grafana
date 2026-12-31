@@ -7,15 +7,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 )
 
 type testUserPermissionsClient struct{}
-
-type testLegacyAccessClient struct{}
-
-func (*testLegacyAccessClient) LegacyCheck(context.Context, LegacyCheckRequest) (bool, error) {
-	return false, nil
-}
 
 func (*testUserPermissionsClient) GetUserPermissions(context.Context, authlib.AuthInfo, authlib.GetUserPermissionsRequest) (authlib.GetUserPermissionsResponse, error) {
 	return authlib.GetUserPermissionsResponse{}, nil
@@ -27,7 +22,7 @@ func (*testUserPermissionsClient) InvalidateUserPermissions(context.Context, aut
 
 func TestAuthZClientsExposeCapabilitiesSeparately(t *testing.T) {
 	accessClient := authlib.FixedAccessClient(true)
-	legacyAccessClient := &testLegacyAccessClient{}
+	legacyAccessClient := &legacyclient.LegacyClient{}
 	permissionsClient := &testUserPermissionsClient{}
 	clients := newAuthZClients(accessClient, legacyAccessClient, permissionsClient)
 

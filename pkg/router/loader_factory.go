@@ -117,7 +117,7 @@ type RoutesLoaderClients struct {
 	RESTConfigProvider restcfg.RestConfigProvider
 	Resource           resource.ResourceClient
 	Access             types.AccessClient
-	LegacyAccess       legacyclient.LegacyAccessClient
+	LegacyAccess       legacyclient.LegacyUserPermissionsClient
 	DualWrite          dualwrite.Service
 	SecureValues       secret.InlineSecureValueSupport
 }

@@ -55,7 +55,7 @@ type AccessControl struct {
 	resolvers                accesscontrol.Resolvers
 	skipScopeResolution      bool
 	openFeatureClient        *openfeature.Client
-	legacyCheckClient        legacyclient.LegacyAccessClient
+	legacyCheckClient        legacyclient.LegacyUserPermissionsClient
 	legacyCheckShadow        *legacyCheckShadow
 	legacyCheckShadowOptions []legacyCheckShadowOption
 	legacyNamespace          types.NamespaceFormatter

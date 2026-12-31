@@ -54,13 +54,13 @@ const AuthzServiceAudience = "authzService"
 // AuthZClients exposes the authorization capabilities that may use different concrete clients.
 type AuthZClients struct {
 	accessClient          authlib.AccessClient
-	legacyAccessClient    LegacyAccessClient
+	legacyAccessClient    LegacyUserPermissionsClient
 	userPermissionsClient authlib.UserPermissionsClient
 }
 
 func newAuthZClients(
 	accessClient authlib.AccessClient,
-	legacyAccessClient LegacyAccessClient,
+	legacyAccessClient LegacyUserPermissionsClient,
 	userPermissionsClient authlib.UserPermissionsClient,
 ) *AuthZClients {
 	return &AuthZClients{
@@ -75,7 +75,7 @@ func ProvideAuthZAccessClient(clients *AuthZClients) authlib.AccessClient {
 	return clients.accessClient
 }
 
-func ProvideAuthZLegacyAccessClient(clients *AuthZClients) LegacyAccessClient {
+func ProvideAuthZLegacyAccessClient(clients *AuthZClients) LegacyUserPermissionsClient {
 	return clients.legacyAccessClient
 }
 
@@ -116,10 +116,21 @@ func ProvideAuthZClients(
 	if !features.IsEnabledGlobally(featuremgmt.FlagAuthZGRPCServer) && authCfg.mode == clientModeCloud {
 		return nil, errors.New("authZGRPCServer feature toggle is required for cloud and grpc mode")
 	}
+	embeddedCheckBinder, ok := acService.(legacypermissions.EmbeddedLegacyCheckClientBinder)
+	if !ok {
+		return nil, errors.New("embedded legacy check client binder is not configured")
+	}
 
 	switch authCfg.mode {
 	case clientModeCloud:
 		rbacClient, err := newRemoteRBACClient(authCfg, tracer, reg)
+		if err != nil {
+			return nil, err
+		}
+		legacyAccessClient, err := embeddedCheckBinder.BindEmbeddedLegacyCheck(func(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+			//nolint:staticcheck // Forward the legacy RPC over the configured RBAC connection.
+			return rbacClient.rawLegacyClient.LegacyCheck(ctx, req)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -140,7 +151,7 @@ func ProvideAuthZClients(
 				return nil, err
 			}
 		}
-		return newAuthZClients(accessClient, rbacClient.LegacyAccessClient, rbacClient), nil
+		return newAuthZClients(accessClient, legacyAccessClient, rbacClient), nil
 	default:
 		serverCfg := readEmbeddedRBACServerSettings(cfg)
 		if legacyLoader == nil {
@@ -221,18 +232,22 @@ func ProvideAuthZClients(
 			return authInterceptor(inProcessContextWithClientSpan(ctx), req, info, handler)
 		})
 		authzv1.RegisterAuthzServiceServer(channel, server)
-		if err := rbac.RegisterEmbeddedLegacyCheckServer(channel, server); err != nil {
-			return nil, err
-		}
 		rbacClient := authzlib.NewClient(
 			channel,
 			authzlib.WithCacheClientOption(&NoopCache{}),
 			authzlib.WithTracerClientOption(tracer),
 		)
-		legacyAccessClient := legacyclient.NewLegacyClient(
-			channel,
-			legacyclient.WithLegacyTracerClientOption(tracer),
-		)
+		check := rbac.NewEmbeddedLegacyCheckHandler(server)
+		legacyAccessClient, err := embeddedCheckBinder.BindEmbeddedLegacyCheck(func(ctx context.Context, req *authzextv1.LegacyCheckRequest) (*authzextv1.LegacyCheckResponse, error) {
+			ctx, err := authenticate(inProcessContextWithClientSpan(ctx))
+			if err != nil {
+				return nil, err
+			}
+			return check(ctx, req)
+		})
+		if err != nil {
+			return nil, err
+		}
 		if configurable, ok := accessControl.(legacyclient.LegacyCheckClientSetter); ok {
 			if err := configurable.SetLegacyCheckClient(
 				legacyAccessClient,
@@ -334,10 +349,10 @@ func ProvideStandaloneAuthZClients(
 		if err != nil {
 			return nil, err
 		}
-		return newAuthZClients(client, remoteRBACClient.LegacyAccessClient, remoteRBACClient.UserPermissionsClient), nil
+		return newAuthZClients(client, remoteRBACClient.LegacyUserPermissionsClient, remoteRBACClient.UserPermissionsClient), nil
 	}
 
-	return newAuthZClients(remoteRBACClient, remoteRBACClient.LegacyAccessClient, remoteRBACClient.UserPermissionsClient), nil
+	return newAuthZClients(remoteRBACClient, remoteRBACClient.LegacyUserPermissionsClient, remoteRBACClient.UserPermissionsClient), nil
 }
 
 // newZanzanaAwareClient returns the appropriate access client when Zanzana is
@@ -366,9 +381,10 @@ func newShadowClient(engine setting.ZanzanaPrimaryEngine, rbacClient authlib.Acc
 
 type remoteRBACClient struct {
 	authlib.AccessClient
-	LegacyAccessClient
+	LegacyUserPermissionsClient
 	authlib.UserPermissionsClient
 	legacyUserPermissions legacyclient.LegacyUserPermissionsClient
+	rawLegacyClient       authzextv1.LegacyAuthzServiceClient
 }
 
 func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, reg prometheus.Registerer) (*remoteRBACClient, error) {
@@ -391,8 +407,9 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 		legacyclient.WithLegacyTracerClientOption(tracer),
 	)
 	return &remoteRBACClient{
-		LegacyAccessClient:    legacyClient,
-		legacyUserPermissions: newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
+		LegacyUserPermissionsClient: legacyClient,
+		legacyUserPermissions:       newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
+		rawLegacyClient:             authzextv1.NewLegacyAuthzServiceClient(conn),
 		AccessClient: authzlib.NewClient(
 			conn,
 			authzlib.WithCacheClientOption(authzCache),

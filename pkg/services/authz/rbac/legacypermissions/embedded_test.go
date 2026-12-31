@@ -6,11 +6,14 @@ import (
 
 	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"github.com/grafana/authlib/types"
+	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/setting"
@@ -30,12 +33,65 @@ func TestLegacyHandlerRejectsUntrustedTransport(t *testing.T) {
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 }
 
-func TestEmbeddedEnumerationDoesNotImplementLegacyCheck(t *testing.T) {
-	channel := &inprocgrpc.Channel{}
-	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedServer{guard: new(int)})
-	//nolint:staticcheck // Verify isolation from the deprecated check API in the shared service descriptor.
-	_, err := authzv1.NewLegacyAuthzServiceClient(channel).LegacyCheck(t.Context(), &authzv1.LegacyCheckRequest{})
-	require.Equal(t, codes.Unimplemented, status.Code(err))
+func TestEmbeddedClientBindsLegacyCheck(t *testing.T) {
+	client := NewEmbeddedClient(nil, setting.NewCfg())
+	req := legacyclient.LegacyCheckRequest{Namespace: "org-1", Subject: "user:one", Evaluator: accesscontrol.EvalPermission("users:read")}
+	_, err := client.LegacyCheck(t.Context(), req)
+	require.Equal(t, codes.Unavailable, status.Code(err))
+
+	bound, err := BindEmbeddedLegacyCheck(client, func(ctx context.Context, request *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+		if request.GetNamespace() != "org-1" {
+			return nil, status.Error(codes.InvalidArgument, "unexpected namespace")
+		}
+		if openfeature.TransactionContext(ctx).TargetingKey() != "targeted" {
+			return nil, status.Error(codes.InvalidArgument, "request targeting was lost")
+		}
+		return &authzv1.LegacyCheckResponse{Allowed: true}, nil
+	})
+	require.NoError(t, err)
+	require.Same(t, client, bound)
+	ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("targeted", nil))
+	allowed, err := bound.LegacyCheck(ctx, req)
+	require.NoError(t, err)
+	require.True(t, allowed)
+	_, err = BindEmbeddedLegacyCheck(client, func(context.Context, *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+		return &authzv1.LegacyCheckResponse{}, nil
+	})
+	require.ErrorContains(t, err, "already configured")
+}
+
+func TestEmbeddedClientPreparesLegacyCheckBeforeBackgroundCall(t *testing.T) {
+	client := NewEmbeddedClient(nil, setting.NewCfg())
+	var received *authzv1.LegacyCheckRequest
+	bound, err := BindEmbeddedLegacyCheck(client, func(_ context.Context, request *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+		received = request
+		return &authzv1.LegacyCheckResponse{Allowed: true}, nil
+	})
+	require.NoError(t, err)
+
+	preparer, ok := bound.(interface {
+		PrepareLegacyCheck(legacyclient.LegacyCheckRequest) (func(context.Context) (bool, error), error)
+	})
+	require.True(t, ok)
+	scopes := []string{"folders:uid:allowed"}
+	call, err := preparer.PrepareLegacyCheck(legacyclient.LegacyCheckRequest{
+		Namespace: "org-1", Subject: "user:one", Evaluator: accesscontrol.EvalPermission("folders:read", scopes...),
+	})
+	require.NoError(t, err)
+	scopes[0] = "folders:uid:changed"
+
+	allowed, err := call(t.Context())
+	require.NoError(t, err)
+	require.True(t, allowed)
+	expected, err := accesscontrol.ToLegacyExpression(accesscontrol.EvalPermission("folders:read", "folders:uid:allowed"))
+	require.NoError(t, err)
+	require.True(t, proto.Equal(expected, received.GetExpression()))
+}
+
+func TestEmbeddedLegacyCheckRejectsUntrustedTransport(t *testing.T) {
+	server := &embeddedServer{guard: new(int)}
+	_, err := server.LegacyCheck(t.Context(), &authzv1.LegacyCheckRequest{})
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
 }
 
 func TestEmbeddedLegacyRejectsContradictoryScope(t *testing.T) {
