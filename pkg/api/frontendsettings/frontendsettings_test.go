@@ -245,6 +245,32 @@ func TestGetBaseFrontendSettings(t *testing.T) {
 		}
 	})
 
+	t.Run("reports unified alerting as disabled for disabled orgs", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			enabled bool
+			orgID   int64
+			want    bool
+		}{
+			{name: "enabled, org not in the list", enabled: true, orgID: 1, want: true},
+			{name: "enabled, org in the list", enabled: true, orgID: 2, want: false},
+			{name: "disabled globally", enabled: false, orgID: 1, want: false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				cfg := setting.NewCfg()
+				cfg.UnifiedAlerting.Enabled = &tc.enabled
+				cfg.UnifiedAlerting.DisabledOrgs = map[int64]struct{}{2: {}}
+				license := &licensing.OSSLicensingService{Cfg: cfg}
+				reqCtx := newTestReqContext()
+				reqCtx.OrgID = tc.orgID
+
+				settings, err := GetBaseFrontendSettings(reqCtx, cfg, license, nil)
+				require.NoError(t, err)
+				assert.Equal(t, tc.want, settings.UnifiedAlertingEnabled)
+			})
+		}
+	})
+
 	t.Run("leaves the nav overrides empty when no sections are configured", func(t *testing.T) {
 		cfg := setting.NewCfg()
 		license := &licensing.OSSLicensingService{Cfg: cfg}
