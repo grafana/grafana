@@ -660,6 +660,39 @@ describe('Localized numeric units', () => {
     expect(display(0.12345, 4).text).toBe('0,1235');
   });
 
+  it.each([
+    ['locale:de-DE:none', 1500.2, '1.500,2'],
+    ['locale:de-DE:s', 0.06, '60'],
+    ['locale:bad_tag:none', 1.2, '1.2'],
+  ] as const)('trims automatic tick padding for %s', (unit, value, expected) => {
+    const display = getDisplayProcessorFromConfig({ unit });
+    expect(display(value, 2).text).toBe(expected);
+  });
+
+  it('keeps configured decimals on localized ticks', () => {
+    const display = getDisplayProcessorFromConfig({ unit: 'locale:de-DE:none', decimals: 3 });
+    expect(display(1500.2, 2).text).toBe('1.500,200');
+  });
+
+  it.each([
+    ['locale:de-DE:currencyUSD', '1,20'],
+    ['locale:de-DE:currency:financial:€', '1,2'],
+    ['locale:auto:locale', '1.2'],
+  ])('ignores adjacent tick precision for %s', (unit, expected) => {
+    const display = getDisplayProcessorFromConfig({ unit });
+    expect(display(1.2, 0).text).toBe(expected);
+  });
+
+  it('keeps a custom date format on a time field', () => {
+    const display = getDisplayProcessorFromConfig({ unit: 'locale:de-DE:time:YYYY' }, FieldType.time);
+    expect(display('2024-06-15T12:00:00Z').text).toBe('2024');
+  });
+
+  it('keeps custom boolean labels on a boolean field', () => {
+    const display = getDisplayProcessorFromConfig({ unit: 'locale:de-DE:bool:On/Off' }, FieldType.boolean);
+    expect(display(1).text).toBe('On');
+  });
+
   it('keeps raw values and applies value mappings before formatting', () => {
     const display = getDisplayProcessorFromConfig({
       unit: 'locale:de-DE:percentunit',

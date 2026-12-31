@@ -35,53 +35,72 @@ export function getValueFormat(id?: string | null): ValueFormatter {
     return toFixedUnit('');
   }
 
+  const { unit, tag } = parseUnit(id);
+  const { format, localize } = getUnitFormatters(unit, tag);
+  if (!localize) {
+    return format;
+  }
+
+  return (...args) => {
+    const result = format(...args);
+    return { ...result, text: localize(result.text) };
+  };
+}
+
+export function parseUnit(id: string) {
+  if (!id.startsWith('locale:')) {
+    return { unit: id, tag: undefined };
+  }
+
+  const [, tag, ...parts] = id.split(':');
+  const unit = parts.join(':') || 'none';
+  try {
+    if (tag === 'auto' || Intl.NumberFormat.supportedLocalesOf(tag).length > 0) {
+      return { unit, tag };
+    }
+  } catch {
+    // A malformed language tag in dashboard JSON must not break the panel.
+  }
+  return { unit, tag: undefined };
+}
+
+interface UnitFormatters {
+  format: ValueFormatter;
+  localize?: (text: string) => string;
+}
+
+export function getUnitFormatters(unit: string, tag?: string): UnitFormatters {
   if (!hasBuiltIndex) {
     buildFormats();
   }
 
-  if (id.startsWith('locale:')) {
-    const [, tag, ...unit] = id.split(':');
-    return localizedUnit(tag, unit.join(':') || 'none');
-  }
-
-  return getUnitFormat(id);
-}
-
-function localizedUnit(tag: string, unit: string): ValueFormatter {
   const locale = tag === 'auto' ? undefined : tag;
-  if (locale !== undefined) {
-    try {
-      if (!Intl.NumberFormat.supportedLocalesOf(locale).length) {
-        return getUnitFormat(unit);
-      }
-    } catch {
-      // A malformed language tag in dashboard JSON must not break the panel.
-      return getUnitFormat(unit);
-    }
-  }
-
   const format = getUnitFormat(unit, locale);
   // Financial currency already uses Intl. Some other formats can produce digit-only labels.
   if (
+    !tag ||
     unit.startsWith('currency:financial:') ||
     unit.startsWith('time:') ||
+    unit.startsWith('dateTime') ||
     unit.startsWith('bool') ||
     ['locale', 'string', 'hex', 'hex0x', 'ordinal'].includes(unit)
   ) {
-    return format;
+    return { format };
   }
 
   const formatFixed = createLocaleFormatter(locale);
-  return (...args) => {
-    const result = format(...args);
-    if (!/^-?\d+(?:\.\d+)?$/.test(result.text)) {
-      return result;
-    }
+  return {
+    format,
+    localize(text) {
+      if (!/^-?\d+(?:\.\d+)?$/.test(text)) {
+        return text;
+      }
 
-    // The unit has already scaled and rounded the value. Keep its exact decimal places.
-    const point = result.text.indexOf('.');
-    const digits = point < 0 ? 0 : result.text.length - point - 1;
-    return { ...result, text: formatFixed(Number(result.text), digits) };
+      // The unit has already scaled and rounded the value. Keep its exact decimal places.
+      const point = text.indexOf('.');
+      const digits = point < 0 ? 0 : text.length - point - 1;
+      return formatFixed(Number(text), digits);
+    },
   };
 }
 

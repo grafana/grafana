@@ -14,7 +14,7 @@ import { type FormattedValue } from '../types/valueFormats';
 import { anyToNumber } from '../utils/anyToNumber';
 import { getValueMappingResult } from '../utils/valueMappings';
 import { isBooleanUnit } from '../valueFormats/baseFormatters';
-import { getValueFormat } from '../valueFormats/valueFormats';
+import { getUnitFormatters, parseUnit } from '../valueFormats/valueFormats';
 
 import { getScaleCalculator } from './scale';
 
@@ -50,7 +50,8 @@ export function getDisplayProcessor(options?: DisplayProcessorOptions): DisplayP
   const config = field.config ?? {};
   const { palette } = options.theme.visualization;
 
-  let unit = config.unit;
+  const parsed = parseUnit(config.unit ?? '');
+  let unit = parsed.unit;
   let hasDateUnit = Boolean(unit && (timeFormats[unit] || unit.startsWith('time:')));
   let showMs = false;
 
@@ -81,11 +82,10 @@ export function getDisplayProcessor(options?: DisplayProcessorOptions): DisplayP
   const hasBoolUnit = isBooleanUnit(unit);
   const isNumType = field.type === FieldType.number;
   const isLocaleFormat = unit === 'locale';
-  const hasLocalizedUnit = unit?.startsWith('locale:');
   const canTrimTrailingDecimalZeros =
     !hasDateUnit && !hasCurrencyUnit && !hasBoolUnit && !isLocaleFormat && isNumType && config.decimals == null;
 
-  const formatFunc = getValueFormat(unit || 'none');
+  const { format: formatFunc, localize } = getUnitFormatters(unit || 'none', parsed.tag);
   const scaleFunc = getScaleCalculator(field, options.theme);
 
   return (value: unknown, adjacentDecimals?: DecimalCount) => {
@@ -163,18 +163,16 @@ export function getDisplayProcessor(options?: DisplayProcessorOptions): DisplayP
           // e.g. 'seconds' field unit (0.15s, 0.20s, 0.25s), but then formatFunc decided to return milli or nanos (150, 200, 250)
           // so we end up with excess precision: 150.00, 200.00, 250.00
           // #73795 - some units, like duration formats, return text which cannot be coerced back into a number safely at this point.
-          // A grouping separator can look like a decimal point, for example 1.500 in German.
-          if (!hasLocalizedUnit) {
-            const asNum = +v.text;
-            if (!Number.isNaN(asNum)) {
-              v.text = asNum + '';
-            }
+          const asNum = +v.text;
+          if (!Number.isNaN(asNum)) {
+            v.text = asNum + '';
           }
         } else {
           v = formatFunc(numeric, config.decimals, null, options.timeZone, showMs);
         }
 
-        text = v.text;
+        // Localize after trimming so a grouping separator like the dot in German 1.500 is never parsed as a decimal.
+        text = localize ? localize(v.text) : v.text;
         suffix = v.suffix;
         prefix = v.prefix;
       }
