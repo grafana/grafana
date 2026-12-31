@@ -451,7 +451,7 @@ export function statToString(config: FieldConfig, value: number | string): strin
   if (typeof value === 'string') {
     return value;
   } else {
-    const decimals = config.decimals || 2;
+    const decimals = config.decimals ?? 2;
     if (Number.isFinite(value)) {
       return value.toFixed(decimals) + (config.unit ? ' ' + config.unit : '');
     } else {
