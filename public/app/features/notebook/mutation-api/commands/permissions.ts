@@ -9,6 +9,8 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { type PermissionCheckResult } from 'app/features/dashboard-scene/mutation-api/commands/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
+import { canCreateNotebooks } from '../../permissions';
+
 /**
  * Checked here as well as by `NotebookScenePage`, whose check is only about whether a route renders: this
  * one has to hold for CREATE, which runs from a page that is not a notebook at all.
@@ -59,8 +61,11 @@ export function requiresNotebookCreate(): PermissionCheckResult {
   if (!enabled.allowed) {
     return enabled;
   }
-  if (!contextSrv.hasPermission(AccessControlAction.NotebooksCreate)) {
-    return { allowed: false, error: 'Cannot create notebook: insufficient permissions.' };
+  if (!canCreateNotebooks()) {
+    return {
+      allowed: false,
+      error: 'Cannot create notebook: you need permission to create notebooks in the General folder.',
+    };
   }
   return { allowed: true };
 }

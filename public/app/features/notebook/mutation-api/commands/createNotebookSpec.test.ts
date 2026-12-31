@@ -7,6 +7,7 @@ import { type BackendSrv, locationService, setBackendSrv } from '@grafana/runtim
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { dashboardAPIv2beta1 } from 'app/api/clients/dashboard/v2beta1';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 
 import { notebookViewUrl } from '../../urls';
 import { NotebookMutationClient } from '../NotebookMutationClient';
@@ -40,6 +41,7 @@ function createdNotebook(name = 'n-abc123') {
 describe('CREATE_NOTEBOOK_SPEC', () => {
   beforeEach(() => {
     testStore = createTestStore();
+    notebookCreatePermission.inGeneral = true;
     setTestFlags({ [NOTEBOOKS_FLAG]: true });
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
     // locationService is shared across the file, and a test that navigated would leave the next one already
@@ -48,6 +50,7 @@ describe('CREATE_NOTEBOOK_SPEC', () => {
   });
 
   afterEach(() => {
+    notebookCreatePermission.inGeneral = false;
     setTestFlags({});
     jest.restoreAllMocks();
   });
@@ -164,8 +167,8 @@ describe('CREATE_NOTEBOOK_SPEC', () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it('is refused without dashboard create permission', async () => {
-    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(false);
+  it('is refused when only a team folder allows creation', async () => {
+    notebookCreatePermission.inGeneral = false;
     const fetch = jest.fn();
     setBackendSrv({ fetch } as unknown as BackendSrv);
     const client = new NotebookMutationClient(notebookScene());
@@ -173,7 +176,7 @@ describe('CREATE_NOTEBOOK_SPEC', () => {
     const result = await client.execute({ type: 'CREATE_NOTEBOOK_SPEC', payload: { spec: notebookSpec() } });
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Cannot create notebook');
+    expect(result.error).toContain('permission to create notebooks in the General folder');
     expect(fetch).not.toHaveBeenCalled();
   });
 

@@ -6,6 +6,7 @@ import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { NOTEBOOKS_PAGE_LIMIT } from '../list/useNotebooksList';
@@ -102,6 +103,7 @@ describe('NotebooksListPage (integration)', () => {
   const originalPermissions = contextSrv.user.permissions;
 
   beforeEach(() => {
+    notebookCreatePermission.inGeneral = true;
     setTestFlags({ [NOTEBOOKS_FLAG]: true });
     contextSrv.user.permissions = {
       [AccessControlAction.NotebooksWrite]: true,
@@ -110,6 +112,7 @@ describe('NotebooksListPage (integration)', () => {
   });
 
   afterEach(async () => {
+    notebookCreatePermission.inGeneral = false;
     contextSrv.user.permissions = originalPermissions;
     await act(async () => {
       setTestFlags({});
