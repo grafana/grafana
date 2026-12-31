@@ -98,7 +98,7 @@ Use this flow when an existing API changes and you need to regenerate the API ty
 
 1. Update the source API schema or types.
    - If the API is generated from `kinds/`, run `make gen-cue` after changing the CUE definitions.
-   - If the API is defined as Go types in an app platform API package (e.g. `pkg/apis/<group>/<version>/`), update the types and then run `./hack/update-codegen.sh` to regenerate `zz_generated.deepcopy.go` and `zz_generated.openapi.go`. This is also included in `make gen-apps`.
+   - If the API is defined as Go types in an app platform API package (e.g. `pkg/apis/<group>/<version>/`), update the types and then run `./hack/update-codegen.sh` to regenerate `zz_generated.deepcopy.go` and `zz_generated.openapi.go`. This is also included in `make gen-apps`. If the app has a `kinds/` directory whose versions set `goTypes`, as `apps/scope` does, run `make generate` in the app instead.
 2. Check that [openapi_test.go](../../pkg/tests/apis/openapi_test.go) includes the target `Group` and `Version`.
    - Add a new entry to the `groups` list if the API group/version is not present.
    - Add any required feature toggle to `EnableFeatureToggles` so the API is registered during the test.

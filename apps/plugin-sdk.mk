@@ -1,5 +1,5 @@
 # Generates the API groups that plugin.cue declares, from CUE and from Go types.
-PLUGIN_SDK_VERSION = v3.0.0-alpha.8.0.20261231175050-398f9bdffd71
+PLUGIN_SDK_VERSION = v3.0.0-alpha.8.0.20261231181802-6fe81c7be43d
 
 .PHONY: generate
 generate:

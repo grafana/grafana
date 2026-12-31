@@ -70,6 +70,9 @@ type RepositoryTokenStatus = types.RepositoryTokenStatus
 // ResourceCount is declared in github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1.
 type ResourceCount = types.ResourceCount
 
+// SecureValues is declared in github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1.
+type SecureValues = types.SecureValues
+
 // SyncOptions is declared in github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1.
 type SyncOptions = types.SyncOptions
 

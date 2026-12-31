@@ -22,6 +22,9 @@ type BitbucketConnectionConfig = types.BitbucketConnectionConfig
 // ConnectionOAuthConfig is declared in github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1.
 type ConnectionOAuthConfig = types.ConnectionOAuthConfig
 
+// ConnectionSecure is declared in github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1.
+type ConnectionSecure = types.ConnectionSecure
+
 // ConnectionSpec is declared in github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1.
 type ConnectionSpec = types.ConnectionSpec
 
