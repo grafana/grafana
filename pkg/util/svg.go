@@ -33,7 +33,7 @@ import (
 var (
 	// nolint:gosimple
 	htmlCommentRegex = regexp.MustCompile(`(?i)<!--([\s\S]*?)-->`)
-	svgRegex         = regexp.MustCompile(`(?i)^\s*(?:<\?xml[^>]*>\s*)?(?:<!doctype svg[^>]*>\s*)?<svg[^>]*>[^*]*<\/svg>\s*$`)
+	svgRegex         = regexp.MustCompile(`(?i)^\s*(?:<\?xml[^>]*>\s*)?(?:<!doctype svg[^>]*>\s*)?<svg[^>]*>[\s\S]*<\/svg>\s*$`)
 )
 
 // isBinary checks if the given buffer is a binary file.
@@ -41,11 +41,12 @@ func isBinary(buf []byte) bool {
 	if len(buf) < 24 {
 		return false
 	}
-	for i := range 24 {
-		charCode, _ := utf8.DecodeRuneInString(string(buf[i]))
-		if charCode == 65533 || charCode <= 8 {
+	for i := 0; i < 24; {
+		r, size := utf8.DecodeRune(buf[i:])
+		if (r == utf8.RuneError && size == 1) || r <= 8 {
 			return true
 		}
+		i += size
 	}
 	return false
 }
