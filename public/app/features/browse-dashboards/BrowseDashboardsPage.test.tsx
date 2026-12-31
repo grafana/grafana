@@ -355,6 +355,45 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
       expect(screen.getByRole('button', { name: 'Edit title' })).toBeVisible();
     });
 
+    describe('when the folder is terminating', () => {
+      const mockTerminatingFolder = () => {
+        const folder = folderHandlers.buildFolderResource({ uid: folderA.item.uid, title: folderA.item.title });
+        folder.metadata.deletionTimestamp = '2026-01-01T00:00:00Z';
+        folder.status = {
+          cascadeDelete: { state: 'Failed', started: Date.UTC(2026, 0, 1), total: 10, remaining: 4, errors: ['boom'] },
+        };
+        server.use(
+          http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${folderA.item.uid}`, () =>
+            HttpResponse.json(folder)
+          )
+        );
+      };
+
+      it('shows the progress and errors and blocks creating and deleting with the toggle on', async () => {
+        setTestFlags({ 'grafana.kubernetesFolderDelete': true });
+        mockTerminatingFolder();
+
+        const { unmount } = render(<BrowseDashboardsPage queryParams={{}} />);
+
+        expect(await screen.findByText('This folder is being deleted')).toBeVisible();
+        expect(screen.getByText('60% done: 4 of 10 items directly inside this folder remain.')).toBeVisible();
+        expect(screen.getByText('boom')).toBeVisible();
+        expect(screen.queryByTestId(selectors.components.CreateNewButton.newButton)).not.toBeInTheDocument();
+        // Reset once unmounted: changing a flag under a mounted component triggers an act warning
+        unmount();
+        setTestFlags({});
+      });
+
+      it('shows no banner with the toggle off', async () => {
+        mockTerminatingFolder();
+
+        render(<BrowseDashboardsPage queryParams={{}} />);
+
+        expect(await screen.findByRole('heading', { name: folderA.item.title })).toBeVisible();
+        expect(screen.queryByText('This folder is being deleted')).not.toBeInTheDocument();
+      });
+    });
+
     it('opens the provisioned rename drawer for a writable repository subfolder', async () => {
       jest.replaceProperty(config, 'provisioningEnabled', true);
       mockManagedFolder({ managedBy: 'repo', managerId: 'repo-1', sourcePath: 'dashboards' });

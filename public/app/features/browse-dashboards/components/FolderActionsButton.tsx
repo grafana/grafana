@@ -22,6 +22,7 @@ import { type FolderDTO } from 'app/types/folders';
 import { useMoveFolder } from '../../../api/clients/folder/v1beta1/hooks';
 import { extractErrorMessage } from '../../../api/utils';
 import { useDeleteFolderMutation } from '../api/browseDashboardsAPI';
+import { useIsFolderTerminating } from '../hooks/useIsFolderTerminating';
 import { getFolderPermissions } from '../permissions';
 
 import { DeleteModal } from './BrowseActions/DeleteModal';
@@ -59,8 +60,9 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
   // The provisioned root folder, folders in a read-only repo and read-only plugin folders can be neither moved nor deleted
   const isLocked =
     isProvisionedRootFolder || isReadOnlyRepo || isPluginManagedFolderReadOnly({ ...folder, kind: 'folder' });
-  const canMoveFolder = canEditFolders && !isLocked;
-  const canDeleteFolders = canDeleteFoldersPermissions && !isLocked;
+  const isTerminating = useIsFolderTerminating(folder);
+  const canMoveFolder = canEditFolders && !isLocked && !isTerminating;
+  const canDeleteFolders = canDeleteFoldersPermissions && !isLocked && !isTerminating;
 
   const onMove = async (destinationUID: string) => {
     await moveFolder({ folderUID: folder.uid, destinationUID: destinationUID });

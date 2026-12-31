@@ -13,9 +13,11 @@ import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsP
 import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 import { useSearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { type DashboardViewItem } from 'app/features/search/types';
+import { type FolderDTO } from 'app/types/folders';
 import { useDispatch, useSelector } from 'app/types/store';
 
 import { PAGE_SIZE } from '../api/constants';
+import { useIsFolderTerminating } from '../hooks/useIsFolderTerminating';
 import { canSelectItems } from '../permissions';
 import { fetchNextChildrenPage } from '../state/actions';
 import {
@@ -41,7 +43,7 @@ interface BrowseViewProps {
   width: number;
   folderUID: string | undefined;
   /** The folder in view, if any; it is the parent of the top-level rows. */
-  folder?: ManagedResourceItem;
+  folder?: ManagedResourceItem & Pick<FolderDTO, 'deletionTimestamp'>;
   permissions: BrowseDashboardsPermissions;
   isReadOnlyRepo?: boolean;
   isProvisionedFolder?: boolean;
@@ -64,6 +66,7 @@ export function BrowseView({
   const canSelect = canSelectItems(permissions);
   const provisioningEnabled = config.provisioningEnabled;
   const isMobileEditDeprecated = useIsMobileEditDeprecated();
+  const isTerminating = useIsFolderTerminating(folder);
   const { data: settingsData } = useGetFrontendSettingsQuery(!provisioningEnabled ? skipToken : undefined);
   const isProvisionedInstance = useIsProvisionedInstance({ settings: settingsData });
   const rootItems = useSelector(rootItemsSelector);
@@ -190,7 +193,7 @@ export function BrowseView({
           <EmptyState
             variant="call-to-action"
             button={
-              isMobileEditDeprecated ? undefined : (
+              isMobileEditDeprecated || isTerminating ? undefined : (
                 <LinkButton
                   href={folderUID ? `dashboard/new?folderUid=${folderUID}` : 'dashboard/new'}
                   icon="plus"

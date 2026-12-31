@@ -5078,6 +5078,12 @@
       "success": "Folder deleted",
       "unexpected-response": "Unexpected response deleting folder. Please try again later."
     },
+    "folder-deleting-banner": {
+      "errors": "Errors so far:",
+      "progress": "{{percentage}}% done: {{remaining}} of {{total}} items directly inside this folder remain.",
+      "started": "Deletion started at {{time}}.",
+      "title": "This folder is being deleted"
+    },
     "folder-owners": {
       "owned-by": "Owned by:"
     },

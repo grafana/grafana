@@ -30,12 +30,14 @@ import { getSearchPlaceholder } from '../search/tempI18nPhrases';
 import { BrowseActions } from './components/BrowseActions/BrowseActions';
 import { BrowseFilters } from './components/BrowseFilters';
 import { BrowseView } from './components/BrowseView';
+import { FolderDeletingBanner } from './components/FolderDeletingBanner';
 import { FolderDetailsActions } from './components/FolderDetailsActions/FolderDetailsActions';
 import { FolderPageTitle } from './components/FolderPageTitle';
 import { QuotaLimitBanner } from './components/QuotaLimitBanner';
 import { RecentlyViewedDashboards } from './components/RecentlyViewedDashboards';
 import { SearchView } from './components/SearchView';
 import { SelectAllMatchingBanner } from './components/SelectAllMatchingBanner';
+import { useIsFolderTerminating } from './hooks/useIsFolderTerminating';
 import { getFolderPermissions } from './permissions';
 import { useHasSelection } from './state/hooks';
 import { setAllSelection } from './state/slice';
@@ -122,6 +124,7 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
   const navModel = tabsNav ?? folderNav;
 
   const hasSelection = useHasSelection();
+  const isFolderTerminating = useIsFolderTerminating(folderDTO);
 
   // Fetch the root (aka general) folder if we're not in a specific folder
   const { data: rootFolderDTO } = useGetCombinedFolderQuery(folderDTO ? undefined : 'general');
@@ -170,6 +173,7 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
         {repoViewStatus === RepoViewStatus.Orphaned && orphanedRepoName && (
           <OrphanedResourceBanner repositoryName={orphanedRepoName} />
         )}
+        {isFolderTerminating && folderDTO && <FolderDeletingBanner folder={folderDTO} />}
         <QuotaLimitBanner />
         {/* only show recently viewed dashboards when in root and flag is enabled */}
         {isRecentlyViewedEnabled && <RecentlyViewedDashboards />}
