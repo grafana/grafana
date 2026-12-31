@@ -1,6 +1,6 @@
 import { type ValueFormatCategory, type ValueFormatterIndex, type ValueFormatter } from '../types/valueFormats';
 
-import { booleanValueFormatter, simpleCountUnit, toFixedUnit } from './baseFormatters';
+import { booleanValueFormatter, createLocaleFormatter, simpleCountUnit, toFixedUnit } from './baseFormatters';
 import { getCategories } from './categories';
 import { toDateTimeValueFormatter } from './dateTimeFormatters';
 import { getOffsetFromSIPrefix, SIPrefix, currency, fullCurrency } from './symbolFormatters';
@@ -39,9 +39,56 @@ export function getValueFormat(id?: string | null): ValueFormatter {
     buildFormats();
   }
 
-  const fmt = index[id];
+  if (id.startsWith('locale:')) {
+    const [, tag, ...unit] = id.split(':');
+    return localizedUnit(tag, unit.join(':') || 'none');
+  }
 
-  if (!fmt && id) {
+  return getUnitFormat(id);
+}
+
+function localizedUnit(tag: string, unit: string): ValueFormatter {
+  const locale = tag === 'auto' ? undefined : tag;
+  if (locale !== undefined) {
+    try {
+      if (!Intl.NumberFormat.supportedLocalesOf(locale).length) {
+        return getUnitFormat(unit);
+      }
+    } catch {
+      // A malformed language tag in dashboard JSON must not break the panel.
+      return getUnitFormat(unit);
+    }
+  }
+
+  const format = getUnitFormat(unit, locale);
+  // Financial currency already uses Intl. Some other formats can produce digit-only labels.
+  if (
+    unit.startsWith('currency:financial:') ||
+    unit.startsWith('time:') ||
+    unit.startsWith('bool') ||
+    ['locale', 'string', 'hex', 'hex0x', 'ordinal'].includes(unit)
+  ) {
+    return format;
+  }
+
+  const formatFixed = createLocaleFormatter(locale);
+  return (...args) => {
+    const result = format(...args);
+    if (!/^-?\d+(?:\.\d+)?$/.test(result.text)) {
+      return result;
+    }
+
+    // The unit has already scaled and rounded the value. Keep its exact decimal places.
+    const point = result.text.indexOf('.');
+    const digits = point < 0 ? 0 : result.text.length - point - 1;
+    return { ...result, text: formatFixed(Number(result.text), digits) };
+  };
+}
+
+function getUnitFormat(id: string, locale?: string): ValueFormatter {
+  const fmt = Object.hasOwn(index, id) ? index[id] : undefined;
+
+  if (!fmt) {
     let idx = id.indexOf(':');
 
     if (idx > 0) {
@@ -83,7 +130,7 @@ export function getValueFormat(id?: string | null): ValueFormatter {
             return toFixedUnit(''); // fallback for empty symbol
           }
           const asSuffix = keySplit[2] === 'suffix';
-          return fullCurrency(symbol, asSuffix);
+          return fullCurrency(symbol, asSuffix, locale);
         } else {
           return currency(sub);
         }

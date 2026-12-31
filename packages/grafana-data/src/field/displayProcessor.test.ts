@@ -652,3 +652,21 @@ describe('getRawDisplayProcessor', () => {
     expect(result).toEqual({ text: expected, numeric: null });
   });
 });
+
+describe('Localized numeric units', () => {
+  it('preserves grouping separators and adjacent tick precision', () => {
+    const display = getDisplayProcessorFromConfig({ unit: 'locale:de-DE:none' });
+    expect(display(1500, 0)).toMatchObject({ numeric: 1500, text: '1.500' });
+    expect(display(0.12345, 4).text).toBe('0,1235');
+  });
+
+  it('keeps raw values and applies value mappings before formatting', () => {
+    const display = getDisplayProcessorFromConfig({
+      unit: 'locale:de-DE:percentunit',
+      decimals: 2,
+      mappings: [{ type: MappingType.ValueToText, options: { '0': { text: 'Idle' } } }],
+    });
+    expect(display(0.125)).toMatchObject({ numeric: 0.125, text: '12,50', suffix: '%' });
+    expect(display(0)).toMatchObject({ numeric: 0, text: 'Idle' });
+  });
+});

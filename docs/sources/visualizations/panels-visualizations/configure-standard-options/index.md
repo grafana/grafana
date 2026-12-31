@@ -181,6 +181,7 @@ The following table lists the special syntax options for custom units:
 | `time:<format>`                    | Custom date time formats type, such as `time:YYYY-MM-DD`. Refer to [formats](https://momentjs.com/docs/#/displaying/) for the format syntax and options.                                                                                                                                                                                                |
 | `si:<base scale><unit characters>` | Custom SI units, such as `si: mF`. You can specify both a unit and the source data scale. For example, if your source data is represented as milli-something, prefix the unit with the `m` SI scale character.                                                                                                                                          |
 | `count:<unit>`                     | Custom count unit.                                                                                                                                                                                                                                                                                                                                      |
+| `locale:<locale>:<unit>`           | Format numbers for a locale while keeping the unit and its scaling. Refer to [Localized numbers](#localized-numbers).                                                                                                                                                                                                                                   |
 | `currency:<unit>`                  | Custom currency unit.                                                                                                                                                                                                                                                                                                                                   |
 | `currency:financial:<unit>`        | Full format currency unit without abbreviations. Displays complete numeric values instead of scaled abbreviations (K: Thousand, M: Million, B: Billion, T: Trillion). For example, `currency:financial:$` displays `500,555` instead of `$501K`. Add `:suffix` to place the symbol after the number: `currency:financial:€:suffix` displays `500,555€`. |
 
@@ -189,6 +190,21 @@ You can also paste a native emoji in the **Unit** drop-down and select it as a c
 ![A thumbs up emoji as a custom unit](/media/docs/grafana/panels-visualizations/custom_unit_thumbsup_v11.0.png)
 
 ![A time series visualization using custom thumbs up emoji units](/media/docs/grafana/panels-visualizations/thumbsup_panel_v11.0.png)
+
+##### Localized numbers
+
+To use local decimal and grouping separators with a numeric unit, enter `locale:<locale>:<unit>` in **Unit**.
+Use a language tag such as `de-DE` for a fixed locale or `auto` for each viewer's browser locale.
+For `<unit>`, use the unit ID from the panel JSON or a custom unit.
+If you omit the unit, Grafana formats the number without scaling it.
+
+For example, with **Decimals** set to `2`:
+
+- `locale:de-DE:percentunit` displays `0.125` as `12,50%`.
+- `locale:fr-FR:bytes` displays `1536` as `1,50 KiB`.
+- `locale:en-IN:prefix:₹` displays `1234567.5` as `₹12,34,567.50`.
+
+If the browser doesn't support the language tag, Grafana uses the unit's usual formatting.
 
 ##### Time format units
 
