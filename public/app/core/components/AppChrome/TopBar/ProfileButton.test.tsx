@@ -2,10 +2,13 @@ import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
+import { AppEvents } from '@grafana/data';
 import { config } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
+import { appEvents } from 'app/core/app_events';
 import { RedirectToUrlKey } from 'app/core/services/context_srv';
+import { getFaroSessionId } from 'app/core/services/echo/backends/grafana-javascript-agent/faroSessionId';
 import { getLoginSectionTitle, rememberLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 import { createComponentWithMeta, usePluginComponents } from 'app/features/plugins/extensions/usePluginComponents';
 
@@ -14,6 +17,10 @@ import { ProfileButton } from './ProfileButton';
 jest.mock('app/features/plugins/extensions/usePluginComponents', () => ({
   ...jest.requireActual('app/features/plugins/extensions/usePluginComponents'),
   usePluginComponents: jest.fn(),
+}));
+
+jest.mock('app/core/services/echo/backends/grafana-javascript-agent/faroSessionId', () => ({
+  getFaroSessionId: jest.fn(),
 }));
 
 // Mock the news feed to avoid real network requests that can cause flaky
@@ -69,6 +76,7 @@ describe('ProfileButton', () => {
 
   afterEach(() => {
     usePluginComponentsMock.mockReset();
+    jest.mocked(getFaroSessionId).mockReset();
     config.newsFeedEnabled = originalNewsFeedEnabled;
     config.auth.disableSignoutMenu = originalDisableSignoutMenu;
     document.body.removeChild(mainView);
@@ -142,5 +150,70 @@ describe('ProfileButton', () => {
 
     await user.click(screen.getByRole('button', { name: /profile/i }));
     expect(screen.queryByText('other-profile-menu-extension')).not.toBeInTheDocument();
+  });
+
+  describe('copy support ID', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('copies the current Faro session ID to the clipboard', async () => {
+      jest.mocked(getFaroSessionId).mockReturnValue('abc123XYZ0');
+      const emitSpy = jest.spyOn(appEvents, 'emit');
+
+      render(<ProfileButton {...defaultProps} />);
+      await user.click(screen.getByRole('button', { name: /profile/i }));
+      await user.click(await screen.findByRole('menuitem', { name: /copy support id/i }));
+
+      await expect(navigator.clipboard.readText()).resolves.toBe('abc123XYZ0');
+      expect(emitSpy).toHaveBeenCalledWith(AppEvents.alertSuccess, ['Support ID copied to clipboard']);
+    });
+
+    it('shows an error when the clipboard write fails', async () => {
+      jest.mocked(getFaroSessionId).mockReturnValue('abc123XYZ0');
+      const emitSpy = jest.spyOn(appEvents, 'emit');
+
+      render(<ProfileButton {...defaultProps} />);
+      await user.click(screen.getByRole('button', { name: /profile/i }));
+      const menuItem = await screen.findByRole('menuitem', { name: /copy support id/i });
+      jest.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+      await user.click(menuItem);
+
+      await waitFor(() => expect(emitSpy).toHaveBeenCalledWith(AppEvents.alertError, ['Could not copy support ID']));
+    });
+
+    it('reads the session ID each time the menu opens', async () => {
+      jest.mocked(getFaroSessionId).mockReturnValueOnce('first-session').mockReturnValue('second-session');
+
+      render(<ProfileButton {...defaultProps} />);
+      const profileButton = screen.getByRole('button', { name: /profile/i });
+      await user.click(profileButton);
+      await screen.findByRole('menuitem', { name: /copy support id/i });
+      await user.keyboard('{Escape}');
+      await user.click(profileButton);
+      await user.click(await screen.findByRole('menuitem', { name: /copy support id/i }));
+
+      await expect(navigator.clipboard.readText()).resolves.toBe('second-session');
+    });
+
+    it('is hidden when there is no Faro session', async () => {
+      jest.mocked(getFaroSessionId).mockReturnValue(undefined);
+
+      render(<ProfileButton {...defaultProps} />);
+      await user.click(screen.getByRole('button', { name: /profile/i }));
+
+      await screen.findByRole('menu');
+      expect(screen.queryByRole('menuitem', { name: /copy support id/i })).not.toBeInTheDocument();
+    });
+
+    it('is shown when the sign out menu is disabled', async () => {
+      config.auth.disableSignoutMenu = true;
+      jest.mocked(getFaroSessionId).mockReturnValue('abc123XYZ0');
+
+      render(<ProfileButton {...defaultProps} />);
+      await user.click(screen.getByRole('button', { name: /profile/i }));
+
+      expect(await screen.findByRole('menuitem', { name: /copy support id/i })).toBeInTheDocument();
+    });
   });
 });
