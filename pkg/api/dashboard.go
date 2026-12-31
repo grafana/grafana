@@ -557,6 +557,8 @@ func (hs *HTTPServer) saveDashboardViaK8s(c *contextmodel.ReqContext, cmd dashbo
 				return response.Error(http.StatusConflict,
 					"Dashboard already exists. Use overwrite flag to update.", nil)
 			}
+				// Pin the update to the object just read so storage rejects overlapping saves.
+			meta.SetResourceVersion(old.GetResourceVersion())
 		}
 	}
 
