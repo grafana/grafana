@@ -91,9 +91,9 @@ The following are configuration options for the Google Cloud Monitoring data sou
 
 Configure how Grafana authenticates with Google Cloud.
 
-| Setting                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Authentication type** | Select the authentication method: **Google JWT File** to use a service account key file, **GCE Default Service Account** if Grafana runs on a GCE virtual machine, **Forward OAuth Identity** to authenticate as the Google-signed-in Grafana user, or **Workload Identity Federation** (Grafana Cloud only) to authenticate through an external OIDC identity provider. For a comparison of the methods, refer to [Supported authentication methods](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/google-cloud-monitoring/google-authentication/#supported-authentication-methods). |
+| Setting                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Authentication type** | Select the authentication method: **Google JWT File** to use a service account key file, **GCE Default Service Account** if Grafana runs on a GCE virtual machine, **Forward OAuth Identity** to authenticate as the Google-signed-in Grafana user, or **Workload Identity Federation** (Grafana Cloud only) to authenticate through an external identity provider, as the signed-in user or as an application. For a comparison of the methods, refer to [Supported authentication methods](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/google-cloud-monitoring/google-authentication/#supported-authentication-methods). |
 
 ### Configure Google JWT File authentication
 
@@ -131,16 +131,26 @@ After you change the scopes, each user must sign out, revoke the existing grant 
 
 _Only available for Grafana Cloud._
 
-These settings appear when you select **Workload Identity Federation** as the authentication type. This method lets each query run as the signed-in user by authenticating through an external OIDC identity provider, such as Okta, instead of a service account key. Setting it up spans Google Cloud, your Grafana Cloud stack, and the data source. For the complete procedure, refer to [Use Workload Identity Federation](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/google-cloud-monitoring/google-authentication/#use-workload-identity-federation).
+These settings appear when you select **Workload Identity Federation** as the authentication type. This method authenticates through an external identity provider, such as Microsoft Entra ID or Okta, instead of a service account key. The **Identity mode** setting selects which identity is federated:
 
-| Setting                             | Description                                                                                                                                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Workload Identity Pool Provider** | Enter the full resource path of your provider, in the form `projects/<project-number>/locations/global/workloadIdentityPools/<pool-id>/providers/<provider-id>`. Use the project number, not the project ID. |
-| **Service account email**           | _(Optional)_ Enter the service account to impersonate. Leave this blank if you granted the **Monitoring Viewer** role directly to the Workload Identity pool principal.                                      |
-| **Default project**                 | Enter the GCP project ID where your Cloud Monitoring queries run.                                                                                                                                            |
+- **User:** each query runs as the signed-in user. Alerting, scheduled reports, and public dashboards don't work, because they run without a user session.
+- **Application:** queries run as an application registered in your identity provider, so alerting, scheduled reports, and public dashboards work.
+
+For the complete procedure, refer to [Use Workload Identity Federation](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/datasources/google-cloud-monitoring/google-authentication/#use-workload-identity-federation).
+
+| Setting                             | Description                                                                                                                                                                                                                                                      |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Workload Identity Pool Provider** | Enter the full resource path of your provider, in the form `projects/<project-number>/locations/global/workloadIdentityPools/<pool-id>/providers/<provider-id>`. Use the project number, not the project ID.                                                     |
+| **Service account email**           | _(Optional)_ Enter the service account to impersonate. Leave this blank if you granted the **Monitoring Viewer** role directly to the Workload Identity pool principal.                                                                                          |
+| **Default project**                 | Enter the GCP project ID where your Cloud Monitoring queries run.                                                                                                                                                                                                |
+| **Identity mode**                   | Select **User** to federate the signed-in user, or **Application** to federate an application registered in your identity provider. Defaults to **User**.                                                                                                        |
+| **Identity provider token URL**     | _(Application mode)_ Enter the identity provider's OAuth 2.0 token endpoint, for example `https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token` for Microsoft Entra ID or `https://<okta-domain>/oauth2/<authorization-server-id>/v1/token` for Okta. |
+| **Client ID**                       | _(Application mode)_ Enter the client ID of the application.                                                                                                                                                                                                     |
+| **Client secret**                   | _(Application mode)_ Enter the application's client secret. Grafana stores it encrypted.                                                                                                                                                                         |
+| **Scopes**                          | _(Application mode)_ Enter the scopes to request, separated by spaces or commas. For Microsoft Entra ID, use `api://<client-id>/.default`. For Okta, use a scope defined on the authorization server.                                                            |
 
 {{< admonition type="note" >}}
-Credentials from Workload Identity Federation are tied to the signed-in user's session, so features that run without a user present don't work. This includes alerting, scheduled reports, and public dashboards. If you rely on these features, use a service account key (Google JWT File) instead.
+In User mode, credentials are tied to the signed-in user's session, so features that run without a user present don't work. This includes alerting, scheduled reports, and public dashboards. If you rely on these features, use Application mode or a service account key (Google JWT File) instead.
 {{< /admonition >}}
 
 ### Configure service account impersonation
@@ -229,6 +239,29 @@ datasources:
     jsonData:
       authenticationType: gce
       universeDomain: googleapis.com
+```
+
+**Using Workload Identity Federation in Application mode (Grafana Cloud only):**
+
+```yaml
+apiVersion: 1
+
+datasources:
+  - name: Google Cloud Monitoring
+    type: stackdriver
+    access: proxy
+    jsonData:
+      authenticationType: workloadIdentityFederation
+      wifIdentityMode: application
+      workloadIdentityPoolProvider: projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/providers/<PROVIDER_ID>
+      wifServiceAccountEmail: <SERVICE_ACCOUNT_EMAIL> # optional, for service account impersonation
+      defaultProject: <PROJECT_ID>
+      wifIdpTokenUrl: https://login.microsoftonline.com/<TENANT_ID>/oauth2/v2.0/token
+      wifIdpClientId: <CLIENT_ID>
+      wifIdpScopes:
+        - api://<CLIENT_ID>/.default
+    secureJsonData:
+      wifIdpClientSecret: <CLIENT_SECRET>
 ```
 
 ## Provision the data source using Terraform
