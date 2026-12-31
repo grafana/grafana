@@ -104,6 +104,7 @@
 /apps/dashboard/ @grafana/grafana-backend-services-squad @grafana/dashboards-squad
 /apps/folder/ @grafana/grafana-app-platform-squad
 /apps/playlist/ @grafana/grafana-app-platform-squad
+/apps/plugin-sdk.mk @grafana/grafana-app-platform-squad
 /apps/plugins/ @grafana/grafana-catalog
 /apps/collections/ @grafana/grafana-app-platform-squad @grafana/grafana-frontend-platform
 /apps/preferences/ @grafana/grafana-app-platform-squad @grafana/grafana-frontend-platform
