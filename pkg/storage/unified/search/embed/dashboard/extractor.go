@@ -13,7 +13,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/PaesslerAG/jsonpath"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 
@@ -242,32 +241,45 @@ type queryContent struct {
 	DatasourceUID string
 }
 
-// jsonPathGet safely extracts a value using JSONPath, returning nil if not found.
-func jsonPathGet(path string, data any) any {
-	val, err := jsonpath.Get(path, data)
-	if err != nil {
-		return nil
+// dashboardField follows the extractor's fixed dotted paths and supports a terminal wildcard.
+func dashboardField(path string, data any) any {
+	path, wildcard := strings.CutSuffix(strings.TrimPrefix(path, "$."), "[*]")
+	for field := range strings.SplitSeq(path, ".") {
+		object, _ := data.(map[string]any)
+		data = object[field]
 	}
-	return val
+	if !wildcard {
+		return data
+	}
+	values := []any{}
+	switch matched := data.(type) {
+	case []any:
+		values = append(values, matched...)
+	case map[string]any:
+		for _, value := range matched {
+			values = append(values, value)
+		}
+	}
+	return values
 }
 
 func extractString(path string, data any) string {
-	return toString(jsonPathGet(path, data))
+	return toString(dashboardField(path, data))
 }
 
 func extractInt(path string, data any) (int, bool) {
-	return toInt(jsonPathGet(path, data))
+	return toInt(dashboardField(path, data))
 }
 
 func extractArray(path string, data any) []any {
-	if arr, ok := jsonPathGet(path, data).([]any); ok {
+	if arr, ok := dashboardField(path, data).([]any); ok {
 		return arr
 	}
 	return nil
 }
 
 func extractMap(path string, data any) map[string]any {
-	if m, ok := jsonPathGet(path, data).(map[string]any); ok {
+	if m, ok := dashboardField(path, data).(map[string]any); ok {
 		return m
 	}
 	return nil
