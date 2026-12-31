@@ -1,4 +1,12 @@
-import { CoreApp, type DataSourceApi, getNextRefId, hasQueryExportSupport, hasQueryImportSupport } from '@grafana/data';
+import {
+  type AbstractQuery,
+  CoreApp,
+  type DataSourceApi,
+  getNextRefId,
+  hasQueryExportSupport,
+  hasQueryImportSupport,
+  matchPluginId,
+} from '@grafana/data';
 import { getTemplateSrv, isExpressionReference } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 
@@ -21,7 +29,48 @@ export async function updateQueries(
     // when both data sources support abstract queries
     else if (hasQueryExportSupport(currentDS) && hasQueryImportSupport(nextDS)) {
       const abstractQueries = await currentDS.exportToAbstractQueries(queries);
-      nextQueries = await nextDS.importFromAbstractQueries(abstractQueries);
+      // __name__ carries the metric name of a Prometheus query. Other datasources cannot use it, so drop it
+      // when a Prometheus query moves to a non-Prometheus datasource. Leave every other case untouched.
+      const shouldDropMetricName =
+        matchPluginId('prometheus', currentDS.meta ?? { id: currentDS.type }) &&
+        !matchPluginId('prometheus', nextDS.meta ?? { id: nextDS.type });
+
+      const importableAbstractQueries: AbstractQuery[] = [];
+      const droppedRefIds = new Set<string>();
+      const orderedRefIds: string[] = [];
+
+      for (const query of abstractQueries) {
+        orderedRefIds.push(query.refId);
+        if (!shouldDropMetricName || !query.labelMatchers?.some((matcher) => matcher.name === '__name__')) {
+          importableAbstractQueries.push(query);
+          continue;
+        }
+        const labelMatchers = query.labelMatchers.filter((matcher) => matcher.name !== '__name__');
+        if (labelMatchers.length > 0) {
+          importableAbstractQueries.push({ ...query, labelMatchers });
+        } else {
+          // Reserve a default query slot so its refId is preserved without sending empty matchers to the importer.
+          droppedRefIds.add(query.refId);
+        }
+      }
+
+      const imported =
+        importableAbstractQueries.length > 0
+          ? await nextDS.importFromAbstractQueries(importableAbstractQueries)
+          : [];
+
+      if (droppedRefIds.size === 0) {
+        nextQueries = imported;
+      } else {
+        const importedByRefId = new Map(imported.map((query) => [query.refId, query]));
+        nextQueries = orderedRefIds.flatMap((refId) => {
+          if (droppedRefIds.has(refId)) {
+            return [{ ...nextDS?.getDefaultQuery?.(CoreApp.PanelEditor), refId }];
+          }
+          const importedQuery = importedByRefId.get(refId);
+          return importedQuery ? [importedQuery] : [];
+        });
+      }
     }
     // when datasource supports query import
     else if (currentDS && nextDS.importQueries) {
