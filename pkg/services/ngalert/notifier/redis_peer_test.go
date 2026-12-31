@@ -3,16 +3,19 @@ package notifier
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"net"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/Bose/minisentinel"
 	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
 	dstls "github.com/grafana/dskit/crypto/tls"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/madflojo/testcerts"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
 
@@ -46,25 +49,72 @@ func TestNewRedisPeerClusterMode(t *testing.T) {
 }
 
 func TestNewRedisPeerSentinelMode(t *testing.T) {
-	// Can't use RunTLS here because minisentinel does not support TLS.
-	mr, err := miniredis.Run()
-	require.NoError(t, err)
-	defer mr.Close()
+	const masterName = "grafana"
+	master := miniredis.RunT(t)
+	sentinel := miniredis.RunT(t)
 
-	ms := minisentinel.NewSentinel(mr, minisentinel.WithReplica(mr))
-	err = ms.Start()
+	host, port, err := net.SplitHostPort(master.Addr())
 	require.NoError(t, err)
-	defer ms.Close()
+	require.NoError(t, sentinel.Server().Register("SENTINEL", func(peer *server.Peer, _ string, args []string) {
+		if len(args) != 2 || args[1] != masterName {
+			peer.WriteError("ERR unexpected SENTINEL arguments")
+			return
+		}
+		switch strings.ToLower(args[0]) {
+		case "get-master-addr-by-name":
+			peer.WriteStrings([]string{host, port})
+		case "sentinels":
+			peer.WriteLen(0)
+		default:
+			peer.WriteError("ERR unexpected SENTINEL command")
+		}
+	}))
 
 	redisPeer, err := newRedisPeer(redisConfig{
 		sentinelMode: true,
-		masterName:   ms.MasterInfo().Name,
-		addr:         ms.Addr(),
+		masterName:   masterName,
+		addr:         sentinel.Addr(),
 	}, log.NewNopLogger(), prometheus.NewRegistry(), time.Second*60)
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		redisPeer.Shutdown()
+		require.NoError(t, redisPeer.redis.Close())
+	})
 
-	ping := redisPeer.redis.Ping(t.Context())
-	require.NoError(t, ping.Err())
+	require.NoError(t, redisPeer.redis.Set(t.Context(), "grafana", "alertmanager", 0).Err())
+	value, err := master.Get("grafana")
+	require.NoError(t, err)
+	require.Equal(t, "alertmanager", value)
+}
+
+func TestRedisPeerReceiveLoopsHandleClosedSubscription(t *testing.T) {
+	client := redis.NewClient(&redis.Options{})
+	t.Cleanup(func() { require.NoError(t, client.Close()) })
+
+	sub := client.Subscribe(t.Context())
+	require.NoError(t, sub.Close())
+	_, open := <-sub.Channel()
+	require.False(t, open)
+
+	peer := &redisPeer{
+		shutdownc: make(chan struct{}),
+		subs: map[string]*redis.PubSub{
+			fullStateChannel:    sub,
+			fullStateChannelReq: sub,
+		},
+	}
+	for _, tc := range []struct {
+		name string
+		run  func()
+	}{
+		{name: "partial state", run: func() { peer.receiveLoop(sub) }},
+		{name: "full state requests", run: peer.fullStateReqReceiveLoop},
+		{name: "full state", run: peer.fullStateSyncReceiveLoop},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.NotPanics(t, tc.run)
+		})
+	}
 }
 
 func TestNewRedisPeerWithTLS(t *testing.T) {
