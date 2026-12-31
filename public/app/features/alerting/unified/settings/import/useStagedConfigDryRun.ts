@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { getStatusFromError } from 'app/core/utils/errors';
 
 import { convertApi } from '../../api/convertToGMAApi';
+import { parseDryRunResponse } from '../../components/import-to-gma/dryRun';
 import { type DryRunValidationResult } from '../../components/import-to-gma/types';
-import { parseDryRunResponse } from '../../components/import-to-gma/useImport';
 import { stringifyErrorLike } from '../../utils/misc';
 
 import { type StagedExtraConfig } from './stagedConfig';

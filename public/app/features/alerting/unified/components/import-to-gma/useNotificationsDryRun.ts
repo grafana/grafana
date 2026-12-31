@@ -16,10 +16,10 @@ import { stringifyErrorLike } from '../../utils/misc';
 import { useStepperState } from './Wizard/StepperState';
 import { isAutoSyncSelected } from './Wizard/steps';
 import { StepKey } from './Wizard/types';
+import { deriveDryRunResult, deriveDryRunState, parseDryRunResponse } from './dryRun';
 import { usePredictedAutoSyncIdentifier } from './steps/useAutoSyncPrediction';
 import { STEP1_CONFIG_FIELDS, STEP1_FIELDS, type Step1Values, buildDryRunArgs, pickStep1Values } from './steps/utils';
 import { type ImportFormValues } from './types';
-import { deriveDryRunResult, deriveDryRunState, parseDryRunResponse } from './useImport';
 
 /** Keeps the previous object while the new one is shallowly equal, so memos keyed on it don't rerun. */
 function useShallowStable<T extends object>(value: T): T {
