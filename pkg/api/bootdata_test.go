@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1008,4 +1010,100 @@ func TestIntegrationHTTPServer_GetFrontendSettings_publicDashboardDataSourceFilt
 	}
 
 	require.ElementsMatch(t, []string{"Prom", "Loki"}, names)
+}
+
+func TestIntegrationHTTPServer_GetFrontendSettings_pluginsWithCDNToken(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	newPlugin := func(id string, pluginType plugins.Type, parent *pluginstore.ParentPlugin) pluginstore.Plugin {
+		return pluginstore.Plugin{
+			Module:          fmt.Sprintf("/%s/module.js", id),
+			JSONData:        plugins.JSONData{ID: id, Info: plugins.Info{Version: "1.0.0"}, Type: pluginType, AutoEnabled: true},
+			Parent:          parent,
+			FS:              &pluginfakes.FakePluginFS{},
+			LoadingStrategy: plugins.LoadingStrategyScript,
+		}
+	}
+	pluginStore := &pluginstore.FakePluginStore{
+		PluginList: []pluginstore.Plugin{
+			newPlugin("public-panel", plugins.TypePanel, nil),
+			newPlugin("private-panel", plugins.TypePanel, nil),
+			newPlugin("private-app", plugins.TypeApp, nil),
+			newPlugin("private-app-panel", plugins.TypePanel, &pluginstore.ParentPlugin{ID: "private-app", Version: "1.0.0"}),
+		},
+	}
+
+	dash := dashboards.NewDashboardFromJson(simplejson.NewFromAny(map[string]any{"uid": "test-uid"}))
+	pubDashService := &publicdashboards.FakePublicDashboardService{}
+	pubDashService.On("FindPublicDashboardAndDashboardByAccessToken", mock.Anything, "test-token").Return(nil, dash, nil)
+
+	type settings struct {
+		Apps   map[string]*plugins.AppDTO  `json:"apps"`
+		Panels map[string]plugins.PanelDTO `json:"panels"`
+	}
+
+	for _, tc := range []struct {
+		desc       string
+		reqContext func(*contextmodel.ReqContext)
+		expApps    []string
+		expPanels  []string
+	}{
+		{
+			desc:       "logged out",
+			reqContext: func(*contextmodel.ReqContext) {},
+			expApps:    []string{},
+			expPanels:  []string{"public-panel"},
+		},
+		{
+			desc:       "anonymous",
+			reqContext: func(c *contextmodel.ReqContext) { c.IsAnonymous = true },
+			expApps:    []string{"private-app"},
+			expPanels:  []string{"public-panel", "private-panel", "private-app-panel"},
+		},
+		{
+			desc:       "signed in",
+			reqContext: func(c *contextmodel.ReqContext) { c.IsSignedIn = true },
+			expApps:    []string{"private-app"},
+			expPanels:  []string{"public-panel", "private-panel", "private-app-panel"},
+		},
+		{
+			desc:       "public dashboard",
+			reqContext: func(c *contextmodel.ReqContext) { c.PublicDashboardAccessToken = "test-token" },
+			expApps:    []string{"private-app"},
+			expPanels:  []string{"public-panel", "private-panel", "private-app-panel"},
+		},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			cfg := setting.NewCfg()
+			cfg.PluginsCDNURLTemplate = "https://cdn.example.com"
+			cfg.PluginSettings = config.PluginSettings{
+				"private-panel": {"cdn": "true", "cdn_token": "hg-1.1767225600.abc123"},
+				"private-app":   {"cdn": "true", "cdn_token": "hg-1.1767225600.def456"},
+			}
+			m, hs := setupTestEnvironment(t, cfg, featuremgmt.WithFeatures(), pluginStore, nil, nil)
+			hs.publicDashboardsService = pubDashService
+			m.UseMiddleware(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					ctx := r.Context()
+					reqContext := &contextmodel.ReqContext{
+						Context:      web.FromContext(ctx),
+						SignedInUser: &user.SignedInUser{OrgID: 1},
+					}
+					tc.reqContext(reqContext)
+					ctx = context.WithValue(ctx, ctxkey.Key{}, reqContext)
+					*reqContext.Req = *reqContext.Req.WithContext(ctx)
+					next.ServeHTTP(w, r.WithContext(ctx))
+				})
+			})
+
+			recorder := httptest.NewRecorder()
+			m.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/frontend/settings", nil))
+			require.Equal(t, http.StatusOK, recorder.Code)
+
+			var got settings
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &got))
+			require.ElementsMatch(t, tc.expApps, slices.Collect(maps.Keys(got.Apps)))
+			require.ElementsMatch(t, tc.expPanels, slices.Collect(maps.Keys(got.Panels)))
+		})
+	}
 }

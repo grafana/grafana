@@ -22,6 +22,7 @@ import (
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/auth"
+	"github.com/grafana/grafana/pkg/plugins/pluginscdn"
 	"github.com/grafana/grafana/pkg/plugins/repo"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
@@ -351,7 +352,9 @@ func (hs *HTTPServer) CollectPluginMetrics(c *contextmodel.ReqContext) response.
 func (hs *HTTPServer) getPluginAssets(c *contextmodel.ReqContext) {
 	pluginID := web.Params(c.Req)[":pluginId"]
 	plugin, exists := hs.pluginStore.Plugin(c.Req.Context(), pluginID)
-	if !exists {
+	// Plugins with private CDN assets look missing to logged-out visitors: the CDN redirect would hand out
+	// the plugin's access token.
+	if !exists || (hs.hasCDNToken(plugin) && !receivesCDNTokens(c)) {
 		c.JsonApiErr(404, "Plugin not found", nil)
 		return
 	}
@@ -407,7 +410,7 @@ func (hs *HTTPServer) redirectCDNPluginAsset(c *contextmodel.ReqContext, plugin 
 		"pluginID", plugin.ID,
 		"pluginVersion", plugin.Info.Version,
 		"assetPath", assetPath,
-		"remoteURL", remoteURL,
+		"remoteURL", pluginscdn.RedactToken(remoteURL),
 		"referer", c.Req.Referer(),
 		"user", c.Login,
 	)
