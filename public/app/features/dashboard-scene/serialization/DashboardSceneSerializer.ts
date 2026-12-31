@@ -49,6 +49,7 @@ export interface DashboardSceneSerializerLike<T, M, I = T, E = T | { error: unkn
       saveTimeRange?: boolean;
       saveVariables?: boolean;
       saveRefresh?: boolean;
+      collapseRows?: boolean;
       rawJson?: Dashboard | DashboardV2Spec;
     }
   ) => DashboardChangeInfo;
@@ -442,6 +443,7 @@ export class V2DashboardSerializer implements DashboardSceneSerializerLike<
       saveTimeRange?: boolean;
       saveVariables?: boolean;
       saveRefresh?: boolean;
+      collapseRows?: boolean;
       rawJson?: Dashboard | DashboardV2Spec;
     }
   ) {
@@ -452,7 +454,8 @@ export class V2DashboardSerializer implements DashboardSceneSerializerLike<
       changedSaveModel,
       options.saveTimeRange,
       options.saveVariables,
-      options.saveRefresh
+      options.saveRefresh,
+      options.collapseRows
     );
     // Global/folder variable values live in the selection annotation, not the spec, but they
     // share the "Update default variable values" option with the dashboard's own variables.

@@ -30,6 +30,8 @@ import {
   trackDashboardSceneCreatedOrSaved,
 } from '../utils/tracking';
 
+import { collapseRowsAfterSave } from './collapseRowsAfterSave';
+
 export function useSaveDashboard() {
   const notifyApp = useAppNotification();
   const [saveDashboardRtkQuery] = useSaveDashboardMutation();
@@ -41,6 +43,7 @@ export function useSaveDashboard() {
         SaveDashboardAsOptions & {
           // When provided, will take precedence over the scene's save model
           rawDashboardJSON?: Dashboard | DashboardV2Spec;
+          collapseRows?: boolean;
         }
     ) => {
       {
@@ -102,6 +105,10 @@ export function useSaveDashboard() {
 
         // Capture before saveCompleted re-snapshots the baseline (which would make this report ~0).
         const diffCount = scene.getDashboardChanges().diffCount;
+
+        if (options.collapseRows) {
+          collapseRowsAfterSave(scene);
+        }
 
         await scene.saveCompleted(saveModel, resultData, options.folderUid, saveAsSource);
 
