@@ -51,7 +51,9 @@ function isExternal(id: string, importer: string | undefined): boolean {
 const dtsOptions: DtsOptions = {
   tsconfig: 'tsconfig.build.json',
   generator: 'tsgo',
-  tsgo: { path: resolve(projectRootCwd, 'node_modules/@typescript/native/bin/tsc') },
+  tsgo: {
+    moduleUrl: import.meta.resolve('@typescript/native'),
+  },
 };
 
 const sharedOutput: OutputOptions = {

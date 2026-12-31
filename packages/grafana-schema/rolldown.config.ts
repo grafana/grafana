@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { basename } from 'node:path';
 import type { Plugin } from 'rolldown';
 
-import { createPackageConfig } from '../rolldown.config.parts';
+import { createPackageConfig } from '../rolldown.config.parts.ts';
 
 const rq = createRequire(import.meta.url);
 const pkg = rq('./package.json');

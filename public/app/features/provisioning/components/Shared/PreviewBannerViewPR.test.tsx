@@ -22,7 +22,7 @@ function setup(
     prURL?: string;
     isNewPr?: boolean;
     repoType?: RepoType;
-    action?: string;
+    action?: 'create' | 'update' | 'delete';
     actionProp?: 'create' | 'update' | 'delete' | 'move';
     prTitle?: string;
     branchInfo?: PreviewBranchInfo;

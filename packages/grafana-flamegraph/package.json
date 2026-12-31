@@ -43,7 +43,7 @@
     "./LICENSE_APACHE2"
   ],
   "scripts": {
-    "build": "rolldown -c rolldown.config.ts",
+    "build": "rolldown -c rolldown.config.ts --configLoader native",
     "clean": "rimraf ./dist ./compiled ./package.tgz",
     "typecheck": "tsc --emitDeclarationOnly false --noEmit",
     "storybook": "storybook dev -p 6006"
@@ -81,7 +81,7 @@
     "@types/react": "19.3.3",
     "@types/react-table": "^7.7.20",
     "@types/tinycolor2": "1.4.6",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.0",
     "fs-extra": "^11.4.0",
     "jest": "^29.6.4",
     "jest-canvas-mock": "2.5.8",

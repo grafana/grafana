@@ -1,6 +1,6 @@
 import { dynamicImportVarsPlugin, importGlobPlugin } from 'rolldown/experimental';
 
-import { createPackageConfig } from '../rolldown.config.parts';
+import { createPackageConfig } from '../rolldown.config.parts.ts';
 
 export default createPackageConfig({
   // dynamicImportVarsPlugin rewrites the locale import() to import.meta.glob, which importGlobPlugin then

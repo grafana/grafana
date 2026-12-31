@@ -49,7 +49,7 @@
     "LICENSE_APACHE2"
   ],
   "scripts": {
-    "build": "rolldown -c rolldown.config.ts",
+    "build": "rolldown -c rolldown.config.ts --configLoader native",
     "clean": "rimraf ./dist ./compiled ./package.tgz",
     "typecheck": "tsc --emitDeclarationOnly false --noEmit"
   },
@@ -65,7 +65,7 @@
   },
   "devDependencies": {
     "@types/react": "19.3.3",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.0",
     "rolldown": "1.4.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },

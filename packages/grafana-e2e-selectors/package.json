@@ -43,7 +43,7 @@
     "LICENSE_APACHE2"
   ],
   "scripts": {
-    "build": "rolldown -c rolldown.config.ts",
+    "build": "rolldown -c rolldown.config.ts --configLoader native",
     "generate-e2e-selectors-json": "tsx ./scripts/generate-e2e-selectors-json.ts",
     "clean": "rimraf ./dist ./compiled ./package.tgz",
     "typecheck": "tsc --emitDeclarationOnly false --noEmit"
@@ -51,7 +51,7 @@
   "devDependencies": {
     "@types/node": "26.6.12",
     "@types/semver": "7.8.0",
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.0",
     "acorn": "8.19.0",
     "rimraf": "6.1.4",
     "rolldown": "1.4.0",
