@@ -568,7 +568,7 @@ describe('RowsLayoutManager', () => {
       expect(scene.state.$variables?.state.variables).toContain(variable);
     });
 
-    it('should redo the hoist after undo by re-installing the resulting layout', () => {
+    it('should move the same rows and variables back on undo and forward on redo', () => {
       const innerRow = new RowItem({ title: 'Inner row' });
       const variable = new ConstantVariable({ name: 'env', value: 'prod' });
       const rowsLayoutManager = buildRowsLayoutManager([
@@ -586,14 +586,12 @@ describe('RowsLayoutManager', () => {
       expect(rowsLayoutManager.state.rows[0]).toBe(innerRow);
       expect(scene.state.$variables?.state.variables).toContain(variable);
 
-      // Undo detaches the hoisted layout and re-installs a clone of the pre-hoist state
       lastEditUndo!();
 
-      expect(scene.state.body).not.toBe(rowsLayoutManager);
-      expect(scene.state.body).toBeInstanceOf(RowsLayoutManager);
+      expect(scene.state.body === rowsLayoutManager).toBe(true);
+      expect(rowsLayoutManager.state.rows.map((row) => row.state.title)).toEqual(['Outer']);
       expect(scene.state.$variables?.state.variables ?? []).not.toContain(variable);
 
-      // Redo must re-install the hoist result instead of re-running it on the detached original
       lastEditPerform!();
 
       expect(scene.state.body).toBe(rowsLayoutManager);

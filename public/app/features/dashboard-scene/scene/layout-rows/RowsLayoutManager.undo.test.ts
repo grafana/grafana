@@ -1,6 +1,8 @@
 import { VizPanel } from '@grafana/scenes';
 import { appEvents } from 'app/core/app_events';
 
+import { renameElement } from '../../actions/element/renameElement';
+import { getEditableElementFor } from '../../actions/utils/getEditableElementFor';
 import { DashboardScene } from '../DashboardScene';
 import { AutoGridItem } from '../layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../layout-auto-grid/AutoGridLayout';
@@ -113,6 +115,48 @@ describe('RowsLayoutManager undo history', () => {
       expect(history()).toEqual([]);
     }
   );
+
+  it('undoes and redoes a row removal made before Ungroup rows', () => {
+    const rows = buildRows();
+    const { dashboard, sidebar, history } = setup(rows);
+
+    rows.removeRow(rows.state.rows[1]);
+    rows.ungroupRows();
+    sidebar.undoAction();
+    sidebar.undoAction();
+
+    expect(summarize(dashboard.getLayout())).toEqual([
+      { title: 'Row A', grid: 'GridLayout', panels: ['panel-1', 'panel-2'] },
+      { title: 'Row B', grid: 'GridLayout', panels: ['panel-3'] },
+      { title: 'Row C', grid: 'GridLayout', panels: ['panel-4'] },
+    ]);
+    expect(history()).toEqual([]);
+
+    sidebar.redoAction();
+    sidebar.redoAction();
+
+    const panels = dashboard.getLayout().getVizPanels();
+    expect(panels.map((panel) => panel.state.key)).toEqual(['panel-1', 'panel-2', 'panel-4']);
+  });
+
+  it.each([
+    ['rows', () => new RowsLayoutManager({ rows: [new RowItem({ title: 'Overview' })] })],
+    ['tabs', () => new TabsLayoutManager({ tabs: [new TabItem({ title: 'Overview' })] })],
+  ])('undoes a row rename made before Ungroup rows moves nested %s up', (_, buildNested) => {
+    const row = new RowItem({ title: 'Details' });
+    const rows = new RowsLayoutManager({ rows: [new RowItem({ title: 'Outer', layout: buildNested() }), row] });
+    const { dashboard, sidebar } = setup(rows);
+
+    renameElement({ source: row, element: getEditableElementFor(row)!, oldName: 'Details', newName: 'Overview' });
+    rows.ungroupRows();
+    sidebar.undoAction();
+
+    expect(summarize(dashboard.getLayout())).toMatchObject([{ title: 'Outer' }, { title: 'Overview' }]);
+
+    sidebar.undoAction();
+
+    expect(summarize(dashboard.getLayout())).toMatchObject([{ title: 'Outer' }, { title: 'Details' }]);
+  });
 
   it('undoes and redoes removing the last row together with a panel added afterwards', () => {
     const row = new RowItem({ title: 'Row A', layout: DefaultGridLayoutManager.fromVizPanels(buildPanels('panel-1')) });

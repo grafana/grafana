@@ -18,6 +18,7 @@ import {
 } from '../types/DashboardLayoutManager';
 import { isLayoutParent, type LayoutParent } from '../types/LayoutParent';
 
+import { buildLayoutEdit } from './buildLayoutEdit';
 import {
   getDisableTabsMessage,
   getGroupDepth,
@@ -32,7 +33,7 @@ type SelectionKind = 'rows' | 'tabs' | 'panels';
 interface SelectionInfo {
   kind: SelectionKind;
   container: DashboardLayoutManager;
-  parent: LayoutParent;
+  parent: SceneObject & LayoutParent;
   siblingCount: number;
 }
 
@@ -261,8 +262,7 @@ function cloneGridWithPanels(
   // Clone only for the grid options; the children are the real (moved) grid items. The edit
   // pane and selection hold references to the original panels, so the live layout must keep
   // those exact instances — clones would leave the selection pointing at orphaned objects.
-  // `buildGroupEdit` snapshots the original container for undo before this runs, so detaching
-  // the real items here is safe.
+  // Undo moves the items back to the original container, so detaching them here is safe.
   const clone = grid.clone();
 
   if (grid instanceof DefaultGridLayoutManager && clone instanceof DefaultGridLayoutManager) {
@@ -303,8 +303,8 @@ function cloneRowsSubset(
     keepSelected ? selectedKeys.has(row.state.key) : !selectedKeys.has(row.state.key)
   );
 
-  // Move the rows into the new layout. `groupSelectedInto` snapshots the original container
-  // for undo before this runs, so detaching the real rows here is safe.
+  // Move the rows into the new layout. Undo moves them back to the original container, so
+  // detaching the real rows here is safe.
   rows.forEach((row) => row.clearParent());
 
   return new RowsLayoutManager({ rows });
@@ -373,8 +373,8 @@ function wrapLayouts(
  */
 function buildRowsIntoRow(rows: RowsLayoutManager, selectedKeys: Set<string | undefined>): BuiltLayout {
   // Move the real rows into the new layout. The edit pane and selection hold references to the
-  // original rows, so the live layout must keep those exact instances. `buildGroupEdit`
-  // snapshots the original container for undo before this runs, so detaching them here is safe.
+  // original rows, so the live layout must keep those exact instances. Undo moves them back to
+  // the original container, so detaching them here is safe.
   const allRows = rows.state.rows;
 
   const selectedRows = allRows.filter((row) => selectedKeys.has(row.state.key));
@@ -477,9 +477,6 @@ export function buildGroupEdit(items: SceneObject[], target: GroupTarget): Group
     return undefined;
   }
 
-  // Snapshot the container before building: grouping moves the selection's children out of it,
-  // so undo restores this pristine copy rather than the (now mutated) original container.
-  const previousLayout = info.container.clone();
   const built = buildGroupedLayout(items, info, target);
 
   if (!built) {
@@ -492,7 +489,6 @@ export function buildGroupEdit(items: SceneObject[], target: GroupTarget): Group
         ? t('dashboard.edit-actions.group-into-row', 'Group into row')
         : t('dashboard.edit-actions.group-into-tab', 'Group into tab'),
     addedObject: built.groupItem,
-    perform: () => info.parent.switchLayout(built.newLayout, true),
-    undo: () => info.parent.switchLayout(previousLayout, true),
+    ...buildLayoutEdit(info.parent, () => info.parent.switchLayout(built.newLayout, true)),
   };
 }
