@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.e2e.tsbuildinfo",
+    "types": ["systemjs", "webpack-env", "gtag.js", "trusted-types", "jest"]
+  },
+  "files": ["public/app/types/window.d.ts"],
+  "include": [
+    "public/app/**/*.d.ts",
+    "packages/grafana-data/typings",
+    "packages/grafana-ui/src/types",
+    "e2e-playwright/dashboard-new-layouts/**/*.ts"
+  ]
+}
