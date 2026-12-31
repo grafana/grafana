@@ -88,6 +88,29 @@ func TestGziper(t *testing.T) {
 		}
 	})
 
+	t.Run("closes the gzip writer when the handler panics", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req, err := http.NewRequest(http.MethodGet, "/d/abc/dash", nil)
+		require.NoError(t, err)
+		req.Header.Set("Accept-Encoding", "gzip")
+
+		handler := http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			rw.Header().Set("Content-Type", "text/plain")
+			_, err := rw.Write([]byte("hello grafana"))
+			require.NoError(t, err)
+			panic("boom")
+		})
+		require.PanicsWithValue(t, "boom", func() {
+			Gziper()(handler).ServeHTTP(web.NewResponseWriter(http.MethodGet, rec), req)
+		})
+
+		reader, err := gzip.NewReader(rec.Body)
+		require.NoError(t, err)
+		body, err := io.ReadAll(reader)
+		require.NoError(t, err, "the gzip stream must be closed even when the handler panics")
+		require.Equal(t, []byte("hello grafana"), body)
+	})
+
 	t.Run("does not compress when the client does not accept gzip", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req, err := http.NewRequest(http.MethodGet, "/d/abc/dash", nil)
