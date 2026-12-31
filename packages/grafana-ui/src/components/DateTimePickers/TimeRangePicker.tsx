@@ -155,6 +155,16 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const placement = 'bottom-end';
   const isFullscreen = useIsFullscreen(widthOverride);
   const isCompact = (props.compactDesign ?? defaultCompactDesign) === 'tabs' && !isFullscreen;
+  const fitAvailableHeight = size({
+    padding: 8,
+    boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
+    apply: ({ availableHeight, elements }) => {
+      elements.floating.style.setProperty(
+        '--time-picker-available-height',
+        `${Math.max(isCompact ? 240 : 0, availableHeight)}px`
+      );
+    },
+  });
   const {
     refs: { setFloating, setReference },
     floatingStyles,
@@ -168,16 +178,7 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
       offset(4),
       ...(isCompact && !isNarrow
         ? [
-            size({
-              padding: 8,
-              boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
-              apply: ({ availableHeight, elements }) => {
-                elements.floating.style.setProperty(
-                  '--time-picker-available-height',
-                  `${Math.max(240, availableHeight)}px`
-                );
-              },
-            }),
+            fitAvailableHeight,
             flip({
               padding: 8,
               boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
@@ -186,7 +187,7 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
             }),
             shift({ padding: 8, crossAxis: true }),
           ]
-        : getPositioningMiddleware(placement)),
+        : [...getPositioningMiddleware(placement), ...(!isNarrow ? [fitAvailableHeight] : [])]),
     ],
     whileElementsMounted: autoUpdate,
   });
