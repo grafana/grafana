@@ -513,7 +513,7 @@ This setting applies to `sqlite` only and controls the number of times the syste
 
 #### `transaction_retries`
 
-This setting applies to `sqlite` only and controls the number of times the system retries a transaction when the database is locked. The default value is `5`.
+This setting applies to `sqlite` only and controls the number of times the system retries a transaction when the database is locked. The default value is `10`.
 
 #### `instrument_queries`
 
