@@ -57,6 +57,7 @@ patchedDependencies:
   "react-calendar@6.0.1": patches/react-calendar-npm-6.0.1-22fe91a41c.patch
   "storybook@10.6.9": patches/storybook@10.6.9.patch
   "uplot@1.6.32": patches/uplot@1.6.32.patch
+  "@remix-run/router@1.23.4": patches/@remix-run__router@1.23.4.patch
 
 linkWorkspacePackages: true
 
