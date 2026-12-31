@@ -212,9 +212,12 @@ export function toDuration(size: number, decimals: DecimalCount, timeScale: Inte
     return v;
   }
 
-  // convert $size to milliseconds
-  // intervals_in_seconds uses seconds (duh), convert them to milliseconds here to minimize floating point errors
-  size *= INTERVALS_IN_SECONDS[timeScale] * 1000;
+  const millisecondsPerUnit = INTERVALS_IN_SECONDS[timeScale] * 1000;
+  const milliseconds = size * millisecondsPerUnit;
+  const roundedMilliseconds = Math.round(milliseconds);
+  // Only remove conversion noise when whole milliseconds convert back to the original input.
+  // Otherwise preserve fractional milliseconds instead of rounding them away.
+  size = roundedMilliseconds / millisecondsPerUnit === size ? roundedMilliseconds : milliseconds;
 
   const strings = [];
 

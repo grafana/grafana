@@ -166,6 +166,22 @@ describe('duration', () => {
     const str = toDurationInSeconds(1, 0);
     expect(formattedValueToString(str)).toBe('1 second');
   });
+  it.each([
+    [1.001, '1 second, 1 millisecond'],
+    [1.003, '1 second, 3 milliseconds'],
+    [1.005, '1 second, 5 milliseconds'],
+    [-1.001, '1 second, 1 millisecond ago'],
+  ])('preserves whole milliseconds when converting %s seconds', (seconds, expected) => {
+    expect(formattedValueToString(toDurationInSeconds(seconds, 1))).toBe(expected);
+  });
+  it.each([
+    [1.0019, Interval.Second, '1 second, 1 millisecond'],
+    [1.0009999999999997, Interval.Second, '1 second, 0 milliseconds'],
+    [1000.9999999999999, Interval.Millisecond, '1 second, 0 milliseconds'],
+    [1e-10, Interval.Millisecond, '1e-10 milliseconds'],
+  ])('preserves fractional milliseconds for %s %s', (value, unit, expected) => {
+    expect(formattedValueToString(toDuration(value, 1, unit))).toBe(expected);
+  });
   it('minutes', () => {
     const str = toDuration(1, 0, Interval.Minute);
     expect(formattedValueToString(str)).toBe('1 minute');
