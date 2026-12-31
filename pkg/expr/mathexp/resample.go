@@ -35,7 +35,10 @@ func (e ErrNewSeriesLengthTooLong) Error() string {
 
 // Resample turns the Series into a Number based on the given reduction function
 func (s Series) Resample(refID string, interval time.Duration, downsampler ReducerID, upsampler Upsampler, from, to time.Time) (Series, error) {
-	newSeriesLength := int(float64(to.Sub(from).Nanoseconds()) / float64(interval.Nanoseconds()))
+	newSeriesLength := 0
+	if interval > 0 {
+		newSeriesLength = int(to.Sub(from) / interval)
+	}
 	if newSeriesLength <= 0 {
 		return s, fmt.Errorf("the series cannot be sampled further; the time range is shorter than the interval")
 	}
