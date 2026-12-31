@@ -193,7 +193,13 @@ function fieldToBooleanField(field: Field): Field {
   const booleanValues = field.values.slice();
 
   for (let b = 0; b < booleanValues.length; b++) {
-    booleanValues[b] = Boolean(!!booleanValues[b]);
+    const value = booleanValues[b];
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      booleanValues[b] = normalized === 'false' || normalized === '0' ? false : Boolean(value);
+    } else {
+      booleanValues[b] = Boolean(value);
+    }
   }
 
   return {

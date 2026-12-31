@@ -261,7 +261,7 @@ describe('field convert types transformer', () => {
         type: FieldType.boolean,
         values: [true, false, true, false, false],
       },
-      { type: FieldType.boolean, values: [true, true, true, true, true] },
+      { type: FieldType.boolean, values: [true, false, false, true, true] },
     ]);
   });
 
