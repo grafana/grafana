@@ -12,6 +12,9 @@ jest.mock('./pluginInfoCache', () => ({
   resolvePluginUrlWithCache: (url: string) => `${url}?_cache=1234`,
 }));
 
+import { http, HttpResponse } from 'msw';
+
+import { isPluginFilesLoadError } from './pluginFilesLoadError';
 import { server } from './pluginLoader.mock';
 import { SystemJS } from './systemjs';
 import {
@@ -55,6 +58,32 @@ describe('SystemJS Loader Hooks', () => {
       const result = await decorateSystemJSFetch(systemJSPrototype.fetch, url, {});
       const source = await result.text();
       expect(source).toContain('var pluginPath = "/public/plugins/";');
+    });
+  });
+
+  describe('plugin file load errors', () => {
+    it('matches the error that SystemJS gives for a module.js with a 404', async () => {
+      server.use(
+        http.get('/public/plugins/missing-app/module.js', () => new HttpResponse('Not found', { status: 404 }))
+      );
+
+      const error = await SystemJS.import('http://localhost/public/plugins/missing-app/module.js').catch((e) => e);
+
+      expect(error.message).toMatch(
+        /^404 Not Found, loading http:\/\/localhost\/public\/plugins\/missing-app\/module\.js/
+      );
+      expect(isPluginFilesLoadError(error)).toBe(true);
+    });
+
+    it('marks a network or integrity failure as a plugin file load error', async () => {
+      const url = 'http://localhost/public/plugins/my-app/module.js?_cache=1.0.0';
+      const integrityError = new TypeError('Failed to fetch');
+      const failingFetch = jest.fn().mockRejectedValue(integrityError);
+
+      const result = decorateSystemJSFetch(failingFetch, url, { integrity: 'sha256-abc' });
+
+      await expect(result).rejects.toMatchObject({ name: 'PluginFileFetchError', cause: integrityError });
+      await expect(result.catch((error) => isPluginFilesLoadError(error))).resolves.toBe(true);
     });
   });
 

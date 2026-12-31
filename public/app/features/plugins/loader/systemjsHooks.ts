@@ -5,6 +5,7 @@ import { getLogger } from '@grafana/runtime/unstable';
 import { transformPluginSourceForCDN } from '../cdn/utils';
 
 import { LOAD_PLUGIN_CSS_REGEX, JS_CONTENT_TYPE_REGEX, SHARED_DEPENDENCY_PREFIX } from './constants';
+import { createPluginFileFetchError } from './pluginFilesLoadError';
 import { extractCacheKeyFromPath, getPluginInfoFromCache, resolvePluginUrlWithCache } from './pluginInfoCache';
 // SystemJS has to be imported before the sharedDependenciesMap
 // oxfmt-ignore
@@ -182,7 +183,12 @@ export async function decorateSystemJSFetch(
   url: string,
   options?: Record<string, unknown>
 ) {
-  const res = await systemJSFetch(url, options);
+  let res: Response;
+  try {
+    res = await systemJSFetch(url, options);
+  } catch (error) {
+    throw createPluginFileFetchError(url, error);
+  }
   const contentType = res.headers.get('content-type') || '';
 
   if (JS_CONTENT_TYPE_REGEX.test(contentType)) {
