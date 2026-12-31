@@ -1,5 +1,5 @@
 import { Global } from '@emotion/react';
-import { useMemo, useState } from 'react';
+import { type ComponentProps, useMemo, useState } from 'react';
 import { useAsync } from 'react-use';
 import SwaggerUI from 'swagger-ui-react';
 
@@ -11,7 +11,19 @@ import { SpecOption } from './SpecOption';
 import { loadSpecs } from './apiSpecs';
 import { NamespaceContext } from './contexts';
 import { WrappedPlugins } from './plugins';
+import { withSubPath } from './subPath';
 import { loadWhoAmI } from './whoami';
+
+type SwaggerRequest = Parameters<NonNullable<ComponentProps<typeof SwaggerUI>['requestInterceptor']>>[0];
+
+// Swagger UI also builds the curl command it shows from the intercepted request.
+const addSubPath = (request: SwaggerRequest) => {
+  // Spec URLs are relative to the page, so they already include the sub-path.
+  if (!request.loadSpec) {
+    request.url = withSubPath(request.url, window.location.href);
+  }
+  return request;
+};
 
 export const Page = () => {
   const theme = createTheme({ colors: { mode: 'light' } });
@@ -108,6 +120,7 @@ export const Page = () => {
               queryConfigEnabled={false}
               persistAuthorization={false}
               displayOperationId
+              requestInterceptor={addSubPath}
             />
           )}
           {(!spec || whoami.loading) && <div>...{/** TODO, we can make an api docs loading page here */}</div>}
