@@ -147,6 +147,11 @@ func readServerURLSettings(iniFile *ini.File, cfg *Cfg) error {
 	if err != nil {
 		return fmt.Errorf("server.root_url: %w", err)
 	}
+	// The default root_url takes its scheme from the protocol setting, but h2 is a listener protocol
+	// and not a URL scheme, so browsers can't follow links and OAuth redirects that use it.
+	if parsed.Scheme == string(HTTP2Scheme) {
+		cfg.AppURL = string(HTTPSScheme) + appURL[len(HTTP2Scheme):]
+	}
 	cfg.AppSubURL = strings.TrimSuffix(parsed.Path, "/")
 	return nil
 }
