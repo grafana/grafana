@@ -12,12 +12,64 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 describe('AppChromeService', () => {
-  it('enables full kiosk mode when the renderer serializes ?kiosk as ?kiosk=', () => {
-    const chrome = new AppChromeService();
+  describe('kiosk mode', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
 
-    chrome.setKioskModeFromUrl(locationSearchToObject('?kiosk=&orgId=1&render=1').kiosk);
+    it('enables full kiosk mode when the renderer serializes ?kiosk as ?kiosk=', () => {
+      const chrome = new AppChromeService();
 
-    expect(chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+      chrome.setKioskModeFromUrl(locationSearchToObject('?kiosk=&orgId=1&render=1').kiosk);
+
+      expect(chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+    });
+
+    it.each([undefined, null, false, '0'])('resets kiosk mode to null when kiosk param is %p', (kiosk) => {
+      const chrome = new AppChromeService();
+      chrome.setMatchedRoute({ path: '/playlists', component: () => null, chromeless: false });
+      chrome.setKioskModeFromUrl(true);
+      expect(chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+      expect(chrome.state.getValue().chromeless).toBe(true);
+
+      chrome.setKioskModeFromUrl(kiosk);
+
+      expect(chrome.state.getValue().kioskMode).toBeNull();
+      expect(chrome.state.getValue().chromeless).toBe(false);
+    });
+
+    it('does not emit redundant state updates when kiosk mode does not change', () => {
+      const chrome = new AppChromeService();
+      let stateChanges = 0;
+      chrome.state.subscribe(() => stateChanges++);
+      expect(stateChanges).toBe(1);
+
+      chrome.setKioskModeFromUrl(undefined);
+      expect(stateChanges).toBe(1);
+
+      chrome.setKioskModeFromUrl(true);
+      expect(stateChanges).toBe(2);
+
+      chrome.setKioskModeFromUrl('1');
+      expect(stateChanges).toBe(2);
+
+      chrome.setKioskModeFromUrl(false);
+      expect(stateChanges).toBe(3);
+
+      chrome.setKioskModeFromUrl(null);
+      expect(stateChanges).toBe(3);
+    });
+
+    it('resets kiosk mode to null and clears the query param on exitKioskMode', () => {
+      const partialSpy = jest.spyOn(locationService, 'partial').mockImplementation(() => {});
+      const chrome = new AppChromeService();
+      chrome.setKioskModeFromUrl(true);
+
+      chrome.exitKioskMode();
+
+      expect(chrome.state.getValue().kioskMode).toBeNull();
+      expect(partialSpy).toHaveBeenCalledWith({ kiosk: null });
+    });
   });
 
   describe('mega menu events', () => {

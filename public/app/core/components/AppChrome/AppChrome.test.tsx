@@ -731,6 +731,51 @@ describe('AppChrome', () => {
     });
   });
 
+  describe('kiosk mode URL sync', () => {
+    it('exits kiosk mode and restores chrome when navigating back to a URL without kiosk param', async () => {
+      const { context } = setup(<Page navId="child1">Children</Page>, { path: '/playlists' });
+
+      expect(await screen.findByRole('link', { name: 'Skip to main content' })).toBeInTheDocument();
+      expect(context.chrome.state.getValue().kioskMode).toBeNull();
+
+      act(() => {
+        locationService.push('/d/abc?kiosk=true');
+      });
+
+      await waitFor(() => {
+        expect(context.chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+      });
+      expect(screen.queryByRole('link', { name: 'Skip to main content' })).not.toBeInTheDocument();
+
+      act(() => {
+        locationService.getHistory().goBack();
+      });
+
+      await waitFor(() => {
+        expect(context.chrome.state.getValue().kioskMode).toBeNull();
+      });
+      expect(await screen.findByRole('link', { name: 'Skip to main content' })).toBeInTheDocument();
+    });
+
+    it('exits kiosk mode and restores chrome when the kiosk query param is cleared', async () => {
+      const { context } = setup(<Page navId="child1">Children</Page>, { path: '/d/abc?kiosk=true' });
+
+      await waitFor(() => {
+        expect(context.chrome.state.getValue().kioskMode).toBe(KioskMode.Full);
+      });
+      expect(screen.queryByRole('link', { name: 'Skip to main content' })).not.toBeInTheDocument();
+
+      act(() => {
+        locationService.partial({ kiosk: null });
+      });
+
+      await waitFor(() => {
+        expect(context.chrome.state.getValue().kioskMode).toBeNull();
+      });
+      expect(await screen.findByRole('link', { name: 'Skip to main content' })).toBeInTheDocument();
+    });
+  });
+
   describe('scopes dashboard drawer padding', () => {
     beforeEach(() => {
       mockUseScopes.mockReturnValue({
