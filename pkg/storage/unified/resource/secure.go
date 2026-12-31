@@ -66,8 +66,13 @@ func canReferenceSecureValues(ctx context.Context,
 		if err := secrets.CanReference(ctx, utils.ToObjectReference(obj), names...); err != nil {
 			if event.PreviousRV != 0 && readCurrent != nil {
 				latest := readCurrent()
-				if latest != nil && latest.Error == nil && ToSnowflakeRV(event.PreviousRV) != ToSnowflakeRV(latest.ResourceVersion) {
-					return AsErrorResult(conflictError(*event, "requested RV does not match current RV"))
+				if latest != nil {
+					if latest.Error != nil && latest.Error.Code == http.StatusNotFound {
+						return AsErrorResult(conflictError(*event, "resource not found"))
+					}
+					if latest.Error == nil && ToSnowflakeRV(event.PreviousRV) != ToSnowflakeRV(latest.ResourceVersion) {
+						return AsErrorResult(conflictError(*event, "requested RV does not match current RV"))
+					}
 				}
 			}
 			return AsErrorResult(err)
