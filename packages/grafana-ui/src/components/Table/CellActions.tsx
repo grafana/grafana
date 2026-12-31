@@ -8,9 +8,8 @@ import { IconButton } from '../IconButton/IconButton';
 import { Stack } from '../Layout/Stack/Stack';
 import { type TooltipPlacement } from '../Tooltip/types';
 
-import { TableCellInspectorMode } from './TableCellInspector';
 import { getTextAlign } from './cellUtils';
-import { FILTER_FOR_OPERATOR, FILTER_OUT_OPERATOR, type TableCellProps } from './types';
+import { FILTER_FOR_OPERATOR, FILTER_OUT_OPERATOR, TableCellInspectorMode, type TableCellProps } from './types';
 
 interface CellActionProps extends TableCellProps {
   previewMode: TableCellInspectorMode;

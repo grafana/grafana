@@ -3,7 +3,11 @@ import { lazy, Suspense, type ComponentProps } from 'react';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { Table } from '@grafana/ui';
 
-const TableNG = lazy(() => import('@grafana/ui/unstable').then(({ TableNG }) => ({ default: TableNG })));
+const TableNG = lazy(() =>
+  import('app/features/table/TableNGWithInspector').then(({ TableNGWithInspector }) => ({
+    default: TableNGWithInspector,
+  }))
+);
 
 export function PluginTable(props: ComponentProps<typeof Table>) {
   const client = getFeatureFlagClient();

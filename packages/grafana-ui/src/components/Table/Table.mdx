@@ -21,7 +21,24 @@ Removing a column width override returns the column to automatic sizing. Columns
 
 ### Cell inspection
 
-When cell inspection is enabled, the **Code editor** tab displays the formatted value in a read-only CodeMirror editor with line wrapping.
+In `Table`, the **Code editor** tab displays the formatted value in a read-only CodeMirror editor with line wrapping.
+
+`TableNG` opens a lightweight drawer instead. Users can read and copy the plain text or the formatted value, and no code editor is loaded.
+
+Pass `onInspectCell` to `TableNG` to show the value in your own inspector. The built-in drawer then stays closed. The callback receives the `frame`, `field`, `rowIndex` and original `value` of the cell, the suggested display `mode`, and the inspection text as `plainText` and `formattedText`.
+
+To inspect values in CodeMirror, pass the cell on to `TableCellInspector`:
+
+```tsx
+const [cell, setCell] = useState<TableCellInspection | null>(null);
+
+return (
+  <>
+    <TableNG data={data} width={width} height={height} onInspectCell={setCell} />
+    {cell && <TableCellInspector {...cell} onDismiss={() => setCell(null)} />}
+  </>
+);
+```
 
 ### Sub-tables
 

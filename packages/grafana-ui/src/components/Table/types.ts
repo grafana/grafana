@@ -14,7 +14,6 @@ import {
 } from '@grafana/data';
 import type * as schema from '@grafana/schema';
 
-import { type TableCellInspectorMode } from './TableCellInspector';
 import { type TableStyles } from './TableRT/styles';
 
 export {
@@ -27,6 +26,11 @@ export {
   type TableImageCellOptions,
   type TableJsonViewCellOptions,
 } from '@grafana/schema';
+
+export enum TableCellInspectorMode {
+  code = 'code',
+  text = 'text',
+}
 
 export type InspectCell = { value: unknown; mode: TableCellInspectorMode };
 

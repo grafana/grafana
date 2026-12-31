@@ -16,7 +16,7 @@ import { getPluginImportUtils, PanelDataErrorView } from '@grafana/runtime';
 import { TableCellHeight, type TableOptions } from '@grafana/schema';
 import { Combobox, Field, Stack, usePanelContext, useStyles2, useTheme2 } from '@grafana/ui';
 import { type AdHocFilterItem, getSourceFrameIndex } from '@grafana/ui/internal';
-import { TableNG } from '@grafana/ui/unstable';
+import { TableNGWithInspector } from 'app/features/table/TableNGWithInspector';
 import { reportTableFilterInteraction } from 'app/features/table/analytics';
 import { TABLE_TRANSFORMATIONS_OWNER } from 'app/features/table/constants';
 import {
@@ -206,7 +206,7 @@ export function TablePanel(props: Props) {
   }
 
   const tableElement = (
-    <TableNG
+    <TableNGWithInspector
       {...commonTableProps}
       {...adHocColumns}
       enablePagination={paginateTable}

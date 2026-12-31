@@ -1,15 +1,5 @@
 import { clsx } from 'clsx';
-import {
-  type CSSProperties,
-  type Dispatch,
-  type JSX,
-  type Key,
-  type ReactNode,
-  type RefObject,
-  type SetStateAction,
-  useCallback,
-  useMemo,
-} from 'react';
+import { type CSSProperties, type JSX, type Key, type ReactNode, type RefObject, useCallback, useMemo } from 'react';
 
 import {
   DataHoverClearEvent,
@@ -179,7 +169,7 @@ export interface ColumnBuildConfig {
   onCellAddToAssistant?: (frame: DataFrame, field: Field, rowIndex: number) => void;
   rowHeight: NonNullable<CSSProperties['height']> | ((row: TableRow) => number);
   rowHeightFn: (row: TableRow) => number;
-  setInspectCell: Dispatch<SetStateAction<InspectCellProps | null>>;
+  setInspectCell: (cell: InspectCellProps) => void;
   settlingColumnKeys?: ReadonlySet<string>;
   showTypeIcons?: boolean;
   tableRefreshEnabled?: boolean;
@@ -331,6 +321,7 @@ function buildColumnsFromFields(
   };
 
   for (let i = 0; i < preparedFields.length; i++) {
+    const frameField = fields[i];
     const field = preparedFields[i];
     const cellOptions = getCellOptions(field);
     const cellType = cellOptions.type;
@@ -535,7 +526,9 @@ function buildColumnsFromFields(
           {cellMenuOptions.length > 0 && (
             <TableCellActions
               {...actionProps}
-              field={field}
+              frame={frame}
+              field={frameField}
+              rowIdx={rowIdx}
               value={value}
               displayName={displayName}
               className={cellActionClassName}

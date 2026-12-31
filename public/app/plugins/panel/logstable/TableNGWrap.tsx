@@ -12,7 +12,6 @@ import {
 import { Trans, t } from '@grafana/i18n';
 import { getAppEvents } from '@grafana/runtime';
 import { ConfirmModal, Icon, usePanelContext, useStyles2 } from '@grafana/ui';
-import { TableNG } from '@grafana/ui/unstable';
 import { PopoverMenu } from 'app/features/explore/Logs/PopoverMenu';
 import { getDefaultFieldSelectorWidth } from 'app/features/logs/components/fieldSelector/FieldSelector';
 import { getDefaultControlsExpandedMode } from 'app/features/logs/components/panel/LogListContext';
@@ -21,6 +20,7 @@ import { LogTableControls } from 'app/features/logs/components/panel/LogTableCon
 import { LOG_LIST_CONTROLS_WIDTH } from 'app/features/logs/components/panel/virtualization';
 import { dataFrameToLogsModel } from 'app/features/logs/logsModel';
 import { type DownloadFormat, downloadLogs as download } from 'app/features/logs/utils';
+import { TableNGWithInspector } from 'app/features/table/TableNGWithInspector';
 import {
   useCacheFieldDisplayNames,
   useCellActions,
@@ -177,7 +177,7 @@ export function TableNGWrap({
           </div>
         )}
 
-        <TableNG
+        <TableNGWithInspector
           {...commonTableProps}
           // `useCommonTableProps` reports the `table.refresh` flag, but the refreshed header hasn't
           // been designed against the Logs Table's own header controls yet, so this panel opts out

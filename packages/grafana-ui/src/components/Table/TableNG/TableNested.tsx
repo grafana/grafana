@@ -35,6 +35,7 @@ import {
   useContentAwareWidths,
   useFilteredRows,
   useHeaderHeight,
+  useInspectCell,
   useManagedSort,
   useNotifyDisplayedRowIndices,
   useNestedColWidths,
@@ -59,7 +60,6 @@ import { getGridStyles, IS_SAFARI_26 } from './styles';
 import {
   type CellRootRenderer,
   type FromFieldsResult,
-  type InspectCellProps,
   type TableColumn,
   type TableNGProps,
   type TableRow,
@@ -103,6 +103,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     onCellFilterAdded,
     onFieldAddToAssistant,
     onCellAddToAssistant,
+    onInspectCell,
     onColumnResize,
     onDisplayedRowIndicesChange,
     onSortByChange,
@@ -206,7 +207,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
 
   const nestedRows = useNestedRows(rows, nestedData, true, nestedFramesFieldName, sortColumns);
 
-  const [inspectCell, setInspectCell] = useState<InspectCellProps | null>(null);
+  const { inspectCell, setInspectCell, dismissInspectCell } = useInspectCell(onInspectCell);
   const [tooltipState, setTooltipState] = useState<DataLinksActionsTooltipState>();
   const onCellClick: OnCellClick = useCallback(
     ({ column, row }, ev) => {
@@ -542,6 +543,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       onCellAddToAssistant,
       rowHeight,
       rowHeightFn,
+      setInspectCell,
       showTypeIcons,
       theme,
       timeRange,
@@ -821,7 +823,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       tooltipState={tooltipState}
       onTooltipClose={() => setTooltipState(undefined)}
       inspectCell={inspectCell}
-      onInspectCellDismiss={() => setInspectCell(null)}
+      onInspectCellDismiss={dismissInspectCell}
     />
   );
 }

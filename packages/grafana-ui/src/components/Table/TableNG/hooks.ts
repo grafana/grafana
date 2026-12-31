@@ -31,6 +31,8 @@ import {
 import { type MatcherScope } from '@grafana/schema';
 
 import { useStyles2, useTheme2 } from '../../../themes/ThemeContext';
+import { formatForCodeEditor, formatForPlainText } from '../TableCellInspectorFormatters';
+import { useOpenLayersContext } from '../geo';
 import { type TableColumnResizeActionCallback } from '../types';
 
 import { useTableFilters, useHeaderFilterState } from './TableFilterContext';
@@ -49,8 +51,11 @@ import { getScrollShadowStyles, IS_SAFARI_26 } from './styles';
 import { transformTableFilters } from './transformations/rowProjection';
 import {
   type GetActionsFunctionLocal,
+  type InspectCellProps,
   type NestedRowEntry,
   type SortByBehavior,
+  type TableCellInspection,
+  type TableNGProps,
   type TableRow,
   type TableSortByFieldState,
   type TableSummaryRow,
@@ -188,6 +193,26 @@ export function useNotifyDisplayedRowIndices(
     prevIndicesRef.current = indices;
     callback(indices);
   }, [sortedRows]);
+}
+
+export function useInspectCell(onInspectCell: TableNGProps['onInspectCell']) {
+  const { formatGeometry } = useOpenLayersContext();
+  const [inspectCell, setDrawerCell] = useState<TableCellInspection | null>(null);
+
+  const setInspectCell = useCallback(
+    (cell: InspectCellProps) => {
+      const inspect = onInspectCell ?? setDrawerCell;
+      inspect({
+        ...cell,
+        plainText: formatForPlainText(cell.value, cell.field, formatGeometry),
+        formattedText: formatForCodeEditor(cell.value, cell.field, formatGeometry),
+      });
+    },
+    [onInspectCell, formatGeometry]
+  );
+  const dismissInspectCell = useCallback(() => setDrawerCell(null), []);
+
+  return { inspectCell, setInspectCell, dismissInspectCell };
 }
 
 export interface PaginatedRowsOptions {

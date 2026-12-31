@@ -11796,7 +11796,10 @@
       },
       "hide-column-label": "Hide {{columnName}}",
       "hover-expansion-disabled-warning": "Content is too long to expand on hover. Use Inspect value to view the full content.",
+      "inspect-code-editor-tab": "Code editor",
       "inspect-drawer-title": "Inspect value",
+      "inspect-formatted-tab": "Formatted",
+      "inspect-plain-text-tab": "Plain text",
       "loading": "Loading table",
       "nested-table": {
         "expander-column-name": "Expand nested rows",

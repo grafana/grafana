@@ -35,10 +35,9 @@ import {
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
 import { getTagDimensions } from '../../Tags/Tag';
-import { TableCellInspectorMode } from '../TableCellInspector';
 import { isGeoValue, prepareSparklineValue } from '../TableCellInspectorFormatters';
 import { formatJsonString, isJsonObjectOrArrayString, isSparklineValue } from '../cellUtils';
-import { type TableCellOptions } from '../types';
+import { TableCellInspectorMode, type TableCellOptions } from '../types';
 
 import { getCellLinks } from './cellLinks';
 import {

@@ -49,7 +49,9 @@ export function handleCellActionsKeyDown(event: KeyboardEvent<HTMLElement>) {
 
 export const TableCellActions = memo(
   ({
+    frame,
     field,
+    rowIdx,
     value,
     setInspectCell,
     onCellFilterAdded,
@@ -61,6 +63,11 @@ export const TableCellActions = memo(
     onAddToAssistant,
     groups,
   }: TableCellActionsProps) => {
+    const onInspect = () => {
+      const [inspectValue, mode] = buildInspectValue(value, field, autoDetectJsonEnabled);
+      setInspectCell({ frame, field, rowIndex: rowIdx, value: inspectValue, mode });
+    };
+
     if (tableRefreshEnabled) {
       const availableGroups = groups
         .map((group) =>
@@ -79,10 +86,7 @@ export const TableCellActions = memo(
           label: t('grafana-ui.table.cell-inspect-tooltip', 'Inspect value'),
           icon: 'eye',
           testId: selectors.components.Panels.Visualization.TableNG.cellActions.inspectButton,
-          onClick: () => {
-            const [inspectValue, mode] = buildInspectValue(value, field, autoDetectJsonEnabled);
-            setInspectCell({ value: inspectValue, mode, field });
-          },
+          onClick: onInspect,
         },
         filterFor: {
           label: t('grafana-ui.table.cell-filter-on', 'Filter for value'),
@@ -155,10 +159,7 @@ export const TableCellActions = memo(
             name="eye"
             data-testid={selectors.components.Panels.Visualization.TableNG.cellActions.inspectButton}
             aria-label={t('grafana-ui.table.cell-inspect-tooltip', 'Inspect value')}
-            onClick={() => {
-              const [inspectValue, mode] = buildInspectValue(value, field, autoDetectJsonEnabled);
-              setInspectCell({ value: inspectValue, mode, field });
-            }}
+            onClick={onInspect}
           />
         )}
         {showFilters && (
