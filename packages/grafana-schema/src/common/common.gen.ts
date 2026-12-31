@@ -855,6 +855,10 @@ export interface TableBarGaugeCellOptions {
  */
 export interface TableSparklineCellOptions extends GraphFieldConfig {
   hideValue?: boolean;
+  /**
+   * Which sparklines share one y range, so they can be compared
+   */
+  rangeScope?: ('cell' | 'row' | 'column' | 'table');
   selectTimeRange?: boolean;
   showTooltip?: boolean;
   type: TableCellDisplayMode.Sparkline;

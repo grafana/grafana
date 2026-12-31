@@ -15,6 +15,7 @@ type OptionKey = keyof TableSparklineCellOptions;
 
 const optionIds: Array<keyof TableSparklineCellOptions> = [
   'hideValue',
+  'rangeScope',
   'showTooltip',
   'selectTimeRange',
   'drawStyle',
@@ -38,6 +39,24 @@ function getChartCellConfig(cfg: GraphFieldConfig): SetFieldConfigOptionsArgs<Gr
       builder.addBooleanSwitch({
         path: 'hideValue',
         name: 'Hide value',
+      });
+      builder.addRadio({
+        path: 'rangeScope',
+        name: t('table.name-sparkline-range-scope', 'Shared range'),
+        description: t(
+          'table.description-sparkline-range-scope',
+          'Draw sparklines on the same y range so they can be compared. When not set, sparklines share the column range if Field min/max is on, and are drawn on their own range otherwise.'
+        ),
+        settings: {
+          options: [
+            { value: 'cell', label: t('table.sparkline-range-scope-cell', 'Cell') },
+            { value: 'row', label: t('table.sparkline-range-scope-row', 'Row') },
+            { value: 'column', label: t('table.sparkline-range-scope-column', 'Column') },
+            { value: 'table', label: t('table.sparkline-range-scope-table', 'Table') },
+          ],
+        },
+        // Only TableNG draws sparklines on a shared range.
+        showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false),
       });
       builder.addBooleanSwitch({
         path: 'selectTimeRange',

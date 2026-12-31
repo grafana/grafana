@@ -18044,6 +18044,7 @@
     "description-page-size": "Number of rows per page. When empty, the page size is based on the panel height.",
     "description-show-columns-sidebar": "Open the column management sidebar with the panel, rather than from a column menu",
     "description-show-row-numbers": "Show the position of each row in the displayed table",
+    "description-sparkline-range-scope": "Draw sparklines on the same y range so they can be compared. When not set, sparklines share the column range if Field min/max is on, and are drawn on their own range otherwise.",
     "description-sparkline-select-time-range": "Drag to select a time range. Disabled for fields with data links or actions.",
     "description-styling-from-field": "A field containing JSON objects with CSS properties",
     "description-tooltip-from-field": "Render a cell from a field (hidden or visible) in a tooltip",
@@ -18089,6 +18090,7 @@
     "name-show-columns-sidebar": "Show columns sidebar",
     "name-show-row-numbers": "Show row numbers",
     "name-show-table-header": "Show table header",
+    "name-sparkline-range-scope": "Shared range",
     "name-sparkline-select-time-range": "Enable time range selection",
     "name-sparkline-show-tooltip": "Show hover tooltip",
     "name-styling-from-field": "Styling from field",
@@ -18109,6 +18111,10 @@
       "footer-none": "None",
       "table": "Table"
     },
+    "sparkline-range-scope-cell": "Cell",
+    "sparkline-range-scope-column": "Column",
+    "sparkline-range-scope-row": "Row",
+    "sparkline-range-scope-table": "Table",
     "tooltip-placement-options": {
       "label-auto": "Auto",
       "label-bottom": "Bottom",

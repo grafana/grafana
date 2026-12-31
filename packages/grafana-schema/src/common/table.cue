@@ -67,6 +67,8 @@ TableSparklineCellOptions: {
 	hideValue?:       bool
 	showTooltip?:     bool
 	selectTimeRange?: bool
+	// Which sparklines share one y range, so they can be compared
+	rangeScope?: "cell" | "row" | "column" | "table"
 } @cuetsy(kind="interface")
 
 // Colored background cell options
