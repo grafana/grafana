@@ -143,6 +143,9 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2.VariableJSONCodec": schema_pkg_apis_dashboard_v2_VariableJSONCodec(ref),
 		VariableList{}.OpenAPIModelName():                                                   schema_pkg_apis_dashboard_v2_VariableList(ref),
 		VariableSpec{}.OpenAPIModelName():                                                   schema_pkg_apis_dashboard_v2_VariableSpec(ref),
+		VariableUsage{}.OpenAPIModelName():                                                  schema_pkg_apis_dashboard_v2_VariableUsage(ref),
+		VariableUsageDashboard{}.OpenAPIModelName():                                         schema_pkg_apis_dashboard_v2_VariableUsageDashboard(ref),
+		VariableUsageDashboards{}.OpenAPIModelName():                                        schema_pkg_apis_dashboard_v2_VariableUsageDashboards(ref),
 	}
 }
 
@@ -5956,5 +5959,119 @@ func schema_pkg_apis_dashboard_v2_VariableSpec(ref common.ReferenceCallback) com
 		},
 		Dependencies: []string{
 			DashboardAdhocVariableKind{}.OpenAPIModelName(), DashboardConstantVariableKind{}.OpenAPIModelName(), DashboardCustomVariableKind{}.OpenAPIModelName(), DashboardDatasourceVariableKind{}.OpenAPIModelName(), DashboardGroupByVariableKind{}.OpenAPIModelName(), DashboardIntervalVariableKind{}.OpenAPIModelName(), DashboardQueryVariableKind{}.OpenAPIModelName(), DashboardSwitchVariableKind{}.OpenAPIModelName(), DashboardTextVariableKind{}.OpenAPIModelName()},
+	}
+}
+
+func schema_pkg_apis_dashboard_v2_VariableUsage(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"kind": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"apiVersion": {
+						SchemaProps: spec.SchemaProps{
+							Description: "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"usedBy": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(VariableUsageDashboards{}.OpenAPIModelName()),
+						},
+					},
+					"mightBeUsedBy": {
+						SchemaProps: spec.SchemaProps{
+							Default: map[string]interface{}{},
+							Ref:     ref(VariableUsageDashboards{}.OpenAPIModelName()),
+						},
+					},
+				},
+				Required: []string{"usedBy", "mightBeUsedBy"},
+			},
+		},
+		Dependencies: []string{
+			VariableUsageDashboards{}.OpenAPIModelName()},
+	}
+}
+
+func schema_pkg_apis_dashboard_v2_VariableUsageDashboard(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"name": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"title": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+				},
+				Required: []string{"name", "title"},
+			},
+		},
+	}
+}
+
+func schema_pkg_apis_dashboard_v2_VariableUsageDashboards(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Type: []string{"object"},
+				Properties: map[string]spec.Schema{
+					"total": {
+						SchemaProps: spec.SchemaProps{
+							Default: 0,
+							Type:    []string{"integer"},
+							Format:  "int64",
+						},
+					},
+					"hidden": {
+						SchemaProps: spec.SchemaProps{
+							Default: 0,
+							Type:    []string{"integer"},
+							Format:  "int64",
+						},
+					},
+					"items": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "atomic",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Type: []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(VariableUsageDashboard{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
+				},
+				Required: []string{"total", "hidden", "items"},
+			},
+		},
+		Dependencies: []string{
+			VariableUsageDashboard{}.OpenAPIModelName()},
 	}
 }

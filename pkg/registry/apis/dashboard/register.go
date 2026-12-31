@@ -1331,6 +1331,13 @@ func (b *DashboardsAPIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver
 			return err
 		}
 	}
+	if b.unified != nil {
+		variables := apiGroupInfo.VersionedResourcesStorageMap[dashv2.VERSION]
+		variables[dashv2.VariableResourceInfo.StoragePath("usage")] = &variableUsageREST{
+			variables: variables[dashv2.VariableResourceInfo.StoragePath()].(variableReader),
+			index:     b.unified,
+		}
+	}
 
 	// Notebook storage is always registered so FlagDashboardNotebooks can be
 	// evaluated per request (and targeted per tenant) via OpenFeature in the

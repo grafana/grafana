@@ -208,6 +208,10 @@ const injectedRtkApi = api
         }),
         invalidatesTags: ['Variable'],
       }),
+      getVariableUsage: build.query<GetVariableUsageApiResponse, GetVariableUsageApiArg>({
+        query: (queryArg) => ({ url: `/variables/${queryArg.name}/usage` }),
+        providesTags: ['Variable'],
+      }),
     }),
     overrideExisting: false,
   });
@@ -481,6 +485,11 @@ export type UpdateVariableApiArg = {
   /** Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests. */
   force?: boolean;
   patch: Patch;
+};
+export type GetVariableUsageApiResponse = /** status 200 OK */ VariableUsage;
+export type GetVariableUsageApiArg = {
+  /** name of the VariableUsage */
+  name: string;
 };
 export type ApiResource = {
   /** categories is a list of the grouped resources this resource belongs to (e.g. 'all') */
@@ -1702,6 +1711,23 @@ export type VariableList = {
   kind?: string;
   metadata: ListMeta;
 };
+export type VariableUsageDashboard = {
+  name: string;
+  title: string;
+};
+export type VariableUsageDashboards = {
+  hidden: number;
+  items: VariableUsageDashboard[];
+  total: number;
+};
+export type VariableUsage = {
+  /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
+  apiVersion?: string;
+  /** Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds */
+  kind?: string;
+  mightBeUsedBy: VariableUsageDashboards;
+  usedBy: VariableUsageDashboards;
+};
 export const {
   useGetApiResourcesQuery,
   useLazyGetApiResourcesQuery,
@@ -1726,4 +1752,6 @@ export const {
   useReplaceVariableMutation,
   useDeleteVariableMutation,
   useUpdateVariableMutation,
+  useGetVariableUsageQuery,
+  useLazyGetVariableUsageQuery,
 } = injectedRtkApi;
