@@ -835,6 +835,12 @@ func TestNewCfgFromBytes(t *testing.T) {
 	require.Equal(t, "test.com", cfg.Domain)
 }
 
+func TestNewCfgFromBytesRejectsMalformedJWKSURLs(t *testing.T) {
+	_, err := NewCfgFromBytes([]byte("[auth.jwt]\njwk_set_urls = [invalid"))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "incorrect format")
+}
+
 func TestNewCfgFromINIFile(t *testing.T) {
 	parsedFile, err := ini.Load([]byte(iniString))
 	require.NoError(t, err)

@@ -93,7 +93,8 @@ func TestVerifyUsingJWKSetFile(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() {
 			if err := os.Remove(file.Name()); err != nil {
-				panic(err)
+				t.Errorf("failed to remove temporary JWKS file: %v", err)
+				return
 			}
 		})
 
@@ -289,6 +290,52 @@ func TestVerifyUsingJWKSetURL(t *testing.T) {
 		_, err := sc.authJWTSvc.Verify(sc.ctx, token)
 		require.Error(t, err)
 	})
+}
+
+func TestVerifyUsingMultipleJWKSetURLs(t *testing.T) {
+	ts1 := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewEncoder(w).Encode(jose.JSONWebKeySet{
+			Keys: []jose.JSONWebKey{jwksPublic.Keys[0]},
+		}); err != nil {
+			t.Errorf("failed to encode JWKS: %v", err)
+			return
+		}
+	}))
+	defer ts1.Close()
+
+	ts2 := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewEncoder(w).Encode(jose.JSONWebKeySet{
+			Keys: []jose.JSONWebKey{jwksPublic.Keys[1]},
+		}); err != nil {
+			t.Errorf("failed to encode JWKS: %v", err)
+			return
+		}
+	}))
+	defer ts2.Close()
+
+	svc, err := initAuthService(t, func(t *testing.T, cfg *setting.Cfg) {
+		cfg.JWTAuth.JWKSetURLs = []string{ts1.URL, ts2.URL}
+	})
+	require.NoError(t, err)
+
+	multiple := svc.keySet.(*keySetMultiple)
+	for _, ks := range multiple.keySets {
+		httpKeySet := ks.(*keySetHTTP)
+		switch httpKeySet.url {
+		case ts1.URL:
+			httpKeySet.client = ts1.Client()
+		case ts2.URL:
+			httpKeySet.client = ts2.Client()
+		}
+	}
+
+	for i := 0; i < 2; i++ {
+		token := sign(t, &jwKeys[i], jwt.Claims{Subject: subject}, nil)
+
+		verifiedClaims, err := svc.Verify(t.Context(), token)
+		require.NoError(t, err)
+		assert.Equal(t, subject, verifiedClaims["sub"])
+	}
 }
 
 // test that caCert and bearer token files have been read and configured and an error is thrown when the file does not exist or is empty
@@ -822,4 +869,13 @@ func createTestRootCAFile(t *testing.T) (filename string) {
 	require.NoError(t, err)
 
 	return caCertFile.Name()
+}
+
+func TestRejectsAmbiguousJWKSetURLConfiguration(t *testing.T) {
+	_, err := initAuthService(t, func(t *testing.T, cfg *setting.Cfg) {
+		cfg.JWTAuth.JWKSetURL = "https://example.com/one.json"
+		cfg.JWTAuth.JWKSetURLs = []string{"https://example.com/two.json"}
+	})
+
+	require.ErrorIs(t, err, ErrKeySetConfigurationAmbiguous)
 }

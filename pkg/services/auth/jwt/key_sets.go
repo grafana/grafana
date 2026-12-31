@@ -17,6 +17,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
@@ -28,13 +29,58 @@ import (
 
 var ErrFailedToParsePemFile = errors.New("failed to parse pem-encoded file")
 var ErrKeySetIsNotConfigured = errors.New("key set for jwt verification is not configured")
-var ErrKeySetConfigurationAmbiguous = errors.New("key set configuration is ambiguous: you should set only one of key_file, key_value, jwk_set_file, jwk_set_value or jwk_set_url")
+var ErrKeySetConfigurationAmbiguous = errors.New("key set configuration is ambiguous: you should set only one of key_file, key_value, jwk_set_file, jwk_set_value, jwk_set_url or jwk_set_urls")
 var ErrJWTSetURLMustHaveHTTPSScheme = errors.New("jwt_set_url must have https scheme")
 var ErrFailedToDecodeKeyValue = errors.New("failed to base64-decode inline key value")
 var ErrPrivateKeyNotSupported = errors.New("private keys are not supported for JWT verification; configure the corresponding public key")
 
 type keySet interface {
 	Key(ctx context.Context, kid string) ([]jose.JSONWebKey, error)
+}
+
+type keySetMultiple struct {
+	keySets []keySet
+}
+
+func (m *keySetMultiple) Key(ctx context.Context, kid string) ([]jose.JSONWebKey, error) {
+	type result struct {
+		keys []jose.JSONWebKey
+		err  error
+	}
+
+	results := make([]result, len(m.keySets))
+
+	var wg sync.WaitGroup
+
+	for i, ks := range m.keySets {
+		wg.Add(1)
+
+		go func(i int, ks keySet) {
+			defer wg.Done()
+			results[i].keys, results[i].err = ks.Key(ctx, kid)
+		}(i, ks)
+	}
+
+	wg.Wait()
+
+	var keys []jose.JSONWebKey
+	var errs []error
+
+	for _, res := range results {
+		if res.err != nil {
+			errs = append(errs, res.err)
+			continue
+		}
+		keys = append(keys, res.keys...)
+	}
+
+	if len(keys) > 0 {
+		return keys, nil
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	return keys, nil
 }
 
 type keySetJWKS struct {
@@ -66,6 +112,9 @@ func (s *AuthService) checkKeySetConfiguration() error {
 		count++
 	}
 	if s.Cfg.JWTAuth.JWKSetURL != "" {
+		count++
+	}
+	if len(s.Cfg.JWTAuth.JWKSetURLs) > 0 {
 		count++
 	}
 
@@ -122,6 +171,19 @@ func (s *AuthService) initKeySet() error {
 			return err
 		}
 		s.keySet = keySet
+		return nil
+	case len(s.Cfg.JWTAuth.JWKSetURLs) > 0:
+		keySets := make([]keySet, 0, len(s.Cfg.JWTAuth.JWKSetURLs))
+
+		for _, url := range s.Cfg.JWTAuth.JWKSetURLs {
+			keySet, err := s.newHTTPKeySet(url)
+			if err != nil {
+				return err
+			}
+			keySets = append(keySets, keySet)
+		}
+
+		s.keySet = &keySetMultiple{keySets: keySets}
 		return nil
 	}
 
