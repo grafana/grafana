@@ -118,6 +118,84 @@ describe('TimePicker', () => {
     expect(overlayContent).not.toBeInTheDocument();
   });
 
+  it('forwards data attributes to the root element only', async () => {
+    const { container } = render(
+      <TimeRangePicker
+        onChangeTimeZone={() => {}}
+        onChange={() => {}}
+        value={value}
+        onMoveBackward={() => {}}
+        onMoveForward={() => {}}
+        onZoom={() => {}}
+        data-analytics-id="time_range"
+        data-analytics-position="2"
+      />
+    );
+
+    const root = container.firstElementChild;
+    const openButton = screen.getByTestId(selectors.openButton);
+    expect(root).toHaveAttribute('data-analytics-id', 'time_range');
+    expect(root).toHaveAttribute('data-analytics-position', '2');
+    // The root wraps the move backward, open, move forward and zoom out buttons, and none of them is tagged.
+    for (const testId of [
+      selectors.moveBackwardButton,
+      selectors.openButton,
+      selectors.moveForwardButton,
+      selectors.zoomOut,
+    ]) {
+      const button = screen.getByTestId(testId);
+      expect(root).toContainElement(button);
+      expect(button).not.toHaveAttribute('data-analytics-id');
+    }
+    expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
+
+    // The open picker is portalled outside the root, and none of it is tagged.
+    await userEvent.click(openButton);
+    const overlay = screen.getByTestId(selectors.overlayContent);
+    expect(root).not.toContainElement(overlay);
+    expect(root).toHaveAttribute('data-analytics-id', 'time_range');
+    expect(root).toHaveAttribute('data-analytics-position', '2');
+    expect(overlay.querySelector('[data-analytics-id], [data-analytics-position]')).not.toBeInTheDocument();
+    expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
+  });
+
+  it('puts a passed data-testid on the root element and keeps the E2E test id on the open button', () => {
+    const { container } = render(
+      <TimeRangePicker
+        onChangeTimeZone={() => {}}
+        onChange={() => {}}
+        value={value}
+        onMoveBackward={() => {}}
+        onMoveForward={() => {}}
+        onZoom={() => {}}
+        data-testid="custom"
+      />
+    );
+
+    expect(container.firstElementChild).toHaveAttribute('data-testid', 'custom');
+    expect(screen.getByLabelText(/Time range selected/i)).toHaveAttribute('data-testid', selectors.openButton);
+  });
+
+  it('does not forward props that are not data attributes to the root element', () => {
+    const spreadProps = { title: 'Spread title', 'data-analytics-id': 'time_range' };
+    const { container } = render(
+      <TimeRangePicker
+        onChangeTimeZone={() => {}}
+        onChange={() => {}}
+        value={value}
+        onMoveBackward={() => {}}
+        onMoveForward={() => {}}
+        onZoom={() => {}}
+        {...spreadProps}
+      />
+    );
+
+    expect(container.firstElementChild).toHaveAttribute('data-analytics-id', 'time_range');
+    expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
+  });
+
   it('renders the open overlay outside the control and fixed to the viewport', async () => {
     render(
       <TimeRangePicker
