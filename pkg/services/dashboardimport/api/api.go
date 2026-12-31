@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -101,7 +102,6 @@ func (api *ImportDashboardAPI) InterpolateDashboard(c *contextmodel.ReqContext) 
 // 200: importDashboardResponse
 // 400: badRequestError
 // 401: unauthorisedError
-// 404: notFoundError
 // 412: preconditionFailedError
 // 422: unprocessableEntityError
 // 500: internalServerError
@@ -111,11 +111,13 @@ func (api *ImportDashboardAPI) ImportDashboard(c *contextmodel.ReqContext) respo
 		return response.Error(http.StatusBadRequest, "bad request data", err)
 	}
 
+	req.PluginId = strings.TrimSpace(req.PluginId)
+
 	if req.PluginId == "" && req.Dashboard == nil {
 		return response.Error(http.StatusUnprocessableEntity, "Dashboard must be set", nil)
 	}
 	if req.PluginId != "" && strings.TrimSpace(req.Path) == "" {
-		return response.Error(http.StatusUnprocessableEntity, "Path must be set when pluginId is set", nil)
+		return response.Error(http.StatusBadRequest, "Path must be set when pluginId is set", nil)
 	}
 
 	limitReached, err := api.quotaService.QuotaReached(c, dashboards.QuotaTargetSrv)
@@ -133,11 +135,11 @@ func (api *ImportDashboardAPI) ImportDashboard(c *contextmodel.ReqContext) respo
 		if errors.Is(err, utils.ErrDashboardInputMissing) {
 			return response.Error(http.StatusBadRequest, err.Error(), err)
 		}
-		if notFound, ok := errors.AsType[plugins.NotFoundError](err); ok {
-			return response.Error(http.StatusNotFound, notFound.Error(), nil)
+		if _, ok := errors.AsType[plugins.NotFoundError](err); ok {
+			return response.Error(http.StatusBadRequest, fmt.Sprintf("Plugin %q is not installed", req.PluginId), nil)
 		}
 		if errors.Is(err, pluginDashboards.ErrPluginDashboardNotFound) {
-			return response.Error(http.StatusNotFound, err.Error(), nil)
+			return response.Error(http.StatusBadRequest, fmt.Sprintf("Path %q is not a dashboard included in plugin %q", req.Path, req.PluginId), nil)
 		}
 		if errors.Is(err, libraryelementsmodel.ErrLibraryElementInsufficientPermissions) {
 			return response.Error(http.StatusForbidden, err.Error(), err)
