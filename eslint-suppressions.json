@@ -1674,9 +1674,6 @@
     }
   },
   "public/app/features/dashboard-scene/settings/AutoRefreshIntervals.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -1684,11 +1681,6 @@
   "public/app/features/dashboard-scene/settings/DashboardTemplateEditViewRenderer.tsx": {
     "react-hooks/static-components": {
       "count": 1
-    }
-  },
-  "public/app/features/dashboard-scene/settings/TimePickerSettings.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 5
     }
   },
   "public/app/features/dashboard-scene/settings/variables/VariableEditorForm.tsx": {
