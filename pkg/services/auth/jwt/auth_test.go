@@ -270,6 +270,22 @@ func TestVerifyUsingJWKSetURL(t *testing.T) {
 		require.Error(t, err)
 	})
 
+	t.Run("should only allow http in production when insecure URLs are allowed", func(t *testing.T) {
+		_, err := initAuthService(t, func(t *testing.T, cfg *setting.Cfg) {
+			cfg.Env = setting.Prod
+			cfg.JWTAuth.JWKSetURL = "http://example.com/.well-known/jwks.json"
+			cfg.JWTAuth.AllowInsecureJWKSetURL = true
+		})
+		require.NoError(t, err)
+
+		_, err = initAuthService(t, func(t *testing.T, cfg *setting.Cfg) {
+			cfg.Env = setting.Prod
+			cfg.JWTAuth.JWKSetURL = "ftp://example.com/.well-known/jwks.json"
+			cfg.JWTAuth.AllowInsecureJWKSetURL = true
+		})
+		require.ErrorIs(t, err, ErrJWTSetURLMustHaveHTTPSScheme)
+	})
+
 	jwkHTTPScenario(t, "verifies a token signed with a key from the set", func(t *testing.T, sc scenarioContext) {
 		token := sign(t, &jwKeys[0], jwt.Claims{Subject: subject}, nil)
 		verifiedClaims, err := sc.authJWTSvc.Verify(sc.ctx, token)

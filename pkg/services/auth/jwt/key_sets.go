@@ -135,7 +135,10 @@ func (s *AuthService) newHTTPKeySet(urlStr string) (*keySetHTTP, error) {
 		return nil, err
 	}
 	if urlParsed.Scheme != "https" && s.Cfg.Env != setting.Dev {
-		return nil, ErrJWTSetURLMustHaveHTTPSScheme
+		if urlParsed.Scheme != "http" || !s.Cfg.JWTAuth.AllowInsecureJWKSetURL {
+			return nil, ErrJWTSetURLMustHaveHTTPSScheme
+		}
+		s.log.Warn("Loading the JWKS over http because allow_insecure_jwks_url is enabled. Anyone who can tamper with the response can forge tokens")
 	}
 
 	var caCertPool *x509.CertPool
