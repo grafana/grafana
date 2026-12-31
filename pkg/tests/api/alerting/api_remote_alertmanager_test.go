@@ -37,7 +37,6 @@ func TestIntegrationRemoteAlertmanagerConfigUpload(t *testing.T) {
 		DisableAnonymous:      true,
 		AppModeProduction:     true,
 		EnableFeatureToggles: []string{
-			"alertmanagerRemotePrimary",
 			"alertingImportAlertmanagerAPI",
 		},
 		RemoteAlertmanagerURL: mimirEndpoint,
@@ -146,7 +145,6 @@ func TestIntegrationRemoteAlertmanagerHistoricalConfigActivation(t *testing.T) {
 		DisableAnonymous:      true,
 		AppModeProduction:     true,
 		EnableFeatureToggles: []string{
-			"alertmanagerRemotePrimary",
 			"alertingImportAlertmanagerAPI",
 		},
 		RemoteAlertmanagerURL: mimirEndpoint,
