@@ -11,6 +11,7 @@ import (
 type VectorMetrics struct {
 	SearchDuration               *prometheus.HistogramVec
 	HybridSearchDuration         *prometheus.HistogramVec
+	HybridSearchCoreDuration     *prometheus.HistogramVec
 	HybridSearchPhaseDuration    *prometheus.HistogramVec
 	EmbedDuration                *prometheus.HistogramVec
 	EmbedTokensTotal             *prometheus.CounterVec
@@ -56,6 +57,14 @@ func ProvideVectorMetrics(reg prometheus.Registerer) *VectorMetrics {
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
 		}, []string{"group", "resource", "status_code", "source"}),
+		HybridSearchCoreDuration: promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
+			Name:                            "grafana_vector_storage_hybrid_search_core_duration_seconds",
+			Help:                            "Time (in seconds) spent serving HybridSearch excluding the complete reranking step, labeled by group, resource, gRPC status code, caller source, and search outcome. Successful rerank fallbacks are degraded.",
+			Buckets:                         instrument.DefBuckets,
+			NativeHistogramBucketFactor:     1.1,
+			NativeHistogramMaxBucketNumber:  160,
+			NativeHistogramMinResetDuration: time.Hour,
+		}, []string{"group", "resource", "status_code", "source", "outcome"}),
 		HybridSearchPhaseDuration: promauto.With(reg).NewHistogramVec(prometheus.HistogramOpts{
 			Name:                            "grafana_vector_storage_hybrid_search_phase_duration_seconds",
 			Help:                            "Time (in seconds) spent in one HybridSearch database, embedding-provider, or reranking-provider call, labeled by phase and call status. Calls may overlap and are not additive parts of RPC duration.",
