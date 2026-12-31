@@ -769,6 +769,33 @@ func TestSyncOrg_UpstreamReturningAfterSaveFailureIsReapplied(t *testing.T) {
 	assert.Equal(t, alertingrulesv0alpha1.ConfigConditionStatusTrue, syncedCondition(t, cs.statusFor(1)).Status)
 }
 
+func TestSyncOrg_UpstreamReturningAfterUnrecordedSaveFailureIsReapplied(t *testing.T) {
+	cs := newFakeConfigClient()
+	cs.setSpec(1, "ds1")
+	rs := &fakeRuleService{}
+	fetch := &fakeFetcher{cfg: upstreamGroup("g1", "A"), hash: 42}
+	s := newTestSyncerWithConfigClient(t, cs, fetch, rs)
+	s.SyncOrg(t.Context(), 1)
+
+	// The next config fails to save, and so does the status that would clear the stored hash.
+	fetch.cfg, fetch.hash = upstreamGroup("g1", "B"), 43
+	rs.replaceErr = errors.New("save failed")
+	cs.failNextUpdates(1, 1000)
+	s.SyncOrg(t.Context(), 1)
+	cs.failNextUpdates(1, 0)
+	rs.replaceErr = nil
+	require.Equal(t, "42", *cs.statusFor(1).ExternalRulerSync.LastAppliedHash)
+
+	fetch.cfg, fetch.hash = upstreamGroup("g1", "A"), 42
+	rs.replaced = nil
+	s.SyncOrg(t.Context(), 1)
+	assert.NotNil(t, rs.replaced, "the stored hash must not skip the apply after a failed save")
+
+	rs.replaced = nil
+	s.SyncOrg(t.Context(), 1)
+	assert.Nil(t, rs.replaced, "a successful apply can be skipped on again")
+}
+
 func TestSyncOrg_FetchFailureAfterSaveFailureDoesNotRestoreDedup(t *testing.T) {
 	cs := newFakeConfigClient()
 	cs.setSpec(1, "ds1")

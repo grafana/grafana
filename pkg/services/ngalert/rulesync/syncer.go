@@ -110,6 +110,9 @@ type orgStore interface {
 type orgSyncState struct {
 	hash    uint64
 	hashSet bool
+	// applyIncomplete is set by a failed apply until the next one succeeds. The
+	// persisted hash can't be trusted then, because clearing it can fail too.
+	applyIncomplete bool
 	// rootFolderUID is the root folder resolved for rootFolderDS. The ini path
 	// has no Config status, so this is its only record.
 	rootFolderUID string
@@ -523,6 +526,9 @@ func (s *ExternalRulerSyncer) SyncOrg(ctx context.Context, orgID int64) {
 	s.stateMu.RLock()
 	st, has := s.state[orgID]
 	unchanged := (rc.persistedHash != "" && rc.persistedHash == hashStr) || (has && st.hashSet && st.hash == hash)
+	if has && st.applyIncomplete {
+		unchanged = false
+	}
 	s.stateMu.RUnlock()
 	if unchanged {
 		// The rules go with their folder, so only skip while the recorded folder
@@ -548,6 +554,7 @@ func (s *ExternalRulerSyncer) SyncOrg(ctx context.Context, orgID int64) {
 	s.stateMu.Lock()
 	st = s.orgState(orgID)
 	st.hash, st.hashSet = hash, true
+	st.applyIncomplete = false
 	st.rootFolderUID, st.rootFolderDS = rootUID, rc.uid
 	s.stateMu.Unlock()
 	s.metrics.SyncHash.WithLabelValues(orgIDStr).Set(float64(hash & mask53))
@@ -719,7 +726,9 @@ func (s *ExternalRulerSyncer) recordFailure(ctx context.Context, orgID int64, or
 	s.metrics.SyncFailures.WithLabelValues(orgIDStr, syncErr.Reason.Label()).Inc()
 	if syncErr.Reason.InvalidatesDedup() {
 		s.stateMu.Lock()
-		s.orgState(orgID).hashSet = false
+		st := s.orgState(orgID)
+		st.hashSet = false
+		st.applyIncomplete = true
 		s.stateMu.Unlock()
 	}
 	s.recordSyncResult(ctx, orgID, uid, origin, syncErr, "", "")
