@@ -292,7 +292,7 @@ The Mezon webhook URL contains a token, and Grafana stores the v1 **URL** field 
 To send alerts to a Mezon channel, complete the following steps:
 
 1. [Create a contact point](#create-a-contact-point) with the webhook integration, and enter your Mezon channel webhook URL in **URL**.
-1. Expand **Optional Webhook settings** and set **Max Alerts** to `10`. Mezon doesn't post messages larger than 4,000 bytes, so keep alert summaries short.
+1. Expand **Optional Webhook settings** and set **Max Alerts** to `10` or lower. Mezon doesn't post messages larger than 4,000 bytes, and ten long summaries can still exceed that limit, so keep alert summaries short.
 1. In **Custom Payload**, edit the **Payload Template**, select **Enter custom payload template**, and paste the following template:
 
 ```
