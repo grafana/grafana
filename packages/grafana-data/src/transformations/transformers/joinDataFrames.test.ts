@@ -956,6 +956,113 @@ describe('align frames', () => {
       expect(isLikelyAscendingVector([null, 1, null], 3)).toBeTruthy();
     });
   });
+
+  describe('tolerance matching', () => {
+    const seriesA = toDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [1000, 2000, 3000, 4000] },
+        { name: 'A', type: FieldType.number, values: [1, 2, 3, 4] },
+      ],
+    });
+    const seriesB = toDataFrame({
+      fields: [
+        { name: 'Time', type: FieldType.time, values: [1000, 2000, 3001, 4001] },
+        { name: 'B', type: FieldType.number, values: [10, 20, 30, 40] },
+      ],
+    });
+
+    it.each([JoinMode.outer, JoinMode.inner, JoinMode.outerTabular])(
+      '%s join aligns drifted timestamps within tolerance',
+      (mode) => {
+        const out = joinDataFrames({ frames: [seriesA, seriesB], mode, tolerance: 5 })!;
+        expect(out.length).toBe(4);
+        expect(out.fields.map((f) => ({ name: f.name, values: f.values }))).toEqual([
+          { name: 'Time', values: [1000, 2000, 3000, 4000] },
+          { name: 'A', values: [1, 2, 3, 4] },
+          { name: 'B', values: [10, 20, 30, 40] },
+        ]);
+      }
+    );
+
+    it.each([JoinMode.inner, JoinMode.outerTabular])('%s preserves numeric and string key equality', (mode) => {
+      const left = toDataFrame({
+        fields: [
+          { name: 'key', type: FieldType.number, values: [1] },
+          { name: 'A', type: FieldType.number, values: [10] },
+        ],
+      });
+      const right = toDataFrame({
+        fields: [
+          { name: 'key', type: FieldType.string, values: ['1'] },
+          { name: 'B', type: FieldType.number, values: [20] },
+        ],
+      });
+      const out = joinDataFrames({
+        frames: [left, right],
+        joinBy: fieldMatchers.get(FieldMatcherID.byName).get('key'),
+        mode,
+      })!;
+      expect(out.fields.map((f) => f.values)).toEqual([[1], [10], [20]]);
+    });
+
+    it('keeps the only feasible key for a later point when tolerance windows overlap', () => {
+      const left = toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000, 1008] },
+          { name: 'A', type: FieldType.number, values: [1, 2] },
+        ],
+      });
+      const right = toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1005, 1010] },
+          { name: 'B', type: FieldType.number, values: [10, 20] },
+        ],
+      });
+      const out = joinDataFrames({ frames: [left, right], mode: JoinMode.outer, tolerance: 5 })!;
+      expect(out.fields.map((f) => f.values)).toEqual([
+        [1000, 1008],
+        [1, 2],
+        [10, 20],
+      ]);
+    });
+
+    it('does not merge points outside tolerance', () => {
+      const farSeries = toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000, 2010] },
+          { name: 'B', type: FieldType.number, values: [10, 20] },
+        ],
+      });
+      const out = joinDataFrames({ frames: [seriesA, farSeries], mode: JoinMode.inner, tolerance: 5 })!;
+      expect(out.length).toBe(1);
+      expect(out.fields.map((f) => ({ name: f.name, values: f.values }))).toEqual([
+        { name: 'Time', values: [1000] },
+        { name: 'A', values: [1] },
+        { name: 'B', values: [10] },
+      ]);
+    });
+
+    it('prioritizes exact matches over nearby drifted points in outer join', () => {
+      const left = toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1000, 2000] },
+          { name: 'A', type: FieldType.number, values: [1, 2] },
+        ],
+      });
+      const right = toDataFrame({
+        fields: [
+          { name: 'Time', type: FieldType.time, values: [1001, 1000] },
+          { name: 'B', type: FieldType.number, values: [11, 10] },
+        ],
+      });
+      const out = joinDataFrames({ frames: [left, right], mode: JoinMode.outer, tolerance: 5 })!;
+      expect(out.fields.map((f) => ({ name: f.name, values: f.values }))).toEqual([
+        { name: 'Time', values: [1000, 1001, 2000] },
+        { name: 'A', values: [1, undefined, 2] },
+        { name: 'B', values: [10, 11, undefined] },
+      ]);
+    });
+  });
 });
 
 function getFieldDisplayNames(data: DataFrame[]): string[] {

@@ -1240,4 +1240,40 @@ describe('JOIN Transformer', () => {
       });
     });
   });
+
+  describe('tolerance', () => {
+    it.each([JoinMode.outer, JoinMode.inner])(
+      'joins series with 1ms timestamp drift on recent rows in %s mode',
+      async (mode) => {
+        const cfg: DataTransformerConfig<JoinByFieldOptions> = {
+          id: DataTransformerID.joinByField,
+          options: { byField: 'time', mode, tolerance: 5 },
+        };
+        const series1 = toDataFrame({
+          refId: 'A',
+          fields: [
+            { name: 'time', type: FieldType.time, values: [1000, 2000, 3000, 4000] },
+            { name: 'value', type: FieldType.number, values: [1, 2, 3, 4] },
+          ],
+        });
+        const series2 = toDataFrame({
+          refId: 'B',
+          fields: [
+            { name: 'time', type: FieldType.time, values: [1000, 2000, 3001, 4001] },
+            { name: 'value', type: FieldType.number, values: [10, 20, 30, 40] },
+          ],
+        });
+
+        await expect(transformDataFrame([cfg], [series1, series2])).toEmitValuesWith((received) => {
+          const joined = received[0][0];
+          expect(joined.length).toBe(4);
+          expect(joined.fields.map((f) => f.values)).toEqual([
+            [1000, 2000, 3000, 4000],
+            [1, 2, 3, 4],
+            [10, 20, 30, 40],
+          ]);
+        });
+      }
+    );
+  });
 });

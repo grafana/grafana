@@ -70,6 +70,12 @@ export interface JoinOptions {
    * @internal -- Optionally specify a join mode (outer or inner)
    */
   mode?: JoinMode;
+
+  /**
+   * Optional tolerance for numeric/time join field matching. When > 0, values within
+   * `tolerance` (inclusive) of an existing join key are treated as matching.
+   */
+  tolerance?: number;
 }
 
 function getJoinMatcher(options: JoinOptions): FieldMatcher {
@@ -278,12 +284,14 @@ export function joinDataFrames(options: JoinOptions): DataFrame | undefined {
     };
   }
 
+  const tolerance = options.tolerance && options.tolerance > 0 ? options.tolerance : 0;
+
   if (options.mode === JoinMode.outerTabular) {
-    joined = joinTabular(allData, true);
+    joined = joinTabular(allData, true, tolerance);
   } else if (options.mode === JoinMode.inner) {
-    joined = joinTabular(allData);
+    joined = joinTabular(allData, false, tolerance);
   } else {
-    joined = join(allData, nullModes, options.mode);
+    joined = join(allData, nullModes, options.mode, tolerance);
   }
 
   return {
@@ -296,10 +304,36 @@ export function joinDataFrames(options: JoinOptions): DataFrame | undefined {
   };
 }
 
+function findClosestWithinTolerance(sortedKeys: number[], target: number, tolerance: number): number | undefined {
+  const len = sortedKeys.length;
+  if (len === 0) {
+    return undefined;
+  }
+
+  let lo = 0;
+  let hi = len - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const val = sortedKeys[mid];
+    if (val < target) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  const left = lo > 0 ? target - sortedKeys[lo - 1] : Infinity;
+  const right = lo < len ? sortedKeys[lo] - target : Infinity;
+  if (Math.min(left, right) <= tolerance) {
+    return left <= right ? sortedKeys[lo - 1] : sortedKeys[lo];
+  }
+  return undefined;
+}
+
 /**
  * SQL-style join of tables, using the first column in each
  */
-function joinTabular(tables: AlignedData[], outer = false) {
+function joinTabular(tables: AlignedData[], outer = false, tolerance = 0) {
   // console.time('joinTabular');
 
   let ltable = tables[0];
@@ -316,20 +350,29 @@ function joinTabular(tables: AlignedData[], outer = false) {
      * where the keys are unique values and the arrays are indices where these values were found
      */
     // console.time('index right');
-    let index: Record<string | number, number[]> = {};
+    // Preserve object-key equality (e.g. 1 and "1") for exact joins.
+    const index = new Map<string, number[]>();
+    const numericKeys = new Set<number>();
 
     for (let i = 0; i < rfield.length; i++) {
-      let val = rfield[i];
+      const key = rfield[i];
+      const val = String(key);
+      if (tolerance > 0 && typeof key === 'number' && !Number.isNaN(key)) {
+        numericKeys.add(key);
+      }
 
-      let idxs = index[val];
+      let idxs = index.get(val);
 
       if (idxs == null) {
-        idxs = index[val] = [];
+        idxs = [];
+        index.set(val, idxs);
       }
 
       idxs.push(i);
     }
     // console.timeEnd('index right');
+
+    const sortedRKeys = Array.from(numericKeys).sort((a, b) => a - b);
 
     /**
      * Loop over the left table's join column and match each non-null value to the right index,
@@ -338,7 +381,7 @@ function joinTabular(tables: AlignedData[], outer = false) {
      *
      * Also keep track of unmatched or null left values for outer join, since we'll need to include these
      */
-    let matchedKeys = new Set();
+    const matchedKeys = new Set<string>();
     let unmatchedLeft = [];
     let unmatchedRight = [];
 
@@ -353,12 +396,21 @@ function joinTabular(tables: AlignedData[], outer = false) {
       let v = lfield[i];
 
       if (v != null) {
-        let idxs = index[v];
+        let matchedKey = String(v);
+        let idxs = index.get(matchedKey);
+
+        if (idxs == null && tolerance > 0 && typeof v === 'number' && !Number.isNaN(v)) {
+          const closest = findClosestWithinTolerance(sortedRKeys, v, tolerance);
+          if (closest !== undefined) {
+            matchedKey = String(closest);
+            idxs = index.get(matchedKey);
+          }
+        }
 
         if (idxs != null) {
           matched.push([i, idxs]);
           count += idxs.length;
-          outer && matchedKeys.add(v);
+          outer && matchedKeys.add(matchedKey);
         } else if (outer) {
           unmatchedLeft.push(i);
         }
@@ -374,9 +426,9 @@ function joinTabular(tables: AlignedData[], outer = false) {
      */
     // console.time('unmatched right');
     if (outer) {
-      for (let k in index) {
+      for (const [k, idxs] of index) {
         if (!matchedKeys.has(k)) {
-          unmatchedRight.push(...index[k]);
+          unmatchedRight.push(...idxs);
         }
       }
       count += unmatchedRight.length;
@@ -539,8 +591,88 @@ function allHeadersSame(tables: AlignedData[]) {
   return true;
 }
 
+function remapTablesWithTolerance(tables: AlignedData[], tolerance: number): Array<Array<number | string | null | undefined>> {
+  const canonicalSet = new Set<number>();
+  const firstXs = tables[0][0];
+  for (let i = 0; i < firstXs.length; i++) {
+    const x = firstXs[i];
+    if (typeof x === 'number' && !Number.isNaN(x)) {
+      canonicalSet.add(x);
+    }
+  }
+
+  let canonicalX = Array.from(canonicalSet).sort((a, b) => a - b);
+  const remapped: Array<Array<number | string | null | undefined>> = [Array.from(firstXs)];
+
+  for (let ti = 1; ti < tables.length; ti++) {
+    const xs = tables[ti][0];
+    const mapped: Array<number | string | null | undefined> = new Array(xs.length);
+    const claimed = new Set<number>();
+    let added = false;
+
+    // Pass 1: claim exact matches first so nearby drifted points cannot steal them
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i];
+      if (typeof x === 'number' && !Number.isNaN(x) && canonicalSet.has(x) && !claimed.has(x)) {
+        mapped[i] = x;
+        claimed.add(x);
+      }
+    }
+
+    // Assign the earliest feasible key in timestamp order. Later points cannot
+    // use an earlier expired key, so this maximizes matches after exact claims.
+    const available = canonicalX.filter((key) => !claimed.has(key));
+    const pending: Array<{ row: number; x: number }> = [];
+    for (let row = 0; row < xs.length; row++) {
+      const x = xs[row];
+      if (typeof x === 'number' && !Number.isNaN(x) && mapped[row] === undefined) {
+        pending.push({ row, x });
+      } else {
+        mapped[row] = x;
+      }
+    }
+    pending.sort((a, b) => a.x - b.x);
+
+    const matches: Array<{ row: number; x: number; key: number }> = [];
+    let key = 0;
+    for (const { row, x } of pending) {
+      while (key < available.length && x - available[key] > tolerance) {
+        key++;
+      }
+      if (key < available.length && Math.abs(available[key] - x) <= tolerance) {
+        matches.push({ row, x, key });
+        key++;
+      } else {
+        mapped[row] = x;
+        canonicalSet.add(x);
+        added = true;
+      }
+    }
+
+    // Move each match closer without taking a key reserved for a later point.
+    let limit = available.length;
+    for (let i = matches.length - 1; i >= 0; i--) {
+      const { row, x, key } = matches[i];
+      let best = limit - 1;
+      while (best > key && Math.abs(available[best - 1] - x) <= Math.abs(available[best] - x)) {
+        best--;
+      }
+      mapped[row] = available[best];
+      limit = best;
+    }
+
+    remapped.push(mapped);
+
+    if (added) {
+      canonicalX = Array.from(canonicalSet).sort((a, b) => a - b);
+    }
+  }
+
+  return remapped;
+}
+
 // nullModes is a tables-matched array indicating how to treat nulls in each series
-export function join(tables: AlignedData[], nullModes?: number[][], mode: JoinMode = JoinMode.outer) {
+export function join(tables: AlignedData[], nullModes?: number[][], mode: JoinMode = JoinMode.outer, tolerance = 0) {
   // cheap join
   if (allHeadersSame(tables)) {
     let table = tables[0].slice();
@@ -563,15 +695,17 @@ export function join(tables: AlignedData[], nullModes?: number[][], mode: JoinMo
     return maybeSortFrame(tmpFrame, 0).fields.map((field) => field.values);
   }
 
+  const tableXs = tolerance > 0 ? remapTablesWithTolerance(tables, tolerance) : undefined;
+
   let xVals: Set<number> = new Set();
 
   for (let ti = 0; ti < tables.length; ti++) {
-    let t = tables[ti];
-    let xs = t[0];
+    let xs = tableXs ? tableXs[ti] : tables[ti][0];
     let len = xs.length;
 
     for (let i = 0; i < len; i++) {
-      xVals.add(xs[i]);
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      xVals.add(xs[i] as number);
     }
   }
 
@@ -587,7 +721,7 @@ export function join(tables: AlignedData[], nullModes?: number[][], mode: JoinMo
 
   for (let ti = 0; ti < tables.length; ti++) {
     let t = tables[ti];
-    let xs = t[0];
+    let xs = tableXs ? tableXs[ti] : t[0];
 
     for (let si = 1; si < t.length; si++) {
       let ys = t[si];
