@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createElement } from 'react';
 
 import { Slider } from './Slider';
 import { type SliderProps } from './types';
@@ -244,5 +245,20 @@ describe('Slider', () => {
 
     expect(screen.getByRole('slider')).toHaveAttribute('data-analytics-id', 'tier_selector');
     expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
+  });
+
+  // The check is that this compiles. An interface has no implicit index signature, so it fails type checking
+  // if SliderProps declares a `data-*` index signature again.
+  it('accepts interface-typed props passed to createElement', () => {
+    interface Bounds {
+      min: number;
+      max: number;
+    }
+    const bounds: Bounds = { min: 10, max: 20 };
+    render(createElement(Slider, bounds));
+
+    const handle = screen.getByRole('slider');
+    expect(handle).toHaveAttribute('aria-valuemin', '10');
+    expect(handle).toHaveAttribute('aria-valuemax', '20');
   });
 });
