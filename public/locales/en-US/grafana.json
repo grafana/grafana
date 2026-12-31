@@ -18361,6 +18361,8 @@
     }
   },
   "theme-playground": {
+    "diagnostic-source": "Theme schema",
+    "editor-label": "Theme JSON",
     "label-base-theme": "Base theme",
     "title": "Theme playground"
   },
