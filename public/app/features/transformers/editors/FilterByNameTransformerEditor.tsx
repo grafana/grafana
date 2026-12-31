@@ -60,6 +60,7 @@ function getSelectedNames(fieldNames: FieldNameInfo[], options: FilterFieldsByNa
       const regex = stringToJsRegex(getTemplateSrv().replace(options.include.pattern));
 
       for (const info of fieldNames) {
+        regex.lastIndex = 0;
         if (regex.test(info.name)) {
           configuredOptions.push(info.name);
         }

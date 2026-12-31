@@ -145,8 +145,12 @@ const regexpFieldNameMatcher: FieldMatcherInfo<string> = {
     const regexp = patternToRegex(pattern);
 
     return (field: Field, frame: DataFrame, allFrames: DataFrame[]) => {
-      const displayName = getFieldDisplayName(field, frame, allFrames);
-      return !!regexp && regexp.test(displayName);
+      if (!regexp) {
+        return false;
+      }
+      // With the g or y flag, test() resumes from the previous match
+      regexp.lastIndex = 0;
+      return regexp.test(getFieldDisplayName(field, frame, allFrames));
     };
   },
 
@@ -228,6 +232,7 @@ const frameNameMatcher: FrameMatcherInfo<string> = {
   get: (pattern: string) => {
     const regex = stringToJsRegex(pattern);
     return (frame: DataFrame) => {
+      regex.lastIndex = 0;
       return regex.test(frame.name || '');
     };
   },

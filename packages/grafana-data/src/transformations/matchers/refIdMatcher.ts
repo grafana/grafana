@@ -31,6 +31,9 @@ const refIdMatcher: FrameMatcherInfo<string> = {
     }
 
     return (frame: DataFrame) => {
+      if (regex) {
+        regex.lastIndex = 0;
+      }
       return regex?.test(frame.refId || '') ?? frame.refId === pattern;
     };
   },
