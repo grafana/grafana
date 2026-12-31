@@ -22,6 +22,10 @@ export function getElementStyles(theme: GrafanaTheme2) {
     html: {
       MsOverflowStyle: 'scrollbar',
       WebkitTapHighlightColor: 'rgba(0, 0, 0, 0)',
+      // Prevent mobile Safari/Chrome text autosizing from inflating longer cells
+      // (such as table titles) independently of shorter sibling cells.
+      WebkitTextSizeAdjust: '100%',
+      textSizeAdjust: '100%',
       boxSizing: 'border-box',
       height: '100%',
       fontSize: `${theme.typography.htmlFontSize}px`,
