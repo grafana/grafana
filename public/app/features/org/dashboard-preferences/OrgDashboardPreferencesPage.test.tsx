@@ -400,7 +400,8 @@ describe('OrgDashboardPreferencesPage', () => {
       setMockDashboardPreferences('namespace', { reset: ['dashboard.autoRefresh'] });
       const { user } = renderPage();
 
-      expect(await screen.findAllByText('Grafana default')).toHaveLength(5);
+      expect(await screen.findAllByText('Grafana default')).toHaveLength(4);
+      expect(screen.getByText('Grafana default (reset)')).toBeInTheDocument();
       await selectOptionInTest(screen.getByLabelText(/^Auto refresh/), '1m');
       await save(user);
 

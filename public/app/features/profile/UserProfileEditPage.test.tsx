@@ -1,13 +1,16 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
 import { type ComponentTypeWithExtensionMeta, OrgRole } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { setBackendSrv, setPluginComponentsHook, type usePluginComponents } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import { setupMockServer } from '@grafana/test-utils/server';
+import { MOCK_DASHBOARD_PREFERENCES_USER_UID, setTestFlags } from '@grafana/test-utils/unstable';
 
 import { backendSrv } from '../../core/services/backend_srv';
+import { contextSrv } from '../../core/services/context_srv';
 import { createComponentWithMeta } from '../plugins/extensions/usePluginComponents';
 import { getMockTeam } from '../teams/mocks/teamMocks';
 
@@ -214,6 +217,41 @@ describe('UserProfileEditPage', () => {
 
       const preferences = await screen.findByRole('group', { name: 'Preferences' });
       expect(within(preferences).getByRole('heading', { name: 'Preferences', level: 2 })).toBeInTheDocument();
+    });
+
+    describe('with dashboard preferences on', () => {
+      const originalUid = contextSrv.user.uid;
+
+      beforeEach(() => {
+        contextSrv.user.uid = MOCK_DASHBOARD_PREFERENCES_USER_UID;
+        setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
+      });
+
+      afterEach(async () => {
+        contextSrv.user.uid = originalUid;
+        await act(async () => {
+          setTestFlags({});
+        });
+      });
+
+      it('should show Dashboard preferences after Preferences with the flag on', async () => {
+        await getTestContext();
+
+        await screen.findByRole('heading', { name: 'Dashboard preferences', level: 2 });
+        const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+        expect(headings).toEqual(expect.arrayContaining(['Preferences', 'Dashboard preferences', 'Teams']));
+        const order = ['Preferences', 'Dashboard preferences', 'Teams'].map((name) => headings.indexOf(name));
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+      });
+
+      it('should size the Dashboard preferences heading like the Preferences heading', async () => {
+        await getTestContext();
+
+        const dashboardPreferences = await screen.findByRole('heading', { name: 'Dashboard preferences', level: 2 });
+        const preferences = screen.getByRole('heading', { name: 'Preferences', level: 2 });
+        // Emotion derives the class from the variant's styles, so equal classes mean the same variant.
+        expect(dashboardPreferences.className).toBe(preferences.className);
+      });
     });
 
     describe('and teams are loading', () => {

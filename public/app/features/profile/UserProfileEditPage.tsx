@@ -10,6 +10,7 @@ import { type StoreState } from 'app/types/store';
 
 import { SharedPreferences } from '../../core/components/SharedPreferences/SharedPreferences';
 
+import { UserDashboardPreferences } from './UserDashboardPreferences';
 import UserOrganizations from './UserOrganizations';
 import UserProfileEditForm from './UserProfileEditForm';
 import { UserProfileEditTabs } from './UserProfileEditTabs';
@@ -81,6 +82,8 @@ export function UserProfileEditPage({
                 </Text>
               }
             />
+
+            <UserDashboardPreferences />
 
             <UserTeams
               isLoading={teamsAreLoading}

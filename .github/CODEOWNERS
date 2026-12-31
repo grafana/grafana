@@ -1077,6 +1077,7 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/features/correlations/ @grafana/dataviz-squad
 /public/app/features/dashboard/ @grafana/dashboards-squad
 /public/app/features/dashboard/components/TransformationsEditor/ @grafana/grafana-dashboards-edit
+/public/app/features/dashboard-preferences/ @grafana/dashboards-squad
 /public/app/features/dashboard-prompt/ @grafana/dashboards-squad
 /public/app/features/dashboard-scene/ @grafana/dashboards-squad
 /public/app/features/dashboard-scene/panel-edit/PanelEditNext/ @grafana/grafana-dashboards-edit
