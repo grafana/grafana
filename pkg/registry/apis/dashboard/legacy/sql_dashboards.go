@@ -69,18 +69,21 @@ type dashboardSqlAccess struct {
 func ProvideMigrator(
 	sql legacysql.LegacyDatabaseProvider,
 	provisioning provisioning.StubProvisioningService,
+	accessClient claims.AccessClient,
 ) Migrator {
-	return NewMigratorAccess(sql, provisioning)
+	return NewMigratorAccess(sql, provisioning, accessClient)
 }
 
 func NewMigratorAccess(
 	sql legacysql.LegacyDatabaseProvider,
 	provisioning provisioning.StubProvisioningService,
+	accessClient claims.AccessClient,
 ) *dashboardSqlAccess {
 	return &dashboardSqlAccess{
 		sql:          sql,
 		namespacer:   claims.OrgNamespaceFormatter,
 		provisioning: provisioning,
+		accessClient: accessClient,
 		log:          log.New("legacy.migrator.accessor"),
 	}
 }
@@ -974,6 +977,10 @@ func (a *dashboardSqlAccess) GetLibraryPanels(ctx context.Context, query Library
 	query.Limit = 0
 	if query.OrgID == 0 {
 		return nil, fmt.Errorf("expected non zero orgID")
+	}
+
+	if a.accessClient == nil {
+		return nil, errors.New("library panel authorization is not configured")
 	}
 
 	user, err := identity.GetRequester(ctx)

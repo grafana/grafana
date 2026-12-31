@@ -1098,7 +1098,7 @@ func TestMigrateDashboardsSQLiteReadKeepsWritersOut(t *testing.T) {
 		_, err := conn.ExecContext(ctx, "BEGIN EXCLUSIVE")
 		return err
 	}}
-	access := NewMigratorAccess(legacysql.NewDatabaseProvider(store), provisioning.NewProvisioningServiceMock(ctx))
+	access := NewMigratorAccess(legacysql.NewDatabaseProvider(store), provisioning.NewProvisioningServiceMock(ctx), nil)
 	err = access.MigrateDashboards(ctx, 1, migrations.MigrateOptions{
 		Namespace:   "default",
 		WithHistory: true,
@@ -1197,7 +1197,7 @@ func TestIntegrationMigrateLegacyPages(t *testing.T) {
 		require.Zero(t, open, "no page transaction may stay open while rows are sent")
 	}
 
-	access := NewMigratorAccess(legacysql.NewDatabaseProvider(store), provisioning.NewProvisioningServiceMock(ctx))
+	access := NewMigratorAccess(legacysql.NewDatabaseProvider(store), provisioning.NewProvisioningServiceMock(ctx), nil)
 
 	t.Run("every dashboard version is sent once", func(t *testing.T) {
 		stream := &sendHookStream{onSend: openTx}
