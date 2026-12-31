@@ -173,6 +173,14 @@ func TestLegacyCheckClientInterface(t *testing.T) {
 
 type legacyCheckClientFunc func(context.Context, legacyclient.LegacyCheckRequest) (bool, error)
 
+func (legacyCheckClientFunc) LegacyGetUserPermissions(context.Context, types.AuthInfo, legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+	panic("unexpected legacy permission enumeration")
+}
+
+func (legacyCheckClientFunc) LegacySearchUsersPermissions(context.Context, types.AuthInfo, legacyclient.LegacySearchUsersPermissionsRequest) (legacyclient.LegacySearchUsersPermissionsResponse, error) {
+	panic("unexpected legacy permission search")
+}
+
 func (f legacyCheckClientFunc) LegacyCheck(ctx context.Context, req legacyclient.LegacyCheckRequest) (bool, error) {
 	return f(ctx, req)
 }

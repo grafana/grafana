@@ -20,6 +20,7 @@ import (
 )
 
 type admissionCheckClient struct {
+	legacyclient.LegacyUserPermissionsClient
 	prepared int
 	called   int
 	allowed  bool

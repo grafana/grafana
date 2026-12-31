@@ -7,11 +7,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 )
 
 type testUserPermissionsClient struct{}
 
-type testLegacyAccessClient struct{}
+type testLegacyAccessClient struct {
+	legacyclient.LegacyUserPermissionsClient
+}
 
 func (*testLegacyAccessClient) LegacyCheck(context.Context, LegacyCheckRequest) (bool, error) {
 	return false, nil

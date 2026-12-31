@@ -54,13 +54,13 @@ const AuthzServiceAudience = "authzService"
 // AuthZClients exposes the authorization capabilities that may use different concrete clients.
 type AuthZClients struct {
 	accessClient          authlib.AccessClient
-	legacyAccessClient    LegacyAccessClient
+	legacyAccessClient    LegacyUserPermissionsClient
 	userPermissionsClient authlib.UserPermissionsClient
 }
 
 func newAuthZClients(
 	accessClient authlib.AccessClient,
-	legacyAccessClient LegacyAccessClient,
+	legacyAccessClient LegacyUserPermissionsClient,
 	userPermissionsClient authlib.UserPermissionsClient,
 ) *AuthZClients {
 	return &AuthZClients{
@@ -75,7 +75,7 @@ func ProvideAuthZAccessClient(clients *AuthZClients) authlib.AccessClient {
 	return clients.accessClient
 }
 
-func ProvideAuthZLegacyAccessClient(clients *AuthZClients) LegacyAccessClient {
+func ProvideAuthZLegacyAccessClient(clients *AuthZClients) LegacyUserPermissionsClient {
 	return clients.legacyAccessClient
 }
 
@@ -140,7 +140,7 @@ func ProvideAuthZClients(
 				return nil, err
 			}
 		}
-		return newAuthZClients(accessClient, rbacClient.LegacyAccessClient, rbacClient), nil
+		return newAuthZClients(accessClient, rbacClient.LegacyUserPermissionsClient, rbacClient), nil
 	default:
 		serverCfg := readEmbeddedRBACServerSettings(cfg)
 		if legacyLoader == nil {
@@ -334,10 +334,10 @@ func ProvideStandaloneAuthZClients(
 		if err != nil {
 			return nil, err
 		}
-		return newAuthZClients(client, remoteRBACClient.LegacyAccessClient, remoteRBACClient.UserPermissionsClient), nil
+		return newAuthZClients(client, remoteRBACClient.LegacyUserPermissionsClient, remoteRBACClient.UserPermissionsClient), nil
 	}
 
-	return newAuthZClients(remoteRBACClient, remoteRBACClient.LegacyAccessClient, remoteRBACClient.UserPermissionsClient), nil
+	return newAuthZClients(remoteRBACClient, remoteRBACClient.LegacyUserPermissionsClient, remoteRBACClient.UserPermissionsClient), nil
 }
 
 // newZanzanaAwareClient returns the appropriate access client when Zanzana is
@@ -366,7 +366,7 @@ func newShadowClient(engine setting.ZanzanaPrimaryEngine, rbacClient authlib.Acc
 
 type remoteRBACClient struct {
 	authlib.AccessClient
-	LegacyAccessClient
+	LegacyUserPermissionsClient
 	authlib.UserPermissionsClient
 	legacyUserPermissions legacyclient.LegacyUserPermissionsClient
 }
@@ -391,8 +391,8 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 		legacyclient.WithLegacyTracerClientOption(tracer),
 	)
 	return &remoteRBACClient{
-		LegacyAccessClient:    legacyClient,
-		legacyUserPermissions: newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
+		LegacyUserPermissionsClient: legacyClient,
+		legacyUserPermissions:       newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
 		AccessClient: authzlib.NewClient(
 			conn,
 			authzlib.WithCacheClientOption(authzCache),

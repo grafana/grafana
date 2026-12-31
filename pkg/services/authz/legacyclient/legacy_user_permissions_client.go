@@ -6,13 +6,15 @@ import (
 	"github.com/grafana/authlib/types"
 )
 
-// LegacyUserPermissionsClient enumerates and searches permissions for trusted legacy Grafana callers.
+// LegacyUserPermissionsClient exposes the legacy authorization compatibility operations.
 // Enumeration returns a complete snapshot or an error. Duplicate action/scope
 // pairs are significant and must be preserved.
 //
 // This is Grafana's legacy compatibility seam, not a general authorization
 // interface. New consumers should check access instead of enumerating it.
 type LegacyUserPermissionsClient interface {
+	// The transport authenticates the caller; Subject may identify another identity.
+	LegacyCheck(ctx context.Context, req LegacyCheckRequest) (bool, error)
 	// caller is the authenticated service identity, distinct from req.Identity.
 	LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req LegacyGetUserPermissionsRequest) (LegacyGetUserPermissionsResponse, error)
 	// Search accepts typed assertions from Grafana authentication and is available only in process.

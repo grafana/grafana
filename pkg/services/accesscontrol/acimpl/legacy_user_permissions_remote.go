@@ -32,6 +32,11 @@ type LegacyUserPermissionsRouter struct {
 	remote   legacyclient.LegacyUserPermissionsClient
 }
 
+func (r *LegacyUserPermissionsRouter) LegacyCheck(ctx context.Context, req legacyclient.LegacyCheckRequest) (bool, error) {
+	// The embedded permission-search channel does not register LegacyCheck.
+	return r.remote.LegacyCheck(ctx, req)
+}
+
 func NewLegacyUserPermissionsRouter(embedded, remote legacyclient.LegacyUserPermissionsClient) (*LegacyUserPermissionsRouter, error) {
 	if embedded == nil {
 		return nil, errors.New("embedded legacy AuthZ client is not configured")

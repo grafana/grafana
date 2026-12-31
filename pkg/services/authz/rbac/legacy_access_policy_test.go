@@ -99,7 +99,7 @@ func TestLegacyCheckAccessPolicyParity(t *testing.T) {
 						}}, nil
 					}}
 					service = service.WithLegacyTokenPermissions(NewTokenPermissionExpander(roles, registry, NewMapperRegistry(), log.NewNopLogger()))
-					client := &accessPolicyCheckClient{LegacyAccessClient: newEmbeddedLegacyCheckTestClient(t, service)}
+					client := &accessPolicyCheckClient{LegacyUserPermissionsClient: newEmbeddedLegacyCheckTestClient(t, service)}
 					require.NoError(t, ac.SetLegacyCheckClient(client, types.OrgNamespaceFormatter, nil))
 					without = ac.WithoutResolvers()
 					synctest.Test(t, func(t *testing.T) {
@@ -125,13 +125,13 @@ type accessPolicyCheckResult struct {
 	err     error
 }
 type accessPolicyCheckClient struct {
-	legacyclient.LegacyAccessClient
+	legacyclient.LegacyUserPermissionsClient
 	mu      sync.Mutex
 	results []accessPolicyCheckResult
 }
 
 func (c *accessPolicyCheckClient) LegacyCheck(ctx context.Context, req legacyclient.LegacyCheckRequest) (bool, error) {
-	allowed, err := c.LegacyAccessClient.LegacyCheck(ctx, req)
+	allowed, err := c.LegacyUserPermissionsClient.LegacyCheck(ctx, req)
 	c.mu.Lock()
 	c.results = append(c.results, accessPolicyCheckResult{allowed, err})
 	c.mu.Unlock()

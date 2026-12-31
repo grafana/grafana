@@ -19,8 +19,6 @@ var (
 	ErrInvalidLegacyUserPermissionsResponse = errors.New("invalid legacy user permissions response")
 )
 
-var _ LegacyUserPermissionsClient = (*LegacyClient)(nil)
-
 // LegacyGetUserPermissions implements the legacy compatibility contract for the
 // embedded and the remote server. It deliberately bypasses the client cache:
 // cache ownership and invalidation belong to the server's loader. The caller is

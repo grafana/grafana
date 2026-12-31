@@ -15,7 +15,7 @@ import (
 var _ legacyclient.LegacyCheckClientSetter = (*AccessControl)(nil)
 
 func (a *AccessControl) SetLegacyCheckClient(
-	client legacyclient.LegacyAccessClient,
+	client legacyclient.LegacyUserPermissionsClient,
 	namespace types.NamespaceFormatter,
 	reg prometheus.Registerer,
 ) error {

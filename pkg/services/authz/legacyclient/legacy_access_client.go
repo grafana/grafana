@@ -1,20 +1,11 @@
 package legacyclient
 
 import (
-	"context"
-
 	"github.com/grafana/authlib/types"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 )
-
-// LegacyAccessClient checks legacy RBAC expressions without exposing the RPC contract.
-// The client uses its configured transport to authenticate the caller; Subject
-// identifies the identity being checked, which may differ from that caller.
-type LegacyAccessClient interface {
-	LegacyCheck(ctx context.Context, req LegacyCheckRequest) (bool, error)
-}
 
 // LegacyCheckClientSetter attaches the client after the evaluator is constructed.
 // acimpl.ProvideScopeResolverRegistry obtains the registry from AccessControl,
@@ -23,7 +14,7 @@ type LegacyAccessClient interface {
 // In contrast, legacypermissions.ProvideClient only needs the loader and config,
 // allowing constructor injection for LegacyGetUserPermissions.
 type LegacyCheckClientSetter interface {
-	SetLegacyCheckClient(client LegacyAccessClient, namespace types.NamespaceFormatter, reg prometheus.Registerer) error
+	SetLegacyCheckClient(client LegacyUserPermissionsClient, namespace types.NamespaceFormatter, reg prometheus.Registerer) error
 }
 
 type LegacyCheckRequest struct {

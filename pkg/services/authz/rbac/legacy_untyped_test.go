@@ -120,7 +120,8 @@ func TestLegacyCheckUntypedRequesterParity(t *testing.T) {
 }
 
 type untypedLegacyCheckClient struct {
-	client legacyclient.LegacyAccessClient
+	legacyclient.LegacyUserPermissionsClient
+	client legacyclient.LegacyUserPermissionsClient
 	errors []error
 }
 
