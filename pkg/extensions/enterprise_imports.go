@@ -98,7 +98,6 @@ import (
 	_ "github.com/grafana/grafana-plugin-sdk-go/backend/useragent"
 	_ "github.com/grafana/grafana-plugin-sdk-go/config"
 	_ "github.com/grafana/grafana-plugin-sdk-go/data"
-	_ "github.com/grafana/grafana-plugin-sdk-go/data/converters"
 	_ "github.com/grafana/grafana-plugin-sdk-go/data/utils/jsoniter"
 	_ "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 	_ "github.com/grafana/grafana-plugin-sdk-go/experimental/marketplace/licensing"
