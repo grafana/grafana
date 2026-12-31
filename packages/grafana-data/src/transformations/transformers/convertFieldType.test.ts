@@ -3,12 +3,49 @@ import { type Field, FieldType } from '../../types/dataFrame';
 import { mockTransformationsRegistry } from '../../utils/tests/mockTransformationsRegistry';
 
 import {
+  type ConvertFieldTypeOptions,
   ensureTimeField,
   convertFieldType,
   convertFieldTypes,
   convertFieldTypeTransformer,
   fieldToTimeField,
 } from './convertFieldType';
+
+describe('enum conversion', () => {
+  const saved = { text: ['down', 'up'], color: ['red', 'green'] };
+  const options: ConvertFieldTypeOptions = { destinationType: FieldType.enum, enumConfig: saved };
+  const field: Field = { name: 'status', type: FieldType.string, values: ['up', 'new', 'up'], config: {} };
+
+  it('keeps saved order, metadata and unknown values unchanged by default', () => {
+    const result = convertFieldType(field, options);
+    expect(result.values).toEqual([1, undefined, 1]);
+    expect(result.config.type?.enum).toEqual(saved);
+    expect(convertFieldType(field, { destinationType: FieldType.enum })).toBe(field);
+  });
+
+  it('rebuilds the mapping on refresh without modifying the saved mapping or previous output', () => {
+    const dynamic: ConvertFieldTypeOptions = { ...options, autoGenerateEnum: true };
+    const first = convertFieldType(field, dynamic);
+    const next = convertFieldType({ ...field, values: ['new', 'down'] }, dynamic);
+
+    expect(first.type).toBe(FieldType.enum);
+    expect(first.config.type?.enum).toEqual({ text: ['up', 'new'] });
+    expect(first.values).toEqual([0, 1, 0]);
+    expect(next.config.type?.enum).toEqual({ text: ['new', 'down'] });
+    expect(next.values).toEqual([0, 1]);
+    expect(field.values).toEqual(['up', 'new', 'up']);
+    expect(dynamic.enumConfig).toEqual({ text: ['down', 'up'], color: ['red', 'green'] });
+  });
+
+  it('matches raw numbers and skips missing values without a saved config', () => {
+    const result = convertFieldType(
+      { ...field, type: FieldType.number, values: [42, null, 0, 42] },
+      { destinationType: FieldType.enum, autoGenerateEnum: true }
+    );
+    expect(result.config.type?.enum?.text).toEqual(['42', '0']);
+    expect(result.values).toEqual([0, undefined, 1, 0]);
+  });
+});
 
 describe('field convert type', () => {
   it('will parse properly formatted strings to time', () => {
@@ -186,6 +223,20 @@ describe('field convert types transformer', () => {
   beforeAll(() => {
     mockTransformationsRegistry([convertFieldTypeTransformer]);
   });
+
+  it('shares automatic enum indexes across matching frames only within a refresh', () => {
+    const conversions = [{ targetField: 'status', destinationType: FieldType.enum, autoGenerateEnum: true }];
+    const first = toDataFrame({ fields: [{ name: 'status', values: ['up', 'new'] }] });
+    const second = toDataFrame({ fields: [{ name: 'status', values: ['new', 'down'] }] });
+    const [a, b] = convertFieldTypes({ conversions }, [first, second]);
+
+    expect(a.fields[0].values).toEqual([0, 1]);
+    expect(b.fields[0].values).toEqual([1, 2]);
+    expect(a.fields[0].config.type?.enum?.text).toEqual(['up', 'new', 'down']);
+    expect(b.fields[0].config.type?.enum).toEqual(a.fields[0].config.type?.enum);
+    expect(convertFieldTypes({ conversions }, [second])[0].fields[0].values).toEqual([0, 1]);
+  });
+
   it('can convert multiple fields', () => {
     const options = {
       conversions: [

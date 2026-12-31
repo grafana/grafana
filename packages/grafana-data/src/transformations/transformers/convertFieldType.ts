@@ -39,6 +39,8 @@ export interface ConvertFieldTypeOptions {
    * When converting to an enumeration, this is the target config
    */
   enumConfig?: EnumFieldConfig;
+  /** Derive enum indexes across matching fields per refresh without changing the saved mapping. */
+  autoGenerateEnum?: boolean;
 }
 
 export const convertFieldTypeTransformer: SynchronousDataTransformerInfo<ConvertFieldTypeTransformerOptions> = {
@@ -79,10 +81,12 @@ export function convertFieldTypes(options: ConvertFieldTypeTransformerOptions, f
       continue;
     }
     const matches = fieldMatchers.get(FieldMatcherID.byName).get(conversion.targetField);
+    const autoEnum =
+      conversion.destinationType === FieldType.enum && conversion.autoGenerateEnum ? createAutoEnum() : undefined;
     for (const frame of framesCopy) {
       frame.fields = frame.fields.map((field) => {
         if (matches(field, frame, framesCopy)) {
-          return convertFieldType(field, conversion);
+          return autoEnum ? fieldToEnumField(field, conversion, autoEnum) : convertFieldType(field, conversion);
         }
         return field;
       });
@@ -111,7 +115,7 @@ export function convertFieldType(field: Field, opts: ConvertFieldTypeOptions): F
     case FieldType.boolean:
       return fieldToBooleanField(field);
     case FieldType.enum:
-      return fieldToEnumField(field, opts.enumConfig);
+      return fieldToEnumField(field, opts);
     case FieldType.other:
       return fieldToComplexField(field);
     default:
@@ -289,20 +293,31 @@ function ensureTimeFieldWithTimeZone(field: Field, dateFormat?: string, timeZone
   return fieldToTimeFieldWithTimeZone(field, dateFormat, timeZone);
 }
 
-function fieldToEnumField(field: Field, config?: EnumFieldConfig): Field {
-  const enumConfig = { ...config };
-  const enumValues = field.values.slice();
+function createAutoEnum() {
+  return { lookup: new Map<unknown, number>(), text: [] as string[] };
+}
 
-  // Create lookup map based on existing enum config text values, if none exist return field as is
-  const lookup = new Map<unknown, number>();
-  if (enumConfig.text && enumConfig.text.length > 0) {
-    for (let i = 0; i < enumConfig.text.length; i++) {
-      lookup.set(enumConfig.text[i], i);
+function fieldToEnumField(field: Field, opts: ConvertFieldTypeOptions, autoEnum = createAutoEnum()): Field {
+  const { lookup, text } = autoEnum;
+  let enumConfig: EnumFieldConfig;
+  if (opts.autoGenerateEnum) {
+    // Match raw values before formatting labels so numbers and booleans keep their identity.
+    for (const value of field.values) {
+      if (value != null && !lookup.has(value)) {
+        lookup.set(value, lookup.size);
+        text.push(String(value));
+      }
     }
+    enumConfig = { text };
   } else {
-    return field;
+    if (!opts.enumConfig?.text?.length) {
+      return field;
+    }
+    enumConfig = { ...opts.enumConfig };
+    opts.enumConfig.text.forEach((value, index) => lookup.set(value, index));
   }
 
+  const enumValues = field.values.slice();
   // Convert field values to enum indexes
   for (let i = 0; i < enumValues.length; i++) {
     const value = enumValues[i];
