@@ -10,15 +10,14 @@ interface ChangeVariableTypeActionHelperProps {
 }
 
 export function changeVariableType({ source, oldVariable, newVariable }: ChangeVariableTypeActionHelperProps) {
-  const varsBeforeChange = [...source.state.variables];
-  const variableIndex = varsBeforeChange.indexOf(oldVariable);
-
-  if (variableIndex === -1) {
+  if (!source.state.variables.includes(oldVariable)) {
     throw new Error('Variable not found in source set');
   }
 
-  const varsAfterChange = [...varsBeforeChange];
-  varsAfterChange[variableIndex] = newVariable;
+  // Both directions swap in place in the current list: opting in to a global or folder variable
+  // changes the list without an undo step, so a snapshot from before the change would drop it.
+  const replace = (from: SceneVariable, to: SceneVariable) =>
+    source.setState({ variables: source.state.variables.map((v) => (v === from ? to : v)) });
 
   edit({
     meta: { actionId: 'variable.changeType' },
@@ -27,10 +26,10 @@ export function changeVariableType({ source, oldVariable, newVariable }: ChangeV
     addedObject: newVariable,
     removedObject: oldVariable,
     perform() {
-      source.setState({ variables: varsAfterChange });
+      replace(oldVariable, newVariable);
     },
     undo() {
-      source.setState({ variables: varsBeforeChange });
+      replace(newVariable, oldVariable);
     },
   });
 }
