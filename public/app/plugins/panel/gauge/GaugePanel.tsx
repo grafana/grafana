@@ -7,19 +7,20 @@ import {
   getDisplayProcessor,
   getDisplayValueAlignmentFactors,
   getFieldDisplayValues,
+  type PanelNotice,
   type PanelProps,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { PanelDataErrorView } from '@grafana/runtime';
 import {
   DataLinksContextMenu,
-  Stack,
   useStyles2,
   useTheme2,
   VizRepeater,
   type VizRepeaterRenderValueProps,
 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
+import { usePanelNotices } from '@grafana/ui/unstable';
 
 import { RadialGauge } from './RadialGauge/RadialGauge';
 import { type Options } from './panelcfg.gen';
@@ -73,33 +74,74 @@ export function GaugePanel({
     });
   }, [data, fieldConfig, options.reduceOptions, options.sparkline, replaceVariables, timeZone, theme]);
 
-  const renderValue = useMemo(() => renderValueFactory(options), [options]);
+  const rawNeutral = typeof options.neutral === 'string' ? replaceVariables(options.neutral).trim() : options.neutral;
+  const numeric = rawNeutral == null || rawNeutral === '' ? undefined : Number(rawNeutral);
+  const neutral = Number.isFinite(numeric) ? numeric : undefined;
+  const invalidNeutral = numeric !== undefined && neutral === undefined;
+  const notices = useMemo<PanelNotice[]>(() => {
+    if (!invalidNeutral) {
+      return [];
+    }
+
+    return [
+      {
+        id: 'invalid-neutral',
+        severity: 'warning',
+        text: t('gauge.invalid-neutral', 'Neutral value must be a single finite number. Using the gauge minimum.'),
+      },
+    ];
+  }, [invalidNeutral]);
+  const panelNotices = usePanelNotices(notices);
+  const renderValue = useMemo(() => renderValueFactory({ ...options, neutral }), [options, neutral]);
 
   if (values[0]?.display?.text === 'No data') {
     return <PanelDataErrorView panelId={id} fieldConfig={fieldConfig} data={data} needsNumberField />;
   }
 
+  const inlineNotice = !panelNotices && notices[0];
+  const warningHeight = inlineNotice ? Math.min(24, height) : 0;
+  const chartHeight = height - warningHeight;
+
   return (
-    <Stack direction="row" justifyContent="center" alignItems="center" height={'100%'}>
-      <VizRepeater
-        getValues={() => values}
-        renderValue={renderValue}
-        width={width}
-        height={height}
-        source={data}
-        autoGrid={true}
-        itemSpacing={16}
-        renderCounter={renderCounter}
-        orientation={options.orientation}
-        minVizHeight={options.sizing === 'auto' ? 0 : options.minVizHeight}
-        minVizWidth={options.sizing === 'auto' ? 0 : options.minVizWidth}
-        getAlignmentFactors={getDisplayValueAlignmentFactors}
-      />
-    </Stack>
+    <div style={{ width, height }}>
+      {inlineNotice && (
+        <div
+          role="alert"
+          title={inlineNotice.text}
+          style={{
+            height: warningHeight,
+            lineHeight: `${warningHeight}px`,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {inlineNotice.text}
+        </div>
+      )}
+      {chartHeight > 0 && (
+        <div style={{ height: chartHeight }}>
+          <VizRepeater
+            getValues={() => values}
+            renderValue={renderValue}
+            width={width}
+            height={chartHeight}
+            source={data}
+            autoGrid={true}
+            itemSpacing={16}
+            renderCounter={renderCounter}
+            orientation={options.orientation}
+            minVizHeight={options.sizing === 'auto' ? 0 : options.minVizHeight}
+            minVizWidth={options.sizing === 'auto' ? 0 : options.minVizWidth}
+            getAlignmentFactors={getDisplayValueAlignmentFactors}
+          />
+        </div>
+      )}
+    </div>
   );
 }
 
-const renderValueFactory = (options: Options) => {
+const renderValueFactory = (options: Omit<Options, 'neutral'> & { neutral?: number }) => {
   const renderRadialGauge = (
     {
       width,
@@ -184,4 +226,5 @@ const getDataLinkMenuWrapperStyles = () =>
     cursor: 'context-menu',
     background: 'none',
     border: 'none',
+    padding: 0,
   });

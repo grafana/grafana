@@ -13,16 +13,35 @@ import {
   VizOrientation,
 } from '@grafana/data';
 import { BarGaugeSizing } from '@grafana/schema';
+import { usePanelNotices } from '@grafana/ui/unstable';
 
 import { getPanelProps } from '../test-utils';
 
 import { GaugePanel } from './GaugePanel';
 import { defaultOptions, type Options } from './panelcfg.gen';
 
+jest.mock('@grafana/ui/unstable', () => ({
+  ...jest.requireActual('@grafana/ui/unstable'),
+  usePanelNotices: jest.fn(() => ({})),
+}));
+
 jest.mock('./RadialGauge/RadialGauge', () => ({
-  RadialGauge: ({ values: [value] }: { values: FieldDisplay[] }) => (
+  RadialGauge: ({
+    values: [value],
+    neutral,
+    width,
+    height,
+  }: {
+    values: FieldDisplay[];
+    neutral?: number;
+    width: number;
+    height: number;
+  }) => (
     <div
       data-testid="radial-gauge"
+      data-width={width}
+      data-height={height}
+      data-neutral={neutral}
       data-min={value.field.min}
       data-max={value.field.max}
       data-percent={value.display.percent}
@@ -46,8 +65,8 @@ function createNumericFrame(values = [42], fieldConfig = {}): DataFrame {
   });
 }
 
-function renderGaugePanel(optionsOverrides?: Partial<Options>, dataOverrides?: Partial<{ series: DataFrame[] }>) {
-  const props = getPanelProps<Options>(
+function getGaugeProps(optionsOverrides?: Partial<Options>, dataOverrides?: Partial<{ series: DataFrame[] }>) {
+  return getPanelProps<Options>(
     { ...defaultPanelOptions, ...optionsOverrides },
     {
       data: {
@@ -60,7 +79,10 @@ function renderGaugePanel(optionsOverrides?: Partial<Options>, dataOverrides?: P
       replaceVariables: (v: string) => v,
     }
   );
-  return render(<GaugePanel {...props} />);
+}
+
+function renderGaugePanel(optionsOverrides?: Partial<Options>, dataOverrides?: Partial<{ series: DataFrame[] }>) {
+  return render(<GaugePanel {...getGaugeProps(optionsOverrides, dataOverrides)} />);
 }
 
 describe('GaugePanel', () => {
@@ -69,6 +91,81 @@ describe('GaugePanel', () => {
 
     expect(screen.getByTestId('radial-gauge')).toBeInTheDocument();
   });
+
+  it.each([0, -12.5, '3.75'])('uses a numeric neutral value of %s', (neutral) => {
+    renderGaugePanel({ neutral });
+
+    expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', String(neutral));
+    expect(usePanelNotices).toHaveBeenLastCalledWith([]);
+  });
+
+  it('updates neutral when the dashboard variable changes', () => {
+    const props = getGaugeProps({ neutral: '${target}' });
+    let target = ' -2.5 ';
+    props.replaceVariables = (value) => (value === '${target}' ? target : value);
+    const { rerender } = render(<GaugePanel {...props} />);
+
+    expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', '-2.5');
+
+    target = '0';
+    rerender(<GaugePanel {...props} renderCounter={2} />);
+
+    expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', '0');
+  });
+
+  it.each([undefined, '', '  '])('uses the minimum without warning for neutral %s', (neutral) => {
+    renderGaugePanel({ neutral });
+
+    expect(screen.getByTestId('radial-gauge')).not.toHaveAttribute('data-neutral');
+    expect(usePanelNotices).toHaveBeenLastCalledWith([]);
+  });
+
+  it('reserves only the inline warning height and restores the full gauge when corrected', () => {
+    jest.mocked(usePanelNotices).mockReturnValueOnce(undefined).mockReturnValueOnce(undefined);
+    const props = { ...getGaugeProps({ neutral: 'invalid' }), width: 160, height: 100 };
+    const { rerender } = render(<GaugePanel {...props} />);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Neutral value must be a single finite number');
+    expect(alert).toHaveStyle({ height: '24px', whiteSpace: 'nowrap', overflow: 'hidden' });
+    const gauge = screen.getByTestId('radial-gauge');
+    expect(gauge).not.toHaveAttribute('data-neutral');
+    expect(gauge).toHaveAttribute('data-width', '160');
+    expect(gauge).toHaveAttribute('data-height', '76');
+
+    rerender(<GaugePanel {...props} options={{ ...props.options, neutral: 0 }} renderCounter={2} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-height', '100');
+  });
+
+  it('bounds the inline warning when there is no room for the gauge', () => {
+    jest.mocked(usePanelNotices).mockReturnValueOnce(undefined);
+    render(<GaugePanel {...getGaugeProps({ neutral: 'invalid' })} width={32} height={12} />);
+
+    expect(screen.getByRole('alert')).toHaveStyle({ height: '12px' });
+    expect(screen.queryByTestId('radial-gauge')).not.toBeInTheDocument();
+  });
+
+  it.each(['$target', '12ms', '1,2', 'Infinity', 'NaN'])(
+    'falls back to the gauge minimum when neutral resolves to "%s"',
+    (target) => {
+      const props = getGaugeProps({ neutral: '$target' });
+      props.replaceVariables = (value) => (value === '$target' ? target : value);
+      const { rerender } = render(<GaugePanel {...props} />);
+
+      expect(screen.getByTestId('radial-gauge')).not.toHaveAttribute('data-neutral');
+      expect(usePanelNotices).toHaveBeenLastCalledWith([
+        { id: 'invalid-neutral', severity: 'warning', text: expect.stringContaining('Using the gauge minimum') },
+      ]);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-height', String(props.height));
+
+      props.replaceVariables = (value) => (value === '$target' ? '0' : value);
+      rerender(<GaugePanel {...props} renderCounter={2} />);
+      expect(usePanelNotices).toHaveBeenLastCalledWith([]);
+      expect(screen.getByTestId('radial-gauge')).toHaveAttribute('data-neutral', '0');
+    }
+  );
 
   it('uses the displayed counts for the automatic gauge range', () => {
     renderGaugePanel(
@@ -129,9 +226,11 @@ describe('GaugePanel', () => {
     const valueField = frameWithLinks.fields[0];
     valueField.getLinks = getLinksSupplier(frameWithLinks, valueField, {}, (v) => v);
 
-    renderGaugePanel(undefined, { series: [frameWithLinks] });
+    const { container } = renderGaugePanel(undefined, { series: [frameWithLinks] });
 
-    expect(screen.getByTestId('radial-gauge')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /data links/i })).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: /data links/i });
+    expect(button).toContainElement(screen.getByTestId('radial-gauge'));
+    expect(button).toHaveStyle({ padding: '0px' });
+    expect(container.firstElementChild).not.toHaveStyle({ overflow: 'hidden' });
   });
 });

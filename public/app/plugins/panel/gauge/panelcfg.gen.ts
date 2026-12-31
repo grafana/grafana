@@ -31,7 +31,7 @@ export interface Options extends common.SingleStatBaseOptions {
   endpointMarker?: ('point' | 'glow' | 'none');
   minVizHeight: number;
   minVizWidth: number;
-  neutral?: number;
+  neutral?: (number | string);
   segmentCount: number;
   segmentSpacing: number;
   shape: ('circle' | 'gauge');

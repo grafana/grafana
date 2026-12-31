@@ -1,7 +1,7 @@
 import { PanelPlugin } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { BarGaugeSizing, VizOrientation } from '@grafana/schema';
-import { commonOptionsBuilder } from '@grafana/ui';
+import { commonOptionsBuilder, Input } from '@grafana/ui';
 
 import { addOrientationOption, addStandardDataReduceOptions } from '../stat/common';
 
@@ -159,15 +159,36 @@ export const plugin = new PanelPlugin<Options>(GaugePanel)
       defaultValue: defaultOptions.textMode,
     });
 
-    builder.addNumberInput({
+    builder.addCustomEditor({
+      id: 'neutral',
       path: 'neutral',
       name: t('gauge.config.neutral.title', 'Neutral value'),
-      description: t('gauge.config.neutral.description', 'Leave empty to use Min as neutral point'),
+      description: t(
+        'gauge.config.neutral.description',
+        'Enter a number or a dashboard variable. Leave empty to use Min as the neutral point.'
+      ),
       category,
-      settings: {
-        placeholder: t('gauge.config.neutral.placeholder', 'none'),
-        step: 1,
-      },
+      editor: ({ value, onChange, item }) => (
+        <Input
+          key={value}
+          aria-label={item.name}
+          defaultValue={value}
+          placeholder={t('gauge.config.neutral.placeholder', 'none')}
+          onBlur={(event) => {
+            const text = event.currentTarget.value.trim();
+            const numeric = Number(text.replace(',', '.'));
+            const next = text === '' ? undefined : Number.isFinite(numeric) ? numeric : text;
+            if (next !== value) {
+              onChange(next);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.currentTarget.blur();
+            }
+          }}
+        />
+      ),
     });
 
     builder.addBooleanSwitch({

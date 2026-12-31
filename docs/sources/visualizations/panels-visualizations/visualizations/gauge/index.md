@@ -156,7 +156,9 @@ Adjust how the gauge is displayed.
 By default, the starting value of a gauge is the minimum value, not zero.
 You can change the starting value from which every gauge will be filled when you don't want it to be the minimum value.
 This option is especially useful in cases where the range of data values includes negative numbers.
-If you leave this empty, Grafana uses the configured minimum value.
+Enter a number or a dashboard variable such as `$target`.
+Grafana uses the gauge minimum if you leave the field empty or the variable resolves to an empty value.
+If the entry or variable resolves to a nonempty value that isn't a single finite number, Grafana displays a warning and uses the gauge minimum.
 
 For example, you want to display the storage of several batteries and the power range is from -2.5 kW (discharging) to 2.5 kW.
 When the minimum value is used as the starting point for the gauges, the visualization looks like this:
