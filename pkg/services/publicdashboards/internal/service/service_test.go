@@ -561,6 +561,37 @@ func TestIntegrationGetPublicDashboardForView(t *testing.T) {
 	}
 }
 
+func TestGetPublicDashboardForViewWithoutTimepicker(t *testing.T) {
+	const accessToken = "abc123"
+
+	for name, dashboardJSON := range map[string]string{
+		"timepicker is missing": `{"schemaVersion": 42, "panels": []}`,
+		"timepicker is null":    `{"schemaVersion": 42, "panels": [], "timepicker": null}`,
+	} {
+		for _, timeSelectionEnabled := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s and timeSelectionEnabled is %t", name, timeSelectionEnabled), func(t *testing.T) {
+				data, err := simplejson.NewJson([]byte(dashboardJSON))
+				require.NoError(t, err)
+
+				fakeStore := &publicdashboards.FakePublicDashboardStore{}
+				fakeStore.On("FindByAccessToken", mock.Anything, mock.Anything).
+					Return(&models.PublicDashboard{AccessToken: accessToken, IsEnabled: true, TimeSelectionEnabled: timeSelectionEnabled}, nil)
+				fakeDashboardService := &dashboards.FakeDashboardService{}
+				fakeDashboardService.On("GetDashboard", mock.Anything, mock.Anything, mock.Anything).
+					Return(&dashboards.Dashboard{UID: "mydashboard", Data: data}, nil)
+				service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, fakeStore, fakeDashboardService, nil)
+
+				result, err := service.GetPublicDashboardForView(t.Context(), accessToken)
+				require.NoError(t, err)
+
+				hidden, err := result.Dashboard.GetPath("timepicker", "hidden").Bool()
+				require.NoError(t, err)
+				assert.Equal(t, !timeSelectionEnabled, hidden)
+			})
+		}
+	}
+}
+
 func TestIntegrationGetPublicDashboard(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
