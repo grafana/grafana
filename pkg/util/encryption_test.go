@@ -1,6 +1,8 @@
 package util
 
 import (
+	"crypto/aes"
+	"encoding/base64"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -45,5 +47,19 @@ func TestEncryption(t *testing.T) {
 		decrypted, err := Decrypt(encrypted, "1234")
 		require.NoError(t, err)
 		assert.Equal(t, "my very secret secret key", string(decrypted))
+	})
+
+	t.Run("decrypting truncated payloads returns an error instead of panicking", func(t *testing.T) {
+		// Shorter than salt + IV for the legacy CFB format.
+		_, err := Decrypt(make([]byte, saltLength+aes.BlockSize-1), "1234")
+		require.Error(t, err)
+
+		// Valid GCM algorithm prefix, but shorter than salt + nonce.
+		payload := []byte{'*'}
+		payload = append(payload, []byte(base64.RawStdEncoding.EncodeToString([]byte(aesGcm)))...)
+		payload = append(payload, '*')
+		payload = append(payload, make([]byte, saltLength+12-1)...) // 12 is the GCM nonce size
+		_, err = Decrypt(payload, "1234")
+		require.Error(t, err)
 	})
 }
