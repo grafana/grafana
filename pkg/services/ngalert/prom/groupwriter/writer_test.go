@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
@@ -222,6 +223,29 @@ func TestReplaceGroups(t *testing.T) {
 		require.Error(t, w.ReplaceGroups(userContext(t), orgID, []*models.AlertRuleGroup{group("g", 60, broken)}, convertedManager, ""))
 		require.Empty(t, clients.Ops)
 		require.Equal(t, models.RuleTypeRecording, stored(store)["x"].Type())
+	})
+
+	t.Run("a sequence that is being deleted is a conflict", func(t *testing.T) {
+		w, clients, _ := setup(t)
+		g := group("g", 60, rec, alert)
+		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{g}, convertedManager, ""))
+		now := metav1.Now()
+		clients.Sequences[seqName].DeletionTimestamp = &now
+		clients.Ops = nil
+
+		t.Run("before the group is written", func(t *testing.T) {
+			err := w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 120, rec, alert)}, convertedManager, "")
+			require.True(t, apierrors.IsConflict(err), "got %v", err)
+			require.Empty(t, clients.Ops)
+		})
+
+		t.Run("when the deletion starts while the group is written", func(t *testing.T) {
+			c, err := w.clientsFor(orgID)
+			require.NoError(t, err)
+			err = w.reconcileSequence(t.Context(), c, orgID, g, models.ProvenanceConvertedPrometheus)
+			require.True(t, apierrors.IsConflict(err), "got %v", err)
+			require.Empty(t, clients.Ops)
+		})
 	})
 
 	t.Run("a failure to shrink the sequence leaves the rules", func(t *testing.T) {

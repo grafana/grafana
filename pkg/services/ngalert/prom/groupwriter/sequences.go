@@ -2,6 +2,7 @@ package groupwriter
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 // trimSequence removes the rules that the group no longer contains, as the same kind, from its sequence.
 // A rule UID is derived from the rule's position, so a re-import can turn it into the other kind.
 func (w *Writer) trimSequence(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup) error {
-	seq, err := c.sequences.Get(ctx, resource.Identifier{Namespace: c.namespace, Name: SequenceUID(orgID, g.FolderUID, g.Title)})
+	seq, err := getSequence(ctx, c, orgID, g)
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
@@ -51,7 +52,7 @@ func (w *Writer) reconcileSequence(ctx context.Context, c *clients, orgID int64,
 		AlertRules:     alerting,
 	}
 
-	seq, err := c.sequences.Get(ctx, resource.Identifier{Namespace: c.namespace, Name: name})
+	seq, err := getSequence(ctx, c, orgID, g)
 	if apierrors.IsNotFound(err) {
 		seq = &v1beta1.RuleSequence{
 			ObjectMeta: metav1.ObjectMeta{
@@ -79,6 +80,18 @@ func (w *Writer) reconcileSequence(ctx context.Context, c *clients, orgID int64,
 	}
 	_, err = c.sequences.Update(ctx, seq, resource.UpdateOptions{ResourceVersion: seq.ResourceVersion})
 	return err
+}
+
+// getSequence returns a conflict if the group's sequence is being deleted, since writes to it would be lost.
+func getSequence(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup) (*v1beta1.RuleSequence, error) {
+	seq, err := c.sequences.Get(ctx, resource.Identifier{Namespace: c.namespace, Name: SequenceUID(orgID, g.FolderUID, g.Title)})
+	if err != nil {
+		return nil, err
+	}
+	if seq.GetDeletionTimestamp() != nil {
+		return nil, apierrors.NewApplyConflict(nil, fmt.Sprintf("group %q is still being deleted, try again", g.Title))
+	}
+	return seq, nil
 }
 
 func deleteSequence(ctx context.Context, c *clients, name string) error {
