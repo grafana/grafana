@@ -52,6 +52,28 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    attributes:
+      label: How did you find this?
+      description: This helps us route the issue to the right people. All sources are welcome.
+      options:
+        - While using Grafana
+        - While reading or developing against the source code
+        - Static analysis, fuzzing, or a security scanner
+        - AI-assisted code review or an AI agent
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    attributes:
+      label: Have you reproduced this on a running Grafana instance?
+      options:
+        - "Yes"
+        - "No, identified from the code only"
+    validations:
+      required: true
+
   - type: textarea
     attributes:
       label: Is the bug inside a dashboard panel?
