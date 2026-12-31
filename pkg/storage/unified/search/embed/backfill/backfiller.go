@@ -597,17 +597,24 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 		return item, nil
 	}
 
+	folderUID := embed.FolderUIDFromValue(iter.Value())
+	if err := embed.ValidateFolderUID(folderUID); err != nil {
+		b.skipPermanentItem("extract", namespace, group, res, name, err)
+		item.status = "skipped_permanent_error"
+		return item, nil
+	}
+
 	// Storage errors fail the job so the next backfill run retries this item, unlike permanent Extract errors.
-	folderTitle, err := b.resolveFolderTitle(ctx, namespace, iter.Value())
+	folderTitle, err := b.resolveFolderTitle(ctx, namespace, folderUID)
 	if err != nil {
 		return item, fmt.Errorf("resolve folder title %s/%s: %w", namespace, name, err)
 	}
 
-	items, err := builder.Extract(ctx, item.key, iter.Value(), folderTitle)
+	items, err := embed.ExtractPreparedItems(ctx, builder.Builder, item.key, iter.Value(), folderTitle)
 	if errors.Is(err, embed.ErrSkip) {
 		if exists {
 			item.action = backfillUpdateFolder
-			item.folder = embed.FolderUIDFromValue(iter.Value())
+			item.folder = folderUID
 		}
 		item.status = "skipped_extract"
 		return item, nil
@@ -617,9 +624,6 @@ func (b *VectorBackfiller) prepareBackfillItem(ctx context.Context, job vector.B
 		b.skipPermanentItem("extract", namespace, group, res, name, err)
 		item.status = "skipped_permanent_error"
 		return item, nil
-	}
-	if resCap := builder.MaxItemsPerResource(); resCap > 0 && len(items) > resCap {
-		items = items[:resCap]
 	}
 	item.items = items
 	if len(items) == 0 {
@@ -768,9 +772,8 @@ func identicalContent(stored map[string]string, extracted []embed.Item) bool {
 	return true
 }
 
-// resolveFolderTitle resolves the value's folder annotation to a title via the per-run cache.
-func (b *VectorBackfiller) resolveFolderTitle(ctx context.Context, namespace string, value []byte) (string, error) {
-	folderUID := embed.FolderUIDFromValue(value)
+// resolveFolderTitle resolves a folder annotation to a title via the per-run cache.
+func (b *VectorBackfiller) resolveFolderTitle(ctx context.Context, namespace, folderUID string) (string, error) {
 	if folderUID == "" {
 		return "", nil
 	}

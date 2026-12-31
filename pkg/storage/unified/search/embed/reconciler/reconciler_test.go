@@ -506,6 +506,152 @@ func TestReconciler_PartialReembed_NoChangeSkipsWrite(t *testing.T) {
 	assert.Empty(t, vec.delsubs, "nothing deleted")
 }
 
+func TestReconciler_RemovesNULFromExtractedContentBeforeEmbedding(t *testing.T) {
+	vec := newFakeVector()
+	s, provider := newReconciler(t, &fakeStorage{}, vec)
+	value := minimalDashboard("dash-1", "Dash 1")
+	var dashboard map[string]any
+	require.NoError(t, json.Unmarshal(value, &dashboard))
+	dashboard["panels"].([]any)[0].(map[string]any)["description"] = "CPU\x00 usage"
+	dashboard["panels"].([]any)[0].(map[string]any)["targets"] = []any{map[string]any{"expr": "sum(rate(cpu\x00_total[5m]))"}}
+	value, err := json.Marshal(dashboard)
+	require.NoError(t, err)
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, value))
+	s.sweep(t.Context())
+	require.Equal(t, 1, provider.calls)
+	require.Equal(t, [][]string{{"Dash 1 → CPU → CPU usage\nsum(rate(cpu_total[5m]))"}}, provider.texts)
+	require.Len(t, vec.upserts, 1)
+	require.NotContains(t, vec.upserts[0][0].Content, "\x00")
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, value))
+	s.sweep(t.Context())
+	require.Equal(t, 1, provider.calls)
+	require.Len(t, vec.upserts, 1)
+}
+
+type invalidLaterBuilder struct {
+	embed.Builder
+	invalid bool
+}
+
+func (b *invalidLaterBuilder) Extract(ctx context.Context, key *resourcepb.ResourceKey, value []byte, folderTitle string) ([]embed.Item, error) {
+	items, err := b.Builder.Extract(ctx, key, value, folderTitle)
+	if err == nil && b.invalid {
+		items = append(items, embed.Item{UID: key.Name, Title: "other", Content: "other", Subresource: "panel/2", Metadata: json.RawMessage(`{"private":"bad\u0000"}`)})
+	}
+	return items, err
+}
+
+func TestReconciler_InvalidLaterItemPreservesRowsAndRetriesCorrectedRevision(t *testing.T) {
+	builder := &invalidLaterBuilder{Builder: dashboard.New()}
+	vec := newFakeVector()
+	s := newReconcilerWithBuilders(t, &fakeStorage{}, vec, builder)
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash", 100, minimalDashboard("dash", "Before")))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	prior := vec.storedState[subsKey("ns", testModel, dashRes, "dash")]["panel/1"]
+	builder.invalid = true
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash", 200, minimalDashboard("dash", "After")))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	require.Empty(t, vec.metaWrites)
+	require.Empty(t, vec.delsubs)
+	require.Equal(t, prior, vec.storedState[subsKey("ns", testModel, dashRes, "dash")]["panel/1"])
+	require.Equal(t, 1, retryCount(s))
+	builder.invalid = false
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash", 300, minimalDashboard("dash", "After")))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 2)
+	require.Zero(t, retryCount(s))
+}
+
+type metadataOnlyThenInvalidBuilder struct {
+	fakeBuilder
+	invalid bool
+}
+
+func (b *metadataOnlyThenInvalidBuilder) Extract(_ context.Context, key *resourcepb.ResourceKey, value []byte, _ string) ([]embed.Item, error) {
+	title := "Before"
+	metadata := json.RawMessage(`{"state":"before"}`)
+	if string(value) == "after" {
+		title = "After"
+		metadata = json.RawMessage(`{"state":"after"}`)
+	}
+	items := []embed.Item{{UID: key.Name, Title: title, Content: "stable content", Metadata: metadata, Folder: "original-folder"}}
+	if b.invalid {
+		items = append(items, embed.Item{UID: key.Name, Subresource: "part/2", Title: "bad", Content: "bad", Metadata: json.RawMessage(`{"same":"bad\u0000","same":"ok"}`)})
+	}
+	return items, nil
+}
+
+func TestReconciler_InvalidLaterItemBlocksMetadataOnlyWrite(t *testing.T) {
+	builder := &metadataOnlyThenInvalidBuilder{fakeBuilder: fakeBuilder{group: "example.test", resource: "records"}}
+	vec := newFakeVector()
+	vec.latestRV = snowflakeRV(50)
+	provider := &fakeText{dim: 4}
+	s, err := New(Options{Storage: &fakeStorage{}, VectorBackend: vec, BatchEmbedder: embedder.NewBatchEmbedder(*newFakeEmbedder(provider)), Builders: []embed.Builder{builder}})
+	require.NoError(t, err)
+	add := func(rv int64, value string) {
+		addStoredEvent(t, s, &reconcileEvent{action: resourcepb.WatchEvent_MODIFIED, group: builder.group, resource: builder.resource, namespace: "ns", name: "record", rv: snowflakeRV(rv), value: []byte(value)})
+		s.sweep(t.Context())
+	}
+	add(100, "before")
+	require.Equal(t, 1, provider.calls)
+	require.Len(t, vec.upserts, 1)
+	key := subsKey("ns", testModel, builder.resource, "record")
+	before := vec.storedState[key][""]
+	require.Equal(t, "original-folder", vec.storedFolder[key])
+
+	builder.invalid = true
+	add(200, "after")
+	require.Equal(t, 1, provider.calls)
+	require.Len(t, vec.upserts, 1)
+	require.Empty(t, vec.metaWrites)
+	require.Empty(t, vec.delsubs)
+	require.Equal(t, before, vec.storedState[key][""])
+	require.Equal(t, "original-folder", vec.storedFolder[key])
+	require.Equal(t, 1, retryCount(s))
+
+	builder.invalid = false
+	add(300, "after")
+	require.Equal(t, 1, provider.calls)
+	require.Len(t, vec.upserts, 1)
+	require.Len(t, vec.metaWrites, 1)
+	require.Equal(t, "After", vec.metaWrites[0][0].Title)
+	require.JSONEq(t, `{"state":"after"}`, string(vec.metaWrites[0][0].Metadata))
+	require.Zero(t, retryCount(s))
+}
+
+func TestReconciler_InvalidFolderAnnotationCannotRefreshSkippedResource(t *testing.T) {
+	vec := newFakeVector()
+	key := subsKey("ns", testModel, dashRes, "skip")
+	vec.storedSubs[key] = map[string]string{"panel/1": "old"}
+	vec.storedFolder[key] = "original-folder"
+	s := newReconcilerWithBuilders(t, &fakeStorage{}, vec, skippingBuilder{dashboard.New()})
+	value, err := json.Marshal(map[string]any{"uid": "skip", "title": "Title", "metadata": map[string]any{"annotations": map[string]any{"grafana.app/folder": "bad\x00folder"}}})
+	require.NoError(t, err)
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "skip", 100, value))
+	s.sweep(t.Context())
+	require.Equal(t, "original-folder", vec.storedFolder[key])
+	require.Equal(t, 1, retryCount(s))
+	require.Empty(t, vec.upserts)
+}
+
+func TestReconciler_StructuredTitleFailureExhaustsRetriesAndCorrectedRevisionEmbeds(t *testing.T) {
+	vec := newFakeVector()
+	s, provider := newReconciler(t, &fakeStorage{}, vec)
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash", 100, minimalDashboard("dash", "bad\x00title")))
+	for range maxEventAttempts {
+		s.sweep(t.Context())
+	}
+	require.Zero(t, provider.calls)
+	require.Empty(t, vec.upserts)
+	require.Zero(t, retryCount(s))
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash", 200, minimalDashboard("dash", "corrected")))
+	s.sweep(t.Context())
+	require.Equal(t, 1, provider.calls)
+	require.Len(t, vec.upserts, 1)
+}
+
 func TestReconciler_PublishingDraftRefreshesUnchangedPanelsWithoutEmbedding(t *testing.T) {
 	vec := newFakeVector()
 	s, provider := newReconciler(t, &fakeStorage{}, vec)
