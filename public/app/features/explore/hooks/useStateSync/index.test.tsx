@@ -9,6 +9,7 @@ import {
   type DataQuery,
   type DataSourceApi,
   type DataSourceRef,
+  LogsSortOrder,
   type ScopedVars,
   type UrlQueryMap,
 } from '@grafana/data';
@@ -18,7 +19,7 @@ import { MIXED_DATASOURCE_NAME } from 'app/plugins/datasource/mixed/MixedDataSou
 import { configureStore } from 'app/store/configureStore';
 
 import { makeDatasourceSetup } from '../../spec/helper/setup';
-import { updateEditSavedQueryRefAction } from '../../state/explorePane';
+import { changeCompactMode, changePanelState, updateEditSavedQueryRefAction } from '../../state/explorePane';
 import { splitClose, splitOpen } from '../../state/main';
 
 import { useStateSync } from './';
@@ -604,6 +605,82 @@ describe('useStateSync', () => {
 
     await waitFor(async () => {
       expect(location.getHistory()).toHaveLength(3);
+    });
+  });
+
+  describe('when a panel changes its state in the URL', () => {
+    const setupPane = async () => {
+      const { store, location, rerender } = setup({
+        queryParams: {
+          panes: JSON.stringify({
+            one: {
+              datasource: 'loki-uid',
+              queries: [{ expr: 'a', datasource: { uid: 'loki-uid', type: 'logs' }, refId: 'A' }],
+            },
+          }),
+          schemaVersion: 1,
+        },
+      });
+
+      await waitFor(() => {
+        expect(store.getState().explore.panes['one']?.datasourceInstance?.uid).toBe('loki-uid');
+      });
+
+      // Explore gets its own URL back.
+      rerender({ children: null, params: location.getSearchObject() });
+      expect(location.getHistory().length).toBe(1);
+
+      return { store, location };
+    };
+
+    it('replaces the history entry for the display options of the logs panel', async () => {
+      const { store, location } = await setupPane();
+
+      // The logs panel does this when it appears.
+      act(() => {
+        store.dispatch(changePanelState('one', 'logs', { sortOrder: LogsSortOrder.Descending }));
+      });
+
+      await waitFor(() => {
+        expect(location.getSearchObject().panes).toContain('"sortOrder":"Descending"');
+      });
+      expect(location.getHistory().length).toBe(1);
+
+      // And this when it disappears.
+      act(() => {
+        store.dispatch(changePanelState('one', 'logs', { sortOrder: undefined }));
+      });
+
+      await waitFor(() => {
+        expect(location.getSearchObject().panes).not.toContain('sortOrder');
+      });
+      expect(location.getHistory().length).toBe(1);
+    });
+
+    it('adds a history entry when something else changes as well', async () => {
+      const { store, location } = await setupPane();
+
+      act(() => {
+        store.dispatch(changePanelState('one', 'logs', { sortOrder: LogsSortOrder.Descending }));
+        store.dispatch(changeCompactMode('one', true));
+      });
+
+      await waitFor(() => {
+        expect(location.getHistory().length).toBe(2);
+      });
+      expect(location.getSearchObject().panes).toContain('"sortOrder":"Descending"');
+    });
+
+    it('adds a history entry for the state of the trace view', async () => {
+      const { store, location } = await setupPane();
+
+      act(() => {
+        store.dispatch(changePanelState('one', 'trace', { spanId: 'focused-span' }));
+      });
+
+      await waitFor(() => {
+        expect(location.getHistory().length).toBe(2);
+      });
     });
   });
 
