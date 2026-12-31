@@ -653,6 +653,33 @@ func TestIntegrationTeamCommandsAndQueries(t *testing.T) {
 	})
 }
 
+func TestIntegrationTeamNameUniqueness(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const orgID int64 = 1
+	store, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	teamSvc, err := ProvideService(legacysql.NewDatabaseProvider(store), cfg, tracing.InitializeTracerForTest(), nil, iamapi.Features{})
+	require.NoError(t, err)
+
+	created, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "team-name-uniqueness", OrgID: orgID})
+	require.NoError(t, err)
+
+	// Name uniqueness comes from the unique index, so losing the insert race is a
+	// typed conflict rather than the raw driver error that the API turns into a 500.
+	_, err = teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: created.Name, OrgID: orgID})
+	require.ErrorIs(t, err, team.ErrTeamNameTaken)
+
+	other, err := teamSvc.CreateTeam(t.Context(), &team.CreateTeamCommand{Name: "team-name-uniqueness-other", OrgID: orgID})
+	require.NoError(t, err)
+
+	err = teamSvc.UpdateTeam(t.Context(), &team.UpdateTeamCommand{ID: other.ID, OrgID: orgID, Name: created.Name})
+	require.ErrorIs(t, err, team.ErrTeamNameTaken)
+
+	// Renaming a team to its own name stays valid.
+	err = teamSvc.UpdateTeam(t.Context(), &team.UpdateTeamCommand{ID: other.ID, OrgID: orgID, Name: other.Name})
+	require.NoError(t, err)
+}
+
 func TestIntegrationSQLStore_DeleteRenderers(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
