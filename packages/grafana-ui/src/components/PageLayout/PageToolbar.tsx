@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { memo, Children, type ReactNode } from 'react';
+import { memo, Children, type ReactNode, type Ref } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -33,6 +33,8 @@ export interface Props {
    */
   forceShowLeftItems?: boolean;
   'data-testid'?: string;
+  /** Ref to the container that holds the button row. Useful for measuring the space available to the buttons. */
+  buttonRowRef?: Ref<HTMLDivElement>;
 }
 
 /**
@@ -58,6 +60,7 @@ export const PageToolbar = memo(
     buttonOverflowAlignment = 'right',
     forceShowLeftItems = false,
     'data-testid': testId,
+    buttonRowRef,
   }: Props) => {
     const styles = useStyles2(getStyles);
 
@@ -166,7 +169,7 @@ export const PageToolbar = memo(
             )}
           </nav>
         </div>
-        <ToolbarButtonRow alignment={buttonOverflowAlignment}>
+        <ToolbarButtonRow ref={buttonRowRef} alignment={buttonOverflowAlignment} className={styles.buttonRow}>
           {Children.toArray(children).filter(Boolean)}
         </ToolbarButtonRow>
       </nav>
@@ -207,6 +210,9 @@ const getStyles = (theme: GrafanaTheme2) => {
       display: 'flex',
       flexWrap: 'nowrap',
       maxWidth: '70%',
+    }),
+    buttonRow: css({
+      flexGrow: 1,
     }),
     pageIcon: css({
       display: 'none',
