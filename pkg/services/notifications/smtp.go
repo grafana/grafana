@@ -246,17 +246,27 @@ func (sc *SmtpClient) setFiles(
 	}
 
 	for _, file := range msg.EmbeddedContents {
-		m.Embed(file.Name, gomail.SetCopyFunc(func(writer io.Writer) error {
-			_, err := writer.Write(file.Content)
-			return err
-		}))
+		m.Embed(file.Name, gomail.SetCopyFunc(writeAttachment(file.Name, file.Content)))
 	}
 
 	for _, file := range msg.AttachedFiles {
-		m.Attach(file.Name, gomail.SetCopyFunc(func(writer io.Writer) error {
-			_, err := writer.Write(file.Content)
-			return err
-		}))
+		m.Attach(file.Name, gomail.SetCopyFunc(writeAttachment(file.Name, file.Content)))
+	}
+}
+
+// writeAttachment copies an attachment into the writer mail.v2 provides.
+// base64LineWriter does not check that its own writer is set, and a nil one panics
+// mid-encode. Catch it here so the copy func returns an error. A panic from the
+// encoder's Close still escapes this func; sendWithRecover catches that.
+func writeAttachment(name string, content []byte) func(io.Writer) error {
+	return func(writer io.Writer) (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				err = fmt.Errorf("panic while writing email attachment %q: %v\n%s", name, r, debug.Stack())
+			}
+		}()
+		_, err = writer.Write(content)
+		return err
 	}
 }
 
