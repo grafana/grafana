@@ -1,10 +1,12 @@
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { useState } from 'react';
 
 import { contentTypeOptions, type GrafanaTheme2, type VariableSuggestion } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { IconButton, Input, Stack, Select, useStyles2 } from '@grafana/ui';
+import { Field, IconButton, InlineField, Input, Stack, Select, useStyles2 } from '@grafana/ui';
 import { SuggestionsInput } from 'app/core/components/SuggestionsInput/SuggestionsInput';
+
+import { getEditorRowStyles } from './editorRowStyles';
 
 interface Props {
   onChange: (v: Array<[string, string]>) => void;
@@ -17,6 +19,7 @@ const collator = new Intl.Collator();
 
 export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader = false }: Props) => {
   const styles = useStyles2(getStyles);
+  const rowStyles = useStyles2(getEditorRowStyles);
 
   const headersContentType = value.find(([key, value]) => key === 'Content-Type');
 
@@ -68,59 +71,54 @@ export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader =
   };
 
   const isAddParamsDisabled = paramName === '' || paramValue === '';
+  const keyLabel = t('actions.params-editor.label-key', 'Key');
+  const valueLabel = t('actions.params-editor.label-value', 'Value');
 
   return (
-    <div>
-      <Stack direction="row" key={entryKey}>
-        <SuggestionsInput
-          value={paramName}
-          onChange={changeParamName}
-          suggestions={suggestions}
-          placeholder={t('actions.params-editor.placeholder-key', 'Key')}
-          style={{ width: 332 }}
-        />
-        <SuggestionsInput
-          value={paramValue}
-          onChange={changeParamValue}
-          suggestions={suggestions}
-          placeholder={t('actions.params-editor.placeholder-value', 'Value')}
-          style={{ width: 332 }}
-        />
-        <IconButton
-          aria-label={t('actions.params-editor.aria-label-add', 'Add')}
-          name="plus-circle"
-          onClick={() => addParam()}
-          disabled={isAddParamsDisabled}
-        />
-      </Stack>
+    <Stack direction="column" gap={1}>
+      <div className={rowStyles.row} key={entryKey}>
+        <Field label={keyLabel} noMargin>
+          <SuggestionsInput value={paramName} onChange={changeParamName} suggestions={suggestions} />
+        </Field>
+        <Field label={valueLabel} noMargin>
+          <SuggestionsInput value={paramValue} onChange={changeParamValue} suggestions={suggestions} />
+        </Field>
+        <div className={rowStyles.addButton}>
+          <IconButton
+            aria-label={t('actions.params-editor.aria-label-add', 'Add')}
+            name="plus-circle"
+            onClick={() => addParam()}
+            disabled={isAddParamsDisabled}
+          />
+        </div>
+      </div>
 
-      <Stack direction="column">
+      <Stack direction="column" gap={1}>
         {Array.from(value.filter((param) => param[0] !== 'Content-Type') || []).map((entry) => (
-          <Stack key={entry[0]} direction="row">
-            <Input disabled value={entry[0]} />
-            <Input disabled value={entry[1]} />
+          <div key={entry[0]} className={cx(rowStyles.row, rowStyles.listRow)}>
+            <Input disabled value={entry[0]} aria-label={keyLabel} />
+            <Input disabled value={entry[1]} aria-label={valueLabel} />
             <IconButton
-              aria-label={t('actions.params-editor.aria-label-delete', 'Delete')}
+              aria-label={t('actions.params-editor.aria-label-delete-entry', 'Delete {{key}}', { key: entry[0] })}
               onClick={removeParam(entry[0])}
               name="trash-alt"
             />
-          </Stack>
+          </div>
         ))}
       </Stack>
 
       {contentTypeHeader && (
         <div className={styles.extraHeader}>
-          <Stack direction="row">
-            <Input value={'Content-Type'} disabled />
+          <InlineField label={t('actions.params-editor.label-content-type', 'Content-Type')} grow>
             <Select
               onChange={(select) => select.value !== undefined && changeContentTypeParamValue(select.value)}
               options={contentTypeOptions}
               value={contentTypeParamValue}
             />
-          </Stack>
+          </InlineField>
         </div>
       )}
-    </div>
+    </Stack>
   );
 };
 
@@ -128,6 +126,5 @@ const getStyles = (theme: GrafanaTheme2) => ({
   extraHeader: css({
     marginTop: theme.spacing(1),
     marginBottom: theme.spacing(1),
-    maxWidth: 673,
   }),
 });

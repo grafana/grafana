@@ -53,8 +53,8 @@ github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec h1:dRgezAoE8
 github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec/go.mod h1:iF7SaqGTzHn5LHUVaxuuVn1PW3F8HYEF+d3bl/aSZ10=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 h1:rwDtKOQ5KHVRRenS+nvAwPbyUsJM4oDUtiXpX5YPrOA=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600/go.mod h1:yrs6e5IkcA0luNJDbqWTc26jO+4egqd0avrB40dvOE0=
-github.com/grafana/grafana-app-sdk/logging v0.68.2 h1:9KVt2bHo5C+upkLYYSPRyEvoJUihBPB/lpt6bWxMd0g=
-github.com/grafana/grafana-app-sdk/logging v0.68.2/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
+github.com/grafana/grafana-app-sdk/logging v0.68.3 h1:059n0qXUcqw7RoIa2rZdHjueA2DH1f6ATlZh24ID9oc=
+github.com/grafana/grafana-app-sdk/logging v0.68.3/go.mod h1:+peJPbmKDacDxwnLQE/BrbuRtj94elCFpsNceYToQlc=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh3Txvd6ElcFK1gYAk=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261016084910-872cc7b7a069 h1:6U7GXXXCDJjfpWT/ZW+Mny9rtN4AiN+1kd7Z6nwPjh0=
@@ -194,8 +194,8 @@ go.opentelemetry.io/otel/trace v1.48.0 h1:iHfNaHEbGEuR+KbEI9A53POz65oqZN4Et+QcRm
 go.opentelemetry.io/otel/trace v1.48.0/go.mod h1:bwi5DwkYvU0t4AhGnAkfZ4YJDQosiB0zKnba7+bxvTU=
 go.opentelemetry.io/proto/otlp v1.11.1 h1:SCrPqH9NE5CmBrOqpjNCiT0X5mGwMyGERXdogfR7Yjw=
 go.opentelemetry.io/proto/otlp v1.11.1/go.mod h1:wq8W4aSf6bOy8RZyESOeQFr9Pu7wydWX/TY4sgvrTPg=
-go.opentelemetry.io/proto/slim/otlp v1.11.0 h1:zB37f+f99+y6UIZR4h7UpwbXd5kFNyip35U7GaJ/Jik=
-go.opentelemetry.io/proto/slim/otlp v1.11.0/go.mod h1:mI3DeND+VXZuA4keqFPKDJ3BklwveYm1JqBcEWKDEOM=
+go.opentelemetry.io/proto/slim/otlp v1.11.1 h1:qf2OA3kQcIDXh3q7b6kc0IzRe8BFXlVIlH5uaOACrVQ=
+go.opentelemetry.io/proto/slim/otlp v1.11.1/go.mod h1:15pWfj6/rYjQzyrC3ZGQoZ0rNgLqI/Lk+jFgYgV4UIE=
 go.opentelemetry.io/proto/slim/otlp/collector/profiles/v1development v0.4.0 h1:mt+DWtks0biKnz0jXMpDbxWN0CHJi6OJDKe4GcREkcs=
 go.opentelemetry.io/proto/slim/otlp/collector/profiles/v1development v0.4.0/go.mod h1:7UXaX/7uT+kumUHd3LIWyjMlklEp0mPlrE9xmtbG6/8=
 go.opentelemetry.io/proto/slim/otlp/profiles/v1development v0.4.0 h1:rLHkdB6eHDiRSIoz0cvNuTJsVJBxaL6IyS1e9BSaXLY=

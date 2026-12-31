@@ -5,6 +5,8 @@
 # either be triggered in the release promotion process or in the release comms process (that is triggered by merging
 # this PR).
 name: Grafana Release PR
+# grafana-release-cd (deployment_tools) finds its run by this name when it retries, so keep them in sync.
+run-name: Grafana Release PR ${{ inputs.version }}
 on:
   workflow_dispatch:
     inputs:
@@ -105,6 +107,7 @@ jobs:
       LATEST: ${{ inputs.latest }}
       DRY_RUN: ${{ inputs.dry_run }}
       RUN_NUMBER: ${{ github.run_number }}
+      RUN_ATTEMPT: ${{ github.run_attempt }}
     steps:
       - name: Get GitHub App token
         id: get-github-app-token
@@ -127,10 +130,15 @@ jobs:
         with:
           github_app: grafana-writer
           permission_set: ${{ startsWith(github.ref_name, 'release-') && 'release-writer' || 'release-writer-main' }}
+      # A re-run gets a branch of its own, because an earlier attempt may have created its branch already.
       - run: |
+          run_id="${RUN_NUMBER}"
+          if [ "${RUN_ATTEMPT}" -gt 1 ]; then
+            run_id="${RUN_NUMBER}-${RUN_ATTEMPT}"
+          fi
           {
             echo "RELEASE_BRANCH=release-${VERSION}"
-            echo "WORK_BRANCH=release/${RUN_NUMBER}/${VERSION}"
+            echo "WORK_BRANCH=release/${run_id}/${VERSION}"
           } >> "$GITHUB_ENV"
       - name: Checkout Grafana target branch #checkout the target branch to base the release branch on
         uses: actions/checkout@v5
@@ -311,6 +319,19 @@ jobs:
           file_pattern: "**"
         env:
           GITHUB_TOKEN: ${{ steps.get-writer-app-token.outputs.token }}
+      # Publishes the branch name so external callers don't have to reconstruct it themselves.
+      - name: Publish release PR branch name
+        run: |
+          mkdir -p .release-pr-artifact
+          printf '%s' "$WORK_BRANCH" > .release-pr-artifact/branch.txt
+      - name: Upload release PR branch artifact
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: release-pr-branch
+          path: .release-pr-artifact/branch.txt
+          retention-days: 14
+          overwrite: true # an earlier attempt of this run may have uploaded it already
+      # Keep this the last step: if a later step failed, a re-run of the job would open a second PR.
       - name: Create PR
         env:
           # grafana-pr-automation token (reader permission-set, now with pull_requests:write)
@@ -331,14 +352,3 @@ jobs:
             -H "${WORK_BRANCH}" \
             --title "Release: $VERSION" \
             --body "These code changes must be merged after a release is complete"
-      # Publishes the branch name so external callers don't have to reconstruct it themselves.
-      - name: Publish release PR branch name
-        run: |
-          mkdir -p .release-pr-artifact
-          printf '%s' "$WORK_BRANCH" > .release-pr-artifact/branch.txt
-      - name: Upload release PR branch artifact
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
-        with:
-          name: release-pr-branch
-          path: .release-pr-artifact/branch.txt
-          retention-days: 14

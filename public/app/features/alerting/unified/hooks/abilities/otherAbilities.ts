@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { config } from '@grafana/runtime';
+import { useFlagAlertEnrichment } from '@grafana/runtime/internal';
 import { contextSrv as ctx } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -64,7 +64,7 @@ export function useEnrichmentAbilities(): Abilities<EnrichmentAction> {
   const userIsAdmin = isAdmin();
   const hasReadPermission = ctx.hasPermission(AccessControlAction.AlertingEnrichmentsRead);
   const hasWritePermission = ctx.hasPermission(AccessControlAction.AlertingEnrichmentsWrite);
-  const supported = Boolean(config.featureToggles.alertEnrichment);
+  const supported = useFlagAlertEnrichment();
 
   return useMemo(() => {
     const readAllowed = userIsAdmin || hasReadPermission;

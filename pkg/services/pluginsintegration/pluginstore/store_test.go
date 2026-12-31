@@ -100,7 +100,7 @@ func TestStore_Plugin(t *testing.T) {
 		p1.RegisterClient(&DecommissionedPlugin{})
 		p2 := &plugins.Plugin{JSONData: plugins.JSONData{ID: "test-panel"}}
 
-		ps, err := NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+		ps, err := NewPluginStoreForTest(t, &pluginfakes.FakePluginRegistry{
 			Store: map[string]*plugins.Plugin{
 				p1.ID: p1,
 				p2.ID: p2,
@@ -127,7 +127,7 @@ func TestStore_Plugins(t *testing.T) {
 		p5 := &plugins.Plugin{JSONData: plugins.JSONData{ID: "e-test-panel", Type: plugins.TypePanel}}
 		p5.RegisterClient(&DecommissionedPlugin{})
 
-		ps, err := NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+		ps, err := NewPluginStoreForTest(t, &pluginfakes.FakePluginRegistry{
 			Store: map[string]*plugins.Plugin{
 				p1.ID: p1,
 				p2.ID: p2,
@@ -171,7 +171,7 @@ func TestStore_Routes(t *testing.T) {
 		p6 := &plugins.Plugin{JSONData: plugins.JSONData{ID: "f-test-app", Type: plugins.TypeApp}}
 		p6.RegisterClient(&DecommissionedPlugin{})
 
-		ps, err := NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+		ps, err := NewPluginStoreForTest(t, &pluginfakes.FakePluginRegistry{
 			Store: map[string]*plugins.Plugin{
 				p1.ID: p1,
 				p2.ID: p2,
@@ -208,7 +208,7 @@ func TestStore_CancelledContext(t *testing.T) {
 		}
 		p.RegisterClient(&clientV3Plugin{})
 
-		ps, err := NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+		ps, err := NewPluginStoreForTest(t, &pluginfakes.FakePluginRegistry{
 			Store: map[string]*plugins.Plugin{p.ID: p},
 		}, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
 		require.NoError(t, err)
@@ -342,7 +342,7 @@ func TestProcessManager_shutdown(t *testing.T) {
 		p.SetLogger(log.NewTestLogger())
 
 		expectedErr := errors.New("unload failed")
-		ps, err := NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+		ps, err := NewPluginStoreForTest(t, &pluginfakes.FakePluginRegistry{
 			Store: map[string]*plugins.Plugin{
 				p.ID: p,
 			},
@@ -365,7 +365,7 @@ func TestStore_availablePlugins(t *testing.T) {
 		p1.RegisterClient(&DecommissionedPlugin{})
 		p2 := &plugins.Plugin{JSONData: plugins.JSONData{ID: "test-app"}}
 
-		ps, err := NewPluginStoreForTest(&pluginfakes.FakePluginRegistry{
+		ps, err := NewPluginStoreForTest(t, &pluginfakes.FakePluginRegistry{
 			Store: map[string]*plugins.Plugin{
 				p1.ID: p1,
 				p2.ID: p2,

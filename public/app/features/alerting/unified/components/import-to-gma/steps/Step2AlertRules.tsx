@@ -26,6 +26,7 @@ import { ProvisioningAwareFolderPicker } from 'app/features/provisioning/compone
 import { type RulerRulesConfigDTO } from 'app/types/unified-alerting-dto';
 
 import { CreateNewFolder } from '../../create-folder/CreateNewFolder';
+import { OverwriteCheckFailedAlert } from '../OverwriteCheckFailedAlert';
 import { isAutoSyncSelected } from '../Wizard/steps';
 import { useRulesToImport } from '../hooks';
 import { type ImportFormValues } from '../types';
@@ -91,14 +92,15 @@ export function Step2Content({ step1Completed, canImport }: Step2ContentProps) {
   );
   const createdTreeName = autoSyncSelected ? (autoSyncIdentifier ?? '') : policyTreeName;
 
-  const { someRulesAreSkipped, rulesThatMightBeOverwritten } = useRulesToImport({
-    rulesSource,
-    rulesDatasourceName,
-    rulesYamlFile,
-    namespace,
-    ruleGroup,
-    targetFolder,
-  });
+  const { someRulesAreSkipped, rulesThatMightBeOverwritten, overwriteCheckFailed, retryOverwriteCheck } =
+    useRulesToImport({
+      rulesSource,
+      rulesDatasourceName,
+      rulesYamlFile,
+      namespace,
+      ruleGroup,
+      targetFolder,
+    });
 
   const { trees: existingTrees, isLoading: isLoadingRoutingTrees } = useRoutingTrees();
   const existingTreeOptions = useMemo(() => buildRoutingTreeOptions(existingTrees), [existingTrees]);
@@ -288,6 +290,7 @@ export function Step2Content({ step1Completed, canImport }: Step2ContentProps) {
       )}
 
       {/* Override Warning */}
+      {overwriteCheckFailed && <OverwriteCheckFailedAlert onRetry={retryOverwriteCheck} />}
       {!isEmpty(rulesThatMightBeOverwritten) && (
         <OverrideWarning rulesThatMightBeOverwritten={rulesThatMightBeOverwritten} />
       )}

@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext } from 'react';
 
 import { DataFrame, DataFrameFieldIndex, Field } from '@grafana/data';
 
+import { useRemovalUsage } from '../removalUsage';
+
 import { XYFieldMatchers } from './types';
 
 /** @deprecated */
@@ -16,6 +18,7 @@ const GraphNGContext = createContext<GraphNGContextType>({} as GraphNGContextTyp
 
 /** @deprecated */
 export const useGraphNGContext = () => {
+  useRemovalUsage('useGraphNGContext');
   const { data, dimFields, mapSeriesIndexToDataFrameFieldIndex } = useContext<GraphNGContextType>(GraphNGContext);
 
   const getXAxisField = useCallback(() => {

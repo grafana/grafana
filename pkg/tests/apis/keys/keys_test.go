@@ -9,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/otel/trace/noop"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -68,7 +67,6 @@ func adminNamespace(helper *apis.K8sTestHelper) string {
 	return helper.Org1.Admin.Identity.GetNamespace()
 }
 
-// The two paths the host builds from one route path.
 func clusterPath() string {
 	return "/apis/" + gvr.Group + "/" + gvr.Version + "/" + gvr.Resource + "/" + utils.ListKeysPathSegment
 }
@@ -139,93 +137,67 @@ func dig(v any, keys ...string) any {
 	return v
 }
 
-// Through the real apiserver: routing, the authorizer restatement, the namespace
-// off the path, and the projection. The handler unit tests see none of those.
-func TestIntegrationListKeys_ServesTheProjection(t *testing.T) {
+func TestIntegrationListKeys_RouteAccess(t *testing.T) {
 	helper := setupTest(t)
-	client := dashboardClient(t, helper)
-	namespace := adminNamespace(helper)
+	code, body := request(t, helper, http.MethodPost, clusterPath(), `{}`)
+	require.Equal(t, http.StatusForbidden, code, body)
 
-	require.NoError(t, createDashboard(t, client, "keys-aaa", "A"))
-	require.NoError(t, createDashboard(t, client, "keys-bbb", "B"))
+	path := namespacedPath(adminNamespace(helper))
+	code, body = request(t, helper, http.MethodPost, path, `{}`)
+	require.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, code, body)
+	assert.NotContains(t, body, listKind)
 
-	rsp := apis.DoRequest(helper, apis.RequestParams{
-		Method: http.MethodPost,
-		Path:   namespacedPath(namespace),
-		User:   helper.Org1.Admin,
-		Body:   []byte(`{}`),
-	}, &storagev0.ListKeyResponse{})
+	code, body = request(t, helper, http.MethodGet, path, "")
+	require.Equal(t, http.StatusNotFound, code, body)
+}
 
-	require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
-	require.NotNil(t, rsp.Result)
-
-	assert.Equal(t, listKind, rsp.Result.Kind)
-	assert.Equal(t, storagev0.APIVERSION, rsp.Result.APIVersion)
-	assert.NotEmpty(t, rsp.Result.ResourceVersion, "the snapshot version is what callers arbitrate races with")
-
-	got := map[string]string{}
-	for _, item := range rsp.Result.Items {
-		got[item.Name] = item.Namespace
-		assert.NotEmpty(t, item.ResourceVersion, "the per-key version is the whole point")
-	}
-	assert.Equal(t, namespace, got["keys-aaa"])
-	assert.Equal(t, namespace, got["keys-bbb"])
-
-	// No object body travels.
-	assert.NotContains(t, string(rsp.Body), `"spec"`)
+// Service identities are only available in process.
+func clusterRequest(t *testing.T, helper *apis.K8sTestHelper, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	handler := helper.GetEnv().APIServerHandler()
+	require.NotNil(t, handler)
+	req := httptest.NewRequest(http.MethodPost, clusterPath(), strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	handler(rec, req.WithContext(identity.WithServiceIdentityContext(t.Context(), 1)))
+	return rec
 }
 
 func TestIntegrationListKeys_RefusesInvalidRequests(t *testing.T) {
 	helper := setupTest(t)
-	namespace := adminNamespace(helper)
-
 	for name, tc := range map[string]struct {
-		method     string
-		path       string
 		body       string
-		wantStatus int
 		wantInBody string
 	}{
-		// Spans every namespace, so service-identity only.
-		"cluster-wide refuses a user": {
-			method: http.MethodPost, path: clusterPath(), body: `{}`,
-			wantStatus: http.StatusForbidden,
-		},
 		// Dropping it silently would return an unfiltered list.
 		"a selector is refused by name": {
-			method: http.MethodPost, path: namespacedPath(namespace), body: `{"labelSelector":"team=a"}`,
-			wantStatus: http.StatusBadRequest, wantInBody: "labelSelector",
+			body:       `{"labelSelector":"team=a"}`,
+			wantInBody: "labelSelector",
 		},
 		"a field the endpoint does not read is refused": {
-			method: http.MethodPost, path: namespacedPath(namespace), body: `{"shardSelector":"shard-1"}`,
-			wantStatus: http.StatusBadRequest, wantInBody: "shardSelector",
+			body:       `{"shardSelector":"shard-1"}`,
+			wantInBody: "shardSelector",
 		},
 		"a mismatched kind is refused": {
-			method: http.MethodPost, path: namespacedPath(namespace), body: `{"kind":"ListOptions"}`,
-			wantStatus: http.StatusBadRequest, wantInBody: "kind",
+			body:       `{"kind":"ListOptions"}`,
+			wantInBody: "kind",
 		},
 		"a mismatched apiVersion is refused": {
-			method: http.MethodPost, path: namespacedPath(namespace), body: `{"apiVersion":"meta.k8s.io/v1"}`,
-			wantStatus: http.StatusBadRequest, wantInBody: "apiVersion",
+			body:       `{"apiVersion":"meta.k8s.io/v1"}`,
+			wantInBody: "apiVersion",
 		},
 		"an unknown field is refused": {
-			method: http.MethodPost, path: namespacedPath(namespace), body: `{"nonsense":true}`,
-			wantStatus: http.StatusBadRequest,
+			body: `{"nonsense":true}`,
 		},
 		// Parses, but backends read <= 0 as unset and serve the latest.
 		"a negative resourceVersion is refused": {
-			method: http.MethodPost, path: namespacedPath(namespace), body: `{"resourceVersion":"-1"}`,
-			wantStatus: http.StatusBadRequest,
-		},
-		// Resolves to the object handler, so 404 with no such object.
-		"GET does not serve keys": {
-			method: http.MethodGet, path: namespacedPath(namespace),
-			wantStatus: http.StatusNotFound,
+			body: `{"resourceVersion":"-1"}`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			code, body := request(t, helper, tc.method, tc.path, tc.body)
-			require.Equal(t, tc.wantStatus, code, body)
+			rec := clusterRequest(t, helper, tc.body)
+			body := rec.Body.String()
+			require.Equal(t, http.StatusBadRequest, rec.Code, body)
 			if tc.wantInBody != "" {
 				assert.Contains(t, body, tc.wantInBody)
 			}
@@ -251,36 +223,30 @@ func TestIntegrationListKeys_IsAdvertisedInTheSpec(t *testing.T) {
 	helper := setupTest(t)
 	paths := servedSpecPaths(t, helper)
 
-	for name, want := range map[string]string{
-		"cluster-wide": clusterPath(),
-		"namespaced":   namespacedPath("{namespace}"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			entry, found := paths[want]
-			require.True(t, found, "served spec is missing %s", want)
+	assert.NotContains(t, paths, namespacedPath("{namespace}"))
+	want := clusterPath()
+	entry, found := paths[want]
+	require.True(t, found, "served spec is missing %s", want)
 
-			ops, ok := entry.(map[string]any)
-			require.True(t, ok)
-			assert.Contains(t, ops, "post", "%s must be a POST", want)
-			assert.NotContains(t, ops, "get", "%s must not offer GET", want)
+	ops, ok := entry.(map[string]any)
+	require.True(t, ok)
+	assert.Contains(t, ops, "post", "%s must be a POST", want)
+	assert.NotContains(t, ops, "get", "%s must not offer GET", want)
 
-			// Swagger UI pre-fills the body from the served example.
-			example, err := json.Marshal(dig(ops, "post", "requestBody", "content", "application/json", "example"))
-			require.NoError(t, err)
-			assert.JSONEq(t, `{"apiVersion":"storage.grafana.app/v0alpha1","kind":"ListKeyRequest","limit":100}`, string(example))
-		})
-	}
+	// Swagger UI pre-fills the body from the served example.
+	example, err := json.Marshal(dig(ops, "post", "requestBody", "content", "application/json", "example"))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"apiVersion":"storage.grafana.app/v0alpha1","kind":"ListKeyRequest","limit":100}`, string(example))
 }
 
 // Routes and spec come from one slice, so off must mean absent at both.
 func TestIntegrationListKeys_AbsentWhenDisabled(t *testing.T) {
 	helper := setupWithoutKeysAPI(t)
-	namespace := adminNamespace(helper)
 
 	t.Run("the endpoint does not serve keys", func(t *testing.T) {
-		code, body := request(t, helper, http.MethodPost, namespacedPath(namespace), `{}`)
-		assert.NotEqual(t, http.StatusOK, code, body)
-		assert.NotContains(t, body, listKind)
+		rec := clusterRequest(t, helper, `{}`)
+		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), listKind)
 	})
 
 	t.Run("the spec does not advertise it", func(t *testing.T) {
@@ -290,8 +256,6 @@ func TestIntegrationListKeys_AbsentWhenDisabled(t *testing.T) {
 	})
 }
 
-// Tests the cluster-wide route via handler and not over HTTP because service identity is an
-// in-process requester only.
 func TestIntegrationListKeys_ClusterWideSpansNamespaces(t *testing.T) {
 	helper := setupTest(t)
 
@@ -301,22 +265,19 @@ func TestIntegrationListKeys_ClusterWideSpansNamespaces(t *testing.T) {
 	require.NoError(t, createDashboard(t, dashboardClient(t, helper), "keys-org1", "A"))
 	require.NoError(t, createDashboard(t, orgBDashboardClient(t, helper), "keys-orgb", "B"))
 
-	handler := keysapi.NewHandler(helper.GetEnv().ResourceClient, noop.NewTracerProvider().Tracer("test")).
-		ListKeysRoute(gvr.Group, gvr.Version, gvr.Resource, "Dashboard").Handler
-
-	req := httptest.NewRequest(http.MethodPost, clusterPath(), strings.NewReader(`{}`))
-	req = req.WithContext(identity.WithServiceIdentityContext(t.Context(), 1))
-	rec := httptest.NewRecorder()
-	handler(rec, req)
-
+	rec := clusterRequest(t, helper, `{}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	var list storagev0.ListKeyResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
 	assert.Equal(t, listKind, list.Kind)
+	assert.Equal(t, storagev0.APIVERSION, list.APIVersion)
+	assert.NotEmpty(t, list.ResourceVersion)
+	assert.NotContains(t, rec.Body.String(), `"spec"`)
 
 	got := map[string]string{}
 	for _, item := range list.Items {
+		assert.NotEmpty(t, item.ResourceVersion)
 		got[item.Name] = item.Namespace
 	}
 	assert.Equal(t, org1, got["keys-org1"])
@@ -358,11 +319,10 @@ func TestIntegrationListKeys_HTTPListerReadsRealStorage(t *testing.T) {
 	helper := setupTest(t)
 	require.NoError(t, createDashboard(t, dashboardClient(t, helper), "keys-http-lister", "A"))
 
-	route := keysapi.NewHandler(helper.GetEnv().ResourceClient, noop.NewTracerProvider().Tracer("test")).
-		ListKeysRoute(gvr.Group, gvr.Version, gvr.Resource, "Dashboard")
-
+	handler := helper.GetEnv().APIServerHandler()
+	require.NotNil(t, handler)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		route.Handler(w, r.WithContext(identity.WithServiceIdentityContext(r.Context(), 1)))
+		handler(w, r.WithContext(identity.WithServiceIdentityContext(r.Context(), 1)))
 	}))
 	t.Cleanup(srv.Close)
 

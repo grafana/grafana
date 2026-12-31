@@ -204,9 +204,9 @@ func TestUserPermissionsRejectsUnexpectedPrincipalDependencies(t *testing.T) {
 			cache := srv.principalCache()
 			cache.mu.Lock()
 			if tc.principal != "user:alice" {
-				cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "user:alice"}, permissionPrincipalEntry{grants: &principalGrants{dependencies: []string{tc.principal}}, expires: cache.clock.Now().Add(time.Minute)})
+				cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "user:alice"}, permissionPrincipalEntry{grants: &principalGrants{dependencies: []string{tc.principal}}, expires: time.Now().Add(time.Minute)})
 			}
-			cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, tc.principal}, permissionPrincipalEntry{grants: &principalGrants{dependencies: []string{tc.dependency}}, expires: cache.clock.Now().Add(time.Minute)})
+			cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, tc.principal}, permissionPrincipalEntry{grants: &principalGrants{dependencies: []string{tc.dependency}}, expires: time.Now().Add(time.Minute)})
 			cache.mu.Unlock()
 			stream := &permissionResponseStream{ctx: newContextWithNamespace()}
 			err := srv.GetUserPermissions(&authzv1.GetUserPermissionsRequest{Namespace: namespace, Subject: "user:alice"}, stream)

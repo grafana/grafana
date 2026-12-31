@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "追加",
-      "aria-label-delete": "削除",
-      "placeholder-key": "キー",
-      "placeholder-name": "名前",
-      "placeholder-value": "値"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "種類"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1292,10 +1293,12 @@
         "title": {
           "apiprovisioning-format": "APIプロビジョニング形式",
           "fileprovisioning-format": "ファイルプロビジョニング形式",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraformプロビジョニング形式"
         }
       },
       "file-provisioning": "{{name}}形式はファイルプロビジョニングでのみ有効です。<3>詳細はドキュメントをご覧ください。</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}}形式はTerraformプロビジョニングでのみ有効です。<3>詳細はドキュメントをご覧ください。</3>"
     },
     "file-export-preview": {
@@ -1469,6 +1472,7 @@
         "delete-confirm-title": "アラートルールを削除",
         "delete-error": "ルールの削除に失敗しました",
         "duplicate": "複製",
+        "export": "",
         "manage-enrichments": "エンリッチメントを管理",
         "pause": "一時停止",
         "pause-action": "一時停止",
@@ -1581,6 +1585,7 @@
         "delete-confirm-title": "記録ルールを削除",
         "delete-error": "ルールの削除に失敗しました",
         "duplicate": "複製",
+        "export": "",
         "pause": "一時停止",
         "pause-action": "一時停止",
         "pause-error": "ルールの{{action}}に失敗しました",
@@ -2029,6 +2034,11 @@
         "description": "既存の名前空間を検索するために入力してください",
         "label": "名前空間"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "アラートルールをインポート",
       "pause": {
         "label": "インポートしたアラートルールを一時停止"
@@ -2325,6 +2335,11 @@
       "new-integration-description": "エスカレーションチェーンのない新しいIRMインテグレーションが自動的に作成されます",
       "recommended": "おすすめ",
       "validation-failed": "IRMインテグレーション名の検証に失敗しました。OnCall APIは利用可能ですか？"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "名前",
@@ -3493,6 +3508,8 @@
         "success": "ルールの追加に成功しました"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "正常に削除されました"
       },
       "health": {
@@ -16709,6 +16726,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "積み上げエディター項目"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "入力データをクリップボードにコピー",
       "copy-output-data": "出力データをクリップボードにコピー",
@@ -17584,6 +17607,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "変化率を表示",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "テキストの配置",
     "name-text-mode": "テキストモード",

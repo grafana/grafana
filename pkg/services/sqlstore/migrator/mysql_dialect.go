@@ -10,11 +10,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/VividCortex/mysqlerr"
 	"github.com/go-sql-driver/mysql"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/util/xorm"
+)
+
+const (
+	mysqlErrDuplicateEntry uint16 = 1062
+	mysqlErrLockDeadlock   uint16 = 1213
 )
 
 type MySQLDialect struct {
@@ -215,7 +219,7 @@ func (db *MySQLDialect) isThisError(err error, errcode uint16) bool {
 }
 
 func (db *MySQLDialect) IsUniqueConstraintViolation(err error) bool {
-	return db.isThisError(err, mysqlerr.ER_DUP_ENTRY)
+	return db.isThisError(err, mysqlErrDuplicateEntry)
 }
 
 func (db *MySQLDialect) ErrorMessage(err error) string {
@@ -226,7 +230,7 @@ func (db *MySQLDialect) ErrorMessage(err error) string {
 }
 
 func (db *MySQLDialect) IsDeadlock(err error) bool {
-	return db.isThisError(err, mysqlerr.ER_LOCK_DEADLOCK)
+	return db.isThisError(err, mysqlErrLockDeadlock)
 }
 
 // UpsertSQL returns the upsert sql statement for MySQL dialect

@@ -801,6 +801,19 @@ describe('toChunkedDataQueryResponse', () => {
       expect(completed).toBe(true);
     });
 
+    it('does not answer with the fallback when the request was cancelled', () => {
+      const source = new Subject<FetchResponse<Uint8Array | undefined>>();
+      const fallback = jest.fn(() => of(fallbackResponse));
+      let failure: unknown;
+      toChunkedDataQueryResponse(source, undefined, fallback).subscribe({ error: (err) => (failure = err) });
+
+      const cancelled = { cancelled: true, status: -1, data: null, statusText: 'Request was aborted' };
+      source.error(cancelled);
+
+      expect(fallback).not.toHaveBeenCalled();
+      expect(failure).toBe(cancelled);
+    });
+
     it('answers with the fallback when the first response is a 401, so the regular query can refresh the session', () => {
       const fallback = jest.fn(() => of(fallbackResponse));
       const emitted: DataQueryResponse[] = [];

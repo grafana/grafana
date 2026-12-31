@@ -11,6 +11,7 @@ import { setupMswServer } from '../../mockApi';
 import { grantUserPermissions } from '../../mocks';
 import { setupAlertmanagersStatus } from '../../mocks/server/configure/alertmanagers';
 import { setupDatasourcesEndpoint } from '../../mocks/server/configure/datasources';
+import { captureRequests } from '../../mocks/server/events';
 import {
   CONFIG_READ_FAILURE_MESSAGE,
   SYNC_NOT_CONFIGURED_CONDITION,
@@ -120,6 +121,7 @@ beforeEach(() => {
 // Only the polling test fakes timers; leaving them faked would stall every test after it.
 afterEach(() => {
   jest.useRealTimers();
+  server.events.removeAllListeners();
 });
 
 describe('useAutoSyncConfiguration — state resolution', () => {
@@ -230,6 +232,19 @@ describe('useAutoSyncConfiguration — state resolution', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.state).toEqual({ kind: 'unconfigured' });
+  });
+
+  it('makes no request while skipped', async () => {
+    setupAutoSyncConfig(server, { specUid: 'mimir-uid' });
+    setupDatasourcesEndpoint(server, [MIMIR_DS]);
+    const requests = await captureRequests();
+
+    const { result } = renderHook(() => useAutoSyncConfiguration({ skip: true }), { wrapper: wrapper() });
+
+    // Absence of a request cannot be waited for, so give a stray one time to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(requests).toEqual([]);
+    expect(result.current.isReady).toBe(false);
   });
 
   it('skips the Config query without the read permission', async () => {
@@ -702,6 +717,20 @@ describe('useAutoSyncConfiguration — save / disable', () => {
     expect(invalidatedTagSets(dispatchSpy)).toEqual([[...ALERTMANAGER_PROVIDED_ENTITY_TAGS]]);
   });
 
+  it('invalidates the Alertmanager entity caches after disabling sync', async () => {
+    setupStatefulAutoSyncConfig(server, { specUid: 'mimir-uid' });
+    setupDatasourcesEndpoint(server, [MIMIR_DS]);
+
+    const { result, dispatchSpy } = renderAutoSyncHookWithDispatchSpy();
+    await waitFor(() => expect(result.current.state).toEqual({ kind: 'configured', uid: 'mimir-uid' }));
+
+    await act(async () => {
+      await result.current.disableSync();
+    });
+
+    expect(invalidatedTagSets(dispatchSpy)).toEqual([[...ALERTMANAGER_PROVIDED_ENTITY_TAGS]]);
+  });
+
   it('does not invalidate the Alertmanager caches when the save fails', async () => {
     setupAutoSyncConfigAbsent(server);
     setupDatasourcesEndpoint(server, [MIMIR_DS]);
@@ -735,5 +764,61 @@ describe('useAutoSyncConfiguration — save / disable', () => {
     // to reach the notification rather than being flattened into a generic failure.
     expect(notifyError).toHaveBeenCalledWith('Failed to save Mimir Alertmanager auto-sync', rejection);
     expect(notifySuccess).not.toHaveBeenCalled();
+  });
+});
+
+describe('useAutoSyncConfiguration — stable returns', () => {
+  const functionKeys = ['save', 'disableSync', 'predictSyncIdentifier', 'getSyncIdentifier', 'setSelectedUid'] as const;
+
+  type Hook = ReturnType<typeof useAutoSyncConfiguration>;
+
+  // Names the function that changed, which a bare `toBe` on a function cannot.
+  function expectSameFunctions(before: Hook, after: Hook) {
+    functionKeys.forEach((key) => expect([key, after[key] === before[key]]).toEqual([key, true]));
+  }
+
+  async function renderLoadedHook() {
+    setupStatefulAutoSyncConfig(server);
+    setupDatasourcesEndpoint(server, [MIMIR_DS]);
+    const view = renderAutoSyncHook();
+    await waitFor(() => expect(view.result.current.isReady).toBe(true));
+    await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+    return view;
+  }
+
+  it('keeps the same functions across rerenders while the Config is unchanged', async () => {
+    const { result, rerender } = await renderLoadedHook();
+    const before = result.current;
+
+    rerender();
+
+    expectSameFunctions(before, result.current);
+  });
+
+  it('keeps the same functions while a write is in flight', async () => {
+    const { result } = await renderLoadedHook();
+    const before = result.current;
+
+    let write!: Promise<boolean>;
+    act(() => {
+      write = result.current.save('mimir-uid');
+    });
+
+    expect(result.current.isPending).toBe(true);
+    expectSameFunctions(before, result.current);
+    await act(async () => write);
+  });
+
+  it('gives the Config-derived functions a new identity once the Config changes', async () => {
+    const { result } = await renderLoadedHook();
+    const { getSyncIdentifier, predictSyncIdentifier } = result.current;
+
+    await act(async () => {
+      await result.current.save('mimir-uid');
+    });
+
+    await waitFor(() => expect(result.current.state).toEqual({ kind: 'configured', uid: 'mimir-uid' }));
+    expect(result.current.getSyncIdentifier).not.toBe(getSyncIdentifier);
+    expect(result.current.predictSyncIdentifier).not.toBe(predictSyncIdentifier);
   });
 });

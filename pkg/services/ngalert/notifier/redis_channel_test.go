@@ -19,9 +19,14 @@ func TestNewRedisChannel(t *testing.T) {
 		Addr: mr.Addr(),
 	})
 
+	t.Cleanup(func() { require.NoError(t, rdb.Close()) })
+
+	// handleMessages runs until shutdownc is closed; a nil channel would park it forever
 	p := &redisPeer{
-		redis: rdb,
+		redis:     rdb,
+		shutdownc: make(chan struct{}),
 	}
+	t.Cleanup(func() { close(p.shutdownc) })
 
 	t.Run("default queue size when 0 is passed", func(t *testing.T) {
 		channel := newRedisChannel(p, "testKey", "testChannel", "testType", 0)

@@ -9,8 +9,8 @@ require (
 	github.com/google/go-github/v82 v82.0.0
 	github.com/grafana/authlib v0.0.0-20261219071304-dc464b17feec
 	github.com/grafana/authlib/types v0.0.0-20261219071304-dc464b17feec
-	github.com/grafana/grafana-app-sdk v0.68.2
-	github.com/grafana/grafana-app-sdk/logging v0.68.2
+	github.com/grafana/grafana-app-sdk v0.68.3
+	github.com/grafana/grafana-app-sdk/logging v0.68.3
 	github.com/grafana/grafana/apps/dashboard v0.0.0-20260424050122-76eba5631b44
 	github.com/grafana/grafana/apps/folder v0.0.0-20261217002628-3a36a7571f7a
 	github.com/grafana/grafana/apps/secret v0.0.0-20260118065639-60cb766a97d6
@@ -104,7 +104,7 @@ require (
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

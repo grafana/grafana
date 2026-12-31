@@ -13,6 +13,8 @@ export * from './utils/skeleton';
 
 export { CodeMirrorEditor } from './components/CodeMirror/CodeEditorLazy';
 export { CodeMirrorDiffEditor } from './components/CodeMirror/DiffEditor/DiffEditorLazy';
+export { CodeMirrorInlineInput } from './components/CodeMirror/InlineInput/InlineInputLazy';
+export type { CodeMirrorInlineInputProps } from './components/CodeMirror/InlineInput/InlineInput';
 export { CODE_MIRROR_LANGUAGES } from './components/CodeMirror/languages';
 export type {
   CodeMirrorBasicSetup,
@@ -37,6 +39,7 @@ export type {
   VariableCompletionOptions,
 } from './components/CodeMirror/types';
 export { TableNG } from './components/Table/TableNG/TableNG';
+export type { TableNGApi } from './components/Table/TableNG/types';
 export { RangeSliderG14 } from './components/Slider/RangeSliderG14';
 export type { RangeSliderG14Props } from './components/Slider/types';
 export { usePanelNotices, usePanelStatusSnapshot, PanelStatusActions } from './components/PanelChrome';

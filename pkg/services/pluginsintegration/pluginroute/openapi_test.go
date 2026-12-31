@@ -189,10 +189,10 @@ func TestDropUnstructuredModels(t *testing.T) {
 		}
 	})
 
-	t.Run("kept for a kind that declares no schema", func(t *testing.T) {
+	t.Run("dropped for a kind that declares no schema", func(t *testing.T) {
 		group := testManifest(t)
 		addKind(&group, "Schemaless", manifest.KindDefinition{
-			Resource: "schemaless", Plural: "schemaless",
+			Resource: "schemaless",
 			Versions: inVersions(manifest.VersionedKindDefinition{}, "v1alpha1"),
 		})
 		b := &manifestBuilder{group: group}
@@ -201,8 +201,8 @@ func TestDropUnstructuredModels(t *testing.T) {
 		require.NoError(t, err)
 
 		for _, name := range unstructuredModels {
-			require.Contains(t, oas.Components.Schemas, name,
-				"that kind's bodies still refer to the generic model")
+			require.NotContains(t, oas.Components.Schemas, name,
+				"a kind without a schema has the plugin SDK's default schema")
 		}
 	})
 
@@ -245,7 +245,6 @@ func TestAddRouteComponents(t *testing.T) {
 // so its paths are found there to be given the kind's schemas.
 func TestPostProcessClusterScopedKind(t *testing.T) {
 	node := clusterKind("nodes", false, "v1")
-	node.Plural = "Nodes"
 	node.Versions["v1"] = manifest.VersionedKindDefinition{
 		Schema: testVersionSchema(t, `{"Node":{"type":"object","properties":{"spec":{"type":"object"}}}}`),
 	}

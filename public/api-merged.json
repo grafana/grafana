@@ -13776,22 +13776,6 @@
         }
       }
     },
-    "CalculateDiffTarget": {
-      "type": "object",
-      "properties": {
-        "dashboardId": {
-          "type": "integer",
-          "format": "int64"
-        },
-        "unsavedDashboard": {
-          "$ref": "#/definitions/Json"
-        },
-        "version": {
-          "type": "integer",
-          "format": "int64"
-        }
-      }
-    },
     "Certificate": {
       "type": "object",
       "title": "A Certificate represents an X.509 certificate.",
@@ -24332,16 +24316,6 @@
       "description": "BadRequestPublicError is returned when the request is invalid and it cannot be processed.",
       "schema": {
         "$ref": "#/definitions/publicError"
-      }
-    },
-    "calculateDashboardDiffResponse": {
-      "description": "(empty)",
-      "schema": {
-        "type": "array",
-        "items": {
-          "type": "integer",
-          "format": "uint8"
-        }
       }
     },
     "cloudMigrationCreateTokenResponse": {

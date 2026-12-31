@@ -105,7 +105,7 @@ function PublicDashboardSceneRenderer({ model }: SceneComponentProps<DashboardSc
               <Icon name="grafana" size="lg" aria-hidden />
             </div>
           )}
-          <span className={styles.title}>{title}</span>
+          <h1 className={styles.title}>{title}</h1>
         </Stack>
         {!hideTimeControls && (
           <Stack>
@@ -159,6 +159,8 @@ function getStyles(theme: GrafanaTheme2) {
       whiteSpace: 'nowrap',
       display: 'flex',
       fontSize: theme.typography.h4.fontSize,
+      fontWeight: theme.typography.h4.fontWeight,
+      lineHeight: theme.typography.h4.lineHeight,
       margin: 0,
     }),
     body: css({

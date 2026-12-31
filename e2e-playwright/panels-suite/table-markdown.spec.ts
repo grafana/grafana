@@ -32,13 +32,15 @@ test.describe(
       const table = page.locator('.rdg:not([aria-hidden="true"])');
 
       // confirm that the second row of the table is tall due to the content in it
-      await expect(getCellHeight(table, 2, 1)).resolves.toBeGreaterThan(100);
+      await expect.poll(() => getCellHeight(table, 2, 1)).toBeGreaterThan(100);
 
       // set the max row height to 80, watch the row shrink
       const maxRowHeightInput = page.getByLabel('Max row height').last();
       await maxRowHeightInput.fill('80');
       await expect(async () => {
-        await expect(getCellHeight(table, 2, 1)).resolves.toBeLessThan(100);
+        const height = await getCellHeight(table, 2, 1);
+        expect(height).toBeGreaterThan(0);
+        expect(height).toBeLessThan(100);
       }).toPass();
     });
   }

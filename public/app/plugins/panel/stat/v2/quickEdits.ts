@@ -50,7 +50,12 @@ function getColorStyleLabel(style: StatColorStyle): string {
 function labelQuickEdit(edit: PanelQuickEdit<StatV2Options>): PanelQuickEdit<StatV2Options> {
   return {
     ...edit,
-    optionIds: ['showLabel', 'labelText', ...edit.optionIds.filter((id) => id !== 'textMode')],
+    optionIds: [
+      'showLabel',
+      'labelText',
+      'showValue',
+      ...edit.optionIds.filter((id) => id !== 'textMode').map((id) => (id === 'orientation' ? 'layout' : id)),
+    ],
     labels: {
       ...edit.labels,
       showLabel: t('stat.quick-edits.show-label', 'Show label'),

@@ -13,13 +13,13 @@ func TestBuildForServedGroups_MountingRules(t *testing.T) {
 	gv := schema.GroupVersion{Group: "example.grafana.app", Version: "v1"}
 	served := map[schema.GroupVersion]bool{gv: true}
 	widget := manifest.KindDefinition{
-		Resource: "widgets", Plural: "widgets",
+		Resource: "widgets",
 		Versions: map[string]manifest.VersionedKindDefinition{gv.Version: {}},
 	}
 	widgetOptedOut := widget
 	widgetOptedOut.Capabilities.Storage = &manifest.Storage{ListKeys: new(false)}
 	cluster := manifest.KindDefinition{
-		Resource: "clusters", Plural: "clusters", ClusterScoped: &manifest.ClusterScopedKind{},
+		Resource: "clusters", ClusterScoped: &manifest.ClusterScopedKind{},
 		Versions: map[string]manifest.VersionedKindDefinition{gv.Version: {}},
 	}
 	group := func(version manifest.VersionDefinition, kinds map[string]manifest.KindDefinition) []manifest.GroupDefinition {
@@ -66,7 +66,7 @@ func TestBuildForServedGroups_MountingRules(t *testing.T) {
 				return
 			}
 			assert.Equal(t, tc.want, paths(routes)[gv.String()])
-			assert.Equal(t, tc.want, namespacedPaths(routes)[gv.String()])
+			assert.Empty(t, namespacedPaths(routes))
 		})
 	}
 }

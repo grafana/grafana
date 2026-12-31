@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "추가",
-      "aria-label-delete": "삭제",
-      "placeholder-key": "키",
-      "placeholder-name": "이름",
-      "placeholder-value": "값"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "유형"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1292,10 +1293,12 @@
         "title": {
           "apiprovisioning-format": "API 프로비저닝 형식",
           "fileprovisioning-format": "파일 프로비저닝 형식",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "테라폼 프로비저닝 형식"
         }
       },
       "file-provisioning": "{{name}} 형식은 파일 프로비저닝에만 유효합니다. <3>문서에서 자세히 알아보세요.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}} 형식은 Terraform 프로비저닝에만 유효합니다. <3>문서에서 자세히 알아보세요.</3>"
     },
     "file-export-preview": {
@@ -1469,6 +1472,7 @@
         "delete-confirm-title": "경고 규칙 삭제",
         "delete-error": "규칙 삭제 실패",
         "duplicate": "복제",
+        "export": "",
         "manage-enrichments": "보강 기능 관리",
         "pause": "일시 중지",
         "pause-action": "일시 중지",
@@ -1581,6 +1585,7 @@
         "delete-confirm-title": "기록 규칙 삭제",
         "delete-error": "규칙 삭제 실패",
         "duplicate": "복제",
+        "export": "",
         "pause": "일시 중지",
         "pause-action": "일시 중지",
         "pause-error": "규칙 {{action}} 실패",
@@ -2029,6 +2034,11 @@
         "description": "기존 네임스페이스를 검색하려면 입력하세요",
         "label": "네임스페이스"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "경고 규칙 가져오기",
       "pause": {
         "label": "가져온 경고 규칙 일시 중지"
@@ -2325,6 +2335,11 @@
       "new-integration-description": "새 IRM 통합이 에스컬레이션 체인 없이 자동으로 생성됩니다.",
       "recommended": "권장",
       "validation-failed": "IRM 통합 이름을 검증하지 못했습니다. OnCall API를 사용할 수 있나요?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "이름",
@@ -3493,6 +3508,8 @@
         "success": "규칙 추가 완료"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "규칙 삭제 완료"
       },
       "health": {
@@ -16709,6 +16726,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "스택형 편집기 항목"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "입력 데이터를 클립보드로 복사",
       "copy-output-data": "출력 데이터를 클립보드에 복사",
@@ -17584,6 +17607,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "비율 변화 표시",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "문자 정렬",
     "name-text-mode": "텍스트 모드",

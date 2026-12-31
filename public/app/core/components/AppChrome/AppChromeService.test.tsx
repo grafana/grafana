@@ -106,6 +106,23 @@ describe('AppChromeService', () => {
     expect(stateChanges).toBe(5);
   });
 
+  it('updates state when the active tab changes between tabs without a url', () => {
+    const chromeService = new AppChromeService();
+    const sectionNav = { node: { text: 'Alert rules' }, main: { text: 'Alerting' } };
+
+    // Tabs that switch with onClick, like the alert rule page, have no url to compare
+    const pageNavWithActiveTab = (activeTab: string) => ({
+      text: 'My rule',
+      children: ['Query and conditions', 'Instances', 'Versions'].map((text) => ({ text, active: text === activeTab })),
+    });
+
+    chromeService.update({ sectionNav, pageNav: pageNavWithActiveTab('Instances') });
+    const versionsTabActive = pageNavWithActiveTab('Versions');
+    chromeService.update({ sectionNav, pageNav: versionsTabActive });
+
+    expect(chromeService.state.getValue().pageNav).toBe(versionsTabActive);
+  });
+
   it('keeps the previous page nav when only the side panel is set after a route change', () => {
     const chromeService = new AppChromeService();
     chromeService.update({ sectionNav: { node: { text: 'Teams' }, main: { text: 'Administration' } } });

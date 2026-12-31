@@ -78,7 +78,7 @@ func ProvideGrafanaRouter(cfg *setting.Cfg, admission Admission) (*GrafanaRouter
 	r.admission = admission
 	r.statusOpenToAdmin = cfg.SectionWithEnvOverrides(routerSection).Key(statusOpenKey).MustBool(cfg.Env == setting.Dev)
 	r.podName = podName()
-	r.builtinManifests = manifestsByGroup(resource.AppManifests())
+	r.builtinGroups = builtinGroups(context.Background(), resource.AppManifests())
 	internalGroups, err := util.SplitStringWithError(cfg.SectionWithEnvOverrides(routerSection).Key("internal_groups").MustString(""))
 	if err != nil {
 		return nil, fmt.Errorf("%s: internal_groups: %w", routerSection, err)

@@ -45,7 +45,6 @@ var appManifestData = sdkmanifest.GroupDefinition{
 	Kinds: map[string]sdkmanifest.KindDefinition{
 		"Preferences": {
 			Resource: "preferences",
-			Plural:   "Preferences",
 
 			FolderScoped: new(false),
 			FixedNames: []string{

@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "新增",
-      "aria-label-delete": "刪除",
-      "placeholder-key": "鍵",
-      "placeholder-name": "名稱（名字）",
-      "placeholder-value": "數值"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "類型"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1292,10 +1293,12 @@
         "title": {
           "apiprovisioning-format": "API 佈建格式",
           "fileprovisioning-format": "檔案佈建格式",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraform 佈建格式"
         }
       },
       "file-provisioning": "{{name}}格式僅適用於檔案佈建。<3>請至文件中閱讀更多資訊。</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}}格式僅適用於 Terraform 佈建。<3>請至文件中閱讀更多資訊。</3>"
     },
     "file-export-preview": {
@@ -1469,6 +1472,7 @@
         "delete-confirm-title": "刪除警示規則",
         "delete-error": "無法刪除規則",
         "duplicate": "複製",
+        "export": "",
         "manage-enrichments": "管理增強功能",
         "pause": "暫停",
         "pause-action": "暫停",
@@ -1581,6 +1585,7 @@
         "delete-confirm-title": "刪除記錄規則",
         "delete-error": "無法刪除規則",
         "duplicate": "複製",
+        "export": "",
         "pause": "暫停",
         "pause-action": "暫停",
         "pause-error": "無法 {{action}} 規則",
@@ -2029,6 +2034,11 @@
         "description": "輸入以搜尋現有的命名空間",
         "label": "命名空間"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "匯入警示規則",
       "pause": {
         "label": "暫停匯入的警報規則"
@@ -2325,6 +2335,11 @@
       "new-integration-description": "將自動建立沒有升級鏈的新 IRM 整合",
       "recommended": "建議",
       "validation-failed": "無法驗證 IRM 整合名稱。OnCall API 是否可用？"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "名稱（名字）",
@@ -3493,6 +3508,8 @@
         "success": "已成功新增規則"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "已成功刪除規則"
       },
       "health": {
@@ -16709,6 +16726,12 @@
       "heading-with-detail": "{{type}} {{name}}，{{detail}}",
       "scroll-area-aria-label": "堆疊編輯器項目"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "將輸入資料複製到剪貼簿",
       "copy-output-data": "將輸出資料複製到剪貼簿",
@@ -17584,6 +17607,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "顯示百分比變化",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "文字對齊",
     "name-text-mode": "文字模式",

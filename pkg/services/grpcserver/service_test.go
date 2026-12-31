@@ -99,7 +99,7 @@ func TestCoreAppsGRPCAuthentication(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = listener.Close() })
-	svc, err := ProvideDSKitServiceWithListener(cfg, noop.NewTracerProvider().Tracer(""), withFreshServerMetrics(t), "core-apps-auth-test", listener)
+	svc, err := ProvideDSKitServiceWithListener(cfg, noop.NewTracerProvider().Tracer(""), prometheus.NewRegistry(), "core-apps-auth-test", listener)
 	require.NoError(t, err)
 	t.Cleanup(svc.GetServer().Stop)
 	keyRetriever, err := v3.LocalKeyRetriever()

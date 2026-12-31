@@ -135,8 +135,7 @@ func BenchmarkHandlerBuild(b *testing.B) {
 				schema := &manifest.RawSchema{}
 				require.NoError(b, json.Unmarshal([]byte(strings.ReplaceAll(string(raw), "TestKind", name)), schema))
 				next := kind
-				next.Plural = fmt.Sprintf("testkinds%d", i)
-				next.Resource = next.Plural
+				next.Resource = fmt.Sprintf("testkinds%d", i)
 				next.Versions = inVersions(manifest.VersionedKindDefinition{Schema: schema}, "v1alpha1")
 				group.Kinds[name] = next
 			}

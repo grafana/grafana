@@ -51,6 +51,96 @@ func (m *mockWatchClient) CloseSend() error             { return nil }
 func (m *mockWatchClient) SendMsg(any) error            { return nil }
 func (m *mockWatchClient) RecvMsg(any) error            { return nil }
 
+type blockingWatchClient struct {
+	*mockWatchClient
+	receiving      chan struct{}
+	releaseReceive <-chan struct{}
+}
+
+func (m *blockingWatchClient) Recv() (*resourcepb.WatchEvent, error) {
+	if m.receiving != nil {
+		close(m.receiving)
+	}
+	<-m.ctx.Done()
+	if m.releaseReceive != nil {
+		<-m.releaseReceive
+	}
+	return nil, m.ctx.Err()
+}
+
+func TestStreamDecoderStop(t *testing.T) {
+	for _, waitForReceive := range []bool{false, true} {
+		name, iterations := "immediate", 1024
+		if waitForReceive {
+			name, iterations = "blocked receive", 1
+		}
+		t.Run(name, func(t *testing.T) {
+			testCtx, cancelTest := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancelTest()
+			for range iterations {
+				ctx, cancel := context.WithCancel(testCtx)
+				client := &blockingWatchClient{mockWatchClient: &mockWatchClient{ctx: ctx}}
+				var releaseReceive context.CancelFunc
+				if waitForReceive {
+					client.receiving = make(chan struct{})
+					var receiveCtx context.Context
+					receiveCtx, releaseReceive = context.WithCancel(testCtx)
+					defer releaseReceive()
+					client.releaseReceive = receiveCtx.Done()
+				}
+				decoder := newStreamDecoder(client, func() runtime.Object { return &unstructured.Unstructured{} }, storage.Everything, JSONSerializer(), cancel, false)
+				watcher := watch.NewStreamWatcher(decoder, apierrors.NewClientErrorReporter(http.StatusInternalServerError, "WATCH", ""))
+				if waitForReceive {
+					assertStopWaitsForReceive(t, testCtx, watcher, client, releaseReceive)
+				} else {
+					watcher.Stop()
+				}
+				select {
+				case event, ok := <-watcher.ResultChan():
+					require.False(t, ok, "stopped watch emitted an event: %v", event)
+				case <-testCtx.Done():
+					t.Fatal("stopped watch did not close its result channel")
+				}
+				require.ErrorIs(t, ctx.Err(), context.Canceled)
+			}
+		})
+	}
+}
+
+func assertStopWaitsForReceive(t *testing.T, testCtx context.Context, watcher watch.Interface, client *blockingWatchClient, releaseReceive context.CancelFunc) {
+	t.Helper()
+
+	select {
+	case <-client.receiving:
+	case <-testCtx.Done():
+		t.Fatal("watch did not start receiving")
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		watcher.Stop()
+		close(stopped)
+	}()
+	select {
+	case <-client.ctx.Done():
+	case <-testCtx.Done():
+		t.Fatal("Stop did not cancel the watch")
+	}
+
+	select {
+	case <-stopped:
+		t.Fatal("Stop returned while Recv was still blocked")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	releaseReceive()
+	select {
+	case <-stopped:
+	case <-testCtx.Done():
+		t.Fatal("Stop did not return after Recv was released")
+	}
+}
+
 func TestStreamDecoderBookmarkAnnotation(t *testing.T) {
 	newFunc := func() runtime.Object { return &unstructured.Unstructured{} }
 	predicate := storage.Everything

@@ -353,6 +353,10 @@ func TestSQLKVWithStatementTimeout(t *testing.T) {
 				mock.ExpectBegin()
 				tx, err := db.Begin()
 				require.NoError(t, err)
+				t.Cleanup(func() {
+					mock.ExpectRollback()
+					_ = tx.Rollback()
+				})
 				ctx = ContextWithDBTX(ctx, tx)
 			}
 

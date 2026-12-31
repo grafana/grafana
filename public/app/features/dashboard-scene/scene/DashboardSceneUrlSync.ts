@@ -56,6 +56,16 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
     this._heldEditPanelId = panelId;
   }
 
+  /**
+   * Deactivating the scene cancels an editor that is still loading. URL sync handled the link before the scene
+   * activated, so nothing else asks for the editor again when StrictMode replays the activation.
+   */
+  public resumeEditPanel() {
+    if (this._heldEditPanelId !== undefined && this._scene.state.loadingView !== 'editPanel') {
+      this._openPanelEditById(this._heldEditPanelId);
+    }
+  }
+
   private _releaseEditPanel() {
     this._editPanelRequest = undefined;
     const wasHeld = this._heldEditPanelId !== undefined;

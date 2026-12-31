@@ -18,7 +18,7 @@ const (
 
 // CacheService caches images.
 //
-//go:generate mockgen -destination=cache_mock.go -package=image github.com/grafana/grafana/pkg/services/ngalert/image CacheService
+//go:generate go run go.uber.org/mock/mockgen -destination=cache_mock.go -package=image github.com/grafana/grafana/pkg/services/ngalert/image CacheService
 type CacheService interface {
 	// Get returns the screenshot for the options or false if a screenshot with these
 	// options does not exist.

@@ -292,3 +292,21 @@ func TestRouterPodsDoNotFollowRedirects(t *testing.T) {
 	require.Equal(t, "status 302", st.Err)
 	require.Zero(t, elsewhere.Load(), "the token was sent to the redirect's target")
 }
+
+// One pod is enough, so this also runs where only 127.0.0.1 can be listened on.
+func TestRouterPodsAllowTrailingSlash(t *testing.T) {
+	port, seen := startPods(t, "127.0.0.1")
+	svc := createTestService(t, newTestCfg(t))
+	svc.routerProxy = newTestPodProxy(t, port, "127.0.0.1")
+	h := svc.routerProxy.withPods(newTestMux(t, svc))
+
+	const group = "/apis/discovery/v1alpha2/groups/playlist.grafana.app"
+	for _, path := range []string{group, group + "/"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/pods/127.0.0.1"+path, nil))
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		require.Equal(t, "pod 127.0.0.1", rec.Body.String())
+		reqs := seen["127.0.0.1"].all()
+		require.Equal(t, path, reqs[len(reqs)-1].URL.Path)
+	}
+}

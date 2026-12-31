@@ -17,8 +17,9 @@ import {
   setupStatefulAutoSyncConfig,
 } from '../../mocks/server/handlers/k8s/config.k8s';
 import { setupDataSources } from '../../testSetup/datasources';
+import { type AutoSyncState } from '../../utils/autoSync';
 
-import { StagedImportSection } from './StagedImportSection';
+import { StagedImportSection, isSyncCopy } from './StagedImportSection';
 import { type StagedExtraConfig } from './stagedConfig';
 
 const server = setupMswServer();
@@ -161,6 +162,24 @@ describe('Staged import section', () => {
       expect(ui.stagedTitle.query()).not.toBeInTheDocument();
     });
 
+    it('keeps a staged import in its own card while the synced datasource is gone', async () => {
+      grantUserPermissions([
+        AccessControlAction.AlertingNotificationsRead,
+        AccessControlAction.ActionAlertingNotificationsConfigRead,
+      ]);
+      setupDatasourcesEndpoint(server, []);
+      setupAutoSyncConfig(server, { specUid: SYNC_DATASOURCE_UID });
+      // Named as the sync would name it, which only a sync that can still run is allowed to claim.
+      serveStagedConfig({ ...stagedConfig, identifier: SYNC_DATASOURCE_UID });
+
+      render(<StagedImportSection />);
+
+      expect(await ui.syncedConfigHeading.find()).toBeInTheDocument();
+      expect(ui.revertButton.get()).toBeInTheDocument();
+      expect(ui.syncedBadge.query()).not.toBeInTheDocument();
+      expect(ui.pendingBadge.query()).not.toBeInTheDocument();
+    });
+
     describe('while sync is set up', () => {
       beforeEach(() => {
         grantUserPermissions([
@@ -295,5 +314,35 @@ describe('Staged import section', () => {
         expect(ui.revertButton.get()).toBeInTheDocument();
       });
     });
+  });
+});
+
+describe('isSyncCopy', () => {
+  const nameFor = (uid: string) => `name-of-${uid}`;
+  const copyOf = (uid: string): StagedExtraConfig => ({ ...stagedConfig, identifier: nameFor(uid) });
+  const sync = (state: AutoSyncState, lastSyncedUid = '') => ({ state, lastSyncedUid, getSyncIdentifier: nameFor });
+
+  it.each<[string, ReturnType<typeof sync>, StagedExtraConfig, boolean]>([
+    ['a configured sync, named for its datasource', sync({ kind: 'configured', uid: 'a' }), copyOf('a'), true],
+    ['a configured sync, another import', sync({ kind: 'configured', uid: 'a' }), copyOf('b'), false],
+    [
+      'an operator managed sync, named for its datasource',
+      sync({ kind: 'operator-managed', uid: 'a' }),
+      copyOf('a'),
+      true,
+    ],
+    ['an operator managed sync, another import', sync({ kind: 'operator-managed', uid: 'a' }), copyOf('b'), false],
+    ['a stopped sync, named for its last datasource', sync({ kind: 'unconfigured' }, 'a'), copyOf('a'), true],
+    ['a stopped sync, another import', sync({ kind: 'unconfigured' }, 'a'), copyOf('b'), false],
+    [
+      'a configured sync, named for an earlier datasource',
+      sync({ kind: 'configured', uid: 'a' }, 'b'),
+      copyOf('b'),
+      false,
+    ],
+    ['a sync that never ran', sync({ kind: 'unconfigured' }), { ...stagedConfig, identifier: nameFor('') }, false],
+    ['no datasources', sync({ kind: 'no-datasources' }), { ...stagedConfig, identifier: nameFor('') }, false],
+  ])('%s', (_, autoSync, staged, expected) => {
+    expect(isSyncCopy(autoSync, staged)).toBe(expected);
   });
 });

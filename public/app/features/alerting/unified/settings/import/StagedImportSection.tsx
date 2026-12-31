@@ -44,23 +44,34 @@ function StagedImportWithAutoSync() {
   // stays so after sync is turned off while its last copy is still staged, so it can be turned back on
   // from the same place. Turning sync on from scratch is an option of the wizard's notifications step.
   const isSyncSetUp = autoSync.state.kind === 'configured' || autoSync.state.kind === 'operator-managed';
-  const hasStoppedSyncCopy = Boolean(stagedConfig && isStoppedSyncCopy(autoSync, stagedConfig));
+  const hasStoppedSyncCopy =
+    autoSync.state.kind === 'unconfigured' && Boolean(stagedConfig && isSyncCopy(autoSync, stagedConfig));
   const showSyncCard = isSyncSetUp || hasStoppedSyncCopy;
 
   return <StagedConfigurationSection autoSync={showSyncCard ? autoSync : undefined} />;
 }
 
 /**
- * Whether the staged config is the copy a sync left behind when it was turned off. Once sync is off the
- * backend no longer marks the copy as auto-sync, but the status still remembers the datasource the sync
- * last ran from and the name it imported under.
+ * Whether the staged config is the copy the sync keeps. Once sync is off the backend no longer marks the
+ * copy as auto-sync, but the status still remembers the datasource the sync last ran from and the name it
+ * imported under.
  */
-function isStoppedSyncCopy(autoSync: ReturnType<typeof useAutoSyncConfiguration>, stagedConfig: StagedExtraConfig) {
-  return (
-    autoSync.state.kind === 'unconfigured' &&
-    Boolean(autoSync.lastSyncedUid) &&
-    stagedConfig.identifier === autoSync.getSyncIdentifier(autoSync.lastSyncedUid)
-  );
+export function isSyncCopy(
+  autoSync: Pick<ReturnType<typeof useAutoSyncConfiguration>, 'state' | 'lastSyncedUid' | 'getSyncIdentifier'>,
+  stagedConfig: StagedExtraConfig
+) {
+  const uid = getSyncedUid(autoSync);
+  return Boolean(uid) && stagedConfig.identifier === autoSync.getSyncIdentifier(uid);
+}
+
+function getSyncedUid({
+  state,
+  lastSyncedUid,
+}: Pick<ReturnType<typeof useAutoSyncConfiguration>, 'state' | 'lastSyncedUid'>) {
+  if (state.kind === 'unconfigured') {
+    return lastSyncedUid;
+  }
+  return hasAutoSyncSource(state) ? state.uid : '';
 }
 
 interface StagedConfigurationSectionProps {
@@ -73,16 +84,9 @@ function StagedConfigurationSection({ autoSync }: StagedConfigurationSectionProp
   const { stagedConfig, liveConfig, isLoading, isFetching, isError, error, refetch } = useStagedConfig();
 
   const isSyncManaged = stagedConfig?.managed_by === 'auto-sync';
-  const syncUid = autoSync && hasAutoSyncSource(autoSync.state) ? autoSync.state.uid : '';
   // The sync's own copy, or another import that keeps the sync from writing one.
-  const isSyncedCopy = Boolean(
-    autoSync &&
-    stagedConfig &&
-    (autoSync.state.kind === 'unconfigured'
-      ? isStoppedSyncCopy(autoSync, stagedConfig)
-      : stagedConfig.identifier === autoSync.getSyncIdentifier(syncUid))
-  );
-  const otherStagedConfig = stagedConfig && !isSyncedCopy ? stagedConfig : undefined;
+  const syncedConfig = autoSync && stagedConfig && isSyncCopy(autoSync, stagedConfig) ? stagedConfig : undefined;
+  const otherStagedConfig = syncedConfig ? undefined : stagedConfig;
 
   useEffect(() => {
     if (isError) {
@@ -135,7 +139,7 @@ function StagedConfigurationSection({ autoSync }: StagedConfigurationSectionProp
       {!isLoading && !isError && autoSync && (
         <AutoSyncStagedCard
           autoSync={autoSync}
-          syncedConfig={isSyncedCopy ? stagedConfig : undefined}
+          syncedConfig={syncedConfig}
           conflictIdentifier={otherStagedConfig?.identifier}
           liveConfig={liveConfig}
           canPromote={canPromote}

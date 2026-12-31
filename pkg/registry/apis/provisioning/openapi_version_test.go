@@ -469,7 +469,7 @@ func TestHideHistoricJobPaths(t *testing.T) {
 		root + "historicjobs/list-keys":                                  {},
 		root + "namespaces/{namespace}/historicjobs":                     {},
 		root + "namespaces/{namespace}/historicjobs/search":              {},
-		root + "namespaces/{namespace}/connections/list-keys":            {},
+		root + "connections/list-keys":                                   {},
 		root + "namespaces/{namespace}/repositories/{name}/historicjobs": {},
 	}
 
@@ -478,7 +478,7 @@ func TestHideHistoricJobPaths(t *testing.T) {
 	assert.NotContains(t, paths, root+"historicjobs/list-keys")
 	assert.NotContains(t, paths, root+"namespaces/{namespace}/historicjobs")
 	assert.NotContains(t, paths, root+"namespaces/{namespace}/historicjobs/search")
-	assert.Contains(t, paths, root+"namespaces/{namespace}/connections/list-keys")
+	assert.Contains(t, paths, root+"connections/list-keys")
 	assert.Contains(t, paths, root+"namespaces/{namespace}/repositories/{name}/historicjobs")
 }
 

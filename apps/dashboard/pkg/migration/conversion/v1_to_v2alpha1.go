@@ -595,12 +595,14 @@ func convertToRowsLayout(ctx context.Context, panels []interface{}, dsIndexProvi
 			// Handle collapsed row panels
 			rowElements := make([]dashv2alpha1.DashboardGridLayoutItemKind, 0)
 			if collapsedPanels, ok := panelMap["panels"].([]interface{}); ok {
+				// Normalize both relative and absolute collapsed-panel coordinates to start at zero.
+				minY := minCollapsedPanelY(collapsedPanels)
 				for _, panel := range collapsedPanels {
 					if collapsedPanelMap, ok := panel.(map[string]interface{}); ok {
 						element, name, err := buildElement(ctx, collapsedPanelMap, dsIndexProvider)
 						if err == nil {
 							elements[name] = element
-							rowElements = append(rowElements, buildGridItemKind(ctx, collapsedPanelMap, name, new(yOffsetInRows(collapsedPanelMap, legacyRowY)), leIndexProvider))
+							rowElements = append(rowElements, buildGridItemKind(ctx, collapsedPanelMap, name, new(panelY(collapsedPanelMap)-minY), leIndexProvider))
 						}
 					}
 				}
@@ -895,6 +897,26 @@ func yOffsetInRows(panelMap map[string]interface{}, rowY int64) int64 {
 		return panelY - rowY - GRID_ROW_HEIGHT
 	}
 	return 0
+}
+
+func panelY(panelMap map[string]interface{}) int64 {
+	if gridPos, ok := panelMap["gridPos"].(map[string]interface{}); ok {
+		return int64(getIntField(gridPos, "y", 0))
+	}
+	return 0
+}
+
+func minCollapsedPanelY(panels []interface{}) int64 {
+	var minY int64
+	found := false
+	for _, p := range panels {
+		if panelMap, ok := p.(map[string]interface{}); ok {
+			if y := panelY(panelMap); !found || y < minY {
+				minY, found = y, true
+			}
+		}
+	}
+	return minY
 }
 
 // LEGACY_STRING_VALUE_KEY is used for QueryVariableKind's query prop. Historically, queries

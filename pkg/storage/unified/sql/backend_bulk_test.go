@@ -466,6 +466,7 @@ func TestProcessBulkParquetBufferWriteErrorKeepsCollection(t *testing.T) {
 	svc := storageBackend.(services.Service)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
 	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
+	t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 	key := &resourcepb.ResourceKey{Namespace: "default", Group: "shorturl.grafana.app", Resource: "shorturls"}
 	settings := resource.BulkSettings{Collection: []*resourcepb.ResourceKey{key}}
@@ -536,6 +537,7 @@ func TestProcessBulkRollsBackSQLFailures(t *testing.T) {
 			b := storageBackend.(*backend)
 			svc := storageBackend.(services.Service)
 			require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+			t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 			t.Cleanup(func() { require.NoError(t, services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc)) })
 
 			request := func(name string) *resourcepb.BulkRequest {

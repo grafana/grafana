@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Adicionar",
-      "aria-label-delete": "Eliminar",
-      "placeholder-key": "Chave",
-      "placeholder-name": "Nome",
-      "placeholder-value": "Valor"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Tipo"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1299,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "Formato de aprovisionamento de API",
           "fileprovisioning-format": "Formato de aprovisionamento de ficheiros",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Formato de aprovisionamento de Terraform"
         }
       },
       "file-provisioning": "O formato {{name}} só é válido para o provisionamento de ficheiros. <3>Leia mais nos documentos.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "O formato {{name}} só é válido para o provisionamento Terraform. <3>Leia mais nos documentos.</3>"
     },
     "file-export-preview": {
@@ -1476,6 +1479,7 @@
         "delete-confirm-title": "Eliminar regra de alerta",
         "delete-error": "Falha ao eliminar regra",
         "duplicate": "Duplicar",
+        "export": "",
         "manage-enrichments": "Gerir enriquecimentos",
         "pause": "Pausar",
         "pause-action": "pausar",
@@ -1594,6 +1598,7 @@
         "delete-confirm-title": "Eliminar regra de gravação",
         "delete-error": "Falha ao eliminar regra",
         "duplicate": "Duplicar",
+        "export": "",
         "pause": "Pausar",
         "pause-action": "pausar",
         "pause-error": "Falha ao {{action}} a regra",
@@ -2045,6 +2050,11 @@
         "description": "Escreva para pesquisar um espaço de nomes existente",
         "label": "Espaço de nome"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Importar regras de alertas",
       "pause": {
         "label": "Pausar regras de alerta importadas"
@@ -2346,6 +2356,11 @@
       "new-integration-description": "Será criada automaticamente uma nova integração de IRM sem cadeias de escalonamento",
       "recommended": "Recomendado",
       "validation-failed": "Falha ao validar o nome da integração de IRM. A API OnCall está disponível?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Nome",
@@ -3530,6 +3545,8 @@
         "success": "Regra adicionada com sucesso"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Regra eliminada com sucesso"
       },
       "health": {
@@ -16869,6 +16886,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Elementos do editor empilhados"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "Copiar os dados de entrada para a área de transferência",
       "copy-output-data": "Copiar os dados de saída para a área de transferência",
@@ -17748,6 +17771,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Mostrar a alteração em percentagem",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Alinhamento do texto ",
     "name-text-mode": "Modo do texto",

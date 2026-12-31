@@ -286,8 +286,7 @@ func ProvideHTTPServer(opts ServerOptions, cfg *setting.Cfg, routeRegister routi
 	clientConfigProvider grafanaapiserver.DirectRestConfigProvider, clientGenerator resource.ClientGenerator,
 	userVerifier user.Verifier, pluginPreinstall pluginchecker.Preinstall, publicDashboardsService publicdashboards.Service,
 ) (*HTTPServer, error) {
-	web.Env = cfg.Env
-	m := web.New()
+	m := web.NewWithEnv(cfg.Env)
 
 	var diagnosticsMetrics *diagnostics.Metrics
 	if cfg.StackID == "" {

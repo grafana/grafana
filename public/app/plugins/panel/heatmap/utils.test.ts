@@ -679,6 +679,60 @@ describe('prepConfig', () => {
     orientSpy.mockRestore();
   });
 
+  it('sizes sparse cells with the x interval from the latest setData', () => {
+    const data: SparseHeatmap = [
+      [1000, 1000, 2000, 2000],
+      [1, 4, 1, 4],
+      [4, 16, 4, 16],
+      [5, 10, 15, 20],
+    ];
+    const withInterval = (interval: number) => {
+      const heatmapData = createSparseHeatmapData({
+        heatmapColors: { values: [0, 0, 0, 0], palette: ['#a'], minValue: 5, maxValue: 20 },
+      });
+      heatmapData.heatmap!.fields[0].config.interval = interval;
+      return heatmapData;
+    };
+    const dataRef = { current: withInterval(1500) };
+    const config = prepConfig({
+      initialData: dataRef.current,
+      dataRef,
+      theme,
+      timeZone: 'utc',
+      getTimeRange: () => timeRange,
+      exemplarColor: 'red',
+      yAxisConfig: { axisPlacement: AxisPlacement.Left },
+    }).getConfig();
+    const setData = config.hooks?.setData?.[0];
+    const drawClear = config.hooks?.drawClear?.[0];
+    const heatmapPaths = config.series?.[1]?.paths;
+    if (!setData || !drawClear || !heatmapPaths) {
+      throw new Error('Expected setData and drawClear hooks and a heatmap layer path builder');
+    }
+
+    const rect = jest.fn();
+    const mockU = createMockU(data);
+    // Matching the time range keeps the setData hook from queueing a setScale.
+    Object.assign(mockU, {
+      series: [{}, {}, {}],
+      scales: { x: { min: timeRange.from.valueOf(), max: timeRange.to.valueOf() } },
+    });
+    const orientSpy = jest.spyOn(uPlot, 'orient').mockImplementation(createOrientMock(data, { rect }));
+
+    // dataRef moves to the next frame before uPlot has committed it
+    dataRef.current = withInterval(3000);
+    drawClear(mockU);
+    heatmapPaths(mockU, 1, 0, data[0].length - 1);
+    expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), -499.5, expect.any(Number), 1499, expect.any(Number));
+
+    rect.mockClear();
+    setData(mockU);
+    heatmapPaths(mockU, 1, 0, data[0].length - 1);
+    expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), -1999.5, expect.any(Number), 2999, expect.any(Number));
+
+    orientSpy.mockRestore();
+  });
+
   describe('x-scale range callback', () => {
     it('returns time range when x-axis is time (isTime=true)', () => {
       const dataRef = { current: createMinimalHeatmapData() };
@@ -2055,6 +2109,104 @@ describe('heatmapPathsSparse', () => {
       expect(rect).toHaveBeenNthCalledWith(2, expect.anything(), 102.5, 6.5, 95, 1);
       expect(rect).toHaveBeenNthCalledWith(3, expect.anything(), 2.5, 18.5, 95, 1);
       expect(rect).toHaveBeenNthCalledWith(4, expect.anything(), 102.5, 18.5, 95, 1);
+    });
+
+    describe('when the series starts with an isolated point', () => {
+      // First gap is 300 (100 -> 400) but the real step is 100
+      const isolatedFirstPointData: SparseHeatmap = [
+        [100, 400, 500, 600],
+        [1, 1, 1, 1],
+        [4, 4, 4, 4],
+        [5, 10, 15, 20],
+      ];
+
+      function invokeWithData(opts: Parameters<typeof heatmapPathsSparse>[0]) {
+        const rect = jest.fn();
+        const pathBuilder = heatmapPathsSparse(opts);
+        const orientSpy = jest
+          .spyOn(uPlot, 'orient')
+          .mockImplementation(createOrientMock(isolatedFirstPointData, { scaleX: { max: 600 }, rect }));
+        pathBuilder(createMockU(isolatedFirstPointData), 1);
+        orientSpy.mockRestore();
+        return rect;
+      }
+
+      const fill = { values: () => [0, 0, 0, 0], index: ['#a'] };
+
+      it('sizes cells from the x interval instead of the first gap', () => {
+        const rect = invokeWithData({ ...minimalPathbuilderOpts, disp: { fill }, getXInterval: () => 100 });
+
+        expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), 0.5, 4.5, 99, 1);
+        expect(rect).toHaveBeenNthCalledWith(2, expect.anything(), 300.5, 4.5, 99, 1);
+        expect(rect).toHaveBeenNthCalledWith(3, expect.anything(), 400.5, 4.5, 99, 1);
+        expect(rect).toHaveBeenNthCalledWith(4, expect.anything(), 500.5, 4.5, 99, 1);
+      });
+
+      it('falls back to the smallest gap between x values when no interval is set', () => {
+        const rect = invokeWithData({ ...minimalPathbuilderOpts, disp: { fill } });
+
+        expect(rect).toHaveBeenNthCalledWith(2, expect.anything(), 300.5, 4.5, 99, 1);
+      });
+    });
+
+    describe('cell width relative to the x interval', () => {
+      function invokeWithData(data: SparseHeatmap, opts: Parameters<typeof heatmapPathsSparse>[0]) {
+        const rect = jest.fn();
+        const pathBuilder = heatmapPathsSparse(opts);
+        const orientSpy = jest
+          .spyOn(uPlot, 'orient')
+          .mockImplementation(createOrientMock(data, { scaleX: { max: 1000 }, rect }));
+        pathBuilder(createMockU(data), 1);
+        orientSpy.mockRestore();
+        return rect;
+      }
+
+      const fill = { values: () => [0, 0, 0, 0], index: ['#a'] };
+
+      it('widens cells to the smallest gap when points are sparser than the interval', () => {
+        // e.g. a 2s query step over data that only has a value about once a minute
+        const data: SparseHeatmap = [
+          [100, 400, 700, 1000],
+          [1, 1, 1, 1],
+          [4, 4, 4, 4],
+          [5, 10, 15, 20],
+        ];
+
+        const rect = invokeWithData(data, { ...minimalPathbuilderOpts, disp: { fill }, getXInterval: () => 10 });
+
+        expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), -199.5, 4.5, 299, 1);
+        expect(rect).toHaveBeenNthCalledWith(2, expect.anything(), 100.5, 4.5, 299, 1);
+        expect(rect).toHaveBeenNthCalledWith(3, expect.anything(), 400.5, 4.5, 299, 1);
+        expect(rect).toHaveBeenNthCalledWith(4, expect.anything(), 700.5, 4.5, 299, 1);
+      });
+
+      it('keeps cells interval-wide when two points are closer together than the interval', () => {
+        const data: SparseHeatmap = [
+          [100, 200, 210, 300],
+          [1, 1, 1, 1],
+          [4, 4, 4, 4],
+          [5, 10, 15, 20],
+        ];
+
+        const rect = invokeWithData(data, { ...minimalPathbuilderOpts, disp: { fill }, getXInterval: () => 100 });
+
+        expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), 0.5, 4.5, 99, 1);
+        expect(rect).toHaveBeenNthCalledWith(4, expect.anything(), 200.5, 4.5, 99, 1);
+      });
+
+      it('sizes cells from the interval when there is a single x value', () => {
+        const data: SparseHeatmap = [
+          [500, 500],
+          [1, 4],
+          [4, 16],
+          [5, 10],
+        ];
+
+        const rect = invokeWithData(data, { ...minimalPathbuilderOpts, disp: { fill }, getXInterval: () => 100 });
+
+        expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), 400.5, 4.5, 99, 1);
+        expect(rect).toHaveBeenNthCalledWith(2, expect.anything(), 400.5, 16.5, 99, 1);
+      });
     });
   });
 });

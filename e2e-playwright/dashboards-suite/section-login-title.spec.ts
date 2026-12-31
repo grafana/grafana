@@ -98,10 +98,24 @@ test.describe('Section titles after session expiry', { tag: ['@dashboards'] }, (
       await expect(tab).toHaveTitle(index === 0 ? new RegExp(dashboards[0].title) : /Explore/);
     }
 
+    // A background request from the second tab (for example a plugin polling its flags) would also follow the
+    // expired-session path and make Grafana reload that tab itself, racing the reload below. Hold the tab's
+    // requests until that reload has replaced the page; the route then passes everything on.
+    let releaseSecondTabRequests = () => {};
+    const secondTabRequestsReleased = new Promise<void>((resolve) => (releaseSecondTabRequests = resolve));
+    await secondTab.route('**/*', async (route) => {
+      if (['fetch', 'xhr'].includes(route.request().resourceType())) {
+        await secondTabRequestsReleased;
+      }
+      // Requests of the replaced page are already gone.
+      await route.fallback().catch(() => {});
+    });
+
     // Removing the session cookie makes the next request follow the expired-session path.
     await context.clearCookies({ name: 'grafana_session' });
     await page.getByTestId(selectors.components.NavToolbar.markAsFavorite).click();
     await secondTab.reload();
+    releaseSecondTabRequests();
     for (const [index, tab] of tabs.entries()) {
       await expect(tab.getByTestId(selectors.pages.Login.username)).toBeVisible();
       await expect(tab).toHaveTitle(`${index === 0 ? 'Dashboards' : 'Explore'} - Sign in - Grafana`);

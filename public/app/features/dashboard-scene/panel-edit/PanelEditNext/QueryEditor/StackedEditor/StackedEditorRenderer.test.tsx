@@ -1,8 +1,14 @@
 import { screen } from '@testing-library/react';
 
-import { type DataTransformerInfo, type TransformerRegistryItem } from '@grafana/data';
+import {
+  type DataTransformerInfo,
+  type ResolvedSystemTransformations,
+  type TransformerRegistryItem,
+} from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { type DataQuery } from '@grafana/schema';
 
+import { NO_SYSTEM_TRANSFORMATIONS } from '../../../../scene/systemTransformations';
 import { QueryEditorType } from '../../constants';
 import { type QueryEditorUIState } from '../QueryEditorContext';
 import { makeStackedMode, mockQueryOptionsState, renderWithQueryEditorProvider } from '../testUtils';
@@ -67,7 +73,8 @@ const transformations: Transformation[] = [
 
 function renderStackedEditor(
   uiStateOverrides: Partial<QueryEditorUIState> = {},
-  dsState: NonNullable<Parameters<typeof renderWithQueryEditorProvider>[1]>['dsState'] = {}
+  dsState: NonNullable<Parameters<typeof renderWithQueryEditorProvider>[1]>['dsState'] = {},
+  systemTransformations: ResolvedSystemTransformations = NO_SYSTEM_TRANSFORMATIONS
 ) {
   return renderWithQueryEditorProvider(<StackedEditorRenderer />, {
     queries,
@@ -75,6 +82,7 @@ function renderStackedEditor(
     selectedQuery: queries[0],
     uiStateOverrides: { stackedMode: makeStackedMode({ enabled: true }), ...uiStateOverrides },
     dsState,
+    panelState: { systemTransformations },
   });
 }
 
@@ -109,6 +117,17 @@ describe('StackedEditorRenderer', () => {
       `stacked-section-${QueryEditorType.Transformation}-organize-0`,
       'add-bar-transformation-organize-0',
     ]);
+  });
+
+  it('shows the plugin transformations around the user ones, in pipeline order', () => {
+    renderStackedEditor({}, {}, { prepend: [{ id: 'limit', options: {} }], append: [{ id: 'reduce', options: {} }] });
+
+    const order = screen
+      .getAllByTestId(new RegExp(`^stacked-section-|^${selectors.components.Transforms.systemTransformationRow}$`))
+      .map((element) => element.textContent || element.getAttribute('data-stacked-editor-item-id'));
+
+    // They run after every query, so the prepended group sits between the queries and the user's list.
+    expect(order).toEqual(['A', 'B', 'Transformationlimit', 'organize-0', 'Transformationreduce']);
   });
 
   it('bars are reachable by keyboard in card order', async () => {
