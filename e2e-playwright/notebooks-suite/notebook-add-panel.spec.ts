@@ -1,4 +1,4 @@
-import { type APIRequestContext } from '@playwright/test';
+import { type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 import { test, expect } from '@grafana/plugin-e2e';
 
@@ -17,10 +17,9 @@ function extractNotebookUid(href: string | null): string | undefined {
 /**
  * The toast + link only prove the modal reported success, not that the panel itself survived the
  * write - a regression that silently dropped it would still show the same toast. Fetches the
- * notebook back from the API and asserts it actually persisted exactly one real panel element
- * with at least one query, rather than an empty or missing one.
+ * notebook back from the API and checks that every captured panel persisted with its queries.
  */
-async function expectPersistedPanel(request: APIRequestContext, uid: string): Promise<void> {
+async function expectPersistedPanels(request: APIRequestContext, uid: string, count: number): Promise<void> {
   const response = await request.get(`${NOTEBOOKS_API}/${uid}`);
   expect(response.ok()).toBeTruthy();
   const spec = (await response.json()).spec;
@@ -30,8 +29,49 @@ async function expectPersistedPanel(request: APIRequestContext, uid: string): Pr
   }>;
 
   const panels = elements.filter((element) => element.kind === 'Panel');
-  expect(panels).toHaveLength(1);
-  expect(panels[0].spec?.data?.spec?.queries?.length ?? 0).toBeGreaterThan(0);
+  expect(panels).toHaveLength(count);
+  for (const panel of panels) {
+    expect(panel.spec?.data?.spec?.queries?.length ?? 0).toBeGreaterThan(0);
+  }
+}
+
+async function getNotebookMenuWidth(page: Page) {
+  const menu = page
+    .getByRole('menu')
+    .filter({ has: page.getByRole('menuitem', { name: 'Add to notebook', exact: true }) });
+  await expect(menu).toBeVisible();
+  return menu.evaluate((element) => element.offsetWidth);
+}
+
+async function expectStableQuickAddLabel(page: Page, shortcut: Locator, title: string, originalMenuWidth: number) {
+  const tooltip = page.getByRole('tooltip').filter({ hasText: `Add to “${title}”` });
+  const menu = page.getByRole('menu');
+  const picker = menu.getByRole('menuitem', { name: 'Add to notebook', exact: true });
+  await expect(picker).toBeVisible();
+  await expect(shortcut).toBeVisible();
+  expect(await getNotebookMenuWidth(page)).toBe(originalMenuWidth);
+  const rowHeight = () => shortcut.evaluate((item) => item.offsetHeight);
+  const initialHeight = await rowHeight();
+  expect(initialHeight).toBe(await picker.evaluate((item) => item.offsetHeight));
+
+  await shortcut.hover();
+  await expect(tooltip).toBeVisible();
+  expect(await rowHeight()).toBe(initialHeight);
+
+  await picker.hover();
+  await expect(tooltip).toBeHidden();
+  await page.keyboard.press('Home');
+  const itemCount = await menu.getByRole('menuitem').count();
+  for (
+    let index = 0;
+    index < itemCount && !(await shortcut.evaluate((item) => item === document.activeElement));
+    index++
+  ) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(shortcut).toBeFocused();
+  await expect(tooltip).toBeVisible();
+  expect(await rowHeight()).toBe(initialHeight);
 }
 
 test.describe('Add panel to notebook from Explore', () => {
@@ -43,15 +83,27 @@ test.describe('Add panel to notebook from Explore', () => {
     }
   });
 
-  test('runs a query in Explore and adds the panel to a new notebook', async ({
+  test('captures from Explore, quick adds to the notebook shown, and falls back if it is deleted', async ({
     page,
     dashboardPage,
     selectors,
     request,
   }) => {
-    const notebookTitle = `E2E Notebook From Explore ${SUFFIX}`;
+    test.slow();
+    const notebookTitle = `Explore incident investigation across staging clusters and regional checkout services ${SUFFIX}`;
 
-    await page.goto('/explore');
+    const datasource = 'PD8C576611E62080A'; // gdev-testdata
+    const params = new URLSearchParams({
+      schemaVersion: '1',
+      panes: JSON.stringify({
+        left: {
+          datasource,
+          queries: [{ refId: 'A', datasource: { uid: datasource, type: 'grafana-testdata-datasource' } }],
+          range: { from: 'now-6h', to: 'now' },
+        },
+      }),
+    });
+    await page.goto(`/explore?${params}`);
 
     const scenarioSelectContainer = dashboardPage.getByGrafanaSelector(
       selectors.components.DataSource.TestData.QueryTab.scenarioSelectContainer
@@ -64,6 +116,7 @@ test.describe('Add panel to notebook from Explore', () => {
     // With notebooks enabled there's more than one "Add to X" extension, so this is a dropdown
     // rather than a single standalone button.
     await page.getByTestId(selectors.pages.Explore.toolbar.addTo).click();
+    const originalMenuWidth = await getNotebookMenuWidth(page);
     await page.getByTestId(selectors.pages.Explore.toolbar.add('Add to notebook')).click();
 
     // "New notebook" is the modal's default tab.
@@ -77,7 +130,23 @@ test.describe('Add panel to notebook from Explore', () => {
     createdUid = extractNotebookUid(await openLink.getAttribute('href'));
     expect(createdUid).toBeTruthy();
 
-    await expectPersistedPanel(request, createdUid!);
+    await expectPersistedPanels(request, createdUid!, 1);
+    await expect(openLink).toHaveAttribute('href', /[?&]source=explore(?:&|$)/);
+    await page.reload();
+    const openAddMenu = () => page.getByTestId(selectors.pages.Explore.toolbar.addTo).click();
+    const shortcut = page.getByRole('menuitem', { name: `Add to “${notebookTitle}”` });
+    await openAddMenu();
+    await expectStableQuickAddLabel(page, shortcut, notebookTitle, originalMenuWidth);
+    await shortcut.click();
+    await expect(openLink).toHaveAttribute('href', new RegExp(`/notebooks/${createdUid}\\?edit=true&source=explore`));
+    await expectPersistedPanels(request, createdUid!, 2);
+
+    const deleted = await request.delete(`${NOTEBOOKS_API}/${createdUid}`);
+    expect(deleted.ok()).toBeTruthy();
+    createdUid = undefined;
+    await openAddMenu();
+    await shortcut.click();
+    await expect(page.getByRole('dialog', { name: 'Add panel to notebook' })).toBeVisible();
   });
 });
 
@@ -90,13 +159,14 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
     }
   });
 
-  test('adds a panel from the panel menu without needing dashboard edit mode', async ({
+  test('captures from a dashboard and quick adds to the notebook shown', async ({
     gotoDashboardPage,
     page,
     selectors,
     request,
   }) => {
-    const notebookTitle = `E2E Notebook From Dashboard ${SUFFIX}`;
+    test.slow();
+    const notebookTitle = `Dashboard incident investigation across staging clusters and regional checkout services ${SUFFIX}`;
 
     // Left in view mode deliberately: "Add to notebook" writes to the notebook, not the
     // dashboard, so it's not gated on edit mode - this is the regression that gate would catch.
@@ -107,8 +177,12 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
 
     const panelTitle = 'Time series panel';
     const panel = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title(panelTitle));
-    await panel.hover();
-    await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menu(panelTitle)).click();
+    const openPanelMenu = async () => {
+      await panel.hover();
+      await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menu(panelTitle)).click();
+    };
+    await openPanelMenu();
+    const originalMenuWidth = await getNotebookMenuWidth(page);
     await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('Add to notebook')).click();
 
     await page.getByRole('textbox', { name: /Notebook name/ }).fill(notebookTitle);
@@ -120,6 +194,16 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
     createdUid = extractNotebookUid(await openLink.getAttribute('href'));
     expect(createdUid).toBeTruthy();
 
-    await expectPersistedPanel(request, createdUid!);
+    await expectPersistedPanels(request, createdUid!, 1);
+    await page.reload();
+    const shortcut = page.getByRole('menuitem', { name: `Add to “${notebookTitle}”` });
+    await openPanelMenu();
+    await expectStableQuickAddLabel(page, shortcut, notebookTitle, originalMenuWidth);
+    await shortcut.click();
+    await expect(openLink).toHaveAttribute(
+      'href',
+      new RegExp(`/notebooks/${createdUid}\\?edit=true&source=dashboard_panel`)
+    );
+    await expectPersistedPanels(request, createdUid!, 2);
   });
 });
