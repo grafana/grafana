@@ -348,6 +348,32 @@ describe('align frames', () => {
       `);
     });
 
+    it('does not append matched numeric keys as unmatched rows in an outer tabular join', () => {
+      const left = toDataFrame({
+        fields: [
+          { name: 'id', type: FieldType.number, values: [0, 1] },
+          { name: 'left', type: FieldType.string, values: ['a', 'b'] },
+        ],
+      });
+      const right = toDataFrame({
+        fields: [
+          { name: 'id', type: FieldType.number, values: [0, 0, 2] },
+          { name: 'right', type: FieldType.string, values: ['x', 'y', 'z'] },
+        ],
+      });
+
+      const out = joinDataFrames({
+        frames: [left, right],
+        joinBy: fieldMatchers.get(FieldMatcherID.byName).get('id'),
+        mode: JoinMode.outerTabular,
+      })!;
+      expect(out.fields.map((field) => field.values)).toEqual([
+        [0, 0, 1, 2],
+        ['a', 'a', 'b', null],
+        ['x', 'y', null, 'z'],
+      ]);
+    });
+
     // Three non-empty frames exercise the iterative merge in joinTabular (the `for (ti = 1...)` loop):
     // the second merge re-joins frame3 against a left table that is itself a previously
     // cartesian-expanded join result, which is where the output-column index bookkeeping is most fragile.
