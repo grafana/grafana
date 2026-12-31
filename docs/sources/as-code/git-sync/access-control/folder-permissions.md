@@ -44,6 +44,7 @@ With the `folderless` or `instance` sync target, Git Sync places the resources a
 
 - **Top-level folders:** Git Sync assigns them the default permissions in the previous table when it creates them.
 - **Top-level dashboards from Git:** Git Sync assigns the default permissions, `Editor` with **Edit** and `Viewer` with **View**, only if the dashboard file asks for them. Without the request, only `Admin` users can open the dashboard.
+- **Top-level dashboards from Grafana:** When you save a new dashboard at the root of the repository from Grafana, Grafana asks for the default permissions, as it does for any new top-level dashboard, and Git Sync writes the request into the file.
 - **Resources moved to the top level:** A folder or dashboard moved to the top level keeps only the permissions set directly on it and stops inheriting them from its previous folder. If people still need access, grant it explicitly.
 
 To ask for the default permissions, add the `grafana.app/grant-permissions` annotation with the value `"default"` to the metadata of the dashboard file:
