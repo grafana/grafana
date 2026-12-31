@@ -65,9 +65,9 @@ type FileReader struct {
 	folderService                folder.Service
 	settingCfg                   *setting.Cfg
 
-	mux                     sync.RWMutex
-	usageTracker            *usageTracker
-	dbWriteAccessRestricted bool
+	mux          sync.RWMutex
+	usageTracker *usageTracker
+	blocked      blockedDashboards
 }
 
 // NewDashboardFileReader returns a new filereader based on `config`
@@ -201,18 +201,29 @@ func (fr *FileReader) walkDisk(ctx context.Context) error {
 	return nil
 }
 
-func (fr *FileReader) changeWritePermissions(restrict bool) {
+func (fr *FileReader) setBlockedDashboards(blocked blockedDashboards) {
 	fr.mux.Lock()
 	defer fr.mux.Unlock()
 
-	fr.dbWriteAccessRestricted = restrict
+	fr.blocked = blocked
 }
 
+// isDatabaseAccessRestricted reports whether any of the reader's dashboards may not be written.
 func (fr *FileReader) isDatabaseAccessRestricted() bool {
 	fr.mux.RLock()
 	defer fr.mux.RUnlock()
 
-	return fr.dbWriteAccessRestricted
+	return len(fr.blocked.uids) > 0 || len(fr.blocked.titles) > 0
+}
+
+// isWriteBlocked reports whether the dashboard's UID or title is used more than once.
+func (fr *FileReader) isWriteBlocked(pm provisioningMetadata) bool {
+	fr.mux.RLock()
+	defer fr.mux.RUnlock()
+
+	_, uidBlocked := fr.blocked.uids[pm.uid]
+	_, titleBlocked := fr.blocked.titles[pm.identity]
+	return uidBlocked || titleBlocked
 }
 
 // storeDashboardsInFolder saves dashboards from the filesystem on disk to the folder from config
@@ -344,7 +355,7 @@ func (fr *FileReader) saveDashboard(ctx context.Context, path string, folderID i
 	provisioningMetadata.uid = dash.Dashboard.UID
 	metrics.MFolderIDsServiceCount.WithLabelValues(metrics.Provisioning).Inc()
 	// nolint:staticcheck
-	provisioningMetadata.identity = dashboardIdentity{title: dash.Dashboard.Title, folderID: dash.Dashboard.FolderID}
+	provisioningMetadata.identity = dashboardIdentity{title: dash.Dashboard.Title, folderID: dash.Dashboard.FolderID, folderUID: dash.Dashboard.FolderUID}
 
 	if upToDate {
 		metrics.MFolderIDsServiceCount.WithLabelValues(metrics.Provisioning).Inc()
@@ -362,7 +373,7 @@ func (fr *FileReader) saveDashboard(ctx context.Context, path string, folderID i
 		dash.Dashboard.SetID(provisionedData.DashboardID)
 	}
 
-	if !fr.isDatabaseAccessRestricted() {
+	if !fr.isWriteBlocked(provisioningMetadata) {
 		metrics.MFolderIDsServiceCount.WithLabelValues(metrics.Provisioning).Inc()
 		// nolint:staticcheck
 		fr.log.Debug("saving new dashboard", "provisioner", fr.Cfg.Name, "file", path, "folderId", dash.Dashboard.FolderID, "folderUid", dash.Dashboard.FolderUID)
@@ -381,8 +392,8 @@ func (fr *FileReader) saveDashboard(ctx context.Context, path string, folderID i
 	} else {
 		metrics.MFolderIDsServiceCount.WithLabelValues(metrics.Provisioning).Inc()
 		// nolint:staticcheck
-		fr.log.Warn("Not saving new dashboard due to restricted database access", "provisioner", fr.Cfg.Name,
-			"file", path, "folderId", dash.Dashboard.FolderID)
+		fr.log.Warn("Not saving dashboard because its UID or title is used more than once", "provisioner", fr.Cfg.Name,
+			"file", path, "uid", dash.Dashboard.UID, "title", dash.Dashboard.Title, "folderUid", dash.Dashboard.FolderUID)
 	}
 
 	return provisioningMetadata, nil
@@ -662,6 +673,13 @@ func (fr *FileReader) getUsageTracker() *usageTracker {
 	defer fr.mux.RUnlock()
 
 	return fr.usageTracker
+}
+
+// blockedDashboards are the UIDs and titles that are used more than once. Dashboards using one of
+// them are not written to the database, as the duplicates would keep overwriting each other.
+type blockedDashboards struct {
+	uids   map[string]struct{}
+	titles map[dashboardIdentity]struct{}
 }
 
 type provisioningMetadata struct {
