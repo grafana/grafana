@@ -410,8 +410,7 @@ func (statement *Statement) buildUpdates(bean any,
 				val, _ = nulType.Value()
 			} else {
 				if !col.SQLType.IsJson() {
-					engine.autoMapType(fieldValue)
-					if table, ok := engine.Tables[fieldValue.Type()]; ok {
+					if table, err := engine.autoMapType(fieldValue); err == nil {
 						if len(table.PrimaryKeys) == 1 {
 							pkField := reflect.Indirect(fieldValue).FieldByName(table.PKColumns()[0].FieldName)
 							// fix non-int pk issues

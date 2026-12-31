@@ -160,8 +160,7 @@ func (engine *Engine) buildConds(table *core.Table, bean any,
 						val = bytes
 					}
 				} else {
-					engine.autoMapType(fieldValue)
-					if table, ok := engine.Tables[fieldValue.Type()]; ok {
+					if table, err := engine.autoMapType(fieldValue); err == nil {
 						if len(table.PrimaryKeys) == 1 {
 							pkField := reflect.Indirect(fieldValue).FieldByName(table.PKColumns()[0].FieldName)
 							// fix non-int pk issues
