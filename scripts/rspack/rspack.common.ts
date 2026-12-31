@@ -1,5 +1,6 @@
 import rspack, { type Configuration, type RuleSetRule } from '@rspack/core';
 import { ReactRefreshRspackPlugin } from '@rspack/plugin-react-refresh';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,15 @@ import E2ESelectorsPlugin from './plugins/E2ESelectorsPlugin.ts';
 const require = createRequire(import.meta.url);
 const grafanaRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const envConfig = getEnvConfig(grafanaRoot);
+
+// app.ts imports `app/extensions` unconditionally. When the extensions are present it
+// resolves through the `public` module root below, like any other `app/...` import; when it is
+// not, there is nothing to resolve, so alias it to a no-op stub. The stub is a directory so that
+// require.context('app/extensions', ...) in the i18n setup also resolves, and finds nothing.
+// Replaces require.context globs that could only ever match a copy inside public/.
+const extensionsEntry = fs.existsSync(path.resolve(grafanaRoot, 'public/app/extensions/index.ts'))
+  ? undefined
+  : path.resolve(grafanaRoot, 'public/app/core/extensionsStub');
 
 export type Env = Record<string, string | true | undefined>;
 
@@ -117,6 +127,8 @@ export default (env: Env = {}, { hmr = false }: CommonOptions = {}): Configurati
       conditionNames: ['@grafana-app/source', '...'],
       extensions: ['.ts', '.tsx', '.es6', '.js', '.json', '.svg'],
       alias: {
+        // Only set when the extensions are absent; see extensionsEntry above.
+        ...(extensionsEntry ? { 'app/extensions': extensionsEntry } : {}),
         // some of data source plugins use global Prism object to add the language definition
         // we want to have same Prism object in core and in grafana/ui
         prismjs: require.resolve('prismjs'),

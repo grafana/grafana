@@ -17,6 +17,9 @@
     "types": ["systemjs", "webpack-env", "gtag.js", "trusted-types"],
     "paths": {
       "@grafana/schema/dist/esm/*": ["./packages/grafana-schema/src/*"],
+      // The extensions when present, else a no-op stub. TypeScript tries each target
+      // in order, mirroring the bundler alias.
+      "app/extensions": ["./public/app/extensions/index.ts", "./public/app/core/extensionsStub/index.ts"],
       "*": ["./public/*"]
     }
   },

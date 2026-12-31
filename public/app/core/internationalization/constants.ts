@@ -25,9 +25,12 @@ export const LANGUAGES: LanguageDefinition[] = SUPPORTED_LANGUAGES.map((def) => 
 // Optionally load enterprise locale extensions, if they are present.
 // It is important that this happens before NAMESPACES is defined so it has the correct value
 //
+// The request is 'app/extensions', not a relative path, so the bundler alias applies and it
+// also finds extensions that are not copied into public/app/extensions.
+//
 // require.context doesn't work in jest, so we don't even attempt to load enterprise translations...
 if (process.env.NODE_ENV !== 'test') {
-  const extensionRequireContext = require.context('../../extensions', true, /^\.\/locales\/localeExtensions\.ts$/);
+  const extensionRequireContext = require.context('app/extensions', true, /^\.\/locales\/localeExtensions\.ts$/);
   const [localeExtensionsKey] = extensionRequireContext.keys();
   if (localeExtensionsKey) {
     const { LOCALE_EXTENSIONS, ENTERPRISE_I18N_NAMESPACE } = extensionRequireContext(localeExtensionsKey);
