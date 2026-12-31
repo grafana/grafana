@@ -18,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/middleware/requestmeta"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
+	"github.com/grafana/grafana/pkg/services/notebooks"
 	"github.com/grafana/grafana/pkg/services/user"
 )
 
@@ -68,7 +69,7 @@ func (api *AccessControlAPI) getUserActions(c *contextmodel.ReqContext) response
 		return response.JSON(http.StatusInternalServerError, err)
 	}
 
-	return response.JSON(http.StatusOK, ac.BuildPermissionsMap(permissions))
+	return response.JSON(http.StatusOK, ac.BuildFilteredPermissionsMap(permissions, notebooks.UIVisibility(ctx).ExcludesGrant))
 }
 
 // GET /api/access-control/user/permissions

@@ -263,12 +263,63 @@ func TestBuildNotebooksNavLink(t *testing.T) {
 		require.Nil(t, newService(true).buildNotebooksNavLink(newReqCtx(false)))
 	})
 
+	folderEditor := []ac.Permission{
+		{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:team"},
+		{Action: notebooks.ActionNotebooksCreate, Scope: "folders:uid:team"},
+	}
 	for _, testCase := range []struct {
-		name        string
-		permissions []ac.Permission
-		wantSection bool
-		wantCreate  bool
+		name            string
+		permissions     []ac.Permission
+		folders, picker bool
+		wantSection     bool
+		wantCreate      bool
 	}{
+		{
+			name:        "General reader keeps the section throughout the migration",
+			permissions: []ac.Permission{{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:general"}},
+			wantSection: true,
+		},
+		{
+			name:        "a picker cannot enable folder storage",
+			permissions: folderEditor, picker: true,
+		},
+		{
+			name:        "a folder editor can see existing notebooks before the picker ships",
+			permissions: folderEditor, folders: true, wantSection: true,
+		},
+		{
+			name:        "a folder editor can choose a target once the picker ships",
+			permissions: folderEditor, folders: true, picker: true, wantSection: true, wantCreate: true,
+		},
+		{
+			name:        "a named folder alone does not expose folderless notebooks",
+			permissions: []ac.Permission{{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:team"}},
+		},
+		{
+			name: "a direct notebook grant still shows the section alongside a folder grant",
+			permissions: []ac.Permission{
+				{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:team"},
+				{Action: notebooks.ActionNotebooksRead, Scope: "notebooks:uid:one"},
+			},
+			wantSection: true,
+		},
+		{
+			name: "a reader with edit rights only in a named folder cannot create at root",
+			permissions: []ac.Permission{
+				{Action: notebooks.ActionNotebooksRead, Scope: "notebooks:*"},
+				{Action: notebooks.ActionNotebooksCreate, Scope: "folders:uid:team"},
+			},
+			wantSection: true,
+		},
+		{
+			name: "wildcard read and creation in General show both actions",
+			permissions: []ac.Permission{
+				{Action: notebooks.ActionNotebooksRead, Scope: "folders:uid:*"},
+				{Action: notebooks.ActionNotebooksCreate, Scope: "folders:uid:general"},
+			},
+			wantSection: true,
+			wantCreate:  true,
+		},
 		{
 			name:        "reader has no create action",
 			permissions: []ac.Permission{{Action: notebooks.ActionNotebooksRead}},
@@ -286,7 +337,13 @@ func TestBuildNotebooksNavLink(t *testing.T) {
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			setOpenFeatureFlags(t, map[string]bool{featuremgmt.FlagDashboardNotebooks: true})
+			setOpenFeatureFlags(t, map[string]bool{
+				featuremgmt.FlagDashboardNotebooks:       true,
+				featuremgmt.FlagDashboardNotebookFolders: testCase.picker,
+			})
+			saved := notebooks.FolderSupport
+			notebooks.FolderSupport = &testCase.folders
+			t.Cleanup(func() { notebooks.FolderSupport = saved })
 			cfg := setting.NewCfg()
 			cfg.AppSubURL = "/grafana"
 			service := &ServiceImpl{
@@ -294,7 +351,10 @@ func TestBuildNotebooksNavLink(t *testing.T) {
 				accessControl: accesscontrolmock.New().WithPermissions(testCase.permissions),
 				features:      featuremgmt.WithFeatures(),
 			}
-			link := service.buildNotebooksNavLink(newReqCtx(true))
+			req := newReqCtx(true)
+			req.OrgID = 1
+			req.Permissions = map[int64]map[string][]string{1: ac.GroupScopesByActionContext(t.Context(), testCase.permissions)}
+			link := service.buildNotebooksNavLink(req)
 			if !testCase.wantSection {
 				require.Nil(t, link)
 				return

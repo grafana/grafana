@@ -726,7 +726,7 @@ var (
 			Name:        "dashboard.notebookFolders",
 			Description: "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
 			Stage:       FeatureStageExperimental,
-			Generate:    Generate{React: true},
+			Generate:    Generate{Go: true, React: true},
 			Owner:       grafanaSharingSquad,
 			Expression:  "false",
 		},

@@ -251,6 +251,10 @@ const (
 	// Enable notebooks, a resource in the dashboard API group for mixing text cells, code cells, and visualization panels
 	FlagDashboardNotebooks = "dashboard.notebooks"
 
+	// FlagDashboardNotebookFolders
+	// Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one
+	FlagDashboardNotebookFolders = "dashboard.notebookFolders"
+
 	// FlagDashboardNotebookComments
 	// Enables commenting on Notebook cells
 	FlagDashboardNotebookComments = "dashboard.notebookComments"

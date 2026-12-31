@@ -1,6 +1,8 @@
 package navtreeimpl
 
 import (
+	"slices"
+
 	"github.com/open-feature/go-sdk/openfeature"
 	"go.opentelemetry.io/otel"
 
@@ -318,15 +320,25 @@ func (s *ServiceImpl) getProfileNode(c *contextmodel.ReqContext) *navtree.NavLin
 }
 
 // buildNotebooksNavLink returns the top-level Notebooks section, or nil when the feature is off
-// or the user cannot read notebooks. An unscoped notebooks:read is what grants access to the list
-// page; the apiserver then filters the list down to the notebooks the user may actually see.
+// or the user's grants cannot reach notebooks in the current storage mode.
 func (s *ServiceImpl) buildNotebooksNavLink(c *contextmodel.ReqContext) *navtree.NavLink {
 	if !c.IsSignedIn {
 		return nil
 	}
 
 	hasAccess := ac.HasAccess(s.accessControl, c)
-	if !hasAccess(ac.EvalPermission(notebooks.ActionNotebooksRead)) {
+	visibility := notebooks.UIVisibility(c.Req.Context())
+	hasNotebookAccess := func(action string) bool {
+		if !hasAccess(ac.EvalPermission(action)) {
+			return false
+		}
+		// Delegated access checks may have no local scopes to filter.
+		scopes := c.GetPermissions()[action]
+		return len(scopes) == 0 || slices.ContainsFunc(scopes, func(scope string) bool {
+			return !visibility.ExcludesGrant(action, scope)
+		})
+	}
+	if !hasNotebookAccess(notebooks.ActionNotebooksRead) {
 		return nil
 	}
 
@@ -347,7 +359,7 @@ func (s *ServiceImpl) buildNotebooksNavLink(c *contextmodel.ReqContext) *navtree
 		SortWeight: navtree.WeightNotebooks,
 		Url:        s.cfg.AppSubURL + "/notebooks",
 	}
-	if hasAccess(ac.EvalPermission(notebooks.ActionNotebooksCreate)) {
+	if hasNotebookAccess(notebooks.ActionNotebooksCreate) {
 		link.Children = append(link.Children, &navtree.NavLink{
 			Text: "New notebook", Id: "notebooks/new", Icon: "plus",
 			Url:          s.cfg.AppSubURL + "/notebooks/new?edit=true",

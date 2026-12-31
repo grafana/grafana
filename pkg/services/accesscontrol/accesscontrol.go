@@ -243,8 +243,17 @@ func ReqHasRole(role org.RoleType) func(c *contextmodel.ReqContext) bool {
 }
 
 func BuildPermissionsMap(permissions []Permission) map[string]bool {
+	return BuildFilteredPermissionsMap(permissions, nil)
+}
+
+// BuildFilteredPermissionsMap applies the UI filter before scopes are discarded,
+// so a rejected scope never overrides a usable grant for the same action.
+func BuildFilteredPermissionsMap(permissions []Permission, exclude func(action, scope string) bool) map[string]bool {
 	permissionsMap := make(map[string]bool)
 	for _, p := range permissions {
+		if exclude != nil && exclude(p.Action, p.Scope) {
+			continue
+		}
 		permissionsMap[p.Action] = true
 	}
 

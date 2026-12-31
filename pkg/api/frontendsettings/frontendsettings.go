@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/licensing"
 	"github.com/grafana/grafana/pkg/services/navtree"
+	"github.com/grafana/grafana/pkg/services/notebooks"
 	"github.com/grafana/grafana/pkg/services/publicdashboards"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -106,6 +107,7 @@ func GetBaseFrontendSettings(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg, 
 		CloudMigrationIsTarget:           isCloudMigrationTarget,
 		CloudMigrationPollIntervalMs:     int(cfg.CloudMigration.FrontendPollInterval.Milliseconds()),
 		SharedWithMeFolderUID:            folder.SharedWithMeFolderUID,
+		NotebookFolderSupport:            notebooks.FolderSupport,
 		RootFolderUID:                    accesscontrol.GeneralFolderUID,
 		LocalFileSystemAvailable:         cfg.LocalFileSystemAvailable,
 		ProvisioningEnabled:              cfg.ProvisioningEnabled,
