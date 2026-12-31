@@ -97,6 +97,9 @@ The **Trace ID** field only accepts a trace ID.
 
 Span pruning collapses groups of similar leaf spans into a single summary span, which makes large traces easier to read and smaller to load.
 Each summary span records how many spans it replaces.
+When a trace is pruned, the trace view header shows a **Pruned** badge.
+If the trace was already pruned before it reached Tempo, for example by an upstream collector, the badge reads **Pruned on write**.
+Tempo never stored the original spans, so you can't restore them.
 
 {{< admonition type="note" >}}
 Span pruning is an experimental Tempo feature and requires Tempo 3.1 or later.
