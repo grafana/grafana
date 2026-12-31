@@ -40,6 +40,7 @@ import { reportInteraction } from '@grafana/runtime';
 import { useFlagGrafanaLogsInfiniteScrollTop } from '@grafana/runtime/internal';
 import { type DataQuery, DataTopic, type TableSortByFieldState } from '@grafana/schema';
 import {
+  Alert,
   Button,
   PanelChrome,
   type PopoverContent,
@@ -655,6 +656,23 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
 
   const { dedupedRows, dedupCount } = useMemo(() => dedupRows(logRows, dedupStrategy), [dedupStrategy, logRows]);
 
+  // A Loki metric query can run alongside logs but has no log line limit.
+  const logRefIds = useMemo(() => new Set(props.logsFrames?.map((frame) => frame.refId)), [props.logsFrames]);
+  const mismatchedQueries = logsQueries?.filter((query) => {
+    if (!logRefIds.has(query.refId)) {
+      return false;
+    }
+    if (query.hide || query.datasource?.type !== 'loki' || !isLokiQuery(query) || !query.expr?.trim()) {
+      return false;
+    }
+
+    const direction = query.direction ?? LokiQueryDirection.Backward;
+    return (
+      (direction === LokiQueryDirection.Backward && logsSortOrder === LogsSortOrder.Ascending) ||
+      (direction === LokiQueryDirection.Forward && logsSortOrder === LogsSortOrder.Descending)
+    );
+  });
+
   const infiniteScrollAvailable = useMemo(
     () => !logsQueries?.some((query) => 'direction' in query && query.direction === LokiQueryDirection.Scan),
     [logsQueries]
@@ -895,6 +913,26 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
         }
         loadingState={loading ? LoadingState.Loading : LoadingState.Done}
       >
+        {visualisationType === 'logs' && hasData && mismatchedQueries && mismatchedQueries.length > 0 && (
+          <Alert
+            severity="warning"
+            title={t('explore.logs.direction-mismatch', 'Loki direction and log sort order differ ({{queries}})', {
+              queries: mismatchedQueries.map((query) => query.refId).join(', '),
+            })}
+          >
+            {logsSortOrder === LogsSortOrder.Ascending ? (
+              <Trans i18nKey="explore.logs.backward-oldest-first">
+                Logs are sorted oldest first. If a Backward query reaches its line limit, Loki returns only the newest
+                matching lines. Set Direction to Forward to fetch the oldest lines.
+              </Trans>
+            ) : (
+              <Trans i18nKey="explore.logs.forward-newest-first">
+                Logs are sorted newest first. If a Forward query reaches its line limit, Loki returns only the oldest
+                matching lines. Set Direction to Backward to fetch the newest lines.
+              </Trans>
+            )}
+          </Alert>
+        )}
         <div className={styles.stickyNavigation}>
           <LogsMetaRow
             meta={logsMeta || []}

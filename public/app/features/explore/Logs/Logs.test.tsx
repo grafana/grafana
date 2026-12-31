@@ -814,6 +814,42 @@ describe('Logs', () => {
     expect(fakeRunQueries).not.toHaveBeenCalled();
   });
 
+  describe('Loki direction warning', () => {
+    const query = { expr: '{a="b"}', refId: 'A', datasource: { type: 'loki' } };
+    const forward = { ...query, direction: LokiQueryDirection.Forward };
+    const title = 'Loki direction and log sort order differ';
+    const logsFrames = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((refId) => ({ ...getMockLokiFrame(), refId }));
+
+    it('names only active mismatches with the default newest-first sort', () => {
+      const logsQueries = [
+        query,
+        { ...forward, refId: 'B' },
+        { ...forward, refId: 'C', hide: true },
+        { ...forward, refId: 'D', datasource: { type: 'other' } },
+        { ...forward, refId: 'E', direction: LokiQueryDirection.Scan },
+        { ...forward, refId: 'F', expr: ' ' },
+        { ...forward, refId: 'G' },
+        { ...forward, refId: 'H', expr: 'rate({a="b"}[5m])' },
+      ];
+      setup({ logsQueries, logsFrames });
+
+      expect(screen.getByText(title + ' (B, G)')).toBeInTheDocument();
+      expect(screen.getByText(/returns only the oldest matching lines/)).toBeInTheDocument();
+    });
+
+    it('warns for implicit and explicit Backward with oldest first and clears when aligned', () => {
+      const panelState = { logs: { sortOrder: LogsSortOrder.Ascending } };
+      const logsQueries = [query, { ...query, refId: 'B', direction: LokiQueryDirection.Backward }];
+      const { rerender, store } = setup({ panelState, logsQueries, logsFrames });
+
+      expect(screen.getByText(title + ' (A, B)')).toBeInTheDocument();
+      expect(screen.getByText(/returns only the newest matching lines/)).toBeInTheDocument();
+
+      rerender(<Provider store={store}>{getComponent({ panelState, logsQueries: [forward], logsFrames })}</Provider>);
+      expect(screen.queryByText(title, { exact: false })).not.toBeInTheDocument();
+    });
+  });
+
   it('should sync the query direction when changing the order of loki queries', async () => {
     const query = { expr: '{a="b"}', refId: 'A', datasource: { type: 'loki' } };
     setup({ logsQueries: [query] });
