@@ -38,6 +38,15 @@ describe('RecordingRulesPage', () => {
     grantPermissionsHelper([AccessControlAction.AlertingRuleCreate]);
   });
 
+  it('exposes "Export rule definition" in the More header menu with kind=recording', async () => {
+    mockRuleSearch('recording', () => ({ items: [], metadata: {} }));
+    renderInListMode();
+    await userEvent.click(await screen.findByRole('button', { name: /More/i }));
+    const link = await screen.findByRole('menuitem', { name: /Export rule definition/i });
+    expect(link).toHaveAttribute('href', expect.stringContaining('/alerting/export-new-rule'));
+    expect(link).toHaveAttribute('href', expect.stringContaining('kind=recording'));
+  });
+
   it('lists the Recording rules in the order the search returns them, each with its folder path', async () => {
     mockRuleSearch('recording', () => ({
       items: [

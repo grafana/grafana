@@ -158,7 +158,7 @@ describe('RecordingRuleActions', () => {
     server.use(getRecordingRuleHandlerV1Beta1([rule]));
     renderActions(rule);
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /Export/i }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^Export$/i }));
 
     expect(await screen.findByRole('dialog', { name: /Export/i })).toBeInTheDocument();
     const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
@@ -199,5 +199,12 @@ describe('RecordingRuleActions', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(await screen.findByRole('menuitem', { name: /Copy link/i })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Edit this SLO' })).not.toBeInTheDocument();
+  });
+
+  it('renders a "Modify export" row action that links to /alerting/:id/modify-export', async () => {
+    renderActions(ruleWithPerms());
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    const link = await screen.findByRole('menuitem', { name: /Modify export/i });
+    expect(link).toHaveAttribute('href', expect.stringContaining('/alerting/rule-1/modify-export'));
   });
 });

@@ -4,6 +4,11 @@ import { API_GROUP, API_VERSION, type AlertRule } from '@grafana/api-clients/rtk
 import { API_VERSION as API_VERSION_V1BETA1 } from '@grafana/api-clients/rtkq/rules.alerting/v1beta1';
 import { grafanaRulerRule } from 'app/features/alerting/unified/mocks/grafanaRulerApi';
 
+interface DryRunResponse {
+  status: number;
+  body?: unknown;
+}
+
 export function mockK8sAlertRule({ uid, title }: { uid: string; title: string }): AlertRule {
   return {
     apiVersion: `${API_GROUP}/${API_VERSION}`,
@@ -44,5 +49,14 @@ export const getAlertRuleHandler = (rules: AlertRule[] = defaultAlertRules()) =>
 export const getAlertRuleHandlerV1Beta1 = (rules: AlertRule[] = defaultAlertRules()) =>
   alertRuleGetHandler(API_VERSION_V1BETA1, rules);
 
-const handlers = [getAlertRuleHandler(), getAlertRuleHandlerV1Beta1()];
+export const createAlertRuleHandlerV1Beta1 = (
+  responder: (body: AlertRule) => DryRunResponse = (body) => ({ status: 201, body })
+) =>
+  http.post(`/apis/${API_GROUP}/${API_VERSION_V1BETA1}/namespaces/:namespace/alertrules`, async ({ request }) => {
+    const body = (await request.json()) as AlertRule;
+    const { status, body: responseBody } = responder(body);
+    return HttpResponse.json(responseBody ?? {}, { status });
+  });
+
+const handlers = [getAlertRuleHandler(), getAlertRuleHandlerV1Beta1(), createAlertRuleHandlerV1Beta1()];
 export default handlers;

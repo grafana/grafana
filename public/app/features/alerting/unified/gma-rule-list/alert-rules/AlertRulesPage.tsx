@@ -11,6 +11,7 @@ import { useGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities'
 import { RuleAction } from '../../hooks/abilities/types';
 import { useAlertRulesNav } from '../../navigation/useAlertRulesNav';
 import { grafanaRulesNav } from '../../utils/navigation';
+import { createRelativeUrl } from '../../utils/url';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
 import { FilterSidebarLayout } from '../rule-search/FilterSidebar';
 import { RuleListModeToggle } from '../rule-search/RuleListModeToggle';
@@ -84,6 +85,11 @@ function AlertRulesPageHeader() {
 
   const moreMenu = (
     <Menu>
+      <Menu.Item
+        label={t('alerting.gma-rule-list.header.export-rule-definition', 'Export rule definition')}
+        icon="file-export"
+        url={createRelativeUrl('/alerting/export-new-rule', { kind: 'alert' })}
+      />
       <Menu.Item
         label={t('alerting.gma-rule-list.header.design-for-provisioning', 'Design rule for provisioning')}
         icon="download-alt"

@@ -203,35 +203,6 @@ export function mockAlertRuleApi(server: SetupServer) {
   };
 }
 
-export function mockExportApi(server: SetupServer) {
-  // exportRule, exportRulesGroup, exportRulesFolder use the same API endpoint but with different parameters
-  return {
-    // exportRulesGroup requires folderUid and group parameters and doesn't allow ruleUid parameter
-    exportRulesGroup: (folderUid: string, group: string, response: Record<string, string>) => {
-      server.use(
-        http.get('/api/ruler/grafana/api/v1/export/rules', ({ request }) => {
-          const url = new URL(request.url);
-          if (url.searchParams.get('folderUid') === folderUid && url.searchParams.get('group') === group) {
-            const format = url.searchParams.get('format') ?? 'yaml';
-            return HttpResponse.text(response[format]);
-          }
-
-          return HttpResponse.text('', { status: 500 });
-        })
-      );
-    },
-    modifiedExport: (namespaceUID: string, response: Record<string, string>) => {
-      server.use(
-        http.post(`/api/ruler/grafana/api/v1/rules/${namespaceUID}/export`, ({ request }) => {
-          const url = new URL(request.url);
-          const format = url.searchParams.get('format') ?? 'yaml';
-          return HttpResponse.text(response[format]);
-        })
-      );
-    },
-  };
-}
-
 export function mockFolderApi(server: SetupServer) {
   return {
     folder: (folderUid: string, response: FolderDTO) => {

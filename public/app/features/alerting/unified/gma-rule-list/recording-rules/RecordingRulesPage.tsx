@@ -3,13 +3,15 @@ import { css } from '@emotion/css';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { config, useChromeHeaderHeight } from '@grafana/runtime';
-import { EmptyState, LinkButton, Stack, useStyles2 } from '@grafana/ui';
+import { Dropdown, EmptyState, LinkButton, Menu, Stack, useStyles2 } from '@grafana/ui';
+import MoreButton from 'app/features/alerting/unified/components/MoreButton';
 
 import { AlertingPageWrapper } from '../../components/AlertingPageWrapper';
 import { useGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities';
 import { RuleAction } from '../../hooks/abilities/types';
 import { useRecordingRulesNav } from '../../navigation/useAlertRulesNav';
 import { grafanaRulesNav } from '../../utils/navigation';
+import { createRelativeUrl } from '../../utils/url';
 import { withPageErrorBoundary } from '../../withPageErrorBoundary';
 import { FilterSidebarLayout } from '../rule-search/FilterSidebar';
 import { RuleListModeToggle } from '../rule-search/RuleListModeToggle';
@@ -83,14 +85,27 @@ function RecordingRulesPageHeader() {
   const { granted: createAllowed } = useGlobalRuleAbility(RuleAction.Create);
   const canCreate = createAllowed && config.unifiedAlerting.recordingRulesEnabled;
 
-  if (!canCreate) {
-    return null;
-  }
+  const moreMenu = (
+    <Menu>
+      <Menu.Item
+        label={t('alerting.gma-rule-list.recording-rules.header.export-rule-definition', 'Export rule definition')}
+        icon="file-export"
+        url={createRelativeUrl('/alerting/export-new-rule', { kind: 'recording' })}
+      />
+    </Menu>
+  );
 
   return (
-    <LinkButton href={grafanaRulesNav.newRecordingRuleLink()} icon="plus" variant="primary">
-      <Trans i18nKey="alerting.gma-rule-list.recording-rules.header.new-rule">New recording rule</Trans>
-    </LinkButton>
+    <Stack direction="row" gap={1} alignItems="center">
+      {canCreate && (
+        <LinkButton href={grafanaRulesNav.newRecordingRuleLink()} icon="plus" variant="primary">
+          <Trans i18nKey="alerting.gma-rule-list.recording-rules.header.new-rule">New recording rule</Trans>
+        </LinkButton>
+      )}
+      <Dropdown overlay={moreMenu}>
+        <MoreButton />
+      </Dropdown>
+    </Stack>
   );
 }
 

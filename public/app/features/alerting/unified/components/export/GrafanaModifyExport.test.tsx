@@ -1,11 +1,15 @@
 import * as React from 'react';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { type Props } from 'react-virtualized-auto-sizer';
-import { render, userEvent, waitFor, waitForElementToBeRemoved } from 'test/test-utils';
-import { byRole, byTestId, byText } from 'testing-library-selector';
+import { render, screen } from 'test/test-utils';
 
-import { mockExportApi, setupMswServer } from '../../mockApi';
-import { grafanaRulerRule, mockPreviewApiResponse } from '../../mocks/grafanaRulerApi';
+import { setupMswServer } from '../../mockApi';
+import { grafanaRulerRule } from '../../mocks/grafanaRulerApi';
+import { getAlertRuleHandlerV1Beta1, mockK8sAlertRule } from '../../mocks/server/handlers/k8s/alertRules.k8s';
+import {
+  getRecordingRuleHandlerV1Beta1,
+  mockK8sRecordingRule,
+} from '../../mocks/server/handlers/k8s/recordingrules.k8s';
 import { setupDataSources } from '../../testSetup/datasources';
 import { mockDataSource } from '../../testSetup/mockDataSource';
 
@@ -29,19 +33,6 @@ jest.mock('@grafana/ui', () => ({
   CodeEditor: ({ value }: { value: string }) => <textarea data-testid="code-editor" value={value} readOnly />,
 }));
 
-const ui = {
-  loading: byText('Loading the rule...'),
-  form: {
-    nameInput: byRole('textbox', { name: 'name' }),
-  },
-  exportButton: byRole('button', { name: 'Export' }),
-  exportDrawer: {
-    dialog: byRole('dialog', { name: /Export Group/ }),
-    yamlTab: byRole('tab', { name: /YAML/ }),
-    editor: byTestId('code-editor'),
-  },
-};
-
 const dataSources = {
   default: mockDataSource({ type: 'prometheus', name: 'Prom', isDefault: true }, { alerting: true }),
 };
@@ -59,35 +50,33 @@ function renderModifyExport(ruleId: string) {
 
 const server = setupMswServer();
 
-beforeEach(() => {
-  mockPreviewApiResponse(server, []);
-});
-
 describe('GrafanaModifyExport', () => {
   setupDataSources(dataSources.default);
 
-  it('Should render edit form for the specified rule', async () => {
-    mockExportApi(server).modifiedExport(grafanaRulerRule.grafana_alert.namespace_uid, {
-      yaml: 'Yaml Export Content',
-      json: 'Json Export Content',
+  it('renders the RuleManifestForm seeded from the fetched alert rule', async () => {
+    const rule = mockK8sAlertRule({
+      uid: grafanaRulerRule.grafana_alert.uid,
+      title: grafanaRulerRule.grafana_alert.title,
     });
-
-    const user = userEvent.setup();
+    server.use(getAlertRuleHandlerV1Beta1([rule]));
 
     renderModifyExport(grafanaRulerRule.grafana_alert.uid);
 
-    await waitForElementToBeRemoved(() => ui.loading.get());
-    expect(await ui.form.nameInput.find()).toHaveValue('Grafana-rule');
+    // Form name input reflects the fetched rule's title.
+    expect(await screen.findByRole('textbox', { name: 'name' })).toHaveValue('Grafana-rule');
+    // Alert rules show the notifications section (via NotificationsStep).
+    expect(screen.getByText('Configure notifications')).toBeInTheDocument();
+  });
 
-    await user.click(ui.exportButton.get());
+  it('renders the RuleManifestForm seeded from the fetched recording rule', async () => {
+    const rule = mockK8sRecordingRule({ uid: 'rec-1', title: 'cpu:usage:rate5m' });
+    server.use(getRecordingRuleHandlerV1Beta1([rule]));
 
-    const drawer = await ui.exportDrawer.dialog.find();
-    expect(drawer).toBeInTheDocument();
+    renderModifyExport('rec-1');
 
-    expect(ui.exportDrawer.yamlTab.get(drawer)).toHaveAttribute('aria-selected', 'true');
-
-    await waitFor(() => {
-      expect(ui.exportDrawer.editor.get(drawer)).toHaveTextContent('Yaml Export Content');
-    });
+    // Form name input reflects the fetched rule's title.
+    expect(await screen.findByRole('textbox', { name: 'name' })).toHaveValue('cpu:usage:rate5m');
+    // Recording rules show "Add labels" rather than "Configure notifications".
+    expect(screen.queryByText('Configure notifications')).not.toBeInTheDocument();
   });
 });

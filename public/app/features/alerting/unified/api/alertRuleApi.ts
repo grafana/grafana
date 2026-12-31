@@ -384,18 +384,6 @@ export const alertRuleApi = alertingApi.injectEndpoints({
       }),
       keepUnusedDataFor: 0,
     }),
-    exportModifiedRuleGroup: build.mutation<
-      string,
-      { payload: PostableRulerRuleGroupDTO; format: ExportFormats; nameSpaceUID: string }
-    >({
-      query: ({ payload, format, nameSpaceUID }) => ({
-        url: `/api/ruler/grafana/api/v1/rules/${nameSpaceUID}/export/`,
-        params: { format: format },
-        responseType: 'text',
-        data: payload,
-        method: 'POST',
-      }),
-    }),
     exportMuteTimings: build.query<string, { format: ExportFormats }>({
       query: ({ format }) => ({
         url: `/api/v1/provisioning/mute-timings/export/`,

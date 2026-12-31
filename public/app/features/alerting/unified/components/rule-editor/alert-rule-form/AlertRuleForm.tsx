@@ -72,14 +72,13 @@ import { GrafanaRuleExporter } from '../../export/GrafanaRuleExporter';
 import { AlertRuleNameAndMetric } from '../AlertRuleNameInput';
 import AnnotationsStep from '../AnnotationsStep';
 import { CloudEvaluationBehavior } from '../CloudEvaluationBehavior';
-import { GrafanaEvaluationBehaviorStep } from '../GrafanaEvaluationBehavior';
-import { GrafanaFolderAndLabelsStep } from '../GrafanaFolderAndLabelsStep';
 import { NotificationsStep } from '../NotificationsStep';
 import { RecordingRulesNameSpaceAndGroupStep } from '../RecordingRulesNameSpaceAndGroupStep';
 import { RuleInspector } from '../RuleInspector';
 import { RuleQualityRejectionAlert } from '../RuleQualityRejection';
 import { QueryAndExpressionsStep } from '../query-and-alert-condition/QueryAndExpressionsStep';
 
+import { GrafanaRuleFormSteps } from './GrafanaRuleFormSteps';
 import { legacyRuleCacheTagsForUid } from './formValuesToAppPlatform';
 import { useRuleQualityRejection } from './useRuleQualityRejection';
 
@@ -315,23 +314,28 @@ export const AlertRuleForm = ({ existing, prefill, isManualRestore }: Props) => 
             {/* Step 3-4-5 */}
             {showDataSourceDependantStep && (
               <>
-                {/* Step 3 */}
-                {isGrafanaManagedRuleByType(type) && (
-                  <GrafanaFolderAndLabelsStep qualityErrors={qualityFeedback?.labels} />
-                )}
-
                 {isCloudAlertingRuleByType(type) && <CloudEvaluationBehavior />}
 
                 {isCloudRecordingRuleByType(type) && <RecordingRulesNameSpaceAndGroupStep />}
 
-                {/* Step 4 & 5 & 6*/}
                 {isGrafanaManagedRuleByType(type) && (
-                  <GrafanaEvaluationBehaviorStep existing={Boolean(existing)} enableProvisionedGroups={false} />
+                  <GrafanaRuleFormSteps
+                    type={type}
+                    existing={Boolean(existing)}
+                    alertUid={uidFromParams}
+                    qualityFeedback={qualityFeedback}
+                  />
                 )}
-                {/* Notifications step*/}
-                <NotificationsStep alertUid={uidFromParams} />
-                {/* Annotations only for alerting rules */}
-                {!isRecordingRuleByType(type) && <AnnotationsStep qualityErrors={qualityFeedback?.annotations} />}
+
+                {/* Cloud rules still need notifications and annotations inline */}
+                {!isGrafanaManagedRuleByType(type) && (
+                  <>
+                    {/* Notifications step*/}
+                    <NotificationsStep alertUid={uidFromParams} />
+                    {/* Annotations only for alerting rules */}
+                    {!isRecordingRuleByType(type) && <AnnotationsStep qualityErrors={qualityFeedback?.annotations} />}
+                  </>
+                )}
               </>
             )}
 
