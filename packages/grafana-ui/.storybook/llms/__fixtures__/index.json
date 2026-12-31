@@ -1,0 +1,208 @@
+{
+  "v": 5,
+  "entries": {
+    "docs-overview-intro--docs": {
+      "id": "docs-overview-intro--docs",
+      "title": "Docs Overview/Intro",
+      "name": "Docs",
+      "importPath": "./src/Intro.mdx",
+      "storiesImports": [],
+      "type": "docs",
+      "tags": ["dev", "test", "manifest", "autodocs", "unattached-mdx"]
+    },
+    "foundations-textlink--docs": {
+      "id": "foundations-textlink--docs",
+      "title": "Foundations/TextLink",
+      "name": "Docs",
+      "importPath": "./src/components/Link/TextLink.story.tsx",
+      "type": "docs",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "storiesImports": []
+    },
+    "foundations-text--docs": {
+      "id": "foundations-text--docs",
+      "title": "Foundations/Text",
+      "name": "Docs",
+      "importPath": "./src/components/Text/Text.story.tsx",
+      "type": "docs",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "storiesImports": []
+    },
+    "foundations-text--example": {
+      "type": "story",
+      "subtype": "story",
+      "id": "foundations-text--example",
+      "name": "Example",
+      "title": "Foundations/Text",
+      "importPath": "./src/components/Text/Text.story.tsx",
+      "componentPath": "./src/components/Text/Text.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Example"
+    },
+    "foundations-text--basic": {
+      "type": "story",
+      "subtype": "story",
+      "id": "foundations-text--basic",
+      "name": "Basic",
+      "title": "Foundations/Text",
+      "importPath": "./src/components/Text/Text.story.tsx",
+      "componentPath": "./src/components/Text/Text.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Basic"
+    },
+    "foundations-text--dynamic-truncated-text": {
+      "type": "story",
+      "subtype": "story",
+      "id": "foundations-text--dynamic-truncated-text",
+      "name": "Dynamic Truncated Text",
+      "title": "Foundations/Text",
+      "importPath": "./src/components/Text/Text.story.tsx",
+      "componentPath": "./src/components/Text/Text.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "DynamicTruncatedText"
+    },
+    "foundations-textlink--example": {
+      "type": "story",
+      "subtype": "story",
+      "id": "foundations-textlink--example",
+      "name": "Example",
+      "title": "Foundations/TextLink",
+      "importPath": "./src/components/Link/TextLink.story.tsx",
+      "componentPath": "./src/components/Link/TextLink.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Example"
+    },
+    "foundations-textlink--inline": {
+      "type": "story",
+      "subtype": "story",
+      "id": "foundations-textlink--inline",
+      "name": "Inline",
+      "title": "Foundations/TextLink",
+      "importPath": "./src/components/Link/TextLink.story.tsx",
+      "componentPath": "./src/components/Link/TextLink.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Inline"
+    },
+    "foundations-textlink--standalone": {
+      "type": "story",
+      "subtype": "story",
+      "id": "foundations-textlink--standalone",
+      "name": "Standalone",
+      "title": "Foundations/TextLink",
+      "importPath": "./src/components/Link/TextLink.story.tsx",
+      "componentPath": "./src/components/Link/TextLink.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Standalone"
+    },
+    "inputs-button--docs": {
+      "id": "inputs-button--docs",
+      "title": "Inputs/Button",
+      "name": "Docs",
+      "importPath": "./src/components/Button/Button.story.tsx",
+      "type": "docs",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "storiesImports": []
+    },
+    "inputs-buttoncascader--docs": {
+      "id": "inputs-buttoncascader--docs",
+      "title": "Inputs/ButtonCascader",
+      "name": "Docs",
+      "importPath": "./src/components/ButtonCascader/ButtonCascader.story.tsx",
+      "type": "docs",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "storiesImports": []
+    },
+    "inputs-button--examples": {
+      "type": "story",
+      "subtype": "story",
+      "id": "inputs-button--examples",
+      "name": "Examples",
+      "title": "Inputs/Button",
+      "importPath": "./src/components/Button/Button.story.tsx",
+      "componentPath": "./src/components/Button/Button.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Examples"
+    },
+    "inputs-button--basic": {
+      "type": "story",
+      "subtype": "story",
+      "id": "inputs-button--basic",
+      "name": "Basic",
+      "title": "Inputs/Button",
+      "importPath": "./src/components/Button/Button.story.tsx",
+      "componentPath": "./src/components/Button/Button.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Basic"
+    },
+    "inputs-buttoncascader--simple": {
+      "type": "story",
+      "subtype": "story",
+      "id": "inputs-buttoncascader--simple",
+      "name": "Simple",
+      "title": "Inputs/ButtonCascader",
+      "importPath": "./src/components/ButtonCascader/ButtonCascader.story.tsx",
+      "componentPath": "./src/components/ButtonCascader/ButtonCascader.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "simple"
+    },
+    "inputs-buttoncascader--with-icon": {
+      "type": "story",
+      "subtype": "story",
+      "id": "inputs-buttoncascader--with-icon",
+      "name": "With Icon",
+      "title": "Inputs/ButtonCascader",
+      "importPath": "./src/components/ButtonCascader/ButtonCascader.story.tsx",
+      "componentPath": "./src/components/ButtonCascader/ButtonCascader.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "withIcon"
+    },
+    "utilities-usesplitter--docs": {
+      "id": "utilities-usesplitter--docs",
+      "title": "Utilities/useSplitter",
+      "name": "Docs",
+      "importPath": "./src/components/Splitter/useSplitter.story.tsx",
+      "type": "docs",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "storiesImports": []
+    },
+    "utilities-usesplitter--basic": {
+      "type": "story",
+      "subtype": "story",
+      "id": "utilities-usesplitter--basic",
+      "name": "Basic",
+      "title": "Utilities/useSplitter",
+      "importPath": "./src/components/Splitter/useSplitter.story.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Basic"
+    },
+    "alerting-intro--docs": {
+      "id": "alerting-intro--docs",
+      "title": "Alerting/Intro",
+      "name": "Docs",
+      "importPath": "../grafana-alerting/src/Intro.mdx",
+      "storiesImports": [],
+      "type": "docs",
+      "tags": ["dev", "test", "manifest", "autodocs", "unattached-mdx"]
+    },
+    "alerting-rules-stateicon--docs": {
+      "id": "alerting-rules-stateicon--docs",
+      "title": "Alerting/Rules/StateIcon",
+      "name": "Docs",
+      "importPath": "../grafana-alerting/src/grafana/rules/components/state/StateIcon.story.tsx",
+      "type": "docs",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "storiesImports": []
+    },
+    "alerting-rules-stateicon--basic": {
+      "type": "story",
+      "subtype": "story",
+      "id": "alerting-rules-stateicon--basic",
+      "name": "Basic",
+      "title": "Alerting/Rules/StateIcon",
+      "importPath": "../grafana-alerting/src/grafana/rules/components/state/StateIcon.story.tsx",
+      "componentPath": "../grafana-alerting/src/grafana/rules/components/state/StateIcon.tsx",
+      "tags": ["dev", "test", "manifest", "autodocs"],
+      "exportName": "Basic"
+    }
+  }
+}

@@ -140,6 +140,7 @@ const mainConfig: StorybookConfig = {
 
   features: {
     backgrounds: false,
+    componentsManifest: true,
   },
 };
 
