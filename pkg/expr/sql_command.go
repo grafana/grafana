@@ -411,14 +411,10 @@ func handleSqlInput(ctx context.Context, tracer trace.Tracer, refID string, forR
 
 	first := dataFrames[0]
 
-	// Single Frame no data case
-	// Note: In the case of a support Frame Type, we may want to return the matching schema
-	// with no rows (e.g. include the `__value__` column). But not sure about this at this time.
+	// Passing through a frame with no schema would cause SQL to report
+	// a misleading column-not-found error. Return an explicit error instead.
 	if len(dataFrames) == 1 && len(first.Fields) == 0 {
-		result.Values = mathexp.Values{
-			mathexp.TableData{Frame: first},
-		}
-
+		result.Error = sql.MakeInputNoSchemaError(refID, forRefIDs)
 		return result, false
 	}
 

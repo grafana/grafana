@@ -295,6 +295,29 @@ func MakeInputConvertError(err error, refID string, forRefIDs map[string]struct{
 	return &ErrorWithCategory{category: ErrCategoryInputConversion, err: InputConvertError.Build(data)}
 }
 
+const ErrCategoryInputNoSchema = "input_no_schema"
+
+const sqlInputNoSchemaErrorStr = "sql expression {{.Public.forRefID}} cannot run because input [{{.Public.refId}}] returned a frame with no schema. The data source may still be loading results. Asynchronous queries may need to finish on the server before SQL expressions can use them."
+
+var InputNoSchemaError = errutil.NewBase(
+	errutil.StatusBadRequest, sseErrBase+ErrCategoryInputNoSchema).MustTemplate(
+	sqlInputNoSchemaErrorStr,
+	errutil.WithPublic(sqlInputNoSchemaErrorStr))
+
+func MakeInputNoSchemaError(refID string, forRefIDs map[string]struct{}) CategorizedError {
+	forRefIdsSlice := make([]string, 0, len(forRefIDs))
+	for k := range forRefIDs {
+		forRefIdsSlice = append(forRefIdsSlice, k)
+	}
+	data := errutil.TemplateData{
+		Public: map[string]interface{}{
+			"refId":    refID,
+			"forRefID": forRefIdsSlice,
+		},
+	}
+	return &ErrorWithCategory{category: ErrCategoryInputNoSchema, err: InputNoSchemaError.Build(data)}
+}
+
 const ErrCategoryEmptyQuery = "empty_query"
 
 var errEmptyQueryString = "sql expression [{{.Public.refId}}] failed because it has an empty SQL query"
