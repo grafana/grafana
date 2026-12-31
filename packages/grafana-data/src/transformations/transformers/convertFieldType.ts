@@ -139,7 +139,7 @@ function fieldToTimeFieldWithTimeZone(field: Field, dateFormat?: string, timeZon
   const isISO8601 = typeof firstDefined === 'string' && iso8601Regex.test(firstDefined);
 
   for (let t = 0; t < timeValues.length; t++) {
-    if (timeValues[t]) {
+    if (timeValues[t] != null && timeValues[t] !== '') {
       let parsed = isISO8601 ? Date.parse(timeValues[t]) : dateTimeParse(timeValues[t], opts).valueOf();
       if (Number.isFinite(parsed)) {
         timeValues[t] = convertToMS ? parsed * 1000 : parsed;

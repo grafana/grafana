@@ -664,4 +664,34 @@ describe('fieldToTimeField', () => {
       values: [new Date(2024, 9, 8).valueOf(), new Date(2024, 9, 9).valueOf()],
     });
   });
+
+  it('should preserve numeric Unix timestamp zero when converting to time', () => {
+    const secondsField: Field = {
+      config: {},
+      name: 'Seconds',
+      type: FieldType.number,
+      values: [-1, 0, 1, null, undefined],
+    };
+
+    expect(fieldToTimeField(secondsField, 'X')).toEqual({
+      config: {},
+      name: 'Seconds',
+      type: FieldType.time,
+      values: [-1000, 0, 1000, null, null],
+    });
+
+    const msField: Field = {
+      config: {},
+      name: 'Milliseconds',
+      type: FieldType.number,
+      values: [-1000, 0, 1000],
+    };
+
+    expect(fieldToTimeField(msField)).toEqual({
+      config: {},
+      name: 'Milliseconds',
+      type: FieldType.time,
+      values: [-1000, 0, 1000],
+    });
+  });
 });
