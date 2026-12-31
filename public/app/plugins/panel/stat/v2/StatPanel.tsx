@@ -1,9 +1,7 @@
 import { isNumber } from 'lodash';
-import { memoizeOne } from 'memoize-one';
-import { memo, type Ref, useCallback, useMemo, type JSX } from 'react';
+import { memo, type Ref, useCallback, type JSX } from 'react';
 
 import {
-  type FieldDisplay,
   FieldType,
   formattedValueToString,
   getFieldDisplayValues,
@@ -21,8 +19,8 @@ import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/Viz
 import { StatChart } from './chart/StatChart';
 import { DEFAULT_FIXED_COLOR, resolveColorStyle } from './color/colorStyle';
 import { getStatColors } from './color/statColors';
-import { ComparisonBadge, getBadgeSize } from './comparison/ComparisonBadge';
-import { getComparisonContent, resolveComparison } from './comparison/comparison';
+import { ComparisonBadge } from './comparison/ComparisonBadge';
+import { getComparisonContent, resolveComparison, type StatValue } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
 import { getComparisonInput } from './comparison/getComparisonInput';
 import { isColorOnly, resolveLabel, resolveShowLabel } from './label';
@@ -30,8 +28,8 @@ import { StatColorCell } from './layout/StatColorCell';
 import { type ChartBox, StatLayout } from './layout/StatLayout';
 import { COLOR_CELL_GAP, getColorCellOrientation, getSeriesLayout } from './layout/seriesLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
-import { useMeasureWidest } from './layout/useMeasureWidest';
-import { type CardContent, type CompactType, fitValueGrid, fitValueType } from './layout/valueFit';
+import { useMeasureCard } from './layout/useMeasureCard';
+import { type CompactType, fitValueGrid, fitValueType } from './layout/valueFit';
 import { type StatV2Options } from './types';
 
 export const StatPanel = memo(
@@ -51,7 +49,7 @@ export const StatPanel = memo(
 
     const renderComponent = useCallback(
       (
-        valueProps: VizRepeaterRenderValueProps<FieldDisplay, CompactType | undefined>,
+        valueProps: VizRepeaterRenderValueProps<StatValue, CompactType | undefined>,
         menuProps: DataLinksContextMenuApi,
         labelRef?: Ref<HTMLDivElement>,
         linkName?: string
@@ -62,7 +60,7 @@ export const StatPanel = memo(
         const size = isColorCell ? 'small' : resolveSize(options.size);
         const comparison = resolveComparison(options, size);
         const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
-        const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
+        const input = value.comparison?.input;
         const comparisonColor = input
           ? getComparisonColor(
               input.absoluteChange ?? input.percentChange ?? 0,
@@ -78,7 +76,7 @@ export const StatPanel = memo(
           fixedColor: theme.visualization.getColorByName(options.fixedColor ?? DEFAULT_FIXED_COLOR),
         });
 
-        const change = input && getComparisonContent(input, comparison.value, getComparisonLabels());
+        const change = value.comparison?.content;
         const badge = change && (
           <ComparisonBadge
             content={change}
@@ -150,7 +148,7 @@ export const StatPanel = memo(
     );
 
     const renderValue = useCallback(
-      (valueProps: VizRepeaterRenderValueProps<FieldDisplay, CompactType | undefined>): JSX.Element => {
+      (valueProps: VizRepeaterRenderValueProps<StatValue, CompactType | undefined>): JSX.Element => {
         const { display, hasLinks, getLinks } = valueProps.value;
         const name = resolveLabel(options, display.title, replaceVariables) || display.title;
         const links = hasLinks && getLinks ? getLinks() : [];
@@ -175,33 +173,11 @@ export const StatPanel = memo(
       [renderComponent, colorOnly, options, replaceVariables]
     );
 
-    const showLabel = resolveShowLabel(options);
-    const measureWidest = useMeasureWidest();
-
-    const measureCard = useMemo(
-      () =>
-        memoizeOne((values: FieldDisplay[]): CardContent => {
-          const size = resolveSize(options.size);
-          const comparison = resolveComparison(options, size);
-          const badges = values.flatMap((value) => {
-            const input = getComparisonInput(value, theme, timeZone, timeRange);
-            return input ? getComparisonContent(input, comparison.value, getComparisonLabels()).badgeText : [];
-          });
-          return {
-            theme,
-            size,
-            text: measureWidest(values.map(({ display }) => (display.prefix ?? '') + display.text)),
-            unit: measureWidest(values.map(({ display }) => display.suffix?.trim() ?? '')),
-            badge: badges.length
-              ? getBadgeSize(theme, size, badges, comparison.form === 'full', measureWidest)
-              : undefined,
-          };
-        }),
-      [options, theme, timeZone, timeRange, measureWidest]
-    );
+    const valueOnly = !colorOnly && !resolveShowLabel(options);
+    const measureCard = useMeasureCard(options);
 
     const getLayout = useCallback(
-      (values: FieldDisplay[]) => {
+      (values: StatValue[]) => {
         if (colorOnly) {
           return { orientation: getColorCellOrientation(options.orientation, values.length, width, height) };
         }
@@ -212,23 +188,21 @@ export const StatPanel = memo(
           values.length
         );
         const cell =
-          size === 'small' && !showLabel && minWidth
+          valueOnly && size === 'small' && minWidth
             ? fitValueGrid(measureCard(values), { width, height }, values.length, minWidth)
             : { minVizWidth: minWidth, minVizHeight: minHeight };
         return { orientation, wrap, ...cell };
       },
-      [colorOnly, options.orientation, options.size, options.layout, showLabel, width, height, measureCard]
+      [colorOnly, valueOnly, options.orientation, options.size, options.layout, width, height, measureCard]
     );
 
     const getCompactType = useCallback(
-      (values: FieldDisplay[], cellWidth: number, cellHeight: number) =>
-        colorOnly || showLabel
-          ? undefined
-          : fitValueType(measureCard(values), { width: cellWidth, height: cellHeight }),
-      [colorOnly, showLabel, measureCard]
+      (values: StatValue[], cellWidth: number, cellHeight: number) =>
+        valueOnly ? fitValueType(measureCard(values), { width: cellWidth, height: cellHeight }) : undefined,
+      [valueOnly, measureCard]
     );
 
-    const getValues = useCallback((): FieldDisplay[] => {
+    const getValues = useCallback((): StatValue[] => {
       let globalRange: NumericRange | undefined = undefined;
 
       for (let frame of data.series) {
@@ -251,17 +225,26 @@ export const StatPanel = memo(
         }
       }
 
-      return getFieldDisplayValues({
+      const comparison = resolveComparison(options, resolveSize(options.size));
+      const values = getFieldDisplayValues({
         fieldConfig,
         reduceOptions: options.reduceOptions,
         replaceVariables,
         theme,
         data: data.series,
         sparkline: options.graphMode !== BigValueGraphMode.None,
-        percentChange: resolveComparison(options, resolveSize(options.size)).form !== 'off',
+        percentChange: comparison.form !== 'off',
         timeZone,
       });
-    }, [data, fieldConfig, theme, options, replaceVariables, timeZone]);
+
+      const labels = getComparisonLabels();
+      return values.map((value) => {
+        const input = getComparisonInput(value, theme, timeZone, timeRange);
+        return input
+          ? { ...value, comparison: { input, content: getComparisonContent(input, comparison.value, labels) } }
+          : value;
+      });
+    }, [data, fieldConfig, theme, options, replaceVariables, timeZone, timeRange]);
 
     return (
       <VizRepeater

@@ -1,3 +1,5 @@
+import { type FieldDisplay } from '@grafana/data';
+
 import { type StatComparison, type StatComparisonValue, type StatSize, type StatV2Options } from '../types';
 
 export type ComparisonDirection = 'up' | 'down' | 'flat';
@@ -45,6 +47,10 @@ export interface ComparisonContent {
   /** Text beside the badge in the full form, or undefined when there is no basis to show. */
   basisText?: string;
   tooltipLines: string[];
+}
+
+export interface StatValue extends FieldDisplay {
+  comparison?: { input: ComparisonInput; content: ComparisonContent };
 }
 
 function formatPercent(percentChange: number): string {

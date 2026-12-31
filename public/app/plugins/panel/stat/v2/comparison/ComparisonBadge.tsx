@@ -65,6 +65,9 @@ function Triangle({ direction, className }: { direction: ComparisonDirection; cl
   );
 }
 
+const BADGE_GAP = 0.5;
+const BADGE_PADDING = 0.75;
+const BADGE_MARGIN_TOP = 0.5;
 const getFontSize = (height: number) => Math.round(height * 0.7);
 const getIconSize = (height: number) => Math.round(height * 0.5);
 
@@ -81,8 +84,8 @@ export function getBadgeSize(
   const textWidth = measureWidest(texts, theme.typography.fontFamily) * fontSize;
   const basisHeight = showBasis ? theme.typography.body.lineHeight * fontSize : 0;
   return {
-    width: textWidth + getIconSize(badgeHeight) + gridSize * (0.5 + 2 * 0.75),
-    height: Math.max(badgeHeight, basisHeight) + (size === 'large' ? gridSize * 0.5 : 0),
+    width: textWidth + getIconSize(badgeHeight) + gridSize * (BADGE_GAP + 2 * BADGE_PADDING),
+    height: Math.max(badgeHeight, basisHeight) + (size === 'large' ? gridSize * BADGE_MARGIN_TOP : 0),
   };
 }
 
@@ -107,15 +110,15 @@ const getStyles = (
     display: 'flex',
     alignItems: 'center',
     gap: theme.spacing(1),
-    marginTop: inline ? 0 : theme.spacing(0.5),
+    marginTop: inline ? 0 : theme.spacing(BADGE_MARGIN_TOP),
     minWidth: 0,
   }),
   badge: css({
     display: 'inline-flex',
     alignItems: 'center',
-    gap: theme.spacing(0.5),
+    gap: theme.spacing(BADGE_GAP),
     height,
-    padding: theme.spacing(0, 0.75),
+    padding: theme.spacing(0, BADGE_PADDING),
     borderRadius: height / 2,
     background: appearance?.background ?? getBadgeBackground(theme, color),
     // Neutral text keeps contrast on any badge color.
