@@ -7,6 +7,16 @@ describe('StringValueEditor', () => {
   const defaultItem = { settings: {} } as Parameters<typeof StringValueEditor>[0]['item'];
   const emptyContext = { data: [] };
 
+  it('preserves a legacy numeric zero on blur', () => {
+    const onChange = jest.fn();
+    const value = 0 as unknown as string;
+    render(<StringValueEditor value={value} onChange={onChange} item={defaultItem} context={emptyContext} />);
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveValue('0');
+    fireEvent.blur(input);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('trims on blur and calls onChange', () => {
     const onChange = jest.fn();
     render(<StringValueEditor value="hello" onChange={onChange} item={defaultItem} context={emptyContext} id="s1" />);

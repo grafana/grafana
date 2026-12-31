@@ -45,9 +45,9 @@ composableKinds: PanelCfg: lineage: {
 				// Reverses the color scheme
 				reverse: bool
 				// Sets the minimum value for the color scale
-				min?: float32
+				min?: float32 | string
 				// Sets the maximum value for the color scale
-				max?: float32
+				max?: float32 | string
 			} @cuetsy(kind="interface")
 			// Configuration options for the yAxis
 			YAxisConfig: {

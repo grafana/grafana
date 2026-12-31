@@ -479,6 +479,41 @@ describe('Heatmap data', () => {
     });
   });
 
+  describe.each([createDenseHeatmapCellsFrame, createSparseHeatmapCellsFrame])('color bounds with %p', (frame) => {
+    const color = { ...options.color, min: '$low', max: '${high}' };
+
+    it('resolves the same options independently for each panel', () => {
+      const prepare = (high: string) =>
+        prepareHeatmapData({
+          ...tpl,
+          frames: [frame()],
+          options: { ...options, color },
+          palette: ['#000', '#fff'],
+          replaceVariables: (value) => (value === '$low' ? '0' : value === '${high}' ? high : value),
+        }).heatmapColors;
+
+      expect(prepare('40')).toMatchObject({ minValue: 0, maxValue: 40, values: [0, 0, 0, 1] });
+      expect(prepare('100')).toMatchObject({ minValue: 0, maxValue: 100, values: [0, 0, 0, 0] });
+    });
+
+    it.each([
+      { min: 0, max: 30, minValue: 0, maxValue: 30 },
+      { min: '-1.5', max: '0', minValue: -1.5, maxValue: 0 },
+      { min: ' ', max: '30', minValue: 5, maxValue: 30 },
+      { min: '0', max: '$missing', minValue: 0, maxValue: 20 },
+      { min: '1,2', max: 'Infinity', minValue: 5, maxValue: 20 },
+    ])('handles min $min and max $max', ({ min, max, minValue, maxValue }) => {
+      const result = prepareHeatmapData({
+        ...tpl,
+        frames: [frame()],
+        options: { ...options, color: { ...options.color, min, max } },
+        palette: ['#000', '#fff'],
+      });
+
+      expect(result.heatmapColors).toMatchObject({ minValue, maxValue });
+    });
+  });
+
   describe('HeatmapCells format', () => {
     it('returns getDenseHeatmapData for dense HeatmapCells frame', () => {
       const heatmap = prepareHeatmapData({

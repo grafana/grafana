@@ -115,10 +115,28 @@ export function getExemplarYValues(heatmap: DataFrame, exemplars: DataFrame): Ar
   return values.map((value) => (value != null && value <= max ? sortedIndex(bounds, value) : undefined));
 }
 
+interface ResolvedColorBounds {
+  min: number | undefined;
+  max: number | undefined;
+}
+
+type ResolvedHeatmapOptions = Options & { color: ResolvedColorBounds };
+
+export function resolveColorBound(value: number | string | undefined, replaceVariables: InterpolateFunction) {
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  const text = replaceVariables(value).trim();
+  const bound = Number(text);
+  return text !== '' && Number.isFinite(bound) ? bound : undefined;
+}
+
 interface PrepareHeatmapDataOptions {
   frames: DataFrame[];
   annotations?: DataFrame[];
   options: Options;
+  colorBounds?: ResolvedColorBounds;
   palette: string[];
   theme: GrafanaTheme2;
   replaceVariables?: InterpolateFunction;
@@ -128,7 +146,8 @@ interface PrepareHeatmapDataOptions {
 export function prepareHeatmapData({
   frames,
   annotations,
-  options,
+  options: panelOptions,
+  colorBounds,
   palette,
   theme,
   replaceVariables = (v) => v,
@@ -142,6 +161,15 @@ export function prepareHeatmapData({
   if (!frames?.length) {
     return {};
   }
+
+  const bounds = colorBounds ?? {
+    min: resolveColorBound(panelOptions.color.min, replaceVariables),
+    max: resolveColorBound(panelOptions.color.max, replaceVariables),
+  };
+  const options: ResolvedHeatmapOptions = {
+    ...panelOptions,
+    color: { ...panelOptions.color, ...bounds },
+  };
 
   cacheFieldDisplayNames(frames);
 
@@ -261,7 +289,7 @@ const getCalculationObjectWithDefaults = (calculation?: HeatmapCalculationOption
 const getSparseHeatmapData = (
   frame: DataFrame,
   exemplars: DataFrame | undefined,
-  options: Options,
+  options: ResolvedHeatmapOptions,
   palette: string[],
   theme: GrafanaTheme2
 ): HeatmapData => {
@@ -304,7 +332,7 @@ const getSparseHeatmapData = (
 const getDenseHeatmapData = (
   frame: DataFrame,
   exemplars: DataFrame | undefined,
-  options: Options,
+  options: ResolvedHeatmapOptions,
   palette: string[],
   theme: GrafanaTheme2
 ): HeatmapData => {

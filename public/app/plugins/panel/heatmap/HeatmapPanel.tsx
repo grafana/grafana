@@ -24,7 +24,7 @@ import { OutsideRangePlugin } from '../timeseries/plugins/OutsideRangePlugin';
 import { getXAnnotationFrames } from '../timeseries/plugins/utils';
 
 import { HeatmapTooltip } from './HeatmapTooltip';
-import { getExemplarYValues, type HeatmapData, prepareHeatmapData } from './fields';
+import { getExemplarYValues, type HeatmapData, prepareHeatmapData, resolveColorBound } from './fields';
 import { quantizeScheme } from './palettes';
 import { type Options } from './panelcfg.gen';
 import { calculateYSizeDivisor, prepConfig } from './utils';
@@ -41,12 +41,16 @@ export const HeatmapPanel = (props: HeatmapPanelProps) => {
 
   const palette = useMemo(() => quantizeScheme(options.color, theme), [options.color, theme]);
 
+  const min = resolveColorBound(options.color.min, replaceVariables);
+  const max = resolveColorBound(options.color.max, replaceVariables);
+
   const info = useMemo(() => {
     try {
       return prepareHeatmapData({
         frames: data.series,
         annotations: data.annotations,
         options,
+        colorBounds: { min, max },
         palette,
         theme,
         replaceVariables,
@@ -56,7 +60,7 @@ export const HeatmapPanel = (props: HeatmapPanelProps) => {
       console.error(ex);
       return { warning: `${ex}` };
     }
-  }, [data.series, data.annotations, options, palette, theme, replaceVariables, timeRange]);
+  }, [data.series, data.annotations, options, min, max, palette, theme, replaceVariables, timeRange]);
 
   if (!shouldRenderViz(info)) {
     return (

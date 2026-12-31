@@ -54,11 +54,11 @@ export interface HeatmapColorOptions {
   /**
    * Sets the maximum value for the color scale
    */
-  max?: number;
+  max?: (number | string);
   /**
    * Sets the minimum value for the color scale
    */
-  min?: number;
+  min?: (number | string);
   /**
    * Sets the color mode
    */

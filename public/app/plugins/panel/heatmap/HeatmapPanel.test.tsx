@@ -150,6 +150,48 @@ describe('HeatmapPanel', () => {
     expect(screen.getByTestId(selectors.components.VizLayout.container)).toBeVisible();
   });
 
+  it('recomputes colors only when resolved bounds change across variable updates', () => {
+    let low = '0';
+    let high = '40';
+    const props = getPanelProps<Options>(
+      { ...defaultPanelOptions, color: { ...defaultPanelOptions.color, min: '$low', max: '$high' } },
+      {
+        data: {
+          state: LoadingState.Done,
+          series: [createSparseHeatmapCellsFrame()],
+          timeRange: getDefaultTimeRange(),
+        },
+        replaceVariables: (value) => (value === '$low' ? low : value === '$high' ? high : value),
+      }
+    );
+    const prepare = jest.mocked(prepareHeatmapData);
+    const expectBounds = (minValue: number, maxValue: number) => {
+      expect(prepare).toHaveLastReturnedWith(
+        expect.objectContaining({ heatmapColors: expect.objectContaining({ minValue, maxValue }) })
+      );
+    };
+
+    const { rerender } = render(<HeatmapPanel {...props} />);
+    expectBounds(0, 40);
+
+    const calls = prepare.mock.calls.length;
+    high = '40.0';
+    rerender(<HeatmapPanel {...props} />);
+    expect(prepare).toHaveBeenCalledTimes(calls);
+
+    high = '100';
+    rerender(<HeatmapPanel {...props} />);
+    expectBounds(0, 100);
+
+    low = ' ';
+    rerender(<HeatmapPanel {...props} />);
+    expectBounds(5, 100);
+
+    high = 'invalid';
+    rerender(<HeatmapPanel {...props} />);
+    expectBounds(5, 20);
+  });
+
   it('shows error view when series is empty', () => {
     renderHeatmapPanel({ series: [] });
 

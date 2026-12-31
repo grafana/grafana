@@ -320,19 +320,17 @@ export const plugin = new PanelPlugin<Options, GraphFieldConfig>(HeatmapPanel)
       });
 
     builder
-      .addNumberInput({
+      .addTextInput({
         path: 'color.min',
         name: t('heatmap.name-start-color-from-value', 'Start color scale from value'),
-        defaultValue: defaultOptions.color.min,
         settings: {
           placeholder: t('heatmap.placeholder-start-color-from-value', 'Auto (min)'),
         },
         category,
       })
-      .addNumberInput({
+      .addTextInput({
         path: 'color.max',
         name: t('heatmap.name-end-color-at-value', 'End color scale at value'),
-        defaultValue: defaultOptions.color.max,
         settings: {
           placeholder: t('heatmap.placeholder-end-color-at-value', 'Auto (max)'),
         },
