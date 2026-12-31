@@ -105,6 +105,7 @@ func ProvideService(cfg *setting.Cfg, cfgProvider configprovider.ConfigProvider,
 		strategies.NewOAuthStrategy(cfgProvider),
 		strategies.NewMTSettingsLDAPStrategy(mtSettingsClient, serveReads),
 		strategies.NewLDAPStrategy(cfg),
+		strategies.NewJWTStrategy(cfg),
 	}
 
 	configurableProviders := make(map[string]bool)
@@ -112,6 +113,7 @@ func ProvideService(cfg *setting.Cfg, cfgProvider configprovider.ConfigProvider,
 
 	providersList := ssosettings.AllOAuthProviders
 	providersList = append(providersList, social.LDAPProviderName)
+	providersList = append(providersList, social.JWTProviderName)
 	configurableProviders[social.LDAPProviderName] = true
 
 	if licensing.FeatureEnabled(social.SAMLProviderName) {
