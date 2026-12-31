@@ -1,7 +1,7 @@
 import { type DecimalCount } from '../types/displayValue';
 import { type ValueFormatter } from '../types/valueFormats';
 
-import { scaledUnits } from './baseFormatters';
+import { boundDecimals, scaledUnits } from './baseFormatters';
 
 export function currency(symbol: string, asSuffix?: boolean): ValueFormatter {
   const units = ['', 'K', 'M', 'B', 'T'];
@@ -51,14 +51,15 @@ export function fullCurrency(symbol: string, asSuffix?: boolean): ValueFormatter
     const numericValue: number = value;
 
     let text: string;
-    if (decimals !== undefined && decimals !== null) {
-      let formatter = formattersCache.get(decimals);
+    const fractionDigits = boundDecimals(decimals);
+    if (fractionDigits !== undefined) {
+      let formatter = formattersCache.get(fractionDigits);
       if (!formatter) {
         formatter = new Intl.NumberFormat(locale, {
-          minimumFractionDigits: decimals,
-          maximumFractionDigits: decimals,
+          minimumFractionDigits: fractionDigits,
+          maximumFractionDigits: fractionDigits,
         });
-        formattersCache.set(decimals, formatter);
+        formattersCache.set(fractionDigits, formatter);
       }
       text = formatter.format(numericValue);
     } else {

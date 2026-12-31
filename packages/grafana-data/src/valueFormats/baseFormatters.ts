@@ -142,12 +142,23 @@ export function scaledUnits(factor: number, extArray: string[], offset = 0): Val
   };
 }
 
+/**
+ * Bounds an explicit decimals count to 0-100, the range that
+ * `Number.prototype.toExponential` and `Intl.NumberFormat` accept (both throw a
+ * RangeError outside it), as `toFixed` does. A missing count stays undefined.
+ *
+ * @internal
+ */
+export function boundDecimals(decimals: DecimalCount): number | undefined {
+  return decimals === null || decimals === undefined ? undefined : clamp(decimals, 0, 100);
+}
+
 export function locale(value: number, decimals: DecimalCount): FormattedValue {
   if (value == null) {
     return { text: '' };
   }
   return {
-    text: value.toLocaleString(undefined, { maximumFractionDigits: decimals ?? undefined }),
+    text: value.toLocaleString(undefined, { maximumFractionDigits: boundDecimals(decimals) }),
   };
 }
 

@@ -167,6 +167,15 @@ describe('valueFormats', () => {
       expect(toFixed(1.5, -3)).toBe('2');
     });
 
+    it.each(['sci', 'locale', 'currency:financial:$'])(
+      '%s should not throw for a decimal count outside 0 to 100',
+      (id) => {
+        const format = getValueFormat(id);
+        expect(formattedValueToString(format(1.5, 101))).toBe(formattedValueToString(format(1.5, 100)));
+        expect(formattedValueToString(format(1.5, -3))).toBe(formattedValueToString(format(1.5, 0)));
+      }
+    );
+
     it('scaledUnits should handle non number input gracefully', () => {
       const disp = scaledUnits(5, ['a', 'b', 'c']);
       expect(disp(NaN).text).toBe('NaN');
