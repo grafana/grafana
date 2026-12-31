@@ -97,7 +97,14 @@ function transposeDataFrame(options: TransposeTransformerOptions, data: DataFram
 
 function determineFieldType(fieldTypes: FieldType[]): FieldType {
   const uniqueFieldTypes = new Set(fieldTypes);
-  return uniqueFieldTypes.size === 1 ? [...uniqueFieldTypes][0] : FieldType.string;
+  if (uniqueFieldTypes.size !== 1) {
+    return FieldType.string;
+  }
+  const [onlyType] = uniqueFieldTypes;
+  // Each enum field may have its own config.type.enum.text mapping, and
+  // transposed fields do not preserve per-row field configs. Emit enum
+  // values as strings so display text is preserved instead of raw indices.
+  return onlyType === FieldType.enum ? FieldType.string : onlyType;
 }
 
 function fieldValuesAsStrings(field: Field, values: unknown[], emptyValue: SpecialValue) {
