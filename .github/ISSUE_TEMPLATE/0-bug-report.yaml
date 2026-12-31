@@ -52,6 +52,16 @@ body:
     validations:
       required: true
 
+  - type: textarea
+    attributes:
+      label: How does this affect your use of Grafana?
+      description: |
+        What were you trying to do, and how did this get in the way?
+        If you haven't encountered this in your own work, please say so.
+        If you leave this blank and haven't described the impact above, we'll assume there's no known user impact. This may affect whether we prioritize or accept a fix.
+    validations:
+      required: false
+
   - type: dropdown
     attributes:
       label: How did you find this?
