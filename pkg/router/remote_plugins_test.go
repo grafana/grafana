@@ -645,7 +645,7 @@ func TestRemotePluginsSettingsBackend(t *testing.T) {
 	}{
 		{host: "", want: false},
 		{host: "example-app.plugins.svc:10000", want: true},
-		// A BaaS HTTP host serves v3 only, and settings use v2.
+		// Settings are not called over a BaaS HTTP host.
 		{host: "https://example-app.baas.example", want: false},
 	} {
 		t.Run(tc.host, func(t *testing.T) {
@@ -662,6 +662,9 @@ func TestRemotePluginsSettingsBackend(t *testing.T) {
 			require.True(t, ok)
 			require.Equal(t, tc.want, status.HasBackend)
 			require.Equal(t, tc.want, b.acquire != nil)
+			_, clientV3, err := b.client(t.Context(), "example-app")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, clientV3 != nil)
 		})
 	}
 

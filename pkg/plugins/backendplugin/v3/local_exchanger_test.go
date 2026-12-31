@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
+	josejson "github.com/go-jose/go-jose/v4/json"
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
@@ -145,11 +146,20 @@ func signTestTokenExpiring(t *testing.T, typ, subject string, claims any, expiry
 	return token
 }
 
+func testWithTokenClock(t *testing.T, f func(*testing.T)) {
+	t.Helper()
+	// go-jose caches a WaitGroup in the encoder for recursive actor claims.
+	// Build it outside the synctest bubble so later tests can reuse it.
+	_, err := josejson.Marshal(authnlib.AccessTokenClaims{})
+	require.NoError(t, err)
+	synctest.Test(t, f)
+}
+
 // An exchanged token is reused for the exact same request, for at most half
 // its lifetime and never past the subject token's expiry. Any other request
 // gets its own.
 func TestLocalExchangerReusesTokens(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
+	testWithTokenClock(t, func(t *testing.T) {
 		exchanger, err := newLocalExchanger()
 		require.NoError(t, err)
 		exchange := func(req authnlib.TokenExchangeRequest) string {

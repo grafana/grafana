@@ -6,7 +6,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/go-jose/go-jose/v4/jwt"
@@ -48,7 +47,7 @@ func TestLocalUnattendedDelegationTokenLifetime(t *testing.T) {
 		{name: "duration overflow", maximum: time.Hour, requested: new(int(^uint(0) >> 1))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
+			testWithTokenClock(t, func(t *testing.T) {
 				e, err := newLocalExchanger()
 				require.NoError(t, err)
 				policy := auditSubjectPolicy()

@@ -1,7 +1,6 @@
 package appsettings
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 
@@ -11,21 +10,19 @@ import (
 )
 
 type healthHandler struct {
-	group           string
-	client          backend.CheckHealthHandler
-	contextProvider func(ctx context.Context) (context.Context, backend.PluginContext, error)
+	group    string
+	backend  pluginBackend
+	settings SettingsReader
 }
 
 func (r *healthHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	ctx, pluginCtx, err := r.contextProvider(req.Context())
+	settings, secure, err := r.settings(req.Context())
 	if err != nil {
 		_ = errhttp.Write(req.Context(), err, w)
 		return
 	}
 
-	healthResponse, err := r.client.CheckHealth(ctx, &backend.CheckHealthRequest{
-		PluginContext: pluginCtx,
-	})
+	healthResponse, err := r.backend.CheckHealth(req.Context(), settings, secure)
 	if err != nil {
 		_ = errhttp.Write(req.Context(), err, w)
 		return
@@ -34,12 +31,14 @@ func (r *healthHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	rsp := &apppluginV0.HealthCheckResult{}
 	rsp.APIVersion = r.group + "/" + apppluginV0.VERSION
 	rsp.Kind = "HealthCheckResult"
-	rsp.Code = int(healthResponse.Status)
-	rsp.Status = healthResponse.Status.String()
-	rsp.Message = healthResponse.Message
+	// The API uses the v2 status names, and the numbers are the same in v3.
+	status := backend.HealthStatus(healthResponse.GetStatus())
+	rsp.Code = int(status)
+	rsp.Status = status.String()
+	rsp.Message = healthResponse.GetMessage()
 
-	if len(healthResponse.JSONDetails) > 0 {
-		err = json.Unmarshal(healthResponse.JSONDetails, &rsp.Details)
+	if details := healthResponse.GetJsonDetails(); len(details) > 0 {
+		err = json.Unmarshal(details, &rsp.Details)
 		if err != nil {
 			_ = errhttp.Write(req.Context(), err, w)
 			return
@@ -47,7 +46,7 @@ func (r *healthHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 
 	statusCode := http.StatusOK
-	if healthResponse.Status != backend.HealthStatusOk {
+	if status != backend.HealthStatusOk {
 		statusCode = http.StatusBadRequest
 	}
 	w.Header().Set("Content-Type", "application/json")

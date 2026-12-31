@@ -20,6 +20,7 @@ var ErrResponseTooLarge = errors.New("API response too large")
 // Response is an upstream response, read in full.
 type Response struct {
 	Status int
+	Header http.Header
 	Body   []byte
 }
 
@@ -74,7 +75,7 @@ func Do(api http.Handler, r *http.Request, method, path string, query url.Values
 	if rsp.status == 0 {
 		return nil, errors.New("API handler returned without a response")
 	}
-	return &Response{Status: rsp.status, Body: rsp.body.Bytes()}, nil
+	return &Response{Status: rsp.status, Header: rsp.header, Body: rsp.body.Bytes()}, nil
 }
 
 type buffer struct {

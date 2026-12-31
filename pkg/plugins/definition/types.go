@@ -27,6 +27,12 @@ type PluginDefinition struct {
 	// Plugin is authoritative for the plugin's APIs. It comes from plugin.api.json
 	// or, when absent, from plugin.json, schemas and app-sdk-manifest.json.
 	Plugin *manifest.PluginManifest `json:"plugin,omitempty"`
+
+	// ShipsPluginManifest is whether the plugin was published with a
+	// plugin.api.json, and so should be called over plugin protocol v3. Plugin
+	// does not tell, because it is also set for plugins converted from older
+	// files. A publisher that predates this field leaves it unset.
+	ShipsPluginManifest bool `json:"shipsPluginManifest,omitempty"`
 }
 
 // Internal, cloud specific type used by the router to know which MT plugins exist

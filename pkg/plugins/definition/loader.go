@@ -139,6 +139,7 @@ func loadAPIs(rootfs fs.FS, info *PluginDefinition, opts Options) {
 		return
 	}
 	info.Plugin = plugin
+	info.ShipsPluginManifest = plugin != nil
 	if plugin == nil {
 		loadLegacyAPIs(rootfs, info)
 	}

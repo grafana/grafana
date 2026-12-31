@@ -270,7 +270,7 @@ func TestHandlerUpdateSettings(t *testing.T) {
 				}
 				w.WriteHeader(http.StatusOK)
 			})
-			err := (&Handler{API: api, SettingsWriteAPI: api}).updateSettings(httptest.NewRequest(http.MethodPost, "/", nil), "default", "my-app", true,
+			err := (&Handler{API: api, SettingsWriteAPI: api}).updateSettings(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "default", "my-app", true,
 				map[string]any{"new": true}, map[string]string{"replace": "secret", "remove": ""})
 			require.NoError(t, err)
 			require.Equal(t, 2, calls)
@@ -283,7 +283,7 @@ func TestHandlerUpdateSettings(t *testing.T) {
 				require.Equal(t, testSettingsPath, r.URL.Path)
 				w.WriteHeader(status)
 			})
-			err := (&Handler{API: api, SettingsWriteAPI: api}).updateSettings(httptest.NewRequest(http.MethodPost, "/", nil), "default", "my-app", false, nil, nil)
+			err := (&Handler{API: api, SettingsWriteAPI: api}).updateSettings(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), "default", "my-app", false, nil, nil)
 			if status == http.StatusForbidden {
 				var apiErr *apiError
 				require.ErrorAs(t, err, &apiErr)
@@ -338,7 +338,7 @@ func TestHandlerRejectsMalformedSettings(t *testing.T) {
 			_, err := h.getSettings(r, "default", "my-app")
 			require.Error(t, err)
 			require.NotPanics(t, func() {
-				require.Error(t, h.updateSettings(r, "default", "my-app", true, nil, nil))
+				require.Error(t, h.updateSettings(httptest.NewRecorder(), r, "default", "my-app", true, nil, nil))
 			})
 		})
 	}

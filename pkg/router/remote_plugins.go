@@ -100,17 +100,20 @@ func (p *RemotePlugins) Backend(entry definition.PluginDeployment, name string, 
 
 // SettingsBackend builds the backend that serves the settings API of the app
 // plugin the deployment entry runs, under the plugin's ID. Settings call the
-// plugin over v2 only, which an HTTP host does not serve.
+// plugin over gRPC only, which an HTTP host does not serve.
 func (p *RemotePlugins) SettingsBackend(ctx context.Context, entry definition.PluginDeployment) (Backend, error) {
 	plugin := entry.Definition
 	loadSettingsManifest(ctx, &plugin)
 	clients := func(context.Context, string) (plugins.Client, grpcplugin.Client, error) {
-		client, _, err := p.pluginClients(entry.Host, plugin.JSONData.ID, manifest.GroupDefinition{}, definition.OperatorWebhooks{})
+		client, clientV3, err := p.pluginClients(entry.Host, plugin.JSONData.ID, manifest.GroupDefinition{}, definition.OperatorWebhooks{})
 		if err != nil {
 			return nil, nil, err
 		}
+		if baasbridge.IsHTTPHost(entry.Host) { //nolint:staticcheck
+			clientV3 = nil
+		}
 		client, err = settingsClient(client, p.deps.Settings.Middleware)
-		return client, nil, err
+		return client, clientV3, err
 	}
 	b, err := newPluginSettingsBackend(plugin, clients, p.deps)
 	if err != nil {
@@ -141,6 +144,7 @@ func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinitio
 	if pm := plugin.Plugin; pm != nil && plugin.JSONData.ID != "" && pm.ID != plugin.JSONData.ID {
 		warnPluginOnce(ctx, "router: ignoring mismatched plugin manifest", plugin.JSONData.ID, fmt.Errorf("manifest plugin ID %q", pm.ID))
 		plugin.Plugin = nil
+		plugin.ShipsPluginManifest = false
 	}
 	if plugin.Plugin != nil {
 		preparePluginAPIs(ctx, plugin)

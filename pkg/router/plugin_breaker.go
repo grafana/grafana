@@ -114,6 +114,17 @@ func (c *breakerPluginClientV3) CallRoute(ctx context.Context, req *pluginproto.
 	}}, nil
 }
 
+func (c *breakerPluginClientV3) CheckHealth(ctx context.Context, req *pluginproto.CheckHealthRequest) (*pluginproto.CheckHealthResponse, error) {
+	done, err := allowPluginCall(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer reportPluginPanic(done)
+	res, err := c.Client.CheckHealth(ctx, req)
+	done(err)
+	return res, err
+}
+
 type breakerPluginRouteStream struct {
 	grpc.ServerStreamingClient[pluginproto.CallRouteResponse]
 	done func(error)

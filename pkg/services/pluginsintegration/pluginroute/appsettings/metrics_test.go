@@ -9,6 +9,9 @@ import (
 )
 
 func TestSubresourceMetricsRegistersWithEachRegistry(t *testing.T) {
+	// The metrics are shared by the package's tests.
+	appSubresourceRequests.Reset()
+	appSubresourceRequestDuration.Reset()
 	first, second := prometheus.NewRegistry(), prometheus.NewRegistry()
 	registerSubresourceMetrics(first)
 	registerSubresourceMetrics(second)

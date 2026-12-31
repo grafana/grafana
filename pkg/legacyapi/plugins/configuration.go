@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana/pkg/legacyapi/internal/upstream"
 )
@@ -57,7 +60,8 @@ func (h *Handler) getSettings(r *http.Request, namespace, pluginID string) (*app
 
 // updateSettings maps enabling to creating settings and disabling to deleting them.
 // Existing secure references must survive updates that omit their plaintext values.
-func (h *Handler) updateSettings(r *http.Request, namespace, pluginID string, enabled bool, data map[string]any, secrets map[string]string) error {
+// It adds the warnings of a successful write to w's headers.
+func (h *Handler) updateSettings(w http.ResponseWriter, r *http.Request, namespace, pluginID string, enabled bool, data map[string]any, secrets map[string]string) error {
 	if namespace == "" || (Call{PluginID: pluginID, Subresource: Settings}).validate() != nil {
 		return &apiError{Status: http.StatusBadRequest, Message: "Invalid plugin request"}
 	}
@@ -114,12 +118,23 @@ func (h *Handler) updateSettings(r *http.Request, namespace, pluginID string, en
 	if err != nil {
 		return err
 	}
-	rsp, err = upstream.Do(h.SettingsWriteAPI, r, method, path, nil, body)
+	// The settings API rejects a spec that does not match the plugin's schema by
+	// default. This endpoint has always accepted any jsonData, so it only warns
+	// unless the caller asks for another mode.
+	validation := r.URL.Query().Get("fieldValidation")
+	if validation == "" {
+		validation = metav1.FieldValidationWarn
+	}
+	query := url.Values{"fieldValidation": {validation}}
+	rsp, err = upstream.Do(h.SettingsWriteAPI, r, method, path, query, body)
 	if err != nil {
 		return err
 	}
 	if !rsp.OK() {
 		return &apiError{Status: rsp.Status, Message: rsp.Message()}
+	}
+	for _, warning := range rsp.Header.Values("Warning") {
+		w.Header().Add("Warning", warning)
 	}
 	return nil
 }

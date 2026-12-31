@@ -1,11 +1,15 @@
 package kindstore
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 )
@@ -16,6 +20,32 @@ const preserveUnknownFields = "x-kubernetes-preserve-unknown-fields"
 func newSchemaValidator(kindSchema spec.Schema, defs map[string]common.OpenAPIDefinition) validation.SchemaValidator {
 	expanded := expandSchemaRefs(schemaRoot(kindSchema), defs, map[string]bool{})
 	return validation.NewSchemaValidatorFromOpenAPI(&expanded)
+}
+
+// NewSpecValidator returns a function that checks a spec against the schema a
+// kind declares, as [Store] does for the objects it serves. It is for kinds
+// that have their own storage.
+func NewSpecValidator(kindSchema *manifest.RawSchema, gvk schema.GroupVersionKind) (func(value map[string]any) field.ErrorList, error) {
+	defs := LoadOpenAPIDefinitions(spec.MustCreateRef, manifest.GroupDefinition{
+		Group:    gvk.Group,
+		Versions: []manifest.VersionDefinition{{Name: gvk.Version, Served: true}},
+		Kinds: map[string]manifest.KindDefinition{gvk.Kind: {
+			Versions: map[string]manifest.VersionedKindDefinition{gvk.Version: {Schema: kindSchema}},
+		}},
+	})
+	def, ok := defs[OpenAPIName(gvk)]
+	if !ok {
+		return nil, fmt.Errorf("invalid schema for %s", gvk)
+	}
+	specSchema, ok := def.Schema.Properties["spec"]
+	if !ok {
+		return nil, fmt.Errorf("the schema of %s has no spec", gvk)
+	}
+	expanded := expandSchemaRefs(specSchema, defs, map[string]bool{})
+	validator := validation.NewSchemaValidatorFromOpenAPI(&expanded)
+	return func(value map[string]any) field.ErrorList {
+		return validation.ValidateCustomResource(field.NewPath("spec"), value, validator)
+	}, nil
 }
 
 // schemaRoot drops the fields the API server owns from a kind's schema.

@@ -638,7 +638,7 @@ func (b *PluginBackend) load(ctx context.Context) (*pluginroute.Handler, error) 
 		MetricsRegister: b.deps.MetricsRegister,
 	}
 	if b.settings != nil {
-		return b.loadSettings(ctx, cfg, opts, clientV2)
+		return b.loadSettings(ctx, cfg, opts, clientV2, clientV3)
 	}
 	if b.appAccess != nil {
 		opts.AccessChecker = b.appAccess
@@ -662,9 +662,10 @@ func (b *PluginBackend) settingsPluginClient(client plugins.Client) (plugins.Cli
 		withAuthFailureOutcome(pluginauth.ClientV3TokenExchanger(b.deps.Cfg, b.deps.PluginAuth, b.pluginID, b.deps.TokenExchanger)))})
 }
 
-// loadSettings serves the settings API, which calls the plugin through its
-// v2 client only.
-func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts pluginroute.Options, client plugins.Client) (*pluginroute.Handler, error) {
+// loadSettings serves the settings API. It calls a plugin published with a
+// plugin.api.json through its v3 client, falling back to v2, and any other
+// through its v2 client.
+func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts pluginroute.Options, client plugins.Client, clientV3 clientv3.Client) (*pluginroute.Handler, error) {
 	opts.AccessChecker = pluginaccesscontrol.NewAppAccessCheckerWithClient(b.deps.AccessClient)
 	if b.deps.Settings.AccessChecker != nil {
 		opts.AccessChecker = b.deps.Settings.AccessChecker
@@ -691,6 +692,17 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 		SendUserHeader:           cfg.SendUserHeader,
 		PluginsAppsSkipVerifyTLS: cfg.PluginsAppsSkipVerifyTLS,
 	}
+	// A plugin without a backend has no v3 services either.
+	if b.settings.ShipsPluginManifest && b.hasBackend && clientV3 != nil {
+		if lazy, ok := clientV3.(interface{ Available(context.Context) bool }); ok {
+			opts.Settings.ClientV3Available = lazy.Available
+		}
+		authenticated, err := b.authenticatedClientV3(clientV3)
+		if err != nil {
+			return nil, err
+		}
+		opts.Settings.ClientV3 = authenticated
+	}
 	if storeFor != nil {
 		store, err := storeFor(ctx, b.pluginID)
 		if err != nil {
@@ -714,21 +726,9 @@ func (b *PluginBackend) loadSettings(ctx context.Context, cfg *setting.Cfg, opts
 // loadManifest serves a manifest's kinds and routes, which call the plugin
 // through its v3 client only.
 func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options, client clientv3.Client) (*pluginroute.Handler, error) {
-	// A baasbridge client forwards the requester's own credentials, so an
-	// exchanged token would go unused.
-	bridged := baasbridge.IsClient(client) //nolint:staticcheck
-	if client != nil {
-		client = &breakerPluginClientV3{Client: client}
-	}
-	if !bridged {
-		// Keep authentication outside the breaker: token exchange failures do not
-		// indicate whether the plugin is reachable.
-		var err error
-		client, err = v3.WithAuthentication(client, b.pluginID, []string{b.group.Name},
-			withAuthFailureOutcome(pluginauth.ClientV3TokenExchanger(b.deps.Cfg, b.deps.PluginAuth, b.pluginID, b.deps.TokenExchanger)))
-		if err != nil {
-			return nil, err
-		}
+	client, err := b.authenticatedClientV3(client)
+	if err != nil {
+		return nil, err
 	}
 	apiserverSection := cfg.SectionWithEnvOverrides(searchapi.ConfigSection)
 	opts.ClientV3 = client
@@ -738,6 +738,24 @@ func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options,
 	opts.HybridAPIEnabled = apiserverSection.Key(searchapi.ConfigKeyHybrid).MustBool(true)
 	opts.KeysAPIEnabled = apiserverSection.Key(keysapi.ConfigKey).MustBool(false)
 	return pluginroute.NewHandler(b.pluginID, b.def, opts)
+}
+
+// authenticatedClientV3 guards client with the circuit breaker and
+// authenticates its calls for the backend's group.
+func (b *PluginBackend) authenticatedClientV3(client clientv3.Client) (clientv3.Client, error) {
+	// A baasbridge client forwards the requester's own credentials, so an
+	// exchanged token would go unused.
+	bridged := baasbridge.IsClient(client) //nolint:staticcheck
+	if client != nil {
+		client = &breakerPluginClientV3{Client: client}
+	}
+	if bridged {
+		return client, nil
+	}
+	// Keep authentication outside the breaker: token exchange failures do not
+	// indicate whether the plugin is reachable.
+	return v3.WithAuthentication(client, b.pluginID, []string{b.group.Name},
+		withAuthFailureOutcome(pluginauth.ClientV3TokenExchanger(b.deps.Cfg, b.deps.PluginAuth, b.pluginID, b.deps.TokenExchanger)))
 }
 
 // withAuthFailureOutcome records failed token exchanges on the request, for

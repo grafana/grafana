@@ -11,10 +11,7 @@ import (
 
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 
-	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	"github.com/grafana/grafana/pkg/plugins/httpresponsesender"
 	"github.com/grafana/grafana/pkg/util/errhttp"
-	"github.com/grafana/grafana/pkg/util/proxyutil"
 )
 
 // maxResourceBodySize is the largest request body forwarded to the plugin, as
@@ -22,56 +19,46 @@ import (
 var maxResourceBodySize int64 = 128 * 1024 * 1024 // 128 MiB
 
 type resourcesHandler struct {
-	pluginID        string
-	client          backend.CallResourceHandler
-	contextProvider func(ctx context.Context) (context.Context, backend.PluginContext, error)
+	backend  pluginBackend
+	settings SettingsReader
 }
 
 func (r *resourcesHandler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	ctx, pluginCtx, err := r.contextProvider(req.Context())
+	settings, secure, err := r.settings(req.Context())
 	if err != nil {
 		_ = errhttp.Write(req.Context(), err, w)
 		return
 	}
-	m := newSubresourceMetric("resource", r.pluginID)
-	defer m.Record()
+	r.backend.ServeResources(w, req, settings, secure)
+}
 
-	clonedReq, err := resourceRequest(req)
-	if err != nil {
-		backend.Logger.Error("failed to create resource request", "error", err)
-		m.SetError()
-		_ = errhttp.Write(req.Context(), err, w)
-		return
+// limitResourceBody applies the same limit and HTTP error mapping whether
+// Grafana or the plugin SDK reads the body.
+func limitResourceBody(w http.ResponseWriter, req *http.Request, metric *subresourceMetric) io.ReadCloser {
+	return &resourceBody{
+		ReadCloser: http.MaxBytesReader(w, req.Body, maxResourceBodySize),
+		ctx:        req.Context(),
+		metric:     metric,
 	}
+}
 
-	proxyutil.PrepareProxyRequest(clonedReq)
-	body, err := io.ReadAll(http.MaxBytesReader(w, req.Body, maxResourceBodySize))
-	if err != nil {
-		m.SetError()
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			_ = errhttp.Write(req.Context(), k8serrors.NewRequestEntityTooLargeError(err.Error()), w)
-			return
-		}
-		backend.Logger.Error("failed to read request body", "error", err)
-		_ = errhttp.Write(req.Context(), err, w)
-		return
+type resourceBody struct {
+	io.ReadCloser
+	ctx    context.Context
+	metric *subresourceMetric
+}
+
+func (b *resourceBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == nil || err == io.EOF { //nolint:errorlint // Only a bare EOF ends the request body successfully.
+		return n, err
 	}
-
-	err = r.client.CallResource(ctx, &backend.CallResourceRequest{
-		PluginContext: pluginCtx,
-		Path:          clonedReq.URL.Path,
-		Method:        req.Method,
-		URL:           clonedReq.URL.String(),
-		Body:          body,
-		Headers:       clonedReq.Header,
-	}, httpresponsesender.New(w))
-
-	if err != nil {
-		backend.Logger.Error("plugin resource request failed", "error", err)
-		m.SetError()
-		_ = errhttp.Write(req.Context(), err, w)
-		return
+	b.metric.SetError()
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return n, k8serrors.NewRequestEntityTooLargeError(err.Error())
 	}
+	logger.FromContext(b.ctx).Error("Failed to read request body", "error", err)
+	return n, k8serrors.NewInternalError(errors.New("failed to read request body"))
 }
 
 func resourceRequest(req *http.Request) (*http.Request, error) {

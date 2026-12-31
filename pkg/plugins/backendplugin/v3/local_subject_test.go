@@ -3,7 +3,6 @@ package v3
 import (
 	"encoding/json"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/go-jose/go-jose/v4/jwt"
@@ -93,7 +92,7 @@ func TestLocalUnattendedDelegation(t *testing.T) {
 func TestLocalUnattendedDelegationAfterCallerTokenExpires(t *testing.T) {
 	for _, typ := range []types.IdentityType{types.TypeUser, types.TypeServiceAccount} {
 		t.Run(string(typ), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
+			testWithTokenClock(t, func(t *testing.T) {
 				e, err := newLocalExchanger()
 				require.NoError(t, err)
 				policy := auditSubjectPolicy()

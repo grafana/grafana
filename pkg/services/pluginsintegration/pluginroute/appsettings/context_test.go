@@ -112,12 +112,12 @@ func TestGetPluginContextSetsUpdatedFromLegacySettings(t *testing.T) {
 	})
 	ctx := request.WithNamespace(t.Context(), "default")
 
-	_, pCtx, err := b.getPluginContext(ctx)
+	_, pCtx, err := v2PluginContext(ctx, t, b)
 	require.NoError(t, err)
 	require.True(t, time.Unix(100, 0).Equal(pCtx.AppInstanceSettings.Updated), pCtx.AppInstanceSettings.Updated)
 
 	ps.Updated = time.Unix(200, 0)
-	_, pCtx, err = b.getPluginContext(ctx)
+	_, pCtx, err = v2PluginContext(ctx, t, b)
 	require.NoError(t, err)
 	require.True(t, time.Unix(200, 0).Equal(pCtx.AppInstanceSettings.Updated), pCtx.AppInstanceSettings.Updated)
 }
@@ -130,14 +130,14 @@ func TestGetPluginContextSetsUpdatedFromUpdatedTimestamp(t *testing.T) {
 	}}
 	b := pluginContextBuilder(func(context.Context) (runtime.Object, error) { return settings, nil })
 
-	_, pCtx, err := b.getPluginContext(t.Context())
+	_, pCtx, err := v2PluginContext(t.Context(), t, b)
 	require.NoError(t, err)
 	require.True(t, created.Equal(pCtx.AppInstanceSettings.Updated), "settings never updated fall back to the creation time")
 
 	obj, err := utils.MetaAccessor(settings)
 	require.NoError(t, err)
 	obj.SetUpdatedTimestamp(&updated)
-	_, pCtx, err = b.getPluginContext(t.Context())
+	_, pCtx, err = v2PluginContext(t.Context(), t, b)
 	require.NoError(t, err)
 	require.True(t, updated.Equal(pCtx.AppInstanceSettings.Updated), pCtx.AppInstanceSettings.Updated)
 }
@@ -149,10 +149,20 @@ func pluginContextBuilder(get func(context.Context) (runtime.Object, error)) *Bu
 		getter: func(ctx context.Context, _ schema.GroupVersionResource, _ string) (runtime.Object, error) {
 			return get(ctx)
 		},
+	}
+}
+
+func v2PluginContext(ctx context.Context, t *testing.T, b *Builder) (context.Context, backend.PluginContext, error) {
+	t.Helper()
+	settings, secure, err := b.getSettings(ctx)
+	require.NoError(t, err)
+	v2 := &v2Backend{
+		pluginID: b.pluginJSON.ID,
 		contextProvider: settingsContextFunc(func(ctx context.Context, _ string, settings *backend.AppInstanceSettings) (context.Context, backend.PluginContext, error) {
 			return ctx, backend.PluginContext{AppInstanceSettings: settings}, nil
 		}),
 	}
+	return v2.pluginContext(ctx, settings, secure)
 }
 
 type settingsDecrypter func(context.Context, string, string, ...string) (map[string]decrypt.DecryptResult, error)

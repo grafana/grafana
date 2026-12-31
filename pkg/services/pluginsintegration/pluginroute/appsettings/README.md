@@ -1,9 +1,28 @@
 # App plugin settings API
 
 `Builder` serves the `v0alpha1` settings resource and its health,
-resource, and proxy subresources through the plugin v2 client. It supports legacy
+resource, and proxy subresources. The health and resource handlers call the plugin
+through `pluginBackend`, which takes the settings object. `v2Backend` translates the
+object to a v2 plugin context. `v3Backend` sends the object itself, with its decrypted
+secure values, as the parent resource of `CheckHealth` and `CallRoute`.
+
+The router selects v3 for plugins with a backend that were published with a
+`plugin.api.json`, and v2 for all others. A v3 plugin that has no v3 client, or that
+answers a call as `Unimplemented`, is called over v2 instead. That is logged once for
+each endpoint and counted in `grafana_app_apiserver_subresource_v2_fallbacks_total`.
+Any other v3 error is returned, because the plugin may have handled the request.
+
+When v3 is selected, writes are also validated against the `spec` schema the plugin
+declares, and refused with `422 Invalid` when they do not match. The `fieldValidation`
+query parameter relaxes this: `Warn` saves the settings and returns the violations as
+`Warning` headers, and `Ignore` saves them silently. The values are case-sensitive.
+An empty `spec` is always accepted, because creating settings is how an app is enabled
+before it is configured. So is an update that does not change the `spec`, so secure
+values can be replaced while older settings do not match a newer schema.
+
+The builder supports legacy
 settings storage, unified storage, and the configured dual-write migration policy.
-It does not install manifest kinds, custom v3 routes, or admission hooks.
+It does not install manifest kinds, custom v3 routes, or plugin admission hooks.
 
 Only `app` is an API server resource. `SubresourceHandler` serves `health`,
 `resources` and `proxy` as plain HTTP handlers mounted inside the API server's

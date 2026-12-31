@@ -2,7 +2,6 @@ package appsettings
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sync"
 	"time"
@@ -10,7 +9,6 @@ import (
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
-	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
@@ -117,36 +115,4 @@ func (c *secureValuesCache) clock() time.Time {
 		return c.now()
 	}
 	return time.Now()
-}
-
-// Gets plugin context with decrypted secure values
-func (b *Builder) getPluginContext(ctx context.Context) (context.Context, backend.PluginContext, error) {
-	settings, secure, err := b.getSettings(ctx)
-	if err != nil {
-		return ctx, backend.PluginContext{}, err
-	}
-	instance := &backend.AppInstanceSettings{APIVersion: apppluginV0.VERSION}
-	instance.JSONData, err = json.Marshal(settings.Spec)
-	if err != nil {
-		return ctx, backend.PluginContext{}, fmt.Errorf("error marshalling JsonData: %w", err)
-	}
-	instance.DecryptedSecureJSONData, err = secure(ctx)
-	if err != nil {
-		return ctx, backend.PluginContext{}, fmt.Errorf("error decrypting secure values: %w", err)
-	}
-	instance.Updated = settingsUpdated(settings)
-	return b.contextProvider.PluginContextForApp(ctx, b.pluginJSON.ID, instance)
-}
-
-// settingsUpdated tells when the settings last changed. The SDK only replaces a
-// cached app instance when Updated changes, so it must move on every update.
-// Unified storage records updates in an annotation, while the legacy store puts
-// the last update in the creation timestamp.
-func settingsUpdated(settings *apppluginV0.Settings) time.Time {
-	if obj, err := utils.MetaAccessor(settings); err == nil {
-		if updated, err := obj.GetUpdatedTimestamp(); err == nil && updated != nil {
-			return *updated
-		}
-	}
-	return settings.CreationTimestamp.Time
 }
