@@ -13,6 +13,7 @@ import { ProvisioningAlert } from '../../Shared/ProvisioningAlert';
 import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
 import { useCommitTarget } from '../../hooks/useCommitTarget';
 import { RepoViewStatus, useGetResourceRepositoryView } from '../../hooks/useGetResourceRepositoryView';
+import { usePRBranch } from '../../hooks/usePRBranch';
 import { useProvisionedFolderFormData } from '../../hooks/useProvisionedFolderFormData';
 import { useResourceJob } from '../../hooks/useResourceJob';
 import { type BaseProvisionedFormData } from '../../types/form';
@@ -59,7 +60,7 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
     setComment: (value) => methods.setValue('comment', value, { shouldDirty: false }),
   });
 
-  const { workflow, isResolving, lockBranch, prTitle } = useCommitTarget({
+  const { workflow, isResolving, lockBranch, templateBranch, prTitle } = useCommitTarget({
     repository,
     vars: templateVars,
     ref,
@@ -144,6 +145,7 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
                 lockComment={locked}
                 commitMessage={message}
                 lockBranch={lockBranch}
+                templateBranch={templateBranch}
               />
 
               {error && <ProvisioningAlert error={error} />}
@@ -167,11 +169,13 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
 }
 
 export function DeleteProvisionedFolderForm({ parentFolder, onDismiss }: DeleteProvisionedFolderFormProps) {
+  const prBranch = usePRBranch();
   const view = useGetResourceRepositoryView({ folderName: parentFolder?.uid });
   const { canPushToConfiguredBranch, repository, initialValues, isReadOnlyRepo, isMissingRepo, isLoading } =
     useProvisionedFolderFormData({
       view,
       title: parentFolder?.title,
+      loadedFromRef: prBranch,
     });
 
   return (

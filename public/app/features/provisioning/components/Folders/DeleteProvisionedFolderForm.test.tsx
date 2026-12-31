@@ -13,12 +13,14 @@ import {
   type RepositoryViewData,
   useGetResourceRepositoryView,
 } from '../../hooks/useGetResourceRepositoryView';
+import { usePRBranch } from '../../hooks/usePRBranch';
 import {
   type ProvisionedFolderFormDataResult,
   useProvisionedFolderFormData,
 } from '../../hooks/useProvisionedFolderFormData';
 import { createJob, createRepository } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
+import { ResourceEditFormSharedFields } from '../Shared/ResourceEditFormSharedFields';
 
 import { DeleteProvisionedFolderForm } from './DeleteProvisionedFolderForm';
 
@@ -43,8 +45,12 @@ jest.mock('app/features/browse-dashboards/components/BrowseActions/AffectedFolde
   )),
 }));
 
+jest.mock('../../hooks/usePRBranch', () => ({
+  usePRBranch: jest.fn().mockReturnValue(undefined),
+}));
+
 jest.mock('../Shared/ResourceEditFormSharedFields', () => ({
-  ResourceEditFormSharedFields: () => <div data-testid="shared-fields" />,
+  ResourceEditFormSharedFields: jest.fn(() => <div data-testid="shared-fields" />),
 }));
 
 const mockUseProvisionedFolderFormData = useProvisionedFolderFormData as jest.MockedFunction<
@@ -354,6 +360,38 @@ describe('DeleteProvisionedFolderForm', () => {
       await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
       const url: string = mockNavigate.mock.calls.at(-1)[0];
       expect(new URLSearchParams(url.split('?')[1]).get('pr_title')).toBe('delete: Test Folder');
+    });
+  });
+
+  describe('branch defaults', () => {
+    it('passes the pull-request branch it was opened from to the form defaults', () => {
+      jest.mocked(usePRBranch).mockReturnValue('someone/external-pr');
+      try {
+        setup();
+
+        expect(mockUseProvisionedFolderFormData).toHaveBeenCalledWith(
+          expect.objectContaining({ loadedFromRef: 'someone/external-pr' })
+        );
+      } finally {
+        jest.mocked(usePRBranch).mockReturnValue(undefined);
+      }
+    });
+
+    it('offers the branch named from the repository template', () => {
+      setup({
+        ...defaultHookData,
+        repository: {
+          ...mockRepository,
+          type: 'github',
+          workflows: ['write', 'branch'],
+          branchOptions: { nameTemplate: 'grafana/{{action}}-{{resourceKind}}' },
+        },
+      });
+
+      expect(jest.mocked(ResourceEditFormSharedFields).mock.lastCall?.[0]).toMatchObject({
+        templateBranch: 'grafana/delete-folder',
+        lockBranch: false,
+      });
     });
   });
 

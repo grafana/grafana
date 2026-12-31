@@ -6,6 +6,7 @@ import { getWorkflowForRef } from '../utils/workflow';
 
 import { useBranchStatus } from './useBranchStatus';
 import { useBranchTemplate } from './useBranchTemplate';
+import { usePRBranch } from './usePRBranch';
 import { usePullRequestTitle } from './usePullRequestTitle';
 
 interface UseCommitTargetArgs {
@@ -25,8 +26,10 @@ export interface CommitTarget {
   isNewBranch: boolean;
   /** The refs that classify `ref` are still loading; hold submission until they land. */
   isResolving: boolean;
-  /** The repository's branch-name template is enforced, so the ref field renders read-only. */
+  /** The repository's branch-name template is enforced: the ref is `templateBranch`, the configured branch or the PR branch. */
   lockBranch: boolean;
+  /** The branch name rendered from the repository's template; '' when none applies. */
+  templateBranch: string;
   /** Rendered pull-request title for the PR a new branch opens; '' when none applies. */
   prTitle: string;
 }
@@ -40,14 +43,19 @@ export interface CommitTarget {
 export function useCommitTarget({ repository, vars, ref, isRefDirty, setRef }: UseCommitTargetArgs): CommitTarget {
   const workflow = getWorkflowForRef(repository, ref);
   const { isNewBranch, isResolving } = useBranchStatus(repository, ref);
-  const { locked: lockBranch } = useBranchTemplate({
+  const prBranch = usePRBranch();
+  // `?ref=` is a URL anyone can edit: an enforced template only yields to it while it may name an
+  // existing branch (refs loading or unavailable), never once the refs show it doesn't exist.
+  const { isNewBranch: isNewPrBranch } = useBranchStatus(repository, prBranch);
+  const { locked: lockBranch, templateBranch } = useBranchTemplate({
     repository,
     vars,
     isNewBranch,
     value: ref,
     isDirty: isRefDirty,
     setBranch: setRef,
+    prBranch: isNewPrBranch ? undefined : prBranch,
   });
   const { prTitle } = usePullRequestTitle({ repository, vars, isNewBranch });
-  return { workflow, isNewBranch, isResolving, lockBranch, prTitle };
+  return { workflow, isNewBranch, isResolving, lockBranch, templateBranch, prTitle };
 }

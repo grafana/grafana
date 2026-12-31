@@ -19,6 +19,7 @@ function makeFormData(type: RepositoryFormData['type']): RepositoryFormData {
     readOnly: false,
     prWorkflow: false,
     enablePushToConfiguredBranch: true,
+    defaultWorkflow: 'write',
     token: 'secret-token',
     tokenUser: 'test-user',
     url: 'https://example.com/repo.git',
@@ -30,6 +31,31 @@ function makeFormData(type: RepositoryFormData['type']): RepositoryFormData {
 }
 
 describe('provisioning data mapping', () => {
+  describe('workflow order', () => {
+    const both = { ...makeFormData('github'), prWorkflow: true, enablePushToConfiguredBranch: true };
+
+    it.each<[RepositoryFormData['defaultWorkflow'], RepositorySpec['workflows']]>([
+      ['write', ['write', 'branch']],
+      ['branch', ['branch', 'write']],
+    ])('puts the %s default first when both workflows are enabled', (defaultWorkflow, expected) => {
+      expect(dataToSpec({ ...both, defaultWorkflow }).workflows).toEqual(expected);
+    });
+
+    it('ignores the default when only one workflow is enabled', () => {
+      expect(dataToSpec({ ...both, enablePushToConfiguredBranch: false, defaultWorkflow: 'write' }).workflows).toEqual([
+        'branch',
+      ]);
+    });
+
+    it.each<RepositorySpec['workflows']>([
+      ['write', 'branch'],
+      ['branch', 'write'],
+    ])('keeps the %j order through the config form', (...workflows) => {
+      const spec = dataToSpec(makeFormData('github'));
+      expect(dataToSpec(specToData({ ...spec, workflows })).workflows).toEqual(workflows);
+    });
+  });
+
   describe('bitbucket', () => {
     it('adds tokenUser to bitbucket spec', () => {
       const spec = dataToSpec(makeFormData('bitbucket'));

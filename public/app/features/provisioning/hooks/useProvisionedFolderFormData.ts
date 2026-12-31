@@ -14,6 +14,8 @@ interface UseProvisionedFolderFormDataProps {
   view: RepositoryViewData;
   title?: string;
   branchPrefix?: string;
+  /** The pull-request branch the form was opened from; the default target when set. */
+  loadedFromRef?: string;
 }
 
 export interface ProvisionedFolderFormDataResult {
@@ -34,6 +36,7 @@ export function useProvisionedFolderFormData({
   view,
   title,
   branchPrefix = 'folder',
+  loadedFromRef,
 }: UseProvisionedFolderFormDataProps): ProvisionedFolderFormDataResult {
   const { repository, folder, isLoading, isReadOnlyRepo, isMissingRepo } = view;
 
@@ -47,11 +50,11 @@ export function useProvisionedFolderFormData({
     return {
       title: title || '',
       comment: '',
-      ref: getDefaultRef(repository, branchPrefix),
+      ref: getDefaultRef(repository, branchPrefix, loadedFromRef),
       repo: repository.name || '',
       path: ensureFolderPathTrailingSlash(folder?.metadata?.annotations?.[AnnoKeySourcePath] || ''),
     };
-  }, [repository, isLoading, title, folder?.metadata?.annotations, branchPrefix]);
+  }, [repository, isLoading, title, folder?.metadata?.annotations, branchPrefix, loadedFromRef]);
 
   return {
     repository,

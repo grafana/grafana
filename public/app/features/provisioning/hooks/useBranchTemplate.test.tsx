@@ -24,6 +24,7 @@ function makeRepo(
     title: 'Repo',
     target: 'folder',
     type: 'github',
+    branch: 'main',
     workflows,
     branchOptions,
   };
@@ -31,6 +32,7 @@ function makeRepo(
 
 interface HostProps {
   repository?: RepositoryView;
+  prBranch?: string;
   vars: BranchTemplateVars;
   isNewBranch?: boolean;
   defaultRef?: string;
@@ -39,15 +41,16 @@ interface HostProps {
   resetTo?: string;
 }
 
-function Host({ repository, vars, isNewBranch = true, defaultRef = '', resetTo }: HostProps) {
+function Host({ repository, prBranch, vars, isNewBranch = true, defaultRef = '', resetTo }: HostProps) {
   const methods = useForm<{ ref?: string }>({ defaultValues: { ref: defaultRef } });
-  const { locked } = useBranchTemplate({
+  const { locked, templateBranch } = useBranchTemplate({
     repository,
     vars,
     isNewBranch,
     value: methods.watch('ref') ?? '',
     isDirty: Boolean(methods.formState.dirtyFields.ref),
     setBranch: (v) => methods.setValue('ref', v, { shouldDirty: false }),
+    prBranch,
   });
   // Mirror the shared field's `ref` Controller: a single controlled input whose value lives in the
   // form `ref` (driven by the template effect) and that becomes read-only when the template is enforced.
@@ -60,6 +63,7 @@ function Host({ repository, vars, isNewBranch = true, defaultRef = '', resetTo }
         onChange={(e) => methods.setValue('ref', e.currentTarget.value, { shouldDirty: true })}
       />
       <output data-testid="locked">{String(locked)}</output>
+      <output data-testid="template">{templateBranch}</output>
       {resetTo !== undefined && (
         <button type="button" onClick={() => methods.reset({ ref: resetTo }, { keepDirtyValues: true })}>
           reset
@@ -153,6 +157,75 @@ describe('useBranchTemplate', () => {
     await waitFor(() => expect(input).toHaveValue('grafana/create-test'));
     expect(input).toHaveAttribute('readonly');
     expect(screen.getByTestId('locked')).toHaveTextContent('true');
+  });
+
+  it('reports the rendered template without filling a ref that is not a new branch', () => {
+    // A write-first repository starts on the configured branch; the template is offered as an option.
+    render(
+      <Host
+        repository={makeRepo({ nameTemplate: TEMPLATE }, ['write', 'branch'])}
+        vars={dashboardVars}
+        isNewBranch={false}
+        defaultRef="main"
+      />
+    );
+
+    expect(screen.getByRole('textbox', { name: /branch/i })).toHaveValue('main');
+    expect(screen.getByTestId('template')).toHaveTextContent('grafana/create-test');
+  });
+
+  it('keeps the configured branch under an enforced template when the repository allows direct writes', async () => {
+    const { rerender } = render(
+      <Host
+        repository={makeRepo({ nameTemplate: TEMPLATE, enforceTemplate: true }, ['write', 'branch'])}
+        vars={dashboardVars}
+        isNewBranch={false}
+        defaultRef="main"
+      />
+    );
+
+    const input = screen.getByRole('textbox', { name: /branch/i });
+    expect(screen.getByTestId('locked')).toHaveTextContent('true');
+    expect(screen.getByTestId('template')).toHaveTextContent('grafana/create-test');
+    // Give the template effect a chance to run; it must leave the configured branch alone.
+    await waitFor(() => expect(input).toHaveValue('main'));
+
+    // Without the write workflow the configured branch can't take the commit, so the template wins.
+    rerender(
+      <Host
+        repository={makeRepo({ nameTemplate: TEMPLATE, enforceTemplate: true }, ['branch'])}
+        vars={dashboardVars}
+        isNewBranch={false}
+        defaultRef="main"
+      />
+    );
+    await waitFor(() => expect(input).toHaveValue('grafana/create-test'));
+  });
+
+  it('keeps the pull-request branch the resource was opened from under an enforced template', async () => {
+    // The PR may have been opened outside Grafana, so its branch needn't match the template.
+    render(
+      <Host
+        repository={makeRepo({ nameTemplate: TEMPLATE, enforceTemplate: true }, ['branch'])}
+        vars={dashboardVars}
+        isNewBranch={false}
+        prBranch="someone/external-pr"
+        defaultRef="someone/external-pr"
+      />
+    );
+
+    const input = screen.getByRole('textbox', { name: /branch/i });
+    await waitFor(() => expect(input).toHaveValue('someone/external-pr'));
+    expect(screen.getByTestId('locked')).toHaveTextContent('true');
+  });
+
+  it('reports no template for a repository without the branch workflow', () => {
+    render(
+      <Host repository={makeRepo({ nameTemplate: TEMPLATE }, ['write'])} vars={dashboardVars} defaultRef="main" />
+    );
+
+    expect(screen.getByTestId('template')).toBeEmptyDOMElement();
+    expect(screen.getByRole('textbox', { name: /branch/i })).toHaveValue('main');
   });
 
   it('does not lock when an enforced template renders empty, leaving the field editable', async () => {

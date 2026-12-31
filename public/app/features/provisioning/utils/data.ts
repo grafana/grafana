@@ -93,7 +93,8 @@ export const getWorkflows = (data: RepositoryFormData): RepositorySpec['workflow
     return workflows;
   }
 
-  return [...workflows, 'branch'];
+  // The order is the precedence: the Save drawer starts on the first workflow.
+  return data.defaultWorkflow === 'branch' ? ['branch', ...workflows] : [...workflows, 'branch'];
 };
 
 export const dataToSpec = (data: RepositoryFormData, connectionName?: string): RepositorySpec => {
@@ -233,6 +234,7 @@ export const specToData = (spec: RepositorySpec): RepositoryFormData => {
     readOnly: !spec.workflows.length,
     prWorkflow: spec.workflows.includes('branch'),
     enablePushToConfiguredBranch: spec.workflows.includes('write'),
+    defaultWorkflow: spec.workflows[0] === 'branch' ? 'branch' : 'write',
     connectionName: spec.connection?.name,
     signingMethod: spec.commit?.signingMethod ?? '',
     smimeCertificate: spec.commit?.smimeCertificate ?? '',

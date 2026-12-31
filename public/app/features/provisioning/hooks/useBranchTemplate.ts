@@ -22,12 +22,17 @@ interface UseBranchTemplateArgs {
   isDirty: boolean;
   /** Must not mark the field dirty, or the auto-fill would read as a user edit. */
   setBranch: (value: string) => void;
+  /** The pull-request branch the resource was opened from, unless the refs show it doesn't exist. The
+   *  pull request may have been opened outside Grafana, so an enforced template still allows it. */
+  prBranch?: string;
 }
 
 /**
- * Pre-fills the branch ("ref") field from repository.branchOptions.nameTemplate and reports whether
- * the field is enforced (read-only). The template names a branch the commit creates, so it only
- * applies when the ref is a new branch (or the template is enforced).
+ * Renders repository.branchOptions.nameTemplate into a branch name the form can offer, pre-fills the
+ * branch ("ref") field with it, and reports whether the name is enforced (not editable). The template
+ * names a branch the commit creates, so it only fills a ref that is a new branch. An enforced template
+ * still leaves the configured branch (when the repository allows the write workflow) and the
+ * pull-request branch the resource was opened from selectable.
  */
 export function useBranchTemplate({
   repository,
@@ -36,26 +41,35 @@ export function useBranchTemplate({
   value,
   isDirty,
   setBranch,
-}: UseBranchTemplateArgs): { locked: boolean } {
+  prBranch,
+}: UseBranchTemplateArgs): { locked: boolean; templateBranch: string } {
   // One token per drawer open; stable across re-renders so the name doesn't churn as vars change.
   const random = useMemo(() => generateBranchToken(), []);
 
   const enforce = isBranchTemplateEnforced(repository);
-  // '' for a blank template or one that sanitises away (e.g. an all-punctuation title): the field is
-  // left alone and never locked, so the user can still set a valid branch.
-  const rendered = renderBranchName(repository?.branchOptions?.nameTemplate, { ...vars, random });
+  const canBranch = repository?.workflows?.includes('branch') ?? false;
+  const canWrite = repository?.workflows?.includes('write') ?? false;
+  // '' for a blank template, one that sanitises away (e.g. an all-punctuation title), or a repository
+  // without the branch workflow: the field is left alone and never locked, so the user can still set
+  // a valid branch.
+  const rendered = canBranch ? renderBranchName(repository?.branchOptions?.nameTemplate, { ...vars, random }) : '';
   const locked = enforce && Boolean(rendered);
 
+  // Existing branches an enforced template still allows; every other ref gets the template name.
+  const keepsBranch =
+    (canWrite && value === repository?.branch) || (canBranch && Boolean(prBranch) && value === prBranch);
+
   useTemplateAutofill({
-    // An enforced template always names the branch, so it applies before the refs confirm the ref is new.
-    active: enforce || isNewBranch,
+    // An enforced template names every other branch, so it applies before the refs confirm the ref is new.
+    active: enforce ? !keepsBranch : isNewBranch,
     rendered,
     value,
-    // The enforced field is read-only, so a diverging value is a form reset (the Save drawer re-runs
-    // reset on parent re-renders), never an edit: keep re-applying instead of freezing.
+    // The enforced field only offers the allowed branches and the template, so a diverging value is a
+    // form reset (the Save drawer re-runs reset on parent re-renders), never an edit: keep re-applying
+    // instead of freezing.
     isDirty: !enforce && isDirty,
     setValue: setBranch,
   });
 
-  return { locked };
+  return { locked, templateBranch: rendered };
 }

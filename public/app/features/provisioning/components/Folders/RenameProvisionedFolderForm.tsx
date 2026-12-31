@@ -15,6 +15,7 @@ import { ProvisioningAlert } from '../../Shared/ProvisioningAlert';
 import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
 import { useCommitTarget } from '../../hooks/useCommitTarget';
 import { useGetResourceRepositoryView } from '../../hooks/useGetResourceRepositoryView';
+import { usePRBranch } from '../../hooks/usePRBranch';
 import { useProvisionedFolderFormData } from '../../hooks/useProvisionedFolderFormData';
 import { type ProvisionedOperationInfo, useProvisionedRequestHandler } from '../../hooks/useProvisionedRequestHandler';
 import { type BaseProvisionedFormData } from '../../types/form';
@@ -64,7 +65,7 @@ function FormContent({ initialValues, folder, repository, canPushToConfiguredBra
     setComment: (value) => methods.setValue('comment', value, { shouldDirty: false }),
   });
 
-  const { workflow, isNewBranch, isResolving, lockBranch, prTitle } = useCommitTarget({
+  const { workflow, isNewBranch, isResolving, lockBranch, templateBranch, prTitle } = useCommitTarget({
     repository,
     vars: templateVars,
     ref,
@@ -190,6 +191,7 @@ function FormContent({ initialValues, folder, repository, canPushToConfiguredBra
             lockComment={locked}
             commitMessage={message}
             lockBranch={lockBranch}
+            templateBranch={templateBranch}
           />
 
           {error && <ProvisioningAlert error={error} />}
@@ -211,12 +213,14 @@ function FormContent({ initialValues, folder, repository, canPushToConfiguredBra
 }
 
 export function RenameProvisionedFolderForm({ folder, onDismiss }: RenameProvisionedFolderFormProps) {
+  const prBranch = usePRBranch();
   const view = useGetResourceRepositoryView({ folderName: folder.uid });
   const { repository, initialValues, isReadOnlyRepo, isMissingRepo, canPushToConfiguredBranch, isLoading } =
     useProvisionedFolderFormData({
       view,
       title: folder.title,
       branchPrefix: 'folder-rename',
+      loadedFromRef: prBranch,
     });
 
   return (

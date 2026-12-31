@@ -20,6 +20,7 @@ import { useCommitMessageTemplate } from '../../hooks/useCommitMessageTemplate';
 import { useCommitTarget } from '../../hooks/useCommitTarget';
 import { useCreateOrUpdateRepositoryFile } from '../../hooks/useCreateOrUpdateRepositoryFile';
 import { useGetResourceRepositoryView } from '../../hooks/useGetResourceRepositoryView';
+import { usePRBranch } from '../../hooks/usePRBranch';
 import { useProvisionedRequestHandler } from '../../hooks/useProvisionedRequestHandler';
 import { useProvisionedResourceDrawerHandlers } from '../../hooks/useProvisionedResourceDrawerHandlers';
 import { type BaseProvisionedFormData } from '../../types/form';
@@ -158,7 +159,7 @@ function FormContent({
   });
 
   // Branch-name template fill/lock and the PR title for the banner follow from the target branch.
-  const { workflow, isNewBranch, isResolving, lockBranch, prTitle } = useCommitTarget({
+  const { workflow, isNewBranch, isResolving, lockBranch, templateBranch, prTitle } = useCommitTarget({
     repository,
     vars: templateVars,
     ref,
@@ -233,6 +234,7 @@ function FormContent({
             lockComment={locked}
             commitMessage={message}
             lockBranch={lockBranch}
+            templateBranch={templateBranch}
           />
 
           {error && <ProvisioningAlert error={error} />}
@@ -350,6 +352,8 @@ function ResourceDrawerContent({
       })
     : t('provisioning.save-resource.drawer-title-save', 'Save provisioned {{resource}}', { resource: resourceLabel });
 
+  // Opened from a pull-request branch: keep saving to it.
+  const prBranch = usePRBranch();
   const initialValues = useMemo<BaseProvisionedFormData | undefined>(() => {
     if (!repository || isLoading) {
       return undefined;
@@ -357,11 +361,11 @@ function ResourceDrawerContent({
     return {
       title: title || '',
       comment: '',
-      ref: getDefaultRef(repository, prefix),
+      ref: getDefaultRef(repository, prefix, prBranch),
       repo: repository.name || '',
       path: sourcePath || '',
     };
-  }, [repository, isLoading, title, sourcePath, prefix]);
+  }, [repository, isLoading, title, sourcePath, prefix, prBranch]);
 
   return (
     <Drawer

@@ -38,8 +38,10 @@ interface DashboardEditFormSharedFieldsProps {
   lockComment?: boolean;
   /** The resolved, read-only commit message to display when `lockComment` is true. */
   commitMessage?: string;
-  /** When true, the branch field renders read-only (template enforcement). */
+  /** Template enforcement: the branch is `templateBranch`, the configured branch or the PR branch; no other name can be entered. */
   lockBranch?: boolean;
+  /** The branch name rendered from the repository's template, offered as a branch option. */
+  templateBranch?: string;
 }
 
 export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsProps>(
@@ -54,6 +56,7 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
     lockComment = false,
     commitMessage,
     lockBranch = false,
+    templateBranch,
   }) => {
     const {
       control,
@@ -90,7 +93,7 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
 
     const canPushToNonConfiguredBranch = repository?.workflows?.includes('branch');
     const canOnlyPushToConfiguredBranch = canPushToConfiguredBranch && !canPushToNonConfiguredBranch;
-    const isBranchReadOnly = canOnlyPushToConfiguredBranch || lockBranch;
+    const prBranch = usePRBranch();
 
     // Only the selected repository's refs: after switching repositories, the previous one's branches
     // must not reach the branch dropdown or decide which branch the folder picker lists.
@@ -105,19 +108,32 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
         : { name: repository.name }
     );
 
+    // `?ref=` is a URL anyone can edit: under an enforced template it is only offered while it may name
+    // an existing branch (refs loading or unavailable), never once the refs show it doesn't exist.
+    const lockedPrBranch = prBranch && (!branchData || isKnownRef(branchData, prBranch)) ? prBranch : undefined;
+    // An enforced template leaves a choice when the configured branch accepts direct writes, or when
+    // the resource was opened from an existing pull-request branch.
+    const canChooseLockedBranch =
+      lockBranch && (canPushToConfiguredBranch || Boolean(lockedPrBranch && lockedPrBranch !== repository?.branch));
+
+    const isBranchReadOnly = canOnlyPushToConfiguredBranch || (lockBranch && !canChooseLockedBranch);
+    // A refs failure (e.g. 403 for folder-scoped users) only matters when the branch list is offered.
+    const listsBranches = !isBranchReadOnly && !lockBranch;
+
     const { getLastBranch } = useLastBranch();
-    const prBranch = usePRBranch();
     const lastBranch = getLastBranch(repository?.name);
     const selectedBranch = watch('ref');
 
     const branchOptions = useBranchDropdownOptions({
       repository,
-      prBranch,
+      prBranch: lockBranch ? lockedPrBranch : prBranch,
       lastBranch,
       selectedBranch,
       branchData,
       canPushToConfiguredBranch,
       canPushToNonConfiguredBranch,
+      templateBranch,
+      lockBranch,
     });
 
     const showFolderFilename = (isNew || allowPathEdit) && isSameKind(kind, CORE_KINDS.dashboard);
@@ -157,27 +173,31 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
               noMargin
               label={t('provisioned-resource-form.save-or-delete-resource-shared-fields.label-branch', 'Branch')}
               description={
-                lockBranch
+                canChooseLockedBranch
                   ? t(
-                      'provisioned-resource-form.save-or-delete-resource-shared-fields.description-branch-enforced',
-                      "The branch name is set by the repository's branch naming template and can't be changed"
+                      'provisioned-resource-form.save-or-delete-resource-shared-fields.description-branch-enforced-choice',
+                      "New branches are named by the repository's branch naming template"
                     )
-                  : canOnlyPushToConfiguredBranch
+                  : lockBranch
                     ? t(
-                        'provisioned-resource-form.save-or-delete-resource-shared-fields.description-branch-restricted',
-                        'This repository is restricted to the configured branch only'
+                        'provisioned-resource-form.save-or-delete-resource-shared-fields.description-branch-enforced',
+                        "The branch name is set by the repository's branch naming template and can't be changed"
                       )
-                    : t(
-                        'provisioned-resource-form.save-or-delete-resource-shared-fields.description-branch',
-                        'Select an existing branch or enter a new branch name to create a branch'
-                      )
+                    : canOnlyPushToConfiguredBranch
+                      ? t(
+                          'provisioned-resource-form.save-or-delete-resource-shared-fields.description-branch-restricted',
+                          'This repository is restricted to the configured branch only'
+                        )
+                      : t(
+                          'provisioned-resource-form.save-or-delete-resource-shared-fields.description-branch',
+                          'Select an existing branch or enter a new branch name to create a branch'
+                        )
               }
-              // A refs failure (e.g. 403 for folder-scoped users) is irrelevant when the branch can't be picked.
-              invalid={Boolean(errors.ref || (!isBranchReadOnly && branchError))}
+              invalid={Boolean(errors.ref || (listsBranches && branchError))}
               error={
                 errors.ref
                   ? errors.ref.message || <BranchValidationError />
-                  : !isBranchReadOnly && branchError
+                  : listsBranches && branchError
                     ? t('provisioning.config-form.error-fetch-branches', 'Failed to fetch branches')
                     : undefined
               }
@@ -205,8 +225,17 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                 render={({ field: { ref, onChange, ...field } }) => (
                   <>
                     {isBranchReadOnly ? (
-                      // If only allow to push to configured branch, show a read-only input with that branch
+                      // Only one branch can be pushed to (the configured branch, or the enforced template's)
                       <Input {...field} id="provisioned-ref" readOnly />
+                    ) : canChooseLockedBranch ? (
+                      // An enforced template: pick the template branch or an allowed existing branch, nothing else.
+                      <Combobox
+                        {...field}
+                        id="provisioned-ref"
+                        onChange={(option) => onChange(option.value)}
+                        options={branchOptions}
+                        prefixIcon="code-branch"
+                      />
                     ) : (
                       <Combobox
                         {...field}
