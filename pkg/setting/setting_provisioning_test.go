@@ -16,7 +16,7 @@ func TestReadProvisioningResources(t *testing.T) {
 			"folder.grafana.app/Folder:folder",
 			"dashboard.grafana.app/Dashboard:folder",
 			"dashboard.grafana.app/LibraryPanel:folder:disabled",
-			"playlist.grafana.app/Playlist:disabled",
+			"playlist.grafana.app/Playlist",
 		}, cfg.ProvisioningResources)
 	})
 
