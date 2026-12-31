@@ -78,6 +78,19 @@ describe('valueFormats', () => {
     ${'dateTimeAsSystem'}              | ${0}         | ${dateTime(new Date(2010, 6, 2)).valueOf()} | ${'2010-07-02 00:00:00'}
     ${'dtdurationms'}                  | ${undefined} | ${100000}                                   | ${'1 minute'}
     ${'dtdurationms'}                  | ${undefined} | ${150000}                                   | ${'2 minutes'}
+    ${'duration:m:ss'}                 | ${undefined} | ${0}                                        | ${'0:00'}
+    ${'duration:m:ss'}                 | ${undefined} | ${5}                                        | ${'0:05'}
+    ${'duration:mm:ss'}                | ${undefined} | ${5}                                        | ${'00:05'}
+    ${'duration:h:mm:ss'}              | ${undefined} | ${5}                                        | ${'0:00:05'}
+    ${'duration:m:ss'}                 | ${undefined} | ${59.9}                                     | ${'0:59'}
+    ${'duration:m:ss'}                 | ${undefined} | ${60}                                       | ${'1:00'}
+    ${'duration:m:ss'}                 | ${undefined} | ${3661}                                     | ${'61:01'}
+    ${'duration:h:mm:ss'}              | ${undefined} | ${3661}                                     | ${'1:01:01'}
+    ${'duration:m:ss'}                 | ${undefined} | ${-65}                                      | ${'1:05 ago'}
+    ${'duration:m:ss'}                 | ${undefined} | ${NaN}                                      | ${'NaN'}
+    ${'duration:m:ss'}                 | ${undefined} | ${Infinity}                                 | ${'∞'}
+    ${'duration:'}                     | ${undefined} | ${65}                                       | ${'65'}
+    ${'duration:s.SSS'}                | ${undefined} | ${1.125}                                    | ${'1.125'}
     ${'ordinal'}                       | ${undefined} | ${1}                                        | ${'1st'}
     ${'ordinal'}                       | ${undefined} | ${2}                                        | ${'2nd'}
     ${'ordinal'}                       | ${undefined} | ${3}                                        | ${'3rd'}

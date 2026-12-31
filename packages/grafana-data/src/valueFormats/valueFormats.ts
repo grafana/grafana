@@ -2,7 +2,7 @@ import { type ValueFormatCategory, type ValueFormatterIndex, type ValueFormatter
 
 import { booleanValueFormatter, simpleCountUnit, toFixedUnit } from './baseFormatters';
 import { getCategories } from './categories';
-import { toDateTimeValueFormatter } from './dateTimeFormatters';
+import { toDateTimeValueFormatter, toDurationValueFormatter } from './dateTimeFormatters';
 import { getOffsetFromSIPrefix, SIPrefix, currency, fullCurrency } from './symbolFormatters';
 
 // Globals & formats cache
@@ -58,6 +58,10 @@ export function getValueFormat(id?: string | null): ValueFormatter {
 
       if (key === 'time') {
         return toDateTimeValueFormatter(sub);
+      }
+
+      if (key === 'duration') {
+        return sub.trim() ? toDurationValueFormatter(sub) : toFixedUnit('');
       }
 
       if (key === 'si') {
