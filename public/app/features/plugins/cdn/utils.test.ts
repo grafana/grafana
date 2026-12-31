@@ -85,5 +85,17 @@ describe('Plugin CDN Utils', () => {
 
       expect(translatedLoad).toBe(expectedSource);
     });
+
+    it('should keep the private CDN token path segment', () => {
+      const tokenizedUrl =
+        'http://my-host.com/_s/dev.1767225600.abc123/grafana-worldmap-panel/0.3.3/public/plugins/grafana-worldmap-panel/module.js';
+      const translatedLoad = transformPluginSourceForCDN({
+        url: tokenizedUrl,
+        source: 'public/plugins/grafana-worldmap-panel/template.html',
+      });
+      expect(translatedLoad).toBe(
+        'http://my-host.com/_s/dev.1767225600.abc123/grafana-worldmap-panel/0.3.3/public/plugins/grafana-worldmap-panel/template.html'
+      );
+    });
   });
 });
