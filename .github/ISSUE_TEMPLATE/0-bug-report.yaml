@@ -54,6 +54,37 @@ body:
 
   - type: textarea
     attributes:
+      label: How does this affect your use of Grafana?
+      description: |
+        What were you trying to do, and how did this get in the way?
+        If you haven't encountered this in your own work, please say so.
+        If you leave this blank and haven't described the impact above, we'll assume there's no known user impact. This may affect whether we prioritize or accept a fix.
+    validations:
+      required: false
+
+  - type: dropdown
+    attributes:
+      label: How did you find this?
+      description: How did you first notice the problem, even if you later reproduced it another way?
+      options:
+        - While using Grafana
+        - While manually testing Grafana or reviewing its code
+        - Using an AI agent, automated test, or analysis tool
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    attributes:
+      label: Have you reproduced this on a running Grafana instance?
+      options:
+        - "Yes"
+        - "No, identified from the code only"
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
       label: Is the bug inside a dashboard panel?
       description: |
         If the bug appears inside a [dashboard panel](https://grafana.com/docs/grafana/latest/panels-visualizations/#panels-and-visualizations), please use the ["Get help" feature](https://grafana.com/docs/grafana/latest/troubleshooting/send-panel-to-grafana-support/). Select **Copy to clipboard** and paste the data below.

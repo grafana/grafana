@@ -51,6 +51,17 @@ Before submitting, consider the effect of your contribution on the people who mu
 
 Follow the spirit, not only the checklist: A contribution may still be inappropriate if it damages community relationships or misuses other people's time, even when it does not break a specific rule.
 
+## Reporting issues found with tools
+
+Issues found through static analysis, fuzzing, scanners, or AI-assisted code review are welcome. When you open one, please:
+
+- Say how you found it. The bug report template asks for this, and any answer is fine. It helps us route the issue and understand its context.
+- Say whether you reproduced it on a running Grafana instance, or identified it from the code only.
+- Describe the conditions needed to trigger it as they are, without overstating how likely or severe it is.
+- Review the finding yourself before submitting, and file related findings together rather than as many separate issues.
+
+Maintainers may close a report even when the behaviour is reproducible. We consider how likely users are to encounter the problem, how it affects them, the cost of maintaining a fix, and the risk of changing behaviour that existing users rely on.
+
 ## Review standards do not change
 
 AI-assisted contributions are reviewed using the same standards as any other contribution.
@@ -83,6 +94,7 @@ Maintainers have the final say on whether a contribution is ready to merge.
 - ✅ Refactor repetitive code, review every change, and verify that behaviour is preserved.
 - ✅ Generate tests, then confirm that the tests cover the intended behaviour and fail for the right reasons.
 - ✅ Work with AI to plan and implement a new feature, then review, test, and adjust the proposed changes before submitting the pull request.
+- ✅ Report a bug found by an AI code review, noting how it was found and whether you reproduced it.
 
 ### Unacceptable uses of AI
 
@@ -90,4 +102,5 @@ Maintainers have the final say on whether a contribution is ready to merge.
 - ❌ Open a 3,000-line AI-generated pull request that maintainers cannot review effectively.
 - ❌ Accept suggestions that introduce security issues, regressions, or broken behaviour.
 - ❌ Copy AI-generated code without considering its origin or licence compatibility.
+- ❌ File a batch of unreviewed, tool-generated findings as separate issues.
 - ❌ Use AI in a way that compromises community relationships or misuses volunteers' time.
