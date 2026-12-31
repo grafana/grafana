@@ -8,11 +8,13 @@ export default function flatten(
   opts = opts || {};
 
   const delimiter = opts.delimiter || '.';
-  let maxDepth = opts.maxDepth || 3;
-  let currentDepth = 1;
+  // Without an explicit maxDepth the whole object is flattened.
+  const maxDepth = opts.maxDepth || Infinity;
   const output: Record<string, unknown> = {};
 
-  function step(object: object, prev: string | null) {
+  // depth is passed down the recursion (instead of being a shared counter) so that
+  // sibling branches are flattened to the same depth.
+  function step(object: object, prev: string | null, currentDepth: number) {
     Object.entries(object).forEach(([key, value]) => {
       const isarray = opts?.safe && Array.isArray(value);
       const type = Object.prototype.toString.call(value);
@@ -20,20 +22,15 @@ export default function flatten(
 
       const newKey = prev ? prev + delimiter + key : key;
 
-      if (!opts?.maxDepth) {
-        maxDepth = currentDepth + 1;
-      }
-
       if (!isarray && isobject && Object.keys(value).length && currentDepth < maxDepth) {
-        ++currentDepth;
-        return step(value, newKey);
+        return step(value, newKey, currentDepth + 1);
       }
 
       output[newKey] = value;
     });
   }
 
-  step(target, null);
+  step(target, null, 1);
 
   return output;
 }
