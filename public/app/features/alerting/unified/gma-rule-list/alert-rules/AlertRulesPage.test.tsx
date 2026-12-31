@@ -6,7 +6,13 @@ import server from '@grafana/test-utils/server';
 
 import { setupMswServer } from '../../mockApi';
 import { ruleItem } from '../mocks/factories';
-import { failFirstCall, mockFolderParents, mockRuleSearch, ruleSearchUrl } from '../mocks/handlers';
+import {
+  dismissWelcomeScreen,
+  failFirstCall,
+  mockFolderParents,
+  mockRuleSearch,
+  ruleSearchUrl,
+} from '../mocks/handlers';
 import { setupRuleListBackend } from '../mocks/ruleListBackend';
 
 import AlertRulesPage from './AlertRulesPage';
@@ -23,6 +29,7 @@ jest.mock('@grafana/runtime', () => {
 const reportInteractionMock = jest.mocked(reportInteraction);
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 /** Folders is the default view; List tests open the page with `view=list`. */
 function renderInListMode() {

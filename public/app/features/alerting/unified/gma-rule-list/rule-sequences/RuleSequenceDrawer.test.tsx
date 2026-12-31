@@ -8,6 +8,7 @@ import { setupMswServer } from '../../mockApi';
 import AlertRulesPage from '../alert-rules/AlertRulesPage';
 import { alertRuleFactory, recordingRuleFactory, ruleItem } from '../mocks/factories';
 import {
+  dismissWelcomeScreen,
   getAlertRuleHandler,
   getRecordingRuleHandler,
   getRuleSequenceHandler,
@@ -18,6 +19,7 @@ import {
 import RecordingRulesPage from '../recording-rules/RecordingRulesPage';
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 const cpuSequence: RuleSequence = {
   apiVersion: `${API_GROUP}/${API_VERSION}`,

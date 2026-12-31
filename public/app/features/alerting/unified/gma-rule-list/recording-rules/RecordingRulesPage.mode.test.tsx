@@ -3,11 +3,13 @@ import { act, render, screen } from 'test/test-utils';
 import * as runtime from '@grafana/runtime';
 
 import { setupMswServer } from '../../mockApi';
+import { dismissWelcomeScreen } from '../mocks/handlers';
 
 import RecordingRulesPage from './RecordingRulesPage';
 import { setup } from './recordingRulesPageFixture';
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 function viewParam() {
   return new URLSearchParams(runtime.locationService.getLocation().search).get('view');

@@ -7,11 +7,13 @@ import { setupMswServer } from '../../mockApi';
 import { setupDataSources } from '../../testSetup/datasources';
 import { mockDataSource } from '../../testSetup/mockDataSource';
 import { folderFactory, recordingRuleFactory } from '../mocks/factories';
+import { dismissWelcomeScreen } from '../mocks/handlers';
 import { setupRuleListBackend } from '../mocks/ruleListBackend';
 
 import RecordingRulesPage from './RecordingRulesPage';
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 setupDataSources(
   mockDataSource({ uid: 'mimir-uid', name: 'Mimir' }, { alerting: true }),
   mockDataSource({ uid: 'loki-uid', name: 'Loki logs', type: 'loki' }, { alerting: true })

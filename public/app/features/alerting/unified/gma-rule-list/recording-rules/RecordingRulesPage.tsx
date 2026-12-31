@@ -20,6 +20,7 @@ import { RuleListSavedSearchIndicator, RuleListSavedSearches } from '../saved-se
 import { useRuleListSavedSearches } from '../saved-searches/useRuleListSavedSearches';
 import { withSavedSearchesSetup } from '../saved-searches/withSavedSearchesSetup';
 import { useTrackRuleListPageView } from '../shared/analytics';
+import { WelcomeScreen } from '../welcome/WelcomeScreen';
 
 import { RecordingRulesFilterSidebar } from './RecordingRulesFilterSidebar';
 import { RecordingRulesFoldersView } from './RecordingRulesFoldersView';
@@ -73,6 +74,7 @@ function RecordingRulesPage() {
           </RuleSequenceDrawerProvider>
         </FilterSidebarLayout>
       </Stack>
+      <WelcomeScreen />
     </AlertingPageWrapper>
   );
 }
