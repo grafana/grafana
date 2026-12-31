@@ -31,12 +31,13 @@ import {
   calculateLogsLabelStats,
   calculateStats,
   checkLogsError,
-  copyText,
   escapeUnescapedString,
   createLogRowsMap,
   getLogLevel,
   getLogLevelFromKey,
+  getLogsExtractFields,
   getLogsVolumeMaximumRange,
+  getLogsPermalinkRange,
   isMissingStringField,
   isMissingTimeField,
   logRowsToReadableJson,
@@ -954,33 +955,185 @@ describe('isMissingStringField', () => {
   });
 });
 
-// A Document Picture-in-Picture window (the Grafana Assistant pop-out) is another window: while the user works there,
-// only that window has focus, and the browser refuses clipboard writes from this one ("Document is not focused").
-describe('copyText in another window', () => {
-  function defineClipboard(target: Window) {
-    const writeText = jest.fn().mockResolvedValue(undefined);
-    Object.defineProperty(target.navigator, 'clipboard', { value: { writeText }, configurable: true });
-    Object.defineProperty(target, 'isSecureContext', { value: true, configurable: true });
-    return writeText;
-  }
+describe('getLogsPermalinkRange', () => {
+  let row: LogRowModel, rows: LogRowModel[];
+  beforeEach(() => {
+    row = createLogRow({
+      uid: 'row',
+      timeEpochMs: 1111112222222,
+    });
+    rows = [
+      createLogRow({
+        uid: 'previous',
+        timeEpochMs: 1111113333333,
+      }),
+      row,
+    ];
+  });
 
-  it("writes through the clipboard of the button's window", async () => {
-    const iframe = document.createElement('iframe');
-    document.body.appendChild(iframe);
-    const otherWindow = iframe.contentDocument!.defaultView!;
-    const tabWriteText = defineClipboard(window);
-    const otherWriteText = defineClipboard(otherWindow);
-    const button = otherWindow.document.body.appendChild(otherWindow.document.createElement('button'));
+  describe('when sorting by oldest first', () => {
+    const range = {
+      from: 1111111111111,
+      to: 1111114444444,
+    };
 
-    try {
-      await copyText('log line', { current: button });
+    it('starts the range at the previous log line', () => {
+      const older = createLogRow({ uid: 'older', timeEpochMs: 1111111555555 });
+      // The rows are not necessarily in display order
+      const rows = [row, createLogRow({ uid: 'newer', timeEpochMs: 1111113333333 }), older];
 
-      expect(otherWriteText).toHaveBeenCalledWith('log line');
-      expect(tabWriteText).not.toHaveBeenCalled();
-    } finally {
-      Reflect.deleteProperty(window.navigator, 'clipboard');
-      Reflect.deleteProperty(window, 'isSecureContext');
-      iframe.remove();
-    }
+      expect(getLogsPermalinkRange({ ...row }, rows, range, LogsSortOrder.Ascending)).toEqual({
+        from: '2005-03-18T02:05:55.555Z',
+        to: '2005-03-18T02:54:04.444Z',
+      });
+    });
+
+    it('keeps the range start when there is no previous log line', () => {
+      expect(getLogsPermalinkRange(row, [row], range, LogsSortOrder.Ascending)).toEqual({
+        from: '2005-03-18T01:58:31.111Z',
+        to: '2005-03-18T02:54:04.444Z',
+      });
+    });
+
+    it('extends the range end when the log line is after the range', () => {
+      const late = createLogRow({ uid: 'late', timeEpochMs: 1111115555555 });
+
+      // `rows` holds a log line before it, so the range start is that one's
+      expect(getLogsPermalinkRange(late, [...rows, late], range, LogsSortOrder.Ascending)).toEqual({
+        from: '2005-03-18T02:35:33.333Z',
+        to: '2005-03-18T03:12:35.556Z',
+      });
+    });
+
+    it('slides the range start when the log line is before the range and there is no previous log line', () => {
+      expect(
+        getLogsPermalinkRange(row, [row], { from: 1111112222223, to: 1111114444444 }, LogsSortOrder.Ascending)
+      ).toEqual({
+        from: '2005-03-18T02:17:02.221Z',
+        to: '2005-03-18T02:54:04.444Z',
+      });
+    });
+  });
+
+  it('finds the previous log line when the row is a copy of the one in the list', () => {
+    const range = {
+      from: 1111111111111,
+      to: 1111114444444,
+    };
+    expect(getLogsPermalinkRange({ ...row }, rows, range)).toEqual({
+      from: '2005-03-18T01:58:31.111Z',
+      to: '2005-03-18T02:35:33.333Z',
+    });
+  });
+
+  it('returns the range relative to the previous log line', () => {
+    const range = {
+      from: 1111111111111,
+      to: 1111114444444,
+    };
+    expect(getLogsPermalinkRange(row, rows, range)).toEqual({
+      from: '2005-03-18T01:58:31.111Z',
+      to: '2005-03-18T02:35:33.333Z',
+    });
+  });
+
+  it('returns the range relative to the previous log line', () => {
+    const range = {
+      from: 1111111111110,
+      to: 1111111111111,
+    };
+    expect(getLogsPermalinkRange(row, [row], range)).toEqual({
+      from: '2005-03-18T01:58:31.110Z',
+      to: '2005-03-18T02:17:02.223Z',
+    });
+  });
+  it('ignores previous logs belonging to another query', () => {
+    const otherQueryLog = createLogRow({
+      timeEpochMs: 1111114444444,
+      dataFrame: toDataFrame({ refId: 'B', fields: [] }),
+    });
+    expect(
+      getLogsPermalinkRange(row, [rows[0], otherQueryLog, row], {
+        from: 1111111111111,
+        to: 1111115555555,
+      })
+    ).toEqual({
+      from: '2005-03-18T01:58:31.111Z',
+      to: '2005-03-18T02:35:33.333Z',
+    });
+  });
+
+  it('skips previous logs with the same timestamp', () => {
+    const sameTimeLog = createLogRow({ timeEpochMs: row.timeEpochMs });
+    expect(
+      getLogsPermalinkRange(row, [rows[0], sameTimeLog, row], {
+        from: 1111111111111,
+        to: 1111114444444,
+      })
+    ).toEqual({
+      from: '2005-03-18T01:58:31.111Z',
+      to: '2005-03-18T02:35:33.333Z',
+    });
+  });
+
+  it('keeps the requested end when there is no later sibling and the log is within range', () => {
+    expect(
+      getLogsPermalinkRange(row, [row], {
+        from: 1111111111111,
+        to: 1111114444444,
+      })
+    ).toEqual({
+      from: '2005-03-18T01:58:31.111Z',
+      to: '2005-03-18T02:54:04.444Z',
+    });
+  });
+});
+
+describe('getLogsExtractFields', () => {
+  it.each([
+    {
+      name: 'legacy Loki labels',
+      meta: undefined,
+      fieldName: 'labels',
+      fieldType: FieldType.other,
+      typeInfo: { frame: 'json.RawMessage' },
+      extract: true,
+    },
+    {
+      name: 'dataplane labels',
+      meta: { type: DataFrameType.LogLines },
+      fieldName: 'labels',
+      fieldType: FieldType.other,
+      typeInfo: undefined,
+      extract: true,
+    },
+    {
+      name: 'ordinary object fields',
+      meta: undefined,
+      fieldName: 'attributes',
+      fieldType: FieldType.other,
+      typeInfo: { frame: 'json.RawMessage' },
+      extract: false,
+    },
+    {
+      name: 'string labels',
+      meta: { type: DataFrameType.LogLines },
+      fieldName: 'labels',
+      fieldType: FieldType.string,
+      typeInfo: undefined,
+      extract: false,
+    },
+  ])('selects extraction transforms for $name', ({ meta, fieldName, fieldType, typeInfo, extract }) => {
+    const frame = toDataFrame({ fields: [{ name: fieldName, type: fieldType, values: [], typeInfo }], meta });
+    expect(getLogsExtractFields(frame)).toEqual(
+      extract
+        ? [
+            {
+              id: 'extractFields',
+              options: { format: 'json', keepTime: false, replace: false, source: 'labels' },
+            },
+          ]
+        : []
+    );
   });
 });

@@ -1,10 +1,9 @@
 import saveAs from 'file-saver';
 import { countBy, chain } from 'lodash';
-import { type MouseEvent } from 'react';
 import { lastValueFrom, map, type Observable } from 'rxjs';
 
 import {
-  DataFrameType,
+  type AbsoluteTimeRange,
   LogLevel,
   type LogRowModel,
   type LogLabelStatsModel,
@@ -14,14 +13,12 @@ import {
   type FieldConfig,
   FieldCache,
   FieldType,
+  DataFrameType,
   MutableDataFrame,
   type QueryResultMeta,
   LogsVolumeType,
   NumericLogLevel,
   getFieldDisplayName,
-  getDefaultTimeRange,
-  locationUtil,
-  urlUtil,
   dateTime,
   dateTimeFormat,
   type DataTransformerConfig,
@@ -34,13 +31,11 @@ import {
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
-import { getConfig } from 'app/core/config';
 
 import { downloadDataFrameAsCsv, downloadLogsModelAsTxt } from '../inspector/utils/download';
 
 import { LOG_LINE_BODY_FIELD_NAME } from './components/fieldSelector/logFields';
 import { getDataframeFields } from './components/logParser';
-import { type GetRowContextQueryFn } from './components/panel/LogLineMenu';
 import { DATAPLANE_LABELS_NAME, DATAPLANE_LABEL_TYPES_NAME, parseLogsFrame } from './logsFrame';
 
 /**
@@ -356,58 +351,6 @@ export const isLogsVolumeLimited = (dataFrames: DataFrame[]) => {
   return dataFrames[0]?.meta?.custom?.logsVolumeType === LogsVolumeType.Limited;
 };
 
-export const copyText = async (text: string, buttonRef: React.MutableRefObject<Element | null>) => {
-  // The button can render in another window than this one, such as a Document Picture-in-Picture window. The browser
-  // only lets the focused window write to the clipboard, which is the one the button is in.
-  const buttonDocument = buttonRef.current?.ownerDocument ?? document;
-  const buttonWindow = buttonDocument.defaultView ?? window;
-  if (buttonWindow.navigator.clipboard && buttonWindow.isSecureContext) {
-    return buttonWindow.navigator.clipboard.writeText(text);
-  } else {
-    // Use a fallback method for browsers/contexts that don't support the Clipboard API.
-    // See https://web.dev/async-clipboard/#feature-detection.
-    // Use textarea so the user can copy multi-line content.
-    const textarea = buttonDocument.createElement('textarea');
-    // Normally we'd append this to the body. However if we're inside a focus manager
-    // from react-aria, we can't focus anything outside of the managed area.
-    // Instead, let's append it to the button. Then we're guaranteed to be able to focus + copy.
-    buttonRef.current?.appendChild(textarea);
-    textarea.value = text;
-    textarea.focus();
-    textarea.select();
-    buttonDocument.execCommand('copy');
-    textarea.remove();
-  }
-};
-
-export async function handleOpenLogsContextClick(
-  event: MouseEvent<HTMLElement>,
-  row: LogRowModel,
-  getRowContextQuery: GetRowContextQueryFn | undefined,
-  onOpenContext: (row: LogRowModel) => void
-) {
-  // if ctrl or meta key is pressed, open query in new Explore tab
-  if (getRowContextQuery && (event.nativeEvent.ctrlKey || event.nativeEvent.metaKey || event.nativeEvent.shiftKey)) {
-    const win = window.open('about:blank');
-    // for this request we don't want to use the cached filters from a context provider, but always want to refetch and clear
-    const query = await getRowContextQuery(row, undefined, false);
-    if (query && win) {
-      const url = urlUtil.renderUrl(locationUtil.assureBaseUrl(`${getConfig().appSubUrl}explore`), {
-        left: JSON.stringify({
-          datasource: query.datasource,
-          queries: [query],
-          range: getDefaultTimeRange(),
-        }),
-      });
-      win.location = url;
-
-      return;
-    }
-    win?.close();
-  }
-  onOpenContext(row);
-}
-
 export function getLogLevelInfo(dataFrame: DataFrame, allDataFrames: DataFrame[]) {
   const fieldCache = new FieldCache(dataFrame);
   const timeField = fieldCache.getFirstFieldOfType(FieldType.time);
@@ -635,9 +578,65 @@ export function getLogsVisibleRange(logs: LogRowModel[]) {
   return { end, start };
 }
 
+// The log that is displayed right before `row`: the closest newer log when sorting by newest first, the closest older one otherwise.
+function getPreviousLog(row: LogRowModel, allLogs: LogRowModel[], sortOrder: LogsSortOrder): LogRowModel | null {
+  const descending = sortOrder === LogsSortOrder.Descending;
+  let previous: LogRowModel | null = null;
+
+  for (const log of allLogs) {
+    if (log.uid === row.uid) {
+      continue;
+    }
+    const isBefore = descending ? log.timeEpochMs > row.timeEpochMs : log.timeEpochMs < row.timeEpochMs;
+    const isCloser =
+      !previous || (descending ? log.timeEpochMs < previous.timeEpochMs : log.timeEpochMs > previous.timeEpochMs);
+    if (isBefore && isCloser) {
+      previous = log;
+    }
+  }
+
+  return previous;
+}
+
+export function getLogsPermalinkRange(
+  row: LogRowModel,
+  rows: LogRowModel[],
+  absoluteRange: AbsoluteTimeRange,
+  sortOrder = LogsSortOrder.Descending
+) {
+  // With infinite scrolling, the time range of the log line can be after the absolute range or beyond the request line limit, so we need to adjust
+  // Look for the previous sibling log, and use its timestamp
+  const allLogs = rows.filter((logRow) => logRow.dataFrame.refId === row.dataFrame.refId);
+  const prevLog = getPreviousLog(row, allLogs, sortOrder);
+
+  if (sortOrder === LogsSortOrder.Ascending) {
+    // The query goes forward from `from`, so the range has to start at the previous log instead.
+    // The log can also be after the end of the range when scrolling into the future, so the end is extended to include it.
+    return {
+      from: new Date(prevLog ? prevLog.timeEpochMs : Math.min(absoluteRange.from, row.timeEpochMs - 1)).toISOString(),
+      to: new Date(Math.max(absoluteRange.to, row.timeEpochMs + 1)).toISOString(),
+    };
+  }
+
+  if (row.timeEpochMs > absoluteRange.to && !prevLog) {
+    // Because there's no sibling and the current `to` is oldest than the log, we have no reference we can use for the interval
+    // This only happens when you scroll into the future and you want to share the first log of the list
+    return {
+      from: new Date(absoluteRange.from).toISOString(),
+      // Slide 1ms otherwise it's very likely to be omitted in the results
+      to: new Date(row.timeEpochMs + 1).toISOString(),
+    };
+  }
+
+  return {
+    from: new Date(absoluteRange.from).toISOString(),
+    to: new Date(prevLog ? prevLog.timeEpochMs : absoluteRange.to).toISOString(),
+  };
+}
+
 // TODO: explore if `logsFrame.ts` can help us with getting the right fields
 // TODO Why is typeInfo not defined on the Field interface?
-function getLogsExtractFields(dataFrame: DataFrame) {
+export function getLogsExtractFields(dataFrame: DataFrame) {
   return dataFrame.fields
     .filter((field: Field & { typeInfo?: { frame: string } }) => {
       const isFieldLokiLabels =

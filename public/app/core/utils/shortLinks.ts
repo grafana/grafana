@@ -1,6 +1,6 @@
 import { memoizeOne } from 'memoize-one';
 
-import { type AbsoluteTimeRange, type LogRowModel, LogsSortOrder, type UrlQueryMap } from '@grafana/data';
+import { type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, locationService } from '@grafana/runtime';
 import { sceneGraph, type SceneTimeRangeLike, type VizPanel } from '@grafana/scenes';
@@ -144,59 +144,3 @@ export const getShareUrlParams = (
 
   return urlParamsUpdate;
 };
-
-// The log that is displayed right before `row`: the closest newer log when sorting by newest first, the closest older one otherwise.
-function getPreviousLog(row: LogRowModel, allLogs: LogRowModel[], sortOrder: LogsSortOrder): LogRowModel | null {
-  const descending = sortOrder === LogsSortOrder.Descending;
-  let previous: LogRowModel | null = null;
-
-  for (const log of allLogs) {
-    if (log.uid === row.uid) {
-      continue;
-    }
-    const isBefore = descending ? log.timeEpochMs > row.timeEpochMs : log.timeEpochMs < row.timeEpochMs;
-    const isCloser =
-      !previous || (descending ? log.timeEpochMs < previous.timeEpochMs : log.timeEpochMs > previous.timeEpochMs);
-    if (isBefore && isCloser) {
-      previous = log;
-    }
-  }
-
-  return previous;
-}
-
-export function getLogsPermalinkRange(
-  row: LogRowModel,
-  rows: LogRowModel[],
-  absoluteRange: AbsoluteTimeRange,
-  sortOrder = LogsSortOrder.Descending
-) {
-  // With infinite scrolling, the time range of the log line can be after the absolute range or beyond the request line limit, so we need to adjust
-  // Look for the previous sibling log, and use its timestamp
-  const allLogs = rows.filter((logRow) => logRow.dataFrame.refId === row.dataFrame.refId);
-  const prevLog = getPreviousLog(row, allLogs, sortOrder);
-
-  if (sortOrder === LogsSortOrder.Ascending) {
-    // The query goes forward from `from`, so the range has to start at the previous log instead.
-    // The log can also be after the end of the range when scrolling into the future, so the end is extended to include it.
-    return {
-      from: new Date(prevLog ? prevLog.timeEpochMs : Math.min(absoluteRange.from, row.timeEpochMs - 1)).toISOString(),
-      to: new Date(Math.max(absoluteRange.to, row.timeEpochMs + 1)).toISOString(),
-    };
-  }
-
-  if (row.timeEpochMs > absoluteRange.to && !prevLog) {
-    // Because there's no sibling and the current `to` is oldest than the log, we have no reference we can use for the interval
-    // This only happens when you scroll into the future and you want to share the first log of the list
-    return {
-      from: new Date(absoluteRange.from).toISOString(),
-      // Slide 1ms otherwise it's very likely to be omitted in the results
-      to: new Date(row.timeEpochMs + 1).toISOString(),
-    };
-  }
-
-  return {
-    from: new Date(absoluteRange.from).toISOString(),
-    to: new Date(prevLog ? prevLog.timeEpochMs : absoluteRange.to).toISOString(),
-  };
-}
