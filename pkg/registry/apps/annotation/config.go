@@ -5,7 +5,6 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/grafana/grafana/pkg/services/annotations"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -28,7 +27,9 @@ type Config struct {
 	StoreBackend string
 
 	// General lifecycle configuration
-	RetentionTTL time.Duration
+	RetentionTTL       time.Duration
+	CountLimitsEnabled bool
+	CountLimitsDryRun  bool
 	// MaxAge bounds how far in the past an annotation's time may be on write.
 	// If unset, the retention TTL is used as the maximum age (if one is set).
 	MaxAge time.Duration
@@ -60,10 +61,6 @@ type Config struct {
 	FolderCacheEnabled bool
 	// FolderCacheTTL is how long a resolved dashboard->folder mapping is cached.
 	FolderCacheTTL time.Duration
-
-	// CleanupSettings configures annotation pruning for the SQL backend's LifecycleManager.
-	// Zero value (all limits unset) disables cleanup. Not used by memory or gRPC backends.
-	CleanupSettings annotations.CleanupSettings
 }
 
 func (c *Config) AddFlags(flags *pflag.FlagSet) {
@@ -73,6 +70,8 @@ func (c *Config) AddFlags(flags *pflag.FlagSet) {
 
 	// General lifecycle flags
 	flags.DurationVar(&c.RetentionTTL, "annotation.retention-ttl", defaultRetentionTTL, "Retention TTL for annotations (old data will be cleaned up)")
+	flags.BoolVar(&c.CountLimitsEnabled, "annotation.count-limits-enabled", false, "Trim each namespace to its max_annotations_to_keep settings")
+	flags.BoolVar(&c.CountLimitsDryRun, "annotation.count-limits-dry-run", true, "Only log the annotations count limits would delete")
 	flags.DurationVar(&c.MaxAge, "annotation.max-age", 0, "Maximum age of an annotation's time on write (0 falls back to the retention TTL)")
 
 	flags.IntVar(&c.MaxScopeCount, "annotation.max-scope-count", defaultMaxScopeCount, "Maximum number of scopes that can be attached to a single annotation")
@@ -100,11 +99,13 @@ func (c *Config) AddFlags(flags *pflag.FlagSet) {
 
 func newConfigFromSettings(cfg *setting.Cfg) Config {
 	return Config{
-		StoreBackend:   cfg.AnnotationAppPlatform.StoreBackend,
-		RetentionTTL:   cfg.AnnotationAppPlatform.RetentionTTL,
-		MaxAge:         cfg.AnnotationAppPlatform.MaxAge,
-		EnableLegacyID: cfg.AnnotationAppPlatform.EnableLegacyID,
-		MaxScopeCount:  cfg.AnnotationAppPlatform.MaxScopeCount,
+		StoreBackend:       cfg.AnnotationAppPlatform.StoreBackend,
+		RetentionTTL:       cfg.AnnotationAppPlatform.RetentionTTL,
+		CountLimitsEnabled: cfg.AnnotationAppPlatform.CountLimitsEnabled,
+		CountLimitsDryRun:  cfg.AnnotationAppPlatform.CountLimitsDryRun,
+		MaxAge:             cfg.AnnotationAppPlatform.MaxAge,
+		EnableLegacyID:     cfg.AnnotationAppPlatform.EnableLegacyID,
+		MaxScopeCount:      cfg.AnnotationAppPlatform.MaxScopeCount,
 
 		FolderCacheEnabled: cfg.AnnotationAppPlatform.FolderCacheEnabled,
 		FolderCacheTTL:     cfg.AnnotationAppPlatform.FolderCacheTTL,
@@ -120,11 +121,5 @@ func newConfigFromSettings(cfg *setting.Cfg) Config {
 		PostgresConnMaxLifetime:  cfg.AnnotationAppPlatform.PostgresConnMaxLifetime,
 		PostgresTagCacheTTL:      cfg.AnnotationAppPlatform.PostgresTagCacheTTL,
 		PostgresTagCacheSize:     cfg.AnnotationAppPlatform.PostgresTagCacheSize,
-
-		CleanupSettings: annotations.CleanupSettings{
-			Alerting:  cfg.AlertingAnnotationCleanupSetting,
-			API:       cfg.APIAnnotationCleanupSettings,
-			Dashboard: cfg.DashboardAnnotationCleanupSettings,
-		},
 	}
 }

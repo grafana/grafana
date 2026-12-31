@@ -19,8 +19,9 @@ import (
 // storeGRPC provides a gRPC client implementation of the Store,
 // LifecycleManager, and TagProvider interfaces
 type storeGRPC struct {
-	client storev1.AnnotationStoreClient
-	conn   *grpc.ClientConn
+	client       storev1.AnnotationStoreClient
+	conn         *grpc.ClientConn
+	retentionTTL time.Duration
 }
 
 var _ Store = (*storeGRPC)(nil)
@@ -28,10 +29,11 @@ var _ LifecycleManager = (*storeGRPC)(nil)
 var _ TagProvider = (*storeGRPC)(nil)
 
 // NewStoreGRPC creates a new gRPC-based annotation store client
-func NewStoreGRPC(conn *grpc.ClientConn) *storeGRPC {
+func NewStoreGRPC(conn *grpc.ClientConn, retentionTTL time.Duration) *storeGRPC {
 	return &storeGRPC{
-		client: storev1.NewAnnotationStoreClient(conn),
-		conn:   conn,
+		client:       storev1.NewAnnotationStoreClient(conn),
+		conn:         conn,
+		retentionTTL: retentionTTL,
 	}
 }
 
@@ -119,9 +121,12 @@ func (s *storeGRPC) Delete(ctx context.Context, namespace, name string) error {
 	return nil
 }
 
-func (s *storeGRPC) Cleanup(ctx context.Context, before time.Time) (int64, error) {
+func (s *storeGRPC) Cleanup(ctx context.Context) (int64, error) {
+	if s.retentionTTL <= 0 {
+		return 0, nil
+	}
 	req := &storev1.CleanupRequest{
-		BeforeMs: before.UnixMilli(),
+		BeforeMs: time.Now().UTC().Add(-s.retentionTTL).UnixMilli(),
 	}
 
 	resp, err := s.client.Cleanup(ctx, req)

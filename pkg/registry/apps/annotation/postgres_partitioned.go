@@ -18,11 +18,12 @@ import (
 )
 
 const (
-	defaultMaxConnections  = 10
-	defaultMaxIdleConns    = 5
-	defaultConnMaxLifetime = time.Hour
-	defaultTagCacheTTL     = 60 * time.Second
-	defaultTagCacheSize    = 1000
+	defaultMaxConnections      = 10
+	defaultMaxIdleConns        = 5
+	defaultConnMaxLifetime     = time.Hour
+	defaultTagCacheTTL         = 60 * time.Second
+	defaultTagCacheSize        = 1000
+	defaultCountLimitBatchSize = 5000
 )
 
 // annotationColumns is the column order for the bound columns of an
@@ -53,12 +54,17 @@ func buildSingleRowInsertSQL() string {
 }
 
 type PostgreSQLStoreConfig struct {
-	ConnectionString string
-	MaxConnections   int
-	MaxIdleConns     int
-	ConnMaxLifetime  time.Duration
-	TagCacheTTL      time.Duration
-	TagCacheSize     int
+	ConnectionString    string
+	MaxConnections      int
+	MaxIdleConns        int
+	ConnMaxLifetime     time.Duration
+	TagCacheTTL         time.Duration
+	TagCacheSize        int
+	RetentionTTL        time.Duration
+	Retention           RetentionSettingsProvider
+	CountLimitsEnabled  bool
+	CountLimitsDryRun   bool
+	CountLimitBatchSize int64
 }
 
 // PostgreSQLStore implements the Store interface using PostgreSQL as the backend
@@ -90,6 +96,9 @@ func NewPostgreSQLStore(ctx context.Context, cfg PostgreSQLStoreConfig, metrics 
 	}
 	if cfg.TagCacheSize == 0 {
 		cfg.TagCacheSize = defaultTagCacheSize
+	}
+	if cfg.CountLimitBatchSize == 0 {
+		cfg.CountLimitBatchSize = defaultCountLimitBatchSize
 	}
 
 	// Create connection pool
