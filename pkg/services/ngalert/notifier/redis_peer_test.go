@@ -13,7 +13,7 @@ import (
 	"github.com/alicebob/miniredis/v2/server"
 	dstls "github.com/grafana/dskit/crypto/tls"
 	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/madflojo/testcerts"
+	"github.com/grafana/grafana/pkg/util/testutil/testcerts"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
@@ -21,10 +21,10 @@ import (
 
 func TestNewRedisPeerClusterMode(t *testing.T) {
 	// Write client and server certificates/keys to tempDir, both issued by the same CA
-	certPaths := createX509TestDir(t)
+	certPaths := testcerts.WriteMTLSFiles(t)
 
 	// Set up tls.Config and start miniredis with server-side TLS
-	x509Cert, err := tls.LoadX509KeyPair(certPaths.serverCert, certPaths.serverKey)
+	x509Cert, err := tls.LoadX509KeyPair(certPaths.ServerCert, certPaths.ServerKey)
 	require.NoError(t, err)
 
 	mr, err := miniredis.RunTLS(&tls.Config{
@@ -39,7 +39,7 @@ func TestNewRedisPeerClusterMode(t *testing.T) {
 		addr:        mr.Addr(),
 		tlsEnabled:  true,
 		tls: dstls.ClientConfig{
-			CAPath:     certPaths.ca,
+			CAPath:     certPaths.CA,
 			ServerName: "localhost",
 		}}, log.NewNopLogger(), prometheus.NewRegistry(), time.Second*60)
 	require.NoError(t, err)
@@ -119,10 +119,10 @@ func TestRedisPeerReceiveLoopsHandleClosedSubscription(t *testing.T) {
 
 func TestNewRedisPeerWithTLS(t *testing.T) {
 	// Write client and server certificates/keys to tempDir, both issued by the same CA
-	certPaths := createX509TestDir(t)
+	certPaths := testcerts.WriteMTLSFiles(t)
 
 	// Set up tls.Config and start miniredis with server-side TLS
-	x509Cert, err := tls.LoadX509KeyPair(certPaths.serverCert, certPaths.serverKey)
+	x509Cert, err := tls.LoadX509KeyPair(certPaths.ServerCert, certPaths.ServerKey)
 	require.NoError(t, err)
 
 	mr, err := miniredis.RunTLS(&tls.Config{
@@ -138,7 +138,7 @@ func TestNewRedisPeerWithTLS(t *testing.T) {
 		addr:       mr.Addr(),
 		tlsEnabled: true,
 		tls: dstls.ClientConfig{
-			CAPath:     certPaths.ca,
+			CAPath:     certPaths.CA,
 			ServerName: "localhost",
 		}}, log.NewNopLogger(), prometheus.NewRegistry(), time.Second*60)
 	require.NoError(t, err)
@@ -149,13 +149,13 @@ func TestNewRedisPeerWithTLS(t *testing.T) {
 
 func TestNewRedisPeerWithMutualTLS(t *testing.T) {
 	// Write client and server certificates/keys to tempDir, both issued by the same CA
-	certPaths := createX509TestDir(t)
+	certPaths := testcerts.WriteMTLSFiles(t)
 
 	// Set up tls.Config and start miniredis with server-side TLS
-	x509Cert, err := tls.LoadX509KeyPair(certPaths.serverCert, certPaths.serverKey)
+	x509Cert, err := tls.LoadX509KeyPair(certPaths.ServerCert, certPaths.ServerKey)
 	require.NoError(t, err)
 	clientCAPool := x509.NewCertPool()
-	clientCAFile, err := os.ReadFile(certPaths.ca)
+	clientCAFile, err := os.ReadFile(certPaths.CA)
 	require.NoError(t, err)
 	clientCAPool.AppendCertsFromPEM(clientCAFile)
 
@@ -172,50 +172,13 @@ func TestNewRedisPeerWithMutualTLS(t *testing.T) {
 		addr:       mr.Addr(),
 		tlsEnabled: true,
 		tls: dstls.ClientConfig{
-			CertPath:   certPaths.clientCert,
-			KeyPath:    certPaths.clientKey,
-			CAPath:     certPaths.ca,
+			CertPath:   certPaths.ClientCert,
+			KeyPath:    certPaths.ClientKey,
+			CAPath:     certPaths.CA,
 			ServerName: "localhost",
 		}}, log.NewNopLogger(), prometheus.NewRegistry(), time.Second*60)
 	require.NoError(t, err)
 
 	ping := redisPeer.redis.Ping(t.Context())
 	require.NoError(t, ping.Err())
-}
-
-type certPaths struct {
-	clientCert string
-	clientKey  string
-	serverCert string
-	serverKey  string
-	ca         string
-}
-
-func createX509TestDir(t *testing.T) certPaths {
-	t.Helper()
-
-	tmpDir := t.TempDir()
-
-	ca := testcerts.NewCA()
-	caCertFile, _, err := ca.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	serverKp, err := ca.NewKeyPair("localhost")
-	require.NoError(t, err)
-
-	serverCertFile, serverKeyFile, err := serverKp.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	clientKp, err := ca.NewKeyPair()
-	require.NoError(t, err)
-	clientCertFile, clientKeyFile, err := clientKp.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	return certPaths{
-		clientCert: clientCertFile.Name(),
-		clientKey:  clientKeyFile.Name(),
-		serverCert: serverCertFile.Name(),
-		serverKey:  serverKeyFile.Name(),
-		ca:         caCertFile.Name(),
-	}
 }
