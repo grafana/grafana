@@ -101,6 +101,27 @@ func TestRules(t *testing.T) {
 		_, err := rule.mapToModel(1)
 		require.Error(t, err)
 	})
+	t.Run("a rule's annotations should expand braced environment variables only", func(t *testing.T) {
+		t.Setenv("TEST_RULE_ANNOTATION_VALUE", "from env")
+		t.Setenv("labels", "must not be used")
+		rule := validRuleV1(t)
+		rule.Annotations = stringMapToStringMapValue(t, map[string]string{
+			"braced":   "${TEST_RULE_ANNOTATION_VALUE}",
+			"provider": "$__env{TEST_RULE_ANNOTATION_VALUE}",
+			"template": "{{ $labels.instance }} is {{ $values.A.Value }}",
+			"bare":     "costs $5 and $TEST_RULE_ANNOTATION_VALUE, $$ stays",
+			"escaped":  "$${TEST_RULE_ANNOTATION_VALUE}",
+		})
+		ruleMapped, err := rule.mapToModel(1)
+		require.NoError(t, err)
+		require.Equal(t, map[string]string{
+			"braced":   "from env",
+			"provider": "from env",
+			"template": "{{ $labels.instance }} is {{ $values.A.Value }}",
+			"bare":     "costs $5 and $TEST_RULE_ANNOTATION_VALUE, $$ stays",
+			"escaped":  "${TEST_RULE_ANNOTATION_VALUE}",
+		}, ruleMapped.Annotations)
+	})
 	t.Run("a rule without a for duration should default to 0s", func(t *testing.T) {
 		rule := validRuleV1(t)
 		rule.For = values.StringValue{}
@@ -363,5 +384,15 @@ func stringToStringValue(s string) values.StringValue {
 	if err != nil {
 		panic(err)
 	}
+	return result
+}
+
+func stringMapToStringMapValue(t *testing.T, m map[string]string) values.StringMapValue {
+	t.Helper()
+	raw, err := yaml.Marshal(m)
+	require.NoError(t, err)
+	result := values.StringMapValue{}
+	err = yaml.Unmarshal(raw, &result)
+	require.NoError(t, err)
 	return result
 }
