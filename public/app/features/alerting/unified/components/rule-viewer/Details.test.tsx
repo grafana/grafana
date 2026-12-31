@@ -93,7 +93,7 @@ describe('Details', () => {
 
     render(<Details rule={rule} />);
 
-    // wait for the reciever link to be loaded
+    // wait for the receiver link to be loaded
     expect(await screen.findByRole('link', { name: RECEIVER_NAME })).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: 'ati1' })).toBeInTheDocument();
