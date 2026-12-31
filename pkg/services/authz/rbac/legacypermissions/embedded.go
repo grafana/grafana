@@ -62,13 +62,13 @@ type embeddedClient struct {
 	legacyclient.LegacyUserPermissionsClient
 }
 
-func (c *embeddedClient) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+func (c *embeddedClient) LegacyGetUserPermissions(ctx context.Context, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	if sess, ok := ctx.Value(sqlstore.ContextSessionKey{}).(*sqlstore.DBSession); ok && sess != nil {
 		call := &embeddedTransactionCall{done: make(chan struct{})}
 		ctx = context.WithValue(ctx, embeddedTransactionCallKey{}, call)
 		defer call.wait()
 	}
-	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, caller, req)
+	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, req)
 }
 
 type embeddedStream struct {
@@ -131,8 +131,6 @@ func newEmbeddedClient(loader *Loader, cfg *setting.Cfg, reg prometheus.Register
 		ctx = context.WithValue(ctx, embeddedCallKey{}, guard)
 		if search {
 			ctx = types.WithAuthInfo(ctx, LegacySearchPermissionCaller("*"))
-		} else {
-			ctx = types.WithAuthInfo(ctx, LegacyPermissionCaller("*"))
 		}
 		return handler(srv, embeddedStream{ServerStream: stream, ctx: ctx})
 	})

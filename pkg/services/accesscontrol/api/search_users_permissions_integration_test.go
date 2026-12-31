@@ -602,9 +602,9 @@ func (c *searchClient) LegacySearchUsersPermissions(ctx context.Context, caller 
 	return c.LegacyUserPermissionsClient.LegacySearchUsersPermissions(ctx, caller, req)
 }
 
-func (c *searchClient) LegacyGetUserPermissions(ctx context.Context, caller authlib.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+func (c *searchClient) LegacyGetUserPermissions(ctx context.Context, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	c.legacyCalls.Add(1)
-	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, caller, req)
+	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, req)
 }
 
 type searchPermissionsFixture struct {

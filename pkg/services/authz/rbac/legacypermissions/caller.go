@@ -6,17 +6,6 @@ import (
 	"github.com/grafana/authlib/types"
 )
 
-const LegacyUserPermissionsGrant = "authz.grafana.app/legacyuserpermissions:get"
-
-// LegacyPermissionCaller represents only the trusted in-process Grafana service,
-// never the user whose permissions are being enumerated.
-func LegacyPermissionCaller(namespace string) types.AuthInfo {
-	return authnlib.NewAccessTokenAuthInfo(authnlib.Claims[authnlib.AccessTokenClaims]{
-		Claims: jwt.Claims{Subject: "access-policy:embedded-grafana"},
-		Rest:   authnlib.AccessTokenClaims{Namespace: namespace, Permissions: []string{LegacyUserPermissionsGrant}},
-	})
-}
-
 const LegacyUserPermissionsSearchGrant = "authz.grafana.app/legacyuserpermissions:search"
 
 func LegacySearchPermissionCaller(namespace string) types.AuthInfo {

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	authcache "github.com/grafana/authlib/cache"
-	"github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/require"
@@ -45,9 +44,9 @@ type countingClient struct {
 	calls int
 }
 
-func (c *countingClient) LegacyGetUserPermissions(ctx context.Context, caller types.AuthInfo, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
+func (c *countingClient) LegacyGetUserPermissions(ctx context.Context, req legacyclient.LegacyGetUserPermissionsRequest) (legacyclient.LegacyGetUserPermissionsResponse, error) {
 	c.calls++
-	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, caller, req)
+	return c.LegacyUserPermissionsClient.LegacyGetUserPermissions(ctx, req)
 }
 
 // TestIntegrationRemoteLegacyPermissionsThroughRouter sends Access Control

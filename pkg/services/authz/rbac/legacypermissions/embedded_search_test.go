@@ -9,6 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -86,7 +88,10 @@ func TestEmbeddedSearchExecutesAuthZWithEffectivePermissions(t *testing.T) {
 func TestEmbeddedSearchRejectsInvalidCaller(t *testing.T) {
 	client := NewEmbeddedClient(nil, setting.NewCfg())
 	req := embeddedSearchTestRequest()
-	_, err := client.LegacySearchUsersPermissions(t.Context(), LegacyPermissionCaller("default"), req)
+	_, err := client.LegacySearchUsersPermissions(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+		Claims: jwt.Claims{Subject: "access-policy:embedded-grafana"},
+		Rest:   authn.AccessTokenClaims{Namespace: "default", Permissions: []string{"authz.grafana.app/userpermissions:get"}},
+	}), req)
 	require.Equal(t, codes.PermissionDenied, status.Code(err))
 
 	req.Requester.OrgID = 2

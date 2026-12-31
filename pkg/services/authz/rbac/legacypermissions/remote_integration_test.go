@@ -164,7 +164,7 @@ func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser(t *testing.T) {
 		cfg.StackID = strings.TrimPrefix(ns, "stacks-")
 		embeddedLoader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &enforcementLicense{enabled: true}, &observingMigratedResolver{grants: zanzanaGrants})
 		for kind, identity := range localIdentities {
-			result, err := legacypermissions.NewEmbeddedClient(embeddedLoader, cfg).LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller(ns), legacyclient.LegacyGetUserPermissionsRequest{Namespace: ns, Identity: identity})
+			result, err := legacypermissions.NewEmbeddedClient(embeddedLoader, cfg).LegacyGetUserPermissions(t.Context(), legacyclient.LegacyGetUserPermissionsRequest{Namespace: ns, Identity: identity})
 			require.NoError(t, err)
 			key := ns + "/" + string(kind)
 			embedded[key] = []ac.Permission{}

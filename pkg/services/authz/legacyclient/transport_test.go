@@ -40,7 +40,7 @@ func TestLegacyRequesterContextWirePresence(t *testing.T) {
 			}}
 			req := legacyRequest()
 			req.Identity.CacheKey, req.Identity.RequesterNamespace = tc.key, tc.namespace
-			_, err := newLegacyTransportClient(t, server).LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), req)
+			_, err := newLegacyTransportClient(t, server).LegacyGetUserPermissions(t.Context(), req)
 			require.NoError(t, err)
 		})
 	}
@@ -61,7 +61,7 @@ func TestClient_LegacyGetUserPermissionsWireSnapshot(t *testing.T) {
 	client := newLegacyTransportClient(t, server)
 	req := legacyRequest()
 	req.GlobalOrg = true
-	got, err := client.LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), req)
+	got, err := client.LegacyGetUserPermissions(t.Context(), req)
 	require.NoError(t, err)
 	require.Equal(t, []types.Permission{{Action: "users:create"}, {Action: "users:create"}, {Action: "users:create"}}, got.Permissions)
 }
@@ -73,7 +73,7 @@ func TestClient_LegacyGetUserPermissionsWireFailureDiscardsChunks(t *testing.T) 
 		}
 		return status.Error(codes.Internal, "failed after first chunk")
 	}}
-	got, err := newLegacyTransportClient(t, server).LegacyGetUserPermissions(t.Context(), legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), legacyRequest())
+	got, err := newLegacyTransportClient(t, server).LegacyGetUserPermissions(t.Context(), legacyRequest())
 	require.Equal(t, codes.Internal, status.Code(err))
 	require.Empty(t, got.Permissions)
 }
@@ -97,7 +97,7 @@ func TestClient_LegacyGetUserPermissionsWireCancellation(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		response, err := client.LegacyGetUserPermissions(ctx, legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), legacyRequest())
+		response, err := client.LegacyGetUserPermissions(ctx, legacyRequest())
 		done <- result{response, err}
 	}()
 	select {
@@ -129,7 +129,7 @@ func TestClient_LegacyGetUserPermissionsForwardsDeadline(t *testing.T) {
 	deadline := time.Now().Add(10 * time.Second)
 	ctx, cancel := context.WithDeadline(t.Context(), deadline)
 	defer cancel()
-	_, err := client.LegacyGetUserPermissions(ctx, legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), legacyRequest())
+	_, err := client.LegacyGetUserPermissions(ctx, legacyRequest())
 	require.NoError(t, err)
 	select {
 	case got := <-observed:
@@ -143,7 +143,7 @@ func TestClient_LegacyGetUserPermissionsWireDeadline(t *testing.T) {
 	client := newLegacyTransportClient(t, &authzv1.UnimplementedLegacyAuthzServiceServer{})
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer cancel()
-	got, err := client.LegacyGetUserPermissions(ctx, legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get"), legacyRequest())
+	got, err := client.LegacyGetUserPermissions(ctx, legacyRequest())
 	require.Equal(t, codes.DeadlineExceeded, status.Code(err))
 	require.Empty(t, got.Permissions)
 }
@@ -158,8 +158,8 @@ func TestClient_LegacyGetUserPermissionsCompatibility(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			conn := newLegacyTransportConn(t, tc.handler)
-			caller := legacyCaller("stacks-12", "authz.grafana.app/legacyuserpermissions:get", "authz.grafana.app/userpermissions:get")
-			got, err := NewLegacyClient(conn).LegacyGetUserPermissions(t.Context(), caller, legacyRequest())
+			caller := legacyCaller("stacks-12", "authz.grafana.app/userpermissions:get")
+			got, err := NewLegacyClient(conn).LegacyGetUserPermissions(t.Context(), legacyRequest())
 			require.Equal(t, codes.Unimplemented, status.Code(err))
 			require.Empty(t, got.Permissions)
 			old, err := authzlib.NewClient(conn).GetUserPermissions(t.Context(), caller, types.GetUserPermissionsRequest{Namespace: "stacks-12"})
