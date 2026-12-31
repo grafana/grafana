@@ -833,6 +833,8 @@ func TestV1ToV2alpha1_AdhocVariableDefaultKeys(t *testing.T) {
 								map[string]interface{}{"text": "PathId", "value": "pathId"},
 								map[string]interface{}{"text": "StatusCode", "value": float64(200), "group": "http", "expandable": true},
 								map[string]interface{}{"text": "FallbackOnly"},
+								map[string]interface{}{"text": "EmptyValue", "value": ""},
+								map[string]interface{}{"text": "", "value": "emptyTextKey", "group": "http"},
 								"simpleKey",
 							},
 						},
@@ -849,7 +851,7 @@ func TestV1ToV2alpha1_AdhocVariableDefaultKeys(t *testing.T) {
 	require.Len(t, v2alpha1Dash.Spec.Variables, 1)
 	adhoc := v2alpha1Dash.Spec.Variables[0].AdhocVariableKind
 	require.NotNil(t, adhoc)
-	require.Len(t, adhoc.Spec.DefaultKeys, 4)
+	require.Len(t, adhoc.Spec.DefaultKeys, 6)
 
 	assert.Equal(t, "PathId", adhoc.Spec.DefaultKeys[0].Text)
 	require.NotNil(t, adhoc.Spec.DefaultKeys[0].Value)
@@ -870,8 +872,20 @@ func TestV1ToV2alpha1_AdhocVariableDefaultKeys(t *testing.T) {
 	require.NotNil(t, adhoc.Spec.DefaultKeys[2].Value.String)
 	assert.Equal(t, "FallbackOnly", *adhoc.Spec.DefaultKeys[2].Value.String)
 
-	assert.Equal(t, "simpleKey", adhoc.Spec.DefaultKeys[3].Text)
+	assert.Equal(t, "EmptyValue", adhoc.Spec.DefaultKeys[3].Text)
 	require.NotNil(t, adhoc.Spec.DefaultKeys[3].Value)
 	require.NotNil(t, adhoc.Spec.DefaultKeys[3].Value.String)
-	assert.Equal(t, "simpleKey", *adhoc.Spec.DefaultKeys[3].Value.String)
+	assert.Equal(t, "EmptyValue", *adhoc.Spec.DefaultKeys[3].Value.String)
+
+	assert.Equal(t, "emptyTextKey", adhoc.Spec.DefaultKeys[4].Text)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[4].Value)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[4].Value.String)
+	assert.Equal(t, "emptyTextKey", *adhoc.Spec.DefaultKeys[4].Value.String)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[4].Group)
+	assert.Equal(t, "http", *adhoc.Spec.DefaultKeys[4].Group)
+
+	assert.Equal(t, "simpleKey", adhoc.Spec.DefaultKeys[5].Text)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[5].Value)
+	require.NotNil(t, adhoc.Spec.DefaultKeys[5].Value.String)
+	assert.Equal(t, "simpleKey", *adhoc.Spec.DefaultKeys[5].Value.String)
 }
