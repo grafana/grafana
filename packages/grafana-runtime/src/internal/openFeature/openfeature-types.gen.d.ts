@@ -192,6 +192,7 @@ declare module "@openfeature/core" {
     | "grafana.pluginPathNesting"
     | "datasources.queryGateway"
     | "datasources.querier.newName"
+    | "datasources.mtOAuthPassthroughFrontend"
     | "grafana.panelPluginTransformations"
     | "grafana.dashboardsAutoHeightPanels"
     | "grafana.dashboardAutoGridDefault"
