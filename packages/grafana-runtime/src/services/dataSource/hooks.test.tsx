@@ -336,6 +336,24 @@ describe('useDataSourceInstanceList', () => {
     }
   });
 
+  it('adds the entry of a data source variable set to All once its options have loaded', async () => {
+    const options: Array<{ value: string }> = [];
+    const variable = { type: 'datasource', name: 'ds', current: { value: '$__all' }, options };
+    setTemplateSrv({ ...templateSrv, getVariables: () => [variable] } as unknown as TemplateSrv);
+
+    try {
+      const { result, rerender } = renderHook(() => useDataSourceInstanceList({ variables: true }));
+      await waitFor(() => expect(result.current.items.map((item) => item.uid)).toEqual(['uid-alpha', 'uid-bravo']));
+
+      variable.options = [{ value: 'uid-alpha' }];
+      rerender();
+
+      await waitFor(() => expect(result.current.items.map((item) => item.uid)).toContain('${ds}'));
+    } finally {
+      setTemplateSrv(templateSrv);
+    }
+  });
+
   it('keeps the same items reference across re-renders while loading', async () => {
     const { result, rerender } = renderHook(() => useDataSourceInstanceList());
 

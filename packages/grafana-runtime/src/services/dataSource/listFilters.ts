@@ -1,9 +1,11 @@
-import { type DataSourceInstanceListItem, matchPluginId } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceVariableModel, matchPluginId } from '@grafana/data';
 
 import { type GetDataSourceListFilters } from '../dataSourceSrv';
 import { getTemplateSrv } from '../templateSrv';
 
 import { getDefaultListItem, getListItemByName, getListItemByUid, getNamedListItems } from './cache';
+
+const ALL_VARIABLE_VALUE = '$__all';
 
 /**
  * Filters for {@link getDataSourceInstanceList} and {@link useDataSourceInstanceList}.
@@ -79,12 +81,11 @@ export function applyFilters(filters: GetDataSourceInstanceListFilters = {}): Da
       if (variable.type !== 'datasource') {
         continue;
       }
+      const dsValue = getFirstVariableValue(variable);
       let item: DataSourceInstanceListItem | undefined;
-      if (variable.current.value === 'default') {
+      if (dsValue === 'default') {
         item = getDefaultListItem();
       } else {
-        const value = variable.current.value;
-        const dsValue = Array.isArray(value) ? value[0] : value;
         item = typeof dsValue === 'string' ? (getListItemByName(dsValue) ?? getListItemByUid(dsValue)) : undefined;
       }
       if (item) {
@@ -130,6 +131,21 @@ export function applyFilters(filters: GetDataSourceInstanceListFilters = {}): Da
   }
 
   return results;
+}
+
+/**
+ * The value a `${name}` ref resolves to: the first one selected. For All that is the custom All value when the
+ * variable has one, else the first option.
+ */
+export function getFirstVariableValue({ current, options, allValue }: DataSourceVariableModel): string | undefined {
+  const value = Array.isArray(current?.value) ? current.value[0] : current?.value;
+  if (value !== ALL_VARIABLE_VALUE) {
+    return value;
+  }
+  if (allValue) {
+    return allValue;
+  }
+  return options.flatMap((option) => option.value).find((optionValue) => optionValue !== ALL_VARIABLE_VALUE);
 }
 
 /** The default instance of a type, else the first match (legacy `findByType`). */

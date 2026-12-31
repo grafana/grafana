@@ -14,6 +14,7 @@ import { getTemplateSrv } from '../templateSrv';
 
 import { getDataSourceCacheGeneration, subscribeToDataSourceCache } from './cacheGeneration';
 import { getDataSourceInstance } from './dataSource';
+import { getFirstVariableValue } from './listFilters';
 import { getDataSourceInstanceListItem } from './listItem';
 import { interpolateRef } from './resolveRef';
 import {
@@ -91,7 +92,7 @@ function filtersKey(filters: GetDataSourceInstanceListFilters | GetDataSourceLis
 }
 
 /**
- * With `variables`, the list holds a `${name}` entry per data source variable, built from the variable's current
+ * With `variables`, the list holds a `${name}` entry per data source variable, built from the variable's first
  * value. Neither the filters nor the cache change when that value changes, so the key is part of the fetch deps.
  */
 function dataSourceVariablesKey(filters: GetDataSourceInstanceListFilters | undefined): string {
@@ -102,7 +103,7 @@ function dataSourceVariablesKey(filters: GetDataSourceInstanceListFilters | unde
   return stableKey(
     variables
       .filter((variable) => variable.type === 'datasource')
-      .map((variable) => [variable.name, variable.current?.value])
+      .map((variable) => [variable.name, getFirstVariableValue(variable)])
   );
 }
 
