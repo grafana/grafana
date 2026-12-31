@@ -1,5 +1,7 @@
 // TODO: migrate tests below to the builder
 
+import type { Scale } from 'uplot';
+
 import { createTheme, ThresholdsMode } from '@grafana/data';
 import {
   GraphGradientMode,
@@ -13,6 +15,7 @@ import {
 } from '@grafana/schema';
 
 import { UPlotConfigBuilder } from './UPlotConfigBuilder';
+import { type ScaleProps } from './UPlotScaleBuilder';
 
 describe('UPlotConfigBuilder', () => {
   const darkTheme = createTheme();
@@ -66,86 +69,23 @@ describe('UPlotConfigBuilder', () => {
   });
 
   describe('scales config', () => {
-    it('allows scales configuration', () => {
+    // `distr` below is uPlot's own distribution code, which DISTR_MAP translates ScaleDistribution
+    // into: 1 linear, 2 ordinal, 3 log, 4 symlog (asinh).
+    const scaleOf = (props: Partial<ScaleProps>) => {
       const builder = new UPlotConfigBuilder();
-
-      builder.addScale({
-        scaleKey: 'scale-x',
-        orientation: ScaleOrientation.Horizontal,
-        direction: ScaleDirection.Right,
-        isTime: true,
-      });
 
       builder.addScale({
         scaleKey: 'scale-y',
         orientation: ScaleOrientation.Vertical,
         direction: ScaleDirection.Up,
         isTime: false,
+        ...props,
       });
 
-      expect(builder.getConfig()).toMatchInlineSnapshot(`
-        {
-          "axes": [],
-          "cursor": {
-            "drag": {
-              "setScale": false,
-            },
-            "focus": {
-              "prox": 30,
-            },
-            "points": {
-              "fill": [Function],
-              "size": [Function],
-              "stroke": [Function],
-              "width": [Function],
-            },
-          },
-          "focus": {
-            "alpha": 1,
-          },
-          "hooks": {},
-          "legend": {
-            "show": false,
-          },
-          "mode": 1,
-          "ms": 1,
-          "padding": [
-            [Function],
-            [Function],
-            [Function],
-            [Function],
-          ],
-          "scales": {
-            "scale-x": {
-              "auto": false,
-              "dir": 1,
-              "ori": 0,
-              "range": [Function],
-              "time": true,
-            },
-            "scale-y": {
-              "asinh": undefined,
-              "auto": true,
-              "dir": 1,
-              "distr": 1,
-              "log": undefined,
-              "ori": 1,
-              "range": [Function],
-              "time": false,
-            },
-          },
-          "select": undefined,
-          "series": [
-            {
-              "value": [Function],
-            },
-          ],
-          "tzDate": [Function],
-        }
-      `);
-    });
+      return builder.getConfig().scales!['scale-y']!;
+    };
 
-    it('prevents duplicate scales', () => {
+    it('keys each scale by its scaleKey and forwards orientation and direction independently', () => {
       const builder = new UPlotConfigBuilder();
 
       builder.addScale({
@@ -155,215 +95,143 @@ describe('UPlotConfigBuilder', () => {
         isTime: true,
       });
 
+      // a reversed y scale, so ori and dir hold different values and cannot be swapped unnoticed
       builder.addScale({
-        scaleKey: 'scale-x',
-        orientation: ScaleOrientation.Horizontal,
-        direction: ScaleDirection.Right,
+        scaleKey: 'scale-y',
+        orientation: ScaleOrientation.Vertical,
+        direction: ScaleDirection.Down,
         isTime: false,
       });
 
-      expect(Object.keys(builder.getConfig().scales!)).toHaveLength(1);
+      expect(builder.getConfig().scales).toEqual({
+        'scale-x': {
+          time: true,
+          auto: false,
+          ori: ScaleOrientation.Horizontal,
+          dir: ScaleDirection.Right,
+          range: expect.any(Function),
+        },
+        'scale-y': {
+          time: false,
+          auto: true,
+          ori: ScaleOrientation.Vertical,
+          dir: ScaleDirection.Down,
+          distr: 1,
+          range: expect.any(Function),
+        },
+      });
     });
 
-    describe('scale distribution', () => {
-      it('allows linear scale configuration', () => {
-        const builder = new UPlotConfigBuilder();
-
-        builder.addScale({
-          scaleKey: 'scale-y',
-          orientation: ScaleOrientation.Vertical,
-          direction: ScaleDirection.Up,
-          isTime: false,
-          distribution: ScaleDistribution.Linear,
-        });
-        expect(builder.getConfig()).toMatchInlineSnapshot(`
-          {
-            "axes": [],
-            "cursor": {
-              "drag": {
-                "setScale": false,
-              },
-              "focus": {
-                "prox": 30,
-              },
-              "points": {
-                "fill": [Function],
-                "size": [Function],
-                "stroke": [Function],
-                "width": [Function],
-              },
-            },
-            "focus": {
-              "alpha": 1,
-            },
-            "hooks": {},
-            "legend": {
-              "show": false,
-            },
-            "mode": 1,
-            "ms": 1,
-            "padding": [
-              [Function],
-              [Function],
-              [Function],
-              [Function],
-            ],
-            "scales": {
-              "scale-y": {
-                "asinh": undefined,
-                "auto": true,
-                "dir": 1,
-                "distr": 1,
-                "log": undefined,
-                "ori": 1,
-                "range": [Function],
-                "time": false,
-              },
-            },
-            "select": undefined,
-            "series": [
-              {
-                "value": [Function],
-              },
-            ],
-            "tzDate": [Function],
-          }
-        `);
+    it.each<{ desc: string; props: Partial<ScaleProps>; distr: Scale.Distr; log?: Scale.LogBase; asinh?: number }>([
+      { desc: 'a linear scale when no distribution is set', props: {}, distr: 1 },
+      { desc: 'a linear scale', props: { distribution: ScaleDistribution.Linear }, distr: 1 },
+      { desc: 'an ordinal scale', props: { distribution: ScaleDistribution.Ordinal }, distr: 2 },
+      {
+        desc: 'a log scale, base 10 by default',
+        props: { distribution: ScaleDistribution.Log },
+        distr: 3,
+        log: 10,
+      },
+      {
+        desc: 'a log scale with an explicit base',
+        props: { distribution: ScaleDistribution.Log, log: 2 },
+        distr: 3,
+        log: 2,
+      },
+      {
+        desc: 'a log scale, falling back to base 10 for a base uPlot cannot plot',
+        props: { distribution: ScaleDistribution.Log, log: 7 },
+        distr: 3,
+        log: 10,
+      },
+      {
+        desc: 'a symlog scale, base 10 with a linear threshold of 1 by default',
+        props: { distribution: ScaleDistribution.Symlog },
+        distr: 4,
+        log: 10,
+        asinh: 1,
+      },
+      {
+        desc: 'a symlog scale with an explicit base and linear threshold',
+        props: { distribution: ScaleDistribution.Symlog, log: 2, linearThreshold: 0.5 },
+        distr: 4,
+        log: 2,
+        asinh: 0.5,
+      },
+      {
+        desc: 'a symlog scale, falling back to a linear threshold of 1 when it is not positive',
+        props: { distribution: ScaleDistribution.Symlog, linearThreshold: 0 },
+        distr: 4,
+        log: 10,
+        asinh: 1,
+      },
+    ])('builds $desc', ({ props, distr, log, asinh }) => {
+      expect(scaleOf(props)).toEqual({
+        time: false,
+        auto: true,
+        ori: ScaleOrientation.Vertical,
+        dir: ScaleDirection.Up,
+        range: expect.any(Function),
+        distr,
+        log,
+        asinh,
       });
-      describe('logarithmic scale', () => {
-        it('defaults to log2', () => {
-          const builder = new UPlotConfigBuilder();
+    });
 
-          builder.addScale({
-            scaleKey: 'scale-y',
-            orientation: ScaleOrientation.Vertical,
-            direction: ScaleDirection.Up,
-            isTime: false,
-            distribution: ScaleDistribution.Linear,
-          });
-
-          expect(builder.getConfig()).toMatchInlineSnapshot(`
-            {
-              "axes": [],
-              "cursor": {
-                "drag": {
-                  "setScale": false,
-                },
-                "focus": {
-                  "prox": 30,
-                },
-                "points": {
-                  "fill": [Function],
-                  "size": [Function],
-                  "stroke": [Function],
-                  "width": [Function],
-                },
-              },
-              "focus": {
-                "alpha": 1,
-              },
-              "hooks": {},
-              "legend": {
-                "show": false,
-              },
-              "mode": 1,
-              "ms": 1,
-              "padding": [
-                [Function],
-                [Function],
-                [Function],
-                [Function],
-              ],
-              "scales": {
-                "scale-y": {
-                  "asinh": undefined,
-                  "auto": true,
-                  "dir": 1,
-                  "distr": 1,
-                  "log": undefined,
-                  "ori": 1,
-                  "range": [Function],
-                  "time": false,
-                },
-              },
-              "select": undefined,
-              "series": [
-                {
-                  "value": [Function],
-                },
-              ],
-              "tzDate": [Function],
-            }
-          `);
-        });
-
-        it('allows custom log configuration', () => {
-          const builder = new UPlotConfigBuilder();
-
-          builder.addScale({
-            scaleKey: 'scale-y',
-            orientation: ScaleOrientation.Vertical,
-            direction: ScaleDirection.Up,
-            isTime: false,
-            distribution: ScaleDistribution.Linear,
-            log: 10,
-          });
-
-          expect(builder.getConfig()).toMatchInlineSnapshot(`
-            {
-              "axes": [],
-              "cursor": {
-                "drag": {
-                  "setScale": false,
-                },
-                "focus": {
-                  "prox": 30,
-                },
-                "points": {
-                  "fill": [Function],
-                  "size": [Function],
-                  "stroke": [Function],
-                  "width": [Function],
-                },
-              },
-              "focus": {
-                "alpha": 1,
-              },
-              "hooks": {},
-              "legend": {
-                "show": false,
-              },
-              "mode": 1,
-              "ms": 1,
-              "padding": [
-                [Function],
-                [Function],
-                [Function],
-                [Function],
-              ],
-              "scales": {
-                "scale-y": {
-                  "asinh": undefined,
-                  "auto": true,
-                  "dir": 1,
-                  "distr": 1,
-                  "log": undefined,
-                  "ori": 1,
-                  "range": [Function],
-                  "time": false,
-                },
-              },
-              "select": undefined,
-              "series": [
-                {
-                  "value": [Function],
-                },
-              ],
-              "tzDate": [Function],
-            }
-          `);
-        });
+    it('leaves distr, log and asinh off a time scale, whatever distribution is asked for', () => {
+      expect(scaleOf({ isTime: true, distribution: ScaleDistribution.Log, log: 2 })).toEqual({
+        time: true,
+        auto: false,
+        ori: ScaleOrientation.Vertical,
+        dir: ScaleDirection.Up,
+        range: expect.any(Function),
       });
+    });
+
+    it('keeps the first scale when a key is added twice, merging only the widest min and max', () => {
+      const builder = new UPlotConfigBuilder();
+
+      builder.addScale({
+        scaleKey: 'scale-y',
+        orientation: ScaleOrientation.Vertical,
+        direction: ScaleDirection.Up,
+        isTime: false,
+        min: -10,
+        max: 10,
+      });
+
+      builder.addScale({
+        scaleKey: 'scale-y',
+        orientation: ScaleOrientation.Horizontal,
+        direction: ScaleDirection.Down,
+        isTime: true,
+        distribution: ScaleDistribution.Log,
+        min: -50,
+        max: 5,
+      });
+
+      // the second call's orientation, direction, isTime and distribution are all discarded
+      expect(builder.getConfig().scales).toEqual({
+        'scale-y': {
+          time: false,
+          auto: false,
+          ori: ScaleOrientation.Vertical,
+          dir: ScaleDirection.Up,
+          distr: 1,
+          range: expect.any(Function),
+        },
+      });
+
+      const scale = builder.getConfig().scales!['scale-y']!;
+      const { range } = scale;
+      if (typeof range !== 'function') {
+        throw new Error(`expected scale.range to be a range function, got ${typeof range}`);
+      }
+
+      // uPlot asks range() for the axis limits; the merged hard limits take the lowest min and the
+      // highest max of the two calls, and override the data bounds uPlot passes in.
+      const plot = { scales: { 'scale-y': scale } } as unknown as Parameters<typeof range>[0];
+      expect(range(plot, -999, 999, 'scale-y')).toEqual([-50, 10]);
     });
   });
 
