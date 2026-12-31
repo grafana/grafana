@@ -37,7 +37,7 @@ func TestIntegrationLibraryElementPermissions(t *testing.T) {
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), env.Cfg, quotaService)
 	require.NoError(t, err)
 
@@ -165,7 +165,7 @@ func TestIntegrationLibraryElementGranularPermissions(t *testing.T) {
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), env.Cfg, quotaService)
 	require.NoError(t, err)
 
@@ -287,7 +287,7 @@ func TestIntegrationLibraryElementNameRouteRequiresReadPermission(t *testing.T) 
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), env.Cfg, quotaService)
 	require.NoError(t, err)
 
@@ -458,7 +458,7 @@ func createUserInOrg(t *testing.T, db db.DB, cfg *setting.Cfg, cmd user.CreateUs
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(db), cfgProvider)
+	quotaService := quotaimpl.ProvideService(legacysql.NewDatabaseProvider(db), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(db), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(
