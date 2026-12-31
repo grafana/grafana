@@ -75,16 +75,20 @@ export const StatPanel = memo(
         });
 
         const change = input && getComparisonContent(input, comparison.value, getComparisonLabels());
-        const badge = change && (
-          <ComparisonBadge
-            content={change}
-            color={comparisonColor}
-            appearance={colors.filled ? colors.badge : undefined}
-            size={size}
-            showBasis={comparison.form === 'full'}
-            inline={size !== 'large'}
-          />
-        );
+        const showBasis = comparison.form === 'full';
+        const renderBadge =
+          change &&
+          ((badgeHeight?: number) => (
+            <ComparisonBadge
+              content={change}
+              color={comparisonColor}
+              appearance={colors.filled ? colors.badge : undefined}
+              size={size}
+              height={badgeHeight}
+              showBasis={showBasis}
+              inline={size !== 'large'}
+            />
+          ));
         const renderChart =
           sparkline &&
           ((box: ChartBox) => (
@@ -113,7 +117,7 @@ export const StatPanel = memo(
               height={height}
               onClick={openMenu}
               className={targetClassName}
-              badge={badge}
+              badge={renderBadge?.()}
               badgeText={change?.badgeText}
               renderChart={renderChart}
             />
@@ -134,8 +138,10 @@ export const StatPanel = memo(
             colors={colors}
             onClick={openMenu}
             className={targetClassName}
+            fit={count <= 1}
+            comparisonText={change && { badge: change.badgeText, basis: showBasis ? change.basisText : undefined }}
             renderChart={renderChart}
-            comparison={badge}
+            comparison={renderBadge}
           />
         );
       },

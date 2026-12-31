@@ -65,6 +65,16 @@ describe('ComparisonBadge', () => {
     expect(getComputedStyle(screen.getByTestId('stat-comparison-badge')).height).toBe('20px');
   });
 
+  it('sizes the icon, text and spacing from the badge height', () => {
+    render(<ComparisonBadge content={content} color="#73BF69" size="medium" height={27} showBasis />);
+
+    const badge = screen.getByTestId('stat-comparison-badge');
+    expect(getComputedStyle(badge)).toMatchObject({ height: '27px', fontSize: '19px', padding: '0px 6px', gap: '4px' });
+    expect(getComputedStyle(badge.parentElement!)).toMatchObject({ marginTop: '4px', gap: '8px' });
+    expect(getComputedStyle(screen.getByRole('img', { name: 'Up' }))).toMatchObject({ width: '14px', height: '14px' });
+    expect(getComputedStyle(screen.getByText('over 7d')).fontSize).toBe('19px');
+  });
+
   it('colors the icon with the given color and keeps the text neutral', () => {
     render(<ComparisonBadge content={content} color="#73BF69" size="medium" showBasis={false} />);
 
