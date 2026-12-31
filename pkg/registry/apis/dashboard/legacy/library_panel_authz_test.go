@@ -115,7 +115,7 @@ func TestIntegrationLibraryPanelMigrationChecksPermissions(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
-			var names []string
+			names := make([]string, 0, len(stream.requests))
 			for _, req := range stream.requests {
 				require.Equal(t, "org-7", req.Key.Namespace)
 				names = append(names, req.Key.Name)
