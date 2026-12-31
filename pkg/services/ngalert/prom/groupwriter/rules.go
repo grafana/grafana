@@ -12,7 +12,10 @@ import (
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	folders "github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/prom"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning/validation"
@@ -166,6 +169,11 @@ func (w *Writer) dryRun(ctx context.Context, c *clients, orgID int64, g *models.
 		}
 		deleted[e.obj.GetName()] = true
 	}
+	if len(ch.deletes) > 0 {
+		if err := w.authorizeDelete(ctx, g.FolderUID); err != nil {
+			return fmt.Errorf("delete rules of group %q: %w", g.Title, err)
+		}
+	}
 	for _, u := range ch.updates {
 		if err := update(ctx, c, u.existing, u.desired, true); err != nil {
 			return fmt.Errorf("update rule %q of group %q: %w", u.desired.obj.GetName(), g.Title, err)
@@ -175,14 +183,66 @@ func (w *Writer) dryRun(ctx context.Context, c *clients, orgID int64, g *models.
 		// A rule that changes kind keeps its UID, which the other kind holds until the rule is deleted.
 		// Both kinds share UIDs, so the create is checked under a stand-in UID.
 		if deleted[d.obj.GetName()] {
-			d = rule{kind: d.kind, obj: d.obj.Copy()}
-			d.obj.SetName(prom.StableUUID("dry-run|" + d.obj.GetName()).String())
+			d = standIn(d)
 		}
-		if err := create(ctx, c, d, true); err != nil {
+		err := w.create(ctx, c, orgID, d, true)
+		if apierrors.IsForbidden(err) {
+			err = w.dryRunFolderMove(ctx, c, orgID, d, manager, err)
+		}
+		if err != nil {
 			return fmt.Errorf("create rule %q of group %q: %w", d.obj.GetName(), g.Title, err)
 		}
 	}
 	return nil
+}
+
+// standIn returns a copy of the rule with a UID that isn't in use.
+func standIn(r rule) rule {
+	r.obj = r.obj.Copy()
+	r.obj.SetName(prom.StableUUID("dry-run|" + r.obj.GetName()).String())
+	return r
+}
+
+// dryRunFolderMove checks a rule that moves here from another folder. Admission rejects moving it while
+// it belongs to a sequence, but the real write first releases it from its old group's sequence. The rule
+// is then checked as a delete from the old folder and a create in the new one. For any other rule it
+// returns rejected, the error from the plain dry run.
+func (w *Writer) dryRunFolderMove(ctx context.Context, c *clients, orgID int64, d rule, manager utils.ManagerProperties, rejected error) error {
+	existing, err := c.rules[d.kind.Kind()].Get(ctx, d.id(c.namespace))
+	if err != nil {
+		return rejected
+	}
+	oldGroup := groupOf(existing)
+	if oldGroup.FolderUID == groupOf(d.obj).FolderUID {
+		return rejected
+	}
+	if seq, err := getSequence(ctx, c, orgID, oldGroup); err != nil || !hasMember(seq, d.obj.GetName()) {
+		return rejected
+	}
+	if err := canDelete(rule{kind: d.kind, obj: existing}, manager); err != nil {
+		return err
+	}
+	if err := w.authorizeDelete(ctx, oldGroup.FolderUID); err != nil {
+		return err
+	}
+	return w.create(ctx, c, orgID, standIn(d), true)
+}
+
+// authorizeDelete checks that the user may delete rules in the folder. Storage checks it again for each
+// delete, but by then the rules have left the group's sequence. A user who can write all rules doesn't
+// need access to the folder, as in storage.
+func (w *Writer) authorizeDelete(ctx context.Context, folderUID string) error {
+	user, err := identity.GetRequester(ctx)
+	if err != nil {
+		return err
+	}
+	return w.authz.HasAccessOrError(ctx, user, accesscontrol.EvalAny(
+		accesscontrol.EvalPermission(accesscontrol.ActionAlertingProvisioningWrite),
+		accesscontrol.EvalPermission(accesscontrol.ActionAlertingRulesProvisioningWrite),
+		accesscontrol.EvalPermission(accesscontrol.ActionAlertingRuleDelete, folders.ScopeFoldersProvider.GetResourceScopeUID(folderUID)),
+	), func() string {
+		return fmt.Sprintf("delete alert rules that belong to folder %s", folderUID)
+	})
 }
 
 // writeRules makes the group's rules match g. Deletes go first, then updates, then creates.
@@ -202,7 +262,7 @@ func (w *Writer) writeRules(ctx context.Context, c *clients, orgID int64, g *mod
 		}
 	}
 	for _, d := range ch.creates {
-		if err := create(ctx, c, d, false); err != nil {
+		if err := w.create(ctx, c, orgID, d, false); err != nil {
 			return fmt.Errorf("create rule %q of group %q: %w", d.obj.GetName(), g.Title, err)
 		}
 	}
@@ -288,8 +348,9 @@ func update(ctx context.Context, c *clients, existing resource.Object, d rule, d
 }
 
 // create creates the rule. A rule with the same UID can already exist in another group, when its UID
-// is set explicitly rather than derived from its position, and is then moved into this group.
-func create(ctx context.Context, c *clients, d rule, dryRun bool) error {
+// is set explicitly rather than derived from its position, and is then moved into this group. Its old
+// group may not be in the import, so the rule is released from that group's sequence here.
+func (w *Writer) create(ctx context.Context, c *clients, orgID int64, d rule, dryRun bool) error {
 	client := c.rules[d.kind.Kind()]
 	_, err := client.Create(ctx, d.id(c.namespace), d.obj, resource.CreateOptions{DryRun: dryRun})
 	if !apierrors.IsAlreadyExists(err) && !apierrors.IsConflict(err) {
@@ -297,7 +358,16 @@ func create(ctx context.Context, c *clients, d rule, dryRun bool) error {
 	}
 	existing, getErr := client.Get(ctx, d.id(c.namespace))
 	if getErr != nil {
+		if !apierrors.IsNotFound(getErr) {
+			w.log.FromContext(ctx).Warn("Failed to look up the rule that already has the UID", "rule_uid", d.obj.GetName(), "kind", d.kind.Kind(), "error", getErr)
+		}
 		return err
+	}
+	if !dryRun {
+		oldGroup := groupOf(existing)
+		if err := releaseRule(ctx, c, orgID, oldGroup, d.obj.GetName()); err != nil {
+			return fmt.Errorf("remove the rule from the rule sequence of group %q: %w", oldGroup.Title, err)
+		}
 	}
 	return update(ctx, c, existing, d, dryRun)
 }

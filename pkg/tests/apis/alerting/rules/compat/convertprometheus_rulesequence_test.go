@@ -310,6 +310,114 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 		require.Len(t, alertsIn(t, group.Name), 1)
 	})
 
+	// sequencesOf returns the names of the sequences that hold the alert rule.
+	sequencesOf := func(t *testing.T, uid string) []string {
+		t.Helper()
+		seqs, err := seqClient.List(t.Context(), v1.ListOptions{})
+		require.NoError(t, err)
+		var names []string
+		for _, seq := range seqs.Items {
+			for _, ref := range seq.Spec.AlertingRules {
+				if string(ref.Name) == uid {
+					names = append(names, seq.Name)
+				}
+			}
+		}
+		return names
+	}
+
+	t.Run("a rule with an explicit UID moves between groups of one import", func(t *testing.T) {
+		recording := apimodels.PrometheusRule{Record: "other", Expr: "vector(1)"}
+		for name, tc := range map[string]struct {
+			// The rule moves from the source group, in namespace "from-<name>", to the destination.
+			sameNamespace, sourceFirst, sourceEmpty bool
+		}{
+			"earlier":        {sameNamespace: true},
+			"later":          {sameNamespace: true, sourceFirst: true},
+			"emptied":        {sameNamespace: true, sourceEmpty: true},
+			"folder":         {},
+			"folder-emptied": {sourceEmpty: true},
+		} {
+			t.Run(name, func(t *testing.T) {
+				pinned := apimodels.PrometheusRule{Alert: "Moved", Expr: "vector(1) > 0", Labels: map[string]string{"__grafana_alert_rule_uid__": "moved-" + name}}
+				group := func(name string, rules ...apimodels.PrometheusRule) apimodels.PrometheusRuleGroup {
+					return apimodels.PrometheusRuleGroup{Name: name, Interval: prom_model.Duration(time.Minute), Rules: rules}
+				}
+				from, to := "from-"+name, "to-"+name
+				if tc.sameNamespace {
+					to = from
+				}
+				_, status, body := legacyClient.RawConvertPrometheusPostRuleGroups(t, dsUID, map[string][]apimodels.PrometheusRuleGroup{from: {group("source", recording, pinned)}}, nil)
+				require.Equal(t, http.StatusAccepted, status, body)
+
+				source := group("source", recording)
+				if tc.sourceEmpty {
+					source.Rules = nil
+				}
+				namespaces := map[string][]apimodels.PrometheusRuleGroup{}
+				if tc.sourceFirst {
+					namespaces[from] = append(namespaces[from], source)
+				}
+				namespaces[to] = append(namespaces[to], group("destination", recording, pinned))
+				if !tc.sourceFirst {
+					namespaces[from] = append(namespaces[from], source)
+				}
+				_, status, body = legacyClient.RawConvertPrometheusPostRuleGroups(t, dsUID, namespaces, nil)
+				require.Equal(t, http.StatusAccepted, status, body)
+
+				moved, err := alertClient.Get(t.Context(), "moved-"+name, v1.GetOptions{})
+				require.NoError(t, err)
+				require.Equal(t, "destination", moved.Labels[v1beta1.GroupLabelKey])
+
+				require.Equal(t, []string{groupwriter.SequenceUID(helper.Org1.OrgID, moved.Annotations[v1beta1.FolderAnnotationKey], "destination")}, sequencesOf(t, moved.Name))
+			})
+		}
+	})
+
+	t.Run("a rule with an explicit UID moves in separate requests", func(t *testing.T) {
+		recording := apimodels.PrometheusRule{Record: "other", Expr: "vector(1)"}
+		for name, namespace := range map[string]string{"within a folder": "separate-a", "between folders": "separate-b"} {
+			t.Run(name, func(t *testing.T) {
+				uid := "moved-" + namespace
+				pinned := apimodels.PrometheusRule{Alert: "Moved", Expr: "vector(1) > 0", Labels: map[string]string{"__grafana_alert_rule_uid__": uid}}
+				source := apimodels.PrometheusRuleGroup{Name: "source", Rules: []apimodels.PrometheusRule{recording, pinned}}
+				destination := apimodels.PrometheusRuleGroup{Name: "destination", Rules: []apimodels.PrometheusRule{recording, pinned}}
+				from, to := "separate-a", namespace
+				_, status, body := legacyClient.RawConvertPrometheusPostRuleGroup(t, from, dsUID, source, nil)
+				require.Equal(t, http.StatusAccepted, status, body)
+
+				// mimirtool creates the new group before it deletes the old one, and doesn't send the new
+				// group again if its rules were stored.
+				_, status, body = legacyClient.RawConvertPrometheusPostRuleGroup(t, to, dsUID, destination, nil)
+				require.Equal(t, http.StatusAccepted, status, body)
+				_, status, body = legacyClient.RawConvertPrometheusDeleteRuleGroup(t, from, source.Name, nil)
+				require.Equal(t, http.StatusAccepted, status, body)
+
+				moved, err := alertClient.Get(t.Context(), uid, v1.GetOptions{})
+				require.NoError(t, err)
+				require.Equal(t, destination.Name, moved.Labels[v1beta1.GroupLabelKey])
+				require.Equal(t, []string{groupwriter.SequenceUID(helper.Org1.OrgID, moved.Annotations[v1beta1.FolderAnnotationKey], destination.Name)}, sequencesOf(t, uid))
+			})
+		}
+	})
+
+	t.Run("the last group of an import keeps a UID that two groups use", func(t *testing.T) {
+		recording := apimodels.PrometheusRule{Record: "other", Expr: "vector(1)"}
+		pinned := apimodels.PrometheusRule{Alert: "Shared", Expr: "vector(1) > 0", Labels: map[string]string{"__grafana_alert_rule_uid__": "shared"}}
+		groups := map[string][]apimodels.PrometheusRuleGroup{"shared": {
+			{Name: "first", Rules: []apimodels.PrometheusRule{recording, pinned}},
+			{Name: "last", Rules: []apimodels.PrometheusRule{recording, pinned}},
+		}}
+		for range 2 {
+			_, status, body := legacyClient.RawConvertPrometheusPostRuleGroups(t, dsUID, groups, nil)
+			require.Equal(t, http.StatusAccepted, status, body)
+			shared, err := alertClient.Get(t.Context(), "shared", v1.GetOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "last", shared.Labels[v1beta1.GroupLabelKey])
+			require.Equal(t, []string{groupwriter.SequenceUID(helper.Org1.OrgID, shared.Annotations[v1beta1.FolderAnnotationKey], "last")}, sequencesOf(t, "shared"))
+		}
+	})
+
 	t.Run("a rule with an explicit UID moves between groups that both have a sequence", func(t *testing.T) {
 		pinned := apimodels.PrometheusRule{Record: "pinned", Expr: "vector(1)", Labels: map[string]string{"__grafana_alert_rule_uid__": "pinned-recording"}}
 		other := apimodels.PrometheusRule{Record: "other", Expr: "vector(2)"}
@@ -317,18 +425,31 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 		destination := apimodels.PrometheusRuleGroup{Name: "move-destination", Rules: []apimodels.PrometheusRule{pinned, other}}
 		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, source, nil))
 
-		// Importing the destination first fails while the source's sequence still holds the rule. Once
-		// the source no longer has it, the destination imports.
-		_ = importGroup(t, legacyClient, destination, nil)
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, destination, nil))
+		requireInSync(t, destination.Name)
+		requireInSync(t, source.Name)
+
 		source.Rules = []apimodels.PrometheusRule{other}
 		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, source, nil))
-		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, destination, nil))
 
 		moved, err := recClient.Get(t.Context(), "pinned-recording", v1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, destination.Name, moved.Labels[v1beta1.GroupLabelKey])
 		requireInSync(t, destination.Name)
 		requireInSync(t, source.Name)
+	})
+
+	t.Run("a re-import that drops a rule the user can't delete writes nothing", func(t *testing.T) {
+		group := recordAndAlert("denied-delete")
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, nil))
+		before := sequenceOf(t, group.Name)
+
+		withoutAlert := group
+		withoutAlert.Rules = group.Rules[:1]
+		require.Equal(t, http.StatusForbidden, importGroup(t, folderWriter, withoutAlert, nil))
+
+		require.Equal(t, before.Spec, sequenceOf(t, group.Name).Spec)
+		require.Len(t, alertsIn(t, group.Name), 1)
 	})
 
 	t.Run("a sequence whose rules were deleted outside the rules API can be deleted", func(t *testing.T) {
@@ -347,11 +468,21 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 
 	t.Run("a managed group can be imported again as editable", func(t *testing.T) {
 		group := recordAndAlert("managed-to-editable")
+		editable := map[string]string{disableProvenanceHeader: "true"}
 		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, nil))
-		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, map[string]string{disableProvenanceHeader: "true"}))
-		for _, r := range alertsIn(t, group.Name) {
-			require.Empty(t, r.GetProvenanceStatus())
-		}
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, editable))
+
+		alerts, recordings := alertsIn(t, group.Name), recordingIn(t, group.Name)
+		require.Len(t, alerts, 1)
+		require.Len(t, recordings, 1)
+		require.Empty(t, alerts[0].GetProvenanceStatus())
+		require.Empty(t, recordings[0].GetProvenanceStatus())
+		require.NotContains(t, alerts[0].Annotations, v1beta1.PrometheusRuleDefinitionAnnotationKey)
+		require.NotContains(t, recordings[0].Annotations, v1beta1.PrometheusRuleDefinitionAnnotationKey)
+
+		require.Equal(t, http.StatusAccepted, importGroup(t, legacyClient, group, editable))
+		require.Equal(t, alerts[0].ResourceVersion, alertsIn(t, group.Name)[0].ResourceVersion, "an identical re-import writes nothing")
+		require.Equal(t, recordings[0].ResourceVersion, recordingIn(t, group.Name)[0].ResourceVersion, "an identical re-import writes nothing")
 	})
 
 	t.Run("deleting the namespace deletes its converted rules", func(t *testing.T) {

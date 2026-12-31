@@ -2118,7 +2118,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 	if options.groupClients != nil {
 		*options.groupClients = clients
 	}
-	groups := groupwriter.NewWriter(clients, func(int64) string { return "default" })
+	groups := groupwriter.NewWriter(clients, func(int64) string { return "default" }, options.fakeAccessControlRuleService)
 
 	srv := NewConvertPrometheusSrv(cfg, log.NewNopLogger(), ruleStore, dsCache, alertRuleService, options.featureToggles, options.alertmanager, nil, options.rulerSync, groups, options.requests)
 
@@ -2128,13 +2128,15 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 func createRequestCtx() *contextmodel.ReqContext {
 	req := httptest.NewRequest("GET", "http://localhost", nil)
 	req.Header.Set(datasourceUIDHeader, existingDSUID)
+	signedInUser := &user.SignedInUser{OrgID: 1}
+	req = req.WithContext(identity.WithRequester(req.Context(), signedInUser))
 
 	return &contextmodel.ReqContext{
 		Context: &web.Context{
 			Req:  req,
 			Resp: web.NewResponseWriter("GET", httptest.NewRecorder()),
 		},
-		SignedInUser: &user.SignedInUser{OrgID: 1},
+		SignedInUser: signedInUser,
 	}
 }
 
@@ -3110,6 +3112,24 @@ func TestRouteConvertPrometheusProvisioningQualityEnforcement(t *testing.T) {
 	unchanged := rulesInGroup(t, ruleStore)
 	require.Len(t, unchanged, 1)
 	require.Equal(t, stored.Title, unchanged[0].Title)
+}
+
+func TestRouteConvertPrometheusRejectsDuplicateUIDs(t *testing.T) {
+	srv, _, ruleStore := createConvertPrometheusSrv(t)
+	pinned := map[string]string{"__grafana_alert_rule_uid__": "pinned"}
+
+	resp := srv.RouteConvertPrometheusPostRuleGroup(createRequestCtx(), "namespace", apimodels.PrometheusRuleGroup{
+		Name:     "group",
+		Interval: prommodel.Duration(time.Minute),
+		Rules: []apimodels.PrometheusRule{
+			{Alert: "A", Expr: "vector(1) > 0", Labels: pinned},
+			{Alert: "B", Expr: "vector(2) > 0", Labels: pinned},
+		},
+	})
+
+	require.Equal(t, http.StatusBadRequest, resp.Status(), string(resp.Body()))
+	require.Contains(t, string(resp.Body()), "pinned")
+	require.Empty(t, rulesInGroup(t, ruleStore))
 }
 
 func TestRouteConvertPrometheusRuleSequences(t *testing.T) {

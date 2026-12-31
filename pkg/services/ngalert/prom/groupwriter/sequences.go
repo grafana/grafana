@@ -2,7 +2,9 @@ package groupwriter
 
 import (
 	"context"
+	"fmt"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/resource"
@@ -17,7 +19,7 @@ import (
 // trimSequence removes the rules that the group no longer contains, as the same kind, from its sequence.
 // A rule UID is derived from the rule's position, so a re-import can turn it into the other kind.
 func (w *Writer) trimSequence(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup) error {
-	seq, err := c.sequences.Get(ctx, resource.Identifier{Namespace: c.namespace, Name: SequenceUID(orgID, g.FolderUID, g.Title)})
+	seq, err := getSequence(ctx, c, orgID, g)
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
@@ -25,17 +27,50 @@ func (w *Writer) trimSequence(ctx context.Context, c *clients, orgID int64, g *m
 		return err
 	}
 	recording, alerting := refs(g)
-	keptRecording := intersect(seq.Spec.RecordingRules, recording)
-	keptAlerting := intersect(seq.Spec.AlertRules, alerting)
-	if len(keptRecording) == len(seq.Spec.RecordingRules) && len(keptAlerting) == len(seq.Spec.AlertRules) {
+	return keepMembers(ctx, c, seq, intersect(seq.Spec.RecordingRules, recording), intersect(seq.Spec.AlertRules, alerting))
+}
+
+// releaseRule removes the rule from the group's sequence.
+func releaseRule(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, uid string) error {
+	seq, err := getSequence(ctx, c, orgID, g)
+	if apierrors.IsNotFound(err) {
 		return nil
 	}
-	if len(keptRecording) == 0 {
+	if err != nil {
+		return err
+	}
+	return keepMembers(ctx, c, seq, without(seq.Spec.RecordingRules, uid), without(seq.Spec.AlertRules, uid))
+}
+
+// keepMembers removes the sequence's other members. A sequence without recording rules is deleted.
+func keepMembers(ctx context.Context, c *clients, seq *v1beta1.RuleSequence, recording, alerting []v1beta1.RuleSequenceRuleRef) error {
+	if len(recording) == len(seq.Spec.RecordingRules) && len(alerting) == len(seq.Spec.AlertRules) {
+		return nil
+	}
+	if len(recording) == 0 {
 		return deleteSequence(ctx, c, seq.Name)
 	}
-	seq.Spec.RecordingRules, seq.Spec.AlertRules = keptRecording, keptAlerting
-	_, err = c.sequences.Update(ctx, seq, resource.UpdateOptions{ResourceVersion: seq.ResourceVersion})
+	seq.Spec.RecordingRules, seq.Spec.AlertRules = recording, alerting
+	_, err := c.sequences.Update(ctx, seq, resource.UpdateOptions{ResourceVersion: seq.ResourceVersion})
 	return err
+}
+
+func hasMember(seq *v1beta1.RuleSequence, uid string) bool {
+	ref := v1beta1.RuleSequenceRuleRef{Name: v1beta1.RuleSequenceRuleUID(uid)}
+	return slices.Contains(seq.Spec.RecordingRules, ref) || slices.Contains(seq.Spec.AlertRules, ref)
+}
+
+func without(refs []v1beta1.RuleSequenceRuleRef, uid string) []v1beta1.RuleSequenceRuleRef {
+	ref := v1beta1.RuleSequenceRuleRef{Name: v1beta1.RuleSequenceRuleUID(uid)}
+	return slices.DeleteFunc(slices.Clone(refs), func(r v1beta1.RuleSequenceRuleRef) bool { return r == ref })
+}
+
+// groupOf returns the group that the stored rule belongs to, without its rules.
+func groupOf(obj resource.Object) *models.AlertRuleGroup {
+	return &models.AlertRuleGroup{
+		FolderUID: obj.GetAnnotations()[v1beta1.FolderAnnotationKey],
+		Title:     obj.GetLabels()[v1beta1.GroupLabelKey],
+	}
 }
 
 func (w *Writer) reconcileSequence(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, provenance models.Provenance) error {
@@ -51,7 +86,7 @@ func (w *Writer) reconcileSequence(ctx context.Context, c *clients, orgID int64,
 		AlertRules:     alerting,
 	}
 
-	seq, err := c.sequences.Get(ctx, resource.Identifier{Namespace: c.namespace, Name: name})
+	seq, err := getSequence(ctx, c, orgID, g)
 	if apierrors.IsNotFound(err) {
 		seq = &v1beta1.RuleSequence{
 			ObjectMeta: metav1.ObjectMeta{
@@ -79,6 +114,18 @@ func (w *Writer) reconcileSequence(ctx context.Context, c *clients, orgID int64,
 	}
 	_, err = c.sequences.Update(ctx, seq, resource.UpdateOptions{ResourceVersion: seq.ResourceVersion})
 	return err
+}
+
+// getSequence returns a conflict if the group's sequence is being deleted, since writes to it would be lost.
+func getSequence(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup) (*v1beta1.RuleSequence, error) {
+	seq, err := c.sequences.Get(ctx, resource.Identifier{Namespace: c.namespace, Name: SequenceUID(orgID, g.FolderUID, g.Title)})
+	if err != nil {
+		return nil, err
+	}
+	if seq.GetDeletionTimestamp() != nil {
+		return nil, apierrors.NewApplyConflict(nil, fmt.Sprintf("group %q is still being deleted, try again", g.Title))
+	}
+	return seq, nil
 }
 
 func deleteSequence(ctx context.Context, c *clients, name string) error {

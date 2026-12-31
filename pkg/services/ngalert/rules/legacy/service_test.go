@@ -200,6 +200,46 @@ func TestUpdateAlertRuleGroupInterval(t *testing.T) {
 	})
 }
 
+func TestUpdateAlertRuleMetadata(t *testing.T) {
+	editorSettings := models.EditorSettings{SimplifiedQueryAndExpressionsSection: true}
+	stored := models.RuleGen.GenerateRef()
+	stored.NotificationSettings = nil
+	stored.Metadata = models.AlertRuleMetadata{
+		EditorSettings:      editorSettings,
+		PrometheusStyleRule: &models.PrometheusStyleRule{OriginalRuleDefinition: "old"},
+	}
+
+	for authzName, authz := range map[string]ruleAccessControlService{
+		"a user who can write all rules":  fakeUpdateAuthz{},
+		"a user who can write some rules": fakeScopedUpdateAuthz{},
+	} {
+		for name, definition := range map[string]*models.PrometheusStyleRule{
+			"replaces the Prometheus definition": {OriginalRuleDefinition: "new"},
+			"removes the Prometheus definition":  nil,
+		} {
+			t.Run(authzName+" "+name+" and keeps the editor settings", func(t *testing.T) {
+				store := fakes.NewRuleStore(t)
+				store.Rules[stored.OrgID] = []*models.AlertRule{stored.Copy()}
+				var persisted *models.AlertRule
+				store.Hook = func(cmd any) error {
+					if updates, ok := cmd.([]models.UpdateRule); ok {
+						persisted = updates[0].New.Copy()
+					}
+					return nil
+				}
+				updated := stored.Copy()
+				updated.Metadata = models.AlertRuleMetadata{PrometheusStyleRule: definition}
+
+				service := &legacyRuleService{ruleStore: store, provenanceStore: fakes.NewFakeProvisioningStore(), xact: store, authz: authz}
+				_, err := service.UpdateAlertRule(t.Context(), &user.SignedInUser{OrgID: stored.OrgID}, *updated, utils.ManagerProperties{}, WriteOptions{})
+				require.NoError(t, err)
+				require.NotNil(t, persisted)
+				require.Equal(t, models.AlertRuleMetadata{EditorSettings: editorSettings, PrometheusStyleRule: definition}, persisted.Metadata)
+			})
+		}
+	}
+}
+
 func TestUpdateAlertRulePause(t *testing.T) {
 	stored := models.RuleGen.With(models.RuleMuts.WithIsPaused(false)).GenerateRef()
 	stored.NotificationSettings = nil

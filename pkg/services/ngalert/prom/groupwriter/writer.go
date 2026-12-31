@@ -10,9 +10,13 @@ import (
 	"fmt"
 
 	"github.com/grafana/grafana-app-sdk/resource"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
@@ -26,17 +30,26 @@ type GroupKey struct {
 	Title     string
 }
 
+// AccessControl checks the user's permissions.
+type AccessControl interface {
+	HasAccessOrError(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator, action func() string) error
+}
+
 // Writer writes converted rule groups and their rule sequences. Everything is written with the
 // identity in the context, so the caller's permissions apply.
 type Writer struct {
 	clients   resource.ClientGenerator
 	namespace request.NamespaceMapper
+	authz     AccessControl
+	log       log.Logger
 }
 
-func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapper) *Writer {
+func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapper, authz AccessControl) *Writer {
 	return &Writer{
 		clients:   clients,
 		namespace: namespace,
+		authz:     authz,
+		log:       log.New("ngalert.groupwriter"),
 	}
 }
 
@@ -84,6 +97,11 @@ func (w *Writer) ReplaceGroups(ctx context.Context, orgID int64, groups []*model
 		return err
 	}
 	for _, g := range groups {
+		if err := validateUniqueUIDs(g); err != nil {
+			return err
+		}
+	}
+	for _, g := range groups {
 		if err := w.dryRun(ctx, c, orgID, g, manager, message); err != nil {
 			return err
 		}
@@ -102,6 +120,20 @@ func (w *Writer) ReplaceGroups(ctx context.Context, orgID int64, groups []*model
 	return nil
 }
 
+// validateUniqueUIDs rejects a group that uses a UID more than once. The dry run can't catch it: each
+// rule is valid on its own, and the second write would then replace the first rule.
+func validateUniqueUIDs(g *models.AlertRuleGroup) error {
+	seen := make(map[string]struct{}, len(g.Rules))
+	for i := range g.Rules {
+		uid := g.Rules[i].UID
+		if _, ok := seen[uid]; ok {
+			return apierrors.NewBadRequest(fmt.Sprintf("rule UID %q is used more than once in group %q", uid, g.Title))
+		}
+		seen[uid] = struct{}{}
+	}
+	return nil
+}
+
 // DeleteGroups deletes the converted rules of the groups, and the groups' rule sequences. It returns
 // models.ErrAlertRuleGroupNotFound when none of the groups has a converted rule.
 func (w *Writer) DeleteGroups(ctx context.Context, orgID int64, groups []GroupKey, manager utils.ManagerProperties) error {
@@ -115,9 +147,14 @@ func (w *Writer) DeleteGroups(ctx context.Context, orgID int64, groups []GroupKe
 		if err != nil {
 			return err
 		}
-		rules = converted(inGroup(rules, g.Title))
-		found = found || len(rules) > 0
-		if err := w.deleteGroup(ctx, c, orgID, g, rules, manager); err != nil {
+		rules = inGroup(rules, g.Title)
+		toDelete := converted(rules)
+		if len(rules) > 0 && len(toDelete) == 0 {
+			// None of the group's rules will be deleted, so they still need their sequence.
+			continue
+		}
+		found = found || len(toDelete) > 0
+		if err := w.deleteGroup(ctx, c, orgID, g, toDelete, manager); err != nil {
 			return err
 		}
 	}
@@ -167,6 +204,11 @@ func (w *Writer) deleteGroup(ctx context.Context, c *clients, orgID int64, g Gro
 	for _, r := range rules {
 		if err := canDelete(r, manager); err != nil {
 			return fmt.Errorf("delete rule %q of group %q: %w", r.obj.GetName(), g.Title, err)
+		}
+	}
+	if len(rules) > 0 {
+		if err := w.authorizeDelete(ctx, g.FolderUID); err != nil {
+			return fmt.Errorf("delete rules of group %q: %w", g.Title, err)
 		}
 	}
 	if err := deleteSequence(ctx, c, SequenceUID(orgID, g.FolderUID, g.Title)); err != nil {
