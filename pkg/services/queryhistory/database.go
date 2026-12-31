@@ -30,31 +30,31 @@ func (s QueryHistoryService) createQuery(ctx context.Context, user *user.SignedI
 		Comment:       "",
 	}
 
-	err := s.store.WithDbSession(ctx, func(session *db.Session) error {
-		_, err := session.Insert(&queryHistory)
-		return err
+	dsUids, findErr := FindDataSourceUIDs(cmd.Queries)
+
+	err := s.store.InTransaction(ctx, func(ctx context.Context) error {
+		return s.store.WithDbSession(ctx, func(session *db.Session) error {
+			if _, err := session.Insert(&queryHistory); err != nil {
+				return err
+			}
+
+			if findErr == nil {
+				for _, uid := range dsUids {
+					queryHistoryDetailsItem := QueryHistoryDetails{
+						QueryHistoryItemUID: queryHistory.UID,
+						DatasourceUID:       uid,
+					}
+					if _, err := session.Insert(&queryHistoryDetailsItem); err != nil {
+						return err
+					}
+				}
+			}
+
+			return nil
+		})
 	})
 	if err != nil {
 		return QueryHistoryDTO{}, err
-	}
-
-	dsUids, err := FindDataSourceUIDs(cmd.Queries)
-
-	if err == nil {
-		var queryHistoryDetailsItems []QueryHistoryDetails
-		for _, uid := range dsUids {
-			queryHistoryDetailsItems = append(queryHistoryDetailsItems, QueryHistoryDetails{
-				QueryHistoryItemUID: queryHistory.UID,
-				DatasourceUID:       uid,
-			})
-		}
-
-		err = s.store.WithDbSession(ctx, func(session *db.Session) error {
-			for _, queryHistoryDetailsItem := range queryHistoryDetailsItems {
-				_, err = session.Insert(queryHistoryDetailsItem)
-			}
-			return nil
-		})
 	}
 
 	dto := QueryHistoryDTO{
