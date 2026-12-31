@@ -30,21 +30,12 @@ func TestMain(m *testing.M) {
 	testsuite.Run(m)
 }
 
-// TestIntegrationExternalRulerSyncRuleSequences syncs through the embedded API server, so the rules and
-// sequences are authorized for the sync worker's own service identity.
-func TestIntegrationExternalRulerSyncRuleSequences(t *testing.T) {
-	testutil.SkipIntegrationTestInShortMode(t)
+// startRulerSync starts a server with rule sequences enabled that syncs Org1 from a ruler. The returned
+// function sets the ruler's rules and syncs them through the embedded API server, so the rules and
+// sequences are authorized for the sync worker's own service identity. It fails the test if the sync fails.
+func startRulerSync(t *testing.T) (*apis.K8sTestHelper, func(t *testing.T, rules string)) {
+	t.Helper()
 
-	const group = `
-ns:
-  - name: group
-    interval: 1m
-    rules:
-      - record: recorded
-        expr: vector(1)
-      - alert: UsesRecorded
-        expr: recorded > %d
-`
 	var upstream atomic.Value
 	ruler := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(upstream.Load().(string)))
@@ -56,9 +47,6 @@ ns:
 		EnableFeatureToggles: []string{featuremgmt.FlagAlertingPrometheusConversionRuleSequences},
 	})
 	admin := helper.Org1.Admin
-	seqClient := common.NewRuleSequenceClient(t, admin)
-	alertClient := common.NewAlertRuleClient(t, admin)
-	recClient := common.NewRecordingRuleClient(t, admin)
 	configClient, err := alertingrulesv0alpha1.NewConfigClientFromGenerator(admin.GetClientRegistry())
 	require.NoError(t, err)
 
@@ -92,7 +80,7 @@ ns:
 	_, err = configClient.Update(t.Context(), cfg, resource.UpdateOptions{})
 	require.NoError(t, err)
 
-	sync := func(t *testing.T, rules string) {
+	return helper, func(t *testing.T, rules string) {
 		t.Helper()
 		upstream.Store(rules)
 		syncer.SyncOrg(t.Context(), helper.Org1.OrgID)
@@ -105,6 +93,25 @@ ns:
 		}
 		require.Equal(t, alertingrulesv0alpha1.ConfigConditionStatusTrue, cond.Status)
 	}
+}
+
+func TestIntegrationExternalRulerSyncRuleSequences(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const group = `
+ns:
+  - name: group
+    interval: 1m
+    rules:
+      - record: recorded
+        expr: vector(1)
+      - alert: UsesRecorded
+        expr: recorded > %d
+`
+	helper, sync := startRulerSync(t)
+	seqClient := common.NewRuleSequenceClient(t, helper.Org1.Admin)
+	alertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	recClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 
 	// Create.
 	sync(t, fmt.Sprintf(group, 0))
@@ -134,4 +141,55 @@ ns:
 	recordings, err := recClient.List(t.Context(), v1.ListOptions{})
 	require.NoError(t, err)
 	require.Empty(t, recordings.Items)
+}
+
+// TestIntegrationExternalRulerSyncMovedRule moves a rule with a pinned UID out of a group with a sequence.
+func TestIntegrationExternalRulerSyncMovedRule(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const (
+		recording = `{record: "%s:recorded", expr: vector(1)}`
+		pinned    = `{alert: Pinned, expr: vector(1) > 0, labels: {__grafana_alert_rule_uid__: pinned}}`
+	)
+	group := func(name string, rules ...string) string {
+		s := fmt.Sprintf("  - name: %s\n    interval: 1m\n    rules:\n", name)
+		for _, r := range rules {
+			s += "      - " + r + "\n"
+		}
+		return s
+	}
+	recA, recB := fmt.Sprintf(recording, "a"), fmt.Sprintf(recording, "b")
+	before := "ns1:\n" + group("a", recA, pinned)
+
+	for name, tc := range map[string]struct {
+		before, after string
+		// sequences is how many sequences are left, and members how many of them contain the rule.
+		sequences, members int
+	}{
+		"to a group with a recording rule, and its group is gone": {before, "ns1:\n" + group("b", recB, pinned), 1, 1},
+		"to a group without one, and its group is gone":           {before, "ns1:\n" + group("b", pinned), 0, 0},
+		"to an earlier group":                                     {before, "ns1:\n" + group("b", recB, pinned) + group("a", recA), 2, 1},
+		"to a later group":                                        {before, "ns1:\n" + group("a", recA) + group("b", recB, pinned), 2, 1},
+		"to another namespace, and its group is gone":             {before, "ns2:\n" + group("b", recB, pinned), 1, 1},
+		"to another namespace":                                    {before, "ns1:\n" + group("a", recA) + "ns2:\n" + group("b", recB, pinned), 2, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			helper, sync := startRulerSync(t)
+			sync(t, tc.before)
+			sync(t, tc.after)
+
+			alert, err := common.NewAlertRuleClient(t, helper.Org1.Admin).Get(t.Context(), "pinned", v1.GetOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "b", alert.Labels[alertingrulesv0alpha1.GroupLabelKey])
+
+			seqs, err := common.NewRuleSequenceClient(t, helper.Org1.Admin).List(t.Context(), v1.ListOptions{})
+			require.NoError(t, err)
+			require.Len(t, seqs.Items, tc.sequences)
+			members := 0
+			for _, seq := range seqs.Items {
+				members += len(seq.Spec.AlertingRules)
+			}
+			require.Equal(t, tc.members, members)
+		})
+	}
 }
