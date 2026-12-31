@@ -215,11 +215,15 @@ func TestUpdateConflictsAfterSecureValueRotation(t *testing.T) {
 	})
 	require.NoError(t, err)
 	secure.canReferenceErr = contracts.ErrInlineSecureValueNotFound
+	referenceChecks := 0
+	secure.onCanReference = func() { referenceChecks++ }
 
 	_, err = srv.Update(ctx, stale)
 	result := rpcErrorResult(t, err)
 	require.EqualValues(t, http.StatusConflict, result.Code, result.Message)
 	require.Equal(t, string(metav1.StatusReasonConflict), result.Reason)
+	require.Zero(t, referenceChecks, "stale updates should fail before checking the removed secret")
+	secure.onCanReference = nil
 
 	access.fn = func(claims.CheckRequest, string) (claims.CheckResponse, error) { return deny() }
 	_, err = srv.Update(ctx, stale)
