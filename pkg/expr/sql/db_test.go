@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	mysql "github.com/dolthub/go-mysql-server/sql"
 	"github.com/dolthub/go-mysql-server/sql/plan"
+	"github.com/dolthub/go-mysql-server/sql/types"
 	"github.com/google/go-cmp/cmp"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/stretchr/testify/require"
@@ -265,6 +267,135 @@ func TestQueryFramesDateTimeSelect(t *testing.T) {
 
 	if diff := cmp.Diff(expectedFrame, f, data.FrameTestCompareOptions()...); diff != "" {
 		require.FailNowf(t, "Result mismatch (-want +got):%s\n", diff)
+	}
+}
+
+func TestMySQLColToFieldType_TimeTypes(t *testing.T) {
+	supported := []struct {
+		name    string
+		colType mysql.Type
+	}{
+		{name: "date", colType: types.Date},
+		{name: "datetime(0)", colType: types.Datetime},
+		{name: "datetime(3)", colType: types.Datetime3},
+		{name: "datetime(6)", colType: types.DatetimeMaxPrecision},
+		{name: "timestamp(0)", colType: types.Timestamp},
+		{name: "timestamp(6)", colType: types.TimestampMaxPrecision},
+	}
+
+	for _, tt := range supported {
+		t.Run(tt.name, func(t *testing.T) {
+			fT, err := MySQLColToFieldType(&mysql.Column{Name: "t", Type: tt.colType, Nullable: false})
+			require.NoError(t, err)
+			require.Equal(t, data.FieldTypeTime, fT)
+
+			nullableFT, err := MySQLColToFieldType(&mysql.Column{Name: "t", Type: tt.colType, Nullable: true})
+			require.NoError(t, err)
+			require.Equal(t, data.FieldTypeNullableTime, nullableFT)
+		})
+	}
+
+	unsupported := []struct {
+		name    string
+		colType mysql.Type
+	}{
+		{name: "time timespan", colType: types.Time},
+		{name: "year", colType: types.Year},
+	}
+
+	for _, tt := range unsupported {
+		t.Run("unsupported "+tt.name, func(t *testing.T) {
+			_, err := MySQLColToFieldType(&mysql.Column{Name: "t", Type: tt.colType})
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "unsupported type for column t")
+		})
+	}
+}
+
+func TestQueryFrames_DateFunctions(t *testing.T) {
+	base := time.Date(2025, 1, 15, 10, 30, 0, 0, time.UTC)
+	input := data.NewFrame("A",
+		data.NewField("time", nil, []time.Time{base}),
+		data.NewField("epoch", nil, []int64{1700000000}),
+	).SetRefID("A")
+
+	inputWithNull := data.NewFrame("A",
+		data.NewField("id", nil, []int64{1, 2}),
+		data.NewField("nullable_time", nil, []*time.Time{&base, nil}),
+	).SetRefID("A")
+
+	tests := []struct {
+		name  string
+		input *data.Frame
+		query string
+		want  *data.Field
+	}{
+		{
+			name:  "DATE_ADD",
+			input: input,
+			query: `SELECT DATE_ADD(time, INTERVAL 1 HOUR) AS t FROM A`,
+			want:  data.NewField("t", nil, []*time.Time{new(base.Add(time.Hour))}),
+		},
+		{
+			name:  "DATE_ADD fractional microseconds",
+			input: input,
+			query: `SELECT DATE_ADD(time, INTERVAL 500000 MICROSECOND) AS t FROM A`,
+			want:  data.NewField("t", nil, []*time.Time{new(base.Add(500 * time.Millisecond))}),
+		},
+		{
+			name:  "DATE_SUB",
+			input: input,
+			query: `SELECT DATE_SUB(time, INTERVAL 30 MINUTE) AS t FROM A`,
+			want:  data.NewField("t", nil, []*time.Time{new(base.Add(-30 * time.Minute))}),
+		},
+		{
+			name:  "TIMESTAMPADD",
+			input: input,
+			query: `SELECT TIMESTAMPADD(MINUTE, 15, time) AS t FROM A`,
+			want:  data.NewField("t", nil, []*time.Time{new(base.Add(15 * time.Minute))}),
+		},
+		{
+			name:  "FROM_UNIXTIME",
+			input: input,
+			query: `SELECT FROM_UNIXTIME(epoch) AS t FROM A`,
+			want:  data.NewField("t", nil, []*time.Time{new(time.Unix(1700000000, 0).UTC())}),
+		},
+		{
+			name:  "CAST AS DATETIME(3)",
+			input: input,
+			query: `SELECT CAST('2025-01-15 10:30:00.123' AS DATETIME(3)) AS t FROM A`,
+			want:  data.NewField("t", nil, []*time.Time{new(time.Date(2025, 1, 15, 10, 30, 0, 123_000_000, time.UTC))}),
+		},
+		{
+			name:  "CAST AS DATE",
+			input: input,
+			query: `SELECT CAST(time AS DATE) AS t FROM A`,
+			want:  data.NewField("t", nil, []*time.Time{new(time.Date(2025, 1, 15, 0, 0, 0, 0, time.UTC))}),
+		},
+		{
+			name:  "LAST_DAY",
+			input: input,
+			query: `SELECT LAST_DAY(time) AS t FROM A`,
+			want:  data.NewField("t", nil, []*time.Time{new(time.Date(2025, 1, 31, 0, 0, 0, 0, time.UTC))}),
+		},
+		{
+			name:  "DATE_ADD with NULL row",
+			input: inputWithNull,
+			query: `SELECT DATE_ADD(nullable_time, INTERVAL 1 HOUR) AS t FROM A ORDER BY id`,
+			want:  data.NewField("t", nil, []*time.Time{new(base.Add(time.Hour)), nil}),
+		},
+	}
+
+	db := DB{}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "B", tt.query, []*data.Frame{tt.input})
+			require.NoError(t, err)
+			require.Len(t, frame.Fields, 1)
+			if diff := cmp.Diff(tt.want, frame.Fields[0], data.FrameTestCompareOptions()...); diff != "" {
+				require.FailNowf(t, "Result mismatch (-want +got):%s\n", diff)
+			}
+		})
 	}
 }
 
