@@ -1,12 +1,14 @@
 package legacypermissions_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
 
 	authcache "github.com/grafana/authlib/cache"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -83,6 +85,68 @@ func TestIntegrationRemoteLegacyPermissionsSharedCache(t *testing.T) {
 		return err
 	}))
 	require.ElementsMatch(t, []ac.Permission{direct, added, sharedWithMe, zanzanaSkip}, receivePermissions(t, a, request(false, false)))
+}
+
+// Anonymous and render identities have no user row. Their grants are cached per
+// tenant and identity type.
+func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUserCache(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	sharedWithMe := ac.Permission{Action: "folders:read", Scope: "folders:uid:sharedwithme"}
+	roles := map[string]string{"anonymous": "Viewer", "render": "Admin"}
+	for _, tc := range []struct {
+		name            string
+		permissionCache bool
+		ttl             time.Duration
+		cached          bool
+	}{
+		{name: "cached", permissionCache: true, ttl: time.Hour, cached: true},
+		{name: "zero TTL", permissionCache: true, ttl: 0},
+		{name: "permission cache disabled", permissionCache: false, ttl: time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stores := map[string]db.DB{"stacks-1": db.NewTestStore(t), "stacks-2": db.NewTestStore(t)}
+			provider := func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+				return legacysql.NewDatabaseProvider(stores[request.NamespaceValue(ctx)])(ctx)
+			}
+			shared := authcache.NewLocalCache(authcache.Config{})
+			replica := func() authzv1.LegacyAuthzServiceClient {
+				return startRemoteReplica(t, legacypermissions.NewEnforcedLoader(provider, resourcepermissions.NewActionSetService(),
+					shared, loaderConfig(tc.permissionCache), nil, nil, legacypermissions.WithPermissionCacheTTL(tc.ttl)))
+			}
+			a, b := replica(), replica()
+			get := func(client authzv1.LegacyAuthzServiceClient, ns, kind string, reload bool) []ac.Permission {
+				return receivePermissions(t, client, &authzv1.LegacyGetUserPermissionsRequest{
+					Namespace: ns, Identity: &authzv1.LegacyPermissionIdentity{Type: kind}, ReloadCache: reload,
+				})
+			}
+			grant := func(ns, kind string) ac.Permission {
+				return ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:" + ns + "-" + kind}
+			}
+
+			for ns := range stores {
+				for kind := range roles {
+					require.ElementsMatch(t, []ac.Permission{sharedWithMe}, get(a, ns, kind, false))
+				}
+			}
+			for ns, sql := range stores {
+				for kind, role := range roles {
+					seedBasicRoleGrant(t, sql, role, grant(ns, kind))
+				}
+			}
+			for ns := range stores {
+				for kind := range roles {
+					want := []ac.Permission{sharedWithMe, grant(ns, kind)}
+					if tc.cached {
+						require.ElementsMatch(t, []ac.Permission{sharedWithMe}, get(b, ns, kind, false), "replica B must read the entry that replica A filled")
+					} else {
+						require.ElementsMatch(t, want, get(b, ns, kind, false))
+					}
+					require.ElementsMatch(t, want, get(a, ns, kind, true), "a reload must read SQL")
+					require.ElementsMatch(t, want, get(b, ns, kind, false), "a reload on replica A must be visible on replica B")
+				}
+			}
+		})
+	}
 }
 
 func seedTeamGrant(t *testing.T, sql db.DB, teamID int64, permission ac.Permission) {

@@ -174,7 +174,7 @@ func (l *Loader) GetUserPermissions(ctx context.Context, user identity.Requester
 	var permissions []ac.Permission
 	var err error
 	if !cached {
-		permissions, err = l.uncached(ctx, user, settings)
+		permissions, err = l.withoutUniqueID(ctx, user, options, settings)
 	} else if settings.enforcementEnabled || options.ReloadCache || shadow.IsShadow(ctx) {
 		permissions, err = l.assemble(ctx, user, options, settings)
 	} else {
@@ -266,6 +266,20 @@ func internalID(user identity.Requester) (int64, error) {
 
 func sharedWithMe() ac.Permission {
 	return ac.Permission{Action: folder.ActionFoldersRead, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(folder.SharedWithMeFolderUID)}
+}
+
+// withoutUniqueID loads identities that have no user row, such as anonymous and
+// render. Remote calls cache the result for the permission TTL, as the RBAC
+// service's Check does for anonymous users. Embedded calls stay uncached, as in
+// local Access Control.
+func (l *Loader) withoutUniqueID(ctx context.Context, user identity.Requester, options ac.Options, p loadSettings) ([]ac.Permission, error) {
+	load := func(ctx context.Context) ([]ac.Permission, error) { return l.uncached(ctx, user, p) }
+	if _, remote := ctx.Value(remoteNamespaceKey{}).(string); !remote || !l.cfg.RBAC.PermissionCache {
+		return load(ctx)
+	}
+	// The remote key hashes the identity type, org, and role that the server set.
+	key := ac.ManagedPermissionCacheKey(ac.GetUserDirectPermissionCacheKey(user), p.excludeRedundantManagedPermissions)
+	return l.cached(ctx, string(user.GetIdentityType()), key, options, load)
 }
 
 func (l *Loader) uncached(ctx context.Context, user identity.Requester, p loadSettings) ([]ac.Permission, error) {
