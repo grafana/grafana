@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	authzlib "github.com/grafana/authlib/authz"
@@ -53,7 +54,7 @@ func (s *RemoteServer) LegacyGetUserPermissions(req *authzv1.LegacyGetUserPermis
 		attribute.Bool("global_org", req.GetGlobalOrg()),
 		attribute.Bool("no_org_membership", req.GetNoOrgMembership()),
 	)
-	ns, err := authorizeRemoteRequest(ctx, req)
+	ns, onBehalfOf, err := authorizeRemoteRequest(ctx, req)
 	if err != nil {
 		return err
 	}
@@ -69,7 +70,11 @@ func (s *RemoteServer) LegacyGetUserPermissions(req *authzv1.LegacyGetUserPermis
 	if original := req.Identity.RequesterNamespace; original != nil {
 		resolutionNamespace = *original
 	}
-	identity, err := s.loadIdentity(ctx, ns, req.Identity, orgID)
+	subject := req.Identity
+	if onBehalfOf != nil {
+		subject = delegatedSubject(req.Identity, onBehalfOf)
+	}
+	identity, err := s.loadIdentity(ctx, ns, subject, orgID)
 	if err != nil {
 		return err
 	}
@@ -79,29 +84,59 @@ func (s *RemoteServer) LegacyGetUserPermissions(req *authzv1.LegacyGetUserPermis
 	return s.loader.streamPermissions(ctx, req, stream, resolutionNamespace, orgID)
 }
 
-func authorizeRemoteRequest(ctx context.Context, req *authzv1.LegacyGetUserPermissionsRequest) (types.NamespaceInfo, error) {
+// authorizeRemoteRequest returns the tenant namespace. For a call on behalf of
+// a user, it also returns the caller; for a service call, the caller is nil.
+func authorizeRemoteRequest(ctx context.Context, req *authzv1.LegacyGetUserPermissionsRequest) (types.NamespaceInfo, types.AuthInfo, error) {
+	ns, caller, serviceCall, err := authorizeRemoteCaller(ctx, req)
+	if err != nil || serviceCall {
+		return ns, nil, err
+	}
+	// The request body names the target identity. A call on behalf of a user can
+	// load only the permissions of the identity in its ID token.
+	id := req.Identity
+	if req.GlobalOrg || req.NoOrgMembership {
+		return types.NamespaceInfo{}, nil, status.Errorf(codes.PermissionDenied,
+			"a call on behalf of a user requires an organization (global_org=%t, no_org_membership=%t)", req.GlobalOrg, req.NoOrgMembership)
+	}
+	if id.Type != string(caller.GetIdentityType()) {
+		return types.NamespaceInfo{}, nil, status.Errorf(codes.PermissionDenied, "identity type %q does not match the caller type %q", id.Type, caller.GetIdentityType())
+	}
+	// Anonymous and render identities have one identity for each tenant. The server
+	// sets their UID.
+	if !types.IsIdentityType(caller.GetIdentityType(), types.TypeAnonymous, types.TypeRenderService) && id.Uid != caller.GetIdentifier() {
+		return types.NamespaceInfo{}, nil, status.Errorf(codes.PermissionDenied, "identity UID %q does not match the caller", id.Uid)
+	}
+	return ns, caller, nil
+}
+
+// authorizeRemoteCaller checks the grant, the namespace, and the identity fields.
+func authorizeRemoteCaller(ctx context.Context, req *authzv1.LegacyGetUserPermissionsRequest) (_ types.NamespaceInfo, _ types.AuthInfo, serviceCall bool, _ error) {
 	caller, ok := types.AuthInfoFrom(ctx)
 	if !ok {
-		return types.NamespaceInfo{}, status.Error(codes.Unauthenticated, "authenticated caller required")
+		return types.NamespaceInfo{}, nil, false, status.Error(codes.Unauthenticated, "authenticated caller required")
 	}
-	if !authzlib.CheckServicePermissions(caller, "authz.grafana.app", "userpermissions", "", "get").Allowed {
-		return types.NamespaceInfo{}, status.Error(codes.PermissionDenied, "user permissions request denied")
+	// A service call needs the grant in the token permissions. A call on behalf of
+	// a user needs it in the delegated permissions.
+	permission := authzlib.CheckServicePermissions(caller, "authz.grafana.app", "userpermissions", "", "get")
+	trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("caller.service_call", permission.ServiceCall))
+	if !permission.Allowed {
+		return types.NamespaceInfo{}, nil, false, status.Error(codes.PermissionDenied, "user permissions request denied")
 	}
 	if req == nil || req.Identity == nil {
-		return types.NamespaceInfo{}, status.Error(codes.InvalidArgument, "legacy identity is required")
+		return types.NamespaceInfo{}, nil, false, status.Error(codes.InvalidArgument, "legacy identity is required")
 	}
 	ns, err := types.ParseNamespace(req.Namespace)
 	if err != nil {
-		return types.NamespaceInfo{}, status.Errorf(codes.InvalidArgument, "invalid namespace %q: %v", req.Namespace, err)
+		return types.NamespaceInfo{}, nil, false, status.Errorf(codes.InvalidArgument, "invalid namespace %q: %v", req.Namespace, err)
 	}
 	if ns.OrgID < 1 || req.Namespace == "" || req.Namespace == "*" {
-		return types.NamespaceInfo{}, status.Errorf(codes.InvalidArgument, "concrete namespace required, got %q", req.Namespace)
+		return types.NamespaceInfo{}, nil, false, status.Errorf(codes.InvalidArgument, "concrete namespace required, got %q", req.Namespace)
 	}
 	if !types.NamespaceMatches(caller.GetNamespace(), req.Namespace) {
-		return types.NamespaceInfo{}, status.Error(codes.PermissionDenied, "namespace does not match")
+		return types.NamespaceInfo{}, nil, false, status.Error(codes.PermissionDenied, "namespace does not match")
 	}
 	if req.GlobalOrg && req.NoOrgMembership {
-		return types.NamespaceInfo{}, status.Error(codes.InvalidArgument, "global org and no org membership are mutually exclusive")
+		return types.NamespaceInfo{}, nil, false, status.Error(codes.InvalidArgument, "global org and no org membership are mutually exclusive")
 	}
 	original := req.Identity.GetRequesterNamespace()
 	sentinel := ns.StackID == 0 &&
@@ -109,7 +144,7 @@ func authorizeRemoteRequest(ctx context.Context, req *authzv1.LegacyGetUserPermi
 			(req.NoOrgMembership && original == types.OrgNamespaceFormatter(ac.NoOrgID)))
 	trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("requester_namespace.sentinel", sentinel))
 	if original != "" && original != req.Namespace && !sentinel {
-		return types.NamespaceInfo{}, status.Errorf(codes.PermissionDenied,
+		return types.NamespaceInfo{}, nil, false, status.Errorf(codes.PermissionDenied,
 			"requester namespace %q does not match tenant namespace %q (global_org=%t, no_org_membership=%t)",
 			original, req.Namespace, req.GlobalOrg, req.NoOrgMembership)
 	}
@@ -117,19 +152,29 @@ func authorizeRemoteRequest(ctx context.Context, req *authzv1.LegacyGetUserPermi
 	switch types.IdentityType(id.Type) {
 	case types.TypeUser, types.TypeServiceAccount:
 		if id.Uid == "" {
-			return types.NamespaceInfo{}, status.Error(codes.InvalidArgument, "user identity requires UID")
+			return types.NamespaceInfo{}, nil, false, status.Error(codes.InvalidArgument, "user identity requires UID")
 		}
 	case types.TypeAnonymous:
 	case types.TypeRenderService:
 		// LegacyCheck evaluates render service identities only inside an organization.
 		if req.GlobalOrg || req.NoOrgMembership {
-			return types.NamespaceInfo{}, status.Errorf(codes.InvalidArgument,
+			return types.NamespaceInfo{}, nil, false, status.Errorf(codes.InvalidArgument,
 				"render service identity requires an organization (global_org=%t, no_org_membership=%t)", req.GlobalOrg, req.NoOrgMembership)
 		}
 	default:
-		return types.NamespaceInfo{}, status.Error(codes.InvalidArgument, "unsupported legacy identity type")
+		return types.NamespaceInfo{}, nil, false, status.Error(codes.InvalidArgument, "unsupported legacy identity type")
 	}
-	return ns, nil
+	return ns, caller, permission.ServiceCall, nil
+}
+
+// delegatedSubject replaces the request claims that a call on behalf of a user
+// cannot choose. The server looks up users by UID only: a numeric UID must not
+// select another user's internal ID. Contextual groups come from the ID token.
+func delegatedSubject(requested *authzv1.LegacyPermissionIdentity, caller types.AuthInfo) *authzv1.LegacyPermissionIdentity {
+	subject := proto.Clone(requested).(*authzv1.LegacyPermissionIdentity)
+	subject.InternalId = nil
+	subject.Groups = slices.Clone(caller.GetGroups())
+	return subject
 }
 
 func tenantCacheKey(ctx context.Context, key string) string {
