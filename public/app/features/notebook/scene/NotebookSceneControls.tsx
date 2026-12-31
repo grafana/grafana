@@ -9,7 +9,7 @@ import { getInternalRadius } from '@grafana/ui/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { KioskMode } from 'app/types/dashboard';
 
-import { NotebookToolbar } from '../toolbar/NotebookToolbar';
+import { NotebookStarButton, NotebookToolbar } from '../toolbar/NotebookToolbar';
 
 import { NotebookEditHistoryControls } from './NotebookEditHistoryControls';
 import { useNotebookEmbedHostConfig } from './NotebookEmbeddedContext';
@@ -37,11 +37,11 @@ export function NotebookSceneControls({ model, stickyOffset, onHeightChange }: P
   const controlsRef = useRef<HTMLDivElement>(null);
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const styles = useStyles2(getStyles);
-  const { timePicker, refreshPicker, isEditing, uid } = model.useState();
+  const { timePicker, refreshPicker, isEditing, uid, title } = model.useState();
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
-  // A display someone has put a notebook on: everything you would act on goes away — save status,
-  // undo/redo, and the toolbar below — but the time controls stay, since a live display may well
+  // A display someone has put a notebook on: everything you would act on goes away — the star, save
+  // status, undo/redo, and the toolbar below — but the time controls stay, since a live display may well
   // want the range visible.
   const isKioskFull = kioskMode === KioskMode.Full;
 
@@ -80,6 +80,7 @@ export function NotebookSceneControls({ model, stickyOffset, onHeightChange }: P
               report. While editing it keeps its space, so the undo and redo buttons do not move. */}
           <NotebookSaveStatus autosave={model.autosave} reserveSpace={isEditing} />
           {isEditing && <NotebookEditHistoryControls history={model.editHistory} />}
+          <NotebookStarButton uid={uid} title={title} />
         </>
       )}
       <timePicker.Component model={timePicker} />

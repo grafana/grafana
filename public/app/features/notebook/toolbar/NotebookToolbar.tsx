@@ -3,8 +3,11 @@ import { useState } from 'react';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { Button, copyTextToClipboard, Dropdown, Menu, ToolbarButton } from '@grafana/ui';
+import { copyTextToClipboard, Dropdown, Menu, ToolbarButton, type IconName, type IconSize } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
+import { StarToolbarButton } from 'app/features/stars/StarToolbarButton';
+import { canUseStars } from 'app/features/stars/utils';
 
 import { NotebookAnalytics } from '../analytics/main';
 import {
@@ -37,6 +40,38 @@ import { NOTEBOOKS_BASE_URL, notebookShareUrl } from '../urls';
  */
 export function NotebookToolbar({ uid, scene }: { uid?: string; scene: NotebookScene }) {
   return uid ? <NotebookActions uid={uid} scene={scene} /> : <UnavailableActions scene={scene} />;
+}
+
+/**
+ * The star, apart from the other actions because it goes before the time controls while they end the row. Like them
+ * it is disabled until the notebook exists, and left out of embedded hosts.
+ */
+export function NotebookStarButton({ uid, title }: { uid?: string; title: string }) {
+  const isEmbedded = useIsNotebookEmbedded();
+
+  if (isEmbedded) {
+    return null;
+  }
+
+  if (!uid) {
+    // A user without stars gets no placeholder either: no button would take its place
+    if (!canUseStars()) {
+      return null;
+    }
+    // The star button draws its icon a size up
+    return <UnavailableAction icon="star" iconSize="lg" label={t('stars.mark-as-starred', 'Mark as favorite')} />;
+  }
+
+  return (
+    <StarToolbarButton
+      variant="canvas"
+      group={CORE_KINDS.notebook.group}
+      kind={CORE_KINDS.notebook.kind}
+      id={uid}
+      // An untitled notebook is listed under its uid in the starred lists too
+      title={title || uid}
+    />
+  );
 }
 
 function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) {
@@ -165,39 +200,34 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
  * Copy link and the kebab, disabled: there is no notebook to link to, export or delete yet. They keep
  * the sizing of the real ones so that nothing moves when the notebook is created. The edit toggle is
  * the real one throughout — entering edit mode does not require a uid.
- *
- * Both are plain Buttons rather than IconButtons: Grafana's Button swaps the native disabled attribute
- * for aria-disabled when it has a tooltip, so the reason stays reachable instead of being on an
- * element that ignores the pointer — IconButton has no such fallback.
  */
 function UnavailableActions({ scene }: { scene: NotebookScene }) {
-  const reason = t('notebooks.view.available-once-created', 'Available once you write something');
   // A draft embed never gets a uid, so this branch renders for its whole session — same rule.
   const isEmbedded = useIsNotebookEmbedded();
 
   return (
     <>
-      {!isEmbedded && (
-        <Button
-          variant="secondary"
-          size="md"
-          icon="share-alt"
-          disabled
-          tooltip={reason}
-          aria-label={t('notebooks.view.copy-link', 'Copy link')}
-        />
-      )}
+      {!isEmbedded && <UnavailableAction icon="share-alt" label={t('notebooks.view.copy-link', 'Copy link')} />}
       <NotebookEditToggle notebook={scene} />
-      {!isEmbedded && (
-        <Button
-          variant="secondary"
-          size="md"
-          icon="ellipsis-v"
-          disabled
-          tooltip={reason}
-          aria-label={t('notebooks.view.more-actions', 'More actions')}
-        />
-      )}
+      {!isEmbedded && <UnavailableAction icon="ellipsis-v" label={t('notebooks.view.more-actions', 'More actions')} />}
     </>
+  );
+}
+
+/**
+ * An action that needs a notebook that exists, disabled and saying why. The same ToolbarButton as the real action,
+ * so it takes the same space and nothing moves when the notebook is created. ToolbarButton keeps the native disabled
+ * attribute, so the reason shows on hover but a keyboard cannot reach it.
+ */
+function UnavailableAction({ icon, iconSize, label }: { icon: IconName; iconSize?: IconSize; label: string }) {
+  return (
+    <ToolbarButton
+      variant="canvas"
+      icon={icon}
+      iconSize={iconSize}
+      disabled
+      tooltip={t('notebooks.view.available-once-created', 'Available once you write something')}
+      aria-label={label}
+    />
   );
 }

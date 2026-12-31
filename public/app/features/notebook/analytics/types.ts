@@ -289,7 +289,7 @@ export interface NotebookLinkCopiedProperties extends EventProperty {
 }
 
 /**
- * Which control narrowed the list. No `sort` value: the filter row holds these three and nothing
+ * Which control narrowed the list. No `sort` value: the filter row holds these and nothing
  * else. The table's own column headers do sort. The list remounts the table whenever a filter
  * commits, which resets that choice, so a filter event has nothing to say about it.
  */
@@ -297,12 +297,13 @@ export const NOTEBOOK_LIST_FILTER_TYPE = {
   SEARCH: 'search',
   TAG: 'tag',
   CREATED_BY_ME: 'created_by_me',
+  STARRED: 'starred',
 } as const;
 
 export type NotebookListFilterType = (typeof NOTEBOOK_LIST_FILTER_TYPE)[keyof typeof NOTEBOOK_LIST_FILTER_TYPE];
 
 /**
- * What every filter holds after a change, not only the one the reader touched. Sending all three
+ * What every filter holds after a change, not only the one the reader touched. Sending them all
  * shows which filters people use at the same time.
  *
  * No `cleared` flag: `filterType` of `search` with `queryLength` 0 is a search somebody emptied.
@@ -317,6 +318,8 @@ export interface NotebookListFilterState extends EventProperty {
   tagCount: number;
   /** Whether the created-by-me box is on. */
   createdByMe: boolean;
+  /** Whether the starred box is on. */
+  starred: boolean;
 }
 
 /**

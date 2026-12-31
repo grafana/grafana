@@ -2,12 +2,14 @@ import { chunk } from 'lodash';
 
 import { type StarredResourceRef } from '@grafana/runtime/unstable';
 import { collectionsAPIv1alpha1 } from 'app/api/clients/collections/v1alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { getGrafanaSearcher } from 'app/features/search/service/searcher';
 import { type DashboardQueryResult } from 'app/features/search/service/types';
 import { type StoreState, type ThunkResult } from 'app/types/store';
 
 import { itemStarred } from './analytics/main';
-import { STARRED_INDEX_KINDS } from './kinds';
+import { refetchStarredEndpointKinds } from './kindSearch';
+import { findStarredKind, STARRED_INDEX_KINDS } from './kinds';
 import {
   byTitle,
   canUseStars,
@@ -69,7 +71,7 @@ const starsAPI = collectionsAPIv1alpha1.enhanceEndpoints({ addTagTypes: [STARRED
 });
 
 /** The current user's star set as the cache holds it; undefined until it is read. */
-export const selectUserStars = (state: StoreState) =>
+const selectUserStars = (state: StoreState) =>
   collectionsAPIv1alpha1.endpoints.listStars.select({ fieldSelector: userStarsFieldSelector() })(state).data;
 
 /**
@@ -112,6 +114,35 @@ export const invalidateStarredSearchFor =
     if (uids.some((uid) => starredNames.has(uid))) {
       dispatch(invalidateStarredSearch());
     }
+  };
+
+/**
+ * Searches again for the row of an object of any kind after a write to it. A write to an object that is not starred
+ * changes no row, so the search is spared.
+ */
+export const searchStarredAfterUpdate =
+  ({ group, kind, name }: StarredResourceRef): ThunkResult<void> =>
+  (dispatch, getState) => {
+    const starredKind = findStarredKind(group, kind);
+    if (!starredKind || !findStarredNames(selectUserStars(getState()), group, kind).includes(name)) {
+      return;
+    }
+    // The dashboard index lists its own kinds; every other kind is searched through its own API
+    dispatch(STARRED_INDEX_KINDS.includes(starredKind) ? invalidateStarredSearch() : refetchStarredEndpointKinds());
+  };
+
+/**
+ * Searches again after an object was deleted. A folder takes its descendants with it, which may be starred though
+ * the folder is not, so its deletion searches every starred dashboard and folder again.
+ */
+export const searchStarredAfterDelete =
+  (ref: StarredResourceRef): ThunkResult<void> =>
+  (dispatch) => {
+    if (findStarredKind(ref.group, ref.kind) === CORE_KINDS.folder) {
+      dispatch(invalidateStarredSearch());
+      return;
+    }
+    dispatch(searchStarredAfterUpdate(ref));
   };
 
 /**

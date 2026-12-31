@@ -1,8 +1,15 @@
 import { skipToken } from '@reduxjs/toolkit/query';
+import { sendWindowFocus } from 'test/helpers/sendWindowFocus';
+import { NOTEBOOK_KIND } from 'test/helpers/testWithNotebooks';
+import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { type ResultItem, type SearchResults } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
+import { setBackendSrv } from '@grafana/runtime';
+import { setupMockServer } from '@grafana/test-utils/server';
+import { setMockStarred } from '@grafana/test-utils/unstable';
 import { useGetDisplayMappingQuery } from 'app/api/clients/iam/v0alpha1';
+import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { useSearchNotebooksInfiniteQuery } from './notebookSearchApi';
@@ -18,6 +25,9 @@ jest.mock('./notebookSearchApi', () => ({
 
 const mockUseGetDisplayMappingQuery = jest.mocked(useGetDisplayMappingQuery);
 const mockUseSearchNotebooksQuery = jest.mocked(useSearchNotebooksInfiniteQuery);
+
+// The starred filter reads the stars through the app's own backend service.
+setBackendSrv(backendSrv);
 
 const CREATED_MS = Date.UTC(2026, 0, 1);
 const UPDATED_MS = Date.UTC(2026, 1, 1);
@@ -812,6 +822,34 @@ describe('useNotebooksList', () => {
 
       await waitFor(() => expect(result.current.rows).toHaveLength(2));
       expect(result.current.filterKey).toBe(before);
+    });
+
+    describe('with the starred filter on', () => {
+      setupMockServer();
+      testWithStarsUser();
+
+      // The new stars may not fill the page the table was on
+      it('changes when the starred notebooks do', async () => {
+        setMockStarred(NOTEBOOK_KIND.group, NOTEBOOK_KIND.kind, ['nb1']);
+        const { result } = setupHook();
+
+        act(() => {
+          result.current.setStarred(true);
+        });
+        await waitFor(() =>
+          expect(lastSearchArg()).toMatchObject({ where: { filter: { field: 'name', values: ['nb1'] } } })
+        );
+        const before = result.current.filterKey;
+
+        // Another notebook is starred elsewhere, as in another tab
+        setMockStarred(NOTEBOOK_KIND.group, NOTEBOOK_KIND.kind, ['nb1', 'nb2']);
+        act(() => sendWindowFocus());
+
+        await waitFor(() =>
+          expect(lastSearchArg()).toMatchObject({ where: { filter: { field: 'name', values: ['nb1', 'nb2'] } } })
+        );
+        expect(result.current.filterKey).not.toBe(before);
+      });
     });
   });
 });

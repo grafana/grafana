@@ -6,15 +6,19 @@ import { useDebounce } from 'react-use';
 import { type ResultItem, type WhereNode } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { t } from '@grafana/i18n';
 import { useGetDisplayMappingQuery } from 'app/api/clients/iam/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { contextSrv } from 'app/core/services/context_srv';
+import { useStarredItems } from 'app/features/stars/hooks';
+import { canUseStars } from 'app/features/stars/utils';
 
 import { useSearchNotebooksInfiniteQuery, type NotebookSearchQuery } from './notebookSearchApi';
 
 /**
  * Field names as the index declares them (resource.SEARCH_FIELD_* on the backend). Only the
- * ones this page projects.
+ * ones this page projects or filters on.
  */
 const SearchField = {
+  name: 'name',
   title: 'title',
   tags: 'tags',
   createdBy: 'createdBy',
@@ -69,6 +73,7 @@ interface UseNotebooksListOptions {
 export function useNotebooksList({ enabled }: UseNotebooksListOptions) {
   const [searchQuery, setSearchQuery] = useState('');
   const [createdByMe, setCreatedByMe] = useState(false);
+  const [starred, setStarred] = useState(false);
   const [tagFilter, setTagFilter] = useState<string[]>([]);
 
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -78,6 +83,12 @@ export function useNotebooksList({ enabled }: UseNotebooksListOptions) {
   // Without an identity there is nobody to filter by, so the toggle cannot be honoured
   // server-side and asking would filter everything out.
   const filterByAuthor = createdByMe && Boolean(currentUserUid);
+
+  const {
+    names: starredNames,
+    isReading: isReadingStars,
+    error: starsError,
+  } = useStarredNotebookNames(enabled && starred);
 
   /**
    * Adds one tag to the filter, for callers that offer a tag rather than the whole selection — the
@@ -92,11 +103,13 @@ export function useNotebooksList({ enabled }: UseNotebooksListOptions) {
   }, []);
 
   const searchBody = useMemo(
-    () => buildSearchQuery(debouncedSearch, filterByAuthor ? currentUserUid : undefined, tagFilter),
-    [debouncedSearch, filterByAuthor, currentUserUid, tagFilter]
+    () => buildSearchQuery(debouncedSearch, filterByAuthor ? currentUserUid : undefined, tagFilter, starredNames),
+    [debouncedSearch, filterByAuthor, currentUserUid, tagFilter, starredNames]
   );
+  // The search holds every committed filter and nothing else, so it stands for them
+  const filterKey = useMemo(() => JSON.stringify(searchBody ?? null), [searchBody]);
 
-  const search = useSearchNotebooksInfiniteQuery(enabled ? searchBody : skipToken);
+  const search = useSearchNotebooksInfiniteQuery(enabled && searchBody ? searchBody : skipToken);
 
   const { hasNextPage, isFetching, isError, fetchNextPage } = search;
   // Walk the cursor to the end. The table sorts what it holds, so a partial set would order the
@@ -181,7 +194,7 @@ export function useNotebooksList({ enabled }: UseNotebooksListOptions) {
     [rows, authorNames]
   );
 
-  const isFiltered = Boolean(debouncedSearch.trim()) || filterByAuthor || tagFilter.length > 0;
+  const isFiltered = Boolean(debouncedSearch.trim()) || filterByAuthor || starred || tagFilter.length > 0;
 
   // Every page carries the same total for the query, so the first one answers for all of them.
   const searchMetadata = search.currentData?.pages[0]?.metadata;
@@ -219,11 +232,15 @@ export function useNotebooksList({ enabled }: UseNotebooksListOptions) {
     debouncedSearch,
     createdByMe,
     setCreatedByMe,
+    starred,
+    setStarred,
     tagFilter,
     setTagFilter,
     addTagFilter,
     /** Without an identity there is no "me", so the filter has nothing to mean. */
     canFilterByMe: Boolean(currentUserUid),
+    /** A user without a stars resource has starred nothing to filter by. */
+    canFilterByStarred: canUseStars(),
     /**
      * The first load, when there is nothing to show yet and the whole page can be a spinner. Never
      * true again once something has been shown: swapping the body out later would unmount the
@@ -235,14 +252,34 @@ export function useNotebooksList({ enabled }: UseNotebooksListOptions) {
      * above are empty rather than stale, so this is what tells the page to show a loading
      * affordance in place of "no results" while keeping the filters where they are.
      */
-    isReloading: hasLoadedOnce.current && search.isFetching && search.currentData === undefined,
+    isReloading: hasLoadedOnce.current && (isReadingStars || (search.isFetching && search.currentData === undefined)),
     /**
      * Identifies the filters the rows belong to, for callers that must reset per-filter view state
      * (the table's page index) without resetting it as rows merely accumulate. Built from the
      * committed filters, not the raw input, so it does not change on every keystroke.
      */
-    filterKey: `${debouncedSearch.trim()}|${filterByAuthor}|${tagFilter.join(',')}`,
-    error: search.error,
+    filterKey,
+    error: starsError ?? search.error,
+  };
+}
+
+// One array for no names, so the search built from it stays the same from render to render
+const NO_NAMES: string[] = [];
+
+/**
+ * The names the starred filter narrows the list to. Undefined while the filter is off. Empty while it is on with
+ * no stars to look for: they are not read yet, which `isReading` tells, or none are starred.
+ */
+function useStarredNotebookNames(on: boolean) {
+  const { group, kind } = CORE_KINDS.notebook;
+  const { data, isLoading, error } = useStarredItems(group, kind, { skip: !on });
+
+  return {
+    names: on ? (data ?? NO_NAMES) : undefined,
+    isReading: isLoading,
+    // A failed re-read keeps the stars it had, so the rows still stand. Only a failure that leaves none
+    // has to be told apart from having starred nothing.
+    error: data?.length ? undefined : error,
   };
 }
 
@@ -250,8 +287,20 @@ export function useNotebooksList({ enabled }: UseNotebooksListOptions) {
  * Builds the where tree. Omitted entirely when nothing is filtered — that matches every
  * notebook — and flattened to a single leaf when only one predicate applies, because v1
  * accepts just a top-level leaf or one `and` of leaves.
+ *
+ * Undefined when `names` is empty: no notebook is one of none, and the server rejects an empty list
+ * of names.
  */
-function buildSearchQuery(search: string, authorUid: string | undefined, tags: string[]): NotebookSearchQuery {
+function buildSearchQuery(
+  search: string,
+  authorUid: string | undefined,
+  tags: string[],
+  names: string[] | undefined
+): NotebookSearchQuery | undefined {
+  if (names?.length === 0) {
+    return undefined;
+  }
+
   const leaves: WhereNode[] = [];
   const needle = search.trim();
   if (needle) {
@@ -270,6 +319,9 @@ function buildSearchQuery(search: string, authorUid: string | undefined, tags: s
   // does elsewhere in Grafana, and `and` of leaves is what expresses that.
   for (const tag of tags) {
     leaves.push({ filter: { field: SearchField.tags, operator: 'In', values: [tag] } });
+  }
+  if (names) {
+    leaves.push({ filter: { field: SearchField.name, operator: 'In', values: names } });
   }
 
   // No sort: `created`/`updated` are retrieve-only and 422 if sorted on, and the table owns
