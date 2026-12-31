@@ -60,6 +60,8 @@ Issues found through static analysis, fuzzing, scanners, or AI-assisted code rev
 - Describe the conditions needed to trigger it as they are, without overstating how likely or severe it is.
 - Review the finding yourself before submitting, and file related findings together rather than as many separate issues.
 
+Maintainers may close a report even when the behaviour is reproducible. We consider how likely users are to encounter the problem, how it affects them, the cost of maintaining a fix, and the risk of changing behaviour that existing users rely on.
+
 ## Review standards do not change
 
 AI-assisted contributions are reviewed using the same standards as any other contribution.
