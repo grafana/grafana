@@ -10,6 +10,10 @@ shard=${1:?Usage: run-sql-integration-shard.sh [--sqlite] <shard> [enterprise ch
 enterprise_dir=${2:-}
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 discover="$script_dir/pkgs-with-tests-named.sh"
+weights_file="$script_dir/sql-integration-weights.txt"
+if (( sqlite )); then
+    weights_file="$script_dir/sqlite-integration-weights.txt"
+fi
 
 test_flags=(-timeout=12m)
 if (( ! sqlite )); then
@@ -31,7 +35,7 @@ fi
 
 # The two module runs share the same CI job, so their weights must be added together.
 packages=$(printf '%s\n' "$grafana_packages" "$enterprise_packages" |
-    "$script_dir/shard.sh" -N "$shard" -d - -w "$script_dir/sql-integration-weights.txt")
+    "$script_dir/shard.sh" -N "$shard" -d - -w "$weights_file")
 grafana_shard=()
 enterprise_shard=()
 while IFS= read -r package; do

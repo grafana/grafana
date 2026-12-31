@@ -60,11 +60,11 @@ You only need to define `TestMain` in one `_test.go` file within each package.
 
 CI runs `TestIntegration*` tests separately for SQLite, MySQL, and PostgreSQL. Draft PRs run only SQLite. Marking a PR ready for review triggers the full database matrix. Reserve this prefix for tests that need coverage across these SQL databases, not simply tests that combine several components or happen to use a database.
 
-SQLite, MySQL, and PostgreSQL CI assign the longest packages to the least-loaded shard using shared [package weights](../../scripts/ci/backend-tests/sql-integration-weights.txt). Within Enterprise jobs, the same assignment accounts for both modules.
+CI assigns the longest packages to the least-loaded shard using [SQLite weights](../../scripts/ci/backend-tests/sqlite-integration-weights.txt) and a shared set of [MySQL and PostgreSQL weights](../../scripts/ci/backend-tests/sql-integration-weights.txt). Within Enterprise jobs, the same assignment accounts for both modules.
 
 Integration jobs use `go test` to build and run each shard. SQLite runs packages concurrently. MySQL and PostgreSQL run up to four package binaries at a time. Each binary gets a private database through `GRAFANA_TEST_DB_NAME` so that resetting tables cannot affect another package. HA peers in the same binary share that database. The SQL migration lock tests retain the two default databases created by devenv.
 
-Reported package times include database setup and cleanup. To refresh the weights, average each package's MySQL and PostgreSQL Enterprise durations from the same CI run. Round to the nearest second and list weights of 15 seconds or more. Unlisted packages receive an 8-second weight.
+Reported package times include database setup and cleanup. Refresh SQLite weights by averaging package durations from recent SQLite Enterprise runs that restored the Go cache. For MySQL and PostgreSQL, average the Enterprise package durations from the same CI run. For both weight files, round to the nearest second and list weights of 15 seconds or more. Unlisted packages receive an 8-second weight.
 
 Tests using only in-memory storage (including Badger), embedded services, local files, or test doubles should use ordinary `Test*` names and run once in the normal `-short` suite. Do not use integration short-mode skips for these tests. When converting an existing test, remove skips from nested subtests too and verify that all cases actually execute with `-short`.
 
