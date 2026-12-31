@@ -13,6 +13,8 @@ import { splitClose, syncTimesAction } from 'app/features/explore/state/main';
 import { cancelQueries, runQueries, setQueriesAction } from 'app/features/explore/state/query';
 import { updateTime } from 'app/features/explore/state/time';
 import { fromURLRange } from 'app/features/explore/state/utils';
+import { setExploreVariables } from 'app/features/explore/state/variables';
+import { deserializeVariables } from 'app/features/explore/state/variablesSerialization';
 import { withUniqueRefIds } from 'app/features/explore/utils/queries';
 import { type ExploreItemState } from 'app/types/explore';
 import { type ThunkDispatch } from 'app/types/store';
@@ -76,7 +78,12 @@ export function syncFromURL(
             dispatch(setQueriesAction({ exploreId, queries: withUniqueRefIds(queries) }));
           }
 
-          if (update.queries || update.range) {
+          if (update.variables) {
+            const variables = urlPane.variables?.length ? deserializeVariables(urlPane.variables) : [];
+            dispatch(setExploreVariables({ exploreId, variables }));
+          }
+
+          if (update.queries || update.range || update.variables) {
             await dispatch(cancelQueries(exploreId));
             dispatch(runQueries({ exploreId }));
           }
@@ -102,6 +109,7 @@ export function syncFromURL(
           eventBridge: new EventBusSrv(),
           editSavedQueryRef: i === 0 ? editSavedQueryRef : undefined,
           addingSavedQuery: i === 0 ? addingSavedQuery : undefined,
+          variables: urlPane.variables?.length ? deserializeVariables(urlPane.variables) : undefined,
         })
       );
     }

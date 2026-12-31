@@ -70,6 +70,8 @@ import { addHistoryItem, loadRichHistory } from './history';
 import { changeCorrelationEditorDetails } from './main';
 import { updateTime } from './time';
 import { createCacheKey, filterLogRowsByIndex, getCorrelationsData, getResultsFromCache } from './utils';
+import { buildExploreScopedVars } from './variables';
+import { serializeVariableSet } from './variablesSerialization';
 
 /**
  * Derives from explore state if a given Explore pane is waiting for more data to be received
@@ -183,6 +185,7 @@ const updateSupplementaryQueryDataAction = createAction<{
   exploreId: string;
   type: SupplementaryQueryType;
   data: DataQueryResponse;
+  variablesSnapshot?: string;
 }>('explore/updateSupplementaryQueryDataAction');
 
 export interface QueryEndedPayload {
@@ -639,6 +642,7 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       };
 
       const timeZone = getTimeZone(getState().user);
+      const mergedScopedVars = buildExploreScopedVars(exploreItemState.variableSet, scopedVars, range, timeZone);
       const transaction = buildQueryTransaction(
         exploreId,
         queries,
@@ -646,7 +650,7 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
         range,
         scanning,
         timeZone,
-        scopedVars
+        mergedScopedVars
       );
 
       dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Loading }));
@@ -724,6 +728,7 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
             supplementaryQueries,
             queries,
             absoluteRange,
+            variablesSnapshot: getVariablesSnapshot(exploreItemState.variableSet),
           })
         );
       }
@@ -878,7 +883,8 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
   async ({ exploreId, absoluteRange }, { dispatch, getState }) => {
     dispatch(cancelQueries(exploreId));
 
-    const { datasourceInstance, containerWidth, queryResponse } = getState().explore.panes[exploreId]!;
+    const paneState = getState().explore.panes[exploreId]!;
+    const { datasourceInstance, containerWidth, queryResponse, variableSet } = paneState;
     const { defaultCorrelationEditorDatasource, scopedVars, showCorrelationEditorLinks } = await getCorrelationsData(
       getState(),
       exploreId
@@ -922,7 +928,16 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
       },
       getFiscalYearStartMonth(getState().user)
     );
-    const transaction = buildQueryTransaction(exploreId, logQueries, queryOptions, range, false, timeZone, scopedVars);
+    const mergedScopedVars = buildExploreScopedVars(variableSet, scopedVars, range, timeZone);
+    const transaction = buildQueryTransaction(
+      exploreId,
+      logQueries,
+      queryOptions,
+      range,
+      false,
+      timeZone,
+      mergedScopedVars
+    );
 
     dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Loading }));
 
@@ -987,6 +1002,7 @@ type HandleSupplementaryQueriesOptions = {
   supplementaryQueries: SupplementaryQueries;
   queries: DataQuery[];
   absoluteRange: AbsoluteTimeRange;
+  variablesSnapshot?: string;
 };
 
 const handleSupplementaryQueries = createAsyncThunk(
@@ -1000,6 +1016,7 @@ const handleSupplementaryQueries = createAsyncThunk(
       supplementaryQueries,
       queries,
       absoluteRange,
+      variablesSnapshot,
     }: HandleSupplementaryQueriesOptions,
     { dispatch }
   ) => {
@@ -1032,10 +1049,18 @@ const handleSupplementaryQueries = createAsyncThunk(
           })
         );
 
-        if (!canReuseSupplementaryQueryData(supplementaryQueries[type].data, queries, absoluteRange)) {
+        if (
+          !canReuseSupplementaryQueryData(
+            supplementaryQueries[type].data,
+            queries,
+            absoluteRange,
+            supplementaryQueries[type].variablesSnapshot,
+            variablesSnapshot
+          )
+        ) {
           dispatch(cleanSupplementaryQueryAction({ exploreId, type }));
           if (supplementaryQueries[type].enabled) {
-            dispatch(loadSupplementaryQueryData(exploreId, type));
+            dispatch(loadSupplementaryQueryData(exploreId, type, variablesSnapshot));
           }
         }
       } else {
@@ -1051,16 +1076,23 @@ const handleSupplementaryQueries = createAsyncThunk(
   }
 );
 
+function getVariablesSnapshot(variableSet: ExploreItemState['variableSet'] | undefined): string | undefined {
+  const serialized = serializeVariableSet(variableSet);
+  return serialized ? JSON.stringify(serialized) : undefined;
+}
+
 /**
  * Checks if after changing the time range the existing data can be used to show supplementary query.
- * It can happen if queries are the same and new time range is within existing data time range.
+ * It can happen if queries and variables are the same and new time range is within existing data time range.
  */
 function canReuseSupplementaryQueryData(
   supplementaryQueryData: DataQueryResponse | undefined,
   newQueries: DataQuery[],
-  selectedTimeRange: AbsoluteTimeRange
+  selectedTimeRange: AbsoluteTimeRange,
+  previousVariablesSnapshot: string | undefined,
+  currentVariablesSnapshot: string | undefined
 ): boolean {
-  if (!supplementaryQueryData) {
+  if (!supplementaryQueryData || previousVariablesSnapshot !== currentVariablesSnapshot) {
     return false;
   }
 
@@ -1148,15 +1180,28 @@ export function clearCache(exploreId: string): ThunkResult<void> {
 /**
  * Initializes loading logs volume data and stores emitted value.
  */
-export function loadSupplementaryQueryData(exploreId: string, type: SupplementaryQueryType): ThunkResult<void> {
+export function loadSupplementaryQueryData(
+  exploreId: string,
+  type: SupplementaryQueryType,
+  variablesSnapshot?: string
+): ThunkResult<void> {
   return (dispatch, getState) => {
-    const { supplementaryQueries } = getState().explore.panes[exploreId]!;
+    const pane = getState().explore.panes[exploreId]!;
+    const { supplementaryQueries } = pane;
     const dataProvider = supplementaryQueries[type].dataProvider;
+    const snapshot = variablesSnapshot ?? getVariablesSnapshot(pane.variableSet);
 
     if (dataProvider) {
       const dataSubscription = dataProvider.subscribe({
         next: (supplementaryQueryData: DataQueryResponse) => {
-          dispatch(updateSupplementaryQueryDataAction({ exploreId, type, data: supplementaryQueryData }));
+          dispatch(
+            updateSupplementaryQueryDataAction({
+              exploreId,
+              type,
+              data: supplementaryQueryData,
+              variablesSnapshot: snapshot,
+            })
+          );
         },
       });
       dispatch(
@@ -1318,7 +1363,7 @@ export const queryReducer = (state: ExploreItemState, action: AnyAction): Explor
     const { supplementaryQueries } = state;
     const nextSupplementaryQueries = {
       ...supplementaryQueries,
-      [type]: { ...supplementaryQueries[type], data: undefined },
+      [type]: { ...supplementaryQueries[type], data: undefined, variablesSnapshot: undefined },
     };
     return {
       ...state,
@@ -1342,12 +1387,12 @@ export const queryReducer = (state: ExploreItemState, action: AnyAction): Explor
   }
 
   if (updateSupplementaryQueryDataAction.match(action)) {
-    let { data, type } = action.payload;
+    let { data, type, variablesSnapshot } = action.payload;
     const { supplementaryQueries } = state;
 
     const nextSupplementaryQueries = {
       ...supplementaryQueries,
-      [type]: { ...supplementaryQueries[type], data },
+      [type]: { ...supplementaryQueries[type], data, variablesSnapshot },
     };
 
     return {

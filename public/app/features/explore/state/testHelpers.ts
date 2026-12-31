@@ -1,6 +1,8 @@
 import { type TimeRange, toUtc, SupplementaryQueryType } from '@grafana/data';
 import { defaultTimeZone } from '@grafana/schema';
 
+import { createExploreVariableSet } from './variables';
+
 export const createDefaultInitialState = () => {
   const t = toUtc();
   const testRange: TimeRange = {
@@ -44,6 +46,7 @@ export const createDefaultInitialState = () => {
           },
           cache: [],
           richHistory: [],
+          variableSet: createExploreVariableSet(),
           supplementaryQueries: {
             [SupplementaryQueryType.LogsVolume]: {
               enabled: true,

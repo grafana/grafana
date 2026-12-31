@@ -221,7 +221,8 @@ declare module "@openfeature/core" {
     | "grafana.dashboardQuestions"
     | "grafana.bootdataAnalytics"
     | "grafana.pluginCatalogDocs"
-    | "grafana.cujTracking";
+    | "grafana.cujTracking"
+    | "grafana.exploreVariables";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
   export type ObjectFlagKey =

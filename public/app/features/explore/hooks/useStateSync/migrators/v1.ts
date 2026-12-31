@@ -1,6 +1,8 @@
 import { type ExploreUrlState } from '@grafana/data';
 import { ID_ALPHABET, generateExploreId } from 'app/core/utils/explore';
 import { DEFAULT_RANGE } from 'app/features/explore/state/constants';
+import { isExploreVariablesEnabled } from 'app/features/explore/state/variables';
+import { parseUrlVariables } from 'app/features/explore/state/variablesSerialization';
 
 import { hasKey } from '../../utils';
 
@@ -100,6 +102,9 @@ function applyDefaults(input: unknown): ExploreUrlState {
     return DEFAULT_STATE;
   }
 
+  const variables =
+    isExploreVariablesEnabled() && hasKey('variables', input) ? parseUrlVariables(input.variables) : undefined;
+
   return {
     ...DEFAULT_STATE,
     // queries
@@ -119,5 +124,6 @@ function applyDefaults(input: unknown): ExploreUrlState {
       typeof input.range.from === 'string' &&
       typeof input.range.to === 'string' && { range: { from: input.range.from, to: input.range.to } }),
     ...(hasKey('compact', input) && typeof input.compact === 'boolean' && { compact: input.compact }),
+    ...(variables !== undefined && { variables }),
   };
 }

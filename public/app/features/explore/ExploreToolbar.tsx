@@ -1,13 +1,21 @@
 import { css, cx } from '@emotion/css';
 import { pick } from 'lodash';
-import { useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { shallowEqual } from 'react-redux';
 
 import { type DataSourceInstanceListItem, type RawTimeRange, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
-import { useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
+import { useFlagGrafanaExploreVariables, useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
+import {
+  ConstantVariable,
+  CustomVariable,
+  SceneObjectStateChangedEvent,
+  SceneVariableValueChangedEvent,
+  useSceneObjectState,
+  VariableValueSelectWrapper,
+} from '@grafana/scenes';
 import {
   defaultIntervals,
   PageToolbar,
@@ -18,6 +26,7 @@ import {
   useStyles2,
 } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
+import { getNextAvailableId } from 'app/features/dashboard-scene/settings/variables/utils';
 import { DataSourcePicker } from 'app/features/datasources/components/picker/DataSourcePicker';
 import { CORRELATION_EDITOR_POST_CONFIRM_ACTION } from 'app/types/explore';
 import { type StoreState, useDispatch, useSelector } from 'app/types/store';
@@ -41,7 +50,19 @@ import {
 import { cancelQueries, runQueries, selectIsWaitingForData } from './state/query';
 import { isLeftPaneSelector, isSplit, selectCorrelationDetails, selectPanesEntries } from './state/selectors';
 import { syncTimes, changeRefreshInterval } from './state/time';
+import {
+  addExploreVariable,
+  createExploreVariableSet,
+  isSyncingExploreVariables,
+  variablesUpdatedAction,
+} from './state/variables';
+import { hasPersistedVariableStateChanged } from './state/variablesSerialization';
 import { LiveTailControls } from './useLiveTailControls';
+
+// Lazy-loaded so dashboard variable editor modules are only pulled when the drawer is opened.
+const ExploreVariableEditor = lazy(() =>
+  import('./Variables/ExploreVariableEditor').then((m) => ({ default: m.ExploreVariableEditor }))
+);
 
 const getStyles = (theme: GrafanaTheme2, splitted: Boolean, visualRefreshEnabled: boolean) => ({
   rotateIcon: css({
@@ -61,6 +82,13 @@ const getStyles = (theme: GrafanaTheme2, splitted: Boolean, visualRefreshEnabled
     borderTopRightRadius: theme.shape.radius.lg,
     padding: theme.spacing(2, 0),
   }),
+  variablesBar: css({
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: theme.spacing(1),
+    paddingBottom: theme.spacing(1),
+  }),
 });
 
 interface Props {
@@ -72,6 +100,7 @@ interface Props {
 
 export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle, isContentOutlineOpen }: Props) {
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
+  const exploreVariablesEnabled = useFlagGrafanaExploreVariables();
   const dispatch = useDispatch();
   const splitted = useSelector(isSplit);
   const styles = useStyles2(getStyles, splitted, visualRefreshEnabled);
@@ -86,6 +115,73 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
     shallowEqual
   );
   const loading = useSelector(selectIsWaitingForData(exploreId));
+  const variableSet = useSelector((state: StoreState) => state.explore.panes[exploreId]?.variableSet);
+  const [fallbackVariableSet] = useState(() => createExploreVariableSet());
+  const { variables: allVariables } = useSceneObjectState(variableSet ?? fallbackVariableSet);
+  const variables = useMemo(
+    () => (exploreVariablesEnabled ? allVariables.filter((v) => !(v instanceof ConstantVariable)) : []),
+    [exploreVariablesEnabled, allVariables]
+  );
+
+  useEffect(() => {
+    if (!exploreVariablesEnabled || !variableSet) {
+      return;
+    }
+
+    const deactivate = variableSet.activate();
+    const valueSub = variableSet.subscribeToEvent(SceneVariableValueChangedEvent, () => {
+      if (isSyncingExploreVariables(variableSet)) {
+        return;
+      }
+      dispatch(variablesUpdatedAction({ exploreId }));
+      dispatch(runQueries({ exploreId }));
+    });
+    const stateSub = variableSet.subscribeToEvent(SceneObjectStateChangedEvent, (event) => {
+      if (isSyncingExploreVariables(variableSet)) {
+        return;
+      }
+      const { changedObject, prevState, newState } = event.payload;
+      if (changedObject === variableSet) {
+        return;
+      }
+      if (hasPersistedVariableStateChanged(prevState, newState)) {
+        // Definition edits update the current URL in place without pushing a history entry per keystroke.
+        dispatch(variablesUpdatedAction({ exploreId, replaceHistory: true }));
+      }
+      if (
+        changedObject instanceof CustomVariable &&
+        changedObject.hasAllValue() &&
+        'allValue' in prevState &&
+        'allValue' in newState &&
+        prevState.allValue !== newState.allValue
+      ) {
+        dispatch(runQueries({ exploreId }));
+      }
+    });
+
+    return () => {
+      valueSub.unsubscribe();
+      stateSub.unsubscribe();
+      deactivate();
+    };
+  }, [exploreVariablesEnabled, variableSet, dispatch, exploreId]);
+
+  const [isVariableEditorOpen, setIsVariableEditorOpen] = useState(false);
+  const [initialEditingVariable, setInitialEditingVariable] = useState<{ key?: string; draftName?: string }>({});
+
+  const onAddVariable = () => {
+    const existing = variableSet?.state.variables ?? [];
+    const name = getNextAvailableId('custom', existing);
+    const variable = new CustomVariable({ name, allowCustomValue: true });
+    dispatch(addExploreVariable({ exploreId, variable }));
+    setInitialEditingVariable({ key: variable.state.key, draftName: name });
+    setIsVariableEditorOpen(true);
+  };
+
+  const onManageVariables = () => {
+    setInitialEditingVariable({});
+    setIsVariableEditorOpen(true);
+  };
   const isLargerPane = useSelector((state: StoreState) => state.explore.largerExploreId === exploreId);
   const showSmallTimePicker = useSelector((state) => splitted || state.explore.panes[exploreId]!.containerWidth < 1210);
   const showSmallDataSourcePicker = useSelector(
@@ -243,6 +339,16 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
             timeZone={timeZone}
             extensionsToShow="queryless"
           />,
+          exploreVariablesEnabled &&
+            (variables.length > 0 ? (
+              <ToolbarButton key="manage-variables" icon="cog" variant="canvas" onClick={onManageVariables}>
+                <Trans i18nKey="explore.toolbar.manage-variables">Manage variables</Trans>
+              </ToolbarButton>
+            ) : (
+              <ToolbarButton key="add-variable" icon="plus" variant="canvas" onClick={onAddVariable}>
+                <Trans i18nKey="explore.toolbar.add-variable">Add variable</Trans>
+              </ToolbarButton>
+            )),
         ].filter(Boolean)}
         forceShowLeftItems
         className={styles.pageToolbar}
@@ -352,6 +458,31 @@ export function ExploreToolbar({ exploreId, onChangeTime, onContentOutlineToogle
           ),
         ].filter(Boolean)}
       </PageToolbar>
+      {variables.length > 0 && (
+        <div
+          className={styles.variablesBar}
+          role="region"
+          aria-label={t('explore.toolbar.variables-aria-label', 'Explore variables')}
+        >
+          {variables.map((variable) => (
+            <VariableValueSelectWrapper key={variable.state.key} variable={variable} showAlways />
+          ))}
+        </div>
+      )}
+      {exploreVariablesEnabled && isVariableEditorOpen && variableSet && (
+        <Suspense fallback={null}>
+          <ExploreVariableEditor
+            exploreId={exploreId}
+            variableSet={variableSet}
+            initialVariableKey={initialEditingVariable.key}
+            initialDraftName={initialEditingVariable.draftName}
+            onClose={() => {
+              setIsVariableEditorOpen(false);
+              setInitialEditingVariable({});
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

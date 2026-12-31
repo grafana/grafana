@@ -45,11 +45,13 @@ import {
 
 interface VariableEditorFormProps {
   variable: SceneVariable;
-  onTypeChange: (type: EditableVariableType) => void;
+  onTypeChange?: (type: EditableVariableType) => void;
   onGoBack: () => void;
   onDelete: (variableName: string) => void;
   /** True when rendering outside a dashboard (e.g. the variables management page). */
   standalone?: boolean;
+  /** Hide the dashboard-specific Display placement selector (e.g. in Explore). */
+  hideDisplaySelect?: boolean;
   /** Notifies the host when the name field enters or leaves an invalid state, so it can gate its own save action. */
   onNameErrorChange?: (hasError: boolean) => void;
   /**
@@ -64,6 +66,7 @@ export function VariableEditorForm({
   onGoBack,
   onDelete,
   standalone,
+  hideDisplaySelect,
   onNameErrorChange,
   externalNameError,
 }: VariableEditorFormProps) {
@@ -77,7 +80,7 @@ export function VariableEditorForm({
   }, [variable]);
   const onVariableTypeChange = (option: SelectableValue<EditableVariableType>) => {
     if (option.value) {
-      onTypeChange(option.value);
+      onTypeChange?.(option.value);
     }
   };
 
@@ -136,7 +139,7 @@ export function VariableEditorForm({
     <form
       aria-label={t('dashboard-scene.variable-editor-form.aria-label-variable-editor-form', 'Variable editor form')}
     >
-      <VariableTypeSelect onChange={onVariableTypeChange} type={type} standalone={standalone} />
+      {onTypeChange && <VariableTypeSelect onChange={onVariableTypeChange} type={type} standalone={standalone} />}
 
       <FieldSet>
         <VariableLegend>
@@ -178,12 +181,14 @@ export function VariableEditorForm({
           width={52}
         />
 
-        <VariableDisplaySelect
-          onChange={onDisplayChange}
-          display={display || defaultVariableModel.hide!}
-          type={type}
-          topPlacementLabel={topPlacementLabel}
-        />
+        {!hideDisplaySelect && (
+          <VariableDisplaySelect
+            onChange={onDisplayChange}
+            display={display || defaultVariableModel.hide!}
+            type={type}
+            topPlacementLabel={topPlacementLabel}
+          />
+        )}
       </FieldSet>
 
       {EditorToRender && <EditorToRender variable={variable} onRunQuery={onRunQuery} />}
