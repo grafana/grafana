@@ -107,3 +107,29 @@ test('an open header popover keeps its anchor while its search input is used', a
   await toggle.hover();
   await expect(groupBy).toBeHidden();
 });
+
+test('an empty subheader does not change the panel content position or height', async ({ page }) => {
+  await page.goto('/iframe.html?id=plugins-panelchrome--empty-sub-header&viewMode=story');
+
+  async function getContentGeometry(wrapperId: string, title: string) {
+    const panel = page.getByTestId(wrapperId).getByRole('region', { name: title });
+    const content = panel.getByTestId(selectors.components.Panels.Panel.content);
+    await expect(content).toBeVisible();
+    const [panelBox, contentBox] = await Promise.all([panel.boundingBox(), content.boundingBox()]);
+    if (!panelBox || !contentBox) {
+      throw new Error(`Expected ${wrapperId} and its content to be visible`);
+    }
+    return { topOffset: contentBox.y - panelBox.y, height: contentBox.height };
+  }
+
+  const [withoutSubheader, withEmptySubheader] = await Promise.all([
+    getContentGeometry('panel-without-subheader', 'Panel without subheader'),
+    getContentGeometry('panel-with-empty-subheader', 'Panel with empty subheader'),
+  ]);
+
+  expect(withoutSubheader.topOffset).toBeGreaterThan(0);
+  expect(withoutSubheader.height).toBeGreaterThan(0);
+  // Allow for subpixel rounding in the measured boxes; a padded empty subheader row costs 8px.
+  expect(Math.abs(withEmptySubheader.topOffset - withoutSubheader.topOffset)).toBeLessThan(1);
+  expect(Math.abs(withEmptySubheader.height - withoutSubheader.height)).toBeLessThan(1);
+});

@@ -489,6 +489,19 @@ export const ExamplesHoverHeader = () => {
   );
 };
 
+export const EmptySubHeader = () => (
+  <DashboardStoryCanvas>
+    <Stack gap={2}>
+      <div data-testid="panel-without-subheader">
+        {renderPanel('Panel content', { title: 'Panel without subheader' })}
+      </div>
+      <div data-testid="panel-with-empty-subheader">
+        {renderPanel('Panel content', { title: 'Panel with empty subheader', subHeaderContent: <></> })}
+      </div>
+    </Stack>
+  </DashboardStoryCanvas>
+);
+
 export const Basic: StoryFn<typeof PanelChrome> = (overrides?: Partial<PanelChromeProps>) => {
   const args = {
     width: 400,
