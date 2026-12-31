@@ -424,6 +424,24 @@ func TestStripBOMFromStruct(t *testing.T) {
 		Nested      *NestedStruct
 	}
 
+	type Holder struct {
+		Value any
+	}
+
+	type namedString string
+
+	type Element struct {
+		Title   string
+		Options any
+	}
+
+	type NestedValues struct {
+		Elements map[string]Element
+		Values   map[string]any
+		Named    map[string]namedString
+		Nil      any
+	}
+
 	tests := []struct {
 		name  string
 		input any
@@ -537,6 +555,51 @@ func TestStripBOMFromStruct(t *testing.T) {
 				assert.Equal(t, "Nested", s.Nested.Name)
 				assert.Equal(t, "Nested Inner", s.Nested.Inner.Title)
 				assert.Equal(t, "Description", s.Nested.Inner.Description)
+			},
+		},
+		{
+			name: "nested map and interface values",
+			input: &NestedValues{
+				Elements: map[string]Element{
+					"panel": {
+						Title: "\ufefftitle",
+						Options: map[string]any{
+							"text": "value\ufeff",
+							"list": []any{"\ufeffitem", nil},
+						},
+					},
+				},
+				Values: map[string]any{"nested": map[string]any{"value": "\ufefftext"}, "number": 42},
+				Named:  map[string]namedString{"key": "\ufeffnamed"},
+			},
+			check: func(t *testing.T, input any) {
+				assert.Equal(t, &NestedValues{
+					Elements: map[string]Element{
+						"panel": {
+							Title: "title",
+							Options: map[string]any{
+								"text": "value",
+								"list": []any{"item", nil},
+							},
+						},
+					},
+					Values: map[string]any{"nested": map[string]any{"value": "text"}, "number": 42},
+					Named:  map[string]namedString{"key": "named"},
+				}, input)
+			},
+		},
+		{
+			name:  "interface holding struct value",
+			input: &Holder{Value: SimpleStruct{Title: "\ufeffHello"}},
+			check: func(t *testing.T, input any) {
+				assert.Equal(t, SimpleStruct{Title: "Hello"}, input.(*Holder).Value)
+			},
+		},
+		{
+			name:  "interface holding struct pointer",
+			input: &Holder{Value: &SimpleStruct{Title: "\ufeffHello"}},
+			check: func(t *testing.T, input any) {
+				assert.Equal(t, &SimpleStruct{Title: "Hello"}, input.(*Holder).Value)
 			},
 		},
 		{
