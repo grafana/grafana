@@ -16,15 +16,7 @@ jest.mock('../../utils/interactions', () => ({
 
 describe('VersionHistoryButtons', () => {
   it('triggers a user event when the show more versions is clicked', async () => {
-    render(
-      <VersionsHistoryButtons
-        getVersions={jest.fn()}
-        canCompare={true}
-        hasMore={true}
-        getDiff={jest.fn()}
-        isLastPage={false}
-      />
-    );
+    render(<VersionsHistoryButtons getVersions={jest.fn()} canCompare={true} hasMore={true} getDiff={jest.fn()} />);
 
     const showMoreButton = screen.getByText('Show more versions');
     fireEvent.click(showMoreButton);

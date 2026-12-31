@@ -47,7 +47,7 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 	kindRoute := func(check authlib.CheckRequest) routes.Route {
 		return routes.Route{
 			Declared: "/namespaces/{namespace}/testkinds/{name}/reload", Namespaced: true, Subresource: "reload",
-			Kind:       &manifest.KindDefinition{Plural: "TestKinds", Resource: "testkinds"},
+			Kind:       &manifest.KindDefinition{Resource: "testkinds"},
 			KindName:   "TestKind",
 			Operations: spec3.PathProps{Post: &spec3.Operation{}, Get: &spec3.Operation{}},
 			Authz:      map[string]authlib.CheckRequest{http.MethodPost: check, http.MethodGet: check},
@@ -83,6 +83,19 @@ func TestRouteHandlerDeclaredAccess(t *testing.T) {
 			Namespace: "org-2", Name: "thing-1", Verb: "create",
 		}}, access.checks)
 		require.Equal(t, []string{"folder-a"}, access.folders)
+	})
+
+	t.Run("a subresource declared on the operation is checked", func(t *testing.T) {
+		route := kindRoute(authlib.CheckRequest{Resource: "testkinds", Verb: "create"})
+		post := &spec3.Operation{}
+		post.AddExtension(authzSubresourceExtension, "reload")
+		route.Operations.Post = post
+		access := &recordingAccessClient{allowed: true}
+		serve(t, access, route, http.MethodPost, "create")
+		require.Equal(t, []authlib.CheckRequest{{
+			Group: gv.Group, Resource: "testkinds", Subresource: "reload",
+			Namespace: "org-2", Name: "thing-1", Verb: "create",
+		}}, access.checks)
 	})
 
 	t.Run("a check on another resource does not name the parent", func(t *testing.T) {

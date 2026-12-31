@@ -160,7 +160,7 @@ const LayoutPickerEmpty = ({ dashboard, styles }: NewLayoutEmptyProps) => {
         <Box marginBottom={2} paddingX={4} display="flex" justifyContent="center">
           <Icon name="apps" size="xxl" className={styles.appsIcon} />
         </Box>
-        <Text element="h1" textAlignment="center" weight="medium">
+        <Text element="h2" textAlignment="center" weight="medium">
           <Trans i18nKey="dashboard.empty.title">New dashboard</Trans>
         </Text>
         <Box marginTop={3} paddingX={4}>
@@ -219,7 +219,7 @@ const OldLayoutEmpty = ({ onAddVisualization, onAddLibraryPanel, onImportDashboa
   <Stack alignItems="stretch" justifyContent="center" gap={4} direction="column">
     <Box borderRadius="lg" borderColor="strong" borderStyle="dashed" padding={4}>
       <Stack direction="column" alignItems="center" gap={2}>
-        <Text element="h1" textAlignment="center" weight="medium">
+        <Text element="h2" textAlignment="center" weight="medium">
           <Trans i18nKey="dashboard.empty.add-visualization-header">
             Start your new dashboard by adding a visualization
           </Trans>

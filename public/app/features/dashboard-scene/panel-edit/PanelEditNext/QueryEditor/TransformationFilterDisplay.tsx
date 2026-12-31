@@ -1,19 +1,20 @@
 import { css } from '@emotion/css';
 import { useCallback, useMemo } from 'react';
 
-import { type DataTransformerConfig, type GrafanaTheme2, type PanelData } from '@grafana/data';
+import { type DataTransformerConfig, type GrafanaTheme2, type MatcherConfig, type PanelData } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { DataTopic } from '@grafana/schema';
 import { Combobox, Field, Stack, useStyles2 } from '@grafana/ui';
 import { FrameMultiSelectionEditor } from 'app/features/dashboard/components/TransformationsEditor/FrameSelectionEditor';
 
 import { usePreviousTransformationOutput } from './hooks/usePreviousTransformationOutput';
-import { framesForTopic } from './hooks/useTransformedFrames';
+import { framesForTopic, type TransformationConfigs } from './hooks/useTransformedFrames';
 import { type Transformation } from './types';
 
 interface TransformationFilterEditorProps {
   transformation: Transformation | null;
   transformations: Transformation[];
+  systemTransformations: TransformationConfigs;
   queryData?: PanelData;
   onUpdate: (oldConfig: DataTransformerConfig, newConfig: DataTransformerConfig) => void;
 }
@@ -28,17 +29,11 @@ interface TransformationFilterEditorProps {
 export function TransformationFilterEditor({
   transformation,
   transformations,
+  systemTransformations,
   queryData,
   onUpdate,
 }: TransformationFilterEditorProps) {
   const styles = useStyles2(getStyles);
-
-  const prevOutput = usePreviousTransformationOutput({
-    selectedTransformation: transformation,
-    transformations,
-    queryData: framesForTopic(queryData, transformation),
-    queryTargets: queryData?.request?.targets,
-  });
 
   const onChange = useCallback(
     (newConfig: DataTransformerConfig) => {
@@ -53,7 +48,6 @@ export function TransformationFilterEditor({
     const config = transformation?.transformConfig;
 
     return {
-      context: { data: prevOutput },
       showTopic: true,
       showFilter: config?.topic !== DataTopic.Annotations,
       source: [
@@ -67,7 +61,7 @@ export function TransformationFilterEditor({
         },
       ],
     };
-  }, [transformation, prevOutput]);
+  }, [transformation]);
 
   if (!transformation) {
     return null;
@@ -106,9 +100,12 @@ export function TransformationFilterEditor({
             />
           )}
           {filterOptions.showFilter && config.filter && (
-            <FrameMultiSelectionEditor
-              value={config.filter}
-              context={filterOptions.context}
+            <FramePicker
+              filter={config.filter}
+              transformation={transformation}
+              transformations={transformations}
+              systemTransformations={systemTransformations}
+              queryData={queryData}
               onChange={(filter) => onChange({ ...config, filter })}
             />
           )}
@@ -116,6 +113,35 @@ export function TransformationFilterEditor({
       </Field>
     </div>
   );
+}
+
+interface FramePickerProps extends Omit<TransformationFilterEditorProps, 'onUpdate'> {
+  filter: MatcherConfig;
+  onChange: (filter?: MatcherConfig) => void;
+}
+
+/**
+ * Split out so the replay below only runs while the picker is shown. The editor already replays the
+ * same transformations for its input, so inlining this would run them twice for every transformation.
+ */
+function FramePicker({
+  filter,
+  transformation,
+  transformations,
+  systemTransformations,
+  queryData,
+  onChange,
+}: FramePickerProps) {
+  const data = usePreviousTransformationOutput({
+    selectedTransformation: transformation,
+    transformations,
+    systemTransformations,
+    queryData: framesForTopic(queryData, transformation),
+    queryTargets: queryData?.request?.targets,
+  });
+  const context = useMemo(() => ({ data }), [data]);
+
+  return <FrameMultiSelectionEditor value={filter} context={context} onChange={onChange} />;
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({

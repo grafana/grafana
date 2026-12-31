@@ -191,7 +191,8 @@ export function groupValuesByKey(frame: DataFrame, groupByFields: Field[]) {
           name: field.name,
           type: field.type,
           config: { ...field.config, displayName: fieldName },
-          state: { ...field.state, displayName: fieldName },
+          // Cached calculations on the source field include rows from other groups.
+          state: { ...field.state, displayName: fieldName, calcs: undefined },
           values: [],
         };
       }

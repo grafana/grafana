@@ -16,6 +16,7 @@ import { type GenericDataSourcePlugin } from 'app/features/datasources/types';
 import { getPanelPluginLoadError } from 'app/features/panel/components/PanelPluginError';
 
 import { getPluginExtensionRegistries } from '../extensions/registry/setup';
+import { registerEChartsForPanel } from '../loader/echartsDependencies';
 
 import { importPluginModule } from './importPluginModule';
 import { type PluginImporter, type PostImportStrategy, type PreImportStrategy } from './types';
@@ -197,7 +198,10 @@ const importPlugin = <M extends PluginMeta, P extends PanelPlugin | GenericDataS
 };
 
 export const pluginImporter: PluginImporter = {
-  importPanel: (meta: PanelPluginMeta) => importPlugin(meta, panelPluginPostImport),
+  importPanel: (meta: PanelPluginMeta) => {
+    registerEChartsForPanel(meta);
+    return importPlugin(meta, panelPluginPostImport);
+  },
   importDataSource: (meta: DataSourcePluginMeta) => importPlugin(meta, datasourcePluginPostImport),
   importApp: (meta: AppPluginMeta) => importPlugin(meta, appPluginPostImport),
   getPanel: (id: string) => getPluginFromCache<PanelPlugin>(id), // we need this sync because how the panel plugins are loaded in PanelRenderer

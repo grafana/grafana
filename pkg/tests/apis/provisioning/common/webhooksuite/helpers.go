@@ -140,6 +140,10 @@ func WaitForWebhook(t *testing.T, helper *common.GitTestHelper, repoName string,
 		require.NotEmpty(collect, repo.Secure.WebhookSecret.Name, "webhook secret should be created")
 		require.Equal(collect, expected, repository.GetID(repo.Status.Webhook))
 		require.Equal(collect, ExpectedWebhookURL(helper.Namespace, repoName), repo.Status.Webhook.URL)
+		// Creating the webhook bumps the generation; the follow-up reconcile runs a health check that
+		// would race with whatever the test does next and can flip the repository unhealthy.
+		require.Equal(collect, repo.Generation, repo.Status.ObservedGeneration, "reconcile should have observed the latest spec")
+		require.True(collect, repo.Status.Health.Healthy, "repository should be healthy")
 	}, common.WaitTimeoutDefault, common.WaitIntervalDefault, "webhook should be created")
 }
 
