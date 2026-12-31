@@ -31,6 +31,7 @@ type RepositoryValidator struct {
 	allowImageRendering bool
 	repoFactory         Factory
 	urlValidator        *URLValidator
+	pdcEnabled          func(ctx context.Context, namespace string) bool
 }
 
 type ValidatorOption func(*RepositoryValidator)
@@ -52,6 +53,12 @@ func NewValidator(allowImageRendering bool, repoFactory Factory, opts ...Validat
 func WithURLValidator(urlValidator *URLValidator) ValidatorOption {
 	return func(v *RepositoryValidator) {
 		v.urlValidator = urlValidator
+	}
+}
+
+func WithPDCEnabled(enabled func(ctx context.Context, namespace string) bool) ValidatorOption {
+	return func(v *RepositoryValidator) {
+		v.pdcEnabled = enabled
 	}
 }
 
@@ -159,14 +166,33 @@ func (v *RepositoryValidator) Validate(ctx context.Context, cfg *provisioning.Re
 	if cfg.Spec.Webhook != nil && cfg.Spec.Webhook.BaseURL != "" {
 		list = append(list, validateWebhookBaseURL(cfg.Spec.Webhook.BaseURL)...)
 	}
+	list = append(list, validatePDCNetwork(cfg)...)
 	list = append(list, v.validatePrivateEndpoint(ctx, cfg)...)
 
 	return list
 }
 
+func validatePDCNetwork(cfg *provisioning.Repository) field.ErrorList {
+	if cfg.Spec.SocksProxyUsername == "" {
+		return nil
+	}
+	pdcTypes := []provisioning.RepositoryType{provisioning.GitRepositoryType, provisioning.GitHubEnterpriseRepositoryType, provisioning.GitLabRepositoryType}
+	if !cfg.HasConnection() && slices.Contains(pdcTypes, cfg.Spec.Type) {
+		return nil
+	}
+	return field.ErrorList{
+		field.Invalid(field.NewPath("spec", "socksProxyUsername"), cfg.Spec.SocksProxyUsername,
+			"a PDC network is only supported on git, GitHub Enterprise and GitLab repositories that sign in with a token"),
+	}
+}
+
 func (v *RepositoryValidator) validatePrivateEndpoint(ctx context.Context, cfg *provisioning.Repository) field.ErrorList {
 	rawURL := cfg.URL()
 	if rawURL == "" {
+		return nil
+	}
+
+	if cfg.Spec.SocksProxyUsername != "" && v.pdcEnabled != nil && v.pdcEnabled(ctx, cfg.Namespace) {
 		return nil
 	}
 

@@ -5820,6 +5820,10 @@
           "pullRequest": {
             "description": "Pull request options. Only meaningful when Workflows includes \"branch\"."
           },
+          "socksProxyUsername": {
+            "description": "The PDC network ID to reach the git server through. Empty connects directly.",
+            "type": "string"
+          },
           "sync": {
             "description": "Sync settings -- how values are pulled from the repository into grafana",
             "default": {}

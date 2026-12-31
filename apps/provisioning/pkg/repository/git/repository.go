@@ -58,6 +58,7 @@ type RepositoryConfig struct {
 	SMIMECertificate string
 	Path             string
 	SkipGitSuffix    bool
+	HTTPClient       *http.Client
 	// UserAgent overrides the User-Agent sent to the Git server. Empty means defaultUserAgent.
 	UserAgent string
 }
@@ -151,6 +152,9 @@ func NewRepository(
 		}
 
 		opts = append(opts, options.WithBasicAuth(tokenUser, string(gitConfig.Token)))
+	}
+	if gitConfig.HTTPClient != nil {
+		opts = append(opts, options.WithHTTPClient(gitConfig.HTTPClient))
 	}
 
 	client, err := nanogit.NewHTTPClient(gitConfig.URL, opts...)

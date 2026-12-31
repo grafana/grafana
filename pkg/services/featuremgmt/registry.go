@@ -316,6 +316,14 @@ var (
 			Generate:    Generate{Go: true},
 		},
 		{
+			Name:        "provisioning.pdc",
+			Description: "Lets Git Sync repositories reach git servers through Private Data source Connect",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaAppPlatformSquad,
+			Expression:  "false",
+			Generate:    Generate{Go: true, React: true},
+		},
+		{
 			Name:        "awsAsyncQueryCaching",
 			Description: "Enable caching for async queries for Redshift and Athena. Requires that the data source has caching and async query support enabled",
 			Stage:       FeatureStageGeneralAvailability,
