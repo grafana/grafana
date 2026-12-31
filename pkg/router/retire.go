@@ -19,35 +19,40 @@ type destroyer interface {
 // before the router logs that its teardown is waiting on them.
 const retiredDrainWarning = time.Minute
 
-// handlerUse counts the requests in flight on a handler that must be
-// destroyed after it is retired, so it is destroyed only once the last of
-// them finishes. A nil handlerUse tracks nothing.
+// handlerUse tracks requests until admission closes and the last tracked
+// request exits. A nil handlerUse accepts everything without tracking it.
 type handlerUse struct {
 	mu       sync.Mutex
 	inFlight int
 	retired  bool
 	drained  chan struct{}
+	deadline time.Time
 }
 
 func newHandlerUse(handler http.Handler) *handlerUse {
 	if _, ok := handler.(destroyer); !ok {
 		return nil
 	}
-	return &handlerUse{drained: make(chan struct{})}
+	return &handlerUse{}
 }
 
-// enter records a request starting. It fails once the handler is retired: the
-// caller looked it up in a snapshot that has since been replaced.
-func (u *handlerUse) enter() bool {
+// enter admits a request, or after retirement allows a continuation of
+// active work. Tracked requests must call exit.
+func (u *handlerUse) enter(track bool, continues func() bool) bool {
 	if u == nil {
 		return true
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.retired {
+	if !u.deadline.IsZero() && !time.Now().Before(u.deadline) {
 		return false
 	}
-	u.inFlight++
+	if u.retired && (u.deadline.IsZero() || u.inFlight == 0 || continues == nil || !continues()) {
+		return false
+	}
+	if track {
+		u.inFlight++
+	}
 	return true
 }
 
@@ -63,6 +68,12 @@ func (u *handlerUse) exit() {
 	}
 }
 
+func (u *handlerUse) setDeadline(deadline time.Time) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.deadline = deadline
+}
+
 // retire refuses new requests and returns a channel closed once the requests
 // already in flight finish.
 func (u *handlerUse) retire() <-chan struct{} {
@@ -70,6 +81,7 @@ func (u *handlerUse) retire() <-chan struct{} {
 	defer u.mu.Unlock()
 	if !u.retired {
 		u.retired = true
+		u.drained = make(chan struct{})
 		if u.inFlight == 0 {
 			close(u.drained)
 		}
@@ -106,7 +118,7 @@ func destroyWhenDrained(ctx context.Context, group string, e *handlerEntry) {
 // handler may be about to be destroyed; the client retries against the
 // snapshot that replaced it.
 func (e servingEntry) serve(group string, w http.ResponseWriter, req *http.Request) {
-	if !e.use.enter() {
+	if !e.use.enter(true, nil) {
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "route for group "+group+" changed, retry", http.StatusServiceUnavailable)
 		return

@@ -382,6 +382,22 @@ exampleHeader2 = exampleValue2
 
 <hr />
 
+### `[router]`
+
+These settings apply only to the standalone `router` target.
+
+#### `shutdown_delay`
+
+On graceful shutdown, how long the router accepts requests after it reports that it isn't ready. This delay gives load balancers time to stop sending traffic. After the delay, the router cancels watches and rejects new requests to `/apis` and `/openapi/v3` with `503 Service Unavailable`. Health and metrics endpoints stay available during the drain. Defaults to `0s`.
+
+#### `shutdown_timeout`
+
+The maximum time the router waits before starting to tear down its route sources on graceful shutdown. This duration includes `shutdown_delay`, which can't exceed it. After the delay, the router keeps sources open until admitted non-watch requests finish or the remaining time expires. Both settings accept non-negative durations, such as `5s` or `2m`. The default of `0s` starts source teardown without waiting for requests to finish.
+
+Allow additional time in your deployment's process termination grace period for source teardown and HTTP server shutdown.
+
+<hr />
+
 ### `[database]`
 
 Grafana needs a database to store users and dashboards (and other
