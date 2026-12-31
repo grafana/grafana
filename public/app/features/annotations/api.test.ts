@@ -60,6 +60,57 @@ describe('annotationServer with FE flag OFF', () => {
     stubFFEnabled(false);
   });
 
+  it.each(['manual', 'alert'])('keeps mixed frame fields aligned when the %s event comes first', async (first) => {
+    const manual = { time: 200, text: 'deploy', tags: ['release'] };
+    const alert = {
+      time: 100,
+      text: 'threshold exceeded',
+      alertId: 42,
+      alertUID: 'rule-1',
+      prevState: 'normal',
+      newState: 'alerting',
+      data: { value: 95 },
+    };
+    const events = first === 'manual' ? [manual, alert] : [alert, manual];
+    getFn.mockResolvedValue(events);
+
+    const frame = await annotationServer().query({ dashboardUID: 'd' }, 'req-1');
+
+    expect(frame.length).toBe(2);
+    expect(frame.fields.some((field) => field.name === 'panelId')).toBe(false);
+    const alertValues = (value: unknown) => (first === 'manual' ? [undefined, value] : [value, undefined]);
+    expect(Object.fromEntries(frame.fields.map((field) => [field.name, field.values]))).toMatchObject({
+      time: events.map((event) => event.time),
+      text: events.map((event) => event.text),
+      tags: first === 'manual' ? [manual.tags, undefined] : [undefined, manual.tags],
+      alertId: alertValues(alert.alertId),
+      alertUID: alertValues(alert.alertUID),
+      prevState: alertValues(alert.prevState),
+      newState: alertValues(alert.newState),
+      data: alertValues(alert.data),
+    });
+  });
+
+  it.each(['dashboard', 'panel'])(
+    'keeps dashboard annotations visible when the %s event comes first',
+    async (first) => {
+      const dashboard = { time: 100, text: 'deploy' };
+      const panel = { time: 200, text: 'restart', panelId: 2 };
+      const dashboardFirst = first === 'dashboard';
+      getFn.mockResolvedValue(dashboardFirst ? [dashboard, panel] : [panel, dashboard]);
+
+      const frame = await annotationServer().query({ dashboardUID: 'd' }, 'req-1');
+
+      expect(frame.fields.find((field) => field.name === 'panelId')?.values).toEqual(dashboardFirst ? [0, 2] : [2, 0]);
+      expect(dashboard).not.toHaveProperty('panelId');
+    }
+  );
+
+  it('returns an empty frame for an empty legacy response', async () => {
+    getFn.mockResolvedValue([]);
+    await expect(annotationServer().query({}, 'req-1')).resolves.toMatchObject({ length: 0, fields: [] });
+  });
+
   it('save POSTs to legacy /api/annotations', async () => {
     await annotationServer().save({ time: 1, text: 'x', dashboardUID: 'd', panelId: 1 });
     expect(postFn).toHaveBeenCalledWith('/api/annotations', expect.objectContaining({ time: 1 }));
@@ -182,40 +233,58 @@ describe('annotationServer with FE flag ON and API group available', () => {
               apiVersion: 'annotation.grafana.app/v1beta1',
               kind: 'Annotation',
               metadata: { name: 'a-7', resourceVersion: '1', creationTimestamp: '' },
-              spec: { text: 'manual', time: 100, dashboardUID: 'd' },
+              spec: { text: 'deploy start', time: 100, dashboardUID: 'd' },
+            },
+            {
+              apiVersion: 'annotation.grafana.app/v1beta1',
+              kind: 'Annotation',
+              metadata: { name: 'a-8', resourceVersion: '1', creationTimestamp: '' },
+              spec: { text: 'deploy end', time: 400, dashboardUID: 'd', panelID: 2 },
             },
           ],
         });
       }
       if (url === '/api/annotations') {
-        return Promise.resolve([{ id: 9, text: 'alerting', time: 200, dashboardUID: 'd', newState: 'alerting' }]);
+        const rule = { dashboardUID: 'd', alertId: 42, alertUID: 'rule-1' };
+        return Promise.resolve([
+          { ...rule, id: 9, text: 'firing', time: 200, prevState: 'normal', newState: 'alerting' },
+          { ...rule, id: 10, text: 'recovered', time: 300, prevState: 'alerting', newState: 'normal' },
+        ]);
       }
       return Promise.resolve(null);
     });
 
     const frame = await annotationServer().query(
-      { from: 1, to: 2, dashboardUID: 'd', limit: 100, matchAny: false, scopes: ['s-1'] },
+      { from: 1, to: 500, dashboardUID: 'd', limit: 100, matchAny: false, scopes: ['s-1'] },
       'req-1'
     );
 
     expect(getFn).toHaveBeenCalledWith(
       `${baseURL}/search`,
-      { from: 1, to: 2, dashboardUID: 'd', limit: 100, tagsMatchAny: false, scope: ['s-1'] },
+      { from: 1, to: 500, dashboardUID: 'd', limit: 100, tagsMatchAny: false, scope: ['s-1'] },
       'req-1'
     );
     expect(getFn).toHaveBeenCalledWith(
       '/api/annotations',
-      { from: 1, to: 2, dashboardUID: 'd', limit: 100, matchAny: false, type: 'alert' },
+      { from: 1, to: 500, dashboardUID: 'd', limit: 100, matchAny: false, type: 'alert' },
       'req-1-alert'
     );
-    expect(frame.length).toBe(2);
-    const texts = frame.fields.find((f) => f.name === 'text')?.values;
-    expect(texts).toEqual(['manual', 'alerting']);
+    expect(frame.length).toBe(4);
+    expect(Object.fromEntries(frame.fields.map((field) => [field.name, field.values]))).toMatchObject({
+      time: [100, 400, 200, 300],
+      panelId: [0, 2, 0, 0],
+      text: ['deploy start', 'deploy end', 'firing', 'recovered'],
+      alertId: [undefined, undefined, 42, 42],
+      alertUID: [undefined, undefined, 'rule-1', 'rule-1'],
+      prevState: [undefined, undefined, 'normal', 'alerting'],
+      newState: [undefined, undefined, 'alerting', 'normal'],
+    });
   });
 
   it('query skips the alert fetch when caller explicitly filters to type=annotation', async () => {
     getFn.mockResolvedValue({ kind: 'AnnotationList', items: [] });
-    await annotationServer().query({ from: 1, to: 2, dashboardUID: 'd', type: 'annotation' }, 'req-1');
+    const frame = await annotationServer().query({ from: 1, to: 2, dashboardUID: 'd', type: 'annotation' }, 'req-1');
+    expect(frame).toMatchObject({ length: 0, fields: [] });
 
     expect(getFn).toHaveBeenCalledTimes(1);
     expect(getFn).toHaveBeenCalledWith(`${baseURL}/search`, expect.any(Object), 'req-1');
