@@ -84,6 +84,7 @@ describe('AnnotationSettingsEdit', () => {
     const props = {
       annotation: annotationQuery,
       onUpdate: mockOnUpdate,
+      onQueryUpdate: jest.fn(),
       editIndex: 1,
       panels: [],
       onBackToList: mockGoBackToList,
@@ -228,6 +229,7 @@ describe('AnnotationSettingsEdit', () => {
     const props = {
       annotation: annotationQuery,
       onUpdate: mockOnUpdate,
+      onQueryUpdate: jest.fn(),
       editIndex: 1,
       panels: [],
       onBackToList: mockGoBackToList,
@@ -272,6 +274,7 @@ describe('AnnotationSettingsEdit', () => {
     const props = {
       annotation: annotationQuery,
       onUpdate: mockOnUpdate,
+      onQueryUpdate: jest.fn(),
       editIndex: 1,
       panels: [],
       onBackToList: mockGoBackToList,

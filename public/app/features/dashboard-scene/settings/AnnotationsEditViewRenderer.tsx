@@ -73,6 +73,7 @@ export function AnnotationsEditViewRenderer({ model }: SceneComponentProps<Annot
         navModel={navModel}
         dashboard={dashboard}
         onUpdate={model.onUpdate}
+        onQueryUpdate={model.onQueryUpdate}
         onBackToList={model.onBackToList}
         onDelete={model.onDelete}
       />
@@ -101,6 +102,7 @@ interface AnnotationsSettingsEditViewProps {
   navModel: NavModel;
   dashboard: DashboardScene;
   onUpdate: (annotation: AnnotationQuery, editIndex: number) => void;
+  onQueryUpdate: (annotation: AnnotationQuery, editIndex: number) => void;
   onBackToList: () => void;
   onDelete: (idx: number) => void;
 }
@@ -113,6 +115,7 @@ function AnnotationsSettingsEditView({
   editIndex,
   dashboard,
   onUpdate,
+  onQueryUpdate,
   onBackToList,
   onDelete,
 }: AnnotationsSettingsEditViewProps) {
@@ -131,6 +134,7 @@ function AnnotationsSettingsEditView({
         editIndex={editIndex}
         panels={panels}
         onUpdate={onUpdate}
+        onQueryUpdate={onQueryUpdate}
         onBackToList={onBackToList}
         onDelete={onDelete}
       />

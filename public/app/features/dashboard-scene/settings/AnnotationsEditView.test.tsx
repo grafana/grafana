@@ -16,7 +16,7 @@ import {
 import { locationService } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { SceneTimeRange, type dataLayers } from '@grafana/scenes';
-import { type DataSourceRef } from '@grafana/schema';
+import { type DataQuery, type DataSourceRef } from '@grafana/schema';
 import { testWithFlags } from '@grafana/test-utils/unstable';
 
 import { DashboardAnnotationsDataLayer } from '../scene/DashboardAnnotationsDataLayer';
@@ -206,6 +206,77 @@ describe('AnnotationsEditView', () => {
   });
 });
 
+describe('AnnotationsEditView running the layer', () => {
+  let annotationsView: AnnotationsEditView;
+  let deactivateView: () => void;
+  let layer: dataLayers.AnnotationsDataLayer;
+  let runLayer: jest.SpyInstance;
+
+  beforeEach(async () => {
+    ({ annotationsView, deactivateView } = await buildTestScene());
+    layer = annotationsView.getDataLayer(0);
+    runLayer = jest.spyOn(layer, 'runLayer');
+    annotationsView.onEdit(0);
+  });
+
+  const editQuery = (text: string) =>
+    annotationsView.onQueryUpdate({ ...layer.state.query, target: { refId: 'Anno', query: text } as DataQuery }, 0);
+
+  it('runs the layer right away when an annotation option changes', () => {
+    annotationsView.onUpdate({ ...layer.state.query, name: 'new name' }, 0);
+
+    expect(runLayer).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run the layer on every query edit', () => {
+    editQuery('a');
+    editQuery('ab');
+    editQuery('abc');
+
+    expect(runLayer).not.toHaveBeenCalled();
+    expect(layer.state.query.target).toEqual({ refId: 'Anno', query: 'abc' });
+  });
+
+  it('runs the layer once with the latest query when going back to the list', () => {
+    editQuery('a');
+    editQuery('ab');
+    annotationsView.onBackToList();
+
+    expect(runLayer).toHaveBeenCalledTimes(1);
+    expect(layer.state.query.target).toEqual({ refId: 'Anno', query: 'ab' });
+  });
+
+  it('runs the layer with query edits when the view closes', () => {
+    editQuery('a');
+    deactivateView();
+
+    expect(runLayer).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run the layer again when nothing was edited', () => {
+    annotationsView.onBackToList();
+    deactivateView();
+
+    expect(runLayer).not.toHaveBeenCalled();
+  });
+
+  it('does not run the layer twice when an option changes after a query edit', () => {
+    editQuery('a');
+    annotationsView.onUpdate({ ...layer.state.query, name: 'new name' }, 0);
+    annotationsView.onBackToList();
+
+    expect(runLayer).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run a deleted layer', () => {
+    editQuery('a');
+    annotationsView.onDelete(0);
+    annotationsView.onBackToList();
+
+    expect(runLayer).not.toHaveBeenCalled();
+  });
+});
+
 async function buildTestScene() {
   const annotationsView = new AnnotationsEditView({});
   const dashboard = new DashboardScene({
@@ -238,14 +309,20 @@ async function buildTestScene() {
     editview: annotationsView,
   });
 
-  activateFullSceneTree(dashboard);
+  const deactivateScene = activateFullSceneTree(dashboard);
 
   await new Promise((r) => setTimeout(r, 1));
 
   dashboard.onEnterEditMode();
-  annotationsView.activate();
+  const deactivateViewAgain = annotationsView.activate();
 
-  return { dashboard, annotationsView };
+  // The scene tree and the direct call above each activate the view, so closing it takes both
+  const deactivateView = () => {
+    deactivateViewAgain();
+    deactivateScene();
+  };
+
+  return { dashboard, annotationsView, deactivateView };
 }
 
 function renderSidebarRedirect() {
