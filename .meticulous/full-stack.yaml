@@ -1,0 +1,47 @@
+# Each side of a run (the pull request and its base) starts its own Grafana on
+# a fresh Postgres 17, and each test case creates its own org, users and data.
+# Grafana's outbound HTTP(S) goes through Meticulous's proxy, where a test case
+# can answer it. These settings apply to full-stack runs only, on top of the
+# image's own env: Meticulous's session replays never see them.
+components:
+  - name: grafana
+    port: 3000
+    healthCheck: /api/health
+    runtime: go
+    services:
+      - technology: postgres
+        version: "17"
+        database: grafana
+        connectionStringEnvVar: GF_DATABASE_URL
+    env:
+      # Needed besides the URL: unified storage reads this key directly.
+      GF_DATABASE_TYPE: postgres
+      # Every test case signs in as its own user, in its own org.
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # The admin of a throwaway test instance. Not "admin", which sends the
+      # first sign-in to the change-password page.
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: swarm-admin
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      # Built-in avatars instead of ones fetched from secure.gravatar.com, so
+      # user lists look the same whether or not Gravatar answers.
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      # No plugin downloads at startup, so both sides start with the same
+      # plugins.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      # The browser reaches Grafana on the pod's address, not on root_url.
+      GF_LIVE_ALLOWED_ORIGINS: "*"
+      # Log every request with its user and status, so a run's logs show the
+      # calls the browser and each test case's setup made.
+      GF_SERVER_ROUTER_LOGGING: "true"
+      # Each test case creates its own org, whose alerting only starts at the
+      # next Alertmanager config sync.
+      GF_UNIFIED_ALERTING_ALERTMANAGER_CONFIG_POLL_INTERVAL: 5s
+    outbound:
+      interception: proxy-env
+      blockedHosts:
+        - stats.grafana.org
