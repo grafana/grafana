@@ -104,6 +104,13 @@ func (s *Service) Check(id string) (checks.Check, bool) {
 				PluginContextProvider: s.pluginContextProvider,
 				PluginClient:          s.pluginClient,
 			},
+			datasourcecheck.WithMongoDBVersionGetter(
+				&checks.MongoDBVersionGetterImpl{
+					PluginContextProvider: s.pluginContextProvider,
+					PluginClient:          s.pluginClient,
+				},
+				s.cfg.StackID != "",
+			),
 		), true
 	case plugincheck.CheckID:
 		return plugincheck.New(
