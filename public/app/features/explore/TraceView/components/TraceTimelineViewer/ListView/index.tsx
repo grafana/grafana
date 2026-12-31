@@ -296,8 +296,19 @@ export default class ListView extends React.Component<TListViewProps> {
     }
     const useRoot = this.props.windowScroller;
     const clientHeight = useRoot ? this._htmlElm.clientHeight : this._wrapperElm.clientHeight;
-    const scrollTop = useRoot ? this._htmlElm.scrollTop : this._wrapperElm.scrollTop;
+    const scrollTop = useRoot ? this._htmlElm.scrollTop : this._getScrollTopInList(this._wrapperElm);
     return clientHeight !== this._viewHeight || scrollTop !== this._scrollTop;
+  }
+
+  /**
+   * The scroll element may hold content above the list, so its scrollTop is not a y-position within the list.
+   * Returns how far the list's top is above the scroll element's top (negative while the list is below the fold).
+   */
+  _getScrollTopInList(scrollElement: Element) {
+    if (!this._itemHolderElm) {
+      return scrollElement.scrollTop;
+    }
+    return scrollElement.getBoundingClientRect().top - this._itemHolderElm.getBoundingClientRect().top;
   }
 
   /**
@@ -315,7 +326,7 @@ export default class ListView extends React.Component<TListViewProps> {
         return;
       }
       this._viewHeight = this._wrapperElm.clientHeight;
-      this._scrollTop = this._wrapperElm.scrollTop;
+      this._scrollTop = this._getScrollTopInList(this._wrapperElm);
     } else {
       this._viewHeight = window.innerHeight - this._htmlTopOffset;
       this._scrollTop = window.scrollY;
