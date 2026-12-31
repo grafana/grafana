@@ -1,4 +1,5 @@
 import { screen, render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { Provider } from 'react-redux';
 
@@ -160,6 +161,21 @@ describe('<EditDataSource>', () => {
   });
 
   describe('On editing', () => {
+    it.each([true, false])('excludes pdcInjected=%s when saving the data source', async (pdcInjected) => {
+      const user = userEvent.setup();
+      const onUpdate = jest.fn();
+      const dataSource = { ...getMockDataSource(), jsonData: { defaultRegion: 'us-east-1', pdcInjected } };
+      setup({ dataSource, onUpdate });
+
+      await user.click(screen.getByRole('button', { name: 'Save & test' }));
+
+      expect(onUpdate).toHaveBeenCalledWith({
+        ...dataSource,
+        jsonData: { defaultRegion: 'us-east-1' },
+      });
+      expect(dataSource.jsonData.pdcInjected).toBe(pdcInjected);
+    });
+
     it('should render no messages if the user has write access and if the data-source is not read-only', () => {
       setup({
         dataSourceRights: {

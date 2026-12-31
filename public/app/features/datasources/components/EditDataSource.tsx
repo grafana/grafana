@@ -1,4 +1,5 @@
 import { type AnyAction } from '@reduxjs/toolkit';
+import { omit } from 'lodash';
 import { useCallback, useMemo, useRef } from 'react';
 import * as React from 'react';
 
@@ -187,7 +188,7 @@ export function EditDataSourceView({
       }
 
       try {
-        await onUpdate({ ...dataSource });
+        await onUpdate({ ...dataSource, jsonData: omit(dataSource.jsonData, 'pdcInjected') });
         trackDsConfigUpdated({ item: 'success' });
         appEvents.publish(new DataSourceUpdatedSuccessfully());
       } catch (error) {
