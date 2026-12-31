@@ -290,4 +290,54 @@ describe('Transpose transformer', () => {
       ]);
     });
   });
+
+  it('should convert enum values to their text when all transposed fields are enums', async () => {
+    const cfg: DataTransformerConfig<TransposeTransformerOptions> = {
+      id: DataTransformerID.transpose,
+      options: {},
+    };
+    const series = toDataFrame({
+      name: 'A',
+      fields: [
+        { name: 'service', type: FieldType.string, values: ['api', 'db', 'cache'] },
+        {
+          name: 'status',
+          type: FieldType.enum,
+          config: { type: { enum: { text: ['Healthy', 'Down'] } } },
+          values: [0, 1, null],
+        },
+        {
+          name: 'tier',
+          type: FieldType.enum,
+          config: { type: { enum: { text: ['Gold', 'Silver'] } } },
+          values: [1, 0, 0],
+        },
+      ],
+    });
+    await expect(transformDataFrame([cfg], [series])).toEmitValuesWith((received) => {
+      const [, api, db, cache] = received[0][0].fields;
+      expect(api).toMatchObject({ type: FieldType.string, values: ['Healthy', 'Silver'] });
+      expect(db).toMatchObject({ type: FieldType.string, values: ['Down', 'Gold'] });
+      expect(cache).toMatchObject({ type: FieldType.string, values: ['', 'Gold'] });
+    });
+  });
+
+  it('should fall back to the raw value for enum fields without enum text', async () => {
+    const cfg: DataTransformerConfig<TransposeTransformerOptions> = {
+      id: DataTransformerID.transpose,
+      options: {},
+    };
+    const series = toDataFrame({
+      name: 'A',
+      fields: [
+        { name: 'service', type: FieldType.string, values: ['api', 'db'] },
+        { name: 'status', type: FieldType.enum, values: [0, 1] },
+      ],
+    });
+    await expect(transformDataFrame([cfg], [series])).toEmitValuesWith((received) => {
+      const [, api, db] = received[0][0].fields;
+      expect(api).toMatchObject({ type: FieldType.string, values: ['0'] });
+      expect(db).toMatchObject({ type: FieldType.string, values: ['1'] });
+    });
+  });
 });
