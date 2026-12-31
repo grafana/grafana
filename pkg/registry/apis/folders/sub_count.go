@@ -32,6 +32,7 @@ var countedKinds = []string{
 	"dashboard.grafana.app/dashboards",
 	"dashboard.grafana.app/variables",
 	"dashboard.grafana.app/librarypanels",
+	"dashboard.grafana.app/notebooks",
 	"rules.alerting.grafana.app/alertrules",
 	"rules.alerting.grafana.app/recordingrules",
 }

@@ -182,6 +182,10 @@ func unstructuredVariable(name string, terminating bool, finalizers ...string) *
 	return childObject(dashv2beta1.VariableResourceInfo.GroupVersionKind(), name, terminating, finalizers...)
 }
 
+func unstructuredNotebook(name string, terminating bool, finalizers ...string) *unstructured.Unstructured {
+	return childObject(dashv2beta1.NotebookResourceInfo.GroupVersionKind(), name, terminating, finalizers...)
+}
+
 func moved(u *unstructured.Unstructured) *unstructured.Unstructured {
 	u.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "elsewhere"})
 	return u
@@ -214,6 +218,7 @@ func TestDynamicClients_Delete(t *testing.T) {
 		{kind: ChildDashboard, gvr: dashboardGVR, obj: unstructuredDashboard, plain: DeleteOutcomeDeleted},
 		{kind: ChildLibraryPanel, gvr: libraryPanelGVR, obj: unstructuredPanel, plain: DeleteOutcomeDeleted},
 		{kind: ChildVariable, gvr: variableGVR, obj: unstructuredVariable, plain: DeleteOutcomeDeleted},
+		{kind: ChildNotebook, gvr: notebookGVR, obj: unstructuredNotebook, plain: DeleteOutcomeDeleted},
 		{kind: ChildFolder, gvr: folderGVR, obj: unstructuredFolder, plain: DeleteOutcomePending},
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {

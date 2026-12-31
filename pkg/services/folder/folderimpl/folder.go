@@ -50,6 +50,7 @@ type Service struct {
 	dashboardK8sClient     client.K8sHandler
 	publicDashboardService publicdashboards.ServiceWrapper
 	variableK8sClient      client.K8sHandler
+	notebookK8sClient      client.K8sHandler
 
 	mutex    sync.RWMutex
 	registry map[string]folder.RegistryService
@@ -115,6 +116,15 @@ func ProvideService(
 		resourceClient,
 	)
 	srv.variableK8sClient = variableHandler
+
+	notebookHandler := client.NewK8sHandler(
+		request.GetNamespaceMapper(cfg),
+		dashboardv2beta1.NotebookResourceInfo.GroupVersionResource(),
+		restConfig.GetRestConfig,
+		userService,
+		resourceClient,
+	)
+	srv.notebookK8sClient = notebookHandler
 
 	return srv
 }

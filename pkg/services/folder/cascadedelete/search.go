@@ -20,6 +20,7 @@ var (
 	dashboardGVR    = dashv1.DashboardResourceInfo.GroupVersionResource()
 	libraryPanelGVR = dashv0.LibraryPanelResourceInfo.GroupVersionResource()
 	variableGVR     = dashv2beta1.VariableResourceInfo.GroupVersionResource()
+	notebookGVR     = dashv2beta1.NotebookResourceInfo.GroupVersionResource()
 )
 
 // searchChildLister finds direct children through the unified search index.
@@ -43,6 +44,8 @@ func (l *searchChildLister) ListChildren(ctx context.Context, namespace, folderU
 		gvr = libraryPanelGVR
 	case ChildVariable:
 		gvr = variableGVR
+	case ChildNotebook:
+		gvr = notebookGVR
 	default:
 		return nil, 0, fmt.Errorf("unsupported child kind %q", kind)
 	}
