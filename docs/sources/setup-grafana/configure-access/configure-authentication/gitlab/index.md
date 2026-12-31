@@ -167,7 +167,7 @@ If `validate_id_token` is set to `true`, you must configure `jwk_set_url`. Authe
 ### Configure allowed groups
 
 To limit access to authenticated users that are members of one or more [GitLab
-groups](https://docs.gitlab.com/ce/user/group/index.html), set `allowed_groups`
+groups](https://docs.gitlab.com/user/group/), set `allowed_groups`
 to a comma or space-separated list of groups.
 
 GitLab's groups are referenced by the group name. For example, `developers`. To reference a subgroup `frontend`, use `developers/frontend`.
