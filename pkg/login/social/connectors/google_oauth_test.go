@@ -1073,24 +1073,27 @@ func TestIsHDAllowed(t *testing.T) {
 			email:                "mycompany.com",
 			allowedDomains:       []string{},
 			expectedErrorMessage: "",
+			validateHD:           true,
 		},
 		{
 			name:                 "should not fail if email is from allowed domain",
 			email:                "mycompany.com",
 			allowedDomains:       []string{"grafana.com", "mycompany.com", "example.com"},
 			expectedErrorMessage: "",
+			validateHD:           true,
 		},
 		{
 			name:                 "should fail if email is not from allowed domain",
 			email:                "mycompany.com",
 			allowedDomains:       []string{"grafana.com", "example.com"},
 			expectedErrorMessage: "the hd claim found in the ID token is not present in the allowed domains",
+			validateHD:           true,
 		},
 		{
 			name:           "should not fail if the HD validation is disabled and the email not being from an allowed domain",
 			email:          "mycompany.com",
 			allowedDomains: []string{"grafana.com", "example.com"},
-			validateHD:     true,
+			validateHD:     false,
 		},
 	}
 
@@ -1110,6 +1113,165 @@ func TestIsHDAllowed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSocialGoogle_UserInfo_ValidateHD(t *testing.T) {
+	const hdErrorMessage = "the hd claim found in the ID token is not present in the allowed domains"
+
+	sig, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: testKey}, (&jose.SignerOptions{}).WithType("JWT"))
+	require.NoError(t, err)
+
+	// newToken returns a token whose ID token carries the given hd claim.
+	// An empty hd leaves the claim out of the ID token.
+	newToken := func(t *testing.T, hd string) *oauth2.Token {
+		t.Helper()
+
+		claims := map[string]any{
+			"sub":            "88888888888888",
+			"email":          "test@example.com",
+			"name":           "Test User",
+			"email_verified": true,
+		}
+		if hd != "" {
+			claims["hd"] = hd
+		}
+
+		raw, err := jwt.Signed(sig).Claims(claims).Serialize()
+		require.NoError(t, err)
+
+		return (&oauth2.Token{AccessToken: "fake_token"}).WithExtra(map[string]any{"id_token": raw})
+	}
+
+	wantData := &social.BasicUserInfo{
+		Id:    "88888888888888",
+		Login: "test@example.com",
+		Email: "test@example.com",
+		Name:  "Test User",
+	}
+
+	testCases := []struct {
+		name string
+		// extra holds the provider specific settings, nil leaves validate_hd unset
+		extra          map[string]string
+		allowedDomains []string
+		hd             string
+		wantErrMsg     string
+	}{
+		{
+			name:           "validate_hd unset rejects an ID token without hd claim when allowed domains are set",
+			allowedDomains: []string{"example.com"},
+			wantErrMsg:     hdErrorMessage,
+		},
+		{
+			name:           "validate_hd unset rejects an hd claim that is not in the allowed domains",
+			allowedDomains: []string{"example.com"},
+			hd:             "mycompany.com",
+			wantErrMsg:     hdErrorMessage,
+		},
+		{
+			name:           "validate_hd unset accepts an hd claim that is in the allowed domains",
+			allowedDomains: []string{"grafana.com", "example.com"},
+			hd:             "example.com",
+		},
+		{
+			name:           "validate_hd unset accepts an ID token without hd claim when no allowed domains are set",
+			allowedDomains: []string{},
+		},
+		{
+			name:           "validate_hd unset accepts any hd claim when no allowed domains are set",
+			allowedDomains: []string{},
+			hd:             "mycompany.com",
+		},
+		{
+			name:           "validate_hd true rejects an ID token without hd claim when allowed domains are set",
+			extra:          map[string]string{validateHDKey: "true"},
+			allowedDomains: []string{"example.com"},
+			wantErrMsg:     hdErrorMessage,
+		},
+		{
+			name:           "validate_hd true rejects an hd claim that is not in the allowed domains",
+			extra:          map[string]string{validateHDKey: "true"},
+			allowedDomains: []string{"example.com"},
+			hd:             "mycompany.com",
+			wantErrMsg:     hdErrorMessage,
+		},
+		{
+			name:           "validate_hd false accepts an ID token without hd claim when allowed domains are set",
+			extra:          map[string]string{validateHDKey: "false"},
+			allowedDomains: []string{"example.com"},
+		},
+		{
+			name:           "validate_hd false accepts an hd claim that is not in the allowed domains",
+			extra:          map[string]string{validateHDKey: "false"},
+			allowedDomains: []string{"example.com"},
+			hd:             "mycompany.com",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := setting.NewCfg()
+
+			s := mustNewGoogleProvider(t,
+				&social.OAuthInfo{
+					AllowedDomains:  tc.allowedDomains,
+					SkipOrgRoleSync: true,
+					Extra:           tc.extra,
+				},
+				cfg,
+				mustProvideOrgRoleMapper(t, cfg, &orgtest.FakeOrgService{}),
+				ssosettingstests.NewFakeService(),
+				featuremgmt.WithFeatures(),
+				nil)
+
+			gotData, err := s.UserInfo(t.Context(), nil, newToken(t, tc.hd))
+			if tc.wantErrMsg != "" {
+				require.Error(t, err)
+				require.Contains(t, err.Error(), tc.wantErrMsg)
+				return
+			}
+
+			require.NoError(t, err)
+			require.Equal(t, wantData, gotData)
+		})
+	}
+
+	t.Run("reloaded settings apply validate_hd", func(t *testing.T) {
+		cfg := setting.NewCfg()
+
+		s := mustNewGoogleProvider(t,
+			&social.OAuthInfo{SkipOrgRoleSync: true},
+			cfg,
+			mustProvideOrgRoleMapper(t, cfg, &orgtest.FakeOrgService{}),
+			ssosettingstests.NewFakeService(),
+			featuremgmt.WithFeatures(),
+			nil)
+
+		reload := func(t *testing.T, settings map[string]any) {
+			t.Helper()
+
+			settings["client_id"] = "client-id"
+			settings["skip_org_role_sync"] = true
+			settings["allowed_domains"] = "example.com"
+			require.NoError(t, s.Reload(t.Context(), ssoModels.SSOSettings{Settings: settings}))
+		}
+
+		// validate_hd is not part of the reloaded settings, the default applies
+		reload(t, map[string]any{})
+		_, err := s.UserInfo(t.Context(), nil, newToken(t, ""))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), hdErrorMessage)
+
+		reload(t, map[string]any{validateHDKey: true})
+		_, err = s.UserInfo(t.Context(), nil, newToken(t, "mycompany.com"))
+		require.Error(t, err)
+		require.Contains(t, err.Error(), hdErrorMessage)
+
+		reload(t, map[string]any{validateHDKey: false})
+		gotData, err := s.UserInfo(t.Context(), nil, newToken(t, "mycompany.com"))
+		require.NoError(t, err)
+		require.Equal(t, wantData, gotData)
+	})
 }
 
 func TestSocialGoogle_AuthCodeURL(t *testing.T) {
