@@ -88,6 +88,16 @@ When an alert rule evaluation results in a `No Data` or `Error` state, Grafana A
 
 Note that `DatasourceNoData` and `DatasourceError` alert instances are independent from the original alert instance. They have different labels, which means existing silences, mute timings, and notification policies applied to the original alert may not apply to them.
 
+They do keep the annotations of the original alert rule, but there's no value to show. A summary such as `Disk is {{ $values.B.Value }}% full` is sent as `Disk is [no value]% full`, or as `Disk is NaN% full` if the query returned a null value. To send a different text in both cases, check the value in the [annotation template](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/templates/):
+
+```go
+{{ if and $values.B (eq $values.B.Value $values.B.Value) }}Disk is {{ $values.B.Value }}% full{{ else }}No reading for disk usage{{ end }}
+```
+
+The second part of the check is false for `NaN`, which is never equal to itself.
+
+The `alertname` label can't be used for this check, because the template still sees the name of the original alert rule.
+
 You can manage these alerts like regular ones by using their labels to apply actions such as adding a silence, routing via notification policies, and more.
 
 If the alert rule is configured to send notifications directly to a selected contact point (instead of using notification policies), the `DatasourceNoData` and `DatasourceError` alerts are also sent to that contact point. Any additional notification settings defined in the alert rule, such as muting or grouping, are preserved.
