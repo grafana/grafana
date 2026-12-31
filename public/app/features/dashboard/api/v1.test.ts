@@ -438,7 +438,11 @@ describe('v1 dashboard API', () => {
 
         const result = await new K8sDashboardAPI().saveDashboard(saveCommand);
 
-        expect(result).toMatchObject({ uid: 'adh59cn', status: 'success' });
+        expect(result).toMatchObject({
+          uid: 'adh59cn',
+          k8sUid: saveDashboardResponse.metadata.uid,
+          status: 'success',
+        });
         expect(mockPut.mock.calls[0][1]).toEqual({
           metadata: {
             name: 'test-dash',

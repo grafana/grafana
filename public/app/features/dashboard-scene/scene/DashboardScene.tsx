@@ -1482,7 +1482,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   ) {
     this._editSession = undefined;
     this.serializer.onSaveComplete(sortedDeepCloneWithoutNulls(saveModel), result);
-    this._initialMeta = { ...savedMeta, folderUid };
+    this._initialMeta = { ...savedMeta, folderUid, k8s: { ...savedMeta.k8s, uid: result.k8sUid } };
 
     const wasTrackingChanges = this._changeTracker.isTrackingChanges;
     this._changeTracker.stopTrackingChanges({ discardPendingChecks: true });
@@ -1905,6 +1905,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
 
       await resolveLegacyDatasourceNames(dashboardDTO.dashboard);
       dashScene = transformSaveModelToScene(dashboardDTO);
+      this._initialMeta = { ...this._initialMeta, k8s: { ...this._initialMeta?.k8s, uid: versionRsp.k8sUid } };
     }
 
     const { loadingView, ...newState } = sceneUtils.cloneSceneObjectState(dashScene.state);

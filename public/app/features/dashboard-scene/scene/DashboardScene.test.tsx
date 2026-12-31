@@ -2717,16 +2717,23 @@ describe('DashboardScene', () => {
       expect(scene.getInitialMeta()?.folderUid).toBe('stored-folder');
     });
 
-    it('has the folder of the copy after Save As', async () => {
-      const scene = buildTestScene({ meta: { folderUid: 'source-folder' } });
+    it('has the folder and the uid of the copy after Save As', async () => {
+      const scene = buildTestScene({ meta: { folderUid: 'source-folder', k8s: { uid: 'source-k8s-uid' } } });
 
       await scene.saveCompleted(
         scene.getSaveModel(),
-        { slug: 'copy', uid: 'copy-uid', url: '/d/copy-uid', version: 1, status: 'success' },
+        {
+          slug: 'copy',
+          uid: 'copy-uid',
+          k8sUid: 'copy-k8s-uid',
+          url: '/d/copy-uid',
+          version: 1,
+          status: 'success',
+        },
         'copy-folder'
       );
 
-      expect(scene.getInitialMeta()?.folderUid).toBe('copy-folder');
+      expect(scene.getInitialMeta()).toMatchObject({ folderUid: 'copy-folder', k8s: { uid: 'copy-k8s-uid' } });
     });
   });
 
@@ -2755,6 +2762,17 @@ describe('DashboardScene', () => {
         expect(scene.state.version).toBe(newVersion);
         expect(scene.state.isEditing).toBe(false);
       });
+    });
+
+    it('measures the next save of a v1 dashboard from the one that was restored', async () => {
+      const annotations = { [AnnoKeyFolder]: 'folder-a' };
+      scene.setInitialSaveModel(undefined, { k8s: { uid: 'opened-uid', annotations } });
+      mockRestoreDashboardVersion.mockResolvedValue({ version: 3, k8sUid: 'recreated-uid' });
+      jest.mocked(transformSaveModelToScene).mockReturnValue(new DashboardScene({ uid: 'dash-1' }));
+
+      await scene.onRestore(getVersionMock());
+
+      expect(scene.getInitialMeta()).toEqual({ folderUid: 'folder-a', k8s: { uid: 'recreated-uid', annotations } });
     });
 
     it('measures the next save of a v2 dashboard from the spec and metadata loaded after the restore', async () => {

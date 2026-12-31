@@ -318,10 +318,11 @@ describe('v2 dashboard API', () => {
 
       it('writes the whole dashboard when it was deleted since', async () => {
         mockPatch.mockRejectedValueOnce({ status: 404, data: { kind: 'Status', status: 'Failure' } });
+        mockPut.mockResolvedValueOnce({ ...mockDashboardDto, metadata: { name: 'existing-dash', uid: 'created-uid' } });
 
         const result = await new K8sDashboardV2API().saveDashboard(saveCommand);
 
-        expect(result).toMatchObject({ uid: 'existing-dash', status: 'success' });
+        expect(result).toMatchObject({ uid: 'existing-dash', k8sUid: 'created-uid', status: 'success' });
         expect(mockPut.mock.calls[0][1]).toEqual({
           metadata: {
             name: 'existing-dash',

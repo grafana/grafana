@@ -222,6 +222,7 @@ export class K8sDashboardV2API implements DashboardAPI<
 
     return {
       uid: v.metadata.name,
+      k8sUid: v.metadata.uid,
       version: v.metadata.generation ?? 0,
       status: 'success',
       url,

@@ -246,6 +246,8 @@ function getDashboardPatch(
   };
 
   return [
+    // The uid is immutable, so the server rejects the save if the dashboard was deleted and created again meanwhile.
+    ...toPatchOperations('/metadata', initialMeta.k8s?.uid ? { uid: initialMeta.k8s.uid } : {}),
     { op: 'add', path: '/spec', value: spec },
     ...toPatchOperations('/metadata/annotations', annotations),
     ...toPatchOperations('/metadata/labels', publish ? { [LabelKeyLifecycle]: undefined } : {}),

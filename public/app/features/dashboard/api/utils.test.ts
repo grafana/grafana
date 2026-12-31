@@ -477,6 +477,27 @@ describe('patchDashboardResource', () => {
     expect(client.patch).toHaveBeenCalledTimes(3);
   });
 
+  it('sends the uid of the opened dashboard so a recreated one is not overwritten', async () => {
+    const client = setup({ annotations: {} });
+    const k8s = { name: 'dash-uid', uid: 'opened-uid' };
+
+    await patchDashboardResource(client, 'dash-uid', spec, { dashboard: spec, k8s, initialMeta: { k8s } });
+
+    expect(client.patch.mock.calls[0][1]).toContainEqual({ op: 'add', path: '/metadata/uid', value: 'opened-uid' });
+  });
+
+  it('sends the uid from the last save when that save created the dashboard again', async () => {
+    const client = setup({ annotations: {} });
+
+    await patchDashboardResource(client, 'dash-uid', spec, {
+      dashboard: spec,
+      k8s: { name: 'dash-uid', uid: 'opened-uid' },
+      initialMeta: { k8s: { name: 'dash-uid', uid: 'created-uid' } },
+    });
+
+    expect(client.patch.mock.calls[0][1]).toContainEqual({ op: 'add', path: '/metadata/uid', value: 'created-uid' });
+  });
+
   it('reports a dashboard that the server finds invalid without another attempt', async () => {
     const invalid = createError(422, { causes: [{ field: 'spec.title', message: 'Required value' }] });
     const client = { get: jest.fn(), patch: jest.fn().mockRejectedValue(invalid) };
