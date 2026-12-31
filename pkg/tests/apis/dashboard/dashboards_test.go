@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,32 +23,78 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/slugify"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
+}
+
+type dashboardEnvironment struct {
+	*apiserver.Environment
+	Org1 apiserver.OrgUsers
+	OrgB apiserver.OrgUsers
+}
+
+func newDashboardEnvironment(t *testing.T, opts apiserver.Options) *dashboardEnvironment {
+	t.Helper()
+	opts.FeatureFlags = append(opts.FeatureFlags, featuremgmt.FlagAppPlatformGrpcClientAuth)
+	register := opts.Register
+	opts.Register = func(env *apiserver.Environment) {
+		env.RegisterDashboards()
+		if register != nil {
+			register(env)
+		}
+	}
+	configure := opts.Configure
+	opts.Configure = func(cfg *setting.Cfg) {
+		cfg.EnableSearch = true
+		if configure != nil {
+			configure(cfg)
+		}
+	}
+	env := apiserver.New(t, opts)
+	return &dashboardEnvironment{Environment: env, Org1: env.CreateOrgUsers(t, apiserver.OrgUsersArgs{GrafanaAdmin: true})}
+}
+
+func (env *dashboardEnvironment) withSecondOrg(t *testing.T) *dashboardEnvironment {
+	t.Helper()
+	organization, err := env.Organizations.CreateWithMember(env.Context(t.Context()), &org.CreateOrgCommand{
+		Name: "OrgB", UserID: env.Org1.Admin.Identity.UserID,
+	})
+	require.NoError(t, err)
+	env.OrgB = env.CreateOrgUsers(t, apiserver.OrgUsersArgs{OrgID: organization.ID})
+	return env
+}
+
+func runWithDashboardFeatureToggle(t *testing.T, flag string, run func(*testing.T, func(*setting.Cfg))) {
+	t.Helper()
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("%s=%t", flag, enabled), func(t *testing.T) {
+			t.Parallel()
+			run(t, func(cfg *setting.Cfg) {
+				cfg.Raw.Section("feature_toggles").Key(flag).SetValue(strconv.FormatBool(enabled))
+			})
+		})
+	}
 }
 
 func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("simple crud+list", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			DisableAnonymous: true,
-		})
-		t.Cleanup(helper.Shutdown)
+		helper := newDashboardEnvironment(t, apiserver.Options{})
 
 		ctx := t.Context()
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvr,
 		})
-		rsp, err := client.Resource.List(ctx, metav1.ListOptions{})
+		rsp, err := client.List(ctx, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Empty(t, rsp.Items)
 
@@ -62,19 +109,19 @@ func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 		obj.SetGenerateName("aa")
 		obj.SetAPIVersion(gvr.GroupVersion().String())
 		obj.SetKind("Dashboard")
-		obj, err = client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		obj, err = client.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
 		created := obj.GetName()
 		require.True(t, strings.HasPrefix(created, "aa"), "expecting prefix %s (%s)", "aa", created) // the generate name prefix
 
 		// The new value exists in a list
-		rsp, err = client.Resource.List(ctx, metav1.ListOptions{})
+		rsp, err = client.List(ctx, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, rsp.Items, 1)
 		require.Equal(t, created, rsp.Items[0].GetName())
 
 		// Same value returned from get
-		obj, err = client.Resource.Get(ctx, created, metav1.GetOptions{})
+		obj, err = client.Get(ctx, created, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, created, obj.GetName())
 		require.Equal(t, int64(1), obj.GetGeneration())
@@ -89,7 +136,7 @@ func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 
 		// Commented out because the dynamic client does not like lists as sub-resource
 		// // Check that it now appears in the history
-		// sub, err := client.Resource.Get(ctx, created, metav1.GetOptions{}, "history")
+		// sub, err := client.Get(ctx, created, metav1.GetOptions{}, "history")
 		// require.NoError(t, err)
 		// history, err := sub.ToList()
 		// require.NoError(t, err)
@@ -98,7 +145,7 @@ func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 
 		obj.Object["spec"].(map[string]any)["title"] = "Changed title"
 
-		updated, err := client.Resource.Update(t.Context(),
+		updated, err := client.Update(t.Context(),
 			obj,
 			metav1.UpdateOptions{},
 		)
@@ -110,19 +157,21 @@ func runDashboardTest(t *testing.T, gvr schema.GroupVersionResource) {
 
 		// Delete the object, skipping the provisioned dashboard check
 		zeroInt64 := int64(0)
-		err = client.Resource.Delete(ctx, created, metav1.DeleteOptions{
+		err = client.Delete(ctx, created, metav1.DeleteOptions{
 			GracePeriodSeconds: &zeroInt64,
 		})
 		require.NoError(t, err)
 
 		// Now it is not in the list
-		rsp, err = client.Resource.List(ctx, metav1.ListOptions{})
+		rsp, err = client.List(ctx, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Empty(t, rsp.Items)
 	})
 }
 
 func TestIntegrationDashboardsAppV0Alpha1(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	runDashboardTest(t, schema.GroupVersionResource{
 		Group:    dashboardV0.GROUP,
 		Version:  dashboardV0.VERSION,
@@ -131,6 +180,8 @@ func TestIntegrationDashboardsAppV0Alpha1(t *testing.T) {
 }
 
 func TestIntegrationDashboardsAppV1(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	runDashboardTest(t, schema.GroupVersionResource{
 		Group:    dashboardV1.GROUP,
 		Version:  dashboardV1.VERSION,
@@ -139,6 +190,8 @@ func TestIntegrationDashboardsAppV1(t *testing.T) {
 }
 
 func TestIntegrationDashboardsAppV2beta1(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	runDashboardTest(t, schema.GroupVersionResource{
 		Group:    dashboardV2beta1.GROUP,
 		Version:  dashboardV2beta1.VERSION,
@@ -148,45 +201,46 @@ func TestIntegrationDashboardsAppV2beta1(t *testing.T) {
 
 func TestIntegrationLegacySupport(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+	helper := newDashboardEnvironment(t, apiserver.Options{})
 
-	clientV0 := helper.GetResourceClient(apis.ResourceClientArgs{
+	clientV0 := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  dashboardV0.DashboardResourceInfo.GroupVersionResource(),
 	})
-	obj, err := clientV0.Resource.Create(ctx,
-		helper.LoadYAMLOrJSONFile("testdata/dashboard-test-v0.yaml"),
+	obj, err := clientV0.Create(ctx,
+		apiserver.LoadYAMLOrJSONFile(t, "testdata/dashboard-test-v0.yaml"),
 		metav1.CreateOptions{},
 	)
 	require.NoError(t, err)
 	require.Equal(t, "test-v0", obj.GetName())
 
-	clientV1 := helper.GetResourceClient(apis.ResourceClientArgs{
+	clientV1 := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  dashboardV1.DashboardResourceInfo.GroupVersionResource(),
 	})
-	obj, err = clientV1.Resource.Create(ctx,
-		helper.LoadYAMLOrJSONFile("testdata/dashboard-test-v1.yaml"),
+	obj, err = clientV1.Create(ctx,
+		apiserver.LoadYAMLOrJSONFile(t, "testdata/dashboard-test-v1.yaml"),
 		metav1.CreateOptions{},
 	)
 	require.NoError(t, err)
 	require.Equal(t, "test-v1", obj.GetName())
 
-	clientV2 := helper.GetResourceClient(apis.ResourceClientArgs{
+	clientV2 := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  dashboardV2beta1.DashboardResourceInfo.GroupVersionResource(),
 	})
-	obj, err = clientV2.Resource.Create(ctx,
-		helper.LoadYAMLOrJSONFile("testdata/dashboard-test-v2.yaml"),
+	obj, err = clientV2.Create(ctx,
+		apiserver.LoadYAMLOrJSONFile(t, "testdata/dashboard-test-v2.yaml"),
 		metav1.CreateOptions{},
 	)
 	require.NoError(t, err)
 	require.Equal(t, "test-v2", obj.GetName())
 
 	t.Run("validate legacy apis", func(t *testing.T) {
-		cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+		cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 		cfg.GroupVersion = &dashboardV0.GroupVersion
 		adminClient, err := k8srest.RESTClientFor(cfg)
 		require.NoError(t, err)
@@ -278,13 +332,13 @@ func TestIntegrationLegacySupport(t *testing.T) {
 								"spec": tc.input,
 							},
 						}
-						_, err := clientV0.Resource.Create(ctx, obj, metav1.CreateOptions{})
+						_, err := clientV0.Create(ctx, obj, metav1.CreateOptions{})
 						require.ErrorContains(t, err, tc.expect)
 
-						existing, err := clientV0.Resource.Get(ctx, "test-v0", metav1.GetOptions{})
+						existing, err := clientV0.Get(ctx, "test-v0", metav1.GetOptions{})
 						require.NoError(t, err)
 						existing.Object["spec"] = tc.input
-						_, err = clientV0.Resource.Update(ctx, existing, metav1.UpdateOptions{})
+						_, err = clientV0.Update(ctx, existing, metav1.UpdateOptions{})
 						require.ErrorContains(t, err, tc.expect)
 					})
 				}
@@ -293,7 +347,7 @@ func TestIntegrationLegacySupport(t *testing.T) {
 	})
 
 	t.Run("use k8s payload in legacy API", func(t *testing.T) {
-		cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+		cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 		cfg.GroupVersion = &dashboardV0.GroupVersion
 		adminClient, err := k8srest.RESTClientFor(cfg)
 		require.NoError(t, err)
@@ -313,14 +367,14 @@ func TestIntegrationLegacySupport(t *testing.T) {
 
 		names := []string{"test-v0", "test-v1", "test-v2"}
 		clients := []dynamic.ResourceInterface{
-			clientV0.Resource,
-			clientV1.Resource,
-			clientV2.Resource,
+			clientV0,
+			clientV1,
+			clientV2,
 		}
 		for idx, name := range names {
 			t.Run(name, func(t *testing.T) {
 				client := clients[idx]
-				obj := helper.LoadYAMLOrJSONFile(fmt.Sprintf("testdata/dashboard-%s.yaml", name))
+				obj := apiserver.LoadYAMLOrJSONFile(t, fmt.Sprintf("testdata/dashboard-%s.yaml", name))
 				obj.SetName(name + "-legacy")
 				title := "create:" + name
 				err = unstructured.SetNestedField(obj.Object, title, "spec", "title") // update the title
@@ -391,9 +445,9 @@ func TestIntegrationLegacySupport(t *testing.T) {
 	//---------------------------------------------------------
 	names := []string{"test-v0", "test-v1", "test-v2"}
 	clients := []dynamic.ResourceInterface{
-		clientV0.Resource,
-		clientV1.Resource,
-		clientV2.Resource,
+		clientV0,
+		clientV1,
+		clientV2,
 	}
 	for _, name := range names {
 		for _, client := range clients {
@@ -445,7 +499,7 @@ func TestIntegrationLegacySupport(t *testing.T) {
 
 		for _, tc := range cases {
 			t.Run(tc.gv.String(), func(t *testing.T) {
-				cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+				cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 				cfg.GroupVersion = &tc.gv
 				restClient, err := k8srest.RESTClientFor(cfg)
 				require.NoError(t, err)
@@ -499,21 +553,21 @@ func TestIntegrationLegacySupport(t *testing.T) {
 	// Check that the legacy APIs return the correct apiVersion
 	//---------------------------------------------------------
 
-	rsp := apis.DoRequest(helper, apis.RequestParams{
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User: helper.Org1.Admin,
 		Path: "/api/dashboards/uid/test-v0",
 	}, &dtos.DashboardFullWithMeta{})
 	require.Equal(t, 200, rsp.Response.StatusCode)
 	require.Equal(t, dashboardV0.VERSION, rsp.Result.Meta.APIVersion)
 
-	rsp = apis.DoRequest(helper, apis.RequestParams{
+	rsp = apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User: helper.Org1.Admin,
 		Path: "/api/dashboards/uid/test-v1",
 	}, &dtos.DashboardFullWithMeta{})
 	require.Equal(t, 200, rsp.Response.StatusCode)
 	require.Equal(t, dashboardV0.VERSION, rsp.Result.Meta.APIVersion)
 
-	rsp = apis.DoRequest(helper, apis.RequestParams{
+	rsp = apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User: helper.Org1.Admin,
 		Path: "/api/dashboards/uid/test-v2",
 	}, &dtos.DashboardFullWithMeta{})
@@ -547,12 +601,12 @@ func TestIntegrationLegacySupport(t *testing.T) {
 			}
 		}
 
-		first, err := clientV1.Resource.Create(ctx, newDashboardWithID("dup-id-a"), metav1.CreateOptions{})
+		first, err := clientV1.Create(ctx, newDashboardWithID("dup-id-a"), metav1.CreateOptions{})
 		require.NoError(t, err, "first create with spec.id should succeed")
 		require.Equal(t, "99999", first.GetLabels()[utils.LabelKeyDeprecatedInternalID], //nolint:staticcheck
 			"mutation hook should lift spec.id onto the label")
 
-		_, err = clientV1.Resource.Create(ctx, newDashboardWithID("dup-id-b"), metav1.CreateOptions{})
+		_, err = clientV1.Create(ctx, newDashboardWithID("dup-id-b"), metav1.CreateOptions{})
 		require.Error(t, err, "second create with same spec.id must be rejected")
 		require.True(t, errors.IsConflict(err),
 			"expected HTTP 409 Conflict, got %T: %v", err, err)
@@ -562,6 +616,7 @@ func TestIntegrationLegacySupport(t *testing.T) {
 
 func TestIntegrationListPagination(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	gvr := schema.GroupVersionResource{
 		Group:    dashboardV0.GROUP,
@@ -573,23 +628,23 @@ func TestIntegrationListPagination(t *testing.T) {
 	modes := []rest.DualWriterMode{rest.Mode5}
 	for _, mode := range modes {
 		t.Run(fmt.Sprintf("pagination with dual writer mode %d", mode), func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				DisableAnonymous: true,
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					"dashboards.dashboard.grafana.app": {DualWriterMode: mode},
-					"folders.folder.grafana.app":       {DualWriterMode: mode},
+			helper := newDashboardEnvironment(t, apiserver.Options{
+				Configure: func(cfg *setting.Cfg) {
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						"dashboards.dashboard.grafana.app": {DualWriterMode: mode},
+						"folders.folder.grafana.app":       {DualWriterMode: mode},
+					}
 				},
 			})
-			t.Cleanup(helper.Shutdown)
 
 			ctx := t.Context()
-			client := helper.GetResourceClient(apis.ResourceClientArgs{
+			client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  gvr,
 			})
 
 			// Test 1: List with no dashboards
-			rsp, err := client.Resource.List(ctx, metav1.ListOptions{})
+			rsp, err := client.List(ctx, metav1.ListOptions{})
 			require.NoError(t, err)
 			require.Len(t, rsp.Items, 0)
 
@@ -608,13 +663,13 @@ func TestIntegrationListPagination(t *testing.T) {
 				obj.SetGenerateName("pag-")
 				obj.SetAPIVersion(gvr.GroupVersion().String())
 				obj.SetKind("Dashboard")
-				created, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+				created, err := client.Create(ctx, obj, metav1.CreateOptions{})
 				require.NoError(t, err)
 				createdNames = append(createdNames, created.GetName())
 			}
 
 			// Test 2: List all without limit - should return all dashboards
-			rsp, err = client.Resource.List(ctx, metav1.ListOptions{})
+			rsp, err = client.List(ctx, metav1.ListOptions{})
 			require.NoError(t, err)
 			require.Len(t, rsp.Items, totalDashboards, "should return all %d dashboards", totalDashboards)
 
@@ -630,7 +685,7 @@ func TestIntegrationListPagination(t *testing.T) {
 					Limit:    pageSize,
 					Continue: continueToken,
 				}
-				rsp, err = client.Resource.List(ctx, listOpts)
+				rsp, err = client.List(ctx, listOpts)
 				require.NoError(t, err)
 
 				// Collect names from this page
@@ -660,17 +715,17 @@ func TestIntegrationListPagination(t *testing.T) {
 		})
 
 		t.Run(fmt.Sprintf("history pagination with dual writer mode %d", mode), func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				DisableAnonymous: true,
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					"dashboards.dashboard.grafana.app": {DualWriterMode: mode},
-					"folders.folder.grafana.app":       {DualWriterMode: mode},
+			helper := newDashboardEnvironment(t, apiserver.Options{
+				Configure: func(cfg *setting.Cfg) {
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						"dashboards.dashboard.grafana.app": {DualWriterMode: mode},
+						"folders.folder.grafana.app":       {DualWriterMode: mode},
+					}
 				},
 			})
-			t.Cleanup(helper.Shutdown)
 
 			ctx := t.Context()
-			client := helper.GetResourceClient(apis.ResourceClientArgs{
+			client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 				User: helper.Org1.Admin,
 				GVR:  gvr,
 			})
@@ -687,7 +742,7 @@ func TestIntegrationListPagination(t *testing.T) {
 			obj.SetGenerateName("hist-")
 			obj.SetAPIVersion(gvr.GroupVersion().String())
 			obj.SetKind("Dashboard")
-			created, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+			created, err := client.Create(ctx, obj, metav1.CreateOptions{})
 			require.NoError(t, err)
 			dashName := created.GetName()
 
@@ -695,7 +750,7 @@ func TestIntegrationListPagination(t *testing.T) {
 			const totalVersions = 5
 			for i := 1; i < totalVersions; i++ {
 				// Get latest version
-				current, err := client.Resource.Get(ctx, dashName, metav1.GetOptions{})
+				current, err := client.Get(ctx, dashName, metav1.GetOptions{})
 				require.NoError(t, err)
 
 				// Update title
@@ -703,7 +758,7 @@ func TestIntegrationListPagination(t *testing.T) {
 				spec["title"] = fmt.Sprintf("History pagination test dashboard v%d", i+1)
 				current.Object["spec"] = spec
 
-				_, err = client.Resource.Update(ctx, current, metav1.UpdateOptions{})
+				_, err = client.Update(ctx, current, metav1.UpdateOptions{})
 				require.NoError(t, err)
 			}
 
@@ -724,7 +779,7 @@ func TestIntegrationListPagination(t *testing.T) {
 					Limit:         pageSize,
 					Continue:      continueToken,
 				}
-				rsp, err := client.Resource.List(ctx, listOpts)
+				rsp, err := client.List(ctx, listOpts)
 				require.NoError(t, err)
 
 				// Collect resource versions from this page
@@ -751,28 +806,27 @@ func TestIntegrationListPagination(t *testing.T) {
 
 func TestIntegrationSearchTypeFiltering(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
-			"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+				"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+			}
 		},
 	})
-	defer helper.Shutdown()
 
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  dashboardV0.DashboardResourceInfo.GroupVersionResource(),
 	})
 
 	// Create one folder via legacy API
 	{
-		cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+		cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 		cfg.GroupVersion = &schema.GroupVersion{Group: "folder.grafana.app", Version: "v1beta1"}
 		restClient, err := k8srest.RESTClientFor(cfg)
 		require.NoError(t, err)
@@ -801,13 +855,13 @@ func TestIntegrationSearchTypeFiltering(t *testing.T) {
 		obj.SetGenerateName("x-")
 		obj.SetAPIVersion(dashboardV0.GroupVersion.String())
 		obj.SetKind("Dashboard")
-		_, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		_, err := client.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
 	}
 
 	// Also create a dashboard via legacy API to ensure legacy search sees it in modes < 3
 	{
-		cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+		cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 		cfg.GroupVersion = &schema.GroupVersion{Group: "dashboard.grafana.app", Version: "v0alpha1"}
 		restClient, err := k8srest.RESTClientFor(cfg)
 		require.NoError(t, err)
@@ -823,7 +877,7 @@ func TestIntegrationSearchTypeFiltering(t *testing.T) {
 	}
 
 	ns := helper.Org1.Admin.Identity.GetNamespace()
-	cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+	cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 	cfg.GroupVersion = &schema.GroupVersion{Group: "dashboard.grafana.app", Version: "v0alpha1"}
 	restClient, err := k8srest.RESTClientFor(cfg)
 	require.NoError(t, err)
@@ -912,20 +966,19 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	ctx := t.Context()
 
-	// Step 1: Start Grafana normally so migrations complete
-	env := apis.NewSearchDownTestEnv(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
+	t.Parallel()
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.SearchInjectFailuresPercent = 100
+		},
 	})
-
-	// Step 2: Restart with search down
-	helper := env.RestartWithSearchDown(t)
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  dashboardV1.DashboardResourceInfo.GroupVersionResource(),
 	})
 
 	// Verify search is actually down
-	searchCfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+	searchCfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 	searchCfg.GroupVersion = &dashboardV0.GroupVersion
 	restClient, err := k8srest.RESTClientFor(searchCfg)
 	require.NoError(t, err)
@@ -943,13 +996,13 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 			},
 		}}
 		dash.SetGenerateName("gd-test-")
-		created, err := client.Resource.Create(ctx, dash, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dash, metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		err = client.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
+		err = client.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
 		require.NoError(t, err, "non-provisioned dashboard delete should succeed when search is down")
 
-		_, err = client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		_, err = client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.True(t, errors.IsNotFound(err), "dashboard should be gone after deletion")
 	})
 
@@ -964,7 +1017,7 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 			},
 		}}
 		dash.SetGenerateName("gd-prov-")
-		created, err := client.Resource.Create(ctx, dash, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dash, metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		meta, err := utils.MetaAccessor(created)
@@ -974,12 +1027,12 @@ func TestIntegrationDashboardDeleteGracefulDegradation(t *testing.T) {
 			Identity: "test-provisioner",
 		})
 
-		_, err = client.Resource.Update(ctx, created, metav1.UpdateOptions{})
+		_, err = client.Update(ctx, created, metav1.UpdateOptions{})
 		require.Error(t, err, "a user must not be able to assign the classic-file-provisioning manager")
 		require.True(t, errors.IsForbidden(err), "expected forbidden, got %v", err)
 
 		// The forged annotations must not have persisted.
-		fetched, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		fetched, err := client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		fetchedMeta, err := utils.MetaAccessor(fetched)
 		require.NoError(t, err)

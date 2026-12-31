@@ -13,28 +13,23 @@ import (
 	dashboardV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationDashboardServerSideApply(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous:     true,
-		AppModeProduction:    true,
-		APIServerStorageType: "unified",
-	})
-	t.Cleanup(helper.Shutdown)
+	helper := newDashboardEnvironment(t, apiserver.Options{})
 
 	ctx := t.Context()
 	apply := func(version, name, title, manager string, force bool) (*unstructured.Unstructured, error) {
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  schema.GroupVersionResource{Group: dashboardV1.GROUP, Version: version, Resource: "dashboards"},
 		})
-		return client.Resource.Apply(ctx, name, &unstructured.Unstructured{Object: map[string]any{
+		return client.Apply(ctx, name, &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": dashboardV1.GROUP + "/" + version,
 			"kind":       "Dashboard",
 			"metadata":   map[string]any{"name": name},
@@ -43,7 +38,7 @@ func TestIntegrationDashboardServerSideApply(t *testing.T) {
 	}
 	storedAPIVersion := func(t *testing.T, obj *unstructured.Unstructured) string {
 		t.Helper()
-		read, err := helper.GetEnv().ResourceClient.Read(identity.WithServiceIdentityContext(ctx, helper.Org1.Admin.Identity.GetOrgID()), &resourcepb.ReadRequest{
+		read, err := helper.ResourceClient.Read(identity.WithServiceIdentityContext(ctx, helper.Org1.Admin.Identity.GetOrgID()), &resourcepb.ReadRequest{
 			Key: &resourcepb.ResourceKey{Namespace: obj.GetNamespace(), Group: dashboardV1.GROUP, Resource: "dashboards", Name: obj.GetName()},
 		})
 		require.NoError(t, err)

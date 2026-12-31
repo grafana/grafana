@@ -144,7 +144,7 @@ func (b *FolderAPIBuilder) lazyDashboardAppClient(ctx context.Context, mu *sync.
 	return *slot, nil
 }
 
-func RegisterAPIService(cfg *setting.Cfg,
+func RegisterAPIService(ctx context.Context, cfg *setting.Cfg,
 	features featuremgmt.FeatureToggles,
 	iamFeatures iamapi.Features,
 	apiregistration builder.APIRegistrar,
@@ -186,7 +186,7 @@ func RegisterAPIService(cfg *setting.Cfg,
 	// Cascade dashboard cleanup needs an apiserver client regardless of the authz flag above.
 	builder.cascadeConfigProvider = restConfigProvider
 
-	builder.resolveAsyncCascadeAtStartup()
+	builder.resolveAsyncCascadeAtStartup(ctx)
 
 	apiregistration.RegisterAPI(builder)
 	return builder
@@ -195,8 +195,8 @@ func RegisterAPIService(cfg *setting.Cfg,
 // resolveAsyncCascadeAtStartup reads the async cascade toggle once and registers the pending-deletion
 // resource when it is on, so the controller can recover a deletion a restart interrupted. Only this
 // startup value counts: the resource cannot be added later, and the writes require it.
-func (b *FolderAPIBuilder) resolveAsyncCascadeAtStartup() {
-	b.asyncCascadeAtStartup = asyncCascadeDeleteEnabledAtStartup(context.Background())
+func (b *FolderAPIBuilder) resolveAsyncCascadeAtStartup(ctx context.Context) {
+	b.asyncCascadeAtStartup = asyncCascadeDeleteEnabledAtStartup(ctx)
 	b.pendingDeletionResourceEnabled = b.pendingDeletionResourceEnabled || b.asyncCascadeAtStartup
 }
 
@@ -227,7 +227,7 @@ func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, fe
 	for _, opt := range opts {
 		opt(b)
 	}
-	b.resolveAsyncCascadeAtStartup()
+	b.resolveAsyncCascadeAtStartup(context.Background())
 	return b
 }
 

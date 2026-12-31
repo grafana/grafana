@@ -29,8 +29,9 @@ func triggerExport(t *testing.T, helper *common.ProvisioningTestHelper, repo str
 // TestIntegrationProvisioning_ExportJob_FolderMetadata verifies that the
 // _folder.json files are written during an export (push) job.
 func TestIntegrationProvisioning_ExportJob_FolderMetadata(t *testing.T) {
+	t.Parallel()
 	t.Run("creates metadata for newly exported folder", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 
 		const repo = "export-meta-new-repo"
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -64,7 +65,7 @@ func TestIntegrationProvisioning_ExportJob_FolderMetadata(t *testing.T) {
 	})
 
 	t.Run("does not create metadata for already-existing folder directory", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 
 		const repo = "export-existing-folder-repo"
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -96,6 +97,7 @@ func TestIntegrationProvisioning_ExportJob_FolderMetadata(t *testing.T) {
 // TestIntegrationProvisioning_ExportJob_NestedFolders verifies that export correctly
 // handles nested folder hierarchies: paths, _folder.json placement, and UID/title content.
 func TestIntegrationProvisioning_ExportJob_NestedFolders(t *testing.T) {
+	t.Parallel()
 	readFolderManifest := func(t *testing.T, path string) foldersV1.Folder {
 		t.Helper()
 		data, err := os.ReadFile(path) //nolint:gosec
@@ -106,7 +108,7 @@ func TestIntegrationProvisioning_ExportJob_NestedFolders(t *testing.T) {
 	}
 
 	t.Run("skips metadata for all pre-existing folder directories but creates it for new child", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 
 		const repo = "nested-middle-existing-repo"
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -158,7 +160,7 @@ func TestIntegrationProvisioning_ExportJob_NestedFolders(t *testing.T) {
 	})
 
 	t.Run("creates metadata for parent-child folder hierarchy", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 
 		const repo = "nested-two-level-repo"
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -195,7 +197,7 @@ func TestIntegrationProvisioning_ExportJob_NestedFolders(t *testing.T) {
 	})
 
 	t.Run("creates metadata for three-level folder hierarchy", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 
 		const repo = "nested-three-level-repo"
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -241,7 +243,7 @@ func TestIntegrationProvisioning_ExportJob_NestedFolders(t *testing.T) {
 	})
 
 	t.Run("creates metadata for sibling folders under a common parent", func(t *testing.T) {
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 
 		const repo = "nested-siblings-repo"
 		helper.CreateLocalRepo(t, common.TestRepo{
@@ -293,6 +295,7 @@ func TestIntegrationProvisioning_ExportJob_NestedFolders(t *testing.T) {
 // while leaving the directory structure (derived from titles) and the folder
 // titles untouched. The default behavior (option off) preserves the original UIDs.
 func TestIntegrationProvisioning_ExportJob_GenerateNewFolderIDs(t *testing.T) {
+	t.Parallel()
 	readFolderManifest := func(t *testing.T, path string) foldersV1.Folder {
 		t.Helper()
 		data, err := os.ReadFile(path) //nolint:gosec
@@ -311,7 +314,7 @@ func TestIntegrationProvisioning_ExportJob_GenerateNewFolderIDs(t *testing.T) {
 
 	setup := func(t *testing.T, repo string) *common.ProvisioningTestHelper {
 		t.Helper()
-		helper := sharedHelper(t)
+		helper := newHelper(t)
 		helper.CreateLocalRepo(t, common.TestRepo{
 			Name:       repo,
 			SyncTarget: "folder",
@@ -381,6 +384,7 @@ func TestIntegrationProvisioning_ExportJob_GenerateNewFolderIDs(t *testing.T) {
 // folders were not named in the export — while leaving an unrelated folder
 // (and its metadata) out of the repository entirely.
 func TestIntegrationProvisioning_ExportJob_SelectiveGeneratesFolderMetadata(t *testing.T) {
+	t.Parallel()
 	readFolderManifest := func(t *testing.T, path string) foldersV1.Folder {
 		t.Helper()
 		data, err := os.ReadFile(path) //nolint:gosec
@@ -390,7 +394,7 @@ func TestIntegrationProvisioning_ExportJob_SelectiveGeneratesFolderMetadata(t *t
 		return manifest
 	}
 
-	helper := sharedHelper(t)
+	helper := newHelper(t)
 
 	const repo = "selective-export-meta-repo"
 	helper.CreateLocalRepo(t, common.TestRepo{

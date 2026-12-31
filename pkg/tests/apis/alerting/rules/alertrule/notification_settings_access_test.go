@@ -13,13 +13,14 @@ import (
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/pkg/expr"
+	alertingnotifications "github.com/grafana/grafana/pkg/registry/apps/alerting/notifications"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/folder"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -28,11 +29,18 @@ import (
 // which refers to receivers by name, and of receivers, which is keyed by their UID.
 func TestIntegrationNotificationSettingsReceiverAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{
+		Register: func(env *apiserver.Environment) {
+			app, err := alertingnotifications.RegisterAppInstaller(env.Cfg, env.HTTPServer.AlertNG)
+			require.NoError(t, err)
+			env.Registrar.RegisterAppInstaller(app)
+		},
+	})
 	const folderUID = "test-folder"
-	common.CreateTestFolder(t, helper, folderUID)
+	helper.CreateTestFolder(t, folderUID)
 
 	// Receivers have UIDs that are not their titles, which is what rules refer to them by.
 	const (
@@ -41,7 +49,7 @@ func TestIntegrationNotificationSettingsReceiverAccessControl(t *testing.T) {
 		forbiddenUID  = "forbidden-receiver-uid"
 		forbiddenName = "forbidden-receiver"
 	)
-	receivers, err := v1beta1.NewReceiverClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	receivers, err := v1beta1.NewReceiverClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	for uid, title := range map[string]string{allowedUID: allowedTitle, forbiddenUID: forbiddenName} {
 		_, err := receivers.Create(ctx, &v1beta1.Receiver{
@@ -71,13 +79,13 @@ func TestIntegrationNotificationSettingsReceiverAccessControl(t *testing.T) {
 		}
 	}
 	newUser := func(name string, grants ...resourcepermissions.SetResourcePermissionCommand) alertRuleClient {
-		user := helper.CreateUser(name, apis.Org1, org.RoleNone, append([]resourcepermissions.SetResourcePermissionCommand{folderGrant}, grants...))
-		return common.NewAlertRuleClient(t, user)
+		user := helper.CreateUser(t, name, org.RoleNone, append([]resourcepermissions.SetResourcePermissionCommand{folderGrant}, grants...))
+		return helper.AlertRuleClient(t, user)
 	}
 	allowedOnly := newUser("allowed-only", receiverGrant(allowedUID))
 	allReceivers := newUser("all-receivers", receiverGrant("*"))
 	noReceivers := newUser("no-receivers")
-	adminClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	adminClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 	newRule := func(title, receiver string) *v0alpha1.AlertRule {
 		return &v0alpha1.AlertRule{
@@ -170,7 +178,7 @@ func TestIntegrationNotificationSettingsReceiverAccessControl(t *testing.T) {
 	})
 }
 
-type alertRuleClient = *apis.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList]
+type alertRuleClient = *apiserver.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList]
 
 func requireNoError(t *testing.T, err error) {
 	t.Helper()

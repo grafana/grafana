@@ -9,8 +9,9 @@ import (
 // TestIntegrationFolderPermissions_ProvisionedFolders_WithFlag verifies that permission updates
 // succeed for provisioned folders.
 func TestIntegrationFolderPermissions_ProvisionedFolders_WithFlag(t *testing.T) {
+	t.Parallel()
 	repoName := "nested-folder-repo-flag"
-	helper := sharedHelper(t)
+	helper := newHelper(t)
 	helper.CreateLocalRepo(t, common.TestRepo{
 		Name:       repoName,
 		SyncTarget: "folder",

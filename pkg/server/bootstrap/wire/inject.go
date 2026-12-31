@@ -7,13 +7,17 @@ import (
 	"context"
 
 	"github.com/google/wire"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 
 	"github.com/grafana/grafana/pkg/api"
+	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/server/wireext"
 	"github.com/grafana/grafana/pkg/services/apiserver/standalone"
+	ngrules "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
+	"github.com/grafana/grafana/pkg/services/notifications"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/sqlstore/sqlutil"
 	"github.com/grafana/grafana/pkg/setting"
@@ -60,4 +64,20 @@ func InitializeRoutesLoader(cfg *setting.Cfg, clients router.RoutesLoaderClients
 
 func provideRoutesLoaderContext() context.Context {
 	return context.Background()
+}
+
+// InitializeAPIServices reuses the production graph with an owned test database
+// and registry, including HTTPServer's production route registration.
+func InitializeAPIServices(ctx context.Context, cfg *setting.Cfg, store *sqlstore.SQLStore, reg *prometheus.Registry) (*server.APIServices, error) {
+	wire.Build(Basic, wireext.BasicSet, router.ProvideNoAdmission,
+		wireext.APITestsSet,
+		wire.Bind(new(db.DB), new(*sqlstore.SQLStore)),
+		wire.Bind(new(prometheus.Registerer), new(*prometheus.Registry)),
+		wire.Bind(new(prometheus.Gatherer), new(*prometheus.Registry)),
+		wire.Bind(new(notifications.Service), new(*notifications.NotificationService)),
+		wire.Bind(new(ngrules.MaintenanceStore), new(*ngrules.RuleStore)),
+		wire.Struct(new(server.ProvisioningAPIDependencies), "*"),
+		wire.Struct(new(server.APIServices), "*"),
+	)
+	return nil, nil
 }

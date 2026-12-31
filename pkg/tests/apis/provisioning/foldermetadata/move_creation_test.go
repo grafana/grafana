@@ -23,7 +23,8 @@ func move(t *testing.T, helper *common.ProvisioningTestHelper, repo, originalPat
 }
 
 func TestIntegrationProvisioning_MoveFile_FolderMetadata(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "folder-metadata-move-test-repo"
 	helper.CreateLocalRepo(t, common.TestRepo{

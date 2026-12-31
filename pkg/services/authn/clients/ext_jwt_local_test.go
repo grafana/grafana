@@ -250,7 +250,7 @@ func TestExtendedJWT_localPluginOrganizations(t *testing.T) {
 // cfg, as Wire does.
 func localExtendedJWT(t *testing.T, cfg *setting.Cfg) *ExtendedJWT {
 	t.Helper()
-	pluginAuth, err := pluginauth.ProvideConfig(cfg)
+	pluginAuth, err := pluginauth.ProvideConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	return ProvideExtendedJWTWithPluginAuth(cfg, tracing.InitializeTracerForTest(), pluginAuth)
 }

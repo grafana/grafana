@@ -18,23 +18,24 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -125,15 +126,16 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 // Access control is primarily handled in the service layer, so this test focuses on basic CRUD operations
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
 	// Test with admin user for basic functionality
-	adminClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	adminClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -208,14 +210,15 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 func TestIntegrationCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	adminClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	adminClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	baseGen := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -281,7 +284,7 @@ func TestIntegrationCRUD(t *testing.T) {
 			body, err := json.Marshal(update)
 			require.NoError(t, err)
 			statusCode := 0
-			err = helper.Org1.Admin.RESTClient(t, &v0alpha1.GroupVersion).
+			err = helper.RESTClient(t, helper.Org1.Admin, &v0alpha1.GroupVersion).
 				Put().Namespace("default").Resource("recordingrules").Name(created.Name).
 				Body(body).Do(ctx).StatusCode(&statusCode).Error()
 			require.NoError(t, err)
@@ -490,14 +493,15 @@ func TestIntegrationCRUD(t *testing.T) {
 
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	adminClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	adminClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -568,10 +572,11 @@ func TestIntegrationPatch(t *testing.T) {
 
 func TestIntegrationBasicAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	adminClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	adminClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
 	t.Run("should be able to list rules", func(t *testing.T) {
 		list, err := adminClient.List(ctx, v1.ListOptions{})
@@ -590,14 +595,15 @@ func TestIntegrationBasicAPI(t *testing.T) {
 
 func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
 	// Prepare two folders for label sync update scenario
-	common.CreateTestFolder(t, helper, "test-folder-a")
-	common.CreateTestFolder(t, helper, "test-folder-b")
+	helper.CreateTestFolder(t, "test-folder-a")
+	helper.CreateTestFolder(t, "test-folder-b")
 
 	baseGen := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -737,13 +743,14 @@ func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 
 func TestIntegrationListWithLabelSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "rr-folder-alpha")
-	common.CreateTestFolder(t, helper, "rr-folder-beta")
+	helper.CreateTestFolder(t, "rr-folder-alpha")
+	helper.CreateTestFolder(t, "rr-folder-beta")
 
 	makeRule := func(folder string) *v0alpha1.RecordingRule {
 		rule := ngmodels.RuleGen.With(
@@ -823,12 +830,13 @@ func TestIntegrationListWithLabelSelectors(t *testing.T) {
 
 func TestIntegrationListWithFieldSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "rr-fs-folder")
+	helper.CreateTestFolder(t, "rr-fs-folder")
 
 	baseRule := func(folder string) *v0alpha1.RecordingRule {
 		rule := ngmodels.RuleGen.With(
@@ -1043,13 +1051,14 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 // full-object write with Subresource "status".
 func TestIntegrationRecordingRuleStatusSubresource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client, err := v0alpha1.NewRecordingRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client, err := v0alpha1.NewRecordingRuleClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),

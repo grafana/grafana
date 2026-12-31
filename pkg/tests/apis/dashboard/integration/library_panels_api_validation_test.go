@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,12 +17,15 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 
 	dashboardV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/libraryelements"
@@ -29,68 +33,101 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
+func runLibraryPanelFeatureModes(t *testing.T, run func(*testing.T, func(*setting.Cfg))) {
+	t.Helper()
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("%s=%t", featuremgmt.FlagAuthzUseLegacyCheck, enabled), func(t *testing.T) {
+			t.Parallel()
+			run(t, func(cfg *setting.Cfg) {
+				cfg.Raw.Section("feature_toggles").Key(featuremgmt.FlagAuthzUseLegacyCheck).SetValue(strconv.FormatBool(enabled))
+			})
+		})
+	}
+}
+
 func TestIntegrationLibraryPanelScopePermissions(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelScopePermissions)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelScopePermissions)
 }
 
 func TestIntegrationLibraryPanelConnections(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelConnections)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelConnections)
 }
 
 func TestIntegrationLibraryElementPermissions(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryElementPermissions)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryElementPermissions)
 }
 
 func TestIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryElementLegacyAPIThroughK8s)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryElementLegacyAPIThroughK8s)
 }
 
 func TestIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage)
 }
 
 func TestIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelStorageModesEnforceWritePermissions)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelStorageModesEnforceWritePermissions)
 }
 
 func TestIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage)
 }
 
 func TestIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes)
 }
 
 func TestIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryPanelConnectionsWithFolderAccess)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryPanelConnectionsWithFolderAccess)
 }
 
 func TestIntegrationLibraryElementFolderHierarchy(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationLibraryElementFolderHierarchy)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runLibraryPanelFeatureModes(t, testIntegrationLibraryElementFolderHierarchy)
 }
 
-func testIntegrationLibraryPanelScopePermissions(t *testing.T) {
+func testIntegrationLibraryPanelScopePermissions(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	modes := []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode5}
-	if os.Getenv(fmt.Sprintf("GF_FEATURE_TOGGLES_%s", featuremgmt.FlagAuthzUseLegacyCheck)) == "true" {
+	if strings.HasSuffix(t.Name(), "=true") {
 		// Mode 5 scope permissions are not supported by LegacyCheck yet.
 		modes = []grafanarest.DualWriterMode{grafanarest.Mode0}
 	}
 
 	for _, mode := range modes {
 		t.Run(fmt.Sprintf("storage mode %d", mode), func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				DisableAnonymous:        true,
-				DisableAuthZClientCache: true,
-				EnableFeatureToggles:    []string{featuremgmt.FlagLibraryelementsKubernetesLibraryPanels},
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					"librarypanels.dashboard.grafana.app": {DualWriterMode: mode},
+			helper := newDashboardTestEnv(t, apiserver.Options{
+				FeatureFlags: []string{featuremgmt.FlagLibraryelementsKubernetesLibraryPanels},
+				Configure: func(cfg *setting.Cfg) {
+					configure(cfg)
+					cfg.Raw.Section("authorization").Key("cache_ttl").SetValue("0")
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						"librarypanels.dashboard.grafana.app": {DualWriterMode: mode},
+					}
 				},
 			})
 			ctx := createTestContext(t, helper, helper.Org1)
@@ -131,9 +168,8 @@ func testIntegrationLibraryPanelScopePermissions(t *testing.T) {
 						ResourceAttribute: "uid",
 						ResourceID:        tc.uid,
 					}
-					caller := helper.CreateUser(
+					caller := helper.createUser(t,
 						fmt.Sprintf("panel-reader-%s", tc.resource),
-						apis.Org1,
 						org.RoleNone,
 						[]resourcepermissions.SetResourcePermissionCommand{grant},
 					)
@@ -154,9 +190,9 @@ func testIntegrationLibraryPanelScopePermissions(t *testing.T) {
 					requireLibraryPanelWritesDenied(t, helper, caller, ctx.AdminUser, panel)
 
 					grant.Actions = nil
-					helper.SetPermissions(caller, []resourcepermissions.SetResourcePermissionCommand{grant})
+					helper.SetPermissions(t, caller, []resourcepermissions.SetResourcePermissionCommand{grant})
 
-					reload := apis.DoRequest(helper, apis.RequestParams{
+					reload := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 						User: caller,
 						Path: "/api/access-control/user/permissions?reloadcache=true",
 					}, &map[string]interface{}{})
@@ -173,13 +209,15 @@ func testIntegrationLibraryPanelScopePermissions(t *testing.T) {
 // as in modes 4+, the connections are found via searching dashboards for the reference of the library panel
 //
 // it also ensures we create the connection in modes 0-2 if a dashboard v1 is created with a reference
-func testIntegrationLibraryPanelConnections(t *testing.T) {
+func testIntegrationLibraryPanelConnections(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		EnableFeatureToggles: []string{
+	helper := newDashboardTestEnv(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
+		},
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
 		},
 	})
 	ctx := createTestContext(t, helper, helper.Org1)
@@ -216,7 +254,7 @@ func testIntegrationLibraryPanelConnections(t *testing.T) {
 		},
 	}
 
-	createdDash, err := adminClient.Resource.Create(t.Context(), dashboard, v1.CreateOptions{})
+	createdDash, err := adminClient.Create(t.Context(), dashboard, v1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, createdDash)
 
@@ -230,7 +268,7 @@ func testIntegrationLibraryPanelConnections(t *testing.T) {
 
 	// The legacy API must not delete a panel while a dashboard still references
 	// it, even when the operation is routed through unified storage.
-	deleteResp := apis.DoRequest(ctx.Helper, apis.RequestParams{
+	deleteResp := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
 		User:   ctx.AdminUser,
 		Method: http.MethodDelete,
 		Path:   fmt.Sprintf("/api/library-elements/%s", uid),
@@ -247,15 +285,17 @@ func testIntegrationLibraryPanelConnections(t *testing.T) {
 
 // this tests the /apis path to ensure authorization is being enforced. /api integration tests are within the service package
 // only works in modes 0-2 because the library element is created through the /api path
-func testIntegrationLibraryElementPermissions(t *testing.T) {
+func testIntegrationLibraryElementPermissions(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		EnableFeatureToggles: []string{
+	helper := newDashboardTestEnv(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
 		},
-	})
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+		},
+	}).withSecondOrg(t)
 	ctx := createTestContext(t, helper, helper.Org1)
 
 	t.Run("Library element authorization tests", func(t *testing.T) {
@@ -275,7 +315,7 @@ func runLibraryElementAuthorizationTests(t *testing.T, ctx TestContext) {
 
 	for _, role := range roles {
 		t.Run(role, func(t *testing.T) {
-			var client *apis.K8sResourceClient
+			var client dynamic.ResourceInterface
 			switch role {
 			case "Admin":
 				client = getResourceClient(t, ctx.Helper, ctx.AdminUser, getLibraryElementGVR())
@@ -289,7 +329,7 @@ func runLibraryElementAuthorizationTests(t *testing.T, ctx TestContext) {
 				uid, err := createLibraryElement(t, ctx, ctx.AdminUser, "Library Element for "+role+" to view", "")
 				require.NoError(t, err)
 
-				viewedLibElement, err := client.Resource.Get(t.Context(), uid, v1.GetOptions{})
+				viewedLibElement, err := client.Get(t.Context(), uid, v1.GetOptions{})
 				require.NoError(t, err, "All identities should be able to view library elements")
 				require.NotNil(t, viewedLibElement)
 
@@ -302,7 +342,7 @@ func runLibraryElementAuthorizationTests(t *testing.T, ctx TestContext) {
 				require.NoError(t, err)
 
 				listOpts := v1.ListOptions{}
-				libElementList, err := client.Resource.List(t.Context(), listOpts)
+				libElementList, err := client.List(t.Context(), listOpts)
 				require.NoError(t, err, "All identities should be able to list library elements")
 				require.NotNil(t, libElementList)
 				require.Len(t, libElementList.Items, 1)
@@ -321,10 +361,10 @@ func runLibraryElementAuthorizationTests(t *testing.T, ctx TestContext) {
 				setResourceUserPermission(t, ctx, ctx.AdminUser, false, restrictedFolder.UID, []ResourcePermissionSetting{})
 
 				if role == "Admin" {
-					_, err = client.Resource.Get(t.Context(), uid, v1.GetOptions{})
+					_, err = client.Get(t.Context(), uid, v1.GetOptions{})
 					require.NoError(t, err, "Admin should be able to access library element in restricted folder")
 				} else {
-					_, err = client.Resource.Get(t.Context(), uid, v1.GetOptions{})
+					_, err = client.Get(t.Context(), uid, v1.GetOptions{})
 					require.Error(t, err, "Should not be able to access library element in restricted folder")
 				}
 
@@ -337,26 +377,26 @@ func runLibraryElementAuthorizationTests(t *testing.T, ctx TestContext) {
 
 func runLibraryElementCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) {
 	// org1 trying to access org2
-	org1CrossEditorClient := org2Ctx.Helper.GetResourceClient(apis.ResourceClientArgs{
+	org1CrossEditorClient := org2Ctx.Helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User:      org1Ctx.EditorUser,
-		Namespace: org2Ctx.Helper.Namespacer(org2Ctx.OrgID),
+		Namespace: apirequest.GetNamespaceMapper(org2Ctx.Helper.Cfg)(org2Ctx.OrgID),
 		GVR:       getLibraryElementGVR(),
 	})
-	org1CrossViewerClient := org2Ctx.Helper.GetResourceClient(apis.ResourceClientArgs{
+	org1CrossViewerClient := org2Ctx.Helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User:      org1Ctx.ViewerUser,
-		Namespace: org2Ctx.Helper.Namespacer(org2Ctx.OrgID),
+		Namespace: apirequest.GetNamespaceMapper(org2Ctx.Helper.Cfg)(org2Ctx.OrgID),
 		GVR:       getLibraryElementGVR(),
 	})
 
 	// org2 trying to access org1
-	org2CrossEditorClient := org1Ctx.Helper.GetResourceClient(apis.ResourceClientArgs{
+	org2CrossEditorClient := org1Ctx.Helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User:      org2Ctx.EditorUser,
-		Namespace: org1Ctx.Helper.Namespacer(org1Ctx.OrgID),
+		Namespace: apirequest.GetNamespaceMapper(org1Ctx.Helper.Cfg)(org1Ctx.OrgID),
 		GVR:       getLibraryElementGVR(),
 	})
-	org2CrossViewerClient := org1Ctx.Helper.GetResourceClient(apis.ResourceClientArgs{
+	org2CrossViewerClient := org1Ctx.Helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User:      org2Ctx.ViewerUser,
-		Namespace: org1Ctx.Helper.Namespacer(org1Ctx.OrgID),
+		Namespace: apirequest.GetNamespaceMapper(org1Ctx.Helper.Cfg)(org1Ctx.OrgID),
 		GVR:       getLibraryElementGVR(),
 	})
 
@@ -375,9 +415,9 @@ func runLibraryElementCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) 
 			require.NoError(t, err)
 		}()
 
-		testCrossOrgAccess := func(client *apis.K8sResourceClient, targetLibElementUID string, description string) {
+		testCrossOrgAccess := func(client dynamic.ResourceInterface, targetLibElementUID string, description string) {
 			t.Run(description, func(t *testing.T) {
-				_, err := client.Resource.Get(t.Context(), targetLibElementUID, v1.GetOptions{})
+				_, err := client.Get(t.Context(), targetLibElementUID, v1.GetOptions{})
 				require.Error(t, err, "Should not be able to access library element from another org")
 			})
 		}
@@ -392,13 +432,15 @@ func runLibraryElementCrossOrgTests(t *testing.T, org1Ctx, org2Ctx TestContext) 
 
 // exercises the legacy /api/library-elements surface while requests are routed through
 // the k8s /apis endpoints, to ensure the responses keep the legacy contract
-func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
+func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		EnableFeatureToggles: []string{
+	helper := newDashboardTestEnv(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
+		},
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
 		},
 	})
 	ctx := createTestContext(t, helper, helper.Org1)
@@ -413,25 +455,23 @@ func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	legacyOnlyUIDResp := apis.DoRequest(ctx.Helper, apis.RequestParams{
-		User:        ctx.AdminUser,
-		Method:      http.MethodPost,
-		Path:        "/api/library-elements",
-		Body:        legacyOnlyUIDBody,
-		ContentType: "application/json",
+	legacyOnlyUIDResp := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
+		User:   ctx.AdminUser,
+		Method: http.MethodPost,
+		Path:   "/api/library-elements",
+		Body:   legacyOnlyUIDBody,
 	}, &struct{}{})
 	require.Equal(t, http.StatusBadRequest, legacyOnlyUIDResp.Response.StatusCode)
 	var legacyOnlyUIDError map[string]interface{}
 	require.NoError(t, json.Unmarshal(legacyOnlyUIDResp.Body, &legacyOnlyUIDError))
 	require.Equal(t, model.ErrLibraryElementInvalidUID.Error(), legacyOnlyUIDError["message"])
 
-	legacyFolderResponse := apis.DoRequest(helper, apis.RequestParams{
-		User:        ctx.AdminUser,
-		Method:      http.MethodPost,
-		Path:        "/api/folders",
-		Body:        []byte(`{"title":"Legacy folder ID","uid":"legacy-folder-id"}`),
-		ContentType: "application/json",
-	}, &folder.Folder{})
+	legacyFolderResponse := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   ctx.AdminUser,
+		Method: http.MethodPost,
+		Path:   "/api/folders",
+		Body:   []byte(`{"title":"Legacy folder ID","uid":"legacy-folder-id"}`),
+	}, &dtos.Folder{})
 	require.Equal(t, http.StatusOK, legacyFolderResponse.Response.StatusCode)
 	legacyFolder := legacyFolderResponse.Result
 	require.NotNil(t, legacyFolder)
@@ -454,12 +494,11 @@ func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 		"version": 1,
 	})
 	require.NoError(t, err)
-	patchWithoutFolderResponse := apis.DoRequest(ctx.Helper, apis.RequestParams{
-		User:        ctx.AdminUser,
-		Method:      http.MethodPatch,
-		Path:        fmt.Sprintf("/api/library-elements/%s", createdByFolderIDResult["uid"]),
-		Body:        patchWithoutFolderBody,
-		ContentType: "application/json",
+	patchWithoutFolderResponse := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
+		User:   ctx.AdminUser,
+		Method: http.MethodPatch,
+		Path:   fmt.Sprintf("/api/library-elements/%s", createdByFolderIDResult["uid"]),
+		Body:   patchWithoutFolderBody,
 	}, &model.LibraryElementResponse{})
 	require.Equal(t, http.StatusOK, patchWithoutFolderResponse.Response.StatusCode)
 	require.Equal(t, legacyFolder.UID, patchWithoutFolderResponse.Result.Result.FolderUID)
@@ -469,12 +508,11 @@ func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 		"version":   2,
 	})
 	require.NoError(t, err)
-	moveToRootResponse := apis.DoRequest(ctx.Helper, apis.RequestParams{
-		User:        ctx.AdminUser,
-		Method:      http.MethodPatch,
-		Path:        fmt.Sprintf("/api/library-elements/%s", createdByFolderIDResult["uid"]),
-		Body:        moveToRootBody,
-		ContentType: "application/json",
+	moveToRootResponse := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
+		User:   ctx.AdminUser,
+		Method: http.MethodPatch,
+		Path:   fmt.Sprintf("/api/library-elements/%s", createdByFolderIDResult["uid"]),
+		Body:   moveToRootBody,
 	}, &model.LibraryElementResponse{})
 	require.Equal(t, http.StatusOK, moveToRootResponse.Response.StatusCode)
 	require.Empty(t, moveToRootResponse.Result.Result.FolderUID)
@@ -554,7 +592,7 @@ func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, hiddenByName["result"])
 
-	missingByNameResp := apis.DoRequest(ctx.Helper, apis.RequestParams{
+	missingByNameResp := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
 		User:   ctx.ViewerUser,
 		Method: http.MethodGet,
 		Path:   "/api/library-elements/name/DoesNotExist",
@@ -565,24 +603,22 @@ func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 	// patch with a stale version must fail the optimistic concurrency check
 	staleBody, err := json.Marshal(map[string]interface{}{"kind": 1, "name": "CRUDPanelRenamed", "version": 99})
 	require.NoError(t, err)
-	staleResp := apis.DoRequest(ctx.Helper, apis.RequestParams{
-		User:        ctx.AdminUser,
-		Method:      http.MethodPatch,
-		Path:        fmt.Sprintf("/api/library-elements/%s", uid),
-		Body:        staleBody,
-		ContentType: "application/json",
+	staleResp := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
+		User:   ctx.AdminUser,
+		Method: http.MethodPatch,
+		Path:   fmt.Sprintf("/api/library-elements/%s", uid),
+		Body:   staleBody,
 	}, &struct{}{})
 	require.Equal(t, http.StatusPreconditionFailed, staleResp.Response.StatusCode)
 
 	// patch: rename keeps the model and bumps the version
 	patchBody, err := json.Marshal(map[string]interface{}{"kind": 1, "name": "CRUDPanelRenamed", "version": 1})
 	require.NoError(t, err)
-	patchResp := apis.DoRequest(ctx.Helper, apis.RequestParams{
-		User:        ctx.AdminUser,
-		Method:      http.MethodPatch,
-		Path:        fmt.Sprintf("/api/library-elements/%s", uid),
-		Body:        patchBody,
-		ContentType: "application/json",
+	patchResp := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
+		User:   ctx.AdminUser,
+		Method: http.MethodPatch,
+		Path:   fmt.Sprintf("/api/library-elements/%s", uid),
+		Body:   patchBody,
 	}, &struct{}{})
 	require.Equal(t, http.StatusOK, patchResp.Response.StatusCode)
 	var patched map[string]interface{}
@@ -597,7 +633,7 @@ func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 	// delete, then a get must return 404
 	err = deleteLibraryElement(t, ctx, ctx.AdminUser, uid)
 	require.NoError(t, err)
-	getResp := apis.DoRequest(ctx.Helper, apis.RequestParams{
+	getResp := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
 		User:   ctx.AdminUser,
 		Method: http.MethodGet,
 		Path:   fmt.Sprintf("/api/library-elements/%s", uid),
@@ -608,17 +644,18 @@ func testIntegrationLibraryElementLegacyAPIThroughK8s(t *testing.T) {
 	require.Equal(t, "library element could not be found", notFoundBody["message"])
 }
 
-func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testing.T) {
+func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5},
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
-	ctx := createTestContext(t, helper, helper.Org1)
-	client := getResourceClient(t, ctx.Helper, ctx.AdminUser, getLibraryElementGVR())
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: getLibraryElementGVR()})
 
 	panel := &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": dashboardV0.APIGroup + "/" + dashboardV0.VERSION,
@@ -640,10 +677,10 @@ func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testin
 		},
 	}}
 
-	created, err := client.Resource.Create(t.Context(), panel, v1.CreateOptions{})
+	created, err := client.Create(t.Context(), panel, v1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = client.Resource.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
 	})
 	missing, found, err := unstructured.NestedMap(created.Object, "status", "missing")
 	require.NoError(t, err)
@@ -651,7 +688,7 @@ func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testin
 	require.Contains(t, missing, "transformations")
 
 	require.NoError(t, unstructured.SetNestedField(created.Object, int64(100), "status", "missing", "maxDataPoints"))
-	updated, err := client.Resource.Update(t.Context(), created, v1.UpdateOptions{})
+	updated, err := client.Update(t.Context(), created, v1.UpdateOptions{})
 	require.NoError(t, err)
 	missing, found, err = unstructured.NestedMap(updated.Object, "status", "missing")
 	require.NoError(t, err)
@@ -659,37 +696,43 @@ func testIntegrationLibraryPanelPreservesStatusMissingInUnifiedStorage(t *testin
 	require.Equal(t, int64(100), missing["maxDataPoints"])
 }
 
-func testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage(t *testing.T) {
+func testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		EnableFeatureToggles: []string{
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
 		},
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode1},
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode1},
+			}
 		},
 	})
-	ctx := createTestContext(t, helper, helper.Org1)
-	created, err := postHelper(t, &ctx, "/api/library-elements", map[string]interface{}{
+	body, err := json.Marshal(map[string]interface{}{
 		"kind": 1,
 		"name": "Mode 1 dual-write panel",
 		"model": map[string]interface{}{
 			"type":  "text",
 			"title": "Mode 1 dual-write panel",
 		},
-	}, ctx.AdminUser)
+	})
 	require.NoError(t, err)
-	result := created["result"].(map[string]interface{})
+	created := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/library-elements", Body: body,
+	}, &map[string]any{})
+	require.Equal(t, http.StatusOK, created.Response.StatusCode, string(created.Body))
+	require.NoError(t, err)
+	result := (*created.Result)["result"].(map[string]interface{})
 	uid := result["uid"].(string)
 	sqlID := int64(result["id"].(float64))
 	require.Positive(t, sqlID)
 
-	svcCtx, _ := identity.WithServiceIdentity(t.Context(), ctx.OrgID)
+	svcCtx, _ := identity.WithServiceIdentity(t.Context(), helper.Org1.OrgID)
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		rsp, readErr := helper.GetEnv().ResourceClient.Read(svcCtx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
-			Namespace: helper.Namespacer(ctx.OrgID),
+		rsp, readErr := helper.ResourceClient.Read(svcCtx, &resourcepb.ReadRequest{Key: &resourcepb.ResourceKey{
+			Namespace: apirequest.GetNamespaceMapper(helper.Cfg)(helper.Org1.OrgID),
 			Group:     dashboardV0.APIGroup,
 			Resource:  dashboardV0.LibraryPanelResourceInfo.GroupResource().Resource,
 			Name:      uid,
@@ -709,7 +752,7 @@ func testIntegrationLibraryPanelMode1PreservesSQLIDInUnifiedStorage(t *testing.T
 	}, 5*time.Second, 50*time.Millisecond)
 }
 
-func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T) {
+func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T, configure func(*setting.Cfg)) {
 	// Regression guard for the authorization bypass reproduced on the combined
 	// hosted POC: https://github.com/grafana/grafana/pull/130108#issuecomment-5189622165
 	testutil.SkipIntegrationTestInShortMode(t)
@@ -728,10 +771,12 @@ func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				DisableAnonymous: true,
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					"librarypanels.dashboard.grafana.app": {DualWriterMode: tt.mode},
+			helper := newDashboardTestEnv(t, apiserver.Options{
+				Configure: func(cfg *setting.Cfg) {
+					configure(cfg)
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						"librarypanels.dashboard.grafana.app": {DualWriterMode: tt.mode},
+					}
 				},
 			})
 			ctx := createTestContext(t, helper, helper.Org1)
@@ -756,36 +801,36 @@ func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 				},
 			}}
 
-			_, err := viewerClient.Resource.Create(t.Context(), panel.DeepCopy(), v1.CreateOptions{})
+			_, err := viewerClient.Create(t.Context(), panel.DeepCopy(), v1.CreateOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer create must be forbidden, got %v", err)
-			_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
+			_, err = adminClient.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 			require.True(t, apierrors.IsNotFound(err), "Denied Viewer create unexpectedly persisted: %v", err)
 
-			created, err := adminClient.Resource.Create(t.Context(), panel, v1.CreateOptions{})
+			created, err := adminClient.Create(t.Context(), panel, v1.CreateOptions{})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = adminClient.Resource.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
+				_ = adminClient.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
 			})
-			_, err = viewerClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
+			_, err = viewerClient.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 			require.NoError(t, err, "Viewer should retain read access")
 
 			viewerUpdate := created.DeepCopy()
 			require.NoError(t, unstructured.SetNestedField(viewerUpdate.Object, "Viewer must not update this", "spec", "description"))
-			_, err = viewerClient.Resource.Update(t.Context(), viewerUpdate, v1.UpdateOptions{})
+			_, err = viewerClient.Update(t.Context(), viewerUpdate, v1.UpdateOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer update must be forbidden, got %v", err)
 
-			err = viewerClient.Resource.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{})
+			err = viewerClient.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer delete must be forbidden, got %v", err)
 
 			serviceAccountUpdate := created.DeepCopy()
 			require.NoError(t, unstructured.SetNestedField(serviceAccountUpdate.Object, "Viewer service account must not update this", "spec", "description"))
-			_, err = viewerServiceAccountClient.Resource.Update(t.Context(), serviceAccountUpdate, v1.UpdateOptions{})
+			_, err = viewerServiceAccountClient.Update(t.Context(), serviceAccountUpdate, v1.UpdateOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer service account update must be forbidden, got %v", err)
 
-			err = viewerServiceAccountClient.Resource.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{})
+			err = viewerServiceAccountClient.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{})
 			require.True(t, apierrors.IsForbidden(err), "Viewer service account delete must be forbidden, got %v", err)
 
-			unchanged, err := adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
+			unchanged, err := adminClient.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 			require.NoError(t, err)
 			_, found, err := unstructured.NestedString(unchanged.Object, "spec", "description")
 			require.NoError(t, err)
@@ -793,7 +838,7 @@ func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 
 			editorUpdate := unchanged.DeepCopy()
 			require.NoError(t, unstructured.SetNestedField(editorUpdate.Object, "Editor may update this", "spec", "description"))
-			updated, err := editorClient.Resource.Update(t.Context(), editorUpdate, v1.UpdateOptions{})
+			updated, err := editorClient.Update(t.Context(), editorUpdate, v1.UpdateOptions{})
 			require.NoError(t, err)
 			description, found, err := unstructured.NestedString(updated.Object, "spec", "description")
 			require.NoError(t, err)
@@ -803,41 +848,42 @@ func testIntegrationLibraryPanelStorageModesEnforceWritePermissions(t *testing.T
 			// The legacy store does not implement dry-run, and dual-write dry-run
 			// delegates only to unified storage. Verify dry-run where it is supported.
 			if tt.mode >= grafanarest.Mode4 {
-				require.NoError(t, editorClient.Resource.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{DryRun: []string{v1.DryRunAll}}))
-				_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
+				require.NoError(t, editorClient.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{DryRun: []string{v1.DryRunAll}}))
+				_, err = adminClient.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 				require.NoError(t, err, "dry-run delete removed the panel")
 			}
 
-			require.NoError(t, editorClient.Resource.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{}))
-			_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
+			require.NoError(t, editorClient.Delete(t.Context(), panel.GetName(), v1.DeleteOptions{}))
+			_, err = adminClient.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 			require.True(t, apierrors.IsNotFound(err), "Editor delete did not remove the panel: %v", err)
 
 			if tt.mode >= grafanarest.Mode4 {
-				_, err = viewerClient.Resource.Update(t.Context(), panel.DeepCopy(), v1.UpdateOptions{})
+				_, err = viewerClient.Update(t.Context(), panel.DeepCopy(), v1.UpdateOptions{})
 				require.True(t, apierrors.IsForbidden(err), "Viewer create-on-update must be forbidden, got %v", err)
-				_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
+				_, err = adminClient.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 				require.True(t, apierrors.IsNotFound(err), "Denied Viewer create-on-update unexpectedly persisted: %v", err)
 
-				_, err = adminClient.Resource.Update(t.Context(), panel.DeepCopy(), v1.UpdateOptions{})
+				_, err = adminClient.Update(t.Context(), panel.DeepCopy(), v1.UpdateOptions{})
 				require.NoError(t, err, "Unified PUT should create a missing panel")
-				_, err = adminClient.Resource.Get(t.Context(), panel.GetName(), v1.GetOptions{})
+				_, err = adminClient.Get(t.Context(), panel.GetName(), v1.GetOptions{})
 				require.NoError(t, err)
 			}
 		})
 	}
 }
 
-func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) {
+func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5},
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
-	ctx := createTestContext(t, helper, helper.Org1)
-	client := getResourceClient(t, ctx.Helper, ctx.AdminUser, getLibraryElementGVR())
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: getLibraryElementGVR()})
 
 	panel := &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": dashboardV0.APIGroup + "/" + dashboardV0.VERSION,
@@ -854,13 +900,13 @@ func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) 
 		},
 	}}
 
-	_, err := client.Resource.Create(t.Context(), panel, v1.CreateOptions{})
+	_, err := client.Create(t.Context(), panel, v1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = client.Resource.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(t.Context()), panel.GetName(), v1.DeleteOptions{})
 	})
 
-	patched, err := client.Resource.Patch(
+	patched, err := client.Patch(
 		t.Context(),
 		panel.GetName(),
 		types.MergePatchType,
@@ -873,7 +919,7 @@ func testIntegrationLibraryPanelMode5SupportsAdvertisedPatchTypes(t *testing.T) 
 	require.True(t, found)
 	require.Equal(t, "Patched through the Kubernetes API", description)
 
-	patched, err = client.Resource.Patch(
+	patched, err = client.Patch(
 		t.Context(),
 		panel.GetName(),
 		types.JSONPatchType,
@@ -896,7 +942,7 @@ func getLibraryElementGVR() schema.GroupVersionResource {
 }
 
 // currently through /api
-func createLibraryElement(t *testing.T, ctx TestContext, user apis.User, title string, folderUID string) (string, error) {
+func createLibraryElement(t *testing.T, ctx TestContext, user apiserver.User, title string, folderUID string) (string, error) {
 	t.Helper()
 	libraryElement := map[string]interface{}{
 		"kind": 1,
@@ -925,11 +971,11 @@ func createLibraryElement(t *testing.T, ctx TestContext, user apis.User, title s
 }
 
 // currently through /api
-func deleteLibraryElement(t *testing.T, ctx TestContext, user apis.User, uid string) error {
+func deleteLibraryElement(t *testing.T, ctx TestContext, user apiserver.User, uid string) error {
 	t.Helper()
 	deleteURL := fmt.Sprintf("/api/library-elements/%s", uid)
 
-	resp := apis.DoRequest(ctx.Helper, apis.RequestParams{
+	resp := apiserver.DoRequest(t, ctx.Helper.Environment, apiserver.RequestParams{
 		User:   user,
 		Method: http.MethodDelete,
 		Path:   deleteURL,
@@ -942,11 +988,13 @@ func deleteLibraryElement(t *testing.T, ctx TestContext, user apis.User, uid str
 	return nil
 }
 
-func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		EnableFeatureToggles: []string{
+func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T, configure func(*setting.Cfg)) {
+	helper := newDashboardTestEnv(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
+		},
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
 		},
 	})
 	ctx := createTestContext(t, helper, helper.Org1)
@@ -992,7 +1040,7 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 		},
 	}
 	adminClient := getResourceClient(t, ctx.Helper, ctx.AdminUser, getDashboardGVR())
-	createdDashInGeneral, err := adminClient.Resource.Create(t.Context(), dashInGeneral, v1.CreateOptions{})
+	createdDashInGeneral, err := adminClient.Create(t.Context(), dashInGeneral, v1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, createdDashInGeneral)
 
@@ -1008,7 +1056,7 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 			},
 		},
 	}
-	createdDashInAccessible, err := adminClient.Resource.Create(t.Context(), dashInAccessibleFolder, v1.CreateOptions{})
+	createdDashInAccessible, err := adminClient.Create(t.Context(), dashInAccessibleFolder, v1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, createdDashInAccessible)
 
@@ -1024,7 +1072,7 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 			},
 		},
 	}
-	createdDashInInaccessible, err := adminClient.Resource.Create(t.Context(), dashInInaccessibleFolder, v1.CreateOptions{})
+	createdDashInInaccessible, err := adminClient.Create(t.Context(), dashInInaccessibleFolder, v1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, createdDashInInaccessible)
 
@@ -1048,7 +1096,7 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 	require.Contains(t, connectionUIDs, accessibleDashUID, "Admin should see dashboard in accessible folder")
 	require.Contains(t, connectionUIDs, inaccessibleDashUID, "Admin should see dashboard in inaccessible folder")
 
-	limitedUser := ctx.Helper.CreateUser("limited-user", "Org1", org.RoleViewer, nil)
+	limitedUser := ctx.Helper.createUser(t, "limited-user", org.RoleViewer, nil)
 	// can access accessibleFolder but not inaccessibleFolder
 	setResourceUserPermission(t, ctx, ctx.AdminUser, false, accessibleFolder.UID, addUserPermission(t, nil, limitedUser, ResourcePermissionLevelView))
 	setResourceUserPermission(t, ctx, ctx.AdminUser, false, inaccessibleFolder.UID, []ResourcePermissionSetting{})
@@ -1069,11 +1117,11 @@ func testIntegrationLibraryPanelConnectionsWithFolderAccess(t *testing.T) {
 	require.Contains(t, connectionUIDsLimited, accessibleDashUID, "Limited user should see dashboard in accessible folder")
 	require.NotContains(t, connectionUIDsLimited, inaccessibleDashUID, "Limited user should NOT see dashboard in inaccessible folder")
 
-	err = adminClient.Resource.Delete(t.Context(), createdDashInGeneral.GetName(), v1.DeleteOptions{})
+	err = adminClient.Delete(t.Context(), createdDashInGeneral.GetName(), v1.DeleteOptions{})
 	require.NoError(t, err)
-	err = adminClient.Resource.Delete(t.Context(), createdDashInAccessible.GetName(), v1.DeleteOptions{})
+	err = adminClient.Delete(t.Context(), createdDashInAccessible.GetName(), v1.DeleteOptions{})
 	require.NoError(t, err)
-	err = adminClient.Resource.Delete(t.Context(), createdDashInInaccessible.GetName(), v1.DeleteOptions{})
+	err = adminClient.Delete(t.Context(), createdDashInInaccessible.GetName(), v1.DeleteOptions{})
 	require.NoError(t, err)
 }
 
@@ -1084,11 +1132,11 @@ type folderHierarchySetup struct {
 	childFolder      *folder.Folder
 	grandchildFolder *folder.Folder
 	libraryElements  []string
-	testUser         apis.User
+	testUser         apiserver.User
 }
 
 // setupFolderHierarchy creates a nested folder structure with library elements and a test user.
-func setupFolderHierarchy(t *testing.T, helper *apis.K8sTestHelper) folderHierarchySetup {
+func setupFolderHierarchy(t *testing.T, helper *dashboardTestEnv) folderHierarchySetup {
 	t.Helper()
 
 	ctx := createTestContext(t, helper, helper.Org1)
@@ -1112,14 +1160,8 @@ func setupFolderHierarchy(t *testing.T, helper *apis.K8sTestHelper) folderHierar
 		require.NoError(t, err)
 		libraryElements = append(libraryElements, libraryElement)
 	}
-	t.Cleanup(func() {
-		for _, uid := range libraryElements {
-			err := deleteLibraryElement(t, ctx, ctx.AdminUser, uid)
-			require.NoError(t, err)
-		}
-	})
 
-	testUser := ctx.Helper.CreateUser("hierarchy-test-user", "Org1", org.RoleViewer, nil)
+	testUser := ctx.Helper.createUser(t, "hierarchy-test-user", org.RoleViewer, nil)
 
 	return folderHierarchySetup{
 		ctx:              ctx,
@@ -1132,7 +1174,7 @@ func setupFolderHierarchy(t *testing.T, helper *apis.K8sTestHelper) folderHierar
 }
 
 // getVisibleLibraryElementUIDs returns the UIDs and total count of library elements visible to the user.
-func getVisibleLibraryElementUIDs(t *testing.T, ctx *TestContext, user apis.User) ([]string, int) {
+func getVisibleLibraryElementUIDs(t *testing.T, ctx *TestContext, user apiserver.User) ([]string, int) {
 	t.Helper()
 	listData, err := getDashboardViaHTTP(t, ctx, "/api/library-elements", user)
 	require.NoError(t, err)
@@ -1154,20 +1196,22 @@ func getVisibleLibraryElementUIDs(t *testing.T, ctx *TestContext, user apis.User
 
 // TestIntegrationLibraryElementFolderHierarchy tests that permissions are correctly propagated in a folder hierarchy.
 // Each sub-test uses its own K8sTestHelper to ensure independent folder tree caches.
-func testIntegrationLibraryElementFolderHierarchy(t *testing.T) {
+func testIntegrationLibraryElementFolderHierarchy(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	opts := testinfra.GrafanaOpts{
-		DisableAnonymous: true,
-		EnableFeatureToggles: []string{
+	opts := apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
 		},
-		DisableAuthZClientCache: true,
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.Raw.Section("authorization").Key("cache_ttl").SetValue("0")
+		},
 	}
 	// Test 1: Parent folder access grants access to child folder library elements (inherited permissions)
 	t.Run("parent access grants child access", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, opts)
-		t.Cleanup(helper.Shutdown)
+		helper := newDashboardTestEnv(t, opts)
+
 		s := setupFolderHierarchy(t, helper)
 
 		// Give user access to the parent folder
@@ -1185,8 +1229,8 @@ func testIntegrationLibraryElementFolderHierarchy(t *testing.T) {
 
 	// Test 2: Child folder access does NOT grant access to parent folder library elements (no reverse inheritance)
 	t.Run("child access does not grant parent access", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, opts)
-		t.Cleanup(helper.Shutdown)
+		helper := newDashboardTestEnv(t, opts)
+
 		s := setupFolderHierarchy(t, helper)
 
 		// Remove default viewer access to parent folder so only explicit permissions apply
@@ -1207,23 +1251,23 @@ func testIntegrationLibraryElementFolderHierarchy(t *testing.T) {
 }
 
 // createSubFolder creates a folder with a parent folder
-func createSubFolder(t *testing.T, helper *apis.K8sTestHelper, user apis.User, title string, parentUID string) (*folder.Folder, error) {
+func createSubFolder(t *testing.T, helper *dashboardTestEnv, user apiserver.User, title string, parentUID string) (*folder.Folder, error) {
 	t.Helper()
 
-	folderClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	folderClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User:      user,
-		Namespace: helper.Namespacer(user.Identity.GetOrgID()),
+		Namespace: apirequest.GetNamespaceMapper(helper.Cfg)(user.Identity.GetOrgID()),
 		GVR:       getFolderGVR(),
 	})
 
-	folderObj := createFolderObject(t, title, helper.Namespacer(user.Identity.GetOrgID()), parentUID)
+	folderObj := createFolderObject(t, title, apirequest.GetNamespaceMapper(helper.Cfg)(user.Identity.GetOrgID()), parentUID)
 
-	createdFolder, err := folderClient.Resource.Create(t.Context(), folderObj, v1.CreateOptions{})
+	createdFolder, err := folderClient.Create(t.Context(), folderObj, v1.CreateOptions{})
 	if err != nil {
 		return nil, err
 	}
 
-	apis.AwaitZanzanaReconcileNext(t, helper)
+	helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 
 	meta, _ := utils.MetaAccessor(createdFolder)
 
@@ -1237,11 +1281,11 @@ func createSubFolder(t *testing.T, helper *apis.K8sTestHelper, user apis.User, t
 const libraryPanelPathFormat = "/api/library-elements/%s"
 
 func requireLibraryPanelRead(
-	t *testing.T, helper *apis.K8sTestHelper, caller apis.User, uid string, wantStatus int,
+	t *testing.T, helper *dashboardTestEnv, caller apiserver.User, uid string, wantStatus int,
 ) map[string]interface{} {
 	t.Helper()
 
-	response := apis.DoRequest(helper, apis.RequestParams{
+	response := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User:   caller,
 		Method: http.MethodGet,
 		Path:   fmt.Sprintf(libraryPanelPathFormat, uid),
@@ -1257,7 +1301,7 @@ func requireLibraryPanelRead(
 }
 
 func requireLibraryPanelWritesDenied(
-	t *testing.T, helper *apis.K8sTestHelper, caller, admin apis.User, uid string,
+	t *testing.T, helper *dashboardTestEnv, caller, admin apiserver.User, uid string,
 ) {
 	t.Helper()
 
@@ -1278,7 +1322,7 @@ func requireLibraryPanelWritesDenied(
 	}
 
 	for _, request := range requests {
-		response := apis.DoRequest(helper, apis.RequestParams{
+		response := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   caller,
 			Method: request.method,
 			Path:   fmt.Sprintf(libraryPanelPathFormat, uid),

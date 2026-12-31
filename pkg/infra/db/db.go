@@ -63,16 +63,18 @@ var SeedDefaultOrgAndUser = sqlstore.SeedDefaultOrgAndUser
 
 // Options for NewTestStore, re-exported from sqlstore.
 var (
-	WithFeatureFlags         = sqlstore.WithFeatureFlags
-	WithoutFeatureFlags      = sqlstore.WithoutFeatureFlags
-	WithFeatureFlag          = sqlstore.WithFeatureFlag
-	WithOSSMigrations        = sqlstore.WithOSSMigrations
-	WithMigrator             = sqlstore.WithMigrator
-	WithoutMigrator          = sqlstore.WithoutMigrator
-	WithTracer               = sqlstore.WithTracer
-	WithoutDefaultOrgAndUser = sqlstore.WithoutDefaultOrgAndUser
-	WithCfg                  = sqlstore.WithCfg
-	WithTruncation           = sqlstore.WithTruncation
+	WithFeatureFlags                = sqlstore.WithFeatureFlags
+	WithoutFeatureFlags             = sqlstore.WithoutFeatureFlags
+	WithFeatureFlag                 = sqlstore.WithFeatureFlag
+	WithOSSMigrations               = sqlstore.WithOSSMigrations
+	WithMigrator                    = sqlstore.WithMigrator
+	WithMigratorFactory             = sqlstore.WithMigratorFactory
+	WithoutMigrator                 = sqlstore.WithoutMigrator
+	WithTracer                      = sqlstore.WithTracer
+	WithoutDefaultOrgAndUser        = sqlstore.WithoutDefaultOrgAndUser
+	WithCfg                         = sqlstore.WithCfg
+	WithTruncation                  = sqlstore.WithTruncation
+	WithSQLiteImmediateTransactions = sqlstore.WithSQLiteImmediateTransactions
 )
 
 // NewTestStore creates a SQLStore with an isolated, temporary database for

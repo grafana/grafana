@@ -10,28 +10,34 @@ import (
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/utils/ptr"
 
 	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	foldersV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	apirequest "github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	// Anonymous access stays on, so the anonymous case needs no server of its own.
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAuthZClientCache: true,
-		AnonymousUserRole:       org.RoleViewer,
-		EnableFeatureToggles:    []string{featuremgmt.FlagGrafanaDashboardPreferences},
-	})
-	t.Cleanup(helper.Shutdown)
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagGrafanaDashboardPreferences},
+		Configure: func(cfg *setting.Cfg) {
+			cfg.Raw.Section("authorization").Key("cache_ttl").SetValue("0")
+			cfg.Anonymous.Enabled = true
+			cfg.Anonymous.OrgName = "Main Org."
+			cfg.Anonymous.OrgRole = string(org.RoleViewer)
+		},
+	}).withSecondOrg(t)
 
 	const (
 		tierOrg    = dashv2beta1.DashboardPreferencesMergedTierOrg
@@ -41,8 +47,8 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 	type source = dashv2beta1.DashboardPreferencesMergedSource
 
 	ctx := t.Context()
-	admin := dashboardPreferencesClient(helper, helper.Org1.Admin)
-	editor := dashboardPreferencesClient(helper, helper.Org1.Editor)
+	admin := dashboardPreferencesClient(t, helper, helper.Org1.Admin)
+	editor := dashboardPreferencesClient(t, helper, helper.Org1.Editor)
 	editorTier := "user-" + helper.Org1.Editor.Identity.GetIdentifier()
 
 	g := createDashboardPreferencesFolder(t, ctx, helper, "G")
@@ -65,21 +71,21 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 	})
 
 	// The cases for a parent the caller can't read prove nothing unless the editor really can't read G.
-	editorFolders := helper.GetResourceClient(apis.ResourceClientArgs{
+	editorFolders := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Editor,
 		GVR:  foldersV1.FolderResourceInfo.GroupVersionResource(),
 	})
-	_, err = editorFolders.Resource.Get(ctx, g, metav1.GetOptions{})
+	_, err = editorFolders.Get(ctx, g, metav1.GetOptions{})
 	require.True(t, apierrors.IsForbidden(err), "editor GET G: expected Forbidden, got %v", err)
 	for _, uid := range []string{p, c} {
-		_, err = editorFolders.Resource.Get(ctx, uid, metav1.GetOptions{})
+		_, err = editorFolders.Get(ctx, uid, metav1.GetOptions{})
 		require.NoError(t, err, "editor GET %s", uid)
 	}
-	viewerFolders := helper.GetResourceClient(apis.ResourceClientArgs{
+	viewerFolders := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Viewer,
 		GVR:  foldersV1.FolderResourceInfo.GroupVersionResource(),
 	})
-	_, err = viewerFolders.Resource.Get(ctx, c, metav1.GetOptions{})
+	_, err = viewerFolders.Get(ctx, c, metav1.GetOptions{})
 	require.True(t, apierrors.IsForbidden(err), "viewer GET C: expected Forbidden, got %v", err)
 
 	for _, tier := range []struct {
@@ -96,10 +102,10 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 			"reset":     []any{"dashboard.timeRange"},
 		}},
 	} {
-		_, err = admin.Resource.Update(ctx, buildDashboardPreferencesObject(t, tier.name, tier.spec), metav1.UpdateOptions{})
+		_, err = admin.Update(ctx, buildDashboardPreferencesObject(t, tier.name, tier.spec), metav1.UpdateOptions{})
 		require.NoError(t, err, "admin PUT %s", tier.name)
 	}
-	_, err = editor.Resource.Update(ctx, buildDashboardPreferencesObject(t, editorTier, map[string]any{
+	_, err = editor.Update(ctx, buildDashboardPreferencesObject(t, editorTier, map[string]any{
 		"dashboard": map[string]any{"preload": false},
 		"reset":     []any{"dashboard.autoRefresh"},
 	}), metav1.UpdateOptions{})
@@ -181,7 +187,7 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 
 		for _, tc := range []struct {
 			name   string
-			user   apis.User
+			user   apiserver.User
 			folder string
 		}{
 			// A caller who can't read the UID doesn't learn whether the folder exists.
@@ -195,7 +201,7 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 	})
 
 	t.Run("identities the authorizer turns away", func(t *testing.T) {
-		anonymous := getMergedDashboardPreferences(t, helper, apis.User{}, nil)
+		anonymous := getMergedDashboardPreferences(t, helper, apiserver.User{}, nil)
 		require.Equal(t, http.StatusForbidden, anonymous.Response.StatusCode, string(anonymous.Body))
 		require.Contains(t, anonymous.Status.Message, "dashboard preferences are not available to anonymous or render identities")
 
@@ -206,7 +212,7 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 	t.Run("each tier gives way to the next", func(t *testing.T) {
 		for _, step := range []struct {
 			deleted string
-			client  *apis.K8sResourceClient
+			client  dynamic.ResourceInterface
 			source  *source
 			preload *bool
 		}{
@@ -219,7 +225,7 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 		} {
 			when := "at the start"
 			if step.deleted != "" {
-				require.NoError(t, step.client.Resource.Delete(ctx, step.deleted, metav1.DeleteOptions{}), "DELETE %s", step.deleted)
+				require.NoError(t, step.client.Delete(ctx, step.deleted, metav1.DeleteOptions{}), "DELETE %s", step.deleted)
 				when = "after deleting " + step.deleted
 			}
 			rsp := getMergedDashboardPreferences(t, helper, helper.Org1.Editor, inC)
@@ -241,12 +247,12 @@ func TestIntegrationDashboardPreferencesMerged(t *testing.T) {
 }
 
 // createDashboardPreferencesChildFolder creates a folder inside parentUID as the org admin and returns its UID.
-func createDashboardPreferencesChildFolder(t *testing.T, helper *apis.K8sTestHelper, title, parentUID string) string {
+func createDashboardPreferencesChildFolder(t *testing.T, helper *dashboardEnvironment, title, parentUID string) string {
 	t.Helper()
 	body, err := json.Marshal(map[string]string{"title": title, "parentUid": parentUID})
 	require.NoError(t, err)
-	rsp := apis.DoRequest(helper, apis.RequestParams{
-		User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/folders", Body: body, ContentType: "application/json",
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/folders", Body: body,
 	}, &struct {
 		UID string `json:"uid"`
 	}{})
@@ -257,13 +263,13 @@ func createDashboardPreferencesChildFolder(t *testing.T, helper *apis.K8sTestHel
 // getMergedDashboardPreferences GETs merged as user, or without credentials for a zero User. A 200 body must
 // decode with no unknown fields. Any other response gets its Status, which DoRequest recognizes only by its kind:
 // the authorizer's errors carry one, and the handler's don't.
-func getMergedDashboardPreferences(t *testing.T, helper *apis.K8sTestHelper, user apis.User, query url.Values) apis.K8sResponse[dashv2beta1.DashboardPreferencesMerged] {
+func getMergedDashboardPreferences(t *testing.T, helper *dashboardEnvironment, user apiserver.User, query url.Values) apiserver.Response[dashv2beta1.DashboardPreferencesMerged] {
 	t.Helper()
-	path := "/apis/dashboard.grafana.app/v2beta1/namespaces/" + helper.Namespacer(helper.Org1.OrgID) + "/dashboardpreferences/merged"
+	path := "/apis/dashboard.grafana.app/v2beta1/namespaces/" + apirequest.GetNamespaceMapper(helper.Cfg)(helper.Org1.OrgID) + "/dashboardpreferences/merged"
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
-	rsp := apis.DoRequest(helper, apis.RequestParams{User: user, Path: path}, &dashv2beta1.DashboardPreferencesMerged{})
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: user, Path: path}, &dashv2beta1.DashboardPreferencesMerged{})
 
 	if rsp.Response.StatusCode != http.StatusOK {
 		if rsp.Status == nil {
@@ -283,7 +289,7 @@ func getMergedDashboardPreferences(t *testing.T, helper *apis.K8sTestHelper, use
 	return rsp
 }
 
-func mergedDashboardPreferencesSpecJSON(t *testing.T, rsp apis.K8sResponse[dashv2beta1.DashboardPreferencesMerged]) string {
+func mergedDashboardPreferencesSpecJSON(t *testing.T, rsp apiserver.Response[dashv2beta1.DashboardPreferencesMerged]) string {
 	t.Helper()
 	raw, err := json.Marshal(rsp.Result.Spec)
 	require.NoError(t, err)

@@ -9,13 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 	"uuid"
 
-	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 	k8srest "k8s.io/client-go/rest"
 
@@ -41,28 +41,86 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/serviceaccounts"
 	"github.com/grafana/grafana/pkg/services/user"
+	"github.com/grafana/grafana/pkg/setting"
 	alerting "github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
-// restartDBDir holds the restart test's database. The shared SQL store may open it first and keep it
-// for the whole run, so it goes only after the store closes.
-var restartDBDir string
-
 func TestMain(m *testing.M) {
-	var err error
-	if restartDBDir, err = os.MkdirTemp("", "folder-restart-db"); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	apiserver.Run(m)
+}
+
+type folderEnvironment struct {
+	*apiserver.Environment
+	Org1 apiserver.OrgUsers
+	OrgB apiserver.OrgUsers
+}
+
+func newFolderEnvironment(t *testing.T, opts apiserver.Options) *folderEnvironment {
+	t.Helper()
+	env := startFolderEnvironment(t, opts)
+	env.Org1 = env.CreateOrgUsers(t, apiserver.OrgUsersArgs{GrafanaAdmin: true})
+	return env
+}
+
+func startFolderEnvironment(t *testing.T, opts apiserver.Options) *folderEnvironment {
+	t.Helper()
+	opts.FeatureFlags = append(opts.FeatureFlags, featuremgmt.FlagAppPlatformGrpcClientAuth)
+	configure := opts.Configure
+	opts.Configure = func(cfg *setting.Cfg) {
+		cfg.EnableSearch = true
+		if configure != nil {
+			configure(cfg)
+		}
 	}
-	db.SetupTestDB()
-	code := m.Run()
-	db.CleanupTestDB()
-	_ = os.RemoveAll(restartDBDir)
-	os.Exit(code)
+	register := opts.Register
+	opts.Register = func(env *apiserver.Environment) {
+		env.RegisterDashboards()
+		if register != nil {
+			register(env)
+		}
+	}
+	return &folderEnvironment{Environment: apiserver.New(t, opts)}
+}
+
+func (env *folderEnvironment) createUser(t *testing.T, name string, orgID int64, role org.RoleType, grants []resourcepermissions.SetResourcePermissionCommand) apiserver.User {
+	t.Helper()
+	caller := env.CreateUser(t, &user.CreateUserCommand{
+		Login: name, Password: user.Password(name), OrgID: orgID, DefaultOrgRole: string(role),
+	})
+	env.SetPermissions(t, caller, grants)
+	return caller
+}
+
+func (env *folderEnvironment) withSecondOrg(t *testing.T) *folderEnvironment {
+	t.Helper()
+	organization, err := env.Organizations.CreateWithMember(env.Context(t.Context()), &org.CreateOrgCommand{
+		Name: "OrgB", UserID: env.Org1.Admin.Identity.UserID,
+	})
+	require.NoError(t, err)
+	env.OrgB = env.CreateOrgUsers(t, apiserver.OrgUsersArgs{OrgID: organization.ID})
+	return env
+}
+
+func (env *folderEnvironment) createAdminServiceAccount(t *testing.T, admin apiserver.User) apiserver.User {
+	t.Helper()
+	account := apiserver.DoRequest(t, env.Environment, apiserver.RequestParams{
+		User: admin, Method: http.MethodPost, Path: "/api/serviceaccounts/",
+		Body: []byte(`{"name":"admin-sa","role":"Admin"}`),
+	}, &serviceaccounts.ServiceAccountDTO{})
+	require.Equal(t, http.StatusCreated, account.Response.StatusCode, string(account.Body))
+	token := apiserver.DoRequest(t, env.Environment, apiserver.RequestParams{
+		User: admin, Method: http.MethodPost, Path: fmt.Sprintf("/api/serviceaccounts/%d/tokens", account.Result.Id),
+		Body: []byte(`{"name":"admin-token"}`),
+	}, &struct {
+		Key string `json:"key"`
+	}{})
+	require.Equal(t, http.StatusOK, token.Response.StatusCode, string(token.Body))
+	require.NotEmpty(t, token.Result.Key)
+	return apiserver.User{BearerToken: token.Result.Key}
 }
 
 var gvr = schema.GroupVersionResource{
@@ -73,11 +131,12 @@ var gvr = schema.GroupVersionResource{
 
 func TestIntegrationPendingDeletionResource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:              true,
-		PendingDeletionResourceEnabled: true,
-	})
-	disco := helper.NewDiscoveryClient()
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+		cfg.PendingDeletionResourceEnabled = true
+		cfg.BuildVersion = ""
+	}})
+	disco := discovery.NewDiscoveryClientForConfigOrDie(helper.ClientConfig(helper.Org1.Admin))
 	resources, err := disco.ServerResourcesForGroupVersion("folder.grafana.app/v1alpha1")
 	require.NoError(t, err)
 	require.Len(t, resources.APIResources, 1)
@@ -91,27 +150,28 @@ func TestIntegrationPendingDeletionResource(t *testing.T) {
 			require.NotEqual(t, "pendingfolderdeletions", resource.Name)
 		}
 	}
-	client, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	client, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Admin))
 	require.NoError(t, err)
 	_, err = client.Resource(schema.GroupVersionResource{Group: folders.GROUP, Version: "v1alpha1", Resource: "pendingfolderdeletions"}).Namespace("default").List(t.Context(), metav1.ListOptions{})
 	require.True(t, apierrors.IsForbidden(err), "admin user must not access internal intents: %v", err)
-	apis.VerifyOpenAPISnapshots(t, "../openapi_snapshots", schema.GroupVersion{Group: folders.GROUP, Version: "v1alpha1"}, helper)
+	helper.VerifyOpenAPISnapshot(t, helper.Org1.Admin, "../openapi_snapshots", schema.GroupVersion{Group: folders.GROUP, Version: "v1alpha1"})
 }
 
 func TestIntegrationFoldersApp(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
 	t.Run("Check discovery client", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			EnableFeatureToggles: []string{},
+		helper := newFolderEnvironment(t, apiserver.Options{
+			FeatureFlags: []string{},
 		})
-		disco := helper.NewDiscoveryClient()
-		_, err := disco.ServerResourcesForGroupVersion("folder.grafana.app/v1alpha1")
+		disco, err := discovery.NewDiscoveryClientForConfig(helper.ClientConfig(helper.Org1.Admin))
+		require.NoError(t, err)
+		_, err = disco.ServerResourcesForGroupVersion("folder.grafana.app/v1alpha1")
 		require.True(t, apierrors.IsNotFound(err), "default-off alpha discovery: %v", err)
 		resources, err := disco.ServerResourcesForGroupVersion("folder.grafana.app/v1")
 		require.NoError(t, err)
@@ -190,21 +250,11 @@ func TestIntegrationFoldersApp(t *testing.T) {
 	})
 
 	t.Run("Folder CRUD via legacy and k8s APIs", func(t *testing.T) {
-		doFolderTests(t, apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			DisableAnonymous:     true,
-			APIServerStorageType: "unified",
-		}))
+		doFolderTests(t, newFolderEnvironment(t, apiserver.Options{}))
 	})
 
-	// The remaining sub-tests do not make global folder-count assertions, so
-	// they share a single server instance to avoid the cost of spinning up
-	// extra apis.NewK8sTestHelper instances.
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	// These subtests share one server because they do not assert global folder counts.
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
 	t.Run("Creating a folder with a parentUid links them as parent and child", func(t *testing.T) {
 		doNestedCreateTest(t, helper)
@@ -226,43 +276,37 @@ func TestIntegrationFoldersApp(t *testing.T) {
 	// directory for now, so we (search and storage) keep it here as we own this part of the tests.
 	t.Run("List works with continue tokens (forced pagination)", func(t *testing.T) {
 		t.Skip("Skipping flaky test - list works with continue tokens")
-		doListFoldersTest(t, apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			DisableAnonymous:     true,
-			APIServerStorageType: "unified",
-
-			// We set it to 1 here, so we always get forced pagination based on the response size.
-			UnifiedStorageMaxPageSizeBytes: 1,
+		doListFoldersTest(t, newFolderEnvironment(t, apiserver.Options{
+			Configure: func(cfg *setting.Cfg) {
+				// Force pagination based on the response size.
+				cfg.MaxPageSizeBytes = 1
+			},
 		}))
 	})
 }
 
 func TestIntegrationFolderStatusSubresource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
+	helper := newFolderEnvironment(t, apiserver.Options{
 		// The finalizer is server-owned, so it can only get onto a folder through a flag-on create.
-		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-		// These tests inspect the finalizer, which the in-process controller would release.
-		DisableControllers: true,
+		FeatureFlags: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 	})
 
 	for _, version := range []string{"v1", "v1beta1"} {
 		t.Run(version, func(t *testing.T) {
 			ctx := t.Context()
 			gvr := schema.GroupVersionResource{Group: folders.GROUP, Version: version, Resource: folders.RESOURCE}
-			admin := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
-			viewer := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Viewer, GVR: gvr})
+			admin := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+			viewer := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Viewer, GVR: gvr})
 			name := "status-test-" + version
 
-			created, err := admin.Resource.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
+			created, err := admin.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
 				"apiVersion": gvr.GroupVersion().String(),
 				"kind":       "Folder",
 				"metadata":   map[string]any{"name": name},
@@ -271,14 +315,14 @@ func TestIntegrationFolderStatusSubresource(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, []string{folders.CascadeDeleteFinalizer}, created.GetFinalizers())
 
-			got, err := admin.Resource.Get(ctx, name, metav1.GetOptions{}, "status")
+			got, err := admin.Get(ctx, name, metav1.GetOptions{}, "status")
 			require.NoError(t, err)
 			_, found, _ := unstructured.NestedMap(got.Object, "status", "cascadeDelete")
 			require.False(t, found, "new folder should have no cascadeDelete status")
 
 			// Label set through the main resource.
 			created.SetLabels(map[string]string{"a": "b"})
-			updated, err := admin.Resource.Update(ctx, created, metav1.UpdateOptions{})
+			updated, err := admin.Update(ctx, created, metav1.UpdateOptions{})
 			require.NoError(t, err)
 
 			// A status write must not drop metadata the controller relies on.
@@ -292,10 +336,10 @@ func TestIntegrationFolderStatusSubresource(t *testing.T) {
 				"remaining": int64(2),
 				"errors":    []any{"dashboards/d1: boom"},
 			}, "status", "cascadeDelete"))
-			_, err = admin.Resource.UpdateStatus(ctx, statusObj, metav1.UpdateOptions{})
+			_, err = admin.UpdateStatus(ctx, statusObj, metav1.UpdateOptions{})
 			require.NoError(t, err)
 
-			got, err = admin.Resource.Get(ctx, name, metav1.GetOptions{})
+			got, err = admin.Get(ctx, name, metav1.GetOptions{})
 			require.NoError(t, err)
 			require.Equal(t, []string{folders.CascadeDeleteFinalizer}, got.GetFinalizers())
 			require.Equal(t, "b", got.GetLabels()["a"])
@@ -316,9 +360,9 @@ func TestIntegrationFolderStatusSubresource(t *testing.T) {
 				"spec":       map[string]any{},
 				"status":     map[string]any{"cascadeDelete": map[string]any{"state": "InProgress"}},
 			}}
-			_, err = admin.Resource.UpdateStatus(ctx, statusOnly, metav1.UpdateOptions{})
+			_, err = admin.UpdateStatus(ctx, statusOnly, metav1.UpdateOptions{})
 			require.NoError(t, err, "status-only write must succeed")
-			got, err = admin.Resource.Get(ctx, name, metav1.GetOptions{})
+			got, err = admin.Get(ctx, name, metav1.GetOptions{})
 			require.NoError(t, err)
 			title, _, _ = unstructured.NestedString(got.Object, "spec", "title")
 			require.Equal(t, "Status test "+version, title, "status write must not clobber spec")
@@ -326,19 +370,19 @@ func TestIntegrationFolderStatusSubresource(t *testing.T) {
 
 			// A plain update cannot change status.
 			require.NoError(t, unstructured.SetNestedField(got.Object, "Failed", "status", "cascadeDelete", "state"))
-			_, err = admin.Resource.Update(ctx, got, metav1.UpdateOptions{})
+			_, err = admin.Update(ctx, got, metav1.UpdateOptions{})
 			require.NoError(t, err)
-			got, err = admin.Resource.Get(ctx, name, metav1.GetOptions{}, "status")
+			got, err = admin.Get(ctx, name, metav1.GetOptions{}, "status")
 			require.NoError(t, err)
 			state, _, _ = unstructured.NestedString(got.Object, "status", "cascadeDelete", "state")
 			require.Equal(t, "InProgress", state)
 
 			// Merge patch on /status updates status only.
-			_, err = admin.Resource.Patch(ctx, name, types.MergePatchType,
+			_, err = admin.Patch(ctx, name, types.MergePatchType,
 				[]byte(`{"spec":{"title":"Patched via status"},"status":{"cascadeDelete":{"remaining":1}}}`),
 				metav1.PatchOptions{}, "status")
 			require.NoError(t, err)
-			got, err = admin.Resource.Get(ctx, name, metav1.GetOptions{})
+			got, err = admin.Get(ctx, name, metav1.GetOptions{})
 			require.NoError(t, err)
 			remaining, _, _ = unstructured.NestedInt64(got.Object, "status", "cascadeDelete", "remaining")
 			require.Equal(t, int64(1), remaining)
@@ -346,15 +390,15 @@ func TestIntegrationFolderStatusSubresource(t *testing.T) {
 			require.Equal(t, "Status test "+version, title)
 
 			// Progress is visible to anyone who can read the folder.
-			got, err = viewer.Resource.Get(ctx, name, metav1.GetOptions{}, "status")
+			got, err = viewer.Get(ctx, name, metav1.GetOptions{}, "status")
 			require.NoError(t, err)
 			state, _, _ = unstructured.NestedString(got.Object, "status", "cascadeDelete", "state")
 			require.Equal(t, "InProgress", state)
 
 			// Cleanup: no controller removes the finalizer yet, and clients may only drop it once the
 			// folder is terminating.
-			require.NoError(t, admin.Resource.Delete(ctx, name, metav1.DeleteOptions{}))
-			_, err = admin.Resource.Patch(ctx, name, types.MergePatchType, dropFinalizersPatch, metav1.PatchOptions{})
+			require.NoError(t, admin.Delete(ctx, name, metav1.DeleteOptions{}))
+			_, err = admin.Patch(ctx, name, types.MergePatchType, dropFinalizersPatch, metav1.PatchOptions{})
 			require.NoError(t, err)
 		})
 	}
@@ -385,129 +429,114 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 	ctx := t.Context()
 
 	t.Run("flag off strips a client-sent finalizer", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			DisableAnonymous:     true,
-			APIServerStorageType: "unified",
-			EnableFeatureToggles: []string{},
+		t.Parallel()
+		helper := newFolderEnvironment(t, apiserver.Options{
+			FeatureFlags: []string{},
 		})
-		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 
-		created, err := client.Resource.Create(ctx, newFolderObject(gvr.GroupVersion().String(), "flag-off", folders.CascadeDeleteFinalizer), metav1.CreateOptions{})
+		created, err := client.Create(ctx, newFolderObject(gvr.GroupVersion().String(), "flag-off", folders.CascadeDeleteFinalizer), metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Empty(t, created.GetFinalizers())
 
-		require.NoError(t, client.Resource.Delete(ctx, "flag-off", metav1.DeleteOptions{}))
-		_, err = client.Resource.Get(ctx, "flag-off", metav1.GetOptions{})
+		require.NoError(t, client.Delete(ctx, "flag-off", metav1.DeleteOptions{}))
+		_, err = client.Get(ctx, "flag-off", metav1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err), "expected NotFound, got %v", err)
 	})
 
 	t.Run("flag on stamps and protects the finalizer", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			DisableAnonymous:     true,
-			APIServerStorageType: "unified",
-			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-			DisableControllers:   true,
+		t.Parallel()
+		helper := newFolderEnvironment(t, apiserver.Options{
+			FeatureFlags: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 		})
-		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 		expected := []string{folders.CascadeDeleteFinalizer}
 
-		created, err := client.Resource.Create(ctx, newFolderObject(gvr.GroupVersion().String(), "flag-on"), metav1.CreateOptions{})
+		created, err := client.Create(ctx, newFolderObject(gvr.GroupVersion().String(), "flag-on"), metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, expected, created.GetFinalizers())
 
 		t.Run("v1beta1 create is stamped too", func(t *testing.T) {
 			gvrBeta := schema.GroupVersionResource{Group: gvr.Group, Version: "v1beta1", Resource: gvr.Resource}
-			betaClient := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrBeta})
-			beta, err := betaClient.Resource.Create(ctx, newFolderObject(gvrBeta.GroupVersion().String(), "flag-on-beta"), metav1.CreateOptions{})
+			betaClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrBeta})
+			beta, err := betaClient.Create(ctx, newFolderObject(gvrBeta.GroupVersion().String(), "flag-on-beta"), metav1.CreateOptions{})
 			require.NoError(t, err)
 			require.Equal(t, expected, beta.GetFinalizers())
 		})
 
 		t.Run("a PUT without finalizers keeps it", func(t *testing.T) {
-			current, err := client.Resource.Get(ctx, "flag-on", metav1.GetOptions{})
+			current, err := client.Get(ctx, "flag-on", metav1.GetOptions{})
 			require.NoError(t, err)
 			current.SetFinalizers(nil)
 			current.Object["spec"].(map[string]any)["title"] = "flag-on renamed"
-			updated, err := client.Resource.Update(ctx, current, metav1.UpdateOptions{})
+			updated, err := client.Update(ctx, current, metav1.UpdateOptions{})
 			require.NoError(t, err)
 			require.Equal(t, expected, updated.GetFinalizers())
 			require.Equal(t, "flag-on renamed", updated.Object["spec"].(map[string]any)["title"])
 		})
 
 		t.Run("a merge patch dropping finalizers keeps it", func(t *testing.T) {
-			patched, err := client.Resource.Patch(ctx, "flag-on", types.MergePatchType, dropFinalizersPatch, metav1.PatchOptions{})
+			patched, err := client.Patch(ctx, "flag-on", types.MergePatchType, dropFinalizersPatch, metav1.PatchOptions{})
 			require.NoError(t, err)
 			require.Equal(t, expected, patched.GetFinalizers())
 		})
 
 		t.Run("a dry-run delete returns the terminating folder and writes nothing", func(t *testing.T) {
-			before, err := client.Resource.Get(ctx, "flag-on", metav1.GetOptions{})
+			before, err := client.Get(ctx, "flag-on", metav1.GetOptions{})
 			require.NoError(t, err)
 
-			rsp := apis.DoRequest(helper, apis.RequestParams{
+			rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   helper.Org1.Admin,
 				Method: http.MethodDelete,
-				Path:   fmt.Sprintf("/apis/%s/namespaces/%s/folders/flag-on?dryRun=All", gvr.GroupVersion().String(), helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())),
+				Path:   fmt.Sprintf("/apis/%s/namespaces/%s/folders/flag-on?dryRun=All", gvr.GroupVersion().String(), helper.Org1.Admin.Identity.Namespace),
 			}, &unstructured.Unstructured{})
 			require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
 			require.NotNil(t, rsp.Result.GetDeletionTimestamp(), "the response is the folder a live delete would leave terminating")
 			require.Equal(t, expected, rsp.Result.GetFinalizers())
 
-			current, err := client.Resource.Get(ctx, "flag-on", metav1.GetOptions{})
+			current, err := client.Get(ctx, "flag-on", metav1.GetOptions{})
 			require.NoError(t, err)
 			require.Nil(t, current.GetDeletionTimestamp())
 			require.Equal(t, before.GetResourceVersion(), current.GetResourceVersion())
 		})
 
 		t.Run("delete leaves it terminating until the finalizer is removed", func(t *testing.T) {
-			require.NoError(t, client.Resource.Delete(ctx, "flag-on", metav1.DeleteOptions{}))
+			require.NoError(t, client.Delete(ctx, "flag-on", metav1.DeleteOptions{}))
 
-			terminating, err := client.Resource.Get(ctx, "flag-on", metav1.GetOptions{})
+			terminating, err := client.Get(ctx, "flag-on", metav1.GetOptions{})
 			require.NoError(t, err)
 			require.NotNil(t, terminating.GetDeletionTimestamp())
 			require.Equal(t, expected, terminating.GetFinalizers())
 
-			_, err = client.Resource.Patch(ctx, "flag-on", types.MergePatchType, dropFinalizersPatch, metav1.PatchOptions{})
+			_, err = client.Patch(ctx, "flag-on", types.MergePatchType, dropFinalizersPatch, metav1.PatchOptions{})
 			require.NoError(t, err)
 
-			_, err = client.Resource.Get(ctx, "flag-on", metav1.GetOptions{})
+			_, err = client.Get(ctx, "flag-on", metav1.GetOptions{})
 			require.True(t, apierrors.IsNotFound(err), "expected NotFound, got %v", err)
 		})
 	})
 
 	// The flag is read when the folder is deleted, so these flip it on the running server.
 	t.Run("the flag is read at delete time, not when the folder was created", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			DisableAnonymous:     true,
-			APIServerStorageType: "unified",
-			EnableFeatureToggles: []string{},
+		t.Parallel()
+		helper := newFolderEnvironment(t, apiserver.Options{})
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
+			User: helper.Org1.Admin,
+			GVR:  gvr,
 		})
-		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 		setAsync := func(enabled bool) {
 			t.Helper()
-			provider, err := featuremgmt.CreateStaticProviderWithStandardFlags(map[string]memprovider.InMemoryFlag{
-				featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: {
-					Key:            featuremgmt.FlagFolderAsyncCascadeDeleteThroughController,
-					DefaultVariant: "default",
-					Variants:       map[string]any{"default": enabled},
-				},
-			})
-			require.NoError(t, err)
-			require.NoError(t, openfeature.SetProviderAndWait(provider))
+			helper.SetFeatureFlag(t, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, enabled)
 		}
-		t.Cleanup(func() { setAsync(false) })
-		dryRunDelete := func(name string) apis.K8sResponse[unstructured.Unstructured] {
-			return apis.DoRequest(helper, apis.RequestParams{
+		dryRunDelete := func(name string) apiserver.Response[unstructured.Unstructured] {
+			return apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   helper.Org1.Admin,
 				Method: http.MethodDelete,
-				Path:   fmt.Sprintf("/apis/%s/namespaces/%s/folders/%s?dryRun=All", gvr.GroupVersion().String(), helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()), name),
+				Path:   fmt.Sprintf("/apis/%s/namespaces/%s/folders/%s?dryRun=All", gvr.GroupVersion().String(), helper.Org1.Admin.Identity.GetNamespace(), name),
 			}, &unstructured.Unstructured{})
 		}
 
-		created, err := client.Resource.Create(ctx, newFolderObject(gvr.GroupVersion().String(), "stamp-at-delete"), metav1.CreateOptions{})
+		created, err := client.Create(ctx, newFolderObject(gvr.GroupVersion().String(), "stamp-at-delete"), metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Empty(t, created.GetFinalizers(), "created while the flag was off")
 
@@ -519,16 +548,16 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 			require.NotNil(t, rsp.Result.GetDeletionTimestamp())
 			require.Equal(t, []string{folders.CascadeDeleteFinalizer}, rsp.Result.GetFinalizers())
 
-			current, err := client.Resource.Get(ctx, "stamp-at-delete", metav1.GetOptions{})
+			current, err := client.Get(ctx, "stamp-at-delete", metav1.GetOptions{})
 			require.NoError(t, err)
 			require.Nil(t, current.GetDeletionTimestamp())
 			require.Empty(t, current.GetFinalizers())
 		})
 
 		t.Run("a delete stamps the finalizer and leaves the folder terminating", func(t *testing.T) {
-			require.NoError(t, client.Resource.Delete(ctx, "stamp-at-delete", metav1.DeleteOptions{}))
+			require.NoError(t, client.Delete(ctx, "stamp-at-delete", metav1.DeleteOptions{}))
 
-			got, err := client.Resource.Get(ctx, "stamp-at-delete", metav1.GetOptions{})
+			got, err := client.Get(ctx, "stamp-at-delete", metav1.GetOptions{})
 			require.NoError(t, err)
 			require.NotNil(t, got.GetDeletionTimestamp())
 			require.Equal(t, []string{folders.CascadeDeleteFinalizer}, got.GetFinalizers())
@@ -536,14 +565,14 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 
 		t.Run("turning the flag off strips the finalizer, and the delete is immediate", func(t *testing.T) {
 			setAsync(true)
-			stamped, err := client.Resource.Create(ctx, newFolderObject(gvr.GroupVersion().String(), "strip-at-delete"), metav1.CreateOptions{})
+			stamped, err := client.Create(ctx, newFolderObject(gvr.GroupVersion().String(), "strip-at-delete"), metav1.CreateOptions{})
 			require.NoError(t, err)
 			require.Equal(t, []string{folders.CascadeDeleteFinalizer}, stamped.GetFinalizers())
 
 			setAsync(false)
-			require.NoError(t, client.Resource.Delete(ctx, "strip-at-delete", metav1.DeleteOptions{}))
+			require.NoError(t, client.Delete(ctx, "strip-at-delete", metav1.DeleteOptions{}))
 
-			_, err = client.Resource.Get(ctx, "strip-at-delete", metav1.GetOptions{})
+			_, err = client.Get(ctx, "strip-at-delete", metav1.GetOptions{})
 			require.True(t, apierrors.IsNotFound(err), "expected NotFound, got %v", err)
 		})
 	})
@@ -551,31 +580,31 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 	// folderStorage hides deletecollection, so it is only served once the legacy permissions service
 	// is left unwired, which this toggle does.
 	t.Run("a collection delete is not supported and deletes nothing", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			DisableAnonymous:     true,
-			APIServerStorageType: "unified",
-			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagKubernetesAuthzResourcePermissionApis},
-			DisableControllers:   true,
+		t.Parallel()
+		helper := newFolderEnvironment(t, apiserver.Options{
+			FeatureFlags: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagKubernetesAuthzResourcePermissionApis},
+			Configure: func(cfg *setting.Cfg) {
+				cfg.Raw.Section("iam").Key("api").SetValue("resourcepermissions")
+			},
 		})
-		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 
 		const label = "collection-delete"
 		before := map[string]string{}
 		for _, name := range []string{"coll-a", "coll-b"} {
 			obj := newFolderObject(gvr.GroupVersion().String(), name)
 			obj.SetLabels(map[string]string{label: "true"})
-			created, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+			created, err := client.Create(ctx, obj, metav1.CreateOptions{})
 			require.NoError(t, err)
 			require.Equal(t, []string{folders.CascadeDeleteFinalizer}, created.GetFinalizers(), name)
 			before[name] = created.GetResourceVersion()
 		}
 
-		err := client.Resource.DeleteCollection(ctx, metav1.DeleteOptions{}, metav1.ListOptions{LabelSelector: label + "=true"})
+		err := client.DeleteCollection(ctx, metav1.DeleteOptions{}, metav1.ListOptions{LabelSelector: label + "=true"})
 		require.True(t, apierrors.IsMethodNotSupported(err), "expected 405, got %v", err)
 
 		for name, rv := range before {
-			got, err := client.Resource.Get(ctx, name, metav1.GetOptions{})
+			got, err := client.Get(ctx, name, metav1.GetOptions{})
 			require.NoError(t, err, name)
 			require.Nil(t, got.GetDeletionTimestamp(), name)
 			require.Equal(t, rv, got.GetResourceVersion(), name)
@@ -586,19 +615,19 @@ func TestIntegrationFolderCascadeDeleteFinalizer(t *testing.T) {
 // Validates that folder delete checks alert_rule stats and blocks deletion
 func TestIntegrationFolderDeletionBlockedByAlertRules(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
 	t.Run("should be blocked by alert rules", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			DisableAnonymous:     true,
-			APIServerStorageType: "unified",
-		})
+		helper := newFolderEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedAlerting.Enabled = new(true)
+			cfg.UnifiedAlerting.ExecuteAlerts = false
+		}})
 
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvr,
 		})
@@ -606,18 +635,19 @@ func TestIntegrationFolderDeletionBlockedByAlertRules(t *testing.T) {
 		// Create a folder via legacy API so it is visible everywhere.
 		folderUID := "alertrule-del-test"
 		legacyPayload := fmt.Sprintf(`{"title": "Folder With Alert Rule", "uid": "%s"}`, folderUID)
-		legacyCreate := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		legacyCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodPost,
 			Path:   "/api/folders",
 			Body:   []byte(legacyPayload),
-		}, &folder.Folder{})
+		}, &dtos.Folder{})
 		require.NotNil(t, legacyCreate.Result)
 		require.Equal(t, folderUID, legacyCreate.Result.UID)
 
 		// Create one alert rule in that folder namespace via ruler API.
-		addr := helper.GetEnv().Server.HTTPServer.Listener.Addr().String()
-		api := alerting.NewAlertingLegacyAPIClient(addr, "admin", "admin")
+		require.NoError(t, helper.HTTPServer.AlertNG.MultiOrgAlertmanager.LoadAndSyncAlertmanagersForOrgs(helper.Context(t.Context())))
+		httpClient, baseURL := helper.HTTPClient(t, helper.Org1.Admin)
+		api := alerting.NewAlertingLegacyAPIClientWithHTTPClient(baseURL, httpClient)
 
 		// simple always-true rule
 		forDuration := model.Duration(10 * time.Second)
@@ -647,7 +677,7 @@ func TestIntegrationFolderDeletionBlockedByAlertRules(t *testing.T) {
 		_ = api.PostRulesGroup(t, folderUID, &group, false)
 
 		// Attempt to delete the folder via K8s API. This should be blocked by alert rules.
-		err := client.Resource.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
+		err := client.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
 		require.Error(t, err, "expected folder deletion to be blocked when alert rules exist")
 
 		// Delete the rule group from ruler.
@@ -655,14 +685,14 @@ func TestIntegrationFolderDeletionBlockedByAlertRules(t *testing.T) {
 		require.Equalf(t, http.StatusAccepted, status, body)
 
 		// Now we should be able to delete the folder.
-		err = client.Resource.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
+		err = client.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
 		require.NoError(t, err)
 	})
 }
 
-func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper {
+func doFolderTests(t *testing.T, helper *folderEnvironment) {
 	t.Run("Check folder CRUD (just create for now) in legacy API appears in k8s apis", func(t *testing.T) {
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			// #TODO: figure out permissions topic
 			User: helper.Org1.Admin,
 			GVR:  gvr,
@@ -674,12 +704,12 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 			"title": "Test",
 			"uid": ""
 			}`
-		legacyCreate := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		legacyCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodPost,
 			Path:   "/api/folders",
 			Body:   []byte(legacyPayload),
-		}, &folder.Folder{})
+		}, &dtos.Folder{})
 		require.NotNil(t, legacyCreate.Result)
 		uid := legacyCreate.Result.UID
 		require.NotEmpty(t, uid)
@@ -706,25 +736,25 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 			"status": {}}`
 
 		// Get should return the same result
-		found, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
+		found, err := client.Get(t.Context(), uid, metav1.GetOptions{})
 		require.NoError(t, err)
-		require.JSONEq(t, expectedResult, client.SanitizeJSON(found))
+		require.JSONEq(t, expectedResult, apiserver.SanitizeJSON(t, found))
 	})
 
 	t.Run("Do CRUD via k8s (and check that legacy api still works)", func(t *testing.T) {
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvr,
 		})
 
-		clientViewer := helper.GetResourceClient(apis.ResourceClientArgs{
+		clientViewer := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Viewer,
 			GVR:  gvr,
 		})
 
 		// Create the folder "test"
-		first, err := client.Resource.Create(t.Context(),
-			helper.LoadYAMLOrJSONFile("testdata/folder-test-create.yaml"),
+		first, err := client.Create(t.Context(),
+			apiserver.LoadYAMLOrJSONFile(t, "testdata/folder-test-create.yaml"),
 			metav1.CreateOptions{},
 		)
 		require.NoError(t, err)
@@ -733,20 +763,20 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 
 		// Create (with name generation) two folders
 		for range 2 {
-			out, err := client.Resource.Create(t.Context(),
-				helper.LoadYAMLOrJSONFile("testdata/folder-generate.yaml"),
+			out, err := client.Create(t.Context(),
+				apiserver.LoadYAMLOrJSONFile(t, "testdata/folder-generate.yaml"),
 				metav1.CreateOptions{},
 			)
 			require.NoError(t, err)
 			uids = append(uids, out.GetName())
 
 			// Update with same body will keep the same RV
-			again, err := client.Resource.Update(t.Context(), out, metav1.UpdateOptions{})
+			again, err := client.Update(t.Context(), out, metav1.UpdateOptions{})
 			require.NoError(t, err)
 			require.Equal(t, out.GetResourceVersion(), again.GetResourceVersion())
 
 			// Viewer should not be able to edit the same folder
-			_, err = clientViewer.Resource.Update(t.Context(), out, metav1.UpdateOptions{})
+			_, err = clientViewer.Update(t.Context(), out, metav1.UpdateOptions{})
 			require.Error(t, err)
 			require.True(t, apierrors.IsForbidden(err))
 		}
@@ -758,8 +788,8 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 		}
 
 		// PUT :: Update the title
-		updated, err := client.Resource.Update(t.Context(),
-			helper.LoadYAMLOrJSONFile("testdata/folder-test-replace.yaml"),
+		updated, err := client.Update(t.Context(),
+			apiserver.LoadYAMLOrJSONFile(t, "testdata/folder-test-replace.yaml"),
 			metav1.UpdateOptions{},
 		)
 		require.NoError(t, err)
@@ -778,7 +808,7 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 		// require.Less(t, first.GetResourceVersion(), updated.GetResourceVersion())
 
 		// ensure that we get 4 items when listing via k8s
-		l, err := client.Resource.List(t.Context(), metav1.ListOptions{})
+		l, err := client.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		folders, err := meta.ExtractList(l)
 		require.NoError(t, err)
@@ -786,31 +816,30 @@ func doFolderTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelper
 		require.Equal(t, len(folders), 4)
 
 		// delete test
-		errDelete := client.Resource.Delete(t.Context(), first.GetName(), metav1.DeleteOptions{})
+		errDelete := client.Delete(t.Context(), first.GetName(), metav1.DeleteOptions{})
 		require.NoError(t, errDelete)
 	})
-	return helper
 }
 
 // This does a get with both k8s and legacy API, and verifies the results are the same
 func getFromBothAPIs(t *testing.T,
-	helper *apis.K8sTestHelper,
-	client *apis.K8sResourceClient,
+	helper *folderEnvironment,
+	client dynamic.ResourceInterface,
 	uid string,
 	// Optionally match some expect some values
-	expect *folder.Folder,
+	expect *dtos.Folder,
 ) *unstructured.Unstructured {
 	t.Helper()
 
-	found, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
+	found, err := client.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Equal(t, uid, found.GetName())
 
-	dto := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	dto := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodGet,
 		Path:   "/api/folders/" + uid,
-	}, &folder.Folder{}).Result
+	}, &dtos.Folder{}).Result
 	require.NotNil(t, dto)
 	require.Equal(t, uid, dto.UID)
 
@@ -833,22 +862,17 @@ func getFromBothAPIs(t *testing.T,
 	return found
 }
 
-func doNestedCreateTest(t *testing.T, helper *apis.K8sTestHelper) {
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
-		User: helper.Org1.Admin,
-		GVR:  gvr,
-	})
-
+func doNestedCreateTest(t *testing.T, helper *folderEnvironment) {
 	parentPayload := `{
 		"title": "Test/parent",
 		"uid": ""
 		}`
-	parentCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	parentCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(parentPayload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, parentCreate.Result)
 	// creating a folder without providing a parent should default to the empty parent folder
 	require.Empty(t, parentCreate.Result.ParentUID)
@@ -861,8 +885,8 @@ func doNestedCreateTest(t *testing.T, helper *apis.K8sTestHelper) {
 			"uid": "",
 			"parentUid": "%s"
 			}`, parentUID)
-	childCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	childCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(childPayload),
@@ -881,103 +905,93 @@ func doNestedCreateTest(t *testing.T, helper *apis.K8sTestHelper) {
 	require.Equal(t, parentCreate.Result.URL, parent.URL)
 }
 
-func doCreateDuplicateFolderTest(t *testing.T, helper *apis.K8sTestHelper) {
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
-		User: helper.Org1.Admin,
-		GVR:  gvr,
-	})
-
+func doCreateDuplicateFolderTest(t *testing.T, helper *folderEnvironment) {
 	payload := `{
 		"title": "Test",
 		"uid": ""
 		}`
-	create := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	create := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(payload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, create.Result)
 	parentUID := create.Result.UID
 	require.NotEmpty(t, parentUID)
 
-	create2 := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	create2 := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(payload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotEmpty(t, create2.Response)
 	require.Equal(t, 200, create2.Response.StatusCode) // it is OK
 }
 
-func doCreateEnsureTitleIsTrimmedTest(t *testing.T, helper *apis.K8sTestHelper) {
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
-		User: helper.Org1.Admin,
-		GVR:  gvr,
-	})
-
+func doCreateEnsureTitleIsTrimmedTest(t *testing.T, helper *folderEnvironment) {
 	payload := `{
 		"title": "  my folder  ",
 		"uid": ""
 		}`
 
 	// When creating a folder it should trim leading and trailing spaces in both dashboard and folder tables
-	create := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	create := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(payload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, create.Result)
 	require.Equal(t, "my folder", create.Result.Title)
 }
 
-func doCreateCircularReferenceFolderTest(t *testing.T, helper *apis.K8sTestHelper) {
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+func doCreateCircularReferenceFolderTest(t *testing.T, helper *folderEnvironment) {
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
 
 	// Create a folder declaring itself as its own parent — must fail with 400.
 	selfParentPayload := `{"title": "Self Parent", "uid": "self-parent", "parentUid": "self-parent"}`
-	selfParent := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	selfParent := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(selfParentPayload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotEmpty(t, selfParent.Response)
 	require.Equal(t, http.StatusBadRequest, selfParent.Response.StatusCode)
 
 	// Create a parent and a child, then attempt to move the parent under its
 	// own child — must fail with 400, not 500.
 	parentPayload := `{"title": "Circular Parent", "uid": "circ-parent"}`
-	parent := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	parent := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(parentPayload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, parent.Result)
 	require.Equal(t, http.StatusOK, parent.Response.StatusCode)
 
 	childPayload := `{"title": "Circular Child", "uid": "circ-child", "parentUid": "circ-parent"}`
-	child := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	child := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(childPayload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, child.Result)
 	require.Equal(t, http.StatusOK, child.Response.StatusCode)
 
 	// Move parent under its own child via the k8s api (legacy /api/folders
 	// move uses a separate PATCH endpoint; this exercises validateOnUpdate).
-	got, err := client.Resource.Get(t.Context(), "circ-parent", metav1.GetOptions{})
+	got, err := client.Get(t.Context(), "circ-parent", metav1.GetOptions{})
 	require.NoError(t, err)
 	got.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "circ-child"})
-	_, err = client.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
+	_, err = client.Update(t.Context(), got, metav1.UpdateOptions{})
 	require.Error(t, err)
 	require.Truef(t, apierrors.IsBadRequest(err),
 		"expected 400 BadRequest from circular move; got: %v (%T)", err, err)
@@ -985,8 +999,8 @@ func doCreateCircularReferenceFolderTest(t *testing.T, helper *apis.K8sTestHelpe
 		"circular-move surfaced as HTTP 500: %v", err)
 }
 
-func doListFoldersTest(t *testing.T, helper *apis.K8sTestHelper) {
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+func doListFoldersTest(t *testing.T, helper *folderEnvironment) {
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -997,12 +1011,12 @@ func doListFoldersTest(t *testing.T, helper *apis.K8sTestHelper) {
 			"uid":   fmt.Sprintf("uid-%d", i),
 		})
 		require.NoError(t, err)
-		parentCreate := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		parentCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodPost,
 			Path:   "/api/folders",
 			Body:   payload,
-		}, &folder.Folder{})
+		}, &dtos.Folder{})
 		require.NotNil(t, parentCreate.Result)
 		require.Equal(t, http.StatusOK, parentCreate.Response.StatusCode)
 	}
@@ -1019,12 +1033,12 @@ func doListFoldersTest(t *testing.T, helper *apis.K8sTestHelper) {
 	})
 }
 
-func checkListRequest(t *testing.T, limit int64, client *apis.K8sResourceClient) ([]string, []int) {
+func checkListRequest(t *testing.T, limit int64, client dynamic.ResourceInterface) ([]string, []int) {
 	fetchedFolders := make([]string, 0, 3)
 	fetchItemsPerCall := make([]int, 0, 3)
 	continueToken := ""
 	for {
-		res, err := client.Resource.List(t.Context(), metav1.ListOptions{
+		res, err := client.List(t.Context(), metav1.ListOptions{
 			Limit:    limit,
 			Continue: continueToken,
 		})
@@ -1043,6 +1057,7 @@ func checkListRequest(t *testing.T, limit int64, client *apis.K8sResourceClient)
 
 func TestIntegrationFolderCreatePermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
@@ -1118,11 +1133,7 @@ func TestIntegrationFolderCreatePermissions(t *testing.T) {
 		},
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 	for i, tc := range tcs {
 		t.Run(tc.description, func(t *testing.T) {
 			username := fmt.Sprintf("user-%d", i)
@@ -1138,24 +1149,18 @@ func TestIntegrationFolderCreatePermissions(t *testing.T) {
 				}
 			}
 
-			user := helper.CreateUser(username, apis.Org1, org.RoleViewer, permissions)
-
-			// Get user ID for cleanup
-			userID, _ := user.Identity.GetInternalID()
-
-			// Register cleanup for this test case
-			t.Cleanup(helper.CleanupTestResources([]string{parentUID, childUID}, []int64{userID}))
+			user := helper.createUser(t, username, helper.Org1.OrgID, org.RoleViewer, permissions)
 
 			parentPayload := fmt.Sprintf(`{
 			"title": "Test/parent",
 			"uid": "%s"
 			}`, parentUID)
-			parentCreate := apis.DoRequest(helper, apis.RequestParams{
+			parentCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   helper.Org1.Admin,
 				Method: http.MethodPost,
 				Path:   "/api/folders",
 				Body:   []byte(parentPayload),
-			}, &folder.Folder{})
+			}, &dtos.Folder{})
 			require.NotNil(t, parentCreate.Result)
 			createdParentUID := parentCreate.Result.UID
 			require.NotEmpty(t, createdParentUID)
@@ -1164,7 +1169,7 @@ func TestIntegrationFolderCreatePermissions(t *testing.T) {
 			input := strings.ReplaceAll(tc.input, "parentuid", parentUID)
 			input = strings.ReplaceAll(input, `"uid": "uid"`, fmt.Sprintf(`"uid": "%s"`, childUID))
 
-			resp := apis.DoRequest(helper, apis.RequestParams{
+			resp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   user,
 				Method: http.MethodPost,
 				Path:   "/api/folders",
@@ -1186,6 +1191,7 @@ func TestIntegrationFolderCreatePermissions(t *testing.T) {
 // Create method and are now enforced inside the unified storage server (server.newEvent).
 func TestIntegrationFolderCreatePermissionsK8S(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
@@ -1279,11 +1285,7 @@ func TestIntegrationFolderCreatePermissionsK8S(t *testing.T) {
 		},
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
 	for i, tc := range tcs {
 		t.Run(tc.description, func(t *testing.T) {
@@ -1302,20 +1304,18 @@ func TestIntegrationFolderCreatePermissionsK8S(t *testing.T) {
 
 			// Create the parent folder as admin when the test case needs one.
 			if tc.parentUID != "" {
-				parentCreate := apis.DoRequest(helper, apis.RequestParams{
+				parentCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 					User:   helper.Org1.Admin,
 					Method: http.MethodPost,
 					Path:   "/api/folders",
 					Body:   fmt.Appendf(nil, `{"uid":%q,"title":"Parent folder %d"}`, parentUID, i),
-				}, &folder.Folder{})
+				}, &dtos.Folder{})
 				require.Equal(t, http.StatusOK, parentCreate.Response.StatusCode)
 			}
 
-			user := helper.CreateUser(username, apis.Org1, org.RoleViewer, permissions)
-			userID, _ := user.Identity.GetInternalID()
-			t.Cleanup(helper.CleanupTestResources([]string{folderUID, parentUID}, []int64{userID}))
+			user := helper.createUser(t, username, helper.Org1.OrgID, org.RoleViewer, permissions)
 
-			client := helper.GetResourceClient(apis.ResourceClientArgs{
+			client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 				User: user,
 				GVR:  gvr,
 			})
@@ -1334,11 +1334,14 @@ func TestIntegrationFolderCreatePermissionsK8S(t *testing.T) {
 				})
 			}
 
-			_, err := client.Resource.Create(t.Context(), obj, metav1.CreateOptions{})
+			_, err := client.Create(t.Context(), obj, metav1.CreateOptions{})
 			if tc.expectedCode == http.StatusCreated {
 				require.NoError(t, err)
 			} else {
-				helper.EnsureStatusError(err, tc.expectedCode, "Access denied")
+				var status *apierrors.StatusError
+				require.ErrorAs(t, err, &status)
+				require.Equal(t, int32(tc.expectedCode), status.ErrStatus.Code)
+				require.Equal(t, "Access denied", status.ErrStatus.Message)
 			}
 		})
 	}
@@ -1346,6 +1349,7 @@ func TestIntegrationFolderCreatePermissionsK8S(t *testing.T) {
 
 func TestIntegrationFolderGetPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
@@ -1398,11 +1402,7 @@ func TestIntegrationFolderGetPermissions(t *testing.T) {
 		},
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
 	for i, tc := range tcs {
 		t.Run(tc.description, func(t *testing.T) {
@@ -1418,18 +1418,18 @@ func TestIntegrationFolderGetPermissions(t *testing.T) {
 				"title": "%s",
 				"uid": "%s"
 				}`, parentTitle, parentUID)
-			parentCreate := apis.DoRequest(helper, apis.RequestParams{
+			parentCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   helper.Org1.Admin,
 				Method: http.MethodPost,
 				Path:   "/api/folders",
 				Body:   []byte(parentPayload),
-			}, &folder.Folder{})
+			}, &dtos.Folder{})
 			require.NotNil(t, parentCreate.Result)
 			require.Equal(t, parentUID, parentCreate.Result.UID)
 
 			// Create descendant folder
 			payload := fmt.Sprintf(`{ "uid": "%s", "title": "Folder-%d", "parentUid": "%s"}`, descUID, i, parentUID)
-			resp := apis.DoRequest(helper, apis.RequestParams{
+			resp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   helper.Org1.Admin,
 				Method: http.MethodPost,
 				Path:   "/api/folders",
@@ -1447,14 +1447,7 @@ func TestIntegrationFolderGetPermissions(t *testing.T) {
 				}
 			}
 
-			user := helper.CreateUser(userLogin, apis.Org1, org.RoleNone, permissions)
-
-			// Get user ID for cleanup
-			userID, err := user.Identity.GetInternalID()
-			require.NoError(t, err)
-
-			// Register cleanup to delete created resources
-			t.Cleanup(helper.CleanupTestResources([]string{descUID, parentUID}, []int64{userID}))
+			user := helper.createUser(t, userLogin, helper.Org1.OrgID, org.RoleNone, permissions)
 
 			// Adjust expected UIDs and titles
 			expectedParentUIDs := tc.expectedParentUIDs
@@ -1465,7 +1458,7 @@ func TestIntegrationFolderGetPermissions(t *testing.T) {
 			}
 
 			// Get with accesscontrol disabled
-			getResp := apis.DoRequest(helper, apis.RequestParams{
+			getResp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   user,
 				Method: http.MethodGet,
 				Path:   "/api/folders/" + descUID,
@@ -1501,14 +1494,9 @@ func TestIntegrationFolderGetPermissions(t *testing.T) {
 							ResourceID:        parentUID,
 						},
 					}
-					acUser := helper.CreateUser(acUserLogin, apis.Org1, org.RoleNone, acPerms)
+					acUser := helper.createUser(t, acUserLogin, helper.Org1.OrgID, org.RoleNone, acPerms)
 
-					// Get user ID for cleanup
-					acUserID, err := acUser.Identity.GetInternalID()
-					require.NoError(t, err)
-					t.Cleanup(helper.CleanupTestResources([]string{}, []int64{acUserID}))
-
-					getWithAC := apis.DoRequest(helper, apis.RequestParams{
+					getWithAC := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 						User:   acUser,
 						Method: http.MethodGet,
 						Path:   "/api/folders/" + descUID + "?accesscontrol=true",
@@ -1526,26 +1514,26 @@ func TestIntegrationFolderGetPermissions(t *testing.T) {
 
 func TestIntegrationLegacyFolderMoveSanitizesSearchFailure(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:           true,
-		DisableAnonymous:            true,
-		APIServerStorageType:        "unified",
-		SearchInjectFailuresPercent: 100,
+	helper := newFolderEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.SearchInjectFailuresPercent = 100
+		},
 	})
 	for _, uid := range []string{"move-source", "move-target"} {
-		created := apis.DoRequest(helper, apis.RequestParams{
+		created := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   helper.Org1.Admin,
 			Method: http.MethodPost,
 			Path:   "/api/folders",
 			Body:   []byte(fmt.Sprintf(`{"uid":%q,"title":%q}`, uid, uid)),
-		}, &folder.Folder{})
+		}, &dtos.Folder{})
 		require.Equal(t, http.StatusOK, created.Response.StatusCode)
 	}
 	var public map[string]any
-	moved := apis.DoRequest(helper, apis.RequestParams{
+	moved := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders/move-source/move",
@@ -1562,6 +1550,7 @@ func TestIntegrationLegacyFolderMoveSanitizesSearchFailure(t *testing.T) {
 // TestFoldersCreateAPIEndpointK8S is the counterpart of pkg/api/folder_test.go TestFoldersCreateAPIEndpoint
 func TestIntegrationFoldersCreateAPIEndpointK8S(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
@@ -1641,11 +1630,7 @@ func TestIntegrationFoldersCreateAPIEndpointK8S(t *testing.T) {
 		},
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 	for i, tc := range tcs {
 		t.Run(testDescription(tc.description, tc.expectedFolderSvcError), func(t *testing.T) {
 			username := fmt.Sprintf("user-%d", i)
@@ -1654,32 +1639,30 @@ func TestIntegrationFoldersCreateAPIEndpointK8S(t *testing.T) {
 			// Update input to use unique UIDs
 			input := strings.ReplaceAll(tc.input, `"uid": "uid"`, fmt.Sprintf(`"uid": "%s"`, folderUID))
 
-			userTest := helper.CreateUser(username, apis.Org1, org.RoleViewer, tc.permissions)
+			userTest := helper.createUser(t, username, helper.Org1.OrgID, org.RoleViewer, tc.permissions)
 
 			if tc.createSecondRecord {
-				create2 := apis.DoRequest(helper, apis.RequestParams{
+				create2 := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 					User:   helper.Org1.Admin,
 					Method: http.MethodPost,
 					Path:   "/api/folders",
 					Body:   []byte(input),
-				}, &folder.Folder{})
+				}, &dtos.Folder{})
 				require.NotEmpty(t, create2.Response)
 				require.Equal(t, http.StatusOK, create2.Response.StatusCode)
 			}
 
-			addr := helper.GetEnv().Server.HTTPServer.Listener.Addr()
-			login := userTest.Identity.GetLogin()
-			baseUrl := fmt.Sprintf("http://%s:%s@%s", login, user.Password(username), addr)
+			httpClient, baseURL := helper.HTTPClient(t, userTest)
 
 			req, err := http.NewRequest(http.MethodPost, fmt.Sprintf(
 				"%s%s",
-				baseUrl,
+				baseURL,
 				"/api/folders",
 			), bytes.NewBuffer([]byte(input)))
 			require.NoError(t, err)
 			req.Header.Set("Content-Type", "application/json")
 
-			resp, err := http.DefaultClient.Do(req)
+			resp, err := httpClient.Do(req)
 			require.NoError(t, err)
 			require.NotNil(t, resp)
 			require.Equal(t, tc.expectedCode, resp.StatusCode)
@@ -1717,6 +1700,7 @@ func testDescription(description string, expectedErr error) string {
 // There are no counterpart of TestFoldersGetAPIEndpointK8S in pkg/api/folder_test.go
 func TestIntegrationFoldersGetAPIEndpointK8S(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
@@ -1802,20 +1786,12 @@ func TestIntegrationFoldersGetAPIEndpointK8S(t *testing.T) {
 		},
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{}).withSecondOrg(t)
 
 	for i, tc := range tcs {
 		t.Run(tc.description, func(t *testing.T) {
 			// Use unique UIDs for folders to avoid conflicts between test cases
-			userTest := helper.CreateUser(fmt.Sprintf("user-%d", i), apis.Org1, org.RoleNone, tc.permissions)
-			client := helper.GetResourceClient(apis.ResourceClientArgs{
-				User: userTest,
-				GVR:  gvr,
-			})
+			userTest := helper.createUser(t, fmt.Sprintf("user-%d", i), helper.Org1.OrgID, org.RoleNone, tc.permissions)
 
 			for _, f := range tc.createFolders {
 				uniqueFolder := f
@@ -1824,19 +1800,17 @@ func TestIntegrationFoldersGetAPIEndpointK8S(t *testing.T) {
 				uniqueFolder = strings.Replace(uniqueFolder, `"qux"`, fmt.Sprintf(`"qux-%d"`, i), 1)
 				uniqueFolder = strings.Replace(uniqueFolder, `"parentUid": "foo"`, fmt.Sprintf(`"parentUid": "foo-%d"`, i), 1)
 
-				create2 := apis.DoRequest(helper, apis.RequestParams{
-					User:   client.Args.User,
+				create2 := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+					User:   userTest,
 					Method: http.MethodPost,
 					Path:   "/api/folders",
 					Body:   []byte(uniqueFolder),
-				}, &folder.Folder{})
+				}, &dtos.Folder{})
 				require.NotEmpty(t, create2.Response)
 				require.Equal(t, http.StatusOK, create2.Response.StatusCode)
 			}
 
-			addr := helper.GetEnv().Server.HTTPServer.Listener.Addr()
-			login := userTest.Identity.GetLogin()
-			baseUrl := fmt.Sprintf("http://%s:%s@%s", login, user.Password(fmt.Sprintf("user-%d", i)), addr)
+			httpClient, baseURL := helper.HTTPClient(t, userTest)
 
 			// Adjust params with unique UIDs
 			params := tc.params
@@ -1844,25 +1818,25 @@ func TestIntegrationFoldersGetAPIEndpointK8S(t *testing.T) {
 
 			req, err := http.NewRequest(http.MethodGet, fmt.Sprintf(
 				"%s%s",
-				baseUrl,
+				baseURL,
 				fmt.Sprintf("/api/folders%s", params),
 			), nil)
 			require.NoError(t, err)
 			req.Header.Set("Content-Type", "application/json")
 			if tc.requestToAnotherOrg {
-				req.Header.Set("x-grafana-org-id", "2")
+				req.Header.Set("x-grafana-org-id", strconv.FormatInt(helper.OrgB.OrgID, 10))
 			}
 
-			resp, err := http.DefaultClient.Do(req)
+			resp, err := httpClient.Do(req)
 			require.NoError(t, err)
 			require.NotNil(t, resp)
+			defer func() { require.NoError(t, resp.Body.Close()) }()
 			require.Equal(t, tc.expectedCode, resp.StatusCode)
 
 			if tc.expectedCode == http.StatusOK {
 				list := []dtos.FolderSearchHit{}
 				err = json.NewDecoder(resp.Body).Decode(&list)
 				require.NoError(t, err)
-				require.NoError(t, resp.Body.Close())
 
 				// Adjust expected output with unique UIDs
 				expectedOutput := make([]dtos.FolderSearchHit, len(tc.expectedOutput))
@@ -1894,21 +1868,19 @@ func TestIntegrationFoldersGetAPIEndpointK8S(t *testing.T) {
 // Reproduces a bug where folder deletion does not check for attached library panels.
 func TestIntegrationFolderDeletionBlockedByLibraryElements(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{
+	helper := newFolderEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
 		},
 	})
 
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -1920,12 +1892,12 @@ func TestIntegrationFolderDeletionBlockedByLibraryElements(t *testing.T) {
             "uid": "%s"
         }`, folderUID)
 
-	legacyCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	legacyCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(legacyPayload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, legacyCreate.Result)
 	require.Equal(t, folderUID, legacyCreate.Result.UID)
 
@@ -1940,8 +1912,8 @@ func TestIntegrationFolderDeletionBlockedByLibraryElements(t *testing.T) {
             }
         }`, folderUID, folderUID, folderUID)
 
-	libCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	libCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/library-elements",
 		Body:   []byte(libElementPayload),
@@ -1950,31 +1922,29 @@ func TestIntegrationFolderDeletionBlockedByLibraryElements(t *testing.T) {
 	require.Equal(t, http.StatusOK, libCreate.Response.StatusCode)
 
 	// Attempt to delete the folder via K8s API. This should be blocked (ErrFolderNotEmpty)
-	err := client.Resource.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
+	err := client.Delete(t.Context(), folderUID, metav1.DeleteOptions{})
 	require.Error(t, err, "expected folder deletion to be blocked when library panels exist")
 
 	// Verify the folder still exists
-	_, getErr := client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
+	_, getErr := client.Get(t.Context(), folderUID, metav1.GetOptions{})
 	require.NoError(t, getErr, "folder should still exist after failed deletion")
 }
 
 func TestIntegrationRootFolderDeletionBlockedByLibraryElementsInSubfolder(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{
+	helper := newFolderEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagLibraryelementsKubernetesLibraryPanels,
 		},
 	})
 
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -1984,12 +1954,12 @@ func TestIntegrationRootFolderDeletionBlockedByLibraryElementsInSubfolder(t *tes
 			"title": "Parent Folder",
 			"uid": "%s"
 		}`, parentUID)
-	parentCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	parentCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(parentPayload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, parentCreate.Result)
 	require.Equal(t, parentUID, parentCreate.Result.UID)
 
@@ -1999,12 +1969,12 @@ func TestIntegrationRootFolderDeletionBlockedByLibraryElementsInSubfolder(t *tes
 			"uid": "%s",
 			"parentUid": "%s"
 		}`, childUID, parentUID)
-	childCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	childCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(childPayload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, childCreate.Result)
 	require.Equal(t, childUID, childCreate.Result.UID)
 	require.Equal(t, parentUID, childCreate.Result.ParentUID)
@@ -2019,8 +1989,8 @@ func TestIntegrationRootFolderDeletionBlockedByLibraryElementsInSubfolder(t *tes
 			}
 		}`, childUID, childUID, childUID)
 
-	libCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	libCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/library-elements",
 		Body:   []byte(libElementPayload),
@@ -2029,19 +1999,20 @@ func TestIntegrationRootFolderDeletionBlockedByLibraryElementsInSubfolder(t *tes
 	require.Equal(t, http.StatusOK, libCreate.Response.StatusCode)
 
 	// Attempt to delete the parent folder; should be blocked because child folder contains a library panel
-	err := client.Resource.Delete(t.Context(), parentUID, metav1.DeleteOptions{})
+	err := client.Delete(t.Context(), parentUID, metav1.DeleteOptions{})
 	require.Error(t, err, "expected parent folder deletion to be blocked when child contains library panels")
 
 	// Verify both folders still exist
-	_, getParentErr := client.Resource.Get(t.Context(), parentUID, metav1.GetOptions{})
+	_, getParentErr := client.Get(t.Context(), parentUID, metav1.GetOptions{})
 	require.NoError(t, getParentErr, "parent folder should still exist after failed deletion")
-	_, getChildErr := client.Resource.Get(t.Context(), childUID, metav1.GetOptions{})
+	_, getChildErr := client.Get(t.Context(), childUID, metav1.GetOptions{})
 	require.NoError(t, getChildErr, "child folder should still exist after failed deletion")
 }
 
 // Test folder deletion with connected (in-use) library panels - should be blocked
 func TestIntegrationFolderDeletionBlockedByConnectedLibraryPanels(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
@@ -2051,13 +2022,9 @@ func TestIntegrationFolderDeletionBlockedByConnectedLibraryPanels(t *testing.T) 
 
 	// TODO: re-enable when we migrate /api to /apis for library connections, and begin to
 	// use search to return the connections, rather than the connections table.
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -2066,61 +2033,65 @@ func TestIntegrationFolderDeletionBlockedByConnectedLibraryPanels(t *testing.T) 
 	uid := uuid.NewV4().String()[:8]
 	parentUID := fmt.Sprintf("connected-parent-%s", uid)
 	childUID := fmt.Sprintf("connected-child-%s", uid)
-	createTestFolder(t, helper, client, parentUID, fmt.Sprintf("Parent Folder %s", uid), "")
-	createTestFolder(t, helper, client, childUID, fmt.Sprintf("Child Folder %s", uid), parentUID)
+	createTestFolder(t, helper, helper.Org1.Admin, parentUID, fmt.Sprintf("Parent Folder %s", uid), "")
+	createTestFolder(t, helper, helper.Org1.Admin, childUID, fmt.Sprintf("Child Folder %s", uid), parentUID)
 
 	// Create library panels in both folders
 	parentLibPanelName := fmt.Sprintf("Connected LP in parent %s", uid)
 	childLibPanelName := fmt.Sprintf("Connected LP in child %s", uid)
-	parentLibPanelUID := createTestLibraryPanel(t, helper, client, parentLibPanelName, parentUID)
-	childLibPanelUID := createTestLibraryPanel(t, helper, client, childLibPanelName, childUID)
+	parentLibPanelUID := createTestLibraryPanel(t, helper, helper.Org1.Admin, parentLibPanelName, parentUID)
+	childLibPanelUID := createTestLibraryPanel(t, helper, helper.Org1.Admin, childLibPanelName, childUID)
 
 	// Create dashboards using library panels (makes them connected)
-	parentDashUID := createDashboardWithLibraryPanel(t, helper, client,
+	saveDashboard := func(body []byte) string {
+		rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/dashboards/db", Body: body,
+		}, &map[string]any{})
+		require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
+		return (*rsp.Result)["uid"].(string)
+	}
+	parentDashUID := createDashboardWithLibraryPanel(t, saveDashboard,
 		fmt.Sprintf("Dashboard with LP in parent %s", uid),
 		parentLibPanelUID, "Connected LP in parent", parentUID)
-	childDashUID := createDashboardWithLibraryPanel(t, helper, client,
+	childDashUID := createDashboardWithLibraryPanel(t, saveDashboard,
 		fmt.Sprintf("Dashboard with LP in child %s", uid),
 		childLibPanelUID, "Connected LP in child", childUID)
 
 	// Attempt to delete the parent folder - should be blocked because library panels are connected
-	parentDelete := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	parentDelete := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodDelete,
 		Path:   "/api/folders/" + parentUID,
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.Equal(t, http.StatusForbidden, parentDelete.Response.StatusCode)
 
 	// Verify both folders still exist
-	_, getParentErr := client.Resource.Get(t.Context(), parentUID, metav1.GetOptions{})
+	_, getParentErr := client.Get(t.Context(), parentUID, metav1.GetOptions{})
 	require.NoError(t, getParentErr, "parent folder should still exist after failed deletion")
-	_, getChildErr := client.Resource.Get(t.Context(), childUID, metav1.GetOptions{})
+	_, getChildErr := client.Get(t.Context(), childUID, metav1.GetOptions{})
 	require.NoError(t, getChildErr, "child folder should still exist after failed deletion")
 
 	// Verify library panels still exist
-	verifyLibraryPanelExists(t, helper, client, parentLibPanelUID)
-	verifyLibraryPanelExists(t, helper, client, childLibPanelUID)
+	verifyLibraryPanelExists(t, helper, helper.Org1.Admin, parentLibPanelUID)
+	verifyLibraryPanelExists(t, helper, helper.Org1.Admin, childLibPanelUID)
 
 	// Verify dashboards still exist
-	verifyDashboardExists(t, helper, client, parentDashUID)
-	verifyDashboardExists(t, helper, client, childDashUID)
+	verifyDashboardExists(t, helper, helper.Org1.Admin, parentDashUID)
+	verifyDashboardExists(t, helper, helper.Org1.Admin, childDashUID)
 }
 
 // Test folder deletion with dangling (unconnected) library panels - should succeed and clean up
 func TestIntegrationFolderDeletionWithDanglingLibraryPanels(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -2129,37 +2100,37 @@ func TestIntegrationFolderDeletionWithDanglingLibraryPanels(t *testing.T) {
 	uid := uuid.NewV4().String()[:8]
 	parentUID := fmt.Sprintf("dangling-parent-%s", uid)
 	childUID := fmt.Sprintf("dangling-child-%s", uid)
-	createTestFolder(t, helper, client, parentUID, fmt.Sprintf("Parent Folder %s", uid), "")
-	createTestFolder(t, helper, client, childUID, fmt.Sprintf("Child Folder %s", uid), parentUID)
+	createTestFolder(t, helper, helper.Org1.Admin, parentUID, fmt.Sprintf("Parent Folder %s", uid), "")
+	createTestFolder(t, helper, helper.Org1.Admin, childUID, fmt.Sprintf("Child Folder %s", uid), parentUID)
 
 	// Create dangling library panels in both folders (not connected to any dashboard)
-	parentLibPanelUID := createTestLibraryPanel(t, helper, client,
+	parentLibPanelUID := createTestLibraryPanel(t, helper, helper.Org1.Admin,
 		fmt.Sprintf("Dangling LP in parent %s", uid), parentUID)
-	childLibPanelUID := createTestLibraryPanel(t, helper, client,
+	childLibPanelUID := createTestLibraryPanel(t, helper, helper.Org1.Admin,
 		fmt.Sprintf("Dangling LP in child %s", uid), childUID)
 
-	verifyLibraryPanelExists(t, helper, client, parentLibPanelUID)
-	verifyLibraryPanelExists(t, helper, client, childLibPanelUID)
+	verifyLibraryPanelExists(t, helper, helper.Org1.Admin, parentLibPanelUID)
+	verifyLibraryPanelExists(t, helper, helper.Org1.Admin, childLibPanelUID)
 
 	// Delete the parent folder - dangling library panels do not block deletion.
-	parentDelete := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	parentDelete := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodDelete,
 		Path:   "/api/folders/" + parentUID,
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.Equal(t, http.StatusOK, parentDelete.Response.StatusCode, parentDelete.Body)
-	_, getParentErr := client.Resource.Get(t.Context(), parentUID, metav1.GetOptions{})
+	_, getParentErr := client.Get(t.Context(), parentUID, metav1.GetOptions{})
 	require.Error(t, getParentErr, "parent folder should not exist after deletion")
-	_, getChildErr := client.Resource.Get(t.Context(), childUID, metav1.GetOptions{})
+	_, getChildErr := client.Get(t.Context(), childUID, metav1.GetOptions{})
 	require.Error(t, getChildErr, "child folder should not exist after deletion")
 
 	// Verify dangling library panels were cleaned up
-	verifyLibraryPanelDeleted(t, helper, client, parentLibPanelUID, "dangling library panel in parent should be deleted")
-	verifyLibraryPanelDeleted(t, helper, client, childLibPanelUID, "dangling library panel in child should be deleted")
+	verifyLibraryPanelDeleted(t, helper, helper.Org1.Admin, parentLibPanelUID, "dangling library panel in parent should be deleted")
+	verifyLibraryPanelDeleted(t, helper, helper.Org1.Admin, childLibPanelUID, "dangling library panel in child should be deleted")
 }
 
 // Helper function to create a folder with specified UID and optional parent
-func createTestFolder(t *testing.T, helper *apis.K8sTestHelper, client *apis.K8sResourceClient, uid, title, parentUID string) *folder.Folder {
+func createTestFolder(t *testing.T, helper *folderEnvironment, caller apiserver.User, uid, title, parentUID string) {
 	t.Helper()
 
 	payload := fmt.Sprintf(`{
@@ -2173,21 +2144,20 @@ func createTestFolder(t *testing.T, helper *apis.K8sTestHelper, client *apis.K8s
 
 	payload += "}"
 
-	folderCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	folderCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   caller,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(payload),
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 
+	require.Equal(t, http.StatusOK, folderCreate.Response.StatusCode, string(folderCreate.Body))
 	require.NotNil(t, folderCreate.Result)
 	require.Equal(t, uid, folderCreate.Result.UID)
-
-	return folderCreate.Result
 }
 
 // Helper function to create a library panel in a folder
-func createTestLibraryPanel(t *testing.T, helper *apis.K8sTestHelper, client *apis.K8sResourceClient, name, folderUID string) string {
+func createTestLibraryPanel(t *testing.T, helper *folderEnvironment, caller apiserver.User, name, folderUID string) string {
 	t.Helper()
 
 	libPanelPayload := fmt.Sprintf(`{
@@ -2200,8 +2170,8 @@ func createTestLibraryPanel(t *testing.T, helper *apis.K8sTestHelper, client *ap
 		}
 	}`, name, folderUID, name)
 
-	libCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	libCreate := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   caller,
 		Method: http.MethodPost,
 		Path:   "/api/library-elements",
 		Body:   []byte(libPanelPayload),
@@ -2217,7 +2187,7 @@ func createTestLibraryPanel(t *testing.T, helper *apis.K8sTestHelper, client *ap
 }
 
 // Helper function to create a dashboard that uses a library panel
-func createDashboardWithLibraryPanel(t *testing.T, helper *apis.K8sTestHelper, client *apis.K8sResourceClient, dashTitle, libPanelUID, libPanelName, folderUID string) string {
+func createDashboardWithLibraryPanel(t *testing.T, save func([]byte) string, dashTitle, libPanelUID, libPanelName, folderUID string) string {
 	t.Helper()
 
 	dashPayload := fmt.Sprintf(`{
@@ -2235,29 +2205,18 @@ func createDashboardWithLibraryPanel(t *testing.T, helper *apis.K8sTestHelper, c
 		"overwrite": false
 	}`, dashTitle, libPanelUID, libPanelName, folderUID)
 
-	dashCreate := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
-		Method: http.MethodPost,
-		Path:   "/api/dashboards/db",
-		Body:   []byte(dashPayload),
-	}, &map[string]interface{}{})
-
-	require.NotNil(t, dashCreate.Response)
-	require.Equal(t, http.StatusOK, dashCreate.Response.StatusCode)
-
-	// Extract dashboard UID from response
-	dashUID := (*dashCreate.Result)["uid"].(string)
+	dashUID := save([]byte(dashPayload))
 	require.NotEmpty(t, dashUID)
 
 	return dashUID
 }
 
 // Helper function to verify library panel exists
-func verifyLibraryPanelExists(t *testing.T, helper *apis.K8sTestHelper, client *apis.K8sResourceClient, libPanelUID string) {
+func verifyLibraryPanelExists(t *testing.T, helper *folderEnvironment, caller apiserver.User, libPanelUID string) {
 	t.Helper()
 
-	libGet := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	libGet := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   caller,
 		Method: http.MethodGet,
 		Path:   fmt.Sprintf("/api/library-elements/%s", libPanelUID),
 	}, &map[string]interface{}{})
@@ -2266,11 +2225,11 @@ func verifyLibraryPanelExists(t *testing.T, helper *apis.K8sTestHelper, client *
 }
 
 // Helper function to verify library panel does not exist
-func verifyLibraryPanelDeleted(t *testing.T, helper *apis.K8sTestHelper, client *apis.K8sResourceClient, libPanelUID, message string) {
+func verifyLibraryPanelDeleted(t *testing.T, helper *folderEnvironment, caller apiserver.User, libPanelUID, message string) {
 	t.Helper()
 
-	libGet := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	libGet := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   caller,
 		Method: http.MethodGet,
 		Path:   fmt.Sprintf("/api/library-elements/%s", libPanelUID),
 	}, &map[string]interface{}{})
@@ -2279,11 +2238,11 @@ func verifyLibraryPanelDeleted(t *testing.T, helper *apis.K8sTestHelper, client 
 }
 
 // Helper function to verify dashboard exists by UID
-func verifyDashboardExists(t *testing.T, helper *apis.K8sTestHelper, client *apis.K8sResourceClient, dashUID string) {
+func verifyDashboardExists(t *testing.T, helper *folderEnvironment, caller apiserver.User, dashUID string) {
 	t.Helper()
 
-	dashGet := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	dashGet := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   caller,
 		Method: http.MethodGet,
 		Path:   fmt.Sprintf("/api/dashboards/uid/%s", dashUID),
 	}, &map[string]interface{}{})
@@ -2294,26 +2253,23 @@ func verifyDashboardExists(t *testing.T, helper *apis.K8sTestHelper, client *api
 // Test moving folders to root.
 func TestIntegrationMoveNestedFolderToRootK8S(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
 
 	// Create f1 under root
 	f1Payload := `{"title":"Folder 1","uid":"f1"}`
-	createF1 := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	createF1 := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(f1Payload),
@@ -2325,8 +2281,8 @@ func TestIntegrationMoveNestedFolderToRootK8S(t *testing.T) {
 
 	// Create f2 under f1
 	f2Payload := `{"title":"Folder 2","uid":"f2","parentUid":"f1"}`
-	createF2 := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	createF2 := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders",
 		Body:   []byte(f2Payload),
@@ -2337,8 +2293,8 @@ func TestIntegrationMoveNestedFolderToRootK8S(t *testing.T) {
 	require.Equal(t, "f1", createF2.Result.ParentUID)
 
 	// Move f2 to the root by having parentUid being empty in the request body
-	move := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	move := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/folders/f2/move",
 		Body:   []byte(`{"parentUid":""}`),
@@ -2349,8 +2305,8 @@ func TestIntegrationMoveNestedFolderToRootK8S(t *testing.T) {
 	require.Equal(t, "", move.Result.ParentUID)
 
 	// Fetch the folder to confirm it is now at root
-	get := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	get := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodGet,
 		Path:   "/api/folders/f2",
 	}, &dtos.Folder{})
@@ -2360,7 +2316,7 @@ func TestIntegrationMoveNestedFolderToRootK8S(t *testing.T) {
 	require.Equal(t, "", get.Result.ParentUID)
 
 	// Check that we can get the same folder using metadata.name selector
-	results, err := client.Resource.List(t.Context(), metav1.ListOptions{
+	results, err := client.List(t.Context(), metav1.ListOptions{
 		FieldSelector: "metadata.name=" + get.Result.UID,
 	})
 	require.NoError(t, err)
@@ -2371,17 +2327,14 @@ func TestIntegrationMoveNestedFolderToRootK8S(t *testing.T) {
 // Test deleting nested folders ensures postorder deletion
 func TestIntegrationDeleteNestedFoldersPostorder(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	helper := newFolderEnvironment(t, apiserver.Options{})
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -2393,12 +2346,12 @@ func TestIntegrationDeleteNestedFoldersPostorder(t *testing.T) {
 			}
 			return ""
 		}())
-		create := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		create := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodPost,
 			Path:   "/api/folders",
 			Body:   []byte(payload),
-		}, &folder.Folder{})
+		}, &dtos.Folder{})
 		require.NotNil(t, create.Result)
 		require.Equal(t, http.StatusOK, create.Response.StatusCode)
 		return create.Result.UID, create.Result.ParentUID
@@ -2428,7 +2381,7 @@ func TestIntegrationDeleteNestedFoldersPostorder(t *testing.T) {
 
 	// Verify the structure before deletion
 	verifyFolderExists := func(uid string, shouldExist bool) {
-		_, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
+		_, err := client.Get(t.Context(), uid, metav1.GetOptions{})
 		if shouldExist {
 			require.NoError(t, err, "folder %s should exist", uid)
 		} else {
@@ -2443,11 +2396,11 @@ func TestIntegrationDeleteNestedFoldersPostorder(t *testing.T) {
 	verifyFolderExists(grandchildUID, true)
 
 	// Delete the parent folder - this should trigger postorder deletion
-	parentDelete := apis.DoRequest(helper, apis.RequestParams{
-		User:   client.Args.User,
+	parentDelete := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   helper.Org1.Admin,
 		Method: http.MethodDelete,
 		Path:   "/api/folders/" + parentUID,
-	}, &folder.Folder{})
+	}, &dtos.Folder{})
 	require.NotNil(t, parentDelete.Result)
 	require.Equal(t, http.StatusOK, parentDelete.Response.StatusCode)
 
@@ -2458,11 +2411,10 @@ func TestIntegrationDeleteNestedFoldersPostorder(t *testing.T) {
 	verifyFolderExists(parentUID, false)
 }
 
-func setupProvisioningDir(t *testing.T, opts *testinfra.GrafanaOpts) {
-	opts.Dir, opts.DirPath = testinfra.CreateGrafDir(t, *opts)
-
-	// Create provisioning directories
-	provDashboardsDir := fmt.Sprintf("%s/conf/provisioning/dashboards", opts.Dir)
+func setupProvisioningDir(t *testing.T, provisioningPath string) {
+	t.Helper()
+	provDashboardsDir := filepath.Join(provisioningPath, "dashboards")
+	require.NoError(t, os.MkdirAll(provDashboardsDir, 0o750))
 	provDashboardsCfg := fmt.Sprintf("%s/dev.yaml", provDashboardsDir)
 	blob := fmt.Appendf(nil, `
 apiVersion: 1
@@ -2491,16 +2443,15 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 		t.Skip("test only on sqlite for now")
 	}
 
-	ops := testinfra.GrafanaOpts{
-		DisableAnonymous:     true,
-		AppModeProduction:    true,
-		APIServerStorageType: "unified",
-	}
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+		cfg.UnifiedAlerting.Enabled = new(true)
+		cfg.UnifiedAlerting.ExecuteAlerts = false
+	}})
+	setupProvisioningDir(t, helper.Cfg.ProvisioningPath)
+	require.NoError(t, helper.HTTPServer.ProvisioningService.ProvisionDashboards(helper.Context(t.Context())))
 
-	setupProvisioningDir(t, &ops)
-	helper := apis.NewK8sTestHelper(t, ops)
-
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -2508,10 +2459,10 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 	var folderUID string
 	var dashboardUID string
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		resp := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		resp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodGet,
-			Path:   fmt.Sprintf("/apis/dashboard.grafana.app/v0alpha1/namespaces/%s/search?query=dashboard&limit=50&type=dashboard", client.Args.Namespace),
+			Path:   fmt.Sprintf("/apis/dashboard.grafana.app/v0alpha1/namespaces/%s/search?query=dashboard&limit=50&type=dashboard", helper.Org1.Admin.Identity.GetNamespace()),
 		}, &map[string]interface{}{})
 		var list v0alpha1.SearchResults
 		require.NotNil(t, resp.Response)
@@ -2524,12 +2475,12 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 		}
 	}, 10*time.Second, 25*time.Millisecond)
 
-	_, err := client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
+	_, err := client.Get(t.Context(), folderUID, metav1.GetOptions{})
 	require.NoError(t, err, "folder %s should exist", folderUID)
 	// Verify dashboards exist
 	verifyDashboardExists := func(shouldExist bool) {
-		getDash := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		getDash := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodGet,
 			Path:   fmt.Sprintf("/apis/dashboard.grafana.app/v1beta1/namespaces/default/dashboards/%s", dashboardUID),
 		}, &map[string]interface{}{})
@@ -2544,8 +2495,8 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 
 	t.Run("Deletion should fail when forceDeleteRules=false with provisioned dashboards", func(t *testing.T) {
 		// Attempt to delete the parent folder without forceDeleteRules
-		parentDeleteNoForce := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		parentDeleteNoForce := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodDelete,
 			Path:   fmt.Sprintf("/api/folders/%s?forceDeleteRules=false", folderUID),
 		}, &folder.Folder{})
@@ -2554,26 +2505,26 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, parentDeleteNoForce.Response.StatusCode, "deletion should fail without forceDeleteRules")
 		require.Contains(t, string(parentDeleteNoForce.Body), dashboards.ErrDashboardCannotDeleteProvisionedDashboard.Reason, "error message should indicate provisioned dashboards cannot be deleted")
 		// Verify folders still exist
-		_, err := client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
+		_, err := client.Get(t.Context(), folderUID, metav1.GetOptions{})
 		require.NoError(t, err, "parent folder %s should still exist", folderUID)
 		// Verify dashboard still exist
 		verifyDashboardExists(true)
 	})
 
 	t.Run("Deletion should succeed when forceDeleteRules=true and delete provisioned dashboards", func(t *testing.T) {
-		_, err = client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
+		_, err = client.Get(t.Context(), folderUID, metav1.GetOptions{})
 		require.NoError(t, err, "parent folder %s should still exist", folderUID)
 		// Delete the parent folder with forceDeleteRules=true
-		parentDelete := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		parentDelete := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodDelete,
 			Path:   fmt.Sprintf("/api/folders/%s?forceDeleteRules=true", folderUID),
 		}, &folder.Folder{})
 
-		require.Equal(t, http.StatusOK, parentDelete.Response.StatusCode, "deletion should succeed with forceDeleteRules")
+		require.Equal(t, http.StatusOK, parentDelete.Response.StatusCode, "deletion should succeed with forceDeleteRules: %s", parentDelete.Body)
 
 		// Verify folders was deleted
-		_, err := client.Resource.Get(t.Context(), folderUID, metav1.GetOptions{})
+		_, err := client.Get(t.Context(), folderUID, metav1.GetOptions{})
 		require.Error(t, err, "parent folder %s should not exist", folderUID)
 		// Verify provisioned dashboard is deleted
 		verifyDashboardExists(false)
@@ -2585,25 +2536,17 @@ func TestIntegrationDeleteFolderWithProvisionedDashboards(t *testing.T) {
 func TestIntegrationProvisionedFolderPropagatesLabelsAndAnnotations(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ops := testinfra.GrafanaOpts{
-		DisableAnonymous:     true,
-		AppModeProduction:    true,
-		APIServerStorageType: "unified",
-	}
-
-	setupProvisioningDir(t, &ops)
-	helper := apis.NewK8sTestHelper(t, ops)
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
-		User: helper.Org1.Admin,
-		GVR:  gvr,
-	})
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.Options{})
+	setupProvisioningDir(t, helper.Cfg.ProvisioningPath)
+	require.NoError(t, helper.HTTPServer.ProvisioningService.ProvisionDashboards(helper.Context(t.Context())))
 
 	var folderList folders.FolderList
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		resp := apis.DoRequest(helper, apis.RequestParams{
-			User:   client.Args.User,
+		resp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   helper.Org1.Admin,
 			Method: http.MethodGet,
-			Path:   fmt.Sprintf("/apis/folder.grafana.app/v1/namespaces/%s/folders", client.Args.Namespace),
+			Path:   fmt.Sprintf("/apis/folder.grafana.app/v1/namespaces/%s/folders", helper.Org1.Admin.Identity.GetNamespace()),
 		}, &map[string]interface{}{})
 		require.NotNil(t, resp.Response)
 		require.Equal(t, http.StatusOK, resp.Response.StatusCode)
@@ -2630,12 +2573,10 @@ func TestIntegrationProvisionedFolderPropagatesLabelsAndAnnotations(t *testing.T
 
 // Test finding folders with an owner
 func TestIntegrationFolderSearchWithOwner(t *testing.T) {
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous:     true,
-		AppModeProduction:    true,
-		APIServerStorageType: "unified",
-	})
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.Options{})
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -2649,7 +2590,7 @@ func TestIntegrationFolderSearchWithOwner(t *testing.T) {
 		},
 	}
 	folder.SetName("folderA")
-	out, err := client.Resource.Create(t.Context(), folder, metav1.CreateOptions{})
+	out, err := client.Create(t.Context(), folder, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, folder.GetName(), out.GetName())
 
@@ -2673,17 +2614,17 @@ func TestIntegrationFolderSearchWithOwner(t *testing.T) {
 		Name:       "testing",
 		UID:        "123457", // required by k8s
 	}})
-	out, err = client.Resource.Create(t.Context(), folder, metav1.CreateOptions{})
+	out, err = client.Create(t.Context(), folder, metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.Equal(t, folder.GetName(), out.GetName())
 
 	// Get everything
-	results, err := client.Resource.List(t.Context(), metav1.ListOptions{})
+	results, err := client.List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
 	require.Equal(t, []string{"folderA", "folderB"}, getNames(results.Items))
 
 	// Verify folderB has owner references set
-	folderB, err := client.Resource.Get(t.Context(), "folderB", metav1.GetOptions{})
+	folderB, err := client.Get(t.Context(), "folderB", metav1.GetOptions{})
 	require.NoError(t, err)
 	owners := folderB.GetOwnerReferences()
 	require.Len(t, owners, 2, "folderB should have 2 owner references")
@@ -2692,16 +2633,16 @@ func TestIntegrationFolderSearchWithOwner(t *testing.T) {
 
 	// Find results with a specific owner (with trimming suffix)
 	suffixToTrim := " "
-	sr := callSearch(t, helper.Org1.Admin, "ownerReference=iam.grafana.app/Team/engineering"+suffixToTrim)
+	sr := callSearch(t, helper, helper.Org1.Admin, "ownerReference=iam.grafana.app/Team/engineering"+suffixToTrim)
 	require.Len(t, sr.Hits, 1)
 	require.Equal(t, "folderB", sr.Hits[0].Name)
 
 	// Do not find results if owner does not match
-	sr = callSearch(t, helper.Org1.Admin, "ownerReference=iam.grafana.app/Team/marketing")
+	sr = callSearch(t, helper, helper.Org1.Admin, "ownerReference=iam.grafana.app/Team/marketing")
 	require.Len(t, sr.Hits, 0)
 
 	// Find results using OR conditions and search by second owner reference
-	sr = callSearch(t, helper.Org1.Admin, "ownerReference=iam.grafana.app/Team/marketing&ownerReference=iam.grafana.app/Team/testing")
+	sr = callSearch(t, helper, helper.Org1.Admin, "ownerReference=iam.grafana.app/Team/marketing&ownerReference=iam.grafana.app/Team/testing")
 	require.Len(t, sr.Hits, 1)
 	require.Equal(t, "folderB", sr.Hits[0].Name)
 }
@@ -2714,10 +2655,10 @@ func getNames(items []unstructured.Unstructured) []string {
 	return names
 }
 
-func callSearch(t *testing.T, user apis.User, params string) *v0alpha1.SearchResults {
-	require.NotNil(t, user)
+func callSearch(t *testing.T, helper *folderEnvironment, user apiserver.User, params string) *v0alpha1.SearchResults {
+	require.NotNil(t, user.Identity)
 	ns := user.Identity.GetNamespace()
-	cfg := dynamic.ConfigFor(user.NewRestConfig())
+	cfg := dynamic.ConfigFor(helper.ClientConfig(user))
 	gv := gvr.GroupVersion()
 	cfg.GroupVersion = &gv
 	restClient, err := k8srest.RESTClientFor(cfg)
@@ -2749,18 +2690,15 @@ func callSearch(t *testing.T, user apis.User, params string) *v0alpha1.SearchRes
 
 func TestIntegrationFolderDryRun(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -2774,19 +2712,19 @@ func TestIntegrationFolderDryRun(t *testing.T) {
 		},
 	}
 	folderObj.SetGenerateName("dryrun-test-")
-	created, err := client.Resource.Create(t.Context(), folderObj, metav1.CreateOptions{})
+	created, err := client.Create(t.Context(), folderObj, metav1.CreateOptions{})
 	require.NoError(t, err)
 	createdName := created.GetName()
 	require.NotEmpty(t, createdName)
 
 	t.Run("delete with dry-run should not actually delete", func(t *testing.T) {
-		err := client.Resource.Delete(t.Context(), createdName, metav1.DeleteOptions{
+		err := client.Delete(t.Context(), createdName, metav1.DeleteOptions{
 			DryRun: []string{metav1.DryRunAll},
 		})
 		require.NoError(t, err)
 
 		// Folder should still exist
-		got, err := client.Resource.Get(t.Context(), createdName, metav1.GetOptions{})
+		got, err := client.Get(t.Context(), createdName, metav1.GetOptions{})
 		require.NoError(t, err, "folder should still exist after dry-run delete")
 		require.Equal(t, createdName, got.GetName())
 	})
@@ -2800,19 +2738,19 @@ func TestIntegrationFolderDryRun(t *testing.T) {
 			},
 		}
 		dryRunFolder.SetName("dryrun-create-test")
-		_, err := client.Resource.Create(t.Context(), dryRunFolder, metav1.CreateOptions{
+		_, err := client.Create(t.Context(), dryRunFolder, metav1.CreateOptions{
 			DryRun: []string{metav1.DryRunAll},
 		})
 		require.NoError(t, err)
 
 		// Folder should NOT exist
-		_, err = client.Resource.Get(t.Context(), "dryrun-create-test", metav1.GetOptions{})
+		_, err = client.Get(t.Context(), "dryrun-create-test", metav1.GetOptions{})
 		require.Error(t, err, "folder should not exist after dry-run create")
 	})
 
 	t.Run("update with dry-run should not actually update", func(t *testing.T) {
 		// Get the current folder
-		current, err := client.Resource.Get(t.Context(), createdName, metav1.GetOptions{})
+		current, err := client.Get(t.Context(), createdName, metav1.GetOptions{})
 		require.NoError(t, err)
 
 		// Modify the title
@@ -2821,20 +2759,20 @@ func TestIntegrationFolderDryRun(t *testing.T) {
 		spec["title"] = "DryRun Updated Title"
 		current.Object["spec"] = spec
 
-		_, err = client.Resource.Update(t.Context(), current, metav1.UpdateOptions{
+		_, err = client.Update(t.Context(), current, metav1.UpdateOptions{
 			DryRun: []string{metav1.DryRunAll},
 		})
 		require.NoError(t, err)
 
 		// Title should be unchanged
-		got, err := client.Resource.Get(t.Context(), createdName, metav1.GetOptions{})
+		got, err := client.Get(t.Context(), createdName, metav1.GetOptions{})
 		require.NoError(t, err)
 		gotSpec := got.Object["spec"].(map[string]any)
 		require.Equal(t, originalTitle, gotSpec["title"], "title should not change after dry-run update")
 	})
 
 	// Clean up
-	err = client.Resource.Delete(t.Context(), createdName, metav1.DeleteOptions{})
+	err = client.Delete(t.Context(), createdName, metav1.DeleteOptions{})
 	require.NoError(t, err)
 }
 
@@ -2843,16 +2781,13 @@ func TestIntegrationFolderDryRun(t *testing.T) {
 // by provisioning) rather than "Unhandled Error" 500s.
 func TestIntegrationFolderValidationReturns400(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	helper := newFolderEnvironment(t, apiserver.Options{})
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -2916,7 +2851,7 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 		{
 			name: "create inside k6 folder",
 			setup: func(t *testing.T) string {
-				out, err := client.Resource.Create(t.Context(),
+				out, err := client.Create(t.Context(),
 					makeFolder(accesscontrol.K6FolderUID, "k6", ""), metav1.CreateOptions{})
 				require.NoError(t, err, "creating the k6 folder itself should succeed")
 				return out.GetName()
@@ -2932,7 +2867,7 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 			setup: func(t *testing.T) string {
 				parentUID := ""
 				for i := 1; i <= 5; i++ {
-					out, err := client.Resource.Create(t.Context(),
+					out, err := client.Create(t.Context(),
 						makeFolder(fmt.Sprintf("max-depth-%d", i), fmt.Sprintf("Max depth %d", i), parentUID),
 						metav1.CreateOptions{})
 					require.NoErrorf(t, err, "creating folder at depth %d should succeed", i)
@@ -2954,7 +2889,7 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 			if tc.setup != nil {
 				parentUID = tc.setup(t)
 			}
-			_, err := client.Resource.Create(t.Context(), tc.folder(parentUID), metav1.CreateOptions{})
+			_, err := client.Create(t.Context(), tc.folder(parentUID), metav1.CreateOptions{})
 			require.Error(t, err)
 			require.Falsef(t, apierrors.IsInternalError(err),
 				"apiserver surfaced as HTTP 500 (regression of alert #1782995): %v", err)
@@ -3002,13 +2937,13 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 
 	for _, uc := range updateCases {
 		t.Run("update: "+uc.name, func(t *testing.T) {
-			created, err := client.Resource.Create(t.Context(),
+			created, err := client.Create(t.Context(),
 				makeFolder(uc.uid, "Update Source", ""), metav1.CreateOptions{})
 			require.NoError(t, err)
 
 			uc.mutate(created)
 
-			_, err = client.Resource.Update(t.Context(), created, metav1.UpdateOptions{})
+			_, err = client.Update(t.Context(), created, metav1.UpdateOptions{})
 			require.Error(t, err)
 			require.Falsef(t, apierrors.IsInternalError(err),
 				"validateOnUpdate surfaced as HTTP 500: %v", err)
@@ -3025,11 +2960,11 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 	}
 
 	t.Run("nested title General is allowed but cannot be moved to root", func(t *testing.T) {
-		parent, err := client.Resource.Create(t.Context(),
+		parent, err := client.Create(t.Context(),
 			makeFolder("nested-general-parent", "Nested General Parent", ""), metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		nested, err := client.Resource.Create(t.Context(),
+		nested, err := client.Create(t.Context(),
 			makeFolder("nested-general", "General", parent.GetName()), metav1.CreateOptions{})
 		require.NoError(t, err, "a nested folder may be titled General")
 
@@ -3037,7 +2972,7 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 		delete(annotations, utils.AnnoKeyFolder)
 		nested.SetAnnotations(annotations)
 
-		_, err = client.Resource.Update(t.Context(), nested, metav1.UpdateOptions{})
+		_, err = client.Update(t.Context(), nested, metav1.UpdateOptions{})
 		require.Error(t, err)
 		require.Truef(t, apierrors.IsBadRequest(err),
 			"expected HTTP 400 BadRequest; got: %v (%T)", err, err)
@@ -3053,15 +2988,12 @@ func TestIntegrationFolderValidationReturns400(t *testing.T) {
 // identity is exempt from the k6 create restriction.
 func TestIntegrationK6SubfolderCreateByServiceAccount(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
 	makeFolder := func(name, title, parentUID string) *unstructured.Unstructured {
 		md := map[string]any{"name": name}
@@ -3074,23 +3006,21 @@ func TestIntegrationK6SubfolderCreateByServiceAccount(t *testing.T) {
 		}}
 	}
 
-	saToken := helper.Org1.AdminServiceAccountToken
-	require.NotEmpty(t, saToken)
-	saClient := helper.GetResourceClient(apis.ResourceClientArgs{
-		ServiceAccountToken: saToken,
-		Namespace:           helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
-		GVR:                 gvr,
+	saClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
+		User:      helper.createAdminServiceAccount(t, helper.Org1.Admin),
+		Namespace: helper.Org1.Admin.Identity.Namespace,
+		GVR:       gvr,
 	})
 
-	_, err := saClient.Resource.Create(t.Context(),
+	_, err := saClient.Create(t.Context(),
 		makeFolder(accesscontrol.K6FolderUID, "k6", ""), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	child, err := saClient.Resource.Create(t.Context(),
+	child, err := saClient.Create(t.Context(),
 		makeFolder("k6-sa-child", "k6 child", accesscontrol.K6FolderUID), metav1.CreateOptions{})
 	require.NoError(t, err, "a service account must be able to create folders inside the k6 tree")
 
-	_, err = saClient.Resource.Create(t.Context(),
+	_, err = saClient.Create(t.Context(),
 		makeFolder("k6-sa-grandchild", "k6 grandchild", child.GetName()), metav1.CreateOptions{})
 	require.NoError(t, err, "a service account must be able to create folders deeper in the k6 tree")
 }
@@ -3102,31 +3032,29 @@ func TestDeleteFolderWithParallelDashboardDeletes(t *testing.T) {
 		t.Skip("test only on sqlite for now")
 	}
 
-	t.Setenv("GF_FEATURE_TOGGLES_"+featuremgmt.FlagFoldersParallelDashboardDeleteConcurrency, "8")
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+		cfg.Raw.Section("feature_toggles").Key(featuremgmt.FlagFoldersParallelDashboardDeleteConcurrency).SetValue("8")
+	}})
 	user := helper.Org1.Admin
 
 	const dashboardsPerFolder = 50
 
 	createFolder := func(t *testing.T, uid string) {
 		t.Helper()
-		create := apis.DoRequest(helper, apis.RequestParams{
+		create := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   user,
 			Method: http.MethodPost,
 			Path:   "/api/folders",
 			Body:   fmt.Appendf(nil, `{"title":%q,"uid":%q}`, uid, uid),
-		}, &folder.Folder{})
+		}, &dtos.Folder{})
 		require.Equal(t, http.StatusOK, create.Response.StatusCode, string(create.Body))
 	}
 
 	createDashboard := func(t *testing.T, folderUID, uid string) {
 		t.Helper()
-		create := apis.DoRequest(helper, apis.RequestParams{
+		create := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   user,
 			Method: http.MethodPost,
 			Path:   "/api/dashboards/db",
@@ -3139,7 +3067,7 @@ func TestDeleteFolderWithParallelDashboardDeletes(t *testing.T) {
 	// deletes run the per-dashboard permission cleanup.
 	setDashboardPermission := func(t *testing.T, uid string) {
 		t.Helper()
-		set := apis.DoRequest(helper, apis.RequestParams{
+		set := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   user,
 			Method: http.MethodPost,
 			Path:   "/api/dashboards/uid/" + uid + "/permissions",
@@ -3150,7 +3078,7 @@ func TestDeleteFolderWithParallelDashboardDeletes(t *testing.T) {
 
 	dashboardStatus := func(t *testing.T, uid string) int {
 		t.Helper()
-		get := apis.DoRequest(helper, apis.RequestParams{
+		get := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   user,
 			Method: http.MethodGet,
 			Path:   "/api/dashboards/uid/" + uid,
@@ -3161,7 +3089,7 @@ func TestDeleteFolderWithParallelDashboardDeletes(t *testing.T) {
 	permissionCount := func(t *testing.T, uid string) int64 {
 		t.Helper()
 		var count int64
-		err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+		err := helper.DB.WithDbSession(t.Context(), func(sess *db.Session) error {
 			var err error
 			count, err = sess.Table("permission").Where("scope = ?", dashboards.ScopeDashboardsProvider.GetResourceScopeUID(uid)).Count()
 			return err
@@ -3192,14 +3120,14 @@ func TestDeleteFolderWithParallelDashboardDeletes(t *testing.T) {
 				require.Positive(t, permissionCount(t, uid), "dashboard %s should have its own permissions before deletion", uid)
 			}
 
-			deleteFolder := apis.DoRequest(helper, apis.RequestParams{
+			deleteFolder := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   user,
 				Method: http.MethodDelete,
 				Path:   fmt.Sprintf("/api/folders/%s?forceDeleteRules=%t", tc.folderUID, tc.forceDeleteRules),
 			}, &map[string]any{})
 			require.Equal(t, http.StatusOK, deleteFolder.Response.StatusCode, string(deleteFolder.Body))
 
-			getFolder := apis.DoRequest(helper, apis.RequestParams{
+			getFolder := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   user,
 				Method: http.MethodGet,
 				Path:   "/api/folders/" + tc.folderUID,

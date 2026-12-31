@@ -25,7 +25,8 @@ func triggerExport(t *testing.T, helper *common.GitTestHelper, repo string) *pro
 }
 
 func TestIntegrationProvisioning_ExportJob_GitRepo_FolderMetadata(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t)
 
 	const (
 		repoName    = "git-export-meta"

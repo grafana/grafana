@@ -14,20 +14,21 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationAlertRuleCompatCreateViaK8s(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	k8sClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	// Ensure the old provisioning API is enabled
 	allRules, status, _ := legacyClient.GetAllRulesWithStatus(t)
@@ -35,7 +36,7 @@ func TestIntegrationAlertRuleCompatCreateViaK8s(t *testing.T) {
 	require.NotNil(t, allRules)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -147,13 +148,14 @@ func TestIntegrationAlertRuleCompatCreateViaK8s(t *testing.T) {
 
 func TestIntegrationAlertRuleCompatCreateViaProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	k8sClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	// Ensure the old provisioning API is enabled
 	allRules, status, _ := legacyClient.GetAllRulesWithStatus(t)
@@ -161,7 +163,7 @@ func TestIntegrationAlertRuleCompatCreateViaProvisioning(t *testing.T) {
 	require.NotNil(t, allRules)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -298,14 +300,15 @@ func TestIntegrationAlertRuleCompatCreateViaProvisioning(t *testing.T) {
 //   - Read back via k8s; verify ManagerProperties maps to ManagerKindClassicAPI.
 func TestIntegrationAlertRuleManagerPropertiesRoundTrip(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	k8sClient := helper.AlertRuleClient(t, helper.Org1.Admin)
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "mp-test-folder")
+	helper.CreateTestFolder(t, "mp-test-folder")
 
 	t.Run("k8s ManagerKindTerraform survives round-trip through legacy storage", func(t *testing.T) {
 		rule := ngmodels.RuleGen.With(
@@ -437,13 +440,14 @@ func TestIntegrationAlertRuleManagerPropertiesRoundTrip(t *testing.T) {
 
 func TestIntegrationAlertRuleCompatCreateViaProvisioningChangeGroupInK8s(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	k8sClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	// Ensure the old provisioning API is enabled
 	allRules, status, _ := legacyClient.GetAllRulesWithStatus(t)
@@ -451,7 +455,7 @@ func TestIntegrationAlertRuleCompatCreateViaProvisioningChangeGroupInK8s(t *test
 	require.NotNil(t, allRules)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -569,13 +573,14 @@ func TestIntegrationAlertRuleCompatCreateViaProvisioningChangeGroupInK8s(t *test
 
 func TestIntegrationAlertRuleCompatListWithGroupLabelSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	k8sClient := helper.AlertRuleClient(t, helper.Org1.Admin)
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "compat-ar-group-sel-folder")
+	helper.CreateTestFolder(t, "compat-ar-group-sel-folder")
 
 	makeRule := func(uid, title, folder string) apimodels.ProvisionedAlertRule {
 		rule := ngmodels.RuleGen.With(

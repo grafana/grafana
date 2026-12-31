@@ -10,8 +10,7 @@ import (
 
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/infra/db"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -19,24 +18,20 @@ import (
 // what sits directly in the folder, or everything in its subfolders too.
 func TestIntegrationFolderCountsAreDirectOnly(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 	user := helper.Org1.Admin
-	client := helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvr})
 
 	// Tree: parent (1 dashboard) > child (2 dashboards) > grandchild (4 dashboards).
 	// The counts differ per level so a direct count cannot be mistaken for a recursive one.
-	createTestFolder(t, helper, client, "counts-parent", "Counts parent", "")
-	createTestFolder(t, helper, client, "counts-child", "Counts child", "counts-parent")
-	createTestFolder(t, helper, client, "counts-grandchild", "Counts grandchild", "counts-child")
+	createTestFolder(t, helper, user, "counts-parent", "Counts parent", "")
+	createTestFolder(t, helper, user, "counts-child", "Counts child", "counts-parent")
+	createTestFolder(t, helper, user, "counts-grandchild", "Counts grandchild", "counts-child")
 
 	// A slice keeps the creation order fixed, so a failure always reproduces the same way.
 	tree := []struct {
@@ -49,7 +44,7 @@ func TestIntegrationFolderCountsAreDirectOnly(t *testing.T) {
 	}
 	for _, folder := range tree {
 		for i := range folder.dashboards {
-			rsp := apis.DoRequest(helper, apis.RequestParams{
+			rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User:   user,
 				Method: http.MethodPost,
 				Path:   "/api/dashboards/db",
@@ -65,11 +60,11 @@ func TestIntegrationFolderCountsAreDirectOnly(t *testing.T) {
 	}
 
 	dashboardCount := func(folderUID string) int64 {
-		rsp := apis.DoRequest(helper, apis.RequestParams{
+		rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   user,
 			Method: http.MethodGet,
 			Path: fmt.Sprintf("/apis/%s/namespaces/%s/folders/%s/counts",
-				gvr.GroupVersion().String(), helper.Namespacer(user.Identity.GetOrgID()), folderUID),
+				gvr.GroupVersion().String(), user.Identity.Namespace, folderUID),
 		}, &folders.DescendantCounts{})
 		require.NotNil(t, rsp.Response)
 		require.Equal(t, http.StatusOK, rsp.Response.StatusCode)

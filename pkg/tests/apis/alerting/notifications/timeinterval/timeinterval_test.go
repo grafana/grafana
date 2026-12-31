@@ -32,11 +32,8 @@ import (
 	v1store "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -45,19 +42,20 @@ import (
 var testData embed.FS
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
-func getTestHelper(t *testing.T) *apis.K8sTestHelper {
-	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+func getTestHelper(t *testing.T) *common.Environment {
+	return common.NewTestEnvironment(t, apiserver.Options{})
 }
 
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
-	client, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	newInterval := &v1beta1.TimeInterval{
@@ -156,6 +154,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 
 func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
@@ -163,21 +162,21 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 	org1 := helper.Org1
 
 	type testCase struct {
-		user      apis.User
+		user      apiserver.User
 		canRead   bool
 		canUpdate bool
 		canCreate bool
 		canDelete bool
 	}
 
-	reader := helper.CreateUser("IntervalsReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	reader := helper.CreateUser(t, "IntervalsReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTimeIntervalsRead,
 			},
 		},
 	})
-	writer := helper.CreateUser("IntervalsWriter", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "IntervalsWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTimeIntervalsRead,
@@ -186,7 +185,7 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 		},
 	})
 
-	deleter := helper.CreateUser("IntervalsDeleter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	deleter := helper.CreateUser(t, "IntervalsDeleter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTimeIntervalsRead,
@@ -231,12 +230,12 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 		},
 	}
 
-	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	for _, tc := range testCases {
 		t.Run(fmt.Sprintf("user '%s'", tc.user.Identity.GetLogin()), func(t *testing.T) {
-			client, err := v1beta1.NewTimeIntervalClientFromGenerator(tc.user.GetClientRegistry())
+			client, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(tc.user))
 			require.NoError(t, err)
 			expected := &v1beta1.TimeInterval{
 				ObjectMeta: v1.ObjectMeta{
@@ -278,7 +277,7 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 
 			if tc.canRead {
 				t.Run("should be able to list time intervals", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Len(t, list.Items, 1)
 				})
@@ -289,13 +288,13 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 					require.Equal(t, expected.Spec, got.Spec)
 
 					t.Run("should get NotFound if resource does not exist", func(t *testing.T) {
-						_, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "Notfound"})
+						_, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: "Notfound"})
 						require.Truef(t, errors.IsNotFound(err), "Should get NotFound error but got: %s", err)
 					})
 				})
 			} else {
 				t.Run("should be forbidden to list time intervals", func(t *testing.T) {
-					_, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					_, err := client.List(ctx, "default", resource.ListOptions{})
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 				})
 
@@ -304,7 +303,7 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 					require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 
 					t.Run("should get forbidden even if name does not exist", func(t *testing.T) {
-						_, err := client.Get(ctx, resource.Identifier{Namespace: apis.DefaultNamespace, Name: "Notfound"})
+						_, err := client.Get(ctx, resource.Identifier{Namespace: "default", Name: "Notfound"})
 						require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
 					})
 				})
@@ -347,7 +346,7 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 			}
 
 			deleteOptions := v1.DeleteOptions{Preconditions: &v1.Preconditions{ResourceVersion: new(expected.ResourceVersion)}}
-			oldClient := common.NewTimeIntervalClient(t, tc.user)
+			oldClient := helper.TimeIntervalClient(t, tc.user)
 			if tc.canDelete {
 				t.Run("should be able to delete time interval", func(t *testing.T) {
 					err := oldClient.Delete(ctx, expected.GetStaticMetadata().Identifier().Name, deleteOptions)
@@ -373,7 +372,7 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 
 			if tc.canRead {
 				t.Run("should get empty list if no mute timings", func(t *testing.T) {
-					list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+					list, err := client.List(ctx, "default", resource.ListOptions{})
 					require.NoError(t, err)
 					require.Len(t, list.Items, 0)
 				})
@@ -384,12 +383,13 @@ func TestIntegrationTimeIntervalAccessControl(t *testing.T) {
 
 func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
-	writer := helper.CreateUser("IntervalsWriter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "IntervalsWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTimeIntervalsRead,
@@ -398,11 +398,11 @@ func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 			},
 		},
 	})
-	writerClient, err := v1beta1.NewTimeIntervalClientFromGenerator(writer.GetClientRegistry())
+	writerClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(writer))
 	require.NoError(t, err)
 
 	// provisioner has the same write actions PLUS provenance set-status permission.
-	provisioner := helper.CreateUser("IntervalsProvisioner", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	provisioner := helper.CreateUser(t, "IntervalsProvisioner", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions: []string{
 				accesscontrol.ActionAlertingNotificationsTimeIntervalsRead,
@@ -412,7 +412,7 @@ func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 			},
 		},
 	})
-	provisionerClient, err := v1beta1.NewTimeIntervalClientFromGenerator(provisioner.GetClientRegistry())
+	provisionerClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(provisioner))
 	require.NoError(t, err)
 
 	newInterval := func(name string) *v1beta1.TimeInterval {
@@ -556,14 +556,14 @@ func TestIntegrationTimeIntervalProvisioning(t *testing.T) {
 // legacy API are exposed via k8s with the classic-API manager shim.
 func TestIntegrationTimeIntervalManagerPropertiesRoundTrip(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
 	t.Run("k8s ManagerKindTerraform survives round-trip through legacy storage", func(t *testing.T) {
 		interval := &v1beta1.TimeInterval{
@@ -630,13 +630,14 @@ func TestIntegrationTimeIntervalManagerPropertiesRoundTrip(t *testing.T) {
 
 func TestIntegrationTimeIntervalOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
-	oldClient := common.NewTimeIntervalClient(t, helper.Org1.Admin)
+	oldClient := helper.TimeIntervalClient(t, helper.Org1.Admin)
 
 	interval := v1beta1.TimeInterval{
 		ObjectMeta: v1.ObjectMeta{
@@ -715,13 +716,14 @@ func TestIntegrationTimeIntervalOptimisticConcurrency(t *testing.T) {
 
 func TestIntegrationTimeIntervalPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
-	oldClient := common.NewTimeIntervalClient(t, helper.Org1.Admin)
+	oldClient := helper.TimeIntervalClient(t, helper.Org1.Admin)
 
 	interval := v1beta1.TimeInterval{
 		ObjectMeta: v1.ObjectMeta{
@@ -777,11 +779,12 @@ func TestIntegrationTimeIntervalPatch(t *testing.T) {
 
 func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	interval1 := &v1beta1.TimeInterval{
@@ -807,8 +810,8 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	}
 	interval2, err = adminClient.Create(ctx, interval2, resource.CreateOptions{})
 	require.NoError(t, err)
-	env := helper.GetEnv()
-	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
+	env := helper.Environment
+	db := provenance.ProvideProvenanceStore(env.Features, env.DB)
 	require.NoError(t, db.SetProvenance(ctx, &v1model.TimeInterval{
 		Title: interval2.Spec.Name,
 	}, helper.Org1.Admin.Identity.GetOrgID(), "API"))
@@ -816,12 +819,12 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 
 	require.NoError(t, err)
 
-	intervals, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+	intervals, err := adminClient.List(ctx, "default", resource.ListOptions{})
 	require.NoError(t, err)
 	require.Len(t, intervals.Items, 2)
 
 	t.Run("should filter by interval name", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{"spec.name=" + interval1.Spec.Name},
 		})
 		require.NoError(t, err)
@@ -830,7 +833,7 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by interval metadata name", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{"metadata.name=" + interval2.Name},
 		})
 		require.NoError(t, err)
@@ -839,7 +842,7 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by multiple filters", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{fmt.Sprintf("metadata.name=%s", interval2.Name), fmt.Sprintf("spec.name=%s", interval2.Spec.Name)},
 		})
 		require.NoError(t, err)
@@ -848,7 +851,7 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	})
 
 	t.Run("should be empty when filter does not match", func(t *testing.T) {
-		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{fmt.Sprintf("metadata.name=%s", "unknown")},
 		})
 		require.NoError(t, err)
@@ -856,7 +859,7 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	})
 
 	t.Run("should reject unsupported field", func(t *testing.T) {
-		_, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+		_, err := adminClient.List(ctx, "default", resource.ListOptions{
 			FieldSelectors: []string{"spec.unknown=value"},
 		})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %v", err)
@@ -865,15 +868,17 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 
 func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := getTestHelper(t)
-	env := helper.GetEnv()
-	db := provenance.ProvideProvenanceStore(env.FeatureToggles, env.SQLStore)
+	helper := common.NewTestEnvironment(t, apiserver.Options{
+		Register: (*apiserver.Environment).RegisterFolders,
+	})
+	env := helper.Environment
+	db := provenance.ProvideProvenanceStore(env.Features, env.DB)
 	orgID := helper.Org1.Admin.Identity.GetOrgID()
 
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	legacyCli := helper.LegacyClient(t, helper.Org1.Admin)
 
 	// Prepare environment and create notification policy and rule that use time interval
 	alertmanagerRaw, err := testData.ReadFile(path.Join("test-data", "notification-settings.json"))
@@ -889,7 +894,7 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 		})
 	}
 
-	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	v1intervals, err := timeinterval.ConvertToK8sResources(orgID, mtis, func(int64) string { return "default" }, nil)
 	require.NoError(t, err)
@@ -898,7 +903,7 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	common.UpdateDefaultRoute(t, helper.Org1.Admin, amConfig.AlertmanagerConfig.Route)
+	helper.UpdateDefaultRoute(t, helper.Org1.Admin, amConfig.AlertmanagerConfig.Route)
 
 	postGroupRaw, err := testData.ReadFile(path.Join("test-data", "rulegroup-1.json"))
 	require.NoError(t, err)
@@ -914,7 +919,7 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 	currentRuleGroup, status := legacyCli.GetRulesGroup(t, folderUID, ruleGroup.Name)
 	require.Equal(t, http.StatusAccepted, status)
 
-	intervals, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+	intervals, err := adminClient.List(ctx, "default", resource.ListOptions{})
 	require.NoError(t, err)
 	require.Len(t, intervals.Items, 3)
 	intervalIdx := slices.IndexFunc(intervals.Items, func(interval v1beta1.TimeInterval) bool {
@@ -1023,11 +1028,12 @@ func TestIntegrationTimeIntervalReferentialIntegrity(t *testing.T) {
 
 func TestIntegrationTimeIntervalValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
-	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	testCases := []struct {

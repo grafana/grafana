@@ -12,14 +12,16 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 )
 
 // Preview reads must resolve unsynced destinations against configured-branch
 // metadata without bypassing permissions on an existing resource's source.
 func TestIntegrationGitFiles_PreviewAuthorizationWithFolderMetadata(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 	const (
 		repoName      = "metadata-preview-auth"
 		branch        = "preview-authorization"
@@ -47,7 +49,7 @@ func TestIntegrationGitFiles_PreviewAuthorizationWithFolderMetadata(t *testing.T
 
 	// RoleNone avoids the session checker's Viewer fallback, so these reads
 	// exercise the actual folder grants rather than a built-in role grant.
-	newReader := func(name string, folderUIDs ...string) apis.User {
+	newReader := func(name string, folderUIDs ...string) apiserver.User {
 		permissions := make([]resourcepermissions.SetResourcePermissionCommand, 0, len(folderUIDs))
 		for _, uid := range folderUIDs {
 			permissions = append(permissions, resourcepermissions.SetResourcePermissionCommand{
@@ -57,7 +59,7 @@ func TestIntegrationGitFiles_PreviewAuthorizationWithFolderMetadata(t *testing.T
 				ResourceID:        uid,
 			})
 		}
-		return helper.CreateUser(name, apis.Org1, org.RoleNone, permissions)
+		return createUser(t, helper, name, org.RoleNone, permissions)
 	}
 	teamReader := newReader("MetadataPreviewTeamReader", teamUID)
 	sourceReader := newReader("MetadataPreviewSourceReader", sourceUID)
@@ -89,7 +91,7 @@ func TestIntegrationGitFiles_PreviewAuthorizationWithFolderMetadata(t *testing.T
 	for _, tt := range []struct {
 		name      string
 		path      string
-		user      apis.User
+		user      apiserver.User
 		uid       string
 		kind      string
 		existing  bool
@@ -129,7 +131,7 @@ func TestIntegrationGitFiles_PreviewAuthorizationWithFolderMetadata(t *testing.T
 		},
 		{
 			name: "different feature and configured UIDs allow a reader of both",
-			path: "restricted/spoofed.json", user: helper.Org1.Admin, uid: spoofedDash, kind: "Dashboard",
+			path: "restricted/spoofed.json", user: helper.Users.Admin, uid: spoofedDash, kind: "Dashboard",
 		},
 		{
 			name: "new resource read checks the configured folder instead of the PR supplied UID",
@@ -138,7 +140,7 @@ func TestIntegrationGitFiles_PreviewAuthorizationWithFolderMetadata(t *testing.T
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			gv := provisioning.RepositoryResourceInfo.GroupVersion()
-			client := tt.user.RESTClient(t, &gv)
+			client := helper.Environment.RESTClient(t, tt.user, &gv)
 			result := client.Get().Namespace("default").Resource("repositories").Name(repoName).
 				Suffix("files/"+tt.path).Param("ref", branch).Do(t.Context())
 			if tt.forbidden {
@@ -183,9 +185,10 @@ func TestIntegrationGitFiles_PreviewAuthorizationWithFolderMetadata(t *testing.T
 }
 
 func TestIntegrationGitFiles_PreviewAtUnwrappedRootWithFolderMetadata(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"instance", "folderless"} {
 		t.Run(target, func(t *testing.T) {
-			helper := sharedGitHelper(t)
+			helper := newGitHelper(t, nil)
 			repoName := "metadata-root-preview-" + target
 			const (
 				branch    = "feature-preview"
@@ -233,9 +236,9 @@ func TestIntegrationGitFiles_PreviewAtUnwrappedRootWithFolderMetadata(t *testing
 				{name: "viewer", role: org.RoleViewer, allowed: true},
 			} {
 				t.Run(tt.name, func(t *testing.T) {
-					reader := helper.CreateUser(repoName+"-"+tt.name, apis.Org1, tt.role, tt.permissions)
+					reader := createUser(t, helper, repoName+"-"+tt.name, tt.role, tt.permissions)
 					gv := provisioning.RepositoryResourceInfo.GroupVersion()
-					result := reader.RESTClient(t, &gv).Get().Namespace("default").Resource("repositories").Name(repoName).
+					result := helper.Environment.RESTClient(t, reader, &gv).Get().Namespace("default").Resource("repositories").Name(repoName).
 						Suffix("files/"+dashPath).Param("ref", branch).Do(t.Context())
 					if tt.allowed {
 						require.NoError(t, result.Error())
@@ -253,4 +256,13 @@ func TestIntegrationGitFiles_PreviewAtUnwrappedRootWithFolderMetadata(t *testing
 			}
 		})
 	}
+}
+
+func createUser(t *testing.T, helper *common.GitTestHelper, name string, role org.RoleType, permissions []resourcepermissions.SetResourcePermissionCommand) apiserver.User {
+	t.Helper()
+	caller := helper.Environment.CreateUser(t, &user.CreateUserCommand{
+		Login: name, Password: "test-password", OrgID: helper.Users.OrgID, DefaultOrgRole: string(role),
+	})
+	helper.Environment.SetPermissions(t, caller, permissions)
+	return caller
 }

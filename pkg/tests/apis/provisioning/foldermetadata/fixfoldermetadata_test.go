@@ -23,7 +23,8 @@ const folderMetadataFileName = "_folder.json"
 // fix-folder-metadata job creates _folder.json files for folders that don't
 // have them yet.
 func TestIntegrationProvisioning_FixFolderMetadata_MissingFile(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "fix-meta-no-metadata"
 	repoPath := filepath.Join(helper.ProvisioningPath, repoName)
@@ -63,7 +64,8 @@ func TestIntegrationProvisioning_FixFolderMetadata_MissingFile(t *testing.T) {
 // that the job pins the existing folder UID, so the next sync neither replaces
 // the folder nor reparents its dashboards, and the folder keeps its ACL.
 func TestIntegrationProvisioning_FixFolderMetadata_PreservesFolderIdentity(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "fix-meta-preserve-uid"
 	repoPath := filepath.Join(helper.ProvisioningPath, repoName)
@@ -109,7 +111,8 @@ func TestIntegrationProvisioning_FixFolderMetadata_PreservesFolderIdentity(t *te
 // already owns. Here protected/ is fixed and moved to moved/ (taking its pinned
 // UID along), then a new protected/ is created without metadata.
 func TestIntegrationProvisioning_FixFolderMetadata_UIDOwnedByMovedFolder(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "fix-meta-moved-uid"
 	repoPath := filepath.Join(helper.ProvisioningPath, repoName)
@@ -144,7 +147,8 @@ func TestIntegrationProvisioning_FixFolderMetadata_UIDOwnedByMovedFolder(t *test
 // TestIntegrationProvisioning_FixFolderMetadata_ValidFile verifies that the
 // fix-folder-metadata job leaves already-correct _folder.json files unchanged.
 func TestIntegrationProvisioning_FixFolderMetadata_ValidFile(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "fix-meta-valid-metadata"
 	repoPath := filepath.Join(helper.ProvisioningPath, repoName)
@@ -183,7 +187,8 @@ func TestIntegrationProvisioning_FixFolderMetadata_ValidFile(t *testing.T) {
 // that the fix-folder-metadata job does not overwrite a _folder.json that is
 // already present.
 func TestIntegrationProvisioning_FixFolderMetadata_SkipsExistingMetadata(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "fix-meta-skip-existing"
 	repoPath := filepath.Join(helper.ProvisioningPath, repoName)
@@ -220,7 +225,8 @@ func TestIntegrationProvisioning_FixFolderMetadata_SkipsExistingMetadata(t *test
 // that the fix-folder-metadata job does not overwrite a _folder.json that is
 // already present, even when its content is not a valid Folder resource.
 func TestIntegrationProvisioning_FixFolderMetadata_SkipsMalformedMetadata(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "fix-meta-skip-malformed"
 	repoPath := filepath.Join(helper.ProvisioningPath, repoName)

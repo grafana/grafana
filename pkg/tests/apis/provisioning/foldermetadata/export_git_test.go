@@ -14,7 +14,8 @@ import (
 // TestIntegrationProvisioning_ExportJob_GitRepo_FolderMetadata verifies
 // that each exported folder contains a _folder.json manifest (no .keep file).
 func TestIntegrationProvisioning_ExportJob_GitRepo_FolderMetadata(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 
 	const (
 		repoName    = "git-export-with-meta"

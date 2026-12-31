@@ -30,11 +30,13 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 )
 
 type Helper struct {
 	*apis.K8sTestHelper
+	Environment      *apiserver.Environment
 	ProvisioningPath string
 	Namespace        string // Namespace for this helper (set by WithNamespace or defaults to "default")
 
@@ -71,7 +73,9 @@ func (h *Helper) WithNamespace(t *testing.T, namespace string, user apis.User) *
 		EditorREST: user.RESTClient(t, gv),
 		ViewerREST: user.RESTClient(t, gv),
 	}
-	scoped.setClients(user, namespace)
+	scoped.setClients(func(gvr schema.GroupVersionResource) *apis.K8sResourceClient {
+		return scoped.GetResourceClient(apis.ResourceClientArgs{User: user, Namespace: namespace, GVR: gvr})
+	})
 	return scoped
 }
 
@@ -90,15 +94,31 @@ func New(t *testing.T, k8sHelper *apis.K8sTestHelper, provisioningPath string) *
 		EditorREST: k8sHelper.Org1.Editor.RESTClient(t, gv),
 		ViewerREST: k8sHelper.Org1.Viewer.RESTClient(t, gv),
 	}
-	h.setClients(k8sHelper.Org1.Admin, "default") // actually org1
+	h.setClients(func(gvr schema.GroupVersionResource) *apis.K8sResourceClient {
+		return h.GetResourceClient(apis.ResourceClientArgs{User: k8sHelper.Org1.Admin, Namespace: h.Namespace, GVR: gvr})
+	})
 	return h
 }
 
-// setClients fills the resource clients of the helper for a user in a namespace.
-func (h *Helper) setClients(user apis.User, namespace string) {
-	client := func(gvr schema.GroupVersionResource) *apis.K8sResourceClient {
-		return h.GetResourceClient(apis.ResourceClientArgs{User: user, Namespace: namespace, GVR: gvr})
+// NewInProcess attaches the provisioning clients to an isolated API server.
+func NewInProcess(t *testing.T, env *apiserver.Environment, org1 apiserver.OrgUsers, provisioningPath string) *Helper {
+	t.Helper()
+	gv := provisioning.RepositoryResourceInfo.GroupVersion()
+	h := &Helper{
+		Environment:      env,
+		ProvisioningPath: provisioningPath,
+		Namespace:        org1.Admin.Identity.GetNamespace(),
+		AdminREST:        env.RESTClient(t, org1.Admin, &gv),
+		EditorREST:       env.RESTClient(t, org1.Editor, &gv),
+		ViewerREST:       env.RESTClient(t, org1.Viewer, &gv),
 	}
+	h.setClients(func(gvr schema.GroupVersionResource) *apis.K8sResourceClient {
+		return apis.NewResourceClient(t, env.GetResourceClient(t, apiserver.ResourceClientArgs{User: org1.Admin, GVR: gvr}))
+	})
+	return h
+}
+
+func (h *Helper) setClients(client func(schema.GroupVersionResource) *apis.K8sResourceClient) {
 	h.Repositories = client(provisioning.RepositoryResourceInfo.GroupVersionResource())
 	h.Connections = client(provisioning.ConnectionResourceInfo.GroupVersionResource())
 	h.Jobs = client(provisioning.JobResourceInfo.GroupVersionResource())

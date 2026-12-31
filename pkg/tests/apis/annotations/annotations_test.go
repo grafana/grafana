@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
 	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
@@ -22,10 +23,9 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	annotationReg "github.com/grafana/grafana/pkg/registry/apps/annotation"
 	annotationmodels "github.com/grafana/grafana/pkg/services/annotations"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -36,48 +36,64 @@ var gvr = schema.GroupVersionResource{
 }
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
-func setupTest(t *testing.T) (*apis.K8sTestHelper, *apis.K8sResourceClient) {
-	t.Helper()
-	return setupTestWithOpts(t, testinfra.GrafanaOpts{
-		AppModeProduction:           false,
-		DisableAnonymous:            true,
-		EnableAnnotationAppPlatform: true,
-	})
+type annotationEnvironment struct {
+	*apiserver.Environment
+	Org1 apiserver.OrgUsers
 }
 
-func setupTestZanzana(t *testing.T) (*apis.K8sTestHelper, *apis.K8sResourceClient) {
+func setupTest(t *testing.T) (*annotationEnvironment, dynamic.ResourceInterface) {
 	t.Helper()
-	helper, client := setupTestWithOpts(t, testinfra.GrafanaOpts{
-		AppModeProduction:                   false,
-		DisableAnonymous:                    true,
-		DBMaxConns:                          10,
-		EnableAnnotationAppPlatform:         true,
-		DisableAuthZClientCache:             true,
-		DisableZanzanaServerCheckQueryCache: true,
-		DisableZanzanaCache:                 true,
-		APIServerStorageType:                "unified",
-		RBACSingleOrganization:              true,
-		ZanzanaReconcilerMode:               setting.ZanzanaReconcilerModeMT,
-		EnableFeatureToggles:                apis.ZanzanaMTReconcilerFeatureToggles,
-		ZanzanaReconciliationInterval:       100 * time.Millisecond,
-	})
-	apis.AwaitZanzanaReconcileNext(t, helper)
+	return setupTestWithOpts(t, "memory", apiserver.Options{})
+}
+
+func setupTestZanzana(t *testing.T) (*annotationEnvironment, dynamic.ResourceInterface) {
+	t.Helper()
+	opts := apiserver.WithZanzana(apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			db := cfg.Raw.Section("database")
+			db.Key("max_open_conn").SetValue("10")
+			db.Key("max_idle_conn").SetValue("10")
+		},
+		Register: func(env *apiserver.Environment) { env.RegisterIAM(t) },
+	}, setting.ZanzanaReconcilerModeMT, 100*time.Millisecond, true)
+	helper, client := setupTestWithOpts(t, "memory", opts)
+	helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 	return helper, client
 }
 
-func setupTestWithOpts(t *testing.T, opts testinfra.GrafanaOpts) (*apis.K8sTestHelper, *apis.K8sResourceClient) {
+func setupTestWithOpts(t *testing.T, storageBackend string, opts apiserver.Options) (*annotationEnvironment, dynamic.ResourceInterface) {
 	t.Helper()
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{
-		GrafanaOpts:      opts,
-		CustomHTTPClient: apis.NewIsolatedHTTPClient(t),
-	})
-
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	opts.FeatureFlags = append(opts.FeatureFlags, featuremgmt.FlagAppPlatformGrpcClientAuth)
+	configure := opts.Configure
+	opts.Configure = func(cfg *setting.Cfg) {
+		cfg.AnnotationAppPlatform.Enabled = true
+		cfg.AnnotationAppPlatform.StoreBackend = storageBackend
+		if configure != nil {
+			configure(cfg)
+		}
+	}
+	register := opts.Register
+	opts.Register = func(env *apiserver.Environment) {
+		env.RegisterDashboards()
+		installer, err := annotationReg.RegisterAppInstaller(env.Cfg, env.AnnotationRepository, env.AnnotationCleaner,
+			env.AccessClient, env.RestConfigProvider, env.Registry, env.Tracer)
+		require.NoError(t, err)
+		env.Registrar.RegisterAppInstaller(installer)
+		if register != nil {
+			register(env)
+		}
+	}
+	env := apiserver.New(t, opts)
+	helper := &annotationEnvironment{
+		Environment: env,
+		Org1:        env.CreateOrgUsers(t, apiserver.OrgUsersArgs{GrafanaAdmin: true}),
+	}
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -107,10 +123,11 @@ func newAnnotation(text string, tags ...string) *unstructured.Unstructured {
 }
 
 func TestIntegrationAnnotationCreate(t *testing.T) {
+	t.Parallel()
 	_, client := setupTest(t)
 	ctx := t.Context()
 
-	created, err := client.Resource.Create(ctx, newAnnotation("create test", "t1"), metav1.CreateOptions{})
+	created, err := client.Create(ctx, newAnnotation("create test", "t1"), metav1.CreateOptions{})
 	require.NoError(t, err)
 	require.NotEmpty(t, created.GetName())
 
@@ -122,13 +139,14 @@ func TestIntegrationAnnotationCreate(t *testing.T) {
 }
 
 func TestIntegrationAnnotationGet(t *testing.T) {
+	t.Parallel()
 	_, client := setupTest(t)
 	ctx := t.Context()
 
-	created, err := client.Resource.Create(ctx, newAnnotation("get test"), metav1.CreateOptions{})
+	created, err := client.Create(ctx, newAnnotation("get test"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	fetched, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+	fetched, err := client.Get(ctx, created.GetName(), metav1.GetOptions{})
 	require.NoError(t, err)
 
 	text, _, _ := unstructured.NestedString(fetched.Object, "spec", "text")
@@ -136,30 +154,32 @@ func TestIntegrationAnnotationGet(t *testing.T) {
 }
 
 func TestIntegrationAnnotationList(t *testing.T) {
+	t.Parallel()
 	_, client := setupTest(t)
 	ctx := t.Context()
 
-	_, err := client.Resource.Create(ctx, newAnnotation("one annotation"), metav1.CreateOptions{})
+	_, err := client.Create(ctx, newAnnotation("one annotation"), metav1.CreateOptions{})
 	require.NoError(t, err)
-	_, err = client.Resource.Create(ctx, newAnnotation("another annotation"), metav1.CreateOptions{})
+	_, err = client.Create(ctx, newAnnotation("another annotation"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	list, err := client.Resource.List(ctx, metav1.ListOptions{})
+	list, err := client.List(ctx, metav1.ListOptions{})
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(list.Items), 2)
 }
 
 func TestIntegrationAnnotationUpdate(t *testing.T) {
+	t.Parallel()
 	_, client := setupTest(t)
 	ctx := t.Context()
 
-	created, err := client.Resource.Create(ctx, newAnnotation("before update", "old"), metav1.CreateOptions{})
+	created, err := client.Create(ctx, newAnnotation("before update", "old"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
 	created.Object["spec"].(map[string]any)["text"] = "after update"
 	created.Object["spec"].(map[string]any)["tags"] = []any{"new"}
 
-	updated, err := client.Resource.Update(ctx, created, metav1.UpdateOptions{})
+	updated, err := client.Update(ctx, created, metav1.UpdateOptions{})
 	require.NoError(t, err)
 
 	text, _, _ := unstructured.NestedString(updated.Object, "spec", "text")
@@ -168,20 +188,21 @@ func TestIntegrationAnnotationUpdate(t *testing.T) {
 	tags, _, _ := unstructured.NestedStringSlice(updated.Object, "spec", "tags")
 	require.Equal(t, []string{"new"}, tags)
 
-	fetched, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+	fetched, err := client.Get(ctx, created.GetName(), metav1.GetOptions{})
 	require.NoError(t, err)
 	text, _, _ = unstructured.NestedString(fetched.Object, "spec", "text")
 	require.Equal(t, "after update", text)
 }
 
 func TestIntegrationAnnotationPatch(t *testing.T) {
+	t.Parallel()
 	_, client := setupTest(t)
 	ctx := t.Context()
 
-	created, err := client.Resource.Create(ctx, newAnnotation("original text", "tag1", "tag2"), metav1.CreateOptions{})
+	created, err := client.Create(ctx, newAnnotation("original text", "tag1", "tag2"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	patched, err := client.Resource.Patch(ctx, created.GetName(), types.MergePatchType, []byte(`{
+	patched, err := client.Patch(ctx, created.GetName(), types.MergePatchType, []byte(`{
 		"spec": {
 			"text": "patched text",
 			"tags": ["patched"]
@@ -195,41 +216,43 @@ func TestIntegrationAnnotationPatch(t *testing.T) {
 	patchedTags, _, _ := unstructured.NestedStringSlice(patched.Object, "spec", "tags")
 	require.Equal(t, []string{"patched"}, patchedTags)
 
-	fetched, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+	fetched, err := client.Get(ctx, created.GetName(), metav1.GetOptions{})
 	require.NoError(t, err)
 	text, _, _ := unstructured.NestedString(fetched.Object, "spec", "text")
 	require.Equal(t, "patched text", text)
 }
 
 func TestIntegrationAnnotationDelete(t *testing.T) {
+	t.Parallel()
 	_, client := setupTest(t)
 	ctx := t.Context()
 
-	created, err := client.Resource.Create(ctx, newAnnotation("delete me"), metav1.CreateOptions{})
+	created, err := client.Create(ctx, newAnnotation("delete me"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	err = client.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
+	err = client.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
 	require.NoError(t, err)
 
-	_, err = client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+	_, err = client.Get(ctx, created.GetName(), metav1.GetOptions{})
 	require.Error(t, err)
 }
 
 func TestIntegrationAnnotationSearch(t *testing.T) {
+	t.Parallel()
 	helper, client := setupTest(t)
 	ctx := t.Context()
 
 	// Create two annotations with different tags
-	_, err := client.Resource.Create(ctx, newAnnotation("first", "search-a"), metav1.CreateOptions{})
+	_, err := client.Create(ctx, newAnnotation("first", "search-a"), metav1.CreateOptions{})
 	require.NoError(t, err)
-	_, err = client.Resource.Create(ctx, newAnnotation("second", "search-b"), metav1.CreateOptions{})
+	_, err = client.Create(ctx, newAnnotation("second", "search-b"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	namespace := helper.Org1.Admin.Identity.GetNamespace()
 	basePath := fmt.Sprintf("/apis/annotation.grafana.app/v0alpha1/namespaces/%s/search", namespace)
 
 	// Search without filters should return both
-	rsp := apis.DoRequest(helper, apis.RequestParams{
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User: helper.Org1.Admin,
 		Path: basePath,
 	}, &annotationV0.AnnotationList{})
@@ -237,7 +260,7 @@ func TestIntegrationAnnotationSearch(t *testing.T) {
 	require.GreaterOrEqual(t, len(rsp.Result.Items), 2)
 
 	// Search filtered by tag should narrow results
-	rsp = apis.DoRequest(helper, apis.RequestParams{
+	rsp = apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User: helper.Org1.Admin,
 		Path: basePath + "?tag=search-a",
 	}, &annotationV0.AnnotationList{})
@@ -249,15 +272,15 @@ func TestIntegrationAnnotationSearch(t *testing.T) {
 }
 
 func TestIntegrationAnnotationDashboardFilters(t *testing.T) {
-	t.Setenv("GF_ANNOTATIONS_APP_PLATFORM_STORE_BACKEND", "legacy-sql")
-	helper, client := setupTest(t)
+	t.Parallel()
+	helper, client := setupTestWithOpts(t, "legacy-sql", apiserver.Options{})
 	ctx := t.Context()
-	dashboards := helper.GetResourceClient(apis.ResourceClientArgs{
+	dashboards := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin, GVR: dashv1.DashboardResourceInfo.GroupVersionResource(),
 	})
 	createDashboard := func(uid string) {
 		t.Helper()
-		_, err := dashboards.Resource.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
+		_, err := dashboards.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": dashv1.DashboardResourceInfo.GroupVersion().String(),
 			"kind":       "Dashboard",
 			"metadata":   map[string]any{"name": uid},
@@ -281,7 +304,7 @@ func TestIntegrationAnnotationDashboardFilters(t *testing.T) {
 		t.Helper()
 		region := newAnnotation(uid)
 		region.Object["spec"] = map[string]any{"text": uid, "time": from, "timeEnd": to, "dashboardUID": uid, "panelID": panel}
-		created, err := client.Resource.Create(ctx, region, metav1.CreateOptions{})
+		created, err := client.Create(ctx, region, metav1.CreateOptions{})
 		require.NoError(t, err)
 		return result{created.GetName(), panel, to}
 	}
@@ -289,7 +312,7 @@ func TestIntegrationAnnotationDashboardFilters(t *testing.T) {
 	first := createRegion(dashboard, 7, start+10, start+20)
 	second := createRegion(dashboard, 8, start+30, start+40)
 	otherRegion := createRegion(other, 7, start+10, start+20)
-	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	namespace := helper.Org1.Admin.Identity.GetNamespace()
 	searchPath := fmt.Sprintf("/apis/%s/namespaces/%s/search", gvr.GroupVersion(), namespace)
 
 	for _, tc := range []struct {
@@ -339,9 +362,9 @@ func TestIntegrationAnnotationDashboardFilters(t *testing.T) {
 	}
 }
 
-func getAnnotationResponse[T any](t *testing.T, helper *apis.K8sTestHelper, path string) T {
+func getAnnotationResponse[T any](t *testing.T, helper *annotationEnvironment, path string) T {
 	t.Helper()
-	response := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Admin, Path: path}, (*json.RawMessage)(nil))
+	response := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: helper.Org1.Admin, Path: path}, (*json.RawMessage)(nil))
 	require.Equal(t, http.StatusOK, response.Response.StatusCode, string(response.Body))
 	var result T
 	require.NoError(t, json.Unmarshal(response.Body, &result))
@@ -349,22 +372,23 @@ func getAnnotationResponse[T any](t *testing.T, helper *apis.K8sTestHelper, path
 }
 
 func TestIntegrationAnnotationTags(t *testing.T) {
+	t.Parallel()
 	helper, client := setupTest(t)
 	ctx := t.Context()
 
 	// Create annotations with distinct tag prefixes
-	_, err := client.Resource.Create(ctx, newAnnotation("for tags", "env:prod"), metav1.CreateOptions{})
+	_, err := client.Create(ctx, newAnnotation("for tags", "env:prod"), metav1.CreateOptions{})
 	require.NoError(t, err)
-	_, err = client.Resource.Create(ctx, newAnnotation("for tags 2", "env:prod"), metav1.CreateOptions{})
+	_, err = client.Create(ctx, newAnnotation("for tags 2", "env:prod"), metav1.CreateOptions{})
 	require.NoError(t, err)
-	_, err = client.Resource.Create(ctx, newAnnotation("for tags 3", "region:us"), metav1.CreateOptions{})
+	_, err = client.Create(ctx, newAnnotation("for tags 3", "region:us"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	namespace := helper.Org1.Admin.Identity.GetNamespace()
 	basePath := fmt.Sprintf("/apis/annotation.grafana.app/v0alpha1/namespaces/%s/tags", namespace)
 
 	// Fetch all tags
-	rsp := apis.DoRequest(helper, apis.RequestParams{
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User: helper.Org1.Admin,
 		Path: basePath,
 	}, &annotationReg.TagResponse{})
@@ -382,7 +406,7 @@ func TestIntegrationAnnotationTags(t *testing.T) {
 	require.True(t, found, "expected to find tag env:prod")
 
 	// Filter by prefix should only return matching tags
-	rsp = apis.DoRequest(helper, apis.RequestParams{
+	rsp = apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User: helper.Org1.Admin,
 		Path: basePath + "?prefix=env",
 	}, &annotationReg.TagResponse{})
@@ -393,7 +417,7 @@ func TestIntegrationAnnotationTags(t *testing.T) {
 	}
 
 	// A caller without organization annotation read is rejected with the handler's 403.
-	errorRsp := apis.DoRequest(helper, apis.RequestParams{
+	errorRsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User: helper.Org1.None,
 		Path: basePath,
 	}, &metav1.Status{})
@@ -408,19 +432,20 @@ func TestIntegrationAnnotationTags(t *testing.T) {
 
 // TestIntegrationOrganizationAnnotationZanzana covers org-scope annotation access when Zanzana is the authorizer.
 func TestIntegrationOrganizationAnnotationZanzana(t *testing.T) {
+	t.Parallel()
 	helper, client := setupTestZanzana(t)
 	ctx := t.Context()
 
-	created, err := client.Resource.Create(ctx, newAnnotation("zanzana", "zanzana-tag"), metav1.CreateOptions{})
+	created, err := client.Create(ctx, newAnnotation("zanzana", "zanzana-tag"), metav1.CreateOptions{})
 	require.NoError(t, err)
 
-	_, err = client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+	_, err = client.Get(ctx, created.GetName(), metav1.GetOptions{})
 	require.NoError(t, err)
 
-	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	namespace := helper.Org1.Admin.Identity.GetNamespace()
 	tagsPath := fmt.Sprintf("/apis/annotation.grafana.app/v0alpha1/namespaces/%s/tags", namespace)
 
-	rsp := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Admin, Path: tagsPath}, &annotationReg.TagResponse{})
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: helper.Org1.Admin, Path: tagsPath}, &annotationReg.TagResponse{})
 	require.Equal(t, http.StatusOK, rsp.Response.StatusCode)
 	var found bool
 	for _, tag := range rsp.Result.Tags {
@@ -428,22 +453,23 @@ func TestIntegrationOrganizationAnnotationZanzana(t *testing.T) {
 	}
 	require.True(t, found, "expected to find tag zanzana-tag")
 
-	errorRsp := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.None, Path: tagsPath}, &metav1.Status{})
+	errorRsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: helper.Org1.None, Path: tagsPath}, &metav1.Status{})
 	require.Equal(t, http.StatusForbidden, errorRsp.Response.StatusCode)
 
-	require.NoError(t, client.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
+	require.NoError(t, client.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
 }
 
 // TestIntegrationDashboardAnnotationZanzana covers dashboard-level grants when Zanzana is the authorizer.
 func TestIntegrationDashboardAnnotationZanzana(t *testing.T) {
+	t.Parallel()
 	helper, _ := setupTestZanzana(t)
 	ctx := t.Context()
 
-	dashClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	dashClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  dashv1.DashboardResourceInfo.GroupVersionResource(),
 	})
-	dash, err := dashClient.Resource.Create(ctx, &unstructured.Unstructured{
+	dash, err := dashClient.Create(ctx, &unstructured.Unstructured{
 		Object: map[string]any{
 			"apiVersion": dashv1.DashboardResourceInfo.GroupVersion().String(),
 			"kind":       "Dashboard",
@@ -461,17 +487,17 @@ func TestIntegrationDashboardAnnotationZanzana(t *testing.T) {
 		require.NoError(t, unstructured.SetNestedField(anno.Object, dash.GetName(), "spec", "dashboardUID"))
 		return anno
 	}
-	clientFor := func(user apis.User) *apis.K8sResourceClient {
-		return helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvr})
+	clientFor := func(user apiserver.User) dynamic.ResourceInterface {
+		return helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: user, GVR: gvr})
 	}
 
 	// Only Admin has annotation access to every dashboard through its basic role, so everyone else needs a grant.
-	_, err = clientFor(helper.Org1.None).Resource.Create(ctx, newDashboardAnnotation(), metav1.CreateOptions{})
+	_, err = clientFor(helper.Org1.None).Create(ctx, newDashboardAnnotation(), metav1.CreateOptions{})
 	require.True(t, apierrors.IsForbidden(err), "expected forbidden before any grant, got %v", err)
 
 	noneID, err := identity.UserIdentifier(helper.Org1.None.Identity.GetID())
 	require.NoError(t, err)
-	permsRsp := apis.DoRequest(helper, apis.RequestParams{
+	permsRsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   "/api/dashboards/uid/" + dash.GetName() + "/permissions",
@@ -479,57 +505,58 @@ func TestIntegrationDashboardAnnotationZanzana(t *testing.T) {
 			`{"items":[{"role":"Editor","permission":2},{"role":"Viewer","permission":1},{"userId":%d,"permission":2}]}`, noneID)),
 	}, &map[string]any{})
 	require.Equal(t, http.StatusOK, permsRsp.Response.StatusCode, string(permsRsp.Body))
-	apis.AwaitZanzanaReconcileNext(t, helper)
+	helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 
 	t.Run("admin, editor and a directly granted user can manage annotations on the dashboard", func(t *testing.T) {
-		users := map[string]apis.User{"admin": helper.Org1.Admin, "editor": helper.Org1.Editor, "granted user": helper.Org1.None}
+		users := map[string]apiserver.User{"admin": helper.Org1.Admin, "editor": helper.Org1.Editor, "granted user": helper.Org1.None}
 		for name, user := range users {
 			client := clientFor(user)
 
-			created, err := client.Resource.Create(ctx, newDashboardAnnotation(), metav1.CreateOptions{})
+			created, err := client.Create(ctx, newDashboardAnnotation(), metav1.CreateOptions{})
 			require.NoError(t, err, name)
 
-			_, err = client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+			_, err = client.Get(ctx, created.GetName(), metav1.GetOptions{})
 			require.NoError(t, err, name)
 
 			require.NoError(t, unstructured.SetNestedField(created.Object, "updated", "spec", "text"), name)
-			_, err = client.Resource.Update(ctx, created, metav1.UpdateOptions{})
+			_, err = client.Update(ctx, created, metav1.UpdateOptions{})
 			require.NoError(t, err, name)
 
-			require.NoError(t, client.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}), name)
+			require.NoError(t, client.Delete(ctx, created.GetName(), metav1.DeleteOptions{}), name)
 		}
 	})
 
 	t.Run("viewer can read but not create or delete dashboard annotations", func(t *testing.T) {
 		admin := clientFor(helper.Org1.Admin)
-		created, err := admin.Resource.Create(ctx, newDashboardAnnotation(), metav1.CreateOptions{})
+		created, err := admin.Create(ctx, newDashboardAnnotation(), metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		viewer := clientFor(helper.Org1.Viewer)
 
-		_, err = viewer.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		_, err = viewer.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 
-		_, err = viewer.Resource.Create(ctx, newDashboardAnnotation(), metav1.CreateOptions{})
+		_, err = viewer.Create(ctx, newDashboardAnnotation(), metav1.CreateOptions{})
 		require.True(t, apierrors.IsForbidden(err), "expected forbidden on create, got %v", err)
 
-		err = viewer.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
+		err = viewer.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
 		require.True(t, apierrors.IsForbidden(err), "expected forbidden on delete, got %v", err)
 
-		require.NoError(t, admin.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
+		require.NoError(t, admin.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
 	})
 }
 
 func TestIntegrationAnnotationGraphite(t *testing.T) {
+	t.Parallel()
 	helper, client := setupTest(t)
 	ctx := t.Context()
 
-	namespace := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	namespace := helper.Org1.Admin.Identity.GetNamespace()
 	path := fmt.Sprintf("/apis/annotation.grafana.app/v0alpha1/namespaces/%s/graphite", namespace)
 
 	// Post a Graphite-format event with array tags and a data field; the response is the created Annotation resource.
 	when := time.Now().Unix()
-	rsp := apis.DoRequest(helper, apis.RequestParams{
+	rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   path,
@@ -542,13 +569,13 @@ func TestIntegrationAnnotationGraphite(t *testing.T) {
 	require.ElementsMatch(t, []string{"release", "prod"}, rsp.Result.Spec.Tags)
 
 	// The created annotation is retrievable by the returned name.
-	fetched, err := client.Resource.Get(ctx, rsp.Result.GetName(), metav1.GetOptions{})
+	fetched, err := client.Get(ctx, rsp.Result.GetName(), metav1.GetOptions{})
 	require.NoError(t, err)
 	text, _, _ := unstructured.NestedString(fetched.Object, "spec", "text")
 	require.Equal(t, "deployment\nv1.2.3", text)
 
 	// An empty `what` is rejected.
-	errorRsp := apis.DoRequest(helper, apis.RequestParams{
+	errorRsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 		User:   helper.Org1.Admin,
 		Method: http.MethodPost,
 		Path:   path,
@@ -564,17 +591,18 @@ func TestIntegrationAnnotationGraphite(t *testing.T) {
 }
 
 func TestIntegrationAnnotationVersions(t *testing.T) {
+	t.Parallel()
 	helper, v0Client := setupTest(t)
 	ctx := t.Context()
-	v1Client := helper.GetResourceClient(apis.ResourceClientArgs{
+	v1Client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  annotationv1beta1.GroupVersion.WithResource("annotations"),
 	})
 	v1beta1APIVersion := annotationv1beta1.GroupVersion.String()
-	basePath := fmt.Sprintf("/apis/%s/namespaces/%s", v1beta1APIVersion, helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()))
+	basePath := fmt.Sprintf("/apis/%s/namespaces/%s", v1beta1APIVersion, helper.Org1.Admin.Identity.GetNamespace())
 
 	t.Run("discovery serves both versions and prefers v1beta1", func(t *testing.T) {
-		rsp := apis.DoRequest(helper, apis.RequestParams{
+		rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User: helper.Org1.Admin,
 			Path: "/apis/" + annotationv1beta1.APIGroup,
 		}, &metav1.APIGroup{})
@@ -588,21 +616,21 @@ func TestIntegrationAnnotationVersions(t *testing.T) {
 	})
 
 	t.Run("an annotation created in v0alpha1 is read and updated in v1beta1", func(t *testing.T) {
-		created, err := v0Client.Resource.Create(ctx, newAnnotation("created in v0alpha1", "versions"), metav1.CreateOptions{})
+		created, err := v0Client.Create(ctx, newAnnotation("created in v0alpha1", "versions"), metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		fetched, err := v1Client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		fetched, err := v1Client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, v1beta1APIVersion, fetched.GetAPIVersion())
 		tags, _, _ := unstructured.NestedStringSlice(fetched.Object, "spec", "tags")
 		require.Equal(t, []string{"versions"}, tags)
 
 		require.NoError(t, unstructured.SetNestedField(fetched.Object, "updated in v1beta1", "spec", "text"))
-		updated, err := v1Client.Resource.Update(ctx, fetched, metav1.UpdateOptions{})
+		updated, err := v1Client.Update(ctx, fetched, metav1.UpdateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, v1beta1APIVersion, updated.GetAPIVersion())
 
-		refetched, err := v0Client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		refetched, err := v0Client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, "annotation.grafana.app/v0alpha1", refetched.GetAPIVersion())
 		text, _, _ := unstructured.NestedString(refetched.Object, "spec", "text")
@@ -612,26 +640,26 @@ func TestIntegrationAnnotationVersions(t *testing.T) {
 	t.Run("an annotation created in v1beta1 is read in v0alpha1 and deleted in v1beta1", func(t *testing.T) {
 		anno := newAnnotation("created in v1beta1")
 		anno.SetAPIVersion(v1beta1APIVersion)
-		created, err := v1Client.Resource.Create(ctx, anno, metav1.CreateOptions{})
+		created, err := v1Client.Create(ctx, anno, metav1.CreateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, v1beta1APIVersion, created.GetAPIVersion())
 
-		fetched, err := v0Client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		fetched, err := v0Client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		text, _, _ := unstructured.NestedString(fetched.Object, "spec", "text")
 		require.Equal(t, "created in v1beta1", text)
 
-		require.NoError(t, v1Client.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
-		_, err = v0Client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		require.NoError(t, v1Client.Delete(ctx, created.GetName(), metav1.DeleteOptions{}))
+		_, err = v0Client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.Error(t, err)
 	})
 
 	t.Run("lists in v1beta1 with a field selector", func(t *testing.T) {
-		created, err := v0Client.Resource.Create(ctx, newAnnotation("listed in v1beta1"), metav1.CreateOptions{})
+		created, err := v0Client.Create(ctx, newAnnotation("listed in v1beta1"), metav1.CreateOptions{})
 		require.NoError(t, err)
 		start, _, _ := unstructured.NestedInt64(created.Object, "spec", "time")
 
-		list, err := v1Client.Resource.List(ctx, metav1.ListOptions{FieldSelector: fmt.Sprintf("spec.time=%d", start)})
+		list, err := v1Client.List(ctx, metav1.ListOptions{FieldSelector: fmt.Sprintf("spec.time=%d", start)})
 		require.NoError(t, err)
 		require.Equal(t, v1beta1APIVersion, list.GetAPIVersion())
 		names := make([]string, 0, len(list.Items))
@@ -642,10 +670,10 @@ func TestIntegrationAnnotationVersions(t *testing.T) {
 	})
 
 	t.Run("serves the custom routes", func(t *testing.T) {
-		_, err := v0Client.Resource.Create(ctx, newAnnotation("for v1beta1 routes", "v1beta1-route"), metav1.CreateOptions{})
+		_, err := v0Client.Create(ctx, newAnnotation("for v1beta1 routes", "v1beta1-route"), metav1.CreateOptions{})
 		require.NoError(t, err)
 
-		search := apis.DoRequest(helper, apis.RequestParams{
+		search := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User: helper.Org1.Admin,
 			Path: basePath + "/search?tag=v1beta1-route",
 		}, &annotationv1beta1.AnnotationList{})
@@ -653,14 +681,14 @@ func TestIntegrationAnnotationVersions(t *testing.T) {
 		require.Len(t, search.Result.Items, 1)
 		require.Equal(t, "for v1beta1 routes", search.Result.Items[0].Spec.Text)
 
-		tags := apis.DoRequest(helper, apis.RequestParams{
+		tags := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User: helper.Org1.Admin,
 			Path: basePath + "/tags?prefix=v1beta1-route",
 		}, &annotationReg.TagResponse{})
 		require.Equal(t, http.StatusOK, tags.Response.StatusCode)
 		require.Equal(t, []annotationReg.TagItem{{Tag: "v1beta1-route", Count: 1}}, tags.Result.Tags)
 
-		graphite := apis.DoRequest(helper, apis.RequestParams{
+		graphite := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   helper.Org1.Admin,
 			Method: http.MethodPost,
 			Path:   basePath + "/graphite",

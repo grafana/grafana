@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,12 +38,10 @@ import (
 	githubRepository "github.com/grafana/grafana/apps/provisioning/pkg/repository/github"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/registry/apis/search"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/ossaccesscontrol"
@@ -56,16 +53,18 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
 	"github.com/grafana/grafana/pkg/services/quota/quotaimpl"
+	"github.com/grafana/grafana/pkg/services/quota/quotatest"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts"
 	"github.com/grafana/grafana/pkg/services/supportbundles/supportbundlestest"
 	"github.com/grafana/grafana/pkg/services/team"
 	"github.com/grafana/grafana/pkg/services/team/teamimpl"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/services/user/userimpl"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/testsuite"
 )
 
 const (
@@ -373,6 +372,11 @@ type K8sResourceClient struct {
 	t        *testing.T
 	Args     ResourceClientArgs
 	Resource dynamic.ResourceInterface
+}
+
+// NewResourceClient adds the legacy snapshot helpers to an existing resource client.
+func NewResourceClient(t *testing.T, client dynamic.ResourceInterface) *K8sResourceClient {
+	return &K8sResourceClient{t: t, Resource: client}
 }
 
 // newOptimizedRestConfig creates a base rest.Config optimized for integration tests.
@@ -918,17 +922,15 @@ func (c *K8sTestHelper) CreateOrg(name string) int64 {
 		return 1
 	}
 
-	oldAssing := c.env.Cfg.AutoAssignOrg
-	defer func() {
-		c.env.Cfg.AutoAssignOrg = oldAssing
-	}()
-
-	c.env.Cfg.AutoAssignOrg = false
 	o, err := c.orgSvc.GetByName(context.Background(), &org.GetOrgByNameQuery{
 		Name: name,
 	})
 	if goerrors.Is(err, org.ErrOrgNotFound) {
-		id, err := c.orgSvc.GetOrCreate(context.Background(), name)
+		// GetOrCreate needs auto-assignment disabled. Authentication reads the
+		// running server's config concurrently, so use a separate fixture config.
+		orgs, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(c.env.SQLStore), setting.NewCfg(), quotatest.New(false, nil))
+		require.NoError(c.t, err)
+		id, err := orgs.GetOrCreate(context.Background(), name)
 		require.NoError(c.t, err)
 		return id
 	}
@@ -1180,42 +1182,14 @@ func VerifyOpenAPISnapshots(t *testing.T, dir string, gv schema.GroupVersion, h 
 			require.Failf(t, "Not OK", "Code[%d] %s", rsp.Response.StatusCode, string(rsp.Body))
 		}
 
-		var err error
-		body := rsp.Body
-
-		// Clear the plugin version and build stamp from snapshot
-		if v, ok := rsp.Result.Info.Extensions["x-grafana-plugin"]; ok && v != nil {
-			if pluginInfo, ok := v.(map[string]any); ok {
-				delete(pluginInfo, "version")
-				delete(pluginInfo, "build")
-
-				body, err = rsp.Result.MarshalJSON()
-				require.NoError(t, err)
-			}
-		}
-
-		// Types a distribution adds to the global search are named apart, so this
-		// snapshot covers only what every build serves.
-		if dropAddedGlobalSearchTypes(rsp.Result) {
-			body, err = rsp.Result.MarshalJSON()
-			require.NoError(t, err)
-		}
-
-		var prettyJSON bytes.Buffer
-		err = json.Indent(&prettyJSON, body, "", "  ")
-		require.NoError(t, err)
-		// The extension is served so unknown fields are kept, but the API client
-		// generator ignores it and relies on the additionalProperties next to it, so
-		// it stays out of the snapshots the clients are built from.
-		// TODO: remove once the client generator understands the extension.
-		pretty := dropPreserveUnknownFields(prettyJSON.String())
+		pretty := testsuite.NormalizeOpenAPISnapshot(t, rsp.Result, rsp.Body)
 
 		write := false
 		fpath := filepath.Join(dir, fmt.Sprintf("%s-%s.json", gv.Group, gv.Version))
 
 		// nolint:gosec
 		// We can ignore the gosec G304 warning since this is a test and the function is only called with explicit paths
-		body, err = os.ReadFile(fpath)
+		body, err := os.ReadFile(fpath)
 		if err == nil {
 			if !assert.JSONEq(t, string(body), pretty) {
 				t.Logf("openapi spec has changed: %s", path)
@@ -1234,31 +1208,6 @@ func VerifyOpenAPISnapshots(t *testing.T, dir string, gv schema.GroupVersion, h 
 			}
 		}
 	})
-}
-
-// globalSearchPath is the global search route as the search group's OpenAPI
-// spec names it.
-const globalSearchPath = "/apis/" + searchv0.APIVERSION + "/namespaces/{namespace}/" + resource.GlobalSearchResource + "/" + searchv0.SearchPathSegment
-
-// dropAddedGlobalSearchTypes removes the final paragraph of the global search
-// description when it names the types a distribution adds, and reports whether
-// it did. Nothing else is touched, so the snapshot still catches any other
-// change to that description or to another route.
-func dropAddedGlobalSearchTypes(api *spec3.OpenAPI) bool {
-	if api == nil || api.Paths == nil {
-		return false
-	}
-	path := api.Paths.Paths[globalSearchPath]
-	if path == nil || path.Post == nil {
-		return false
-	}
-	description := path.Post.Description
-	last := strings.LastIndex(description, "\n\n")
-	if last < 0 || !strings.HasPrefix(description[last+len("\n\n"):], search.GlobalSearchDeploymentTypesPrefix) {
-		return false
-	}
-	path.Post.Description = description[:last]
-	return true
 }
 
 // CreateServiceAccount creates a service account with the specified name, organization, and role using the HTTP API
@@ -1472,28 +1421,4 @@ func NewSearchDownTestEnv(t *testing.T, baseOpts testinfra.GrafanaOpts) *SearchD
 		helper:   helper,
 		baseOpts: baseOpts,
 	}
-}
-
-var (
-	emptyAdditionalProperties = regexp.MustCompile(`("model": \{\n\s*"type": "object",\n\s*)"additionalProperties": true,\n\s*"x-kubernetes-preserve-unknown-fields": true`)
-	unstructuredSchema        = regexp.MustCompile(`((?:Unstructured|jsonData|valueListDefinition|properties)": \{\n(?:\s*"description": "[^\n]*",\n)?\s*"type": "object",\n\s*"additionalProperties": true,\n\s*)"x-kubernetes-preserve-unknown-fields"`)
-	// preserveUnknownFieldsMiddle matches the extension followed by more keys.
-	preserveUnknownFieldsMiddle = regexp.MustCompile(`\n\s*"x-kubernetes-preserve-unknown-fields": true,`)
-	// preserveUnknownFieldsLast matches the extension as the final key, along with
-	// the comma on the key before it.
-	preserveUnknownFieldsLast = regexp.MustCompile(`,\n\s*"x-kubernetes-preserve-unknown-fields": true(\n\s*\})`)
-)
-
-// dropPreserveUnknownFields removes x-kubernetes-preserve-unknown-fields from an
-// indented OpenAPI document without reordering its keys.
-func dropPreserveUnknownFields(pretty string) string {
-	// app-sdk publishes "additionalProperties: {}" the same way as "true", so the
-	// alert rule expression model, which has always been the former, is put back.
-	pretty = emptyAdditionalProperties.ReplaceAllString(pretty, `${1}"additionalProperties": {}`)
-	// Hand-written schemas (Unstructured, datasource jsonData, queries valueListDefinition and properties) have always declared
-	// the extension themselves.
-	pretty = unstructuredSchema.ReplaceAllString(pretty, "${1}@@keep@@")
-	pretty = preserveUnknownFieldsMiddle.ReplaceAllString(pretty, "")
-	pretty = preserveUnknownFieldsLast.ReplaceAllString(pretty, "$1")
-	return strings.ReplaceAll(pretty, "@@keep@@", `"x-kubernetes-preserve-unknown-fields"`)
 }

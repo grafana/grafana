@@ -16,10 +16,11 @@ import (
 )
 
 func TestIntegrationProvisioning_IncrementalSync_MissingFolderMetadata(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("detects missing folder metadata after adding file to folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-missing-meta-add"
 
@@ -57,7 +58,7 @@ func TestIntegrationProvisioning_IncrementalSync_MissingFolderMetadata(t *testin
 	})
 
 	t.Run("noop incremental sync still detects missing metadata", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-missing-meta-noop"
 
@@ -114,10 +115,11 @@ func folderMetadataJSON(uid, title string) []byte {
 // TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitle verifies that
 // incremental sync uses spec.title from _folder.json when creating folders.
 func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitle(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("folder uses spec.title from _folder.json", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-title"
 
@@ -145,7 +147,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitle(t *testing.
 	})
 
 	t.Run("folder falls back to directory name when spec.title is empty", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-title-empty"
 
@@ -171,7 +173,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitle(t *testing.
 	})
 
 	t.Run("folder uses directory name when no _folder.json exists", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-title-absent"
 
@@ -196,7 +198,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitle(t *testing.
 	})
 
 	t.Run("nested folders use respective spec.title from _folder.json", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-title-nested"
 
@@ -225,10 +227,11 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitle(t *testing.
 }
 
 func TestIntegrationProvisioning_IncrementalSync_FolderMetadataCreation(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("adding _folder.json clears prior missing metadata warnings", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-create-clears-warning"
 
@@ -271,7 +274,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataCreation(t *testi
 	})
 
 	t.Run("new _folder.json creates a brand-new empty folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-create-empty-folder"
 
@@ -297,7 +300,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataCreation(t *testi
 	})
 
 	t.Run("new _folder.json transitions existing folder to stable uid", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-create-existing"
 
@@ -328,7 +331,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataCreation(t *testi
 	})
 
 	t.Run("new _folder.json transitions existing folder to stable uid and re-parents children", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-create-existing"
 
@@ -366,7 +369,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataCreation(t *testi
 	})
 
 	t.Run("new _folder.json with direct child rename does not replay the old child path", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-create-child-rename"
 
@@ -399,7 +402,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataCreation(t *testi
 	})
 
 	t.Run("new nested _folder.json files transition both parent and child to stable uids", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-create-nested"
 
@@ -444,10 +447,11 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataCreation(t *testi
 // TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitleUpdate verifies
 // that incremental sync propagates title changes in _folder.json to Grafana folders.
 func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitleUpdate(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("updates folder title when _folder.json spec.title changes", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-title-update"
 
@@ -473,7 +477,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitleUpdate(t *te
 	})
 
 	t.Run("updates nested folder title", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-title-nested-upd"
 
@@ -502,7 +506,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitleUpdate(t *te
 	})
 
 	t.Run("updates title alongside dashboard changes", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-title-with-dash"
 
@@ -537,10 +541,11 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataTitleUpdate(t *te
 // and recreating it. Dashboards inside the folder are also verified to be
 // updated in place.
 func TestIntegrationProvisioning_IncrementalSync_GracefulFolderRename(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("root to root rename", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-rename-root-root"
 		const folderUID = "rr-folder-uid"
@@ -591,7 +596,7 @@ func TestIntegrationProvisioning_IncrementalSync_GracefulFolderRename(t *testing
 	})
 
 	t.Run("nested to nested rename within same parent", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-rename-nested-nested"
 		const parentUID = "nn-parent-uid"
@@ -644,7 +649,7 @@ func TestIntegrationProvisioning_IncrementalSync_GracefulFolderRename(t *testing
 	})
 
 	t.Run("root to nested rename", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-rename-root-nested"
 		const parentUID = "rn-parent-uid"
@@ -698,7 +703,7 @@ func TestIntegrationProvisioning_IncrementalSync_GracefulFolderRename(t *testing
 	})
 
 	t.Run("nested to root rename", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-rename-nested-root"
 		const parentUID = "nr-parent-uid"
@@ -751,7 +756,7 @@ func TestIntegrationProvisioning_IncrementalSync_GracefulFolderRename(t *testing
 	})
 
 	t.Run("rename folder with both resources and folder children", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-rename-mixed"
 		const parentUID = "mx-parent-uid"
@@ -831,7 +836,7 @@ func TestIntegrationProvisioning_IncrementalSync_GracefulFolderRename(t *testing
 	})
 
 	t.Run("non-metadata folder rename still works via delete and create", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-graceful-rename-nometa"
 
@@ -859,7 +864,7 @@ func TestIntegrationProvisioning_IncrementalSync_GracefulFolderRename(t *testing
 	})
 
 	t.Run("rename with an edited dashboard reported as delete and create keeps the folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-graceful-rename-delete-create"
 		const folderUID = "gr-delete-create-uid"
@@ -899,10 +904,11 @@ func TestIntegrationProvisioning_IncrementalSync_GracefulFolderRename(t *testing
 // creating a new folder with the new UID, re-parenting all children, and
 // deleting the old folder.
 func TestIntegrationProvisioning_IncrementalSync_FolderUIDChange(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("simple UID change re-parents dashboard", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-uid-change-simple"
 		const oldUID = "old-folder-uid"
@@ -946,7 +952,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderUIDChange(t *testing.T) {
 	})
 
 	t.Run("UID change with nested child folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-uid-change-nested"
 		const parentOldUID = "parent-old-uid"
@@ -999,7 +1005,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderUIDChange(t *testing.T) {
 	})
 
 	t.Run("UID change alongside dashboard update in same commit", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-uid-change-combo"
 		const oldUID = "combo-old-uid"
@@ -1039,7 +1045,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderUIDChange(t *testing.T) {
 	})
 
 	t.Run("chained UID changes never accumulate orphans", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-uid-chained"
 
@@ -1090,7 +1096,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderUIDChange(t *testing.T) {
 	})
 
 	t.Run("full sync after incremental UID changes cleans up any remaining orphans", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-uid-full-cleanup"
 
@@ -1132,10 +1138,11 @@ func TestIntegrationProvisioning_IncrementalSync_FolderUIDChange(t *testing.T) {
 // deleting a _folder.json during incremental sync transitions the folder from a
 // stable UID back to a hash-derived UID, re-parents children, and deletes the old folder.
 func TestIntegrationProvisioning_IncrementalSync_FolderMetadataDeletion(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("simple metadata deletion re-parents dashboard", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-delete-simple"
 		const stableUID = "stable-folder-uid"
@@ -1182,7 +1189,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataDeletion(t *testi
 	})
 
 	t.Run("metadata deletion with nested child folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-delete-nested"
 		const parentStableUID = "parent-stable-uid"
@@ -1236,7 +1243,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataDeletion(t *testi
 	})
 
 	t.Run("metadata deletion re-parents all direct children", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-delete-children"
 		const stableUID = "children-stable-uid"
@@ -1304,7 +1311,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataDeletion(t *testi
 	})
 
 	t.Run("metadata deletion alongside dashboard update in same commit", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-delete-combo"
 		const stableUID = "combo-stable-uid"
@@ -1351,10 +1358,11 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataDeletion(t *testi
 // rename event) correctly cleans up the old folder resource and creates the new
 // folder at the destination path.
 func TestIntegrationProvisioning_IncrementalSync_RenamedFolderMetadataOrphanCleanup(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("metadata-only folder rename cleans up old folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-rename-orphan"
 		const folderUID = "rename-orphan-uid"
@@ -1396,7 +1404,7 @@ func TestIntegrationProvisioning_IncrementalSync_RenamedFolderMetadataOrphanClea
 	})
 
 	t.Run("metadata moved to folder with dashboard but no metadata", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-rename-to-existing"
 		const folderUID = "src-uid-001"
@@ -1444,7 +1452,7 @@ func TestIntegrationProvisioning_IncrementalSync_RenamedFolderMetadataOrphanClea
 	})
 
 	t.Run("metadata moved to folder with dashboard and pre-existing metadata", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-rename-over"
 		const srcUID = "override-src-uid"
@@ -1496,7 +1504,7 @@ func TestIntegrationProvisioning_IncrementalSync_RenamedFolderMetadataOrphanClea
 	})
 
 	t.Run("metadata-only empty folder rename cleans up old folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-meta-rename-empty"
 		const folderUID = "empty-rename-uid"
@@ -1533,10 +1541,11 @@ func TestIntegrationProvisioning_IncrementalSync_RenamedFolderMetadataOrphanClea
 // verifies that file renames into a folder whose _folder.json was also renamed
 // in the same commit (without a directory-level rename entry) succeed.
 func TestIntegrationProvisioning_IncrementalSync_FileRenameIntoRelocatedFolder(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("dashboard renamed into folder whose metadata was also renamed", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-file-rename-into-relocated"
 		const folderUID = "relocated-folder-uid"
@@ -1592,7 +1601,7 @@ func TestIntegrationProvisioning_IncrementalSync_FileRenameIntoRelocatedFolder(t
 	})
 
 	t.Run("dashboard from unrelated folder renamed into relocated metadata folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-cross-folder-rename-reloc"
 		const srcUID = "cross-src-uid"
@@ -1646,7 +1655,7 @@ func TestIntegrationProvisioning_IncrementalSync_FileRenameIntoRelocatedFolder(t
 	})
 
 	t.Run("dashboard renamed into nested path under relocated metadata folder", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-nested-path-rename-reloc"
 		const srcUID = "nested-reloc-src-uid"
@@ -1704,10 +1713,11 @@ func TestIntegrationProvisioning_IncrementalSync_FileRenameIntoRelocatedFolder(t
 // changing a folder's _folder.json to use a UID that already belongs to another
 // folder at a different path is rejected with a warning, not silently allowed.
 func TestIntegrationProvisioning_IncrementalSync_FolderUIDConflict(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("updating metadata to steal another folder UID produces a conflict warning", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-uid-conflict"
 		const ownerUID = "owner-folder-uid"
@@ -1764,7 +1774,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderUIDConflict(t *testing.T)
 	})
 
 	t.Run("real relocation succeeds while simultaneous UID theft is rejected", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-uid-conflict-dual"
 		const movingUID = "moving-folder-uid"
@@ -1835,10 +1845,11 @@ func TestIntegrationProvisioning_IncrementalSync_FolderUIDConflict(t *testing.T)
 // have stable UIDs (via _folder.json) succeeds even when the child directory
 // rename is processed before the parent directory rename.
 func TestIntegrationProvisioning_IncrementalSync_NestedFolderRenameWithStableUIDs(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("parent and nested child folder rename preserves both stable UIDs", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-nested-rename-stable"
 		const parentUID = "nrs-parent-uid"
@@ -1906,7 +1917,7 @@ func TestIntegrationProvisioning_IncrementalSync_NestedFolderRenameWithStableUID
 	})
 
 	t.Run("three-level folder rename preserves all stable UIDs", func(t *testing.T) {
-		helper := sharedGitHelper(t)
+		helper := newGitHelper(t)
 
 		const repoName = "incr-3level-rename-stable"
 		const grandparentUID = "3l-gp-uid"
@@ -1988,8 +1999,9 @@ func TestIntegrationProvisioning_IncrementalSync_NestedFolderRenameWithStableUID
 // Renaming a _folder.json to a file that is not a resource removes the metadata like deleting it
 // does: the folder goes back to a hash-derived UID and its dashboard is re-parented.
 func TestIntegrationProvisioning_IncrementalSync_FolderMetadataRenamedAway(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := sharedGitHelper(t)
+	helper := newGitHelper(t)
 
 	const repoName = "incr-meta-renamed-away"
 	const stableUID = "stable-renamed-away-uid"
@@ -2024,8 +2036,9 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataRenamedAway(t *te
 
 // The same, onto a path that cannot sync: the folder reverts, and the new path is only reported.
 func TestIntegrationProvisioning_IncrementalSync_FolderMetadataRenamedOntoUnsupportedPath(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := sharedGitHelper(t)
+	helper := newGitHelper(t)
 
 	const repoName = "incr-meta-renamed-unsupported"
 	const stableUID = "stable-renamed-unsupported-uid"
@@ -2060,8 +2073,9 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMetadataRenamedOntoUnsupp
 // is pinned by the repository name, so incremental sync must neither replace
 // nor delete it.
 func TestIntegrationProvisioning_IncrementalSync_RootFolderMetadataIgnored(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := sharedGitHelper(t)
+	helper := newGitHelper(t)
 
 	const repoName = "incr-meta-root-ignored"
 	const alphaUID = "root-ignored-alpha-uid"

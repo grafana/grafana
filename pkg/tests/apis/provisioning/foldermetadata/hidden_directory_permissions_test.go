@@ -12,7 +12,8 @@ import (
 )
 
 func TestIntegrationProvisioning_HiddenPaths_UnreadableLocalDirectory(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 	const repoName = "unreadable-hidden-directory"
 	helper.CreateLocalRepo(t, common.TestRepo{Name: repoName, SyncTarget: "folder", Workflows: []string{"write"}})
 	helper.WriteToProvisioningPath(t, ".git/config", []byte("hidden content"))

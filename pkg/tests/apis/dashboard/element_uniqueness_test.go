@@ -13,19 +13,15 @@ import (
 
 	dashboardV2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	dashboardV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationDashboardElementUniqueness(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous:  true,
-		AppModeProduction: true,
-	})
-	t.Cleanup(helper.Shutdown)
+	helper := newDashboardEnvironment(t, apiserver.Options{})
 
 	versions := []schema.GroupVersionResource{
 		dashboardV2.DashboardResourceInfo.GroupVersionResource(),
@@ -35,7 +31,7 @@ func TestIntegrationDashboardElementUniqueness(t *testing.T) {
 	for _, gvr := range versions {
 		t.Run(gvr.Version, func(t *testing.T) {
 			ctx := t.Context()
-			client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+			client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 
 			newDashboard := func(name string, ids map[string]float64, layout ...string) *unstructured.Unstructured {
 				elements := map[string]any{}
@@ -78,35 +74,35 @@ func TestIntegrationDashboardElementUniqueness(t *testing.T) {
 			}
 
 			t.Run("create rejects a duplicate element reference", func(t *testing.T) {
-				_, err := client.Resource.Create(ctx, newDashboard("duplicate-ref", map[string]float64{"a": 1}, "a", "a"), metav1.CreateOptions{})
+				_, err := client.Create(ctx, newDashboard("duplicate-ref", map[string]float64{"a": 1}, "a", "a"), metav1.CreateOptions{})
 				requireDuplicate(t, err, "spec.layout.spec.items[1].spec.element.name")
 			})
 
 			t.Run("create rejects two elements that share an id", func(t *testing.T) {
-				_, err := client.Resource.Create(ctx, newDashboard("duplicate-id", map[string]float64{"a": 1, "b": 1}, "a", "b"), metav1.CreateOptions{})
+				_, err := client.Create(ctx, newDashboard("duplicate-id", map[string]float64{"a": 1, "b": 1}, "a", "b"), metav1.CreateOptions{})
 				requireDuplicate(t, err, "spec.elements[b].spec.id")
 			})
 
 			t.Run("update keeps a duplicate that is already stored", func(t *testing.T) {
 				// fieldValidation=Ignore skips validation, which is how such a dashboard could be stored.
-				_, err := client.Resource.Create(ctx, newDashboard("stored-duplicate", map[string]float64{"a": 1, "b": 2}, "a", "a", "b"),
+				_, err := client.Create(ctx, newDashboard("stored-duplicate", map[string]float64{"a": 1, "b": 2}, "a", "a", "b"),
 					metav1.CreateOptions{FieldValidation: metav1.FieldValidationIgnore})
 				require.NoError(t, err)
 
-				stored, err := client.Resource.Get(ctx, "stored-duplicate-"+gvr.Version, metav1.GetOptions{})
+				stored, err := client.Get(ctx, "stored-duplicate-"+gvr.Version, metav1.GetOptions{})
 				require.NoError(t, err)
 				delete(stored.Object, "status")
 				require.NoError(t, unstructured.SetNestedField(stored.Object, "renamed", "spec", "title"))
-				_, err = client.Resource.Update(ctx, stored, metav1.UpdateOptions{})
+				_, err = client.Update(ctx, stored, metav1.UpdateOptions{})
 				require.NoError(t, err)
 
-				stored, err = client.Resource.Get(ctx, "stored-duplicate-"+gvr.Version, metav1.GetOptions{})
+				stored, err = client.Get(ctx, "stored-duplicate-"+gvr.Version, metav1.GetOptions{})
 				require.NoError(t, err)
 				delete(stored.Object, "status")
 				items, _, err := unstructured.NestedSlice(stored.Object, "spec", "layout", "spec", "items")
 				require.NoError(t, err)
 				require.NoError(t, unstructured.SetNestedSlice(stored.Object, append(items, items[2]), "spec", "layout", "spec", "items"))
-				_, err = client.Resource.Update(ctx, stored, metav1.UpdateOptions{})
+				_, err = client.Update(ctx, stored, metav1.UpdateOptions{})
 				requireDuplicate(t, err, "spec.layout.spec.items[3].spec.element.name")
 			})
 		})

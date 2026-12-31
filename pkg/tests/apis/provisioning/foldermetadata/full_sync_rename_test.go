@@ -21,7 +21,8 @@ import (
 // the repository unable to reconcile. This test asserts that both folders
 // relocate cleanly with their UIDs preserved and no stale folders remain.
 func TestIntegrationProvisioning_FullSync_SimultaneousParentAndChildRename(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 	const repo = "folder-simultaneous-rename"
 	const (
 		parentUID = "alpha-folder-uid"
@@ -86,6 +87,7 @@ func TestIntegrationProvisioning_FullSync_SimultaneousParentAndChildRename(t *te
 // path and parent link, and leave no stale folders. Another full sync verifies that
 // the repository continues to reconcile after the rename.
 func TestIntegrationProvisioning_FullSync_RenameNestedSubtree(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name        string
 		servicesDir string
@@ -95,7 +97,7 @@ func TestIntegrationProvisioning_FullSync_RenameNestedSubtree(t *testing.T) {
 		{name: "top folder and nested branches renamed together", servicesDir: "workers", appsDir: "clients"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			helper := sharedHelper(t)
+			helper := newHelper(t)
 			const repo = "folder-rename-nested"
 			servicesPath := "gamma/projects/" + tt.servicesDir
 			appsPath := "gamma/projects/" + tt.appsDir

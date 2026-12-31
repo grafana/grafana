@@ -11,63 +11,49 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 
 	collections "github.com/grafana/grafana/apps/collections/pkg/apis/collections/v1alpha1"
 	dashboardV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	collectionsapi "github.com/grafana/grafana/pkg/registry/apis/collections"
+	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/services/star/starimpl"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
 func TestIntegrationStars(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	// routed runs the same checks with the router serving stars from the
 	// collections app.
 	for _, routed := range []bool{false, true} {
-		var flags []string
-		if routed {
-			flags = append(flags,
-				featuremgmt.FlagGrafanaUseRouterMiddleware,
-				featuremgmt.FlagRouterRegisterCoreAPIs,
-				featuremgmt.FlagApppluginsLoadAppManifest,
-			)
-		}
-
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    false, // required for experimental APIs
-			DisableAnonymous:     true,
-			LocalPluginAPI:       routed,
-			EnableFeatureToggles: flags,
-			Provisioning:         testinfra.FeatureEnabled,
-		})
-		if routed {
-			helper.WaitForCoreApp(collections.APIGroup)
-		}
-
 		t.Run(fmt.Sprintf("test stars (routed:%t)", routed), func(t *testing.T) {
+			t.Parallel()
+			env, org1 := setupStars(t, routed)
 			ctx := t.Context()
-			starsClient := helper.GetResourceClient(apis.ResourceClientArgs{
-				User: helper.Org1.Admin,
+			starsClient := env.GetResourceClient(t, apiserver.ResourceClientArgs{
+				User: org1.Admin,
 				GVR:  collections.StarsResourceInfo.GroupVersionResource(),
 			})
-			starsClientViewer := helper.GetResourceClient(apis.ResourceClientArgs{
-				User: helper.Org1.Viewer,
+			starsClientViewer := env.GetResourceClient(t, apiserver.ResourceClientArgs{
+				User: org1.Viewer,
 				GVR:  collections.StarsResourceInfo.GroupVersionResource(),
 			})
-			dashboardClient := helper.GetResourceClient(apis.ResourceClientArgs{
-				User: helper.Org1.Admin,
+			dashboardClient := env.GetResourceClient(t, apiserver.ResourceClientArgs{
+				User: org1.Admin,
 				GVR:  dashboardV1.DashboardResourceInfo.GroupVersionResource(),
 			})
 
-			adminStarName := "user-" + starsClient.Args.User.Identity.GetIdentifier()
-			client := helper.Org1.Admin.RESTClient(t, &collections.GroupVersion)
+			adminStarName := "user-" + org1.Admin.Identity.GetIdentifier()
+			client := env.RESTClient(t, org1.Admin, &collections.GroupVersion)
 
 			// Without dual write the legacy API no longer reaches this storage.
 			setStar := func(uid string, remove bool) {
@@ -95,8 +81,8 @@ func TestIntegrationStars(t *testing.T) {
 					method = http.MethodDelete
 				}
 				raw := make(map[string]any)
-				legacyResponse := apis.DoRequest(helper, apis.RequestParams{
-					User:   starsClient.Args.User,
+				legacyResponse := apiserver.DoRequest(t, env, apiserver.RequestParams{
+					User:   org1.Admin,
 					Method: method,
 					Path:   "/api/user/stars/dashboard/uid/" + uid,
 				}, &raw)
@@ -105,7 +91,7 @@ func TestIntegrationStars(t *testing.T) {
 
 			// Create 5 dashboards
 			for i := range 5 {
-				_, err := dashboardClient.Resource.Create(t.Context(), &unstructured.Unstructured{
+				_, err := dashboardClient.Create(t.Context(), &unstructured.Unstructured{
 					Object: map[string]any{
 						"apiVersion": dashboardV1.DashboardResourceInfo.GroupVersion().String(),
 						"kind":       "Dashboard",
@@ -121,12 +107,12 @@ func TestIntegrationStars(t *testing.T) {
 				}, metav1.CreateOptions{})
 				require.NoError(t, err)
 			}
-			found, err := dashboardClient.Resource.List(t.Context(), metav1.ListOptions{})
+			found, err := dashboardClient.List(t.Context(), metav1.ListOptions{})
 			require.NoError(t, err)
 			require.Len(t, found.Items, 5, "should be 5 dashboards")
 
 			// List is empty when we start
-			rsp, err := starsClient.Resource.List(ctx, metav1.ListOptions{})
+			rsp, err := starsClient.List(ctx, metav1.ListOptions{})
 			require.NoError(t, err)
 			require.Empty(t, rsp.Items, "no stars saved yet")
 
@@ -134,12 +120,12 @@ func TestIntegrationStars(t *testing.T) {
 			setStar("test-3", false)
 
 			// List values and compare results
-			rsp, err = starsClient.Resource.List(ctx, metav1.ListOptions{})
+			rsp, err = starsClient.List(ctx, metav1.ListOptions{})
 			require.NoError(t, err)
 			stars := typed(t, rsp, &collections.StarsList{})
 
 			require.Len(t, stars.Items, 1, "user stars should exist")
-			require.Equal(t, "user-"+starsClient.Args.User.Identity.GetIdentifier(),
+			require.Equal(t, "user-"+org1.Admin.Identity.GetIdentifier(),
 				stars.Items[0].GetName(), "star resource for user")
 			resources := stars.Items[0].Spec.Resource
 			require.Len(t, resources, 1)
@@ -150,7 +136,7 @@ func TestIntegrationStars(t *testing.T) {
 			// Remove one star
 			setStar("test-3", true)
 
-			rspObj, err := starsClient.Resource.Get(ctx, adminStarName, metav1.GetOptions{})
+			rspObj, err := starsClient.Get(ctx, adminStarName, metav1.GetOptions{})
 			require.NoError(t, err)
 
 			after := typed(t, rspObj, &collections.Stars{})
@@ -161,7 +147,7 @@ func TestIntegrationStars(t *testing.T) {
 			require.Equal(t, []string{"test-2"}, resources[0].Names)
 
 			// Change stars via k8s update
-			rspObj, err = starsClient.Resource.Update(ctx, &unstructured.Unstructured{
+			rspObj, err = starsClient.Update(ctx, &unstructured.Unstructured{
 				Object: map[string]any{
 					"apiVersion": collections.GroupVersion.String(),
 					"kind":       "Stars",
@@ -198,7 +184,7 @@ func TestIntegrationStars(t *testing.T) {
 				"update", "dashboard.grafana.app", "Dashboard", "xxx").Do(ctx)
 			require.NoError(t, res.Error())
 
-			rspObj, err = starsClient.Resource.Get(ctx, adminStarName, metav1.GetOptions{})
+			rspObj, err = starsClient.Get(ctx, adminStarName, metav1.GetOptions{})
 			require.NoError(t, err)
 
 			after = typed(t, rspObj, &collections.Stars{})
@@ -224,17 +210,17 @@ func TestIntegrationStars(t *testing.T) {
 				}`, string(jj))
 
 			// Viewer does not have any stars
-			rsp, err = starsClientViewer.Resource.List(ctx, metav1.ListOptions{})
+			rsp, err = starsClientViewer.List(ctx, metav1.ListOptions{})
 			require.NoError(t, err)
 			require.Empty(t, rsp.Items, "expect empty list")
 
 			// Not allowed to see another user's stars
-			rspObj, err = starsClientViewer.Resource.Get(ctx, "user-"+starsClient.Args.User.Identity.GetIdentifier(), metav1.GetOptions{})
+			rspObj, err = starsClientViewer.Get(ctx, "user-"+org1.Admin.Identity.GetIdentifier(), metav1.GetOptions{})
 			require.Error(t, err)
 			require.Nil(t, rspObj)
 
 			// An org admin can star a dashboard on behalf of another user
-			viewerStarName := "user-" + starsClientViewer.Args.User.Identity.GetIdentifier()
+			viewerStarName := "user-" + org1.Viewer.Identity.GetIdentifier()
 			res = client.Put().AbsPath("apis", "collections.grafana.app", "v1alpha1",
 				"namespaces", "default",
 				"stars", viewerStarName,
@@ -242,14 +228,14 @@ func TestIntegrationStars(t *testing.T) {
 			require.NoError(t, res.Error(), "org admin can star for another user")
 
 			// The star landed on the target user's stars object, not the admin's
-			rspObj, err = starsClientViewer.Resource.Get(ctx, viewerStarName, metav1.GetOptions{})
+			rspObj, err = starsClientViewer.Get(ctx, viewerStarName, metav1.GetOptions{})
 			require.NoError(t, err)
 			viewerStars := typed(t, rspObj, &collections.Stars{})
 			require.Len(t, viewerStars.Spec.Resource, 1)
 			require.Contains(t, viewerStars.Spec.Resource[0].Names, "test-2")
 
 			// A non-admin still cannot star on behalf of another user
-			viewerClient := helper.Org1.Viewer.RESTClient(t, &collections.GroupVersion)
+			viewerClient := env.RESTClient(t, org1.Viewer, &collections.GroupVersion)
 			res = viewerClient.Put().AbsPath("apis", "collections.grafana.app", "v1alpha1",
 				"namespaces", "default",
 				"stars", adminStarName,
@@ -271,45 +257,29 @@ func TestIntegrationStars(t *testing.T) {
 // step. A collection-level create may only use the user's own name.
 func TestIntegrationStarsUpsert(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	for _, routed := range []bool{false, true} {
-		var flags []string
-		if routed {
-			flags = append(flags,
-				featuremgmt.FlagGrafanaUseRouterMiddleware,
-				featuremgmt.FlagRouterRegisterCoreAPIs,
-				featuremgmt.FlagApppluginsLoadAppManifest,
-			)
-		}
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    false,
-			DisableAnonymous:     true,
-			LocalPluginAPI:       routed,
-			EnableFeatureToggles: flags,
-			Provisioning:         testinfra.FeatureEnabled,
-		})
-		if routed {
-			helper.WaitForCoreApp(collections.APIGroup)
-		}
-
 		t.Run(fmt.Sprintf("upsert stars (routed:%t)", routed), func(t *testing.T) {
+			t.Parallel()
+			env, org1 := setupStars(t, routed)
 			ctx := t.Context()
 			gvr := collections.StarsResourceInfo.GroupVersionResource()
-			viewer := helper.Org1.Viewer
-			editor := helper.Org1.Editor
-			viewerStars := helper.GetResourceClient(apis.ResourceClientArgs{User: viewer, GVR: gvr})
-			editorStars := helper.GetResourceClient(apis.ResourceClientArgs{User: editor, GVR: gvr})
+			viewer := org1.Viewer
+			editor := org1.Editor
+			viewerStars := env.GetResourceClient(t, apiserver.ResourceClientArgs{User: viewer, GVR: gvr})
+			editorStars := env.GetResourceClient(t, apiserver.ResourceClientArgs{User: editor, GVR: gvr})
 			viewerName := "user-" + viewer.Identity.GetIdentifier()
 			editorName := "user-" + editor.Identity.GetIdentifier()
-			viewerREST := viewer.RESTClient(t, &collections.GroupVersion)
+			viewerREST := env.RESTClient(t, viewer, &collections.GroupVersion)
 
 			starPath := func(name, op, uid string) []string {
 				return []string{"apis", "collections.grafana.app", "v1alpha1", "namespaces", "default",
 					"stars", name, "update", "dashboard.grafana.app", "Dashboard", uid}
 			}
-			names := func(t *testing.T, c *apis.K8sResourceClient, name string) []string {
+			names := func(t *testing.T, c dynamic.ResourceInterface, name string) []string {
 				t.Helper()
-				obj, err := c.Resource.Get(ctx, name, metav1.GetOptions{})
+				obj, err := c.Get(ctx, name, metav1.GetOptions{})
 				require.NoError(t, err)
 				stars := typed(t, obj, &collections.Stars{})
 				if len(stars.Spec.Resource) == 0 {
@@ -319,7 +289,7 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 			}
 
 			t.Run("a viewer's first star creates their object", func(t *testing.T) {
-				_, err := viewerStars.Resource.Get(ctx, viewerName, metav1.GetOptions{})
+				_, err := viewerStars.Get(ctx, viewerName, metav1.GetOptions{})
 				require.Error(t, err, "nothing stored yet")
 
 				res := viewerREST.Put().AbsPath(starPath(viewerName, "update", "first")...).Do(ctx)
@@ -336,7 +306,7 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 					res := viewerREST.Delete().AbsPath(starPath(viewerName, "update", uid)...).Do(ctx)
 					require.NoError(t, res.Error())
 				}
-				_, err := viewerStars.Resource.Get(ctx, viewerName, metav1.GetOptions{})
+				_, err := viewerStars.Get(ctx, viewerName, metav1.GetOptions{})
 				require.Error(t, err, "object is gone")
 
 				res := viewerREST.Put().AbsPath(starPath(viewerName, "update", "again")...).Do(ctx)
@@ -356,7 +326,7 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 						{"group": "dashboard.grafana.app", "kind": "Dashboard", "names": []string{"a", "b"}},
 					}},
 				}}
-				_, err := editorStars.Resource.Update(ctx, obj, metav1.UpdateOptions{})
+				_, err := editorStars.Update(ctx, obj, metav1.UpdateOptions{})
 				require.NoError(t, err)
 				require.Equal(t, []string{"a", "b"}, names(t, editorStars, editorName))
 
@@ -364,7 +334,7 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 				obj.Object["spec"] = map[string]any{"resource": []map[string]any{
 					{"group": "dashboard.grafana.app", "kind": "Dashboard", "names": []string{"c"}},
 				}}
-				_, err = editorStars.Resource.Update(ctx, obj, metav1.UpdateOptions{})
+				_, err = editorStars.Update(ctx, obj, metav1.UpdateOptions{})
 				require.NoError(t, err)
 				require.Equal(t, []string{"c"}, names(t, editorStars, editorName))
 			})
@@ -378,12 +348,12 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 						{"group": "dashboard.grafana.app", "kind": "Dashboard", "names": []string{"a"}},
 					}},
 				}}
-				_, err := viewerStars.Resource.Update(ctx, other, metav1.UpdateOptions{})
+				_, err := viewerStars.Update(ctx, other, metav1.UpdateOptions{})
 				require.Error(t, err)
 				require.True(t, apierrors.IsForbidden(err), "got %v", err)
 
-				adminStars := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
-				_, err = adminStars.Resource.Get(ctx, "user-someone-else", metav1.GetOptions{})
+				adminStars := env.GetResourceClient(t, apiserver.ResourceClientArgs{User: org1.Admin, GVR: gvr})
+				_, err = adminStars.Get(ctx, "user-someone-else", metav1.GetOptions{})
 				require.True(t, apierrors.IsNotFound(err), "got %v", err)
 			})
 
@@ -402,22 +372,49 @@ func TestIntegrationStarsUpsert(t *testing.T) {
 					}}
 				}
 
-				_, err := viewerStars.Resource.Create(ctx, starsNamed("user-someone-else"), metav1.CreateOptions{})
+				_, err := viewerStars.Create(ctx, starsNamed("user-someone-else"), metav1.CreateOptions{})
 				require.True(t, apierrors.IsInvalid(err), "got %v", err)
 
 				// A generated name is only made after the name is checked.
 				generated := starsNamed("")
 				generated.SetGenerateName("user-")
-				_, err = viewerStars.Resource.Create(ctx, generated, metav1.CreateOptions{})
+				_, err = viewerStars.Create(ctx, generated, metav1.CreateOptions{})
 				require.True(t, apierrors.IsInvalid(err), "got %v", err)
 
-				require.NoError(t, viewerStars.Resource.Delete(ctx, viewerName, metav1.DeleteOptions{}))
-				_, err = viewerStars.Resource.Create(ctx, starsNamed(viewerName), metav1.CreateOptions{})
+				require.NoError(t, viewerStars.Delete(ctx, viewerName, metav1.DeleteOptions{}))
+				_, err = viewerStars.Create(ctx, starsNamed(viewerName), metav1.CreateOptions{})
 				require.NoError(t, err)
 				require.Equal(t, []string{"posted"}, names(t, viewerStars, viewerName))
 			})
 		})
 	}
+}
+
+func setupStars(t *testing.T, routed bool) (*apiserver.Environment, apiserver.OrgUsers) {
+	t.Helper()
+	var flags []string
+	if routed {
+		flags = []string{
+			featuremgmt.FlagGrafanaUseRouterMiddleware,
+			featuremgmt.FlagRouterRegisterCoreAPIs,
+			featuremgmt.FlagApppluginsLoadAppManifest,
+		}
+	}
+	env := apiserver.New(t, apiserver.Options{
+		FeatureFlags: flags,
+		Configure: func(cfg *setting.Cfg) {
+			cfg.Env = setting.Dev
+		},
+		Register: func(env *apiserver.Environment) {
+			env.RegisterDashboards()
+			collectionsapi.RegisterAPIService(env.Cfg, env.Features, env.DB, starimpl.ProvideService(env.DB), env.Users, env.Registrar)
+		},
+	})
+	org1 := env.CreateOrgUsers(t, apiserver.OrgUsersArgs{GrafanaAdmin: true})
+	if routed {
+		env.WaitForRouterGroup(t, org1.Admin, collections.APIGroup, router.SourceCore)
+	}
+	return env, org1
 }
 
 func typed[T any](t *testing.T, obj any, out T) T {

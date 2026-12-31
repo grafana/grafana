@@ -27,6 +27,7 @@ import (
 // A folder-target migration does not run namespace cleanup, so the original
 // unmanaged folders are expected to remain untouched alongside the new ones.
 func TestIntegrationProvisioning_MigrateJob_GenerateNewFolderIDs(t *testing.T) {
+	t.Parallel()
 	readFolderManifest := func(t *testing.T, path string) foldersV1.Folder {
 		t.Helper()
 		data, err := os.ReadFile(path) //nolint:gosec
@@ -36,7 +37,7 @@ func TestIntegrationProvisioning_MigrateJob_GenerateNewFolderIDs(t *testing.T) {
 		return manifest
 	}
 
-	helper := sharedHelper(t)
+	helper := newHelper(t)
 
 	const (
 		repo        = "migrate-newids-repo"

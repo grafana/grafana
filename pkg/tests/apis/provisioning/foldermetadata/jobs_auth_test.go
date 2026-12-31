@@ -12,7 +12,8 @@ import (
 )
 
 func TestIntegrationProvisioning_JobsAuthorization(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repo = "jobs-auth-test"
 	testRepo := common.TestRepo{

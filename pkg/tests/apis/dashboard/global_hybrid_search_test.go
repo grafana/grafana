@@ -18,36 +18,41 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	searchV0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
+	playlistapi "github.com/grafana/grafana/pkg/registry/apps/playlist"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationGlobalHybridSearch(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationGlobalHybridSearch)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runWithDashboardFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationGlobalHybridSearch)
 }
 
-func testIntegrationGlobalHybridSearch(t *testing.T) {
+func testIntegrationGlobalHybridSearch(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	t.Setenv(setting.EnvKey("unified_storage", "hybrid_search_default_resources"), "dashboard.grafana.app/dashboards,folder.grafana.app/folders")
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:        true,
-		DisableAnonymous:         true,
-		APIServerStorageType:     "unified",
-		EnableGlobalHybridSearch: true,
-		EnableGlobalSearch:       false,
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
-			"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Register: func(env *apiserver.Environment) {
+			installer, err := playlistapi.RegisterAppInstaller(env.Cfg, env.Permissions, env.AccessClient)
+			require.NoError(t, err)
+			env.Registrar.RegisterAppInstaller(installer)
 		},
-	})
-	defer helper.Shutdown()
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.HybridSearchDefaultResources = []string{"dashboard.grafana.app/dashboards", "folder.grafana.app/folders"}
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+				"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+			}
+			cfg.Raw.Section("grafana-apiserver").Key("enable_global_hybrid_api").SetValue("true")
+		},
+	}).withSecondOrg(t)
 
 	ctx := t.Context()
 	gvr := schema.GroupVersionResource{Group: dashboardV1.GROUP, Version: dashboardV1.VERSION, Resource: "dashboards"}
-	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 	viewerID, err := identity.UserIdentifier(helper.Org1.Viewer.Identity.GetID())
 	require.NoError(t, err)
 	for _, name := range []string{"hybrid-visible", "hybrid-hidden"} {
@@ -65,7 +70,7 @@ func testIntegrationGlobalHybridSearch(t *testing.T) {
 		obj.SetKind("Dashboard")
 		obj.SetName(name)
 		obj.SetAnnotations(map[string]string{utils.AnnoKeyFolder: name})
-		_, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		_, err := client.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
 	}
 
@@ -80,7 +85,7 @@ func testIntegrationGlobalHybridSearch(t *testing.T) {
 	path := fmt.Sprintf("/apis/search.grafana.app/v0alpha1/namespaces/%s/global/search/hybrid", namespace)
 	for _, tc := range []struct {
 		name               string
-		user               apis.User
+		user               apiserver.User
 		want               []string
 		wantDashboardsOnly []string
 	}{
@@ -131,7 +136,7 @@ func testIntegrationGlobalHybridSearch(t *testing.T) {
 		playlists := searchV0.HybridSearchResource{Group: "playlist.grafana.app", Resource: "playlists"}
 		for _, version := range []string{"v0alpha1", "v1"} {
 			resourcePath := fmt.Sprintf("/apis/%s/%s/namespaces/%s/playlists", playlists.Group, version, namespace)
-			list := apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Admin, Path: resourcePath}, &unstructured.UnstructuredList{})
+			list := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: helper.Org1.Admin, Path: resourcePath}, &unstructured.UnstructuredList{})
 			require.Equal(t, http.StatusOK, list.Response.StatusCode, string(list.Body))
 			response := postHybridSearch(t, helper, helper.Org1.Admin, resourcePath+"/search/hybrid", searchV0.HybridSearchQuery{Query: query.Query})
 			assert.Equal(t, http.StatusNotFound, response.Response.StatusCode, string(response.Body))
@@ -149,7 +154,7 @@ func testIntegrationGlobalHybridSearch(t *testing.T) {
 		}
 	})
 	t.Run("global lexical endpoint remains disabled", func(t *testing.T) {
-		response := apis.DoRequest(helper, apis.RequestParams{
+		response := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User: helper.Org1.Admin, Method: http.MethodPost,
 			Path: fmt.Sprintf("/apis/search.grafana.app/v0alpha1/namespaces/%s/global/search", namespace),
 			Body: []byte(`{}`),
@@ -160,23 +165,21 @@ func testIntegrationGlobalHybridSearch(t *testing.T) {
 
 func TestIntegrationGlobalHybridSearchDisabled(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	for _, enableGlobalHybrid := range []bool{false, true} {
 		t.Run(fmt.Sprintf("enable_global_hybrid_api=%t", enableGlobalHybrid), func(t *testing.T) {
-			if enableGlobalHybrid {
-				t.Setenv(setting.EnvKey("grafana-apiserver", "enable_hybrid_api"), "false")
-			}
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				AppModeProduction:        true,
-				DisableAnonymous:         true,
-				APIServerStorageType:     "unified",
-				EnableGlobalHybridSearch: enableGlobalHybrid,
-				EnableGlobalSearch:       true,
+			helper := newDashboardEnvironment(t, apiserver.Options{
+				Configure: func(cfg *setting.Cfg) {
+					cfg.Raw.Section("grafana-apiserver").Key("enable_global_hybrid_api").SetValue("false")
+					cfg.Raw.Section("grafana-apiserver").Key("enable_global_search_api").SetValue("true")
+					cfg.GlobalSearchIndexEnabled = true
+				},
 			})
-			defer helper.Shutdown()
+
 			path := fmt.Sprintf("/apis/search.grafana.app/v0alpha1/namespaces/%s/global/search", helper.Org1.Admin.Identity.GetNamespace())
 			response := postHybridSearch(t, helper, helper.Org1.Admin, path+"/hybrid", searchV0.HybridSearchQuery{Query: "saturation"})
 			assert.Equal(t, http.StatusNotFound, response.Response.StatusCode, string(response.Body))
-			openapi := apis.DoRequest(helper, apis.RequestParams{
+			openapi := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User: helper.Org1.Admin, Path: "/openapi/v3/apis/search.grafana.app/v0alpha1",
 			}, &spec3.OpenAPI{})
 			require.Equal(t, http.StatusOK, openapi.Response.StatusCode, string(openapi.Body))
@@ -186,20 +189,20 @@ func TestIntegrationGlobalHybridSearchDisabled(t *testing.T) {
 			assert.Contains(t, openapi.Result.Paths.Paths, schemaPath)
 			assert.NotContains(t, openapi.Result.Paths.Paths, schemaPath+"/hybrid")
 			// A malformed request proves the existing lexical handler remains mounted.
-			lexical := apis.DoRequest(helper, apis.RequestParams{
+			lexical := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User: helper.Org1.Admin, Method: http.MethodPost, Path: path,
-				Body: []byte("{"), ContentType: "application/json",
+				Body: []byte("{"),
 			}, &metav1.Status{})
 			assert.Equal(t, http.StatusBadRequest, lexical.Response.StatusCode, string(lexical.Body))
 		})
 	}
 }
 
-func postHybridSearch(t *testing.T, helper *apis.K8sTestHelper, user apis.User, path string, query searchV0.HybridSearchQuery) apis.K8sResponse[searchV0.HybridSearchResults] {
+func postHybridSearch(t *testing.T, helper *dashboardEnvironment, user apiserver.User, path string, query searchV0.HybridSearchQuery) apiserver.Response[searchV0.HybridSearchResults] {
 	t.Helper()
 	query.APIVersion = searchV0.APIVERSION
 	query.Kind = searchV0.KindHybridSearchQuery
 	body, err := json.Marshal(query)
 	require.NoError(t, err)
-	return apis.DoRequest(helper, apis.RequestParams{User: user, Method: http.MethodPost, Path: path, Body: body}, &searchV0.HybridSearchResults{})
+	return apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: user, Method: http.MethodPost, Path: path, Body: body}, &searchV0.HybridSearchResults{})
 }

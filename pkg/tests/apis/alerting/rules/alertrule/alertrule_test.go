@@ -22,32 +22,31 @@ import (
 
 	prom_model "github.com/prometheus/common/model"
 
+	alertingnotifications "github.com/grafana/grafana/pkg/registry/apps/alerting/notifications"
 	rulescommon "github.com/grafana/grafana/pkg/registry/apps/alerting/rules/common"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
-
-	"github.com/grafana/grafana/pkg/tests/apis"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -137,15 +136,16 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 // Access control is primarily handled in the service layer, so this test focuses on basic CRUD operations
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
 	// Test with admin user for basic functionality
-	adminClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	adminClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -219,14 +219,15 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 func TestIntegrationCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	adminClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	adminClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	baseGen := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -481,14 +482,15 @@ func TestIntegrationCRUD(t *testing.T) {
 
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	adminClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	adminClient := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -558,10 +560,11 @@ func TestIntegrationPatch(t *testing.T) {
 
 func TestIntegrationBasicAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 	t.Run("should be able to list rules", func(t *testing.T) {
 		list, err := client.List(ctx, v1.ListOptions{})
@@ -580,14 +583,15 @@ func TestIntegrationBasicAPI(t *testing.T) {
 
 func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
 
 	// Prepare two folders for label sync update scenario
-	common.CreateTestFolder(t, helper, "test-folder-a")
-	common.CreateTestFolder(t, helper, "test-folder-b")
+	helper.CreateTestFolder(t, "test-folder-a")
+	helper.CreateTestFolder(t, "test-folder-b")
 
 	baseGen := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -747,15 +751,22 @@ func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 
 func TestIntegrationNotificationSettings(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{
+		Register: func(env *apiserver.Environment) {
+			app, err := alertingnotifications.RegisterAppInstaller(env.Cfg, env.HTTPServer.AlertNG)
+			require.NoError(t, err)
+			env.Registrar.RegisterAppInstaller(app)
+		},
+	})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	// Create a named routing tree so NamedRoutingTree notification settings can reference it.
-	routingTreeClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	routingTreeClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	testTree := &v1beta1.RoutingTree{
@@ -880,7 +891,7 @@ func TestIntegrationNotificationSettings(t *testing.T) {
 			},
 		}
 
-		unstructuredClient := helper.GetResourceClient(apis.ResourceClientArgs{
+		unstructuredClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: "default",
 			GVR: schema.GroupVersionResource{
@@ -890,7 +901,7 @@ func TestIntegrationNotificationSettings(t *testing.T) {
 			},
 		})
 
-		created, err := unstructuredClient.Resource.Create(ctx, unstructuredRule, v1.CreateOptions{})
+		created, err := unstructuredClient.Create(ctx, unstructuredRule, v1.CreateOptions{})
 		defer func() {
 			_ = client.Delete(ctx, created.GetName(), v1.DeleteOptions{})
 		}()
@@ -1047,12 +1058,13 @@ func TestIntegrationNotificationSettings(t *testing.T) {
 
 func TestIntegrationList(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
-	viewerClient := common.NewAlertRuleClient(t, helper.Org1.Viewer)
-	folderlessReader := helper.CreateUser("folderless-rule-reader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
+	viewerClient := helper.AlertRuleClient(t, helper.Org1.Viewer)
+	folderlessReader := helper.CreateUser(t, "folderless-rule-reader", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions:           []string{accesscontrol.ActionAlertingRuleRead},
 			Resource:          "folders",
@@ -1060,10 +1072,10 @@ func TestIntegrationList(t *testing.T) {
 			ResourceAttribute: "uid",
 		},
 	})
-	folderlessReaderClient := common.NewAlertRuleClient(t, folderlessReader)
+	folderlessReaderClient := helper.AlertRuleClient(t, folderlessReader)
 
-	common.CreateTestFolder(t, helper, "folder-alpha")
-	common.CreateTestFolder(t, helper, "folder-beta")
+	helper.CreateTestFolder(t, "folder-alpha")
+	helper.CreateTestFolder(t, "folder-beta")
 
 	makeRule := func(folder string) *v0alpha1.AlertRule {
 		rule := ngmodels.RuleGen.With(
@@ -1157,15 +1169,16 @@ func TestIntegrationList(t *testing.T) {
 
 func TestIntegrationDeleteCollection(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
-	viewerClient := common.NewAlertRuleClient(t, helper.Org1.Viewer)
-	recordingClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
+	viewerClient := helper.AlertRuleClient(t, helper.Org1.Viewer)
+	recordingClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "dc-folder-alpha")
-	common.CreateTestFolder(t, helper, "dc-folder-beta")
+	helper.CreateTestFolder(t, "dc-folder-alpha")
+	helper.CreateTestFolder(t, "dc-folder-beta")
 
 	makeRule := func(folder string) *v0alpha1.AlertRule {
 		rule := ngmodels.RuleGen.With(
@@ -1275,7 +1288,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 		pageSize := rulescommon.DeleteCollectionPageSize
 		rulescommon.DeleteCollectionPageSize = 1
 		t.Cleanup(func() { rulescommon.DeleteCollectionPageSize = pageSize })
-		common.CreateTestFolder(t, helper, "dc-folder-gamma")
+		helper.CreateTestFolder(t, "dc-folder-gamma")
 		for range 3 {
 			created, err := client.Create(ctx, makeRule("dc-folder-gamma"), v1.CreateOptions{})
 			require.NoError(t, err)
@@ -1318,12 +1331,13 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 
 func TestIntegrationListWithFieldSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "fs-folder")
+	helper.CreateTestFolder(t, "fs-folder")
 
 	baseRule := func(folder string) *v0alpha1.AlertRule {
 		rule := ngmodels.RuleGen.With(
@@ -1660,14 +1674,21 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 
 func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
-	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
+	helper := common.NewEnvironment(t, apiserver.Options{
+		Register: func(env *apiserver.Environment) {
+			app, err := alertingnotifications.RegisterAppInstaller(env.Cfg, env.HTTPServer.AlertNG)
+			require.NoError(t, err)
+			env.Registrar.RegisterAppInstaller(app)
+		},
+	})
+	client := helper.AlertRuleClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "rt-fs-folder")
+	helper.CreateTestFolder(t, "rt-fs-folder")
 
-	routingTreeClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	routingTreeClient, err := v1beta1.NewRoutingTreeClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 	matchTree := &v1beta1.RoutingTree{
 		ObjectMeta: v1.ObjectMeta{
@@ -1840,13 +1861,14 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 // spec-less object — which is exactly why the syncer sends the full object.)
 func TestIntegrationAlertRuleStatusSubresource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	client, err := v0alpha1.NewAlertRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	client, err := v0alpha1.NewAlertRuleClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),

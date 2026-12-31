@@ -16,103 +16,128 @@ const DefaultCacheTTL = time.Minute
 
 // Initialize provides the migrator singleton with required dependencies and builds the map of migrations.
 func Initialize(dsIndexProvider schemaversion.DataSourceIndexProvider, leIndexProvider schemaversion.LibraryElementIndexProvider, cacheTTL time.Duration) {
-	migratorInstance.init(dsIndexProvider, leIndexProvider, cacheTTL)
+	initializeDefault(func() *Migrator {
+		return NewMigrator(dsIndexProvider, leIndexProvider, cacheTTL)
+	})
+}
+
+// SetDefault initializes the package-level conversion functions with this migrator.
+// The first initialization wins.
+func (m *Migrator) SetDefault() {
+	initializeDefault(func() *Migrator { return m })
+}
+
+func initializeDefault(newMigrator func() *Migrator) {
+	initOnce.Do(func() {
+		migratorInstance = newMigrator()
+		close(ready)
+	})
 }
 
 // GetDataSourceIndexProvider returns the datasource index provider instance that was initialized.
 func GetDataSourceIndexProvider() schemaversion.DataSourceIndexProvider {
 	// Wait for initialization to complete
-	<-migratorInstance.ready
+	<-ready
 	return migratorInstance.dsIndexProvider
 }
 
 // GetLibraryElementIndexProvider returns the library element index provider instance that was initialized.
 func GetLibraryElementIndexProvider() schemaversion.LibraryElementIndexProvider {
 	// Wait for initialization to complete
-	<-migratorInstance.ready
+	<-ready
 	return migratorInstance.leIndexProvider
 }
 
 // ResetForTesting resets the migrator singleton for testing purposes.
 func ResetForTesting() {
-	migratorInstance = &migrator{
-		migrations:      map[int]schemaversion.SchemaVersionMigrationFunc{},
-		ready:           make(chan struct{}),
-		dsIndexProvider: nil,
-		leIndexProvider: nil,
-	}
+	migratorInstance = nil
+	ready = make(chan struct{})
 	initOnce = sync.Once{}
 }
 
 // PreloadCache preloads the datasource and library element caches for the given namespaces.
 func PreloadCache(ctx context.Context, nsInfos []types.NamespaceInfo) {
 	// Wait for initialization to complete
-	<-migratorInstance.ready
+	<-ready
 
-	// Try to preload datasource cache
-	if preloadable, ok := migratorInstance.dsIndexProvider.(schemaversion.PreloadableCache); ok {
-		preloadable.Preload(ctx, nsInfos)
-	}
-
-	// Try to preload library element cache
-	if preloadable, ok := migratorInstance.leIndexProvider.(schemaversion.PreloadableCache); ok {
-		preloadable.Preload(ctx, nsInfos)
-	}
+	migratorInstance.PreloadCache(ctx, nsInfos)
 }
 
 // PreloadCacheInBackground starts a goroutine that preloads the caches for the given namespaces.
 func PreloadCacheInBackground(nsInfos []types.NamespaceInfo) {
+	<-ready
+	migratorInstance.PreloadCacheInBackground(nsInfos)
+}
+
+// PreloadCacheInBackground warms this migrator’s caches in a goroutine.
+func (m *Migrator) PreloadCacheInBackground(nsInfos []types.NamespaceInfo) {
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
 				logging.DefaultLogger.Error("panic during cache preloading", "error", r)
 			}
 		}()
-		PreloadCache(context.Background(), nsInfos)
+		m.PreloadCache(context.Background(), nsInfos)
 	}()
 }
 
 // Migrate migrates the given dashboard to the target version.
 // This will block until the migrator is initialized.
 func Migrate(ctx context.Context, dash map[string]interface{}, targetVersion int) error {
-	return migratorInstance.migrate(ctx, dash, targetVersion)
+	if dash == nil {
+		return schemaversion.NewMigrationError("dashboard is nil", 0, targetVersion, "")
+	}
+	<-ready
+	return migratorInstance.Migrate(ctx, dash, targetVersion)
 }
 
 var (
-	migratorInstance = &migrator{
-		migrations: map[int]schemaversion.SchemaVersionMigrationFunc{},
-		ready:      make(chan struct{}),
-	}
-	initOnce sync.Once
+	migratorInstance *Migrator
+	ready            = make(chan struct{})
+	initOnce         sync.Once
 )
 
-type migrator struct {
-	ready           chan struct{}
+// Migrator owns the providers and schema migrations for one dashboard server.
+type Migrator struct {
 	migrations      map[int]schemaversion.SchemaVersionMigrationFunc
 	dsIndexProvider schemaversion.DataSourceIndexProvider
 	leIndexProvider schemaversion.LibraryElementIndexProvider
 }
 
-func (m *migrator) init(dsIndexProvider schemaversion.DataSourceIndexProvider, leIndexProvider schemaversion.LibraryElementIndexProvider, cacheTTL time.Duration) {
-	initOnce.Do(func() {
-		// Wrap the provider with org-aware TTL caching for all conversions.
-		// This prevents repeated DB queries across multiple conversion calls while allowing
-		// the cache to refresh periodically, making it suitable for long-lived singleton usage.
-		m.dsIndexProvider = schemaversion.WrapIndexProviderWithCache(dsIndexProvider, cacheTTL)
-		// Wrap library element provider with caching as well
-		m.leIndexProvider = schemaversion.WrapLibraryElementProviderWithCache(leIndexProvider, cacheTTL)
-		m.migrations = schemaversion.GetMigrations(m.dsIndexProvider, m.leIndexProvider)
-		close(m.ready)
-	})
+func NewMigrator(dsIndexProvider schemaversion.DataSourceIndexProvider, leIndexProvider schemaversion.LibraryElementIndexProvider, cacheTTL time.Duration) *Migrator {
+	dsIndexProvider = schemaversion.WrapIndexProviderWithCache(dsIndexProvider, cacheTTL)
+	leIndexProvider = schemaversion.WrapLibraryElementProviderWithCache(leIndexProvider, cacheTTL)
+	return &Migrator{
+		migrations:      schemaversion.GetMigrations(dsIndexProvider, leIndexProvider),
+		dsIndexProvider: dsIndexProvider,
+		leIndexProvider: leIndexProvider,
+	}
 }
 
-func (m *migrator) migrate(ctx context.Context, dash map[string]interface{}, targetVersion int) error {
+func (m *Migrator) DataSourceIndexProvider() schemaversion.DataSourceIndexProvider {
+	return m.dsIndexProvider
+}
+
+func (m *Migrator) LibraryElementIndexProvider() schemaversion.LibraryElementIndexProvider {
+	return m.leIndexProvider
+}
+
+func (m *Migrator) PreloadCache(ctx context.Context, nsInfos []types.NamespaceInfo) {
+	// Try to preload datasource cache
+	if preloadable, ok := m.dsIndexProvider.(schemaversion.PreloadableCache); ok {
+		preloadable.Preload(ctx, nsInfos)
+	}
+
+	// Try to preload library element cache
+	if preloadable, ok := m.leIndexProvider.(schemaversion.PreloadableCache); ok {
+		preloadable.Preload(ctx, nsInfos)
+	}
+}
+
+func (m *Migrator) Migrate(ctx context.Context, dash map[string]interface{}, targetVersion int) error {
 	if dash == nil {
 		return schemaversion.NewMigrationError("dashboard is nil", 0, targetVersion, "")
 	}
-
-	// wait for the migrator to be initialized
-	<-m.ready
 
 	// 0. Clean up dashboard properties that frontend never includes in save model
 	// These properties are added by backend but frontend filters them out

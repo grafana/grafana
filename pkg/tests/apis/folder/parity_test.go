@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 
 	foldersV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/api/dtos"
@@ -21,8 +22,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -32,6 +32,7 @@ import (
 // close the gap.
 func TestIntegrationFolderAPIParity(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	if !db.IsTestDbSQLite() {
 		t.Skip("only run on sqlite for now")
@@ -100,20 +101,15 @@ func TestIntegrationFolderAPIParity(t *testing.T) {
 			assertMoveParity(t, f, f.rbacEditorOnA, "parityA1", "parityB", http.StatusForbidden)
 		})
 		t.Run("editor cannot gain admin by moving a folder under an administered parent", func(t *testing.T) {
-			target := FolderDefinition{
-				Name:    "parity-move-target",
-				Creator: f.helper.Org1.Admin,
-				Permissions: []FolderPermission{{
-					Permission: "Edit",
-					User:       f.helper.Org1.Editor,
-				}},
-			}
-			target.CreateWithLegacyAPI(t, f.helper, "")
-			attacker := FolderDefinition{
-				Name:    "parity-move-attacker",
-				Creator: f.helper.Org1.Editor,
-			}
-			attacker.CreateWithLegacyAPI(t, f.helper, "")
+			createTestFolder(t, f.helper, f.helper.Org1.Admin, "parity-move-target", "parity-move-target", "")
+			grant := apiserver.DoRequest(t, f.helper.Environment, apiserver.RequestParams{
+				User:   f.helper.Org1.Admin,
+				Method: http.MethodPost,
+				Path:   "/api/access-control/folders/parity-move-target/users/" + f.helper.Org1.Editor.Identity.GetIdentifier(),
+				Body:   []byte(`{"permission":"Edit"}`),
+			}, &json.RawMessage{})
+			require.Equal(t, http.StatusOK, grant.Response.StatusCode, string(grant.Body))
+			createTestFolder(t, f.helper, f.helper.Org1.Editor, "parity-move-attacker", "parity-move-attacker", "")
 
 			targetPermissionsStatus, _ := f.legacyGet(t, f.helper.Org1.Editor, "/api/folders/parity-move-target/permissions", nil)
 			require.Equal(t, http.StatusForbidden, targetPermissionsStatus)
@@ -152,23 +148,20 @@ func TestIntegrationFolderAPIParity(t *testing.T) {
 //	└── parityB
 //	    ├── parityB1 … parityB5
 type parityFixture struct {
-	helper           *apis.K8sTestHelper
-	adminK8s         *apis.K8sResourceClient
-	rbacEditorOnA    apis.User
-	dashCreatorOnB   apis.User
-	folderWriterOnB1 apis.User
+	helper           *folderEnvironment
+	adminK8s         dynamic.ResourceInterface
+	rbacEditorOnA    apiserver.User
+	dashCreatorOnB   apiserver.User
+	folderWriterOnB1 apiserver.User
+	serviceAccount   apiserver.User
 }
 
 func newParityFixture(t *testing.T) *parityFixture {
 	t.Helper()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-	})
+	helper := newFolderEnvironment(t, apiserver.Options{})
 
-	adminK8s := helper.GetResourceClient(apis.ResourceClientArgs{
+	adminK8s := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -180,7 +173,7 @@ func newParityFixture(t *testing.T) *parityFixture {
 			"parentUid": parentUID,
 		})
 		require.NoError(t, err)
-		res := apis.DoRequest(helper, apis.RequestParams{
+		res := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   helper.Org1.Admin,
 			Method: http.MethodPost,
 			Path:   "/api/folders",
@@ -203,8 +196,8 @@ func newParityFixture(t *testing.T) *parityFixture {
 
 	// Keep the basic role at None so the scoped grant is the user's only access;
 	// RoleEditor would also grant access to the unrestricted parityB destination.
-	rbacEditorOnA := helper.CreateUser(
-		"parity-elevated-A", apis.Org1,
+	rbacEditorOnA := helper.createUser(t,
+		"parity-elevated-A", helper.Org1.OrgID,
 		org.RoleNone,
 		[]resourcepermissions.SetResourcePermissionCommand{{
 			Actions:           []string{folder.ActionFoldersRead, folder.ActionFoldersWrite},
@@ -218,8 +211,8 @@ func newParityFixture(t *testing.T) *parityFixture {
 	// directly at folder scope, deliberately without folders:write. Basic role None
 	// so the grant below is the only source of permissions.
 	dashCreatorBName := "parity-dash-creator-B"
-	dashCreatorOnB := helper.CreateUser(
-		dashCreatorBName, apis.Org1,
+	dashCreatorOnB := helper.createUser(t,
+		dashCreatorBName, helper.Org1.OrgID,
 		org.RoleNone,
 		[]resourcepermissions.SetResourcePermissionCommand{{
 			Actions: []string{
@@ -237,8 +230,8 @@ func newParityFixture(t *testing.T) *parityFixture {
 
 	// The inverse shape: folder edit rights without any dashboard actions.
 	folderWriterB1Name := "parity-folder-writer-B1"
-	folderWriterOnB1 := helper.CreateUser(
-		folderWriterB1Name, apis.Org1,
+	folderWriterOnB1 := helper.createUser(t,
+		folderWriterB1Name, helper.Org1.OrgID,
 		org.RoleNone,
 		[]resourcepermissions.SetResourcePermissionCommand{{
 			Actions:           []string{folder.ActionFoldersRead, folder.ActionFoldersWrite},
@@ -254,16 +247,17 @@ func newParityFixture(t *testing.T) *parityFixture {
 		rbacEditorOnA:    rbacEditorOnA,
 		dashCreatorOnB:   dashCreatorOnB,
 		folderWriterOnB1: folderWriterOnB1,
+		serviceAccount:   helper.createAdminServiceAccount(t, helper.Org1.Admin),
 	}
 }
 
 func (f *parityFixture) namespace() string {
-	return f.helper.Namespacer(f.helper.Org1.Admin.Identity.GetOrgID())
+	return f.helper.Org1.Admin.Identity.Namespace
 }
 
-func (f *parityFixture) legacyGet(t *testing.T, user apis.User, path string, out any) (int, []byte) {
+func (f *parityFixture) legacyGet(t *testing.T, user apiserver.User, path string, out any) (int, []byte) {
 	t.Helper()
-	rsp := apis.DoRequest(f.helper, apis.RequestParams{
+	rsp := apiserver.DoRequest(t, f.helper.Environment, apiserver.RequestParams{
 		User:   user,
 		Method: http.MethodGet,
 		Path:   path,
@@ -276,11 +270,11 @@ func (f *parityFixture) legacyGet(t *testing.T, user apis.User, path string, out
 	return rsp.Response.StatusCode, rsp.Body
 }
 
-func (f *parityFixture) k8sGetSubresource(t *testing.T, user apis.User, uid, sub string) (int, []byte) {
+func (f *parityFixture) k8sGetSubresource(t *testing.T, user apiserver.User, uid, sub string) (int, []byte) {
 	t.Helper()
 	path := fmt.Sprintf("/apis/%s/%s/namespaces/%s/folders/%s/%s",
 		foldersV1.GROUP, foldersV1.VERSION, f.namespace(), uid, sub)
-	rsp := apis.DoRequest(f.helper, apis.RequestParams{
+	rsp := apiserver.DoRequest(t, f.helper.Environment, apiserver.RequestParams{
 		User:   user,
 		Method: http.MethodGet,
 		Path:   path,
@@ -363,7 +357,7 @@ func sortedActions(m map[string]bool) []string {
 // Assertions — each verifies one slice of parity between the two APIs.
 // ---------------------------------------------------------------------------
 
-func assertGetFolderParity(t *testing.T, f *parityFixture, user apis.User, uid string) {
+func assertGetFolderParity(t *testing.T, f *parityFixture, user apiserver.User, uid string) {
 	t.Helper()
 
 	legacy := &dtos.Folder{}
@@ -371,8 +365,8 @@ func assertGetFolderParity(t *testing.T, f *parityFixture, user apis.User, uid s
 	require.Equal(t, http.StatusOK, statuscode,
 		"legacy GET %s as %s: %s", uid, user.Identity.GetLogin(), body)
 
-	client := f.helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvr})
-	k8s, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
+	client := f.helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: user, GVR: gvr})
+	k8s, err := client.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err, "k8s GET %s as %s", uid, user.Identity.GetLogin())
 
 	want := projectLegacyFolder(legacy)
@@ -382,7 +376,7 @@ func assertGetFolderParity(t *testing.T, f *parityFixture, user apis.User, uid s
 	}
 }
 
-func assertAccessParity(t *testing.T, f *parityFixture, user apis.User, uid string) {
+func assertAccessParity(t *testing.T, f *parityFixture, user apiserver.User, uid string) {
 	t.Helper()
 
 	legacy := &dtos.Folder{}
@@ -417,7 +411,7 @@ func assertNumericIDLabelParity(t *testing.T, f *parityFixture, uid string) {
 	require.Equal(t, http.StatusOK, statuscode, body)
 	require.Equal(t, uid, byID.UID, "legacy /folders/id/{id} should round-trip to the same uid")
 
-	k8s, err := f.adminK8s.Resource.Get(t.Context(), uid, metav1.GetOptions{})
+	k8s, err := f.adminK8s.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Equal(t,
 		fmt.Sprintf("%d", legacy.ID), //nolint:staticcheck
@@ -429,7 +423,7 @@ func assertNumericIDLabelParity(t *testing.T, f *parityFixture, uid string) {
 // assertMoveParity verifies legacy and k8s return the same HTTP status for
 // the same move. On success it restores the original parent so the next
 // assertion starts from the same state.
-func assertMoveParity(t *testing.T, f *parityFixture, user apis.User, uid, newParent string, expectStatus int) {
+func assertMoveParity(t *testing.T, f *parityFixture, user apiserver.User, uid, newParent string, expectStatus int) {
 	t.Helper()
 
 	var original string
@@ -461,27 +455,26 @@ func assertMoveParity(t *testing.T, f *parityFixture, user apis.User, uid, newPa
 func assertK6SourceMoveParity(t *testing.T, f *parityFixture, newParent string, expectStatus int) {
 	t.Helper()
 
-	saToken := f.helper.Org1.AdminServiceAccountToken
-	require.NotEmpty(t, saToken)
+	caller := f.serviceAccount
 
 	body, err := json.Marshal(map[string]string{"parentUid": newParent})
 	require.NoError(t, err)
-	rsp := apis.DoRequest(f.helper, apis.RequestParams{
-		Method:  http.MethodPost,
-		Path:    fmt.Sprintf("/api/folders/%s/move", accesscontrol.K6FolderUID),
-		Body:    body,
-		Headers: map[string]string{"Authorization": "Bearer " + saToken},
+	rsp := apiserver.DoRequest(t, f.helper.Environment, apiserver.RequestParams{
+		Method: http.MethodPost,
+		Path:   fmt.Sprintf("/api/folders/%s/move", accesscontrol.K6FolderUID),
+		Body:   body,
+		User:   caller,
 	}, &json.RawMessage{})
 	require.NotNil(t, rsp.Response)
 	require.Equal(t, expectStatus, rsp.Response.StatusCode,
 		"legacy move k6-app → %s: body=%s", newParent, string(rsp.Body))
 
-	client := f.helper.GetResourceClient(apis.ResourceClientArgs{
-		ServiceAccountToken: saToken,
-		Namespace:           f.namespace(),
-		GVR:                 gvr,
+	client := f.helper.GetResourceClient(t, apiserver.ResourceClientArgs{
+		User:      caller,
+		Namespace: f.namespace(),
+		GVR:       gvr,
 	})
-	got, err := client.Resource.Get(t.Context(), accesscontrol.K6FolderUID, metav1.GetOptions{})
+	got, err := client.Get(t.Context(), accesscontrol.K6FolderUID, metav1.GetOptions{})
 	require.NoError(t, err)
 
 	anns := got.GetAnnotations()
@@ -491,12 +484,12 @@ func assertK6SourceMoveParity(t *testing.T, f *parityFixture, newParent string, 
 	anns[utils.AnnoKeyFolder] = newParent
 	got.SetAnnotations(anns)
 
-	_, err = client.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
+	_, err = client.Update(t.Context(), got, metav1.UpdateOptions{})
 	require.Error(t, err)
 	require.Equal(t, expectStatus, statusCodeFromK8sError(err))
 }
 
-func assertChildrenParity(t *testing.T, f *parityFixture, user apis.User, parentUID string, want []string) {
+func assertChildrenParity(t *testing.T, f *parityFixture, user apiserver.User, parentUID string, want []string) {
 	t.Helper()
 
 	statuscode, body := f.k8sGetSubresource(t, user, parentUID, "children")
@@ -520,11 +513,11 @@ func assertChildrenParity(t *testing.T, f *parityFixture, user apis.User, parent
 // Move + update helpers — single-API actions used by the parity assertions.
 // ---------------------------------------------------------------------------
 
-func legacyMove(t *testing.T, f *parityFixture, user apis.User, uid, newParent string) int {
+func legacyMove(t *testing.T, f *parityFixture, user apiserver.User, uid, newParent string) int {
 	t.Helper()
 	body, err := json.Marshal(map[string]string{"parentUid": newParent})
 	require.NoError(t, err)
-	rsp := apis.DoRequest(f.helper, apis.RequestParams{
+	rsp := apiserver.DoRequest(t, f.helper.Environment, apiserver.RequestParams{
 		User:   user,
 		Method: http.MethodPost,
 		Path:   fmt.Sprintf("/api/folders/%s/move", uid),
@@ -534,10 +527,10 @@ func legacyMove(t *testing.T, f *parityFixture, user apis.User, uid, newParent s
 	return rsp.Response.StatusCode
 }
 
-func k8sMove(t *testing.T, f *parityFixture, user apis.User, uid, newParent string) int {
+func k8sMove(t *testing.T, f *parityFixture, user apiserver.User, uid, newParent string) int {
 	t.Helper()
-	client := f.helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvr})
-	got, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
+	client := f.helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: user, GVR: gvr})
+	got, err := client.Get(t.Context(), uid, metav1.GetOptions{})
 	if err != nil {
 		return statusCodeFromK8sError(err)
 	}
@@ -549,13 +542,13 @@ func k8sMove(t *testing.T, f *parityFixture, user apis.User, uid, newParent stri
 	anns[utils.AnnoKeyFolder] = newParent
 	got.SetAnnotations(anns)
 
-	if _, err := client.Resource.Update(t.Context(), got, metav1.UpdateOptions{}); err != nil {
+	if _, err := client.Update(t.Context(), got, metav1.UpdateOptions{}); err != nil {
 		return statusCodeFromK8sError(err)
 	}
 	return http.StatusOK
 }
 
-func lookupParent(t *testing.T, f *parityFixture, user apis.User, uid string) string {
+func lookupParent(t *testing.T, f *parityFixture, user apiserver.User, uid string) string {
 	t.Helper()
 	res := &dtos.Folder{}
 	statuscode, body := f.legacyGet(t, user, "/api/folders/"+uid, res)
@@ -563,7 +556,7 @@ func lookupParent(t *testing.T, f *parityFixture, user apis.User, uid string) st
 	return res.ParentUID
 }
 
-func restoreParent(t *testing.T, f *parityFixture, user apis.User, uid, parentUID string) {
+func restoreParent(t *testing.T, f *parityFixture, user apiserver.User, uid, parentUID string) {
 	t.Helper()
 	status := legacyMove(t, f, user, uid, parentUID)
 	require.Equal(t, http.StatusOK, status,
@@ -572,12 +565,12 @@ func restoreParent(t *testing.T, f *parityFixture, user apis.User, uid, parentUI
 
 func updateK8sTitle(t *testing.T, f *parityFixture, uid, title string) {
 	t.Helper()
-	got, err := f.adminK8s.Resource.Get(t.Context(), uid, metav1.GetOptions{})
+	got, err := f.adminK8s.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	spec, _ := got.Object["spec"].(map[string]any)
 	spec["title"] = title
 	got.Object["spec"] = spec
-	_, err = f.adminK8s.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
+	_, err = f.adminK8s.Update(t.Context(), got, metav1.UpdateOptions{})
 	require.NoError(t, err)
 }
 

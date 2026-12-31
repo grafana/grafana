@@ -39,8 +39,7 @@ import (
 // Like settingsEnabled, it is evaluated through OpenFeature, so a remote
 // provider can turn it on without a [feature_toggles] entry, and it is read
 // once, at startup.
-func registerCoreAPIs() bool {
-	ctx := context.Background()
+func registerCoreAPIs(ctx context.Context) bool {
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagRouterRegisterCoreAPIs, false, openfeature.TransactionContext(ctx))
 }
 

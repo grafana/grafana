@@ -20,15 +20,13 @@ import (
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
 const perKindSearchFolder = "search-folder"
@@ -51,18 +49,22 @@ func searchRoute(resourceName string) string {
 
 func TestIntegrationPerKindRuleSearch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	// Search reads through the provisioning service (the ngalert SQL store) in
 	// modes 0-3, where legacy is authoritative, and from unified storage in mode
 	// 4, so every case below has to hold on both backends.
 	for _, mode := range []rest.DualWriterMode{rest.Mode0, rest.Mode2, rest.Mode3, rest.Mode4} {
 		t.Run(fmt.Sprintf("dualWriterMode=%d", mode), func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					"alertrules.rules.alerting.grafana.app":     {DualWriterMode: mode},
-					"recordingrules.rules.alerting.grafana.app": {DualWriterMode: mode},
+			t.Parallel()
+			helper := common.NewEnvironment(t, apiserver.Options{
+				Configure: func(cfg *setting.Cfg) {
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						"alertrules.rules.alerting.grafana.app":     {DualWriterMode: mode},
+						"recordingrules.rules.alerting.grafana.app": {DualWriterMode: mode},
+					}
+					cfg.EnableSearch = true
 				},
-				UnifiedAlertingDisableExecuteAlerts: true,
 			})
 			runPerKindRuleSearchTests(t, helper, mode)
 		})
@@ -121,12 +123,12 @@ func (q *perKindQuery) fields(names ...string) *perKindQuery { q.body.Fields = n
 func (q *perKindQuery) limit(n int64) *perKindQuery          { q.body.Limit = n; return q }
 func (q *perKindQuery) continueAt(s string) *perKindQuery    { q.body.Continue = s; return q }
 
-func runPerKindRuleSearchTests(t *testing.T, helper *apis.K8sTestHelper, mode rest.DualWriterMode) {
+func runPerKindRuleSearchTests(t *testing.T, helper *common.Environment, mode rest.DualWriterMode) {
 	ctx := t.Context()
-	common.CreateTestFolder(t, helper, perKindSearchFolder)
+	helper.CreateTestFolder(t, perKindSearchFolder)
 
-	alertClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
-	recClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	alertClient := helper.AlertRuleClient(t, helper.Org1.Admin)
+	recClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
 	createPerKindAlertRule(t, ctx, alertClient, "cpu usage high", false, map[string]string{"team": "a"}, "ds-prom", 1234)
 	createPerKindAlertRule(t, ctx, alertClient, "memory usage high", true, map[string]string{"team": "b"}, "ds-loki", 4321)
@@ -134,8 +136,8 @@ func runPerKindRuleSearchTests(t *testing.T, helper *apis.K8sTestHelper, mode re
 	createPerKindRecordingRule(t, ctx, recClient, "cpu recording", "ds-prom", "cpu_seconds_total")
 	createPerKindRecordingRule(t, ctx, recClient, "disk recording", "ds-prom", "disk_bytes_total")
 
-	rc := helper.Org1.Admin.RESTClient(t, &v0alpha1.GroupVersion)
-	viewerRC := helper.Org1.Viewer.RESTClient(t, &v0alpha1.GroupVersion)
+	rc := helper.RESTClient(t, helper.Org1.Admin, &v0alpha1.GroupVersion)
+	viewerRC := helper.RESTClient(t, helper.Org1.Viewer, &v0alpha1.GroupVersion)
 	// search posts to one kind's endpoint. There is no cross-kind search: the
 	// kind is the path, so searching both means two calls.
 	search := func(t *testing.T, resourceName string, q *perKindQuery) searchv0.SearchResults {
@@ -182,7 +184,7 @@ func runPerKindRuleSearchTests(t *testing.T, helper *apis.K8sTestHelper, mode re
 	t.Run("a user who cannot list rules may not search them", func(t *testing.T) {
 		payload, err := json.Marshal(newPerKindQuery().body)
 		require.NoError(t, err)
-		noneRC := helper.Org1.None.RESTClient(t, &v0alpha1.GroupVersion)
+		noneRC := helper.RESTClient(t, helper.Org1.None, &v0alpha1.GroupVersion)
 
 		for _, resourceName := range []string{alertRules, recordingRules} {
 			_, err := noneRC.Post().
@@ -662,7 +664,7 @@ func perKindHitFor(t *testing.T, resp searchv0.SearchResults, want string) searc
 	return searchv0.ResultItem{}
 }
 
-func createPerKindAlertRule(t *testing.T, ctx context.Context, client *apis.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList], perKindTitle string, paused bool, labels map[string]string, dsUID string, panelID int64) *v0alpha1.AlertRule {
+func createPerKindAlertRule(t *testing.T, ctx context.Context, client *apiserver.TypedClient[v0alpha1.AlertRule, v0alpha1.AlertRuleList], perKindTitle string, paused bool, labels map[string]string, dsUID string, panelID int64) *v0alpha1.AlertRule {
 	t.Helper()
 	created, err := client.Create(ctx, newPerKindAlertRule(perKindTitle, paused, labels, dsUID, panelID), v1.CreateOptions{})
 	require.NoError(t, err)
@@ -699,7 +701,7 @@ func newPerKindAlertRule(perKindTitle string, paused bool, labels map[string]str
 	return rule
 }
 
-func createPerKindRecordingRule(t *testing.T, ctx context.Context, client *apis.TypedClient[v0alpha1.RecordingRule, v0alpha1.RecordingRuleList], perKindTitle, dsUID, metric string) *v0alpha1.RecordingRule {
+func createPerKindRecordingRule(t *testing.T, ctx context.Context, client *apiserver.TypedClient[v0alpha1.RecordingRule, v0alpha1.RecordingRuleList], perKindTitle, dsUID, metric string) *v0alpha1.RecordingRule {
 	t.Helper()
 	base := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),

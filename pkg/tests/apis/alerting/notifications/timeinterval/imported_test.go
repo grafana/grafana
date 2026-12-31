@@ -16,26 +16,25 @@ import (
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationImportedTimeIntervals(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		EnableFeatureToggles: []string{
+	helper := common.NewTestEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{
 			featuremgmt.FlagAlertingImportAlertmanagerAPI,
 		},
 	})
 
-	client, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewTimeIntervalClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
-	cliCfg := helper.Org1.Admin.NewRestConfig()
-	alertingApi := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+	alertingApi := helper.LegacyClient(t, helper.Org1.Admin)
 
 	configYaml, err := testData.ReadFile(path.Join("test-data", "imported.yaml"))
 	require.NoError(t, err)
@@ -52,7 +51,7 @@ func TestIntegrationImportedTimeIntervals(t *testing.T) {
 	response := alertingApi.ConvertPrometheusPostAlertmanagerConfig(t, amConfig, headers)
 	require.Equal(t, "success", response.Status)
 
-	timeIntervals, err := client.List(t.Context(), apis.DefaultNamespace, resource.ListOptions{})
+	timeIntervals, err := client.List(t.Context(), "default", resource.ListOptions{})
 
 	require.NoError(t, err)
 	require.GreaterOrEqual(t, len(timeIntervals.Items), 2, "should have at least 2 imported time intervals")
@@ -121,7 +120,7 @@ func TestIntegrationImportedTimeIntervals(t *testing.T) {
 		require.Nil(t, err)
 		require.Equal(t, "business-hours", createdInterval.Spec.Name)
 
-		timeIntervals, err := client.List(t.Context(), apis.DefaultNamespace, resource.ListOptions{})
+		timeIntervals, err := client.List(t.Context(), "default", resource.ListOptions{})
 		require.Nil(t, err)
 		require.GreaterOrEqual(t, len(timeIntervals.Items), 3, "should have at least 3 time intervals after creating duplicate name")
 

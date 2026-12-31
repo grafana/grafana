@@ -27,41 +27,47 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationSearchDevDashboards(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchDevDashboards)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runWithDashboardFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchDevDashboards)
 }
 
 func TestIntegrationSearchOwnerReferences(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchOwnerReferences)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runWithDashboardFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchOwnerReferences)
 }
 
 func TestIntegrationSearchCreatedBy(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchCreatedBy)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runWithDashboardFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchCreatedBy)
 }
 
 func TestIntegrationSearchManagerAllowEdits(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchManagerAllowEdits)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runWithDashboardFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchManagerAllowEdits)
 }
 
 func TestIntegrationSearchPermissionFiltering(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchPermissionFiltering)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runWithDashboardFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchPermissionFiltering)
 }
 
-func testIntegrationSearchDevDashboards(t *testing.T) {
+func testIntegrationSearchDevDashboards(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction: true,
-		DisableAnonymous:  true,
-	})
-	defer helper.Shutdown()
+	helper := newDashboardEnvironment(t, apiserver.Options{Configure: configure})
 
 	// Create the devenv dashboards. The on-disk files are full v2 resource
 	// envelopes (dashboard.grafana.app/v2), so create them through the
@@ -72,7 +78,7 @@ func testIntegrationSearchDevDashboards(t *testing.T) {
 		Version:  dashboardV2.VERSION,
 		Resource: "dashboards",
 	}
-	dashboardClient := helper.GetResourceClient(apis.ResourceClientArgs{
+	dashboardClient := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -103,7 +109,7 @@ func testIntegrationSearchDevDashboards(t *testing.T) {
 		obj.SetAPIVersion(gvr.GroupVersion().String())
 		obj.SetKind("Dashboard")
 
-		_, err = dashboardClient.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		_, err = dashboardClient.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err, "file: [%d] %s", fileCount, d.Name())
 		fileCount++
 		return nil
@@ -112,10 +118,10 @@ func testIntegrationSearchDevDashboards(t *testing.T) {
 	require.Equal(t, 17, fileCount, "file count from %s", devenv)
 
 	// Helper to call search
-	callSearch := func(user apis.User, params map[string]string) dashboardV0.SearchResults {
+	callSearch := func(user apiserver.User, params map[string]string) dashboardV0.SearchResults {
 		require.NotNil(t, user)
 		ns := user.Identity.GetNamespace()
-		cfg := dynamic.ConfigFor(user.NewRestConfig())
+		cfg := dynamic.ConfigFor(helper.ClientConfig(user))
 		cfg.GroupVersion = &dashboardV0.GroupVersion
 		restClient, err := k8srest.RESTClientFor(cfg)
 		require.NoError(t, err)
@@ -156,7 +162,7 @@ func testIntegrationSearchDevDashboards(t *testing.T) {
 	// Compare a results to snapshots
 	testCases := []struct {
 		name   string
-		user   apis.User
+		user   apiserver.User
 		params map[string]string
 	}{
 		{
@@ -253,20 +259,19 @@ func testIntegrationSearchDevDashboards(t *testing.T) {
 	}
 }
 
-func testIntegrationSearchOwnerReferences(t *testing.T) {
+func testIntegrationSearchOwnerReferences(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
-			"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+				"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+			}
 		},
 	})
-	defer helper.Shutdown()
 
 	ns := helper.Org1.Admin.Identity.GetNamespace()
 	gvr := schema.GroupVersionResource{
@@ -274,7 +279,7 @@ func testIntegrationSearchOwnerReferences(t *testing.T) {
 		Version:  dashboardV0.VERSION,
 		Resource: "dashboards",
 	}
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -309,11 +314,11 @@ func testIntegrationSearchOwnerReferences(t *testing.T) {
 	obj.SetKind("Dashboard")
 	obj.SetOwnerReferences(ownerRefs)
 
-	_, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+	_, err := client.Create(ctx, obj, metav1.CreateOptions{})
 	require.NoError(t, err)
 
 	// Search for the dashboard by one of the owner references and verify all refs are returned
-	cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+	cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 	cfg.GroupVersion = &dashboardV0.GroupVersion
 	restClient, err := k8srest.RESTClientFor(cfg)
 	require.NoError(t, err)
@@ -351,22 +356,21 @@ func testIntegrationSearchOwnerReferences(t *testing.T) {
 
 // A managed hit must tell a manager that does not allow edits apart from an
 // unmanaged resource, so clients can lock it without fetching it.
-func testIntegrationSearchManagerAllowEdits(t *testing.T) {
+func testIntegrationSearchManagerAllowEdits(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
-			"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+				"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+			}
 		},
 	})
-	defer helper.Shutdown()
 
-	folders := helper.GetResourceClient(apis.ResourceClientArgs{
+	folders := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  schema.GroupVersionResource{Group: "folder.grafana.app", Version: "v1beta1", Resource: "folders"},
 	})
@@ -382,11 +386,11 @@ func testIntegrationSearchManagerAllowEdits(t *testing.T) {
 		obj.SetAPIVersion("folder.grafana.app/v1beta1")
 		obj.SetKind("Folder")
 		obj.SetAnnotations(anno)
-		_, err := folders.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		_, err := folders.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
 	}
 
-	cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+	cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 	cfg.GroupVersion = &dashboardV0.GroupVersion
 	restClient, err := k8srest.RESTClientFor(cfg)
 	require.NoError(t, err)
@@ -418,20 +422,19 @@ func testIntegrationSearchManagerAllowEdits(t *testing.T) {
 	}, got)
 }
 
-func testIntegrationSearchCreatedBy(t *testing.T) {
+func testIntegrationSearchCreatedBy(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
-			"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+				"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+			}
 		},
 	})
-	defer helper.Shutdown()
 
 	ns := helper.Org1.Admin.Identity.GetNamespace()
 	gvr := schema.GroupVersionResource{
@@ -439,7 +442,7 @@ func testIntegrationSearchCreatedBy(t *testing.T) {
 		Version:  dashboardV0.VERSION,
 		Resource: "dashboards",
 	}
-	client := helper.GetResourceClient(apis.ResourceClientArgs{
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
@@ -458,7 +461,7 @@ func testIntegrationSearchCreatedBy(t *testing.T) {
 	obj.SetAPIVersion(gvr.GroupVersion().String())
 	obj.SetKind("Dashboard")
 
-	_, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+	_, err := client.Create(ctx, obj, metav1.CreateOptions{})
 	require.NoError(t, err)
 
 	// The createdBy annotation is set automatically by the apistore (prepare.go)
@@ -466,7 +469,7 @@ func testIntegrationSearchCreatedBy(t *testing.T) {
 	createdByUID := helper.Org1.Admin.Identity.GetUID()
 
 	// Search for dashboards filtered by createdBy
-	cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+	cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 	cfg.GroupVersion = &dashboardV0.GroupVersion
 	restClient, err := k8srest.RESTClientFor(cfg)
 	require.NoError(t, err)
@@ -518,35 +521,34 @@ func testIntegrationSearchCreatedBy(t *testing.T) {
 	}
 }
 
-func testIntegrationSearchPermissionFiltering(t *testing.T) {
+func testIntegrationSearchPermissionFiltering(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Only run for Unified Storage modes that support search (Mode4+)
 	modes := []rest.DualWriterMode{rest.Mode5}
 	for _, mode := range modes {
-		runSearchPermissionTest(t, mode)
+		runSearchPermissionTest(t, mode, configure)
 	}
 }
 
-func runSearchPermissionTest(t *testing.T, mode rest.DualWriterMode) {
+func runSearchPermissionTest(t *testing.T, mode rest.DualWriterMode, configure func(*setting.Cfg)) {
 	t.Run(fmt.Sprintf("search permission filtering with dual writer mode %d", mode), func(t *testing.T) {
 		ctx := t.Context()
 
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:    true,
-			DisableAnonymous:     true,
-			APIServerStorageType: "unified",
-			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-				"dashboards.dashboard.grafana.app": {DualWriterMode: mode},
-				"folders.folder.grafana.app":       {DualWriterMode: mode},
+		helper := newDashboardEnvironment(t, apiserver.Options{
+			Configure: func(cfg *setting.Cfg) {
+				configure(cfg)
+				cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+					"dashboards.dashboard.grafana.app": {DualWriterMode: mode},
+					"folders.folder.grafana.app":       {DualWriterMode: mode},
+				}
 			},
 		})
-		defer helper.Shutdown()
 
 		// Create a folder via legacy API using Admin
 		folderUID := "perm-test-folder"
 		{
-			cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+			cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 			cfg.GroupVersion = &schema.GroupVersion{Group: "folder.grafana.app", Version: "v1beta1"}
 			restClient, err := k8srest.RESTClientFor(cfg)
 			require.NoError(t, err)
@@ -575,9 +577,9 @@ func runSearchPermissionTest(t *testing.T, mode rest.DualWriterMode) {
 		setFolderPermissions(t, helper, helper.Org1.Admin, folderUID, permissions)
 
 		// Helper to call search
-		callSearch := func(user apis.User, params string) dashboardV0.SearchResults {
+		callSearch := func(user apiserver.User, params string) dashboardV0.SearchResults {
 			ns := user.Identity.GetNamespace()
-			cfg := dynamic.ConfigFor(user.NewRestConfig())
+			cfg := dynamic.ConfigFor(helper.ClientConfig(user))
 			cfg.GroupVersion = &schema.GroupVersion{Group: "dashboard.grafana.app", Version: "v0alpha1"}
 			restClient, err := k8srest.RESTClientFor(cfg)
 			require.NoError(t, err)
@@ -759,7 +761,7 @@ type permissionRequest struct {
 	Items []ResourcePermissionSetting `json:"items"`
 }
 
-func setFolderPermissions(t *testing.T, helper *apis.K8sTestHelper, actingUser apis.User, folderUID string, permissions []ResourcePermissionSetting) {
+func setFolderPermissions(t *testing.T, helper *dashboardEnvironment, actingUser apiserver.User, folderUID string, permissions []ResourcePermissionSetting) {
 	reqBody := permissionRequest{
 		Items: permissions,
 	}
@@ -769,12 +771,11 @@ func setFolderPermissions(t *testing.T, helper *apis.K8sTestHelper, actingUser a
 
 	path := fmt.Sprintf("/api/folders/%s/permissions", folderUID)
 
-	resp := apis.DoRequest(helper, apis.RequestParams{
-		User:        actingUser,
-		Method:      http.MethodPost,
-		Path:        path,
-		Body:        jsonBody,
-		ContentType: "application/json",
+	resp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+		User:   actingUser,
+		Method: http.MethodPost,
+		Path:   path,
+		Body:   jsonBody,
 	}, &struct{}{})
 
 	require.Equal(t, http.StatusOK, resp.Response.StatusCode, "Failed to set permissions for folder %s", folderUID)
@@ -782,29 +783,28 @@ func setFolderPermissions(t *testing.T, helper *apis.K8sTestHelper, actingUser a
 
 func TestIntegrationSearchCreatePermissionSharedWithMe(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	for _, enabled := range []bool{true, false} {
 		t.Run(fmt.Sprintf("folderPickerCreatePermission=%t", enabled), func(t *testing.T) {
-			opts := testinfra.GrafanaOpts{
-				AppModeProduction:    true,
-				DisableAnonymous:     true,
-				APIServerStorageType: "unified",
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
-					"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+			opts := apiserver.Options{
+				Configure: func(cfg *setting.Cfg) {
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+						"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+					}
 				},
 			}
 			if enabled {
-				opts.EnableFeatureToggles = []string{featuremgmt.FlagFolderPickerCreatePermission}
+				opts.FeatureFlags = []string{featuremgmt.FlagFolderPickerCreatePermission}
 			}
-			helper := apis.NewK8sTestHelper(t, opts)
-			defer helper.Shutdown()
+			helper := newDashboardEnvironment(t, opts)
 
 			createFolder := func(uid, parent string) {
 				body, err := json.Marshal(map[string]string{"uid": uid, "title": uid, "parentUid": parent})
 				require.NoError(t, err)
-				resp := apis.DoRequest(helper, apis.RequestParams{
-					User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/folders", Body: body, ContentType: "application/json",
+				resp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+					User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/folders", Body: body,
 				}, &struct{}{})
 				require.Equal(t, http.StatusOK, resp.Response.StatusCode)
 			}
@@ -812,7 +812,8 @@ func TestIntegrationSearchCreatePermissionSharedWithMe(t *testing.T) {
 			createFolder("create-child", "create-parent")
 
 			// Only dashboards:create on the child: no read on it, and no access to its parent.
-			createOnly := helper.CreateUser("create-only", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
+			createOnly := helper.CreateUser(t, &user.CreateUserCommand{Login: "create-only", Password: "test-password", OrgID: helper.Org1.OrgID, DefaultOrgRole: string(org.RoleNone)})
+			helper.SetPermissions(t, createOnly, []resourcepermissions.SetResourcePermissionCommand{{
 				Actions:           []string{dashboards.ActionDashboardsCreate},
 				Resource:          "folders",
 				ResourceAttribute: "uid",
@@ -820,7 +821,7 @@ func TestIntegrationSearchCreatePermissionSharedWithMe(t *testing.T) {
 			}})
 
 			path := fmt.Sprintf("/apis/dashboard.grafana.app/v0alpha1/namespaces/%s/search?type=folder&folder=sharedwithme&permission=create", createOnly.Identity.GetNamespace())
-			resp := apis.DoRequest(helper, apis.RequestParams{User: createOnly, Method: http.MethodGet, Path: path}, &dashboardV0.SearchResults{})
+			resp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{User: createOnly, Method: http.MethodGet, Path: path}, &dashboardV0.SearchResults{})
 			require.Equal(t, http.StatusOK, resp.Response.StatusCode)
 
 			found := false

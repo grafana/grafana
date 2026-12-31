@@ -16,7 +16,8 @@ import (
 // writing a file to a folder the caller cannot access is denied, even when the resource
 // already exists in a folder the caller can write to.
 func TestIntegrationProvisioning_CrossFolderWriteDeniedWithoutDestinationAccess(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const repoName = "cross-folder-auth-test"
 
@@ -49,21 +50,19 @@ func TestIntegrationProvisioning_CrossFolderWriteDeniedWithoutDestinationAccess(
 	require.NoError(t, err, "innerB should exist after sync")
 
 	// Resolve the Viewer user's integer ID so we can set a user-specific folder ACL.
-	viewerUserID, err := identity.UserIdentifier(helper.Org1.Viewer.Identity.GetID())
+	viewerUserID, err := identity.UserIdentifier(helper.Users.Viewer.Identity.GetID())
 	require.NoError(t, err, "resolve viewer user ID")
 
 	// Grant the Viewer user edit (permission=2) access on innerA only.
 	// innerB receives no explicit entry — the Viewer org role has read-only access there.
 	// The sessionAccessChecker fallback fires only for users whose org role includes Editor;
 	// Viewer org role does not include Editor, so the fallback will not override the denial.
-	_, code, err := common.PostHelper(t, *helper.K8sTestHelper,
-		"/api/folders/inner-a-uid/permissions",
+	_, code, err := postPermissions(t, helper, "/api/folders/inner-a-uid/permissions",
 		map[string]interface{}{
 			"items": []map[string]interface{}{
 				{"userId": viewerUserID, "permission": common.FolderPermissionEdit},
 			},
 		},
-		helper.Org1.Admin,
 	)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, code, "setting folder permission on innerA should succeed")
@@ -91,7 +90,8 @@ func TestIntegrationProvisioning_CrossFolderWriteDeniedWithoutDestinationAccess(
 // TestIntegrationProvisioning_FolderAuthorizationWithMetadata verifies folder
 // authorization using stable folder metadata.
 func TestIntegrationProvisioning_FolderAuthorizationWithMetadata(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 
 	const (
 		repoName         = "folder-auth-metadata-repo"
@@ -104,7 +104,7 @@ func TestIntegrationProvisioning_FolderAuthorizationWithMetadata(t *testing.T) {
 		Workflows:  []string{"write"},
 	})
 
-	helper.SetPermissions(helper.Org1.Editor, []resourcepermissions.SetResourcePermissionCommand{
+	helper.Environment.SetPermissions(t, helper.Users.Editor, []resourcepermissions.SetResourcePermissionCommand{
 		{
 			Actions:           []string{"folders:read", "folders:write", "folders:delete", "folders:create"},
 			Resource:          "folders",

@@ -14,8 +14,7 @@ import (
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	dashv2alpha1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1"
 	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -23,16 +22,13 @@ import (
 // during CREATE, UPDATE, and PATCH operations via the admission mutation hook.
 func TestIntegrationDashboard_BOMs(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction: true,
-		DisableAnonymous:  true,
-	})
-	t.Cleanup(helper.Shutdown)
+	helper := newDashboardEnvironment(t, apiserver.Options{})
 
 	t.Run("v0alpha1 dashboard with BOMs in spec - CREATE", func(t *testing.T) {
 		ctx := t.Context()
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv0.DashboardResourceInfo.GroupVersionResource(),
 		})
@@ -65,7 +61,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			},
 		}
 
-		created, err := client.Resource.Create(ctx, dashboard, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dashboard, metav1.CreateOptions{})
 		require.NoError(t, err, "dashboard creation should succeed")
 
 		// Verify BOMs were stripped
@@ -96,7 +92,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 
 	t.Run("v0alpha1 dashboard - UPDATE and PATCH with BOMs", func(t *testing.T) {
 		ctx := t.Context()
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv0.DashboardResourceInfo.GroupVersionResource(),
 		})
@@ -122,7 +118,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			},
 		}
 
-		created, err := client.Resource.Create(ctx, dashboard, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dashboard, metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		// Update with BOMs (simulating what the mutation hook will clean up)
@@ -130,7 +126,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 		spec["title"] = "\ufeffTitle with BOM"
 		spec["description"] = "Description\ufeffwith BOM"
 
-		updated, err := client.Resource.Update(ctx, created, metav1.UpdateOptions{})
+		updated, err := client.Update(ctx, created, metav1.UpdateOptions{})
 		require.NoError(t, err)
 
 		// Verify BOMs were stripped by the mutation hook during UPDATE
@@ -140,7 +136,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 
 		// Now do a PATCH to remove an annotation (simulating provisioning finalizer behavior)
 		patchData := []byte(`[{"op": "remove", "path": "/metadata/annotations/test-annotation"}]`)
-		patched, err := client.Resource.Patch(ctx, "bom-test-v0-patch", types.JSONPatchType, patchData, metav1.PatchOptions{})
+		patched, err := client.Patch(ctx, "bom-test-v0-patch", types.JSONPatchType, patchData, metav1.PatchOptions{})
 		require.NoError(t, err, "PATCH should succeed even if dashboard had BOMs")
 
 		// Verify the annotation was removed
@@ -155,7 +151,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 
 	t.Run("v1 dashboard with BOMs - CREATE and PATCH", func(t *testing.T) {
 		ctx := t.Context()
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv1.DashboardResourceInfo.GroupVersionResource(),
 		})
@@ -188,7 +184,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			},
 		}
 
-		created, err := client.Resource.Create(ctx, dashboard, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dashboard, metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		// Verify BOMs were stripped on CREATE
@@ -202,7 +198,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			{"op": "remove", "path": "/metadata/annotations/grafana.app~1managedBy"},
 			{"op": "remove", "path": "/metadata/annotations/grafana.app~1managerId"}
 		]`)
-		patched, err := client.Resource.Patch(ctx, "bom-test-v1", types.JSONPatchType, patchData, metav1.PatchOptions{})
+		patched, err := client.Patch(ctx, "bom-test-v1", types.JSONPatchType, patchData, metav1.PatchOptions{})
 		require.NoError(t, err, "PATCH to remove annotations should succeed")
 
 		// Verify annotations were removed
@@ -218,7 +214,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 
 	t.Run("v2alpha1 dashboard with BOMs in title and description", func(t *testing.T) {
 		ctx := t.Context()
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv2alpha1.DashboardResourceInfo.GroupVersionResource(),
 		})
@@ -237,7 +233,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			},
 		}
 
-		created, err := client.Resource.Create(ctx, dashboard, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dashboard, metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		// Verify BOMs were stripped
@@ -253,7 +249,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 
 	t.Run("v2beta1 dashboard with BOMs in title and description", func(t *testing.T) {
 		ctx := t.Context()
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv2beta1.DashboardResourceInfo.GroupVersionResource(),
 		})
@@ -272,7 +268,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			},
 		}
 
-		created, err := client.Resource.Create(ctx, dashboard, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dashboard, metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		// Verify BOMs were stripped
@@ -295,7 +291,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 		// 5. Validation should pass
 
 		ctx := t.Context()
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv0.DashboardResourceInfo.GroupVersionResource(),
 		})
@@ -330,7 +326,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			},
 		}
 
-		created, err := client.Resource.Create(ctx, dashboard, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dashboard, metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		// Verify dashboard was created with BOMs stripped and annotations present
@@ -351,7 +347,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			{"op": "remove", "path": "/metadata/annotations/grafana.app~1sourceChecksum"}
 		]`)
 
-		patched, err := client.Resource.Patch(ctx, "bom-test-finalizer-simulation", types.JSONPatchType, patchData, metav1.PatchOptions{})
+		patched, err := client.Patch(ctx, "bom-test-finalizer-simulation", types.JSONPatchType, patchData, metav1.PatchOptions{})
 		require.NoError(t, err, "PATCH should succeed without 'illegal byte order mark' error")
 
 		// Verify annotations were removed (finalizer succeeded)
@@ -372,7 +368,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 
 	t.Run("verify JSON marshaling produces no BOMs", func(t *testing.T) {
 		ctx := t.Context()
-		client := helper.GetResourceClient(apis.ResourceClientArgs{
+		client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  dashv0.DashboardResourceInfo.GroupVersionResource(),
 		})
@@ -395,7 +391,7 @@ func TestIntegrationDashboard_BOMs(t *testing.T) {
 			},
 		}
 
-		created, err := client.Resource.Create(ctx, dashboard, metav1.CreateOptions{})
+		created, err := client.Create(ctx, dashboard, metav1.CreateOptions{})
 		require.NoError(t, err)
 
 		// Marshal to JSON and verify no BOMs in the serialized form

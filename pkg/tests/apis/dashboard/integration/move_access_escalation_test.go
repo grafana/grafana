@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -12,43 +11,30 @@ import (
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationDashboardMoveAccessEscalation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	t.Run("rbac", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			DisableAnonymous:        true,
-			DisableAuthZClientCache: true,
-		})
-		t.Cleanup(helper.Shutdown)
+		t.Parallel()
+		helper := newDashboardTestEnv(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+			cfg.Raw.Section("authorization").Key("cache_ttl").SetValue("0")
+		}})
 		runDashboardMoveAccessEscalationTests(t, helper)
 	})
 
 	t.Run("zanzana", func(t *testing.T) {
-		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-			AppModeProduction:                   true,
-			DisableAnonymous:                    true,
-			DisableAuthZClientCache:             true,
-			DisableZanzanaCache:                 true,
-			DisableZanzanaServerCheckQueryCache: true,
-			ZanzanaReconciliationInterval:       1 * time.Second,
-			ZanzanaReconcilerMode:               setting.ZanzanaReconcilerModeMT,
-			APIServerStorageType:                "unified",
-			RBACSingleOrganization:              true,
-			DBMaxConns:                          10,
-			EnableFeatureToggles:                apis.ZanzanaMTReconcilerFeatureToggles,
-		})
-		t.Cleanup(helper.Shutdown)
+		t.Parallel()
+		helper := newZanzanaDashboardEnv(t, setting.ZanzanaReconcilerModeMT, true)
 		runDashboardMoveAccessEscalationTests(t, helper)
 	})
 }
 
-func runDashboardMoveAccessEscalationTests(t *testing.T, helper *apis.K8sTestHelper) {
+func runDashboardMoveAccessEscalationTests(t *testing.T, helper *dashboardTestEnv) {
 	admin := helper.Org1.Admin
 	editor := helper.Org1.Editor
 	adminClient := getResourceClient(t, helper, admin, getDashboardGVR())
@@ -71,7 +57,7 @@ func runDashboardMoveAccessEscalationTests(t *testing.T, helper *apis.K8sTestHel
 		require.NoError(t, err)
 	}
 
-	legacyMove := func(t *testing.T, user apis.User, uid, folderUID string) (int, string) {
+	legacyMove := func(t *testing.T, user apiserver.User, uid, folderUID string) (int, string) {
 		t.Helper()
 		body, err := json.Marshal(map[string]any{
 			"dashboard": map[string]any{"uid": uid, "title": uid, "schemaVersion": 42},
@@ -79,30 +65,29 @@ func runDashboardMoveAccessEscalationTests(t *testing.T, helper *apis.K8sTestHel
 			"overwrite": true,
 		})
 		require.NoError(t, err)
-		rsp := apis.DoRequest(helper, apis.RequestParams{
-			User:        user,
-			Method:      http.MethodPost,
-			Path:        "/api/dashboards/db",
-			Body:        body,
-			ContentType: "application/json",
+		rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User:   user,
+			Method: http.MethodPost,
+			Path:   "/api/dashboards/db",
+			Body:   body,
 		}, &map[string]any{})
 		return rsp.Response.StatusCode, string(rsp.Body)
 	}
 
 	k8sMove := func(t *testing.T, uid, folderUID string) error {
 		t.Helper()
-		obj, err := editorClient.Resource.Get(t.Context(), uid, v1.GetOptions{})
+		obj, err := editorClient.Get(t.Context(), uid, v1.GetOptions{})
 		require.NoError(t, err)
 		meta, err := utils.MetaAccessor(obj)
 		require.NoError(t, err)
 		meta.SetFolder(folderUID)
-		_, err = editorClient.Resource.Update(t.Context(), obj, v1.UpdateOptions{})
+		_, err = editorClient.Update(t.Context(), obj, v1.UpdateOptions{})
 		return err
 	}
 
 	folderOf := func(t *testing.T, uid string) string {
 		t.Helper()
-		obj, err := adminClient.Resource.Get(t.Context(), uid, v1.GetOptions{})
+		obj, err := adminClient.Get(t.Context(), uid, v1.GetOptions{})
 		require.NoError(t, err)
 		meta, err := utils.MetaAccessor(obj)
 		require.NoError(t, err)

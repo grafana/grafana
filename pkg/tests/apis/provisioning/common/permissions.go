@@ -1,6 +1,7 @@
 package common
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 )
 
 // Folder permission levels as returned/accepted by the legacy folder
@@ -38,10 +41,16 @@ func SetFolderPermissions(t *testing.T, helper *ProvisioningTestHelper, folderUI
 			"permission": item.Permission,
 		})
 	}
-	_, code, err := PostHelper(t, *helper.K8sTestHelper,
-		fmt.Sprintf("/api/folders/%s/permissions", folderUID),
-		map[string]interface{}{"items": entries},
-		helper.Org1.Admin)
+	path := fmt.Sprintf("/api/folders/%s/permissions", folderUID)
+	body := map[string]interface{}{"items": entries}
+	if helper.Environment != nil {
+		resp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+			User: helper.Users.Admin, Method: http.MethodPost, Path: path, Body: AsJSON(body),
+		}, &struct{}{})
+		require.Equal(t, http.StatusOK, resp.Response.StatusCode, "%s", resp.Body)
+		return
+	}
+	_, code, err := PostHelper(t, *helper.K8sTestHelper, path, body, helper.Org1.Admin)
 	require.NoError(t, err, "setting permissions on folder %q should succeed", folderUID)
 	require.Equal(t, http.StatusOK, code)
 }
@@ -77,8 +86,13 @@ func RequireRolePermissionSetEqual(t *testing.T, want, got []interface{}) {
 // exercises real authorization logic, not just the stored ACL data.
 func RequireFolderAccessible(t *testing.T, helper *ProvisioningTestHelper, folderUID, login, password string) {
 	t.Helper()
-	u := fmt.Sprintf("http://%s:%s@%s/api/folders/%s", login, password, folderAddr(helper), folderUID)
-	resp, err := http.Get(u) //nolint:gosec
+	client, baseURL := helper.HTTPClient(t, login+":"+password)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, baseURL+"/api/folders/"+folderUID, nil)
+	require.NoError(t, err)
+	if helper.Environment == nil {
+		req.SetBasicAuth(login, password)
+	}
+	resp, err := client.Do(req)
 	require.NoError(t, err, "GET folder %q as user %q", folderUID, login)
 	defer resp.Body.Close() //nolint:errcheck
 	require.Equal(t, http.StatusOK, resp.StatusCode,
@@ -91,7 +105,8 @@ func RequireFolderAccessible(t *testing.T, helper *ProvisioningTestHelper, folde
 // (the endpoint returns more fields than the assertions here inspect).
 func FolderPermissions(t *testing.T, helper *ProvisioningTestHelper, folderUID string) []interface{} {
 	t.Helper()
-	perms, code, err := fetchFolderPermissions(folderAddr(helper), folderUID)
+	client, baseURL := helper.HTTPClient(t, "admin:admin")
+	perms, code, err := fetchFolderPermissions(t.Context(), client, baseURL, folderUID, helper.Environment == nil)
 	require.NoError(t, err, "GET folder permissions for %q", folderUID)
 	require.Equal(t, http.StatusOK, code, "unexpected status from permissions endpoint for %q", folderUID)
 	return perms
@@ -120,9 +135,9 @@ func RequirePermissionLacksRole(t *testing.T, perms []interface{}, role string, 
 // type and is intentionally not asserted here.
 func RequireDefaultRootFolderPermissions(t *testing.T, helper *ProvisioningTestHelper, folderUID string) {
 	t.Helper()
-	addr := folderAddr(helper)
+	client, baseURL := helper.HTTPClient(t, "admin:admin")
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		perms, code, err := fetchFolderPermissions(addr, folderUID)
+		perms, code, err := fetchFolderPermissions(t.Context(), client, baseURL, folderUID, helper.Environment == nil)
 		if !assert.NoError(c, err, "GET folder permissions for %q", folderUID) {
 			return
 		}
@@ -153,16 +168,16 @@ func RequireNoDefaultRootFolderPermissions(t *testing.T, helper *ProvisioningTes
 	RequirePermissionLacksRole(t, perms, "Viewer", FolderPermissionView)
 }
 
-// folderAddr returns the host:port of the running test server.
-func folderAddr(helper *ProvisioningTestHelper) string {
-	return helper.GetEnv().Server.HTTPServer.Listener.Addr().String()
-}
-
-// fetchFolderPermissions performs the raw GET against the legacy folder
-// permissions API and decodes the ACL entries.
-func fetchFolderPermissions(addr, folderUID string) ([]interface{}, int, error) {
-	u := fmt.Sprintf("http://admin:admin@%s/api/folders/%s/permissions", addr, folderUID)
-	resp, err := http.Get(u) //nolint:gosec
+// fetchFolderPermissions performs the raw GET against the legacy folder permissions API.
+func fetchFolderPermissions(ctx context.Context, client *http.Client, baseURL, folderUID string, legacy bool) ([]interface{}, int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/folders/"+folderUID+"/permissions", nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	if legacy {
+		req.SetBasicAuth("admin", "admin")
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, err
 	}

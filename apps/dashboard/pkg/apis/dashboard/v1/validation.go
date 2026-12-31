@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"cuelang.org/go/cue"
 	"cuelang.org/go/cue/cuecontext"
@@ -23,13 +24,15 @@ var schemaSource string
 var panelWriteSchema string
 
 var (
-	writeSchema     = schemaSource + "\n" + panelWriteSchema
-	dashboardSchema = cue.ParsePath("lineage.schemas[0].schema.spec")
-	panelSchema     = cue.ParsePath("#V1PanelWrite")
-	libraryEnvelope = cue.ParsePath("#LibraryPanelEnvelope")
-	panelField      = cue.MakePath(cue.Str("panel"))
-	panelsField     = cue.MakePath(cue.Str("panels"))
-	typeField       = cue.MakePath(cue.Str("type"))
+	// The workspace CUE runtime initializes shared builtins during validation.
+	writeValidationMu sync.Mutex
+	writeSchema       = schemaSource + "\n" + panelWriteSchema
+	dashboardSchema   = cue.ParsePath("lineage.schemas[0].schema.spec")
+	panelSchema       = cue.ParsePath("#V1PanelWrite")
+	libraryEnvelope   = cue.ParsePath("#LibraryPanelEnvelope")
+	panelField        = cue.MakePath(cue.Str("panel"))
+	panelsField       = cue.MakePath(cue.Str("panels"))
+	typeField         = cue.MakePath(cue.Str("type"))
 )
 
 func ValidateDashboardSpec(obj *Dashboard, forceValidation bool) (field.ErrorList, field.ErrorList) {
@@ -66,6 +69,8 @@ func validateV1Write(data []byte, library bool, previous map[string]any) field.E
 		return field.ErrorList{field.Invalid(specPath, field.OmitValueType{}, err.Error())}
 	}
 	// Keep a single CUE context for this write only; a shared context retains payloads.
+	writeValidationMu.Lock()
+	defer writeValidationMu.Unlock()
 	ctx := cuecontext.New()
 	schema := ctx.CompileString(writeSchema)
 	input := ctx.BuildExpr(expr)

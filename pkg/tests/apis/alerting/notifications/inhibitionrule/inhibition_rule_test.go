@@ -17,26 +17,26 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/org"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
-func getTestHelper(t *testing.T) *apis.K8sTestHelper {
-	return apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
+func getTestHelper(t *testing.T) *common.Environment {
+	return common.NewTestEnvironment(t, apiserver.Options{})
 }
 
 func TestIntegrationInhibitionRules(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
-	client, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	newRule := &v1beta1.InhibitionRule{
@@ -96,7 +96,7 @@ func TestIntegrationInhibitionRules(t *testing.T) {
 	})
 
 	t.Run("list should show created rule with generated name", func(t *testing.T) {
-		list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		list, err := client.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 		require.Equal(t, 1, len(list.Items))
 
@@ -150,6 +150,7 @@ func TestIntegrationInhibitionRules(t *testing.T) {
 
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
@@ -157,23 +158,23 @@ func TestIntegrationAccessControl(t *testing.T) {
 	org1 := helper.Org1
 
 	type testCase struct {
-		user      apis.User
+		user      apiserver.User
 		canRead   bool
 		canUpdate bool
 		canDelete bool
 	}
 
-	reader := helper.CreateUser("InhibitionRulesReader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	reader := helper.CreateUser(t, "InhibitionRulesReader", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(accesscontrol.ActionAlertingNotificationsInhibitionRulesRead),
 	})
-	writer := helper.CreateUser("InhibitionRulesWriter", "Org1", org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "InhibitionRulesWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
 		),
 	})
 
-	deleter := helper.CreateUser("InhibitionRulesDeleter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	deleter := helper.CreateUser(t, "InhibitionRulesDeleter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesDelete,
@@ -214,12 +215,12 @@ func TestIntegrationAccessControl(t *testing.T) {
 	}
 
 	// Create a test rule via admin
-	adminClient, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	adminClient, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	testRule := &v1beta1.InhibitionRule{
 		ObjectMeta: v1.ObjectMeta{
-			Namespace: apis.DefaultNamespace,
+			Namespace: "default",
 			Name:      "test-permission-rule",
 		},
 		Spec: v1beta1.InhibitionRuleSpec{
@@ -243,16 +244,16 @@ func TestIntegrationAccessControl(t *testing.T) {
 	_, err = adminClient.Create(ctx, testRule, resource.CreateOptions{})
 	require.NoError(t, err)
 
-	adminList, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+	adminList, err := adminClient.List(ctx, "default", resource.ListOptions{})
 	require.NoError(t, err)
 
 	for _, tc := range testCases {
 		t.Run(fmt.Sprintf("user '%s'", tc.user.Identity.GetLogin()), func(t *testing.T) {
-			client, err := v1beta1.NewInhibitionRuleClientFromGenerator(tc.user.GetClientRegistry())
+			client, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.ClientRegistry(tc.user))
 			require.NoError(t, err)
 
 			t.Run("list", func(t *testing.T) {
-				_, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+				_, err := client.List(ctx, "default", resource.ListOptions{})
 				if tc.canRead {
 					require.NoError(t, err)
 				} else {
@@ -308,23 +309,24 @@ func TestIntegrationAccessControl(t *testing.T) {
 
 func TestIntegrationInhibitionRuleProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
-	writer := helper.CreateUser("InhibitionRulesWriter", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	writer := helper.CreateUser(t, "InhibitionRulesWriter", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesDelete,
 		),
 	})
-	writerClient, err := v1beta1.NewInhibitionRuleClientFromGenerator(writer.GetClientRegistry())
+	writerClient, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.ClientRegistry(writer))
 	require.NoError(t, err)
 
 	// provisioner has the same write actions PLUS provenance set-status permission.
-	provisioner := helper.CreateUser("InhibitionRulesProvisioner", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+	provisioner := helper.CreateUser(t, "InhibitionRulesProvisioner", helper.Org1.OrgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
 		createWildcardPermission(
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesRead,
 			accesscontrol.ActionAlertingNotificationsInhibitionRulesWrite,
@@ -332,13 +334,13 @@ func TestIntegrationInhibitionRuleProvisioning(t *testing.T) {
 			accesscontrol.ActionAlertingProvisioningSetStatus,
 		),
 	})
-	provisionerClient, err := v1beta1.NewInhibitionRuleClientFromGenerator(provisioner.GetClientRegistry())
+	provisionerClient, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.ClientRegistry(provisioner))
 	require.NoError(t, err)
 
 	newRule := func(name string) *v1beta1.InhibitionRule {
 		return &v1beta1.InhibitionRule{
 			ObjectMeta: v1.ObjectMeta{
-				Namespace: apis.DefaultNamespace,
+				Namespace: "default",
 				Name:      name,
 			},
 			Spec: v1beta1.InhibitionRuleSpec{
@@ -489,16 +491,17 @@ func TestIntegrationInhibitionRuleProvisioning(t *testing.T) {
 // carry a provenance are exposed with the classic manager derived from it.
 func TestIntegrationInhibitionRuleManagerPropertiesRoundTrip(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
 	helper := getTestHelper(t)
-	client, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	client, err := v1beta1.NewInhibitionRuleClientFromGenerator(helper.ClientRegistry(helper.Org1.Admin))
 	require.NoError(t, err)
 
 	newRule := func(name string, annotations map[string]string) *v1beta1.InhibitionRule {
 		return &v1beta1.InhibitionRule{
 			ObjectMeta: v1.ObjectMeta{
-				Namespace:   apis.DefaultNamespace,
+				Namespace:   "default",
 				Name:        name,
 				Annotations: annotations,
 			},
@@ -535,7 +538,7 @@ func TestIntegrationInhibitionRuleManagerPropertiesRoundTrip(t *testing.T) {
 		require.NoError(t, err)
 		requireTerraform(t, retrieved, "the terraform manager should survive a fresh read")
 
-		list, err := client.List(ctx, apis.DefaultNamespace, resource.ListOptions{})
+		list, err := client.List(ctx, "default", resource.ListOptions{})
 		require.NoError(t, err)
 		idx := slices.IndexFunc(list.Items, func(r v1beta1.InhibitionRule) bool { return r.Name == created.Name })
 		require.GreaterOrEqual(t, idx, 0)

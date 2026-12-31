@@ -101,7 +101,11 @@ func (b *DashboardsAPIBuilder) mutateDashboard(ctx context.Context, a admission.
 		// Strip BOMs from all string values in the dashboard spec
 		v.Spec.Object = util.StripBOMFromInterface(v.Spec.Object).(map[string]any)
 		resourceInfo = dashboardV1.DashboardResourceInfo
-		migrationErr = migration.Migrate(ctx, v.Spec.Object, schemaversion.LATEST_VERSION)
+		if b.migrator == nil {
+			migrationErr = migration.Migrate(ctx, v.Spec.Object, schemaversion.LATEST_VERSION)
+		} else {
+			migrationErr = b.migrator.Migrate(ctx, v.Spec.Object, schemaversion.LATEST_VERSION)
+		}
 		if migrationErr != nil {
 			v.Status.Conversion = &dashboardV1.DashboardConversionStatus{
 				Failed: true,

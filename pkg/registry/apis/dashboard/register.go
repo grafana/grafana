@@ -144,6 +144,7 @@ type DashboardsAPIBuilder struct {
 	lifecycleExtras             DashboardLifecycleExtras
 	notebookDeleteExtras        NotebookDeleteExtras
 	conversionMetrics           *conversion.Metrics
+	migrator                    *migration.Migrator
 }
 
 func RegisterAPIService(
@@ -234,7 +235,7 @@ func RegisterAPIService(
 	if reg != nil {
 		reg.MustRegister(builder)
 	}
-	migration.Initialize(&datasourceIndexProvider{
+	builder.migrator = migration.NewMigrator(&datasourceIndexProvider{
 		datasourceService: datasourceService,
 	}, &libraryElementIndexProvider{
 		libraryElementService: libraryPanels,
@@ -248,7 +249,7 @@ func RegisterAPIService(
 			var nsInfo authlib.NamespaceInfo
 			nsInfo, err = authlib.ParseNamespace(authlib.CloudNamespaceFormatter(stackID))
 			if err == nil {
-				migration.PreloadCacheInBackground([]authlib.NamespaceInfo{nsInfo})
+				builder.migrator.PreloadCacheInBackground([]authlib.NamespaceInfo{nsInfo})
 			}
 		}
 		if err != nil {
@@ -260,8 +261,14 @@ func RegisterAPIService(
 	return builder
 }
 
+// InitializeDefaultMigrator enables package-level conversions for a full Grafana server.
+func (b *DashboardsAPIBuilder) InitializeDefaultMigrator() {
+	if b != nil {
+		b.migrator.SetDefault()
+	}
+}
+
 func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandlerProvider, datasourceProvider schemaversion.DataSourceIndexProvider, libraryElementProvider schemaversion.LibraryElementIndexProvider, resourcePermissions *rpclient.Client, search *SearchHandler, unified resource.ResourceClient, settingService settingservice.Service, lifecycleExtras DashboardLifecycleExtras, notebookDeleteExtras NotebookDeleteExtras) *DashboardsAPIBuilder {
-	migration.Initialize(datasourceProvider, libraryElementProvider, migration.DefaultCacheTTL)
 	// The handler is built by the caller, so the standalone path has to wire the lifecycle in as well.
 	if search != nil {
 		search.lifecycleExtras = lifecycleExtras
@@ -282,7 +289,9 @@ func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandl
 		unified:           unified,
 		isStandalone:      true,
 		conversionMetrics: conversion.NewMetrics(),
+		migrator:          migration.NewMigrator(datasourceProvider, libraryElementProvider, migration.DefaultCacheTTL),
 	}
+	b.InitializeDefaultMigrator()
 	return b
 }
 
@@ -357,9 +366,15 @@ func (b *DashboardsAPIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 		}
 	}
 
-	// Register the explicit conversions
-	if err := conversion.RegisterConversions(scheme, migration.GetDataSourceIndexProvider(), migration.GetLibraryElementIndexProvider(), b.conversionMetrics); err != nil {
-		return err
+	// Register the explicit conversions for this server.
+	var conversionErr error
+	if b.migrator != nil {
+		conversionErr = conversion.RegisterConversionsWithMigrator(scheme, b.migrator, b.conversionMetrics)
+	} else {
+		conversionErr = conversion.RegisterConversions(scheme, migration.GetDataSourceIndexProvider(), migration.GetLibraryElementIndexProvider(), b.conversionMetrics)
+	}
+	if conversionErr != nil {
+		return conversionErr
 	}
 	if err := registerLibraryPanelConversions(scheme); err != nil {
 		return err

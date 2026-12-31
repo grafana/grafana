@@ -63,7 +63,7 @@ func TestPluginLoaderDiscoversManifestAlongsideLegacyApps(t *testing.T) {
 				}}}
 			}}
 			roles := &recordingManifestRoleService{}
-			loader, err := ProvideRoutesLoader(setting.NewCfg(), PluginLoaderDependencies{
+			loader, err := ProvideRoutesLoader(t.Context(), setting.NewCfg(), PluginLoaderDependencies{
 				PluginSources: sources,
 				ACService:     roles,
 				PluginDependencies: PluginDependencies{
@@ -343,7 +343,7 @@ func TestPluginLoaderSkipsInvalidManifest(t *testing.T) {
 			return []*plugins.FoundBundle{invalid, valid}, nil
 		}}}
 	}}
-	loader, err := ProvideRoutesLoader(setting.NewCfg(), PluginLoaderDependencies{
+	loader, err := ProvideRoutesLoader(t.Context(), setting.NewCfg(), PluginLoaderDependencies{
 		PluginSources: sources,
 		PluginDependencies: PluginDependencies{
 			PluginClient: struct{ plugins.Client }{},
@@ -465,7 +465,7 @@ func TestPluginLoaderStartupDiscoveryRequiresMiddleware(t *testing.T) {
 			}}
 			cfg := setting.NewCfg()
 			cfg.Target = tc.targets
-			loader, err := ProvideRoutesLoader(cfg, PluginLoaderDependencies{
+			loader, err := ProvideRoutesLoader(t.Context(), cfg, PluginLoaderDependencies{
 				PluginSources:      source,
 				PluginDependencies: PluginDependencies{Features: featuremgmt.WithFeatures(tc.features...)},
 			}, nil, nil)
@@ -782,7 +782,7 @@ func TestProvideRoutesLoaderServesSettingsOnlyInGrafana(t *testing.T) {
 			featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsRegisterAPIServer)
 			cfg := setting.NewCfg()
 			cfg.Target = tc.target
-			loader, err := ProvideRoutesLoader(cfg, PluginLoaderDependencies{
+			loader, err := ProvideRoutesLoader(t.Context(), cfg, PluginLoaderDependencies{
 				PluginSources: sources,
 				PluginDependencies: PluginDependencies{
 					Features: featuremgmt.WithFeatures(),

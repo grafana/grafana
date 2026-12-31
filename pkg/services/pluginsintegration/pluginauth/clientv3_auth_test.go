@@ -132,7 +132,7 @@ func exchangerFor(t *testing.T, cfg *setting.Cfg, pluginID string, exchanger aut
 	var pluginAuth *Config
 	if cfg != nil {
 		var err error
-		pluginAuth, err = ProvideConfig(cfg)
+		pluginAuth, err = ProvideConfig(t.Context(), cfg)
 		require.NoError(t, err)
 	}
 	return ClientV3TokenExchanger(cfg, pluginAuth, pluginID, exchanger)

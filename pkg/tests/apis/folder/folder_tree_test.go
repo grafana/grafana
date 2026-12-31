@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,66 +19,70 @@ import (
 
 	dashboardV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	folderV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/search/model"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationFolderTree(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationFolderTree)
+	testutil.SkipIntegrationTestInShortMode(t)
+	if !db.IsTestDbSQLite() {
+		t.Skip("test only on sqlite for now")
+	}
+	t.Parallel()
+
+	for _, legacyCheck := range []bool{false, true} {
+		t.Run(fmt.Sprintf("%s=%t", featuremgmt.FlagAuthzUseLegacyCheck, legacyCheck), func(t *testing.T) {
+			for _, search := range []bool{false, true} {
+				t.Run(fmt.Sprintf("search enabled %v", search), func(t *testing.T) {
+					t.Parallel()
+					env := newFolderEnvironment(t, apiserver.Options{Configure: func(cfg *setting.Cfg) {
+						// Apply the same INI setting as the full server. Unified migration config can enforce the index.
+						cfg.Raw.Section("unified_storage").Key("enable_search").SetValue(strconv.FormatBool(search))
+						cfg.Raw.Section("feature_toggles").Key(featuremgmt.FlagAuthzUseLegacyCheck).SetValue(strconv.FormatBool(legacyCheck))
+					}})
+					caller := func(user apiserver.User) treeCaller {
+						return treeCaller{Identity: user.Identity, config: func() *rest.Config { return env.ClientConfig(user) }}
+					}
+					runIntegrationFolderTree(t, caller(env.Org1.Admin), caller(env.Org1.Viewer), caller(env.Org1.None), func(*testing.T) {})
+				})
+			}
+		})
+	}
 }
 
 func TestIntegrationFolderTreeZanzana(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	runIntegrationFolderTree(t, testinfra.GrafanaOpts{
-		AppModeProduction:                   true,
-		DisableAnonymous:                    true,
-		DisableAuthZClientCache:             true,
-		DisableZanzanaServerCheckQueryCache: true,
-		APIServerStorageType:                "unified",
-		RBACSingleOrganization:              true,
-		ZanzanaReconcilerMode:               setting.ZanzanaReconcilerModeMT,
-		EnableFeatureToggles:                apis.ZanzanaMTReconcilerFeatureToggles,
-		ZanzanaReconciliationInterval:       100 * time.Millisecond,
-		DisableZanzanaCache:                 true,
+	if !db.IsTestDbSQLite() {
+		t.Skip("test only on sqlite for now")
+	}
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.WithZanzana(apiserver.Options{
+		Register: func(env *apiserver.Environment) { env.RegisterIAM(t) },
+	}, setting.ZanzanaReconcilerModeMT, 100*time.Millisecond, true))
+	caller := func(user apiserver.User) treeCaller {
+		return treeCaller{Identity: user.Identity, config: func() *rest.Config { return helper.ClientConfig(user) }}
+	}
+	runIntegrationFolderTree(t, caller(helper.Org1.Admin), caller(helper.Org1.Viewer), caller(helper.Org1.None), func(t *testing.T) {
+		helper.AwaitZanzanaReconcile(t, helper.Org1.Admin)
 	})
 }
 
-func testIntegrationFolderTree(t *testing.T) {
-	testutil.SkipIntegrationTestInShortMode(t)
-
-	if !db.IsTestDbSQLite() {
-		t.Skip("test only on sqlite for now")
-	}
-
-	for _, search := range []bool{false, true} {
-		t.Run(fmt.Sprintf("search enabled %v", search), func(t *testing.T) {
-			runIntegrationFolderTree(t, testinfra.GrafanaOpts{
-				AppModeProduction:           true,
-				DisableAnonymous:            true,
-				APIServerStorageType:        "unified",
-				UnifiedStorageDisableSearch: !search,
-			})
-		})
-	}
+type treeCaller struct {
+	Identity identity.Requester
+	config   func() *rest.Config
 }
 
-func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
-	if !db.IsTestDbSQLite() {
-		t.Skip("test only on sqlite for now")
-	}
-
-	helper := apis.NewK8sTestHelper(t, opts)
-	defer helper.Shutdown()
-
-	apis.AwaitZanzanaReconcileNext(t, helper)
+func runIntegrationFolderTree(t *testing.T, admin, viewer, none treeCaller, awaitReconcile func(*testing.T)) {
+	t.Helper()
+	awaitReconcile(t)
 
 	tests := []struct {
 		Name       string
@@ -89,16 +94,16 @@ func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
 			Definition: FolderDefinition{
 				Children: []FolderDefinition{
 					{Name: "top",
-						Creator: helper.Org1.Admin,
+						Creator: admin,
 						Children: []FolderDefinition{
 							{Name: "middle",
-								Creator: helper.Org1.Admin,
+								Creator: admin,
 								Children: []FolderDefinition{
 									{Name: "child",
-										Creator: helper.Org1.Admin,
+										Creator: admin,
 										Permissions: []FolderPermission{{
 											Permission: "View",
-											User:       helper.Org1.None,
+											User:       none,
 										}},
 									},
 								},
@@ -108,17 +113,17 @@ func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
 				},
 			},
 			Expected: []ExpectedTree{
-				{User: helper.Org1.Admin, Listing: map[string]string{
+				{User: admin, Listing: map[string]string{
 					"top":              "admin,edit,save,delete",
 					"top/middle":       "admin,edit,save,delete",
 					"top/middle/child": "admin,edit,save,delete",
 				}},
-				{User: helper.Org1.Viewer, Listing: map[string]string{
+				{User: viewer, Listing: map[string]string{
 					"top":              "view",
 					"top/middle":       "view",
 					"top/middle/child": "view",
 				}},
-				{User: helper.Org1.None, Listing: map[string]string{
+				{User: none, Listing: map[string]string{
 					"sharedwithme":       "???",
 					"sharedwithme/child": "view",
 				},
@@ -133,7 +138,7 @@ func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
 		t.Run(tt.Name, func(t *testing.T) {
 			tt.Definition.RequireUniqueName(t, make(map[string]bool))
 
-			tt.Definition.CreateWithLegacyAPI(t, helper, "")
+			tt.Definition.CreateWithLegacyAPI(t, awaitReconcile, "")
 
 			for _, expect := range tt.Expected {
 				unstructured, client := getFolderClients(t, expect.User)
@@ -192,30 +197,30 @@ func runIntegrationFolderTree(t *testing.T, opts testinfra.GrafanaOpts) {
 }
 
 type ExpectedTree struct {
-	User    apis.User
+	User    treeCaller
 	Listing map[string]string
 	E403    []string
 }
 
 type FolderDefinition struct {
 	Name        string
-	Creator     apis.User // The user who will create the folder
+	Creator     treeCaller // The user who will create the folder
 	Permissions []FolderPermission
 	Children    []FolderDefinition
 }
 
 type FolderPermission struct {
 	Permission string
-	User       apis.User
+	User       treeCaller
 	// Team       team.Team
 	// Role       authlib.RoleType
 }
 
-func (f *FolderDefinition) CreateWithLegacyAPI(t *testing.T, h *apis.K8sTestHelper, parent string) {
+func (f *FolderDefinition) CreateWithLegacyAPI(t *testing.T, awaitReconcile func(*testing.T), parent string) {
 	if f.Name == "" {
 		require.Empty(t, parent, "only the root should be empty")
 	} else {
-		cfg := dynamic.ConfigFor(f.Creator.NewRestConfig())
+		cfg := dynamic.ConfigFor(f.Creator.config())
 		cfg.GroupVersion = &schema.GroupVersion{Group: "folder.grafana.app", Version: "v1beta1"} // group does not matter
 		client, err := rest.RESTClientFor(cfg)
 		require.NoError(t, err)
@@ -227,7 +232,7 @@ func (f *FolderDefinition) CreateWithLegacyAPI(t *testing.T, h *apis.K8sTestHelp
 		})
 		require.NoError(t, err)
 
-		apis.AwaitZanzanaReconcileNext(t, h)
+		awaitReconcile(t)
 
 		var statusCode int
 		result := client.Post().AbsPath("api", "folders").
@@ -260,18 +265,18 @@ func (f *FolderDefinition) CreateWithLegacyAPI(t *testing.T, h *apis.K8sTestHelp
 	}
 
 	for _, child := range f.Children {
-		child.CreateWithLegacyAPI(t, h, parent)
+		child.CreateWithLegacyAPI(t, awaitReconcile, parent)
 	}
 }
 
-func (f *FolderDefinition) CreateWithAPIServer(t *testing.T, h *apis.K8sTestHelper, parent string) {
+func (f *FolderDefinition) CreateWithAPIServer(t *testing.T, parent string) {
 	if f.Name == "" {
 		require.Empty(t, parent, "only the root should be empty")
 	} else {
 		gvr := schema.GroupVersionResource{Group: "folder.grafana.app", Version: "v1beta1", Resource: "folders"}
 
 		ns := f.Creator.Identity.GetNamespace()
-		cfg := dynamic.ConfigFor(f.Creator.NewRestConfig())
+		cfg := dynamic.ConfigFor(f.Creator.config())
 		dyn, err := dynamic.NewForConfig(cfg)
 		require.NoError(t, err)
 		client := dyn.Resource(gvr).Namespace(ns)
@@ -294,7 +299,7 @@ func (f *FolderDefinition) CreateWithAPIServer(t *testing.T, h *apis.K8sTestHelp
 	}
 
 	for _, child := range f.Children {
-		child.CreateWithAPIServer(t, h, parent)
+		child.CreateWithAPIServer(t, parent)
 	}
 }
 
@@ -471,10 +476,10 @@ func getFoldersFromDashboardV0Search(t *testing.T, client *rest.RESTClient, ns s
 	return makeRoot(lookup, "dashboards/search")
 }
 
-func getFolderClients(t *testing.T, who apis.User) (dynamic.ResourceInterface, *rest.RESTClient) {
+func getFolderClients(t *testing.T, who treeCaller) (dynamic.ResourceInterface, *rest.RESTClient) {
 	gvr := schema.GroupVersionResource{Group: folderV1.APIGroup, Version: folderV1.APIVersion, Resource: "folders"}
 	ns := who.Identity.GetNamespace()
-	cfg := dynamic.ConfigFor(who.NewRestConfig())
+	cfg := dynamic.ConfigFor(who.config())
 	dyn, err := dynamic.NewForConfig(cfg)
 	require.NoError(t, err)
 	dc := dyn.Resource(gvr).Namespace(ns)

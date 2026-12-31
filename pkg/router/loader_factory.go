@@ -25,16 +25,16 @@ import (
 // ProvideRoutesLoader serves local plugins, or no groups without plugin
 // sources, and the core apps from the installers when the router registers
 // them. Builds may mount more with remote, in middleware mode.
-func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps []appsdk.AppInstaller, remote RemoteRoutes) (RoutesLoader, error) {
+func ProvideRoutesLoader(ctx context.Context, cfg *setting.Cfg, deps PluginLoaderDependencies, apps []appsdk.AppInstaller, remote RemoteRoutes) (RoutesLoader, error) {
 	loader, err := provideBaseRoutesLoader(cfg, deps)
 	if err != nil {
 		return nil, err
 	}
-	if !standaloneRouter(cfg) && registerCoreAPIs() {
+	if !standaloneRouter(cfg) && registerCoreAPIs(ctx) {
 		if !MiddlewareEnabled(cfg, deps.Features) {
 			return nil, fmt.Errorf("%s requires %s", featuremgmt.FlagRouterRegisterCoreAPIs, featuremgmt.FlagGrafanaUseRouterMiddleware)
 		}
-		coreApps, err := coreAppsFromInstallers(context.Background(), apps, cfg, deps.PluginAuth)
+		coreApps, err := coreAppsFromInstallers(ctx, apps, cfg, deps.PluginAuth)
 		if err != nil {
 			return nil, err
 		}

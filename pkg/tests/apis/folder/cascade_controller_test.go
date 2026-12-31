@@ -46,22 +46,23 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationPendingFolderDeleteResourceDisabled(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction: true, DisableAnonymous: true, APIServerStorageType: "unified",
-		EnableFeatureToggles:           []string{featuremgmt.FlagKubernetesFolderCascadeDelete, featuremgmt.FlagFolderPendingDeletionWrites},
-		PendingDeletionResourceEnabled: false,
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagKubernetesFolderCascadeDelete, featuremgmt.FlagFolderPendingDeletionWrites},
+		Configure: func(cfg *setting.Cfg) {
+			cfg.PendingDeletionResourceEnabled = false
+		},
 	})
-	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	dyn, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Admin))
 	require.NoError(t, err)
 	ctx := t.Context()
-	ns := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	ns := helper.Org1.Admin.Identity.Namespace
 	for _, version := range []string{"v1", "v1beta1"} {
 		t.Run(version, func(t *testing.T) {
 			gvr := folders.FolderResourceInfo.GroupVersionResource()
@@ -95,21 +96,21 @@ func TestIntegrationPendingFolderDeleteResourceDisabled(t *testing.T) {
 
 func TestIntegrationPendingFolderDeleteRecording(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction: true, DisableAnonymous: true, APIServerStorageType: "unified",
-		EnableFeatureToggles:           []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagFolderPendingDeletionWrites},
-		PendingDeletionResourceEnabled: true,
-		// The in-process controller would finish the delete before the test observes the finalizer.
-		DisableControllers: true,
+	t.Parallel()
+	helper := newFolderEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagFolderPendingDeletionWrites},
+		Configure: func(cfg *setting.Cfg) {
+			cfg.PendingDeletionResourceEnabled = true
+		},
 	})
-	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	dyn, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Admin))
 	require.NoError(t, err)
-	ns := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
+	ns := helper.Org1.Admin.Identity.Namespace
 	ctx := t.Context()
-	viewer, err := dynamic.NewForConfig(helper.Org1.Viewer.NewRestConfig())
+	viewer, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Viewer))
 	require.NoError(t, err)
-	serviceCtx := identity.WithServiceIdentityContext(ctx, helper.Org1.Admin.Identity.GetOrgID())
-	storage := helper.GetEnv().ResourceClient
+	serviceCtx := identity.WithServiceIdentityContext(helper.Context(ctx), helper.Org1.Admin.Identity.GetOrgID())
+	storage := helper.ResourceClient
 	for _, version := range []string{"v1", "v1beta1"} {
 		t.Run(version, func(t *testing.T) {
 			gvr := folders.FolderResourceInfo.GroupVersionResource()
@@ -300,6 +301,7 @@ func feedEvents(ctx context.Context, client dynamic.ResourceInterface, h cache.R
 // fed by folder events through its workqueue, against the real folder and dashboard apiservers.
 func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	// The controller runs as an access policy authenticated with its own token, as the operator does,
 	// so it only has the permissions that token carries rather than the admin's.
@@ -313,20 +315,18 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	}))
 	t.Cleanup(jwks.Close)
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-		ExtJWTJWKSURL:        jwks.URL,
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}},
-		// The test runs its own controller.
-		DisableControllers: true,
+	helper := newFolderEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+		Configure: func(cfg *setting.Cfg) {
+			cfg.ExtJWTAuth.Enabled = true
+			cfg.ExtJWTAuth.JWKSUrl = jwks.URL
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}}
+		},
 	})
-	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	dyn, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Admin))
 	require.NoError(t, err)
 	orgID := helper.Org1.Admin.Identity.GetOrgID()
-	ns := helper.Namespacer(orgID)
+	ns := helper.Org1.Admin.Identity.GetNamespace()
 
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key},
 		(&jose.SignerOptions{}).WithType(jose.ContentType(authnlib.TokenTypeAccess)).WithHeader("kid", "cascade-test-key"))
@@ -346,7 +346,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		},
 	}).Serialize()
 	require.NoError(t, err)
-	svcCfg := helper.NewAdminRestConfig()
+	svcCfg := helper.ClientConfig(helper.Org1.Admin)
 	svcCfg.Username, svcCfg.Password = "", ""
 	svcCfg.Wrap(func(next http.RoundTripper) http.RoundTripper {
 		return accessTokenTransport{next: next, token: token}
@@ -355,7 +355,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	folderGVR := folders.FolderResourceInfo.GroupVersionResource()
 
-	rf := newRuleFixture(identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID), helper.GetEnv().SQLStore, orgID)
+	rf := newRuleFixture(identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID), helper.DB, orgID)
 
 	newEnv := func(t *testing.T) *cascadeEnv {
 		return &cascadeEnv{
@@ -363,7 +363,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
 			folders: dyn.Resource(folderGVR).Namespace(ns),
 			dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
-			lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
+			lister:  cascadedelete.NewSearchChildLister(helper.ResourceClient),
 			ns:      ns,
 		}
 	}
@@ -386,13 +386,13 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			deleter = clients
 		}
 		writer := &recordingWriter{FolderWriter: clients, states: map[string][]folders.FolderCascadeDeleteStatusState{}}
-		children := cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient)
+		children := cascadedelete.NewSearchChildLister(helper.ResourceClient)
 		r := &cascadedelete.Reconciler{
 			Handlers: []cascadedelete.KindHandler{
 				{Kind: cascadedelete.ChildFolder, Lister: children, Deleter: deleter},
 				{Kind: cascadedelete.ChildDashboard, Lister: children, Deleter: deleter},
 				cascadedelete.NewAlertRuleHandler(rf.store, contents),
-				cascadedelete.NewLibraryPanelHandler(legacysql.NewDatabaseProvider(helper.GetEnv().SQLStore), helper.GetEnv().Cfg, helper.GetEnv().ResourceClient, clients, 0, 0),
+				cascadedelete.NewLibraryPanelHandler(legacysql.NewDatabaseProvider(helper.DB), helper.Cfg, helper.ResourceClient, clients, 0, 0),
 			},
 			Folders:   writer,
 			BatchSize: 2,
@@ -493,8 +493,14 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		a, b, keep := create(plain), create(blocked), create(control)
 		rf.insert(t, blocked, "e2e-rule-with-referenced-panel")
 		require.Len(t, rf.in(t, blocked), 1)
-		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: folderGVR})
-		ref := createDashboardWithLibraryPanel(t, helper, client, "External reference", b, blocked, control)
+		saveDashboard := func(body []byte) string {
+			rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+				User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/dashboards/db", Body: body,
+			}, &map[string]any{})
+			require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
+			return (*rsp.Result)["uid"].(string)
+		}
+		ref := createDashboardWithLibraryPanel(t, saveDashboard, "External reference", b, blocked, control)
 		e.waitIndexed(plain, 1)
 		e.waitIndexed(blocked, 1)
 		e.waitIndexed(control, 2)
@@ -641,10 +647,10 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 
 	userOn := func(t *testing.T, name, folderUID string, actions ...string) *dynamic.DynamicClient {
 		t.Helper()
-		u := helper.CreateUser(name, apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
+		u := helper.createUser(t, name, orgID, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
 			Actions: actions, Resource: "folders", ResourceAttribute: "uid", ResourceID: folderUID,
 		}})
-		c, err := dynamic.NewForConfig(u.NewRestConfig())
+		c, err := dynamic.NewForConfig(helper.ClientConfig(u))
 		require.NoError(t, err)
 		return c
 	}

@@ -97,7 +97,7 @@ func TestUnattendedDelegationSettingsDoNotChangeLocalAuthAvailability(t *testing
 					"unattended_delegation_permissions": "datasources:read",
 				}},
 			}
-			got, err := pluginauth.ProvideConfig(cfg)
+			got, err := pluginauth.ProvideConfig(t.Context(), cfg)
 			require.NoError(t, err)
 			require.Equal(t, &tc.want, got)
 		})

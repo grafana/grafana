@@ -18,9 +18,10 @@ import (
 )
 
 func TestIntegrationProvisioning_IncrementalSync_InvalidFolderMetadata(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := sharedGitHelper(t)
+	helper := newGitHelper(t)
 
 	t.Run("invalid metadata creation on existing folder keeps unstable uid and reconciles changed child", func(t *testing.T) {
 		const repoName = "incr-invalid-meta-existing"

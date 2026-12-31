@@ -1,7 +1,6 @@
 package foldermetadata
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -14,9 +13,10 @@ import (
 )
 
 func TestIntegrationGitFiles_CreateFolderWithFolderMetadata(t *testing.T) {
+	t.Parallel()
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := sharedGitHelper(t)
+	helper := newGitHelper(t, nil)
 
 	repoName := "test-folder-metadata-files"
 	_, _ = helper.CreateGitRepo(t, repoName, nil, "write", "branch")
@@ -143,30 +143,12 @@ func TestIntegrationGitFiles_CreateFolderWithFolderMetadata(t *testing.T) {
 func postFolderViaFilesAPI(t *testing.T, helper *common.GitTestHelper, repoName, folderPath, ref, message string) *http.Response {
 	t.Helper()
 
-	addr := helper.GetEnv().Server.HTTPServer.Listener.Addr().String()
-	rawURL := fmt.Sprintf(
-		"http://admin:admin@%s/apis/provisioning.grafana.app/v0alpha1/namespaces/default/repositories/%s/files/%s",
-		addr, repoName, folderPath,
-	)
-
-	parsedURL, err := url.Parse(rawURL)
-	require.NoError(t, err)
-
-	params := parsedURL.Query()
+	params := url.Values{}
 	if message != "" {
 		params.Set("message", message)
 	}
 	if ref != "" {
 		params.Set("ref", ref)
 	}
-	parsedURL.RawQuery = params.Encode()
-
-	req, err := http.NewRequest(http.MethodPost, parsedURL.String(), nil)
-	require.NoError(t, err)
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-
-	return resp
+	return helper.NewFilesClient(repoName).Request(t, http.MethodPost, folderPath, params, []byte{})
 }

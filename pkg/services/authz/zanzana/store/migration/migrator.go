@@ -5,8 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
+	"net"
+	"net/url"
+	"strconv"
+	"sync"
 
+	"github.com/lib/pq"
 	openfgaconfig "github.com/openfga/openfga/pkg/server/config"
 	"github.com/openfga/openfga/pkg/storage/migrate"
 	"github.com/pressly/goose/v3"
@@ -15,12 +19,13 @@ import (
 	"github.com/grafana/grafana/pkg/services/sqlstore"
 	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/util"
 	"github.com/grafana/grafana/pkg/util/xorm"
 )
 
 var (
-	openFGATables = []string{"tuple", "authorization_model", "store", "assertion", "changelog", "goose_db_version"}
+	// OpenFGA configures Goose through process-wide setters.
+	openFGAMigrationMu sync.Mutex
+	openFGATables      = []string{"tuple", "authorization_model", "store", "assertion", "changelog", "goose_db_version"}
 )
 
 func Run(cfg *setting.Cfg, dbType string, grafanaDBConfig *sqlstore.DatabaseConfig, logger log.Logger) error {
@@ -30,6 +35,12 @@ func Run(cfg *setting.Cfg, dbType string, grafanaDBConfig *sqlstore.DatabaseConf
 	if err != nil {
 		return fmt.Errorf("failed to create db engine: %w", err)
 	}
+
+	defer func() {
+		if err := engine.Close(); err != nil {
+			logger.Warn("failed to close db engine", "error", err)
+		}
+	}()
 
 	m := migrator.NewMigrator(engine, cfg)
 	m.AddCreateMigration()
@@ -45,7 +56,10 @@ func Run(cfg *setting.Cfg, dbType string, grafanaDBConfig *sqlstore.DatabaseConf
 		dbType = "sqlite"
 	case migrator.Postgres:
 		// Parse and transform the connection string to the format OpenFGA expects
-		connStr = constructPostgresConnStrForOpenFGA(grafanaDBConfig)
+		connStr, err = constructPostgresConnStrForOpenFGA(grafanaDBConfig)
+		if err != nil {
+			return err
+		}
 	}
 
 	migrationConfig := migrate.MigrationConfig{
@@ -55,10 +69,6 @@ func Run(cfg *setting.Cfg, dbType string, grafanaDBConfig *sqlstore.DatabaseConf
 
 	if err := runOpenFGAMigrationsLocked(engine, m.Dialect, cfg, migrationConfig, logger); err != nil {
 		return fmt.Errorf("failed to run openfga migrations: %w", err)
-	}
-
-	if err := engine.Close(); err != nil {
-		logger.Warn("failed to close db engine", "error", err)
 	}
 
 	return nil
@@ -118,6 +128,9 @@ func runOpenFGAMigrationsLocked(
 }
 
 func runOpenFGAMigrations(migrationConfig migrate.MigrationConfig, logger log.Logger) error {
+	openFGAMigrationMu.Lock()
+	defer openFGAMigrationMu.Unlock()
+
 	migrationConfig = withPingDefaults(migrationConfig)
 
 	err := migrate.RunMigrations(migrationConfig)
@@ -205,80 +218,36 @@ func openDB(engine, uri string) (*sql.DB, error) {
 	return nil, err
 }
 
-// constructPostgresConnStrForOpenFGA parses a PostgreSQL connection string into a map of key-value pairs
-// parses into a format like
-// postgresql://grafana:password@127.0.0.1:5432/grafana?sslmode=disable&lock_timeout=2s&statement_timeout=10s
-func constructPostgresConnStrForOpenFGA(grafanaDBCfg *sqlstore.DatabaseConfig) string {
-	var host, port, user, password, dbname, sslmode string
+// constructPostgresConnStrForOpenFGA converts Grafana's effective PostgreSQL
+// connection string to the URL format required by the OpenFGA migrator.
+func constructPostgresConnStrForOpenFGA(grafanaDBCfg *sqlstore.DatabaseConfig) (string, error) {
+	cfg, err := pq.NewConfig(grafanaDBCfg.ConnectionString)
+	if err != nil {
+		// The parser's error can contain credentials.
+		return "", errors.New("invalid PostgreSQL connection string for OpenFGA migrations")
+	}
 
-	// If individual fields are populated, use them directly
-	if grafanaDBCfg.Host != "" && grafanaDBCfg.User != "" && grafanaDBCfg.Name != "" {
-		// Parse host and port from the Host field (which might contain both)
-		addr, err := util.SplitHostPortDefault(grafanaDBCfg.Host, "127.0.0.1", "5432")
-		if err != nil {
-			// If parsing fails, use the host as-is and assume default port
-			addr = util.NetworkAddress{Host: grafanaDBCfg.Host, Port: "5432"}
-		}
-		host = addr.Host
-		port = addr.Port
-		user = grafanaDBCfg.User
-		password = grafanaDBCfg.Pwd
-		dbname = grafanaDBCfg.Name
-		sslmode = grafanaDBCfg.SslMode
-	} else {
-		// Parse from connection string (test environment case)
-		// Connection string format: "user=grafanatest password=grafanatest host=127.0.0.1 port=5432 dbname=grafanatest sslmode=disable"
-		connStr := grafanaDBCfg.ConnectionString
-		parts := strings.Fields(connStr)
+	dsn := url.URL{
+		Scheme: "postgresql",
+		Host:   net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port))),
+		Path:   "/" + cfg.Database,
+		User:   url.UserPassword(cfg.User, cfg.Password),
+	}
+	query := url.Values{}
+	for key, value := range cfg.Runtime {
+		query.Set(key, value)
+	}
+	query.Set("lock_timeout", "2s")
+	query.Set("statement_timeout", "10s")
 
-		// Set defaults
-		host = "127.0.0.1"
-		port = "5432"
-		sslmode = "disable"
-
-		for _, part := range parts {
-			if strings.Contains(part, "=") {
-				kv := strings.SplitN(part, "=", 2)
-				if len(kv) == 2 {
-					key, value := kv[0], kv[1]
-					switch key {
-					case "host":
-						host = value
-					case "port":
-						port = value
-					case "user":
-						user = value
-					case "password":
-						password = value
-					case "dbname":
-						dbname = value
-					case "sslmode":
-						sslmode = value
-					}
-				}
-			}
+	query.Set("sslmode", string(cfg.SSLMode))
+	for key, path := range map[string]string{
+		"sslcert": cfg.SSLCert, "sslkey": cfg.SSLKey, "sslrootcert": cfg.SSLRootCert,
+	} {
+		if path != "" {
+			query.Set(key, path)
 		}
 	}
-
-	// Construct the connection string with proper host:port format
-	connectionStr := fmt.Sprintf("postgresql://%s:%s@%s:%s/%s",
-		user, password, host, port, dbname)
-
-	// Build query parameters - always include sslmode and timeouts
-	queryParams := fmt.Sprintf("sslmode=%s&lock_timeout=2s&statement_timeout=10s", sslmode)
-
-	// Only add SSL certificate parameters if they are not empty
-	if grafanaDBCfg.ClientCertPath != "" {
-		queryParams += fmt.Sprintf("&sslcert=%s", grafanaDBCfg.ClientCertPath)
-	}
-	if grafanaDBCfg.ClientKeyPath != "" {
-		queryParams += fmt.Sprintf("&sslkey=%s", grafanaDBCfg.ClientKeyPath)
-	}
-	if grafanaDBCfg.CaCertPath != "" {
-		queryParams += fmt.Sprintf("&sslrootcert=%s", grafanaDBCfg.CaCertPath)
-	}
-
-	finalConnStr := connectionStr + "?" + queryParams
-
-	return finalConnStr
+	dsn.RawQuery = query.Encode()
+	return dsn.String(), nil
 }

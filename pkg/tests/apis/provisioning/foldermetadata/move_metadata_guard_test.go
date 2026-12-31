@@ -17,7 +17,8 @@ import (
 // A valid replacement dashboard body must not bypass protection of its _folder.json
 // source. Rejecting the move must leave repository files and live resources unchanged.
 func TestIntegrationProvisioning_MoveFolderMetadataWithReplacementIsForbidden(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 	const repo = "metadata-move-protection"
 	const dashboardUID = "protected-team-dashboard"
 	const replacementUID = "replacement-dashboard"

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/registry"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/sqlstore/migrations"
 	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
@@ -132,10 +133,16 @@ func (markerMigration) Exec(sess *xorm.Session, mg *migrator.Migrator) error {
 	return err
 }
 
-type markerMigrations struct{}
+type markerMigrations struct {
+	registered bool
+}
 
-func (markerMigrations) AddMigration(mg *migrator.Migrator) {
+func (m *markerMigrations) AddMigration(mg *migrator.Migrator) {
 	mg.AddCreateMigration()
+	if m.registered {
+		return
+	}
+	m.registered = true
 	mg.AddMigration("create cfg_marker table", migrator.NewAddTableMigration(cfgMarkerTable))
 	mg.AddMigration("insert cfg marker", &markerMigration{})
 }
@@ -149,7 +156,10 @@ func TestIntegrationDBTemplateBuiltWithCallerConfig(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.Raw.Section("test").Key("marker").SetValue("from-caller")
 
-	store := NewTestStore(t, WithMigrator(markerMigrations{}), WithCfg(cfg), WithFeatureFlags("markerFlag"))
+	factory := func(featuremgmt.FeatureToggles) registry.DatabaseMigrator {
+		return &markerMigrations{}
+	}
+	store := NewTestStore(t, WithMigratorFactory(factory), WithCfg(cfg), WithFeatureFlags("markerFlag"))
 
 	var marker string
 	found, err := store.GetEngine().SQL("SELECT marker FROM cfg_marker").Get(&marker)

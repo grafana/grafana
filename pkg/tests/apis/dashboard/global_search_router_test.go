@@ -13,8 +13,8 @@ import (
 
 	searchV0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -23,25 +23,25 @@ import (
 // or the router answers 404 for its routes.
 func TestIntegrationGlobalSearchWithRouterMiddleware(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		EnableGlobalSearch:   true,
-		EnableFeatureToggles: []string{featuremgmt.FlagGrafanaUseRouterMiddleware},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagGrafanaUseRouterMiddleware},
+		Configure: func(cfg *setting.Cfg) {
+			cfg.Raw.Section("grafana-apiserver").Key("enable_global_search_api").SetValue("true")
+			cfg.GlobalSearchIndexEnabled = true
+		},
 	})
-	t.Cleanup(helper.Shutdown)
 
 	t.Run("listed in aggregated discovery", func(t *testing.T) {
-		info, err := helper.GetGroupVersionInfoJSON(searchV0.GROUP)
+		info, err := helper.GroupVersionInfoJSON(t, helper.Org1.Admin, searchV0.GROUP)
 		require.NoError(t, err)
 		require.Contains(t, info, searchV0.VERSION)
 	})
 
 	t.Run("served by the router", func(t *testing.T) {
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			status := apis.DoRequest(helper, apis.RequestParams{
+			status := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User: helper.Org1.Admin,
 				Path: "/apis/discovery/v1alpha2/status",
 			}, &struct {
@@ -65,7 +65,7 @@ func TestIntegrationGlobalSearchWithRouterMiddleware(t *testing.T) {
 			Kind:       searchV0.KindSearchQuery,
 		}})
 		require.NoError(t, err)
-		rsp := apis.DoRequest(helper, apis.RequestParams{
+		rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 			User:   helper.Org1.Admin,
 			Method: http.MethodPost,
 			Path:   fmt.Sprintf("/apis/%s/namespaces/%s/global/search", searchV0.APIVERSION, helper.Org1.Admin.Identity.GetNamespace()),

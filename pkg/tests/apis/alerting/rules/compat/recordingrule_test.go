@@ -13,25 +13,25 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/tests/api/alerting"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
 func TestIntegrationRecordingRuleCompatCreateViaK8s(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	k8sClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	k8sClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	// Ensure the old provisioning API is enabled
 	allRules, status, _ := legacyClient.GetAllRulesWithStatus(t)
@@ -39,7 +39,7 @@ func TestIntegrationRecordingRuleCompatCreateViaK8s(t *testing.T) {
 	require.NotNil(t, allRules)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -152,13 +152,14 @@ func TestIntegrationRecordingRuleCompatCreateViaK8s(t *testing.T) {
 
 func TestIntegrationRecordingRuleCompatCreateViaProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	k8sClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	k8sClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	// Ensure the old provisioning API is enabled
 	allRules, status, _ := legacyClient.GetAllRulesWithStatus(t)
@@ -166,7 +167,7 @@ func TestIntegrationRecordingRuleCompatCreateViaProvisioning(t *testing.T) {
 	require.NotNil(t, allRules)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -294,13 +295,14 @@ func TestIntegrationRecordingRuleCompatCreateViaProvisioning(t *testing.T) {
 
 func TestIntegrationRecordingRuleCompatCreateViaProvisioningChangeGroupInK8s(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	k8sClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	k8sClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
 	// Ensure the old provisioning API is enabled
 	allRules, status, _ := legacyClient.GetAllRulesWithStatus(t)
@@ -308,7 +310,7 @@ func TestIntegrationRecordingRuleCompatCreateViaProvisioningChangeGroupInK8s(t *
 	require.NotNil(t, allRules)
 
 	// Create test folder first
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
@@ -428,13 +430,14 @@ func TestIntegrationRecordingRuleCompatCreateViaProvisioningChangeGroupInK8s(t *
 
 func TestIntegrationRecordingRuleCompatListWithGroupLabelSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelper(t)
-	k8sClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
-	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")
+	helper := common.NewEnvironment(t, apiserver.Options{})
+	k8sClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
+	legacyClient := helper.LegacyClient(t, helper.Org1.Admin)
 
-	common.CreateTestFolder(t, helper, "compat-rr-group-sel-folder")
+	helper.CreateTestFolder(t, "compat-rr-group-sel-folder")
 
 	makeRule := func(uid, title, folder string) apimodels.ProvisionedAlertRule {
 		rule := ngmodels.RuleGen.With(

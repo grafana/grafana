@@ -16,11 +16,13 @@ import (
 
 // migrateV0Dashboard migrates a v0 dashboard object to the target schema version.
 // This is used to ensure the dashboard structure is consistent before converting between k8s API versions.
-func migrateV0Dashboard(ctx context.Context, dashboardObject map[string]interface{}, targetVersion int) error {
+type migrateDashboardFunc func(context.Context, map[string]interface{}, int) error
+
+func migrateV0Dashboard(ctx context.Context, dashboardObject map[string]interface{}, targetVersion int, migrate migrateDashboardFunc) error {
 	if ctx == nil {
 		return schemaversion.NewMigrationError("context is nil", schemaversion.GetSchemaVersion(dashboardObject), targetVersion, "migrateV0Dashboard")
 	}
-	return migration.Migrate(ctx, dashboardObject, targetVersion)
+	return migrate(ctx, dashboardObject, targetVersion)
 }
 
 // ConvertDashboard_V0_to_V1 converts a v0alpha1 dashboard to v1 format.
@@ -33,6 +35,10 @@ func migrateV0Dashboard(ctx context.Context, dashboardObject map[string]interfac
 // conversion sets up.
 // The registered conversion sets up
 func ConvertDashboard_V0_to_V1(in *dashv0.Dashboard, out *dashv1.Dashboard, scope conversion.Scope) error {
+	return convertDashboardV0ToV1(in, out, scope, migration.Migrate)
+}
+
+func convertDashboardV0ToV1(in *dashv0.Dashboard, out *dashv1.Dashboard, scope conversion.Scope, migrate migrateDashboardFunc) error {
 	out.ObjectMeta = in.ObjectMeta
 	out.APIVersion = dashv1.APIVERSION
 	out.Kind = in.Kind
@@ -74,7 +80,7 @@ func ConvertDashboard_V0_to_V1(in *dashv0.Dashboard, out *dashv1.Dashboard, scop
 	// ${VAR_*} placeholder would survive into v1/v2 once its value is gone.
 	resolveConstantExportInputs(out.Spec.Object)
 
-	if err := migrateV0Dashboard(ctx, out.Spec.Object, schemaversion.LATEST_VERSION); err != nil {
+	if err := migrateV0Dashboard(ctx, out.Spec.Object, schemaversion.LATEST_VERSION, migrate); err != nil {
 		out.Status.Conversion.Failed = true
 		out.Status.Conversion.Error = new(err.Error())
 		return schemaversion.NewMigrationError(err.Error(), schemaversion.GetSchemaVersion(in.Spec.Object), schemaversion.LATEST_VERSION, "Convert_V0_to_V1")

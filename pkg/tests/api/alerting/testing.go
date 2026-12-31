@@ -251,6 +251,7 @@ func convertGettableGrafanaRuleToPostable(gettable *apimodels.GettableGrafanaRul
 }
 
 type apiClient struct {
+	client                           *http.Client
 	url                              string
 	prometheusConversionUseLokiPaths bool
 }
@@ -266,6 +267,18 @@ func NewAlertingLegacyAPIClient(host, user, pass string) LegacyApiClient {
 	}
 }
 
+// NewAlertingLegacyAPIClientWithHTTPClient uses the supplied HTTP client and base URL.
+func NewAlertingLegacyAPIClientWithHTTPClient(baseURL string, client *http.Client) LegacyApiClient {
+	return LegacyApiClient{apiClient: apiClient{url: baseURL, client: client}}
+}
+
+func (a apiClient) httpClient() *http.Client {
+	if a.client != nil {
+		return a.client
+	}
+	return http.DefaultClient
+}
+
 func newAlertingApiClient(host, user, pass string) apiClient {
 	if len(user) == 0 && len(pass) == 0 {
 		return apiClient{url: fmt.Sprintf("http://%s", host)}
@@ -279,11 +292,11 @@ func (a apiClient) ReloadCachedPermissions(t *testing.T) {
 
 	u := fmt.Sprintf("%s/api/access-control/user/permissions?reloadcache=true", a.url)
 	// nolint:gosec
-	resp, err := http.Get(u)
+	resp, err := a.httpClient().Get(u)
+	require.NoErrorf(t, err, "failed to reload permissions cache")
 	defer func() {
 		_ = resp.Body.Close()
 	}()
-	require.NoErrorf(t, err, "failed to reload permissions cache")
 	require.Equalf(t, http.StatusOK, resp.StatusCode, "failed to reload permissions cache")
 }
 
@@ -309,7 +322,7 @@ func (a apiClient) AssignReceiverPermission(t *testing.T, receiverUID string, cm
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 	require.NotNil(t, resp)
@@ -344,7 +357,7 @@ func (a apiClient) AssignRoutePermission(t *testing.T, routeUID string, cmd acce
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 	require.NotNil(t, resp)
@@ -376,11 +389,11 @@ func (a apiClient) CreateFolder(t *testing.T, uID string, title string, parentUI
 	u := fmt.Sprintf("%s/api/folders", a.url)
 	r := strings.NewReader(payload)
 	// nolint:gosec
-	resp, err := http.Post(u, "application/json", r)
+	resp, err := a.httpClient().Post(u, "application/json", r)
+	require.NoError(t, err)
 	defer func() {
 		require.NoError(t, resp.Body.Close())
 	}()
-	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	a.ReloadCachedPermissions(t)
 }
@@ -390,11 +403,11 @@ func (a apiClient) ReloadAlertingFileProvisioning(t *testing.T) {
 
 	u := fmt.Sprintf("%s/api/admin/provisioning/alerting/reload", a.url)
 	// nolint:gosec
-	resp, err := http.Post(u, "application/json", nil)
+	resp, err := a.httpClient().Post(u, "application/json", nil)
+	require.NoError(t, err)
 	defer func() {
 		require.NoError(t, resp.Body.Close())
 	}()
-	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
@@ -403,7 +416,7 @@ func (a apiClient) GetOrgQuotaLimits(t *testing.T, orgID int64) (int64, int64) {
 
 	u := fmt.Sprintf("%s/api/orgs/%d/quotas", a.url, orgID)
 	// nolint:gosec
-	resp, err := http.Get(u)
+	resp, err := a.httpClient().Get(u)
 	require.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()
@@ -440,7 +453,7 @@ func (a apiClient) UpdateAlertRuleOrgQuota(t *testing.T, orgID int64, limit int6
 
 	u := fmt.Sprintf("%s/api/orgs/%d/quotas/alert_rule", a.url, orgID)
 	// nolint:gosec
-	client := &http.Client{}
+	client := a.httpClient()
 	req, err := http.NewRequest(http.MethodPut, u, &buf)
 	require.NoError(t, err)
 	req.Header.Add("Content-Type", "application/json")
@@ -469,7 +482,7 @@ func (a apiClient) PostRulesGroupWithStatus(t *testing.T, folder string, group *
 	uri.RawQuery = q.Encode()
 	u = uri.String()
 	// nolint:gosec
-	resp, err := http.Post(u, "application/json", &buf)
+	resp, err := a.httpClient().Post(u, "application/json", &buf)
 	require.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()
@@ -515,7 +528,7 @@ func (a apiClient) PostRulesExportWithStatus(t *testing.T, folder string, group 
 	req.Header.Add("Content-Type", "application/json")
 	require.NoError(t, err)
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 	defer func() {
@@ -537,7 +550,7 @@ func (a apiClient) DeleteRulesGroup(t *testing.T, folder string, group string, p
 		req.URL.RawQuery = url.Values{"deletePermanently": []string{"true"}}.Encode()
 	}
 
-	resp, status, err := sendRequestRaw(t, req)
+	resp, status, err := sendRequestWithClient(t, a.httpClient(), req)
 	require.NoError(t, err)
 
 	return status, string(resp)
@@ -550,7 +563,7 @@ func (a apiClient) DeleteRulesGroupProvisioning(t *testing.T, folder string, gro
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
 	require.NoError(t, err)
 
-	resp, status, err := sendRequestRaw(t, req)
+	resp, status, err := sendRequestWithClient(t, a.httpClient(), req)
 	require.NoError(t, err)
 
 	return status, string(resp)
@@ -565,14 +578,14 @@ func (a apiClient) PostSilence(t *testing.T, s apimodels.PostableSilence) (apimo
 	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/alertmanager/grafana/api/v2/silences", a.url), bytes.NewReader(b))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
-	return sendRequestJSON[apimodels.PostSilencesOKBody](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.PostSilencesOKBody](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) GetSilence(t *testing.T, id string) (apimodels.GettableSilence, int, string) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/alertmanager/grafana/api/v2/silence/%s", a.url, id), nil)
 	require.NoError(t, err)
-	return sendRequestJSON[apimodels.GettableSilence](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.GettableSilence](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetSilences(t *testing.T, filters ...string) (apimodels.GettableSilences, int, string) {
@@ -587,7 +600,7 @@ func (a apiClient) GetSilences(t *testing.T, filters ...string) (apimodels.Getta
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.GettableSilences](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.GettableSilences](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) DeleteSilence(t *testing.T, id string) (any, int, string) {
@@ -599,7 +612,7 @@ func (a apiClient) DeleteSilence(t *testing.T, id string) (any, int, string) {
 		Message string `json:"message"`
 	}
 
-	return sendRequestJSON[dynamic](t, req, http.StatusOK)
+	return sendRequestJSON[dynamic](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetRulesGroup(t *testing.T, folder string, group string) (apimodels.RuleGroupConfigResponse, int) {
@@ -611,7 +624,7 @@ func (a apiClient) GetRulesGroupWithStatus(t *testing.T, folder string, group st
 	t.Helper()
 	u := fmt.Sprintf("%s/api/ruler/grafana/api/v1/rules/%s/%s", a.url, folder, group)
 	// nolint:gosec
-	resp, err := http.Get(u)
+	resp, err := a.httpClient().Get(u)
 	require.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()
@@ -631,7 +644,7 @@ func (a apiClient) GetAllRulesGroupInFolderWithStatus(t *testing.T, folder strin
 	t.Helper()
 	u := fmt.Sprintf("%s/api/ruler/grafana/api/v1/rules/%s", a.url, folder)
 	// nolint:gosec
-	resp, err := http.Get(u)
+	resp, err := a.httpClient().Get(u)
 	require.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()
@@ -650,7 +663,7 @@ func (a apiClient) GetAllRulesWithStatus(t *testing.T) (apimodels.NamespaceConfi
 	t.Helper()
 	u := fmt.Sprintf("%s/api/ruler/grafana/api/v1/rules", a.url)
 	// nolint:gosec
-	resp, err := http.Get(u)
+	resp, err := a.httpClient().Get(u)
 	require.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()
@@ -672,14 +685,14 @@ func (a apiClient) GetDeletedRulesWithStatus(t *testing.T) (apimodels.NamespaceC
 	q := req.URL.Query()
 	q.Add("deleted", "true")
 	req.URL.RawQuery = q.Encode()
-	return sendRequestJSON[apimodels.NamespaceConfigResponse](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.NamespaceConfigResponse](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) DeleteRuleFromTrashByGUID(t *testing.T, ruleGUID string) (int, string) {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/api/ruler/grafana/api/v1/trash/rule/guid/%s", a.url, ruleGUID), nil)
 	require.NoError(t, err)
-	raw, status, err := sendRequestRaw(t, req)
+	raw, status, err := sendRequestWithClient(t, a.httpClient(), req)
 	require.NoError(t, err)
 	return status, string(raw)
 }
@@ -713,7 +726,7 @@ func (a apiClient) ExportRulesWithStatus(t *testing.T, params *apimodels.AlertRu
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 
 	require.NoError(t, err)
@@ -732,7 +745,7 @@ func (a apiClient) GetRuleGroupProvisioning(t *testing.T, folderUID string, grou
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/provisioning/folder/%s/rule-groups/%s", a.url, folderUID, groupName), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.AlertRuleGroup](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.AlertRuleGroup](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) CreateOrUpdateRuleGroupProvisioning(t *testing.T, group apimodels.AlertRuleGroup) (apimodels.AlertRuleGroup, int, string) {
@@ -747,7 +760,7 @@ func (a apiClient) CreateOrUpdateRuleGroupProvisioning(t *testing.T, group apimo
 	require.NoError(t, err)
 	req.Header.Add("Content-Type", "application/json")
 
-	return sendRequestJSON[apimodels.AlertRuleGroup](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.AlertRuleGroup](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) SubmitRuleForBacktesting(t *testing.T, config apimodels.BacktestConfig) (int, string) {
@@ -759,7 +772,7 @@ func (a apiClient) SubmitRuleForBacktesting(t *testing.T, config apimodels.Backt
 
 	u := fmt.Sprintf("%s/api/v1/rule/backtest", a.url)
 	// nolint:gosec
-	resp, err := http.Post(u, "application/json", &buf)
+	resp, err := a.httpClient().Post(u, "application/json", &buf)
 	require.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()
@@ -778,7 +791,7 @@ func (a apiClient) SubmitRuleForTesting(t *testing.T, config apimodels.PostableE
 
 	u := fmt.Sprintf("%s/api/v1/rule/test/grafana", a.url)
 	// nolint:gosec
-	resp, err := http.Post(u, "application/json", &buf)
+	resp, err := a.httpClient().Post(u, "application/json", &buf)
 	require.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()
@@ -804,7 +817,7 @@ func (a apiClient) CreateDatasource(t *testing.T, dsType string) (result api.Cre
 	u := fmt.Sprintf("%s/api/datasources", a.url)
 
 	// nolint:gosec
-	resp, err := http.Post(u, "application/json", &buf)
+	resp, err := a.httpClient().Post(u, "application/json", &buf)
 	require.NoError(t, err)
 	defer func() {
 		_ = resp.Body.Close()
@@ -826,7 +839,7 @@ func (a apiClient) DeleteDatasource(t *testing.T, uid string) {
 
 	req, err := http.NewRequest(http.MethodDelete, u, nil)
 	require.NoError(t, err)
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 	defer func() {
@@ -846,7 +859,7 @@ func (a apiClient) GetTemplatesWithStatus(t *testing.T) (apimodels.NotificationT
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/provisioning/templates", a.url), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.NotificationTemplates](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.NotificationTemplates](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetTemplateByNameWithStatus(t *testing.T, name string) (apimodels.NotificationTemplate, int, string) {
@@ -855,7 +868,7 @@ func (a apiClient) GetTemplateByNameWithStatus(t *testing.T, name string) (apimo
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/provisioning/templates/%s", a.url, name), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.NotificationTemplate](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.NotificationTemplate](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) PutTemplateWithStatus(t *testing.T, name string, tmpl apimodels.NotificationTemplateContent) (apimodels.NotificationTemplate, int, string) {
@@ -870,7 +883,7 @@ func (a apiClient) PutTemplateWithStatus(t *testing.T, name string, tmpl apimode
 	req.Header.Add("Content-Type", "application/json")
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.NotificationTemplate](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.NotificationTemplate](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) DeleteTemplateWithStatus(t *testing.T, name string) (int, string) {
@@ -879,7 +892,7 @@ func (a apiClient) DeleteTemplateWithStatus(t *testing.T, name string) (int, str
 	req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/api/v1/provisioning/templates/%s", a.url, name), nil)
 	require.NoError(t, err)
 
-	body, statusCode, err := sendRequestRaw(t, req)
+	body, statusCode, err := sendRequestWithClient(t, a.httpClient(), req)
 	require.NoError(t, err)
 	return statusCode, string(body)
 }
@@ -890,7 +903,7 @@ func (a apiClient) DeleteRouteWithStatus(t *testing.T) (int, string) {
 	req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/api/v1/provisioning/policies", a.url), nil)
 	require.NoError(t, err)
 
-	body, statusCode, err := sendRequestRaw(t, req)
+	body, statusCode, err := sendRequestWithClient(t, a.httpClient(), req)
 	require.NoError(t, err)
 	return statusCode, string(body)
 }
@@ -901,7 +914,7 @@ func (a apiClient) GetAllMuteTimingsWithStatus(t *testing.T) (apimodels.MuteTimi
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/provisioning/mute-timings", a.url), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.MuteTimings](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.MuteTimings](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetMuteTimingByNameWithStatus(t *testing.T, name string) (apimodels.MuteTimeInterval, int, string) {
@@ -910,7 +923,7 @@ func (a apiClient) GetMuteTimingByNameWithStatus(t *testing.T, name string) (api
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/provisioning/mute-timings/%s", a.url, name), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.MuteTimeInterval](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.MuteTimeInterval](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) CreateMuteTimingWithStatus(t *testing.T, interval apimodels.MuteTimeInterval) (apimodels.MuteTimeInterval, int, string) {
@@ -925,7 +938,7 @@ func (a apiClient) CreateMuteTimingWithStatus(t *testing.T, interval apimodels.M
 	req.Header.Add("Content-Type", "application/json")
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.MuteTimeInterval](t, req, http.StatusCreated)
+	return sendRequestJSON[apimodels.MuteTimeInterval](t, req, http.StatusCreated, a.httpClient())
 }
 
 func (a apiClient) EnsureMuteTiming(t *testing.T, interval apimodels.MuteTimeInterval) {
@@ -947,7 +960,7 @@ func (a apiClient) UpdateMuteTimingWithStatus(t *testing.T, interval apimodels.M
 	req.Header.Add("Content-Type", "application/json")
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.MuteTimeInterval](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.MuteTimeInterval](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) DeleteMuteTimingWithStatus(t *testing.T, name string) (int, string) {
@@ -957,7 +970,7 @@ func (a apiClient) DeleteMuteTimingWithStatus(t *testing.T, name string) (int, s
 	req.Header.Add("Content-Type", "application/json")
 	require.NoError(t, err)
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 	defer func() {
@@ -981,7 +994,7 @@ func (a apiClient) ExportMuteTiming(t *testing.T, name string, format string) st
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 
@@ -1001,7 +1014,7 @@ func (a apiClient) GetRouteWithStatus(t *testing.T) (apimodels.Route, int, strin
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/provisioning/policies", a.url), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.Route](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.Route](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetRoute(t *testing.T) apimodels.Route {
@@ -1027,7 +1040,7 @@ func (a apiClient) UpdateRouteWithStatus(t *testing.T, route apimodels.Route, no
 	}
 	require.NoError(t, err)
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 	defer func() {
@@ -1051,7 +1064,7 @@ func (a apiClient) ExportNotificationPolicy(t *testing.T, format string) string 
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 
@@ -1082,7 +1095,7 @@ func (a apiClient) GetRuleHistoryWithStatus(t *testing.T, ruleUID string) (data.
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[data.Frame](t, req, http.StatusOK)
+	return sendRequestJSON[data.Frame](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) EnsureReceiver(t *testing.T, receiver apimodels.EmbeddedContactPoint) {
@@ -1104,7 +1117,7 @@ func (a apiClient) CreateContactPointWithStatus(t *testing.T, contactPoint apimo
 	req.Header.Add("Content-Type", "application/json")
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.EmbeddedContactPoint](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.EmbeddedContactPoint](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) GetContactPointsWithStatus(t *testing.T) ([]apimodels.EmbeddedContactPoint, int, string) {
@@ -1113,7 +1126,7 @@ func (a apiClient) GetContactPointsWithStatus(t *testing.T) ([]apimodels.Embedde
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/provisioning/contact-points", a.url), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[[]apimodels.EmbeddedContactPoint](t, req, http.StatusOK)
+	return sendRequestJSON[[]apimodels.EmbeddedContactPoint](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetContactPointsByNameWithStatus(t *testing.T, name string) ([]apimodels.EmbeddedContactPoint, int, string) {
@@ -1128,7 +1141,7 @@ func (a apiClient) GetContactPointsByNameWithStatus(t *testing.T, name string) (
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[[]apimodels.EmbeddedContactPoint](t, req, http.StatusOK)
+	return sendRequestJSON[[]apimodels.EmbeddedContactPoint](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) UpdateContactPointWithStatus(t *testing.T, uid string, receiver apimodels.EmbeddedContactPoint) (int, string) {
@@ -1143,7 +1156,7 @@ func (a apiClient) UpdateContactPointWithStatus(t *testing.T, uid string, receiv
 	req.Header.Add("Content-Type", "application/json")
 	require.NoError(t, err)
 
-	body, statusCode, err := sendRequestRaw(t, req)
+	body, statusCode, err := sendRequestWithClient(t, a.httpClient(), req)
 	require.NoError(t, err)
 	return statusCode, string(body)
 }
@@ -1154,7 +1167,7 @@ func (a apiClient) DeleteContactPointWithStatus(t *testing.T, uid string) (int, 
 	req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/api/v1/provisioning/contact-points/%s", a.url, uid), nil)
 	require.NoError(t, err)
 
-	body, statusCode, err := sendRequestRaw(t, req)
+	body, statusCode, err := sendRequestWithClient(t, a.httpClient(), req)
 	require.NoError(t, err)
 	return statusCode, string(body)
 }
@@ -1172,7 +1185,7 @@ func (a apiClient) ExportReceiver(t *testing.T, name string, format string, decr
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 	require.NoError(t, err)
 
@@ -1202,7 +1215,7 @@ func (a apiClient) GetAlertmanagerConfigWithStatus(t *testing.T) (apimodels.Gett
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/alertmanager/grafana/config/api/v1/alerts", a.url), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.GettableUserConfig](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.GettableUserConfig](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetAlertmanagerConfigForDatasource(t *testing.T, datasourceUID string) apimodels.GettableUserConfig {
@@ -1210,7 +1223,7 @@ func (a apiClient) GetAlertmanagerConfigForDatasource(t *testing.T, datasourceUI
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/alertmanager/%s/config/api/v1/alerts", a.url, datasourceUID), nil)
 	require.NoError(t, err)
 
-	config, status, body := sendRequestJSON[apimodels.GettableUserConfig](t, req, http.StatusOK)
+	config, status, body := sendRequestJSON[apimodels.GettableUserConfig](t, req, http.StatusOK, a.httpClient())
 	requireStatusCode(t, http.StatusOK, status, body)
 	return config
 }
@@ -1219,7 +1232,7 @@ func (a apiClient) GetActiveAlertsWithStatus(t *testing.T) (apimodels.AlertGroup
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/alertmanager/grafana/api/v2/alerts/groups", a.url), nil)
 	require.NoError(t, err)
-	return sendRequestJSON[apimodels.AlertGroups](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.AlertGroups](t, req, http.StatusOK, a.httpClient())
 }
 
 // GetPrometheusRulesWithStatus fetches rules from the Prometheus-compatible rules API.
@@ -1227,7 +1240,7 @@ func (a apiClient) GetPrometheusRulesWithStatus(t *testing.T) (apimodels.RuleRes
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/prometheus/grafana/api/v1/rules", a.url), nil)
 	require.NoError(t, err)
-	return sendRequestJSON[apimodels.RuleResponse](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.RuleResponse](t, req, http.StatusOK, a.httpClient())
 }
 
 // GetPrometheusRules fetches rules from the Prometheus-compatible rules API, asserting success.
@@ -1242,14 +1255,14 @@ func (a apiClient) GetRuleVersionsWithStatus(t *testing.T, ruleUID string) (apim
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/ruler/grafana/api/v1/rule/%s/versions", a.url, ruleUID), nil)
 	require.NoError(t, err)
-	return sendRequestJSON[apimodels.GettableRuleVersions](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.GettableRuleVersions](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetRuleByUID(t *testing.T, ruleUID string) apimodels.GettableExtendedRuleNode {
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/ruler/grafana/api/v1/rule/%s", a.url, ruleUID), nil)
 	require.NoError(t, err)
-	rule, status, raw := sendRequestJSON[apimodels.GettableExtendedRuleNode](t, req, http.StatusOK)
+	rule, status, raw := sendRequestJSON[apimodels.GettableExtendedRuleNode](t, req, http.StatusOK, a.httpClient())
 	requireStatusCode(t, http.StatusOK, status, raw)
 	return rule
 }
@@ -1293,7 +1306,7 @@ func (a apiClient) RawConvertPrometheusPostRuleGroups(t *testing.T, datasourceUI
 		req.Header.Set(key, value)
 	}
 
-	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) ConvertPrometheusPostRuleGroup(t *testing.T, namespaceTitle, datasourceUID string, promGroup apimodels.PrometheusRuleGroup, headers map[string]string) apimodels.ConvertPrometheusResponse {
@@ -1335,7 +1348,7 @@ func (a apiClient) RawConvertPrometheusPostRuleGroup(t *testing.T, namespaceTitl
 		req.Header.Set(key, value)
 	}
 
-	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) ConvertPrometheusGetRuleGroupRules(t *testing.T, namespaceTitle, groupName string, headers map[string]string) apimodels.PrometheusRuleGroup {
@@ -1362,7 +1375,7 @@ func (a apiClient) RawConvertPrometheusGetRuleGroupRules(t *testing.T, namespace
 		req.Header.Set(key, value)
 	}
 
-	rule, status, raw := sendRequestYAML[apimodels.PrometheusRuleGroup](t, req, http.StatusOK)
+	rule, status, raw := sendRequestYAML[apimodels.PrometheusRuleGroup](t, req, http.StatusOK, a.httpClient())
 
 	return rule, status, raw
 }
@@ -1382,7 +1395,7 @@ func (a apiClient) ConvertPrometheusGetNamespaceRules(t *testing.T, namespaceTit
 		req.Header.Set(key, value)
 	}
 
-	ns, status, raw := sendRequestYAML[map[string][]apimodels.PrometheusRuleGroup](t, req, http.StatusOK)
+	ns, status, raw := sendRequestYAML[map[string][]apimodels.PrometheusRuleGroup](t, req, http.StatusOK, a.httpClient())
 	requireStatusCode(t, http.StatusOK, status, raw)
 
 	return ns
@@ -1403,7 +1416,7 @@ func (a apiClient) ConvertPrometheusGetAllRules(t *testing.T, headers map[string
 		req.Header.Set(key, value)
 	}
 
-	result, status, raw := sendRequestYAML[map[string][]apimodels.PrometheusRuleGroup](t, req, http.StatusOK)
+	result, status, raw := sendRequestYAML[map[string][]apimodels.PrometheusRuleGroup](t, req, http.StatusOK, a.httpClient())
 	requireStatusCode(t, http.StatusOK, status, raw)
 
 	return result
@@ -1431,7 +1444,7 @@ func (a apiClient) RawConvertPrometheusDeleteRuleGroup(t *testing.T, namespaceTi
 		req.Header.Set(key, value)
 	}
 
-	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) ConvertPrometheusDeleteNamespace(t *testing.T, namespaceTitle string, headers map[string]string) {
@@ -1476,7 +1489,7 @@ func (a apiClient) RawConvertPrometheusPostAlertmanagerConfig(t *testing.T, amCf
 		req.Header.Set(key, value)
 	}
 
-	return sendRequestJSON[apimodels.ConvertAlertmanagerResponse](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.ConvertAlertmanagerResponse](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) ConvertPrometheusGetAlertmanagerConfig(t *testing.T, headers map[string]string) apimodels.AlertmanagerUserConfig {
@@ -1500,7 +1513,7 @@ func (a apiClient) RawConvertPrometheusGetAlertmanagerConfig(t *testing.T, heade
 		req.Header.Set(key, value)
 	}
 
-	config, status, raw := sendRequestYAML[apimodels.AlertmanagerUserConfig](t, req, http.StatusOK)
+	config, status, raw := sendRequestYAML[apimodels.AlertmanagerUserConfig](t, req, http.StatusOK, a.httpClient())
 
 	return config, status, raw
 }
@@ -1524,7 +1537,7 @@ func (a apiClient) RawConvertPrometheusDeleteAlertmanagerConfig(t *testing.T, he
 		req.Header.Set(key, value)
 	}
 
-	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) RawConvertPrometheusPromoteAlertmanagerConfig(t *testing.T, identifier string) (apimodels.ConvertAlertmanagerResponse, int, string) {
@@ -1533,7 +1546,7 @@ func (a apiClient) RawConvertPrometheusPromoteAlertmanagerConfig(t *testing.T, i
 	req, err := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/convert/api/v1/alerts/%s/promote", a.url, identifier), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.ConvertAlertmanagerResponse](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.ConvertAlertmanagerResponse](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) RawConvertPrometheusDeleteNamespace(t *testing.T, namespaceTitle string, headers map[string]string) (apimodels.ConvertPrometheusResponse, int, string) {
@@ -1551,13 +1564,13 @@ func (a apiClient) RawConvertPrometheusDeleteNamespace(t *testing.T, namespaceTi
 		req.Header.Set(key, value)
 	}
 
-	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted)
+	return sendRequestJSON[apimodels.ConvertPrometheusResponse](t, req, http.StatusAccepted, a.httpClient())
 }
 
 func (a apiClient) UpdateNamespaceRules(t *testing.T, folder string, body *apimodels.UpdateNamespaceRulesRequest) (apimodels.UpdateNamespaceRulesResponse, int, string) {
 	t.Helper()
 
-	client := &http.Client{}
+	client := a.httpClient()
 
 	buf := bytes.Buffer{}
 	enc := json.NewEncoder(&buf)
@@ -1588,7 +1601,11 @@ func (a apiClient) UpdateNamespaceRules(t *testing.T, folder string, body *apimo
 
 func sendRequestRaw(t *testing.T, req *http.Request) ([]byte, int, error) {
 	t.Helper()
-	client := &http.Client{}
+	return sendRequestWithClient(t, http.DefaultClient, req)
+}
+
+func sendRequestWithClient(t *testing.T, client *http.Client, req *http.Request) ([]byte, int, error) {
+	t.Helper()
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, err
@@ -1605,11 +1622,11 @@ func sendRequestRaw(t *testing.T, req *http.Request) ([]byte, int, error) {
 	return body, resp.StatusCode, nil
 }
 
-func sendRequestJSON[T any](t *testing.T, req *http.Request, successStatusCode int) (T, int, string) {
+func sendRequestJSON[T any](t *testing.T, req *http.Request, successStatusCode int, client *http.Client) (T, int, string) {
 	t.Helper()
 	var result T
 
-	body, statusCode, err := sendRequestRaw(t, req)
+	body, statusCode, err := sendRequestWithClient(t, client, req)
 	require.NoError(t, err)
 
 	if statusCode != successStatusCode {
@@ -1621,11 +1638,11 @@ func sendRequestJSON[T any](t *testing.T, req *http.Request, successStatusCode i
 	return result, statusCode, string(body)
 }
 
-func sendRequestYAML[T any](t *testing.T, req *http.Request, successStatusCode int) (T, int, string) {
+func sendRequestYAML[T any](t *testing.T, req *http.Request, successStatusCode int, client *http.Client) (T, int, string) {
 	t.Helper()
 	var result T
 
-	body, statusCode, err := sendRequestRaw(t, req)
+	body, statusCode, err := sendRequestWithClient(t, client, req)
 	require.NoError(t, err)
 
 	if statusCode != successStatusCode {
@@ -1669,7 +1686,7 @@ func (a apiClient) GetProvisioningAlertRule(t *testing.T, ruleUID string) (apimo
 	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v1/provisioning/alert-rules/%s", a.url, ruleUID), nil)
 	require.NoError(t, err)
 
-	return sendRequestJSON[apimodels.ProvisionedAlertRule](t, req, http.StatusOK)
+	return sendRequestJSON[apimodels.ProvisionedAlertRule](t, req, http.StatusOK, a.httpClient())
 }
 
 func (a apiClient) GetProvisioningAlertRuleExport(t *testing.T, ruleUID string, params *apimodels.ExportQueryParams) (int, string) {
@@ -1690,7 +1707,7 @@ func (a apiClient) GetProvisioningAlertRuleExport(t *testing.T, ruleUID string, 
 	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
 	require.NoError(t, err)
 
-	client := &http.Client{}
+	client := a.httpClient()
 	resp, err := client.Do(req)
 
 	require.NoError(t, err)

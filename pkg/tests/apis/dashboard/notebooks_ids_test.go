@@ -13,11 +13,11 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 
 	dashboardV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -59,12 +59,12 @@ func notebookSpec(cells ...cell) map[string]any {
 }
 
 // replaceSpec writes the spec the way the notebook editor does: a JSON patch that replaces /spec.
-func replaceSpec(ctx context.Context, client *apis.K8sResourceClient, name string, spec map[string]any) (*unstructured.Unstructured, error) {
+func replaceSpec(ctx context.Context, client dynamic.ResourceInterface, name string, spec map[string]any) (*unstructured.Unstructured, error) {
 	patch, err := json.Marshal([]map[string]any{{"op": "replace", "path": "/spec", "value": spec}})
 	if err != nil {
 		return nil, err
 	}
-	return client.Resource.Patch(ctx, name, types.JSONPatchType, patch, metav1.PatchOptions{})
+	return client.Patch(ctx, name, types.JSONPatchType, patch, metav1.PatchOptions{})
 }
 
 // cellIDs returns the id and element name of every layout item, in layout order.
@@ -88,22 +88,19 @@ func cellIDs(t *testing.T, nb *unstructured.Unstructured) []cell {
 
 func TestIntegrationNotebookCellIDs(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{featuremgmt.FlagDashboardNotebooks},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagDashboardNotebooks},
 	})
-	defer helper.Shutdown()
 
 	gvr := schema.GroupVersionResource{
 		Group:    dashboardV2beta1.GROUP,
 		Version:  dashboardV2beta1.VERSION,
 		Resource: "notebooks",
 	}
-	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Editor, GVR: gvr})
+	client := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Editor, GVR: gvr})
 
 	n := 0
 	create := func(t *testing.T, cells ...cell) *unstructured.Unstructured {
@@ -114,7 +111,7 @@ func TestIntegrationNotebookCellIDs(t *testing.T) {
 		obj.SetAPIVersion(gvr.GroupVersion().String())
 		obj.SetKind("Notebook")
 
-		created, err := client.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		created, err := client.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
 		return created
 	}
@@ -128,7 +125,7 @@ func TestIntegrationNotebookCellIDs(t *testing.T) {
 		require.Regexp(t, uuidV4, cells[1].id)
 		require.NotEqual(t, cells[0].id, cells[1].id)
 
-		stored, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		stored, err := client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, cells, cellIDs(t, stored), "the ids are stored, not only returned")
 	})
@@ -198,7 +195,7 @@ func TestIntegrationNotebookCellIDs(t *testing.T) {
 		require.True(t, apierrors.IsInvalid(err), "expected Invalid, got %v", err)
 		require.ErrorContains(t, err, "spec.layout.spec.cells[1].spec.id")
 
-		stored, err := client.Resource.Get(ctx, created.GetName(), metav1.GetOptions{})
+		stored, err := client.Get(ctx, created.GetName(), metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, before, cellIDs(t, stored))
 	})

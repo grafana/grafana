@@ -123,24 +123,24 @@ func TestLocalPluginAuthEnabled(t *testing.T) {
 		}
 		return cfg
 	}
-	require.True(t, localPluginAuthEnabled(cfgWith("")), "on by default without a token signer")
-	require.True(t, localPluginAuthEnabled(cfgWith("true")))
-	require.False(t, localPluginAuthEnabled(cfgWith("false")))
-	require.False(t, localPluginAuthEnabled(nil))
+	require.True(t, localPluginAuthEnabled(t.Context(), cfgWith("")), "on by default without a token signer")
+	require.True(t, localPluginAuthEnabled(t.Context(), cfgWith("true")))
+	require.False(t, localPluginAuthEnabled(t.Context(), cfgWith("false")))
+	require.False(t, localPluginAuthEnabled(t.Context(), nil))
 
 	// A loaded configuration, which logs the environment override it applies.
 	cfg := setting.NewCfg()
 	cfg.Raw.Section("plugins").Key("enable_local_plugin_auth").SetValue("true")
 	t.Setenv("GF_PLUGINS_ENABLE_LOCAL_PLUGIN_AUTH", "false")
-	require.False(t, localPluginAuthEnabled(cfg), "the environment overrides the file")
+	require.False(t, localPluginAuthEnabled(t.Context(), cfg), "the environment overrides the file")
 }
 
 func TestLocalPluginAuthRequiresAppManifests(t *testing.T) {
 	// Without the appplugins.loadAppManifest feature toggle, the default.
-	require.False(t, localPluginAuthEnabled(&setting.Cfg{Raw: ini.Empty()}))
+	require.False(t, localPluginAuthEnabled(t.Context(), &setting.Cfg{Raw: ini.Empty()}))
 
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsLoadAppManifest)
-	require.True(t, localPluginAuthEnabled(&setting.Cfg{Raw: ini.Empty()}))
+	require.True(t, localPluginAuthEnabled(t.Context(), &setting.Cfg{Raw: ini.Empty()}))
 }
 
 func TestProvideConfig(t *testing.T) {
@@ -152,28 +152,28 @@ func TestProvideConfig(t *testing.T) {
 	}
 
 	t.Run("derived loopback URL", func(t *testing.T) {
-		c, err := ProvideConfig(cfgWith(setting.HTTPScheme, ""))
+		c, err := ProvideConfig(t.Context(), cfgWith(setting.HTTPScheme, ""))
 		require.NoError(t, err)
 		require.Equal(t, &Config{Enabled: true, APIURL: "http://127.0.0.1:3000", LoopbackOnly: true}, c)
 	})
 	t.Run("explicit non-loopback URL", func(t *testing.T) {
-		c, err := ProvideConfig(cfgWith(setting.HTTPSScheme, "https://grafana.internal:8443"))
+		c, err := ProvideConfig(t.Context(), cfgWith(setting.HTTPSScheme, "https://grafana.internal:8443"))
 		require.NoError(t, err)
 		require.Equal(t, &Config{Enabled: true, APIURL: "https://grafana.internal:8443"}, c)
 	})
 	t.Run("no URL leaves plugins without API credentials", func(t *testing.T) {
-		c, err := ProvideConfig(cfgWith(setting.HTTPSScheme, ""))
+		c, err := ProvideConfig(t.Context(), cfgWith(setting.HTTPSScheme, ""))
 		require.NoError(t, err)
 		require.Equal(t, &Config{Enabled: true}, c)
 	})
 	t.Run("an invalid override fails startup", func(t *testing.T) {
-		_, err := ProvideConfig(cfgWith(setting.HTTPScheme, "/relative"))
+		_, err := ProvideConfig(t.Context(), cfgWith(setting.HTTPScheme, "/relative"))
 		require.ErrorContains(t, err, "[plugins] local_api_url")
 	})
 	t.Run("disabled", func(t *testing.T) {
 		cfg := cfgWith(setting.HTTPScheme, "")
 		cfg.Raw.Section("plugins").Key("enable_local_plugin_auth").SetValue("false")
-		c, err := ProvideConfig(cfg)
+		c, err := ProvideConfig(t.Context(), cfg)
 		require.NoError(t, err)
 		require.Equal(t, &Config{}, c)
 	})
@@ -211,7 +211,7 @@ func TestProvideConfigDecision(t *testing.T) {
 			if tc.disabled {
 				section.Key("enable_local_plugin_auth").SetValue("false")
 			}
-			c, err := ProvideConfig(cfg)
+			c, err := ProvideConfig(t.Context(), cfg)
 			require.NoError(t, err)
 			require.Equal(t, tc.want, c.Enabled)
 			if !tc.want {

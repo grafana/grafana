@@ -12,12 +12,12 @@ import (
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
-	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestMain(m *testing.M) {
-	testsuite.Run(m)
+	apiserver.Run(m)
 }
 
 // TestIntegrationRuleSequenceUnifiedStorageOnly verifies that RuleSequence
@@ -26,14 +26,15 @@ func TestMain(m *testing.M) {
 // GetLegacyStorage returns nil and the dual-writer is skipped.
 func TestIntegrationRuleSequenceUnifiedStorageOnly(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 
 	ctx := t.Context()
-	helper := common.GetTestHelperWithRuleSequences(t)
+	helper := common.NewEnvironment(t, apiserver.Options{})
 
-	common.CreateTestFolder(t, helper, "test-folder")
+	helper.CreateTestFolder(t, "test-folder")
 
 	// Create a recording rule so the sequence validator's ResolveRuleRef check passes.
-	recClient := common.NewRecordingRuleClient(t, helper.Org1.Admin)
+	recClient := helper.RecordingRuleClient(t, helper.Org1.Admin)
 	rule := ngmodels.RuleGen.With(
 		ngmodels.RuleMuts.WithUniqueUID(),
 		ngmodels.RuleMuts.WithUniqueTitle(),
@@ -73,7 +74,7 @@ func TestIntegrationRuleSequenceUnifiedStorageOnly(t *testing.T) {
 	}, v1.CreateOptions{})
 	require.NoError(t, err, "recording rule must exist for sequence validation")
 
-	seqClient := common.NewRuleSequenceClient(t, helper.Org1.Admin)
+	seqClient := helper.RuleSequenceClient(t, helper.Org1.Admin)
 
 	t.Run("create, get, list, and delete", func(t *testing.T) {
 		seq := &v0alpha1.RuleSequence{

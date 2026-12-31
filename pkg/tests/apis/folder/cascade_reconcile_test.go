@@ -21,8 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 )
 
 type cascadeEnv struct {
@@ -37,19 +36,19 @@ type cascadeEnv struct {
 }
 
 // newCascadeEnv builds the clients a cascade test uses against helper's server.
-func newCascadeEnv(t *testing.T, helper *apis.K8sTestHelper) *cascadeEnv {
+func newCascadeEnv(t *testing.T, helper *folderEnvironment) *cascadeEnv {
 	t.Helper()
-	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	dyn, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Admin))
 	require.NoError(t, err)
 	orgID := helper.Org1.Admin.Identity.GetOrgID()
-	ns := helper.Namespacer(orgID)
+	ns := helper.Org1.Admin.Identity.GetNamespace()
 	return &cascadeEnv{
 		t:       t,
-		ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
+		ctx:     identity.WithServiceIdentityContext(helper.Context(context.WithoutCancel(t.Context())), orgID),
 		folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
 		dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
 		vars:    dyn.Resource(dashv2beta1.VariableResourceInfo.GroupVersionResource()).Namespace(ns),
-		lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
+		lister:  cascadedelete.NewSearchChildLister(helper.ResourceClient),
 		ns:      ns,
 	}
 }
@@ -253,29 +252,26 @@ func TestFolderCascadeReconcile(t *testing.T) {
 		t.Skip("test only on sqlite for now")
 	}
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
-		// The test reconciles by hand.
-		DisableControllers: true,
+	t.Parallel()
+
+	// The test drives the reconciler by hand.
+	helper := newFolderEnvironment(t, apiserver.Options{
+		FeatureFlags: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 	})
-	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	dyn, err := dynamic.NewForConfig(helper.ClientConfig(helper.Org1.Admin))
 	require.NoError(t, err)
 	orgID := helper.Org1.Admin.Identity.GetOrgID()
-	ns := helper.Namespacer(orgID)
+	ns := helper.Org1.Admin.Identity.Namespace
 	clients := cascadedelete.NewDynamicClients(dyn)
 
 	newEnv := func(t *testing.T, batchSize int) *cascadeEnv {
-		lister := cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient)
+		lister := cascadedelete.NewSearchChildLister(helper.ResourceClient)
 		return &cascadeEnv{
 			t: t,
 			// Search is scoped to the caller; the controller enumerates as the service identity.
-			ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
+			ctx:     identity.WithServiceIdentityContext(helper.Context(context.WithoutCancel(t.Context())), orgID),
 			folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
 			dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
-			vars:    dyn.Resource(dashv2beta1.VariableResourceInfo.GroupVersionResource()).Namespace(ns),
 			lister:  lister,
 			ns:      ns,
 			r: &cascadedelete.Reconciler{

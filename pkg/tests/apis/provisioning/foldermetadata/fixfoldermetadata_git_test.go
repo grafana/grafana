@@ -16,7 +16,8 @@ import (
 // job creates _folder.json files on a feature branch when a Ref is specified, and
 // leaves the default branch untouched.
 func TestIntegrationGit_FixFolderMetadata_Branch(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 
 	const repoName = "fix-meta-git-branch"
 	const featureBranch = "add-folder-metadata"
@@ -62,7 +63,8 @@ func TestIntegrationGit_FixFolderMetadata_Branch(t *testing.T) {
 // than trying to create it, write the missing _folder.json files there, and
 // leave the default branch untouched.
 func TestIntegrationGit_FixFolderMetadata_ExistingBranch(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 
 	const repoName = "fix-meta-git-existing-branch"
 	const featureBranch = "pre-existing-branch"
@@ -109,7 +111,8 @@ func TestIntegrationGit_FixFolderMetadata_ExistingBranch(t *testing.T) {
 // workflow (no "write"). Without a Ref targeting a feature branch, the job
 // would push directly to main, which is not allowed.
 func TestIntegrationGit_FixFolderMetadata_ReadOnlyDefaultBranch(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 
 	const repoName = "fix-meta-readonly-main"
 
@@ -148,7 +151,8 @@ func TestIntegrationGit_FixFolderMetadata_ReadOnlyDefaultBranch(t *testing.T) {
 // branch is provided. The _folder.json files are committed to the feature
 // branch and the default branch stays untouched.
 func TestIntegrationGit_FixFolderMetadata_ReadOnlyDefaultBranch_WithRef(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 
 	const repoName = "fix-meta-readonly-branch"
 	const featureBranch = "fix-folders"

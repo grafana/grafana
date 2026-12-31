@@ -47,13 +47,14 @@ type TestingTB interface {
 var _ TestingTB = (testing.TB)(nil)
 
 type testOptions struct {
-	FeatureFlags     map[string]bool
-	MigratorFactory  func(featuremgmt.FeatureToggles) registry.DatabaseMigrator
-	Tracer           tracing.Tracer
-	Bus              bus.Bus
-	NoDefaultUserOrg bool
-	Cfg              *setting.Cfg
-	Truncate         bool
+	FeatureFlags                map[string]bool
+	MigratorFactory             func(featuremgmt.FeatureToggles) registry.DatabaseMigrator
+	Tracer                      tracing.Tracer
+	Bus                         bus.Bus
+	NoDefaultUserOrg            bool
+	Cfg                         *setting.Cfg
+	Truncate                    bool
+	SQLiteImmediateTransactions bool
 }
 
 type TestOption func(*testOptions)
@@ -101,6 +102,15 @@ func WithMigrator(migrator registry.DatabaseMigrator) TestOption {
 	}
 }
 
+// WithMigratorFactory selects the migrator for test database setup. The factory
+// must return a fresh migrator for each call. Template setup calls it separately
+// for fingerprinting, building the template, and migrating the test store.
+func WithMigratorFactory(factory func(featuremgmt.FeatureToggles) registry.DatabaseMigrator) TestOption {
+	return func(o *testOptions) {
+		o.MigratorFactory = factory
+	}
+}
+
 // WithoutMigrator explicitly opts out of migrations.
 func WithoutMigrator() TestOption {
 	return WithMigrator(nil)
@@ -134,6 +144,14 @@ func WithCfg(cfg *setting.Cfg) TestOption {
 func WithTruncation() TestOption {
 	return func(o *testOptions) {
 		o.Truncate = true
+	}
+}
+
+// WithSQLiteImmediateTransactions acquires the SQLite write lock at transaction
+// start. Use this when background writers can race a read-to-write lock upgrade.
+func WithSQLiteImmediateTransactions() TestOption {
+	return func(o *testOptions) {
+		o.SQLiteImmediateTransactions = true
 	}
 }
 
@@ -275,6 +293,14 @@ func NewTestStore(tb TestingTB, opts ...TestOption) *SQLStore {
 	if err != nil {
 		tb.Fatalf("failed to create a temporary database: %v", err)
 		panic("unreachable")
+	}
+
+	if options.SQLiteImmediateTransactions && testDB.Driver == "sqlite3" {
+		separator := "?"
+		if strings.Contains(testDB.Conn, "?") {
+			separator = "&"
+		}
+		testDB.Conn += separator + "_txlock=immediate"
 	}
 
 	cfg, err := newTestCfg(options.Cfg, features, testDB)

@@ -22,7 +22,7 @@ func TestIntegrationProvisioning_IncrementalSync_FolderMovePermissions(t *testin
 	t.Skip("flakey test in SQLite")
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := sharedGitHelper(t)
+	helper := newGitHelper(t)
 
 	// FolderMovePreservesPermissions verifies that custom permissions set on a
 	// provisioned folder are preserved after the folder is moved to a different

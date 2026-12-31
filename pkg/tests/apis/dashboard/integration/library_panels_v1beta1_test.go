@@ -20,22 +20,38 @@ import (
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/schemaversion"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
+type libraryPanelEnvironment struct {
+	*apiserver.Environment
+	Org1 apiserver.OrgUsers
+}
+
+func newLibraryPanelEnvironment(t *testing.T, opts apiserver.Options) *libraryPanelEnvironment {
+	t.Helper()
+	opts.FeatureFlags = append(opts.FeatureFlags, featuremgmt.FlagAppPlatformGrpcClientAuth)
+	opts.Register = (*apiserver.Environment).RegisterDashboards
+	env := apiserver.New(t, opts)
+	return &libraryPanelEnvironment{env, env.CreateOrgUsers(t, apiserver.OrgUsersArgs{GrafanaAdmin: true})}
+}
+
 func TestIntegrationLibraryPanelAlphaWarnsOnSchemaMismatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+	t.Parallel()
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
 	var warnings bytes.Buffer
-	cfg := helper.Org1.Admin.NewRestConfig()
+	cfg := helper.ClientConfig(helper.Org1.Admin)
 	cfg.WarningHandler = rest.NewWarningWriter(&warnings, rest.WarningWriterOptions{})
 	client, err := dynamic.NewForConfig(cfg)
 	require.NoError(t, err)
@@ -74,17 +90,20 @@ func TestIntegrationLibraryPanelAlphaWarnsOnSchemaMismatch(t *testing.T) {
 
 func TestIntegrationLibraryPanelAlphaUpdatePreservesHistoricalSettings(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+	t.Parallel()
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
 	const namespace, name = "default", "historical-panel"
-	alpha := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, Namespace: namespace, GVR: dashv0.LibraryPanelResourceInfo.GroupVersionResource()}).Resource
-	beta := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, Namespace: namespace, GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource()}).Resource
+	alpha := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, Namespace: namespace, GVR: dashv0.LibraryPanelResourceInfo.GroupVersionResource()})
+	beta := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, Namespace: namespace, GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource()})
 	// Seed the old stored representation without letting today's create path repair it first.
 	ctx := identity.WithServiceIdentityForSingleNamespaceContext(t.Context(), namespace)
-	_, err := helper.GetEnv().ResourceClient.Create(ctx, &resourcepb.CreateRequest{
+	_, err := helper.ResourceClient.Create(ctx, &resourcepb.CreateRequest{
 		Key: &resourcepb.ResourceKey{Namespace: namespace, Group: dashv0.APIGroup, Resource: "librarypanels", Name: name},
 		Value: []byte(`{"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"LibraryPanel",
 			"metadata":{"namespace":"default","name":"historical-panel","uid":"6f2482d9-1002-4080-a911-502500812902"},
@@ -141,21 +160,24 @@ func TestIntegrationLibraryPanelAlphaUpdatePreservesHistoricalSettings(t *testin
 
 func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
 	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode1, grafanarest.Mode5} {
 		t.Run(fmt.Sprintf("mode %d", mode), func(t *testing.T) {
-			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-					setting.LibraryPanelResource: {DualWriterMode: mode},
+			helper := newLibraryPanelEnvironment(t, apiserver.Options{
+				Configure: func(cfg *setting.Cfg) {
+					cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+						setting.LibraryPanelResource: {DualWriterMode: mode},
+					}
 				},
 			})
-			alpha := helper.GetResourceClient(apis.ResourceClientArgs{
+			alpha := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 				User: helper.Org1.Admin, Namespace: "default", GVR: dashv0.LibraryPanelResourceInfo.GroupVersionResource(),
 			})
-			beta := helper.GetResourceClient(apis.ResourceClientArgs{
+			beta := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 				User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
 			})
 			t.Run("strict grid round trip", func(t *testing.T) {
-				testLibraryPanelGridStrictRoundTrip(t, beta.Resource)
+				testLibraryPanelGridStrictRoundTrip(t, beta)
 			})
 			t.Run("preserve plugin settings across create and update", func(t *testing.T) {
 				const id = int64(9007199254740993)
@@ -175,11 +197,11 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 						"targets": targets,
 					}},
 				}}
-				_, err := beta.Resource.Create(t.Context(), in, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
+				_, err := beta.Create(t.Context(), in, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
 				require.NoError(t, err)
 				check := func(want int64, wantTargets []any) *unstructured.Unstructured {
 					t.Helper()
-					got, err := beta.Resource.Get(t.Context(), in.GetName(), metav1.GetOptions{})
+					got, err := beta.Get(t.Context(), in.GetName(), metav1.GetOptions{})
 					require.NoError(t, err)
 					panel, found, err := unstructured.NestedMap(got.Object, "spec", "panel")
 					require.NoError(t, err)
@@ -196,7 +218,7 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 				cleared := []any{targets[0], map[string]any{"refId": "B", "maxDataPoints": nil}}
 				require.NoError(t, unstructured.SetNestedSlice(stored.Object, cleared, "spec", "panel", "targets"))
 				require.NoError(t, unstructured.SetNestedField(stored.Object, -id, "spec", "panel", "futureCounter"))
-				_, err = beta.Resource.Update(t.Context(), stored, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
+				_, err = beta.Update(t.Context(), stored, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
 				require.NoError(t, err)
 				check(-id, []any{targets[0], map[string]any{"refId": "B"}})
 			})
@@ -207,20 +229,20 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 				"spec":{"title":"Library title","panel":{"type":"text","title":"Display title",
 					"options":{"content":"initial"},"maxDataPoints":100,"futureSetting":false,"maxPerRow":"legacy"}}
 			}`), &fixture))
-			_, err := beta.Resource.Create(t.Context(), &fixture, metav1.CreateOptions{})
+			_, err := beta.Create(t.Context(), &fixture, metav1.CreateOptions{})
 			require.True(t, apierrors.IsInvalid(err), "invalid known fields are rejected by default: %v", err)
 			require.ErrorContains(t, err, "maxPerRow")
-			created, err := beta.Resource.Create(t.Context(), &fixture, metav1.CreateOptions{FieldValidation: metav1.FieldValidationWarn})
+			created, err := beta.Create(t.Context(), &fixture, metav1.CreateOptions{FieldValidation: metav1.FieldValidationWarn})
 			require.NoError(t, err)
 			require.Equal(t, fixture.GetName(), created.GetName())
-			alphaShape, err := alpha.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+			alphaShape, err := alpha.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
 			require.NoError(t, err, "read alpha immediately after beta create")
 
 			require.NoError(t, unstructured.SetNestedField(alphaShape.Object, int64(200), "status", "missing", "maxDataPoints"))
-			_, err = alpha.Resource.Update(t.Context(), alphaShape, metav1.UpdateOptions{})
+			_, err = alpha.Update(t.Context(), alphaShape, metav1.UpdateOptions{})
 			require.NoError(t, err)
 
-			got, err := beta.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+			got, err := beta.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
 			require.NoError(t, err)
 			spec, _, err := unstructured.NestedMap(got.Object, "spec", "panel")
 			require.NoError(t, err)
@@ -231,7 +253,7 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 
 			// An old value may survive an unrelated edit, not a new invalid write.
 			require.NoError(t, unstructured.SetNestedField(got.Object, "Renamed display", "spec", "panel", "title"))
-			got, err = beta.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
+			got, err = beta.Update(t.Context(), got, metav1.UpdateOptions{})
 			require.NoError(t, err)
 			legacyValue, hadLegacy, err := unstructured.NestedString(got.Object, "spec", "panel", "maxPerRow")
 			require.NoError(t, err)
@@ -239,15 +261,15 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			require.Equal(t, "legacy", legacyValue)
 			invalid := got.DeepCopy()
 			require.NoError(t, unstructured.SetNestedField(invalid.Object, "another invalid value", "spec", "panel", "maxPerRow"))
-			_, err = beta.Resource.Update(t.Context(), invalid, metav1.UpdateOptions{})
+			_, err = beta.Update(t.Context(), invalid, metav1.UpdateOptions{})
 			require.True(t, apierrors.IsInvalid(err), "changing the invalid value must fail: %v", err)
 			invalid = got.DeepCopy()
 			require.NoError(t, unstructured.SetNestedField(invalid.Object, "new invalid value", "spec", "panel", "maxDataPoints"))
-			_, err = beta.Resource.Update(t.Context(), invalid, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
+			_, err = beta.Update(t.Context(), invalid, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
 			require.True(t, apierrors.IsInvalid(err), "adding another error must fail: %v", err)
 
 			if mode == grafanarest.Mode5 {
-				_, err = beta.Resource.Patch(t.Context(), fixture.GetName(), types.MergePatchType,
+				_, err = beta.Patch(t.Context(), fixture.GetName(), types.MergePatchType,
 					[]byte(`{"spec":{"panel":{"futureSetting":null,"maxPerRow":null,"options":{"content":"patched"}}}}`), metav1.PatchOptions{})
 			} else {
 				// Legacy SQL objects have no Kubernetes UID, which the built-in
@@ -255,10 +277,10 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 				unstructured.RemoveNestedField(got.Object, "spec", "panel", "futureSetting")
 				unstructured.RemoveNestedField(got.Object, "spec", "panel", "maxPerRow")
 				require.NoError(t, unstructured.SetNestedField(got.Object, "patched", "spec", "panel", "options", "content"))
-				_, err = beta.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
+				_, err = beta.Update(t.Context(), got, metav1.UpdateOptions{})
 			}
 			require.NoError(t, err)
-			oldShape, err := alpha.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+			oldShape, err := alpha.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
 			require.NoError(t, err)
 			content, _, err := unstructured.NestedString(oldShape.Object, "spec", "options", "content")
 			require.NoError(t, err)
@@ -268,28 +290,28 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			require.False(t, found)
 			if mode == grafanarest.Mode5 {
 				unstructured.RemoveNestedField(oldShape.Object, "status")
-				_, err = alpha.Resource.Update(t.Context(), oldShape, metav1.UpdateOptions{})
+				_, err = alpha.Update(t.Context(), oldShape, metav1.UpdateOptions{})
 				require.NoError(t, err)
-				got, err = beta.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+				got, err = beta.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
 				require.NoError(t, err)
 				value, found, err := unstructured.NestedInt64(got.Object, "spec", "panel", "maxDataPoints")
 				require.NoError(t, err)
 				require.True(t, found, "a status-free write must keep spec settings")
 				require.EqualValues(t, 200, value)
 
-				oldShape, err = alpha.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+				oldShape, err = alpha.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
 				require.NoError(t, err)
 				require.NoError(t, unstructured.SetNestedMap(oldShape.Object, map[string]any{}, "status", "missing"))
-				_, err = alpha.Resource.Update(t.Context(), oldShape, metav1.UpdateOptions{})
+				_, err = alpha.Update(t.Context(), oldShape, metav1.UpdateOptions{})
 				require.NoError(t, err)
-				got, err = beta.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+				got, err = beta.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
 				require.NoError(t, err)
 				_, found, err = unstructured.NestedFieldNoCopy(got.Object, "spec", "panel", "maxDataPoints")
 				require.NoError(t, err)
 				require.False(t, found, "alpha clear must not be revived by the mirrored spec")
 			}
-			require.NoError(t, beta.Resource.Delete(t.Context(), fixture.GetName(), metav1.DeleteOptions{}))
-			_, err = alpha.Resource.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
+			require.NoError(t, beta.Delete(t.Context(), fixture.GetName(), metav1.DeleteOptions{}))
+			_, err = alpha.Get(t.Context(), fixture.GetName(), metav1.GetOptions{})
 			require.True(t, apierrors.IsNotFound(err), "expected shared deletion: %v", err)
 		})
 	}
@@ -297,15 +319,18 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 
 func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+	t.Parallel()
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
-	dashboards := helper.GetResourceClient(apis.ResourceClientArgs{
+	dashboards := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.DashboardResourceInfo.GroupVersionResource(),
 	})
-	libraryPanels := helper.GetResourceClient(apis.ResourceClientArgs{
+	libraryPanels := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
 	})
 	strict := metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict}
@@ -324,8 +349,8 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 			"metadata": map[string]any{"name": name},
 			"spec":     map[string]any{"title": "Library " + name, "panel": panel},
 		}}
-		savedDashboard, dashErr := dashboards.Resource.Create(t.Context(), dashboard, strict)
-		savedLibrary, libErr := libraryPanels.Resource.Create(t.Context(), library, strict)
+		savedDashboard, dashErr := dashboards.Create(t.Context(), dashboard, strict)
+		savedLibrary, libErr := libraryPanels.Create(t.Context(), library, strict)
 		return savedDashboard, savedLibrary, dashErr, libErr
 	}
 
@@ -364,11 +389,11 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 
 		require.NoError(t, unstructured.SetNestedField(library.Object, int64(250), "spec", "panel", "maxDataPoints"))
 		updateOpts := metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict}
-		library, err = libraryPanels.Resource.Update(t.Context(), library, updateOpts)
+		library, err = libraryPanels.Update(t.Context(), library, updateOpts)
 		require.NoError(t, err)
 		require.NoError(t, unstructured.SetNestedField(library.Object, nil, "spec", "panel", "maxDataPoints"))
 		require.NoError(t, unstructured.SetNestedField(library.Object, nil, "spec", "panel", "options", "pluginSetting"))
-		library, err = libraryPanels.Resource.Update(t.Context(), library, updateOpts)
+		library, err = libraryPanels.Update(t.Context(), library, updateOpts)
 		require.NoError(t, err)
 		libraryPanel, found, err = unstructured.NestedMap(library.Object, "spec", "panel")
 		require.NoError(t, err)
@@ -393,7 +418,7 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 		require.True(t, found && reverse, "preserve the UI's reverse-color setting")
 
 		require.NoError(t, unstructured.SetNestedField(library.Object, "not a number", "spec", "panel", "maxDataPoints"))
-		_, err = libraryPanels.Resource.Update(t.Context(), library, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
+		_, err = libraryPanels.Update(t.Context(), library, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
 		require.True(t, apierrors.IsInvalid(err), "an unmodeled color field must not hide an invalid query option: %v", err)
 		require.ErrorContains(t, err, "maxDataPoints")
 	})
@@ -509,12 +534,15 @@ func testLibraryPanelGridStrictRoundTrip(t *testing.T, beta dynamic.ResourceInte
 
 func TestIntegrationLibraryPanelBetaRejectsInvalidStorageFields(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+	t.Parallel()
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
-	beta := helper.GetResourceClient(apis.ResourceClientArgs{
+	beta := helper.GetResourceClient(t, apiserver.ResourceClientArgs{
 		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
 	})
 	for _, tc := range []struct {
@@ -544,7 +572,7 @@ func TestIntegrationLibraryPanelBetaRejectsInvalidStorageFields(t *testing.T) {
 			}`), &panel))
 			panel.SetName("invalid-panel-" + tc.name)
 			for _, mode := range []string{metav1.FieldValidationStrict, metav1.FieldValidationWarn, metav1.FieldValidationIgnore} {
-				_, err := beta.Resource.Create(t.Context(), &panel, metav1.CreateOptions{FieldValidation: mode})
+				_, err := beta.Create(t.Context(), &panel, metav1.CreateOptions{FieldValidation: mode})
 				require.True(t, apierrors.IsInvalid(err), "expected an invalid field error in %s, got %v", mode, err)
 				require.ErrorContains(t, err, tc.field)
 			}
@@ -554,13 +582,16 @@ func TestIntegrationLibraryPanelBetaRejectsInvalidStorageFields(t *testing.T) {
 
 func TestIntegrationLibraryPanelBetaRespectsFieldValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+	t.Parallel()
+	helper := newLibraryPanelEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+			}
 		},
 	})
 	var warnings bytes.Buffer
-	cfg := helper.Org1.Admin.NewRestConfig()
+	cfg := helper.ClientConfig(helper.Org1.Admin)
 	cfg.WarningHandler = rest.NewWarningWriter(&warnings, rest.WarningWriterOptions{})
 	client, err := dynamic.NewForConfig(cfg)
 	require.NoError(t, err)

@@ -312,7 +312,7 @@ func TestProvideServiceLocalAPIURL(t *testing.T) {
 			cfg.Raw.Section("plugins").Key("local_api_url").SetValue(tc.override)
 			routes := &exchangeRoutes{}
 			// As at startup: an invalid override fails the plugin configuration.
-			pluginAuth, err := pluginauth.ProvideConfig(cfg)
+			pluginAuth, err := pluginauth.ProvideConfig(t.Context(), cfg)
 			if err != nil {
 				require.False(t, tc.registered)
 				return

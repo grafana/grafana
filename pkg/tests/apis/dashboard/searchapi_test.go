@@ -23,17 +23,20 @@ import (
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
-	"github.com/grafana/grafana/pkg/tests/apis"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
+	"github.com/grafana/grafana/pkg/tests/apiserver"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 func TestIntegrationSearchAPI(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchAPI)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runWithDashboardFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchAPI)
 }
 
 func TestIntegrationSearchAndTrashIgnoreRemovedSettings(t *testing.T) {
-	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchAndTrashIgnoreRemovedSettings)
+	testutil.SkipIntegrationTestInShortMode(t)
+	t.Parallel()
+	runWithDashboardFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchAndTrashIgnoreRemovedSettings)
 }
 
 // Covers the endpoint end to end: the envelope, paging, and which items a
@@ -44,27 +47,26 @@ func TestIntegrationSearchAndTrashIgnoreRemovedSettings(t *testing.T) {
 // through NewServiceAuthorizer, whose coarse gate checks token permissions and
 // leaves user permissions to the per-item check, so a search succeeds here with
 // or without the restatement. That rule is covered by unit tests on the chain.
-func testIntegrationSearchAPI(t *testing.T) {
+func testIntegrationSearchAPI(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	ctx := t.Context()
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
-		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-			"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
-			"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
+				"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+				"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+			}
 		},
 	})
-	defer helper.Shutdown()
 
 	gvr := schema.GroupVersionResource{
 		Group:    dashboardV1.GROUP,
 		Version:  dashboardV1.VERSION,
 		Resource: "dashboards",
 	}
-	admin := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+	admin := helper.GetResourceClient(t, apiserver.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
 
 	// The dashboards live in a folder the Viewer is granted View on. Without a
 	// grant the search is still authorized, but every item is filtered out by
@@ -92,7 +94,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 		obj.SetAPIVersion(gvr.GroupVersion().String())
 		obj.SetKind("Dashboard")
 		obj.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
-		_, err := admin.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		_, err := admin.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
 	}
 
@@ -110,14 +112,14 @@ func testIntegrationSearchAPI(t *testing.T) {
 		obj.SetAPIVersion(gvr.GroupVersion().String())
 		obj.SetKind("Dashboard")
 		obj.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
-		_, err := admin.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		_, err := admin.Create(ctx, obj, metav1.CreateOptions{})
 		require.NoError(t, err)
 	}
 
 	// Per-item authorization decides what a non-admin sees, so a viewer granted
 	// View on the folder gets the dashboards in it.
 	t.Run("a viewer sees what they were granted", func(t *testing.T) {
-		results, code := search(t, ctx, helper.Org1.Viewer, gvr, searchV0.SearchQuery{
+		results, code := search(t, ctx, helper, helper.Org1.Viewer, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Text: &searchV0.TextPredicate{Value: "saturation"},
 			},
@@ -128,7 +130,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 	})
 
 	t.Run("returns the search envelope", func(t *testing.T) {
-		results, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Text: &searchV0.TextPredicate{Value: "saturation"},
 			},
@@ -167,7 +169,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 
 		seen := map[string]bool{}
 		for page := 0; page < len(titles)+1; page++ {
-			results, code := search(t, ctx, helper.Org1.Admin, gvr, query)
+			results, code := search(t, ctx, helper, helper.Org1.Admin, gvr, query)
 			require.Equal(t, http.StatusOK, code)
 			for _, n := range names(results) {
 				require.False(t, seen[n], "%s returned on more than one page", n)
@@ -189,7 +191,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 	// Field validation failures come back as Invalid, which carries the offending
 	// field, rather than a bare bad request.
 	t.Run("rejects a field the kind does not declare", func(t *testing.T) {
-		_, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		_, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Sort:  []searchV0.SortField{{Field: "not-a-field"}},
 			Limit: 10,
 		})
@@ -204,7 +206,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 			Version:  "v1beta1",
 			Resource: "folders",
 		}
-		results, code := search(t, ctx, helper.Org1.Admin, folderGVR, searchV0.SearchQuery{
+		results, code := search(t, ctx, helper, helper.Org1.Admin, folderGVR, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Text: &searchV0.TextPredicate{Value: "Search API folder"},
 			},
@@ -224,7 +226,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 	// All is the only way to ask for every value in one leaf; In asks for any of
 	// them, which is the mistake this operator exists to prevent.
 	t.Run("All requires every value", func(t *testing.T) {
-		all, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		all, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Filter: &searchV0.FilterPredicate{Field: "tags", Operator: "All", Values: []string{"prod", "eu-west"}},
 			},
@@ -235,7 +237,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 
 		// One leaf per value inside an and is the older way to write the same thing,
 		// and stays valid.
-		perLeaf, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		perLeaf, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{And: []searchV0.WhereNode{
 				{Filter: &searchV0.FilterPredicate{Field: "tags", Operator: "In", Values: []string{"prod"}}},
 				{Filter: &searchV0.FilterPredicate{Field: "tags", Operator: "In", Values: []string{"eu-west"}}},
@@ -245,7 +247,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 		require.Equal(t, http.StatusOK, code)
 		assert.Equal(t, names(all), names(perLeaf))
 
-		anyValue, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		anyValue, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Filter: &searchV0.FilterPredicate{Field: "tags", Operator: "In", Values: []string{"prod", "eu-west"}},
 			},
@@ -256,7 +258,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 	})
 
 	t.Run("All with one value behaves like In", func(t *testing.T) {
-		all, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		all, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Filter: &searchV0.FilterPredicate{Field: "tags", Operator: "All", Values: []string{"eu-west"}},
 			},
@@ -269,7 +271,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 	// A folder holds one value, so asking for two can never match. Rejecting it is
 	// better than an empty result the caller cannot explain.
 	t.Run("rejects All with several values on a field holding a single value", func(t *testing.T) {
-		_, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		_, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Filter: &searchV0.FilterPredicate{Field: "folder", Operator: "All", Values: []string{folderUID, "other"}},
 			},
@@ -282,7 +284,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 	// does on the same values: whole-term and case-sensitive. It does not claim
 	// full parity (empty-value and missing-field semantics differ).
 	t.Run("regex matches whole-term and case-sensitive", func(t *testing.T) {
-		eu, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		eu, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Regex: &searchV0.RegexPredicate{Field: "tags", Pattern: "eu.*"},
 			},
@@ -291,7 +293,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 		require.Equal(t, http.StatusOK, code)
 		assert.Equal(t, []string{"searchapi-tags-both"}, names(eu))
 
-		prod, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		prod, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Regex: &searchV0.RegexPredicate{Field: "tags", Pattern: "pro(d|dy)"},
 			},
@@ -302,7 +304,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 
 		// notregex also matches documents that have no such tag at all, so the
 		// negation includes the tag-less dashboards, not just the mismatching one.
-		notEu, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		notEu, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Regex: &searchV0.RegexPredicate{Field: "tags", Pattern: "eu.*", Negate: true},
 			},
@@ -317,7 +319,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 	// a violation as a plain bad request, never a 500 and never an empty 200.
 	t.Run("rejects a pattern the backend cannot honour", func(t *testing.T) {
 		// Lazy quantifiers are outside the supported subset.
-		_, code := search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		_, code := search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Regex: &searchV0.RegexPredicate{Field: "tags", Pattern: "prod.*?"},
 			},
@@ -326,7 +328,7 @@ func testIntegrationSearchAPI(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, code)
 
 		// title is indexed lowercased, so a case-sensitive regex cannot be honoured.
-		_, code = search(t, ctx, helper.Org1.Admin, gvr, searchV0.SearchQuery{
+		_, code = search(t, ctx, helper, helper.Org1.Admin, gvr, searchV0.SearchQuery{
 			Where: &searchV0.WhereNode{
 				Regex: &searchV0.RegexPredicate{Field: "title", Pattern: "CPU.*"},
 			},
@@ -337,23 +339,23 @@ func testIntegrationSearchAPI(t *testing.T) {
 
 	// A malformed body cannot be validated at all, so it is a bad request.
 	t.Run("rejects an unknown top-level field", func(t *testing.T) {
-		code := postRaw(t, ctx, helper.Org1.Admin, gvr,
+		code := postRaw(t, ctx, helper, helper.Org1.Admin, gvr,
 			[]byte(`{"apiVersion":"`+searchV0.APIVERSION+`","kind":"`+searchV0.KindSearchQuery+`","nope":1}`))
 		assert.Equal(t, http.StatusBadRequest, code)
 	})
 }
 
-func testIntegrationSearchAndTrashIgnoreRemovedSettings(t *testing.T) {
+func testIntegrationSearchAndTrashIgnoreRemovedSettings(t *testing.T, configure func(*setting.Cfg)) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	t.Setenv(setting.EnvKey("grafana-apiserver", "enable_search_api"), "false")
-	t.Setenv(setting.EnvKey("grafana-apiserver", "enable_trash_api"), "false")
 
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		AppModeProduction:    true,
-		DisableAnonymous:     true,
-		APIServerStorageType: "unified",
+	helper := newDashboardEnvironment(t, apiserver.Options{
+		Configure: func(cfg *setting.Cfg) {
+			configure(cfg)
+			section := cfg.Raw.Section("grafana-apiserver")
+			section.Key("enable_search_api").SetValue("false")
+			section.Key("enable_trash_api").SetValue("false")
+		},
 	})
-	defer helper.Shutdown()
 
 	for _, tc := range []struct {
 		groupVersion string
@@ -364,7 +366,7 @@ func testIntegrationSearchAndTrashIgnoreRemovedSettings(t *testing.T) {
 		{"folder.grafana.app/v1beta1", "folders", false},
 	} {
 		t.Run(tc.resource, func(t *testing.T) {
-			rsp := apis.DoRequest(helper, apis.RequestParams{
+			rsp := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
 				User: helper.Org1.Admin,
 				Path: "/openapi/v3/apis/" + tc.groupVersion,
 			}, &spec3.OpenAPI{})
@@ -380,12 +382,11 @@ func testIntegrationSearchAndTrashIgnoreRemovedSettings(t *testing.T) {
 
 			// A malformed query checks that the handlers are mounted without depending on an index build.
 			for _, endpoint := range []string{"search", "trash"} {
-				response := apis.DoRequest(helper, apis.RequestParams{
-					User:        helper.Org1.Admin,
-					Method:      http.MethodPost,
-					Path:        "/apis/" + tc.groupVersion + "/namespaces/" + helper.Org1.Admin.Identity.GetNamespace() + "/" + tc.resource + "/" + endpoint,
-					Body:        []byte("{"),
-					ContentType: "application/json",
+				response := apiserver.DoRequest(t, helper.Environment, apiserver.RequestParams{
+					User:   helper.Org1.Admin,
+					Method: http.MethodPost,
+					Path:   "/apis/" + tc.groupVersion + "/namespaces/" + helper.Org1.Admin.Identity.GetNamespace() + "/" + tc.resource + "/" + endpoint,
+					Body:   []byte("{"),
 				}, &metav1.Status{})
 				require.Equal(t, http.StatusBadRequest, response.Response.StatusCode, "%s: %s", endpoint, string(response.Body))
 			}
@@ -399,7 +400,8 @@ func testIntegrationSearchAndTrashIgnoreRemovedSettings(t *testing.T) {
 func search(
 	t *testing.T,
 	ctx context.Context,
-	user apis.User,
+	helper *dashboardEnvironment,
+	user apiserver.User,
 	gvr schema.GroupVersionResource,
 	query searchV0.SearchQuery,
 ) (searchV0.SearchResults, int) {
@@ -410,7 +412,7 @@ func search(
 	body, err := json.Marshal(query)
 	require.NoError(t, err)
 
-	cfg := dynamic.ConfigFor(user.NewRestConfig())
+	cfg := dynamic.ConfigFor(helper.ClientConfig(user))
 	cfg.GroupVersion = &schema.GroupVersion{Group: gvr.Group, Version: gvr.Version}
 	restClient, err := k8srest.RESTClientFor(cfg)
 	require.NoError(t, err)
@@ -444,9 +446,9 @@ func names(results searchV0.SearchResults) []string {
 
 // createFolder makes a folder through the legacy endpoint, which is what the
 // other tests here use and what the permission endpoint expects to exist.
-func createFolder(t *testing.T, ctx context.Context, helper *apis.K8sTestHelper, uid, title string) {
+func createFolder(t *testing.T, ctx context.Context, helper *dashboardEnvironment, uid, title string) {
 	t.Helper()
-	cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+	cfg := dynamic.ConfigFor(helper.ClientConfig(helper.Org1.Admin))
 	cfg.GroupVersion = &schema.GroupVersion{Group: "folder.grafana.app", Version: "v1beta1"}
 	restClient, err := k8srest.RESTClientFor(cfg)
 	require.NoError(t, err)
@@ -463,9 +465,9 @@ func createFolder(t *testing.T, ctx context.Context, helper *apis.K8sTestHelper,
 
 // postRaw sends a body the typed helper could not produce, for cases where the
 // point is that the request never decodes.
-func postRaw(t *testing.T, ctx context.Context, user apis.User, gvr schema.GroupVersionResource, body []byte) int {
+func postRaw(t *testing.T, ctx context.Context, helper *dashboardEnvironment, user apiserver.User, gvr schema.GroupVersionResource, body []byte) int {
 	t.Helper()
-	cfg := dynamic.ConfigFor(user.NewRestConfig())
+	cfg := dynamic.ConfigFor(helper.ClientConfig(user))
 	cfg.GroupVersion = &schema.GroupVersion{Group: gvr.Group, Version: gvr.Version}
 	restClient, err := k8srest.RESTClientFor(cfg)
 	require.NoError(t, err)

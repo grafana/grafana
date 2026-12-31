@@ -15,9 +15,10 @@ import (
 )
 
 func TestIntegrationProvisioning_HiddenPaths(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"folderless", "folder", "instance"} {
 		t.Run(target, func(t *testing.T) {
-			helper := sharedGitHelper(t)
+			helper := newGitHelper(t, nil)
 			repoName := "hidden-paths-" + target
 			createRepo := helper.CreateFolderlessTargetGitRepo
 			expectedFolders := []string{"team"}
@@ -75,7 +76,8 @@ func TestIntegrationProvisioning_HiddenPaths(t *testing.T) {
 }
 
 func TestIntegrationProvisioning_HiddenPaths_FolderRename(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 	const repoName = "hidden-folder-rename"
 	_, local := helper.CreateFolderlessTargetGitRepo(t, repoName, map[string][]byte{
 		"dashboard.json":      common.DashboardJSON("visible-root", "Root", 1),
@@ -108,9 +110,10 @@ func TestIntegrationProvisioning_HiddenPaths_FolderRename(t *testing.T) {
 }
 
 func TestIntegrationProvisioning_HiddenPaths_EmptyFolderCleanup(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"folderless", "folder", "instance"} {
 		t.Run(target, func(t *testing.T) {
-			helper := sharedGitHelper(t)
+			helper := newGitHelper(t, nil)
 			repoName := "empty-folder-cleanup-" + target
 			createRepo := helper.CreateFolderlessTargetGitRepo
 			remaining := []string{"retained", "retained/empty", "replaced"}
@@ -150,7 +153,8 @@ func TestIntegrationProvisioning_HiddenPaths_EmptyFolderCleanup(t *testing.T) {
 }
 
 func TestIntegrationProvisioning_HiddenPaths_MetadataRename(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 	const repoName = "hidden-metadata-rename"
 	_, local := helper.CreateFolderlessTargetGitRepo(t, repoName, map[string][]byte{
 		"team/dashboard.json": common.DashboardJSON("visible-team", "Team", 1),
@@ -181,7 +185,8 @@ func TestIntegrationProvisioning_HiddenPaths_MetadataRename(t *testing.T) {
 }
 
 func TestIntegrationProvisioning_HiddenPaths_KeepTypeChange(t *testing.T) {
-	helper := sharedGitHelper(t)
+	t.Parallel()
+	helper := newGitHelper(t, nil)
 	const repoName = "keep-type-change"
 	_, local := helper.CreateFolderlessTargetGitRepo(t, repoName, map[string][]byte{
 		"dashboard.json": common.DashboardJSON("visible-root", "Root", 1),
@@ -217,7 +222,8 @@ func TestIntegrationProvisioning_HiddenPaths_KeepTypeChange(t *testing.T) {
 }
 
 func TestIntegrationProvisioning_HiddenPaths_LocalFolderRepair(t *testing.T) {
-	helper := sharedHelper(t)
+	t.Parallel()
+	helper := newHelper(t)
 	const repoName = "local-hidden-paths"
 	helper.CreateLocalRepo(t, common.TestRepo{Name: repoName, SyncTarget: "folder", Workflows: []string{"write"}})
 	hidden := map[string][]byte{

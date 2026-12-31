@@ -42,6 +42,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/sql"
+	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 
 	// Registers the OSS dependency-injection entrypoints (server.InitializeForTest etc.)
@@ -58,15 +59,7 @@ func FindTestLicense() string {
 		return ""
 	}
 	rootDir := filepath.Join(filepath.Dir(thisFile), "..", "..", "..")
-	for _, candidate := range []string{
-		filepath.Join(rootDir, "pkg", "extensions", "apiserver", "testdata", "valid", "license.jwt"),
-		filepath.Join(rootDir, "..", "grafana-enterprise", "pkg", "apiserver", "testdata", "valid", "license.jwt"),
-	} {
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
-		}
-	}
-	return ""
+	return testsuite.FindTestLicense(rootDir)
 }
 
 // StartGrafana starts a Grafana server.
@@ -142,6 +135,14 @@ func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string
 		runstore = true
 	}
 
+	restoreFeatures := testsuite.FeatureProviderCleanup()
+	cleanup := restoreFeatures
+	ready := false
+	defer func() {
+		if !ready {
+			cleanup()
+		}
+	}()
 	err = featuremgmt.InitOpenFeatureWithCfg(cfg)
 	require.NoError(t, err)
 
@@ -230,7 +231,8 @@ func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string
 		}
 	}()
 
-	cleanup := func() {
+	cleanup = func() {
+		defer restoreFeatures()
 		if err := env.Server.Shutdown(ctx, "test cleanup"); err != nil {
 			fmt.Fprintf(os.Stderr, "Timed out waiting on server to shut down: %v\n", err)
 		}
@@ -268,6 +270,7 @@ func startGrafana(t *testing.T, testDBT sqlutil.ITestDB, grafDir, cfgPath string
 
 	t.Logf("Grafana is listening on %s", addr)
 
+	ready = true
 	return addr, env, testDB, cleanup
 }
 
