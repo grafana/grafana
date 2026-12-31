@@ -57,6 +57,34 @@ describe('DataSourceTypeCard', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['phantom', {}],
+    ['unlicensed', { module: 'grafana-mongodb-datasource', unlicensed: true }],
+  ])('opens an external learn-more link externally when a %s plugin is selected', (_type, overrides) => {
+    const onClick = jest.fn();
+    const pushSpy = jest.spyOn(locationService, 'push').mockImplementation();
+    const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+    const plugin = createPlugin(overrides);
+
+    render(
+      <DataSourceTypeCard
+        dataSourcePlugin={{
+          ...plugin,
+          info: {
+            ...plugin.info,
+            links: [{ url: 'https://grafana.com/products/cloud/', name: 'Learn more', target: '_blank' }],
+          },
+        }}
+        onClick={onClick}
+      />
+    );
+    fireEvent.click(screen.getByText('MongoDB'));
+
+    expect(openSpy).toHaveBeenCalledWith('https://grafana.com/products/cloud/', '_blank', 'noopener,noreferrer');
+    expect(pushSpy).not.toHaveBeenCalled();
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it('creates the data source when a clickable plugin is selected', () => {
     const onClick = jest.fn();
     const pushSpy = jest.spyOn(locationService, 'push').mockImplementation();

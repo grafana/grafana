@@ -25,7 +25,11 @@ export function DataSourceTypeCard({ onClick, dataSourcePlugin }: Props) {
     // Phantom enterprise plugins and unlicensed plugins cannot be set up here. Take the user
     // to the plugin page instead of silently ignoring the click.
     if (learnMoreLink) {
-      locationService.push(learnMoreLink.url);
+      if (/^(https?:)?\/\//i.test(learnMoreLink.url)) {
+        window.open(learnMoreLink.url, learnMoreLinkTarget, 'noopener,noreferrer');
+      } else {
+        locationService.push(learnMoreLink.url);
+      }
     }
   };
 
