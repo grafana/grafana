@@ -75,3 +75,6 @@ var appManifestData = sdkmanifest.GroupDefinition{
 		},
 	},
 }
+
+// Group returns a copy of the definition of scope.grafana.app.
+func Group() sdkmanifest.GroupDefinition { return appManifestData.DeepCopy() }
