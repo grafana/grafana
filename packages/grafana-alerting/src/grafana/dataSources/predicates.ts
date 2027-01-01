@@ -46,6 +46,15 @@ export function isSupportedExternalRulesSourceType(type: string): type is Suppor
   return SUPPORTED_EXTERNAL_RULE_SOURCE_TYPES.find((t) => t === type) !== undefined;
 }
 
+/**
+ * Check if the given type can be the data source that the rules of an imported rules file run against.
+ * That is every Prometheus flavored type plus Loki, which the rules converters also accept. Recording rules
+ * keep using `isValidRecordingRulesTarget`, as Loki cannot store them.
+ */
+export function isSupportedRulesImportTargetSourceType(type: string): type is SupportedExternalRulesSourceType {
+  return isSupportedExternalPrometheusFlavoredRulesSourceType(type) || type === 'loki';
+}
+
 // when the `implementation` is set to `undefined` we assume we're dealing with an AlertManager with config API. The reason for this is because
 // our Hosted Grafana stacks provision Alertmanager data sources without `jsonData: { implementation: "mimir" }`.
 const CONFIG_API_ENABLED_ALERTMANAGER_FLAVORS = [

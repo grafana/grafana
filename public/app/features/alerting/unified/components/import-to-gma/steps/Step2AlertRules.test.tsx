@@ -415,10 +415,11 @@ describe('Step2AlertRules', () => {
       { name: 'Prometheus 2', uid: 'prometheus-2-uid', type: 'prometheus' },
       { alerting: true }
     );
+    const loki = mockDataSource({ name: 'Loki', uid: 'loki-uid', type: 'loki' }, { alerting: true });
     const description = /will be queried by the imported rules/i;
 
     beforeEach(() => {
-      setupDataSources(prometheus, prometheus2);
+      setupDataSources(prometheus, prometheus2, loki);
     });
 
     function renderYamlStep2(defaultValues: Partial<ImportFormValues> = {}) {
@@ -467,6 +468,14 @@ describe('Step2AlertRules', () => {
 
       await waitFor(() => expect(yamlTargetPicker).toHaveAttribute('placeholder', 'Prometheus'));
       expect(recordingTargetPicker).toHaveAttribute('placeholder', 'Prometheus 2');
+    });
+
+    it('offers Loki, even though it cannot store recording rules', async () => {
+      const { user, yamlTargetPicker } = renderYamlStep2();
+      await waitFor(() => expect(yamlTargetPicker).toBeEnabled());
+
+      await user.click(yamlTargetPicker);
+      expect(await screen.findByRole('option', { name: /^Loki$/ })).toBeInTheDocument();
     });
   });
 

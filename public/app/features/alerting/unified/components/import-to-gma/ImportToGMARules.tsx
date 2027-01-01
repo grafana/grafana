@@ -4,7 +4,7 @@ import { useToggle } from 'react-use';
 
 import {
   type DataSourcesWithValidRecordingTargetByUidResult,
-  isSupportedExternalPrometheusFlavoredRulesSourceType,
+  isSupportedRulesImportTargetSourceType,
   useDataSourcesWithValidRecordingTargetByUid,
 } from '@grafana/alerting/internal';
 import { Trans, t } from '@grafana/i18n';
@@ -322,7 +322,7 @@ function YamlTargetDataSourceField({
             inputId="yaml-target-data-source"
             alerting
             disabled={recordingTargets.isLoading}
-            filter={(ds) => isSupportedExternalPrometheusFlavoredRulesSourceType(ds.type)}
+            filter={(ds) => isSupportedRulesImportTargetSourceType(ds.type)}
             onChange={(ds) => {
               setValue('yamlImportTargetDatasourceUID', ds.uid);
               const recordingRulesTargetDs = getValues('targetDatasourceUID');

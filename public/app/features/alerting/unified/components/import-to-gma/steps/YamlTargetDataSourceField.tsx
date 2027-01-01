@@ -2,7 +2,7 @@ import { Controller, useFormContext } from 'react-hook-form';
 
 import {
   type DataSourcesWithValidRecordingTargetByUidResult,
-  isSupportedExternalPrometheusFlavoredRulesSourceType,
+  isSupportedRulesImportTargetSourceType,
 } from '@grafana/alerting/internal';
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -61,7 +61,7 @@ export function YamlTargetDataSourceField({ recordingTargets }: YamlTargetDataSo
             inputId="yaml-target-data-source"
             alerting
             disabled={recordingTargets.isLoading}
-            filter={(ds) => isSupportedExternalPrometheusFlavoredRulesSourceType(ds.type)}
+            filter={(ds) => isSupportedRulesImportTargetSourceType(ds.type)}
             onChange={(ds) => handleChange(ds, onChange)}
             width={40}
           />
