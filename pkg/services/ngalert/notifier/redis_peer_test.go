@@ -1,8 +1,10 @@
 package notifier
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"net"
 	"os"
 	"strings"
@@ -181,4 +183,46 @@ func TestNewRedisPeerWithMutualTLS(t *testing.T) {
 
 	ping := redisPeer.redis.Ping(t.Context())
 	require.NoError(t, ping.Err())
+}
+
+// mgetFailingRedis returns members from Scan but fails every MGet,
+// simulating a Redis error between the two calls in membersSync.
+type mgetFailingRedis struct {
+	redis.UniversalClient
+	members []string
+}
+
+func (f *mgetFailingRedis) Scan(_ context.Context, _ uint64, _ string, _ int64) *redis.ScanCmd {
+	return redis.NewScanCmdResult(f.members, 0, nil)
+}
+
+func (f *mgetFailingRedis) MGet(_ context.Context, _ ...string) *redis.SliceCmd {
+	cmd := redis.NewSliceCmd(context.Background())
+	cmd.SetErr(errors.New("redis unavailable"))
+	return cmd
+}
+
+func TestMembersSyncMGetFailureKeepsLastKnownMembers(t *testing.T) {
+	lastKnown := []string{"peer-a", "peer-b"}
+	p := &redisPeer{
+		redis:            &mgetFailingRedis{members: []string{"peer-a", "peer-b", "peer-c"}},
+		logger:           log.NewNopLogger(),
+		members:          lastKnown,
+		membersFetchedAt: time.Now(),
+	}
+
+	require.NotPanics(t, p.membersSync)
+	require.Equal(t, lastKnown, p.Members())
+}
+
+func TestMembersSyncMGetFailureExpiresLastKnownMembers(t *testing.T) {
+	p := &redisPeer{
+		redis:            &mgetFailingRedis{members: []string{"peer-a", "peer-b", "peer-c"}},
+		logger:           log.NewNopLogger(),
+		members:          []string{"peer-a", "peer-b"},
+		membersFetchedAt: time.Now().Add(-membersValidFor - time.Second),
+	}
+
+	require.NotPanics(t, p.membersSync)
+	require.Empty(t, p.Members())
 }
