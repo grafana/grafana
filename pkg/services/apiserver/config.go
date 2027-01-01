@@ -8,6 +8,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
 func applyGrafanaConfig(cfg *setting.Cfg, o *options.Options) error {
@@ -66,8 +67,9 @@ func applyGrafanaConfig(cfg *setting.Cfg, o *options.Options) error {
 	o.StorageOptions.StorageType = options.StorageType(apiserverCfg.Key("storage_type").MustString(string(options.StorageTypeUnified)))
 	o.StorageOptions.DataPath = apiserverCfg.Key("storage_path").MustString(filepath.Join(cfg.DataPath, "grafana-apiserver"))
 	o.StorageOptions.Address = apiserverCfg.Key("address").MustString(o.StorageOptions.Address)
-	o.StorageOptions.BlobStoreURL = apiserverCfg.Key("blob_url").MustString(o.StorageOptions.BlobStoreURL)
-	o.StorageOptions.BlobThresholdBytes = apiserverCfg.Key("blob_threshold_bytes").MustInt(o.StorageOptions.BlobThresholdBytes)
+	if err := resource.ValidateBlobURL(apiserverCfg.Key("blob_url").String()); err != nil {
+		return err
+	}
 
 	// unified storage configs look like
 	// [unified_storage.{resource}.{group}]

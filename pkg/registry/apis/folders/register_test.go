@@ -213,7 +213,7 @@ func TestFolderAPIBuilder_PendingDeletionStorage(t *testing.T) {
 						rec := httptest.NewRecorder()
 						before := len(listed)
 						container.ServeHTTP(rec, req)
-						if !target.available {
+						if !target.available || namespace != "" {
 							require.Equal(t, http.StatusNotFound, rec.Code, path)
 							require.Len(t, listed, before, "unavailable routes must not reach unified storage")
 							continue

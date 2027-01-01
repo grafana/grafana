@@ -43,8 +43,6 @@ const (
 	StorageTypeUnifiedGrpc   StorageType = "unified-grpc"
 	StorageTypeUnifiedKVGrpc StorageType = "unified-kv-grpc"
 
-	BlobThresholdDefault int = 0
-
 	DefaultGrpcClientKeepaliveTime time.Duration = 0
 )
 
@@ -78,16 +76,6 @@ type StorageOptions struct {
 
 	// For file storage, this is the requested path
 	DataPath string
-
-	// Optional blob storage connection string
-	// file:///path/to/dir
-	// gs://my-bucket (using default credentials)
-	// s3://my-bucket?region=us-west-1 (using default credentials)
-	// azblob://my-container
-	BlobStoreURL string
-	// Optional blob storage field. When an object's size in bytes exceeds the threshold
-	// value, it is considered large and gets partially stored in blob storage.
-	BlobThresholdBytes int
 
 	// Support writing secrets inline
 	InlineSecrets secret.InlineSecureValueSupport
@@ -175,7 +163,6 @@ func NewStorageOptions() *StorageOptions {
 		GrpcClientAuthenticationTokenNamespace: "*",
 		GrpcClientAuthenticationAllowInsecure:  false,
 		GrpcClientKeepaliveTime:                DefaultGrpcClientKeepaliveTime,
-		BlobThresholdBytes:                     BlobThresholdDefault,
 		UnifiedStorageConfig:                   make(map[string]setting.UnifiedStorageConfig),
 	}
 }
@@ -226,11 +213,6 @@ func (o *StorageOptions) Validate() []error {
 
 	if _, _, err := net.SplitHostPort(o.Address); err != nil {
 		errs = append(errs, fmt.Errorf("--grafana-apiserver-storage-address must be a valid network address: %v", err))
-	}
-
-	// Only works for single tenant grafana right now
-	if o.BlobStoreURL != "" && o.StorageType != StorageTypeUnified {
-		errs = append(errs, fmt.Errorf("blob storage is only valid with unified storage"))
 	}
 
 	// Validate grpc client with auth

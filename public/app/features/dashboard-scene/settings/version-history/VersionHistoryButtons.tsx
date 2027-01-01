@@ -7,14 +7,14 @@ type VersionsButtonsType = {
   canCompare: boolean;
   getVersions: (append: boolean) => void;
   getDiff: () => void;
-  isLastPage: boolean;
+  isAppending?: boolean;
 };
 export const VersionsHistoryButtons = ({
   hasMore,
   canCompare,
   getVersions,
   getDiff,
-  isLastPage,
+  isAppending,
 }: VersionsButtonsType) => {
   return (
     <Stack>
@@ -26,7 +26,7 @@ export const VersionsHistoryButtons = ({
             DashboardInteractions.showMoreVersionsClicked();
           }}
           variant="secondary"
-          disabled={isLastPage}
+          disabled={isAppending}
         >
           <Trans i18nKey="dashboard-scene.versions-history-buttons.show-more-versions">Show more versions</Trans>
         </Button>

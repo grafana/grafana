@@ -10,6 +10,25 @@ import (
 //go:embed testdata/sqlite_file_migration_statement.sql
 var sqliteMigrationStatement string
 
+func TestDropIndexMigrationPreservesUnnamedIndex(t *testing.T) {
+	for _, tt := range []struct {
+		driver string
+		sql    string
+	}{
+		{SQLite, "DROP INDEX `IDX_example_org_id_name`"},
+		{MySQL, "DROP INDEX `IDX_example_org_id_name` ON `example`"},
+		{Postgres, `DROP INDEX "IDX_example_org_id_name" CASCADE`},
+	} {
+		t.Run(tt.driver, func(t *testing.T) {
+			index := &Index{Cols: []string{"org_id", "name"}, Type: IndexType}
+			migration := NewDropIndexMigration(Table{Name: "example"}, index)
+
+			require.Equal(t, tt.sql, migration.SQL(NewDialect(tt.driver)))
+			require.Empty(t, index.Name, "generating the drop migration must preserve the unnamed index")
+		})
+	}
+}
+
 func TestConvertUniqueKeyToPrimaryKey(t *testing.T) {
 	names := []string{
 		"drop my_row_id and add primary key with columns path_hash,etag to table file if my_row_id exists (auto-generated mysql column)",

@@ -19,7 +19,6 @@ import (
 
 	jose "github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
-	"github.com/madflojo/testcerts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -27,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/remotecache"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
+	"github.com/grafana/grafana/pkg/util/testutil/testcerts"
 )
 
 type scenarioContext struct {
@@ -307,7 +307,7 @@ func TestCustomRootCAJWKHTTPSClient(t *testing.T) {
 
 	t.Run("tls_client_ca path is read and added to client.RootCAs", func(t *testing.T) {
 		configure := func(t *testing.T, cfg *setting.Cfg) {
-			caFilename := createTestRootCAFile(t)
+			caFilename := testcerts.WriteCA(t)
 			t.Cleanup(func() {
 				if err := os.Remove(caFilename); err != nil {
 					panic(err)
@@ -810,16 +810,4 @@ func configurePKIXPublicKeyValue(t *testing.T, cfg *setting.Cfg) {
 	})
 
 	cfg.JWTAuth.KeyValue = base64.StdEncoding.EncodeToString(pemBytes)
-}
-
-func createTestRootCAFile(t *testing.T) (filename string) {
-	t.Helper()
-
-	tmpDir := t.TempDir()
-	ca := testcerts.NewCA()
-
-	caCertFile, _, err := ca.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	return caCertFile.Name()
 }

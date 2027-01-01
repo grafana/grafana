@@ -2175,7 +2175,12 @@ describe('TableNG hooks', () => {
       }));
       const { result } = renderHook(() => useNestedColWidths({ nestedVisibleFields: fields, availableWidth: 300 }));
       const layout = (index: number) =>
-        createNestedLayoutGetter(entries, fields, result.current.nestedFieldWidths, result.current.nestedColWidths)(index);
+        createNestedLayoutGetter(
+          entries,
+          fields,
+          result.current.nestedFieldWidths,
+          result.current.nestedColWidths
+        )(index);
       const resize = (index: number, key: string, width: number) => {
         const previous = layout(index).columnWidths;
         const next = new Map(previous);

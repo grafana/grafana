@@ -378,13 +378,14 @@ function getTrailingWindowValues(frame: DataFrame, reducer: ReducerID, selectedF
       if (currentValue !== null && currentValue !== undefined) {
         count++;
         sum += currentValue;
+      }
 
-        if (i > window - 1) {
-          const value = selectedField.values[i - window];
-          if (value != null) {
-            sum -= value;
-            count--;
-          }
+      // The value leaving the window has to be removed even if the current one is null.
+      if (i > window - 1) {
+        const value = selectedField.values[i - window];
+        if (value != null) {
+          sum -= value;
+          count--;
         }
       }
       vals.push(count === 0 ? 0 : sum / count);

@@ -78,6 +78,7 @@ allowBuilds:
 minimumReleaseAge: 4320
 # Only @grafana scoped packages may skip the release age check.
 minimumReleaseAgeExclude:
+  - "@grafana/viz-renderer"
   - "@grafana/aws-sdk"
   - "@grafana/scenes"
   - "@grafana/scenes-react"

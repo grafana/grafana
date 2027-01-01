@@ -618,7 +618,15 @@ type FakeBackendPlugin struct {
 func NewFakeBackendPlugin(managed bool) *FakeBackendPlugin {
 	return &FakeBackendPlugin{
 		Managed:                  managed,
-		ExitedCheckDoneOrStopped: make(chan struct{}),
+		ExitedCheckDoneOrStopped: make(chan struct{}, 1),
+	}
+}
+
+// signalExitedCheckDoneOrStopped never blocks.
+func (p *FakeBackendPlugin) signalExitedCheckDoneOrStopped() {
+	select {
+	case p.ExitedCheckDoneOrStopped <- struct{}{}:
+	default:
 	}
 }
 
@@ -635,7 +643,7 @@ func (p *FakeBackendPlugin) Stop(_ context.Context) error {
 	defer p.mutex.Unlock()
 	p.Running = false
 	p.StopCount++
-	go func() { p.ExitedCheckDoneOrStopped <- struct{}{} }()
+	p.signalExitedCheckDoneOrStopped()
 	return nil
 }
 
@@ -661,7 +669,7 @@ func (p *FakeBackendPlugin) IsManaged() bool {
 func (p *FakeBackendPlugin) Exited() bool {
 	p.mutex.RLock()
 	defer p.mutex.RUnlock()
-	go func() { p.ExitedCheckDoneOrStopped <- struct{}{} }()
+	p.signalExitedCheckDoneOrStopped()
 	return !p.Running
 }
 

@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Tambahkan",
-      "aria-label-delete": "Hapus",
-      "placeholder-key": "Kunci",
-      "placeholder-name": "Nama",
-      "placeholder-value": "Nilai"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Jenis"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1292,10 +1293,12 @@
         "title": {
           "apiprovisioning-format": "Format penyediaan API",
           "fileprovisioning-format": "Format penyediaan file",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Format penyediaan Terraform"
         }
       },
       "file-provisioning": "Format {{name}} hanya berlaku untuk Penyediaan File. <3>Baca selengkapnya di dokumen.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "Format {{name}} hanya berlaku untuk Penyediaan Terraform. <3>Baca selengkapnya di dokumen.</3>"
     },
     "file-export-preview": {
@@ -1469,6 +1472,7 @@
         "delete-confirm-title": "Hapus aturan peringatan",
         "delete-error": "Gagal menghapus aturan",
         "duplicate": "Duplikasikan",
+        "export": "",
         "manage-enrichments": "Kelola pengayaan",
         "pause": "Jeda",
         "pause-action": "jeda",
@@ -1581,6 +1585,7 @@
         "delete-confirm-title": "Hapus aturan perekaman",
         "delete-error": "Gagal menghapus aturan",
         "duplicate": "Duplikasikan",
+        "export": "",
         "pause": "Jeda",
         "pause-action": "jeda",
         "pause-error": "Gagal {{action}} aturan",
@@ -2029,6 +2034,11 @@
         "description": "Ketik untuk mencari namespace yang ada",
         "label": "Ruang nama"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Impor aturan peringatan",
       "pause": {
         "label": "Jeda aturan peringatan yang diimpor"
@@ -2325,6 +2335,11 @@
       "new-integration-description": "Integrasi IRM baru tanpa rantai eskalasi akan dibuat secara otomatis",
       "recommended": "Disarankan",
       "validation-failed": "Gagal memvalidasi nama integrasi IRM. Apakah API OnCall tersedia?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Nama",
@@ -3493,6 +3508,8 @@
         "success": "Aturan berhasil ditambahkan"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Aturan berhasil dihapus"
       },
       "health": {
@@ -16709,6 +16726,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Item editor bertumpuk"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "Salin data input ke papan klip",
       "copy-output-data": "Salin data output ke papan klip",
@@ -17584,6 +17607,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Tampilkan perubahan persen",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Perataan teks",
     "name-text-mode": "Mode teks",

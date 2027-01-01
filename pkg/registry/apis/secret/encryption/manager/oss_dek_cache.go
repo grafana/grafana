@@ -17,19 +17,23 @@ type namespacedKey struct {
 }
 
 type ossDataKeyCache struct {
-	tracer   trace.Tracer
-	mtx      sync.RWMutex
-	byId     map[namespacedKey]encryption.DataKeyCacheEntry
-	byLabel  map[namespacedKey]encryption.DataKeyCacheEntry
-	cacheTTL time.Duration
+	tracer       trace.Tracer
+	mtx          sync.RWMutex
+	byId         map[namespacedKey]encryption.DataKeyCacheEntry
+	byLabel      map[namespacedKey]encryption.DataKeyCacheEntry
+	cacheTTL     time.Duration
+	readsByID    *cacheReadCounters
+	readsByLabel *cacheReadCounters
 }
 
 func ProvideOSSDataKeyCache(tracer trace.Tracer, cfg *setting.Cfg) encryption.DataKeyCache {
 	return &ossDataKeyCache{
-		tracer:   tracer,
-		byId:     make(map[namespacedKey]encryption.DataKeyCacheEntry),
-		byLabel:  make(map[namespacedKey]encryption.DataKeyCacheEntry),
-		cacheTTL: cfg.SecretsManagement.DataKeysCacheTTL,
+		tracer:       tracer,
+		byId:         make(map[namespacedKey]encryption.DataKeyCacheEntry),
+		byLabel:      make(map[namespacedKey]encryption.DataKeyCacheEntry),
+		cacheTTL:     cfg.SecretsManagement.DataKeysCacheTTL,
+		readsByID:    cacheReadsByID,
+		readsByLabel: cacheReadsByLabel,
 	}
 }
 
@@ -40,7 +44,7 @@ func (c *ossDataKeyCache) GetById(ctx context.Context, namespace, id string) (en
 	))
 	defer span.End()
 
-	return c.get(c.byId, namespacedKey{namespace, id}, cacheReadsByID)
+	return c.get(c.byId, namespacedKey{namespace, id}, c.readsByID)
 }
 
 func (c *ossDataKeyCache) GetByLabel(ctx context.Context, namespace, label string) (encryption.DataKeyCacheEntry, bool, error) {
@@ -50,7 +54,7 @@ func (c *ossDataKeyCache) GetByLabel(ctx context.Context, namespace, label strin
 	))
 	defer span.End()
 
-	return c.get(c.byLabel, namespacedKey{namespace, label}, cacheReadsByLabel)
+	return c.get(c.byLabel, namespacedKey{namespace, label}, c.readsByLabel)
 }
 
 func (c *ossDataKeyCache) get(entries map[namespacedKey]encryption.DataKeyCacheEntry, key namespacedKey, reads *cacheReadCounters) (encryption.DataKeyCacheEntry, bool, error) {

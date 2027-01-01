@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Toevoegen",
-      "aria-label-delete": "Verwijderen",
-      "placeholder-key": "Sleutel",
-      "placeholder-name": "Naam",
-      "placeholder-value": "Waarde"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Type"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1299,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "Indeling API-provisioning",
           "fileprovisioning-format": "Indeling bestandsprovisioning",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Indeling Terraform-provisioning"
         }
       },
       "file-provisioning": "De indeling voor {{name}} is alleen geldig voor bestandsprovisioning. <3>Lees meer in de documenten.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "De indeling voor {{name}} is alleen geldig voor Terraform Provisioning. <3>Lees meer in de documenten.</3>"
     },
     "file-export-preview": {
@@ -1476,6 +1479,7 @@
         "delete-confirm-title": "Waarschuwingsregel verwijderen",
         "delete-error": "Kan regel niet verwijderen",
         "duplicate": "Dupliceren",
+        "export": "",
         "manage-enrichments": "Verrijkingen beheren",
         "pause": "Pauzeren",
         "pause-action": "pauzeren",
@@ -1594,6 +1598,7 @@
         "delete-confirm-title": "Opnameregel verwijderen",
         "delete-error": "Kan regel niet verwijderen",
         "duplicate": "Dupliceren",
+        "export": "",
         "pause": "Pauzeren",
         "pause-action": "pauzeren",
         "pause-error": "Kan regel niet {{action}}",
@@ -2045,6 +2050,11 @@
         "description": "Typ om naar een bestaande namespace te zoeken",
         "label": "Namespace"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Waarschuwingsregels importeren",
       "pause": {
         "label": "Geïmporteerde waarschuwingsregels pauzeren"
@@ -2346,6 +2356,11 @@
       "new-integration-description": "Er wordt automatisch een nieuwe IRM-integratie zonder escalatieketens aangemaakt",
       "recommended": "Aanbevolen",
       "validation-failed": "Kan IRM-integratienaam niet valideren. Is de OnCall API beschikbaar?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Naam",
@@ -3530,6 +3545,8 @@
         "success": "Regel is toegevoegd"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Regel is verwijderd"
       },
       "health": {
@@ -16869,6 +16886,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Gestapelde editor-items"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "Invoergegevens naar klembord kopiëren",
       "copy-output-data": "Uitvoergegevens naar klembord kopiëren",
@@ -17748,6 +17771,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Procentuele verandering",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Tekstuitlijning",
     "name-text-mode": "Tekstmodus",

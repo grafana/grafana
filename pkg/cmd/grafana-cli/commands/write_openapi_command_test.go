@@ -208,9 +208,9 @@ func TestWriteOpenAPIPluginManifest(t *testing.T) {
 	raw := `{"apiVersion":"app.grafana.app/v1alpha1","kind":"PluginManifest","spec":{
  "id":"example-app","server":true,"apis":[
  {"group":"example-app","versions":[{"name":"v1","served":true}],"kinds":{"Settings":{
- "resource":"app","plural":"Settings","versions":{"v1":{"health":{"endpoint":true},"schemas":{"Settings":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}}}}}}},
+ "resource":"app","versions":{"v1":{"health":{},"schemas":{"Settings":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}}}}}}},
  {"group":"example.ext.grafana.app","versions":[{"name":"v1","served":true}],"kinds":{"Widget":{
- "resource":"widgets","plural":"Widgets","versions":{"v1":{"schemas":{"Widget":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}},"routes":{"/describe":{"get":{"operationId":"describe"}}}}}}}}
+ "resource":"widgets","versions":{"v1":{"schemas":{"Widget":{"type":"object","properties":{"spec":{"type":"object","additionalProperties":true}}}},"routes":{"/describe":{"get":{"operationId":"describe"}}}}}}}}
  ]}}`
 	require.NoError(t, os.WriteFile(path, []byte(raw), 0o600))
 	out := filepath.Join(dir, "specs")
@@ -226,6 +226,9 @@ func TestWriteOpenAPIPluginManifest(t *testing.T) {
 	ctx.App.Writer = &output
 	require.NoError(t, writeOpenAPICommand(ctx))
 	require.Contains(t, output.String(), "/apis/example.ext.grafana.app/v1/namespaces/{namespace}/widgets/{name}/describe")
+
+	require.Contains(t, output.String(), "/apis/example.ext.grafana.app/v1/widgets/list-keys")
+	require.NotContains(t, output.String(), "/apis/example.ext.grafana.app/v1/namespaces/{namespace}/widgets/list-keys")
 
 	t.Run("skips only the method missing an operation ID", func(t *testing.T) {
 		mixed := strings.Replace(raw, `"get":{"operationId":"describe"}`, `"get":{"operationId":"describe"},"post":{"description":"missing ID"}`, 1)

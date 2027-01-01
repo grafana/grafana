@@ -107,8 +107,8 @@ func TestUserPermissionsLimitsDistinctPrincipalsAcrossStages(t *testing.T) {
 			}
 			cache := srv.principalCache()
 			cache.mu.Lock()
-			cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "user:alice"}, permissionPrincipalEntry{grants: &principalGrants{dependencies: dependencies, tupleCount: dependencyCount}, expires: cache.clock.Now().Add(time.Minute)})
-			cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "team:one#member"}, permissionPrincipalEntry{grants: &principalGrants{}, expires: cache.clock.Now().Add(time.Minute)})
+			cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "user:alice"}, permissionPrincipalEntry{grants: &principalGrants{dependencies: dependencies, tupleCount: dependencyCount}, expires: time.Now().Add(time.Minute)})
+			cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "team:one#member"}, permissionPrincipalEntry{grants: &principalGrants{}, expires: time.Now().Add(time.Minute)})
 			cache.mu.Unlock()
 			stream := &permissionResponseStream{ctx: newContextWithNamespace()}
 			err := srv.GetUserPermissions(&authzv1.GetUserPermissionsRequest{Namespace: namespace, Subject: "user:alice", Teams: contextualTeams}, stream)

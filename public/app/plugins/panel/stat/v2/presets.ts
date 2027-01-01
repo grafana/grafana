@@ -31,15 +31,16 @@ const makePreset = (preset: Omit<StatV2Preset, 'cardOptions'>): StatV2Preset => 
   cardOptions: PRESET_CARD_OPTIONS,
 });
 
-// textMode and showPercentChange are v1 options that v2 replaces with showLabel and comparison. Leaving them
-// out keeps the values saved on the panel, so turning the v2 flag off does not change how v1 renders it.
+// v2 replaces these v1 options with showLabel, comparison, and colorStyle. Leaving them out keeps the
+// values saved on the panel, so turning the v2 flag off does not change how v1 renders it.
 const BASE_OPTIONS: Partial<StatV2Options> = {
-  ...omit(defaultOptions, ['textMode', 'showPercentChange']),
+  ...omit(defaultOptions, ['textMode', 'showPercentChange', 'colorMode']),
   graphMode: BigValueGraphMode.Area,
   percentChangeColorMode: PercentChangeColorMode.Standard,
   colorStyle: 'default',
   showLabel: true,
   labelText: '',
+  showValue: true,
   size: 'medium',
   layout: 'wide',
   comparison: 'short',
@@ -158,9 +159,9 @@ export const statV2PresetsSupplier: VisualizationPresetsSupplier<StatV2Options, 
     return [];
   }
 
-  const { frameCount } = dataSummary;
+  const seriesCount = dataSummary.fieldCountByType(FieldType.number);
 
-  if (frameCount === 1) {
+  if (seriesCount === 1) {
     return [
       mediumWashPreset(),
       smallWashPreset(),
@@ -172,7 +173,7 @@ export const statV2PresetsSupplier: VisualizationPresetsSupplier<StatV2Options, 
     ];
   }
 
-  if (frameCount < FEW_SERIES_THRESHOLD) {
+  if (seriesCount < FEW_SERIES_THRESHOLD) {
     return [columnsWashPreset(), bandsWashPreset(), columnsPreset(), bandsPreset()];
   }
 

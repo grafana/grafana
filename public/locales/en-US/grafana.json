@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Add",
-      "aria-label-delete": "Delete",
-      "placeholder-key": "Key",
-      "placeholder-name": "Name",
-      "placeholder-value": "Value"
+      "aria-label-delete-entry": "Delete {{key}}",
+      "label-content-type": "Content-Type",
+      "label-key": "Key",
+      "label-name": "Name",
+      "label-value": "Value"
     },
     "variables-editor": {
-      "placeholder-type": "Type"
+      "label-type": "Type"
     }
   },
   "admin": {
@@ -1299,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "API-provisioning format",
           "fileprovisioning-format": "File-provisioning format",
+          "kubernetes-manifest-format": "Kubernetes manifest format",
           "terraformprovisioning-format": "Terraform-provisioning format"
         }
       },
       "file-provisioning": "{{name}} format is only valid for File Provisioning. <3>Read more in the docs.</3>",
+      "kubernetes-manifest": "Apply this {{name}} manifest to the Grafana alerting API with kubectl or a server-side pipeline.",
       "terraform-provisioning": "{{name}} format is only valid for Terraform Provisioning. <3>Read more in the docs.</3>"
     },
     "file-export-preview": {
@@ -1476,6 +1479,7 @@
         "delete-confirm-title": "Delete alert rule",
         "delete-error": "Failed to delete rule",
         "duplicate": "Duplicate",
+        "export": "Export",
         "manage-enrichments": "Manage enrichments",
         "pause": "Pause",
         "pause-action": "pause",
@@ -1596,6 +1600,7 @@
         "delete-confirm-title": "Delete recording rule",
         "delete-error": "Failed to delete rule",
         "duplicate": "Duplicate",
+        "export": "Export",
         "pause": "Pause",
         "pause-action": "pause",
         "pause-error": "Failed to {{action}} rule",
@@ -2045,6 +2050,11 @@
         "description": "Type to search for an existing namespace",
         "label": "Namespace"
       },
+      "overwrite-check-failed": {
+        "body": "Grafana could not check whether the target folder already contains rules in the namespaces being imported. Existing rules may be overwritten or removed during the import.",
+        "retry": "Retry",
+        "title": "Could not check the target folder"
+      },
       "pageTitle": "Import alert rules",
       "pause": {
         "label": "Pause imported alerting rules"
@@ -2346,6 +2356,11 @@
       "new-integration-description": "A new IRM integration without escalation chains will be automatically created",
       "recommended": "Recommended",
       "validation-failed": "Failed to validate IRM integration name. Is the OnCall API available?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "The rule could not be fetched from the alerting API.",
+      "load-failed-title": "Failed to load rule",
+      "loading": "Loading rule…"
     },
     "key-value-map-input": {
       "name": "Name",
@@ -3530,6 +3545,8 @@
         "success": "Rule added successfully"
       },
       "delete-rule": {
+        "already-deleted": "This rule has already been deleted",
+        "error": "Failed to delete the rule",
         "success": "Rule successfully deleted"
       },
       "health": {
@@ -16872,6 +16889,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Stacked editor items"
     },
+    "system-transformations": {
+      "custom-name": "Custom transformation (code defined)",
+      "group-label-append": "Panel transformations, applied after your transformations",
+      "group-label-prepend": "Panel transformations, applied before your transformations",
+      "tooltip": "Added automatically by the panel. Read-only."
+    },
     "transformation-debug": {
       "copy-input-data": "Copy input data to clipboard",
       "copy-output-data": "Copy output data to clipboard",
@@ -17751,6 +17774,7 @@
     "name-layout": "Layout",
     "name-show-label": "Show label",
     "name-show-percent-change": "Show percent change",
+    "name-show-value": "Show value",
     "name-size": "Size",
     "name-text-alignment": "Text alignment",
     "name-text-mode": "Text mode",

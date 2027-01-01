@@ -1,4 +1,5 @@
 import { createDataFrame, FieldType, getPanelDataSummary } from '@grafana/data';
+import { BigValueColorMode } from '@grafana/schema';
 
 import { statV2PresetsSupplier } from './presets';
 
@@ -29,6 +30,20 @@ describe('statV2PresetsSupplier', () => {
     expect(options.map((o) => o?.layout)).toEqual(expect.arrayContaining(['wide', 'tall']));
   });
 
+  it('offers columns and bands for two numeric fields in one frame', () => {
+    const dataSummary = getPanelDataSummary([
+      createDataFrame({
+        fields: [
+          { name: 'CPU', type: FieldType.number, values: [10, 20] },
+          { name: 'Memory', type: FieldType.number, values: [30, 40] },
+        ],
+      }),
+    ]);
+
+    const presets = statV2PresetsSupplier({ dataSummary }) ?? [];
+    expect(presets.map((preset) => preset.name)).toEqual(expect.arrayContaining(['Columns', 'Bands']));
+  });
+
   it('offers columns and bands for a few series', () => {
     expect(presetsFor(3).map((p) => p.options?.layout)).toEqual(expect.arrayContaining(['wide', 'tall']));
   });
@@ -44,9 +59,9 @@ describe('statV2PresetsSupplier', () => {
     }
   });
 
-  it('shows the label from the data, so a preset replaces a hidden label and custom text saved on the panel', () => {
+  it('shows the label from the data and the value, so a preset replaces hidden and custom text saved on the panel', () => {
     for (const preset of [...presetsFor(1), ...presetsFor(3), ...presetsFor(6)]) {
-      expect(preset.options).toMatchObject({ showLabel: true, labelText: '' });
+      expect(preset.options).toMatchObject({ showLabel: true, labelText: '', showValue: true });
     }
   });
 
@@ -54,6 +69,16 @@ describe('statV2PresetsSupplier', () => {
     for (const preset of [...presetsFor(1), ...presetsFor(3), ...presetsFor(6)]) {
       expect(preset.options).not.toHaveProperty('textMode');
       expect(preset.options).not.toHaveProperty('showPercentChange');
+    }
+  });
+
+  it.each([1, 3, 6])('preserves the saved v1 solid background when applying presets for %i frames', (count) => {
+    const savedOptions = { colorMode: BigValueColorMode.BackgroundSolid };
+
+    for (const preset of presetsFor(count)) {
+      const options = { ...savedOptions, ...preset.options };
+
+      expect(options.colorMode).toBe(BigValueColorMode.BackgroundSolid);
     }
   });
 

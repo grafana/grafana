@@ -369,7 +369,7 @@ func TestCompileSettingsRoutesReadsKindRoutes(t *testing.T) {
 		Group:    exampleApp,
 		Versions: []manifest.VersionDefinition{{Name: apppluginV0.VERSION, Served: true}},
 		Kinds: map[string]manifest.KindDefinition{"Settings": {
-			Resource: apppluginV0.APP_RESOURCE_NAME, Plural: "Settings",
+			Resource: apppluginV0.APP_RESOURCE_NAME,
 			Versions: map[string]manifest.VersionedKindDefinition{apppluginV0.VERSION: {
 				Routes: map[string]spec3.PathProps{"/resources/ping": {Get: &spec3.Operation{OperationProps: spec3.OperationProps{OperationId: "ping"}}}},
 			}},

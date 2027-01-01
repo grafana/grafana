@@ -2649,6 +2649,48 @@ describe('PanelDataPaneNext', () => {
     });
   });
 
+  describe('duplicateQuery', () => {
+    it('inserts a copy with a new refId directly after the original', () => {
+      mockQueryRunnerState.queries = [
+        { refId: 'A', datasource: { type: 'testdata', uid: 'td-1' }, scenarioId: 'random_walk' },
+        { refId: 'B', datasource: { type: 'testdata', uid: 'td-1' } },
+      ];
+
+      dataPane.duplicateQuery('A');
+
+      expect(mockQueryRunner.setState).toHaveBeenCalledWith({
+        queries: [
+          { refId: 'A', datasource: { type: 'testdata', uid: 'td-1' }, scenarioId: 'random_walk' },
+          { refId: 'C', datasource: { type: 'testdata', uid: 'td-1' }, scenarioId: 'random_walk' },
+          { refId: 'B', datasource: { type: 'testdata', uid: 'td-1' } },
+        ],
+      });
+    });
+
+    it('does not share nested objects between the original and the copy', () => {
+      const original = {
+        refId: 'A',
+        datasource: { type: 'testdata', uid: 'td-1' },
+        sim: { key: { type: 'flight', tick: 10 }, config: { values: [1, 1, 2] } },
+      };
+      mockQueryRunnerState.queries = [original];
+
+      dataPane.duplicateQuery('A');
+
+      const [[{ queries }]] = jest.mocked(mockQueryRunner.setState).mock.calls;
+      const copy = queries![1] as typeof original;
+      copy.sim.config.values.push(3);
+      copy.sim.key.tick = 20;
+      copy.datasource.uid = 'td-2';
+
+      expect(original).toEqual({
+        refId: 'A',
+        datasource: { type: 'testdata', uid: 'td-1' },
+        sim: { key: { type: 'flight', tick: 10 }, config: { values: [1, 1, 2] } },
+      });
+    });
+  });
+
   describe('bulk query operations', () => {
     it('bulkDeleteQueries removes all specified queries', () => {
       mockQueryRunnerState.queries = [

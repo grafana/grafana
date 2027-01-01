@@ -4,18 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
+	"github.com/stretchr/testify/require"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
+
 	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	collectionsmanifest "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
-	"github.com/stretchr/testify/require"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 // ownerFor is how the real manifest of the group authorizes the resource, or
@@ -26,7 +26,7 @@ func ownerFor(t *testing.T, group, resource string) *ownerFromName {
 		return nil
 	}
 	for _, kind := range collectionsmanifest.Group().Kinds {
-		if strings.EqualFold(kind.Plural, resource) {
+		if kind.Resource == resource {
 			return ownerFromKind("", kind)
 		}
 	}

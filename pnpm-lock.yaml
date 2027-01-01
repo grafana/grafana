@@ -339,6 +339,9 @@ importers:
       '@grafana/ui':
         specifier: workspace:*
         version: link:packages/grafana-ui
+      '@grafana/viz-renderer':
+        specifier: 0.31.0
+        version: 0.31.0(@emotion/css@11.13.5(supports-color@7.2.0))(@grafana/data@packages+grafana-data)(@grafana/ui@packages+grafana-ui)(echarts@6.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@hello-pangea/dnd':
         specifier: 18.0.1
         version: 18.0.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -477,6 +480,9 @@ importers:
       downsample:
         specifier: 1.4.0
         version: 1.4.0
+      echarts:
+        specifier: 6.1.0
+        version: 6.1.0
       fast-deep-equal:
         specifier: ^3.1.3
         version: 3.1.3
@@ -572,7 +578,7 @@ importers:
         version: 6.0.2
       node-forge:
         specifier: ^1.4.0
-        version: 1.4.5
+        version: 1.5.0
       ol:
         specifier: ^10.10.0
         version: 10.11.0
@@ -3966,6 +3972,29 @@ packages:
 
   '@grafana/tsconfig@2.0.0':
     resolution: {integrity: sha512-cxC3Htv/GidI5FeVGAzj/lYZTMMz/Cfsc8VOQFO3Ichjx3hUjyjeoBUIpVSVMnIjKUdA5ycdxtMYPHIuIrk8+A==}
+
+  '@grafana/viz-renderer@0.31.0':
+    resolution: {integrity: sha512-smKsb80QxW/mYmByX4uKUPFjhnv08nS5q5Q6YhaahM6boUvcCtVwYgS1wXRmz+87xOOPM6uzxLp9okXLbnh0nA==}
+    peerDependencies:
+      '@emotion/css': ^11.10.6
+      '@grafana/data': '>=13.4.1 <13.5.0'
+      '@grafana/ui': '>=13.4.1 <13.5.0'
+      echarts: ~6.1.0
+      react: ^19.3.1
+      react-dom: ^19.3.1
+    peerDependenciesMeta:
+      '@emotion/css':
+        optional: true
+      '@grafana/data':
+        optional: true
+      '@grafana/ui':
+        optional: true
+      echarts:
+        optional: true
+      react:
+        optional: true
+      react-dom:
+        optional: true
 
   '@hapi/address@5.1.1':
     resolution: {integrity: sha512-A+po2d/dVoY7cYajycYI43ZbYMXukuopIsqCjh5QzsBCipDtdofHntljDlpccMjIfTy6UOkg+5KPriwYch2bXA==}
@@ -9591,6 +9620,9 @@ packages:
     resolution: {integrity: sha512-uW2UKSsuty9ANJ3YByIQE4ANkD8nqUPO7r6Fwcc1ADKPe9FRdcPpMl3VEput4JSvKBJ4J86npIC2MLP0pYkCuw==}
     hasBin: true
 
+  echarts@6.1.0:
+    resolution: {integrity: sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==}
+
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
 
@@ -12466,8 +12498,8 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.5:
-    resolution: {integrity: sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==}
+  node-forge@1.5.0:
+    resolution: {integrity: sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp-build@4.8.4:
@@ -14862,6 +14894,9 @@ packages:
   tslib@1.14.1:
     resolution: {integrity: sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg==}
 
+  tslib@2.3.0:
+    resolution: {integrity: sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==}
+
   tslib@2.9.1:
     resolution: {integrity: sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA==}
 
@@ -15640,6 +15675,9 @@ packages:
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
+
+  zrender@6.1.0:
+    resolution: {integrity: sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ==}
 
   zstddec@0.2.0:
     resolution: {integrity: sha512-oyPnDa1X5c13+Y7mA/FDMNJrn4S8UNBe0KCqtDmor40Re7ALrPN6npFwyYVRRh+PqozZQdeg23QtbcamZnG5rA==}
@@ -16945,6 +16983,15 @@ snapshots:
       - supports-color
 
   '@grafana/tsconfig@2.0.0': {}
+
+  '@grafana/viz-renderer@0.31.0(@emotion/css@11.13.5(supports-color@7.2.0))(@grafana/data@packages+grafana-data)(@grafana/ui@packages+grafana-ui)(echarts@6.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    optionalDependencies:
+      '@emotion/css': 11.13.5(supports-color@7.2.0)
+      '@grafana/data': link:packages/grafana-data
+      '@grafana/ui': link:packages/grafana-ui
+      echarts: 6.1.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
 
   '@hapi/address@5.1.1':
     dependencies:
@@ -23218,6 +23265,11 @@ snapshots:
 
   ebnf@1.9.1: {}
 
+  echarts@6.1.0:
+    dependencies:
+      tslib: 2.3.0
+      zrender: 6.1.0
+
   ee-first@1.1.1: {}
 
   eight-colors@1.3.1: {}
@@ -27270,7 +27322,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-forge@1.4.5: {}
+  node-forge@1.5.0: {}
 
   node-gyp-build@4.8.4:
     optional: true
@@ -30244,6 +30296,8 @@ snapshots:
 
   tslib@1.14.1: {}
 
+  tslib@2.3.0: {}
+
   tslib@2.9.1: {}
 
   tsutils@3.21.0(@typescript/typescript6@6.0.2):
@@ -31101,6 +31155,10 @@ snapshots:
   zod@3.25.76: {}
 
   zod@4.6.7: {}
+
+  zrender@6.1.0:
+    dependencies:
+      tslib: 2.3.0
 
   zstddec@0.2.0: {}
 

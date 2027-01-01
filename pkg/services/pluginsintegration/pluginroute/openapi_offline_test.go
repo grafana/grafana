@@ -33,9 +33,6 @@ func TestBuildOpenAPI(t *testing.T) {
 		root,
 		// The kind, from resource storage.
 		root + "namespaces/{namespace}/testkinds",
-		// The routes the manifest declares, plus the generic ones. list-keys is the
-		// only generic route mounted at both scopes.
-		root + "namespaces/{namespace}/testkinds/list-keys",
 		root + "namespaces/{namespace}/testkinds/search",
 		root + "namespaces/{namespace}/testkinds/{name}",
 		root + "namespaces/{namespace}/testkinds/{name}/reload",
@@ -160,7 +157,6 @@ func offlineManifest(t *testing.T) manifest.GroupDefinition {
 		Kinds: map[string]manifest.KindDefinition{
 			"TestKind": {
 				Resource: "testkinds",
-				Plural:   "TestKinds",
 				Versions: inVersions(manifest.VersionedKindDefinition{
 					Schema: schema,
 					// Declared search fields are what enrol a kind in the
@@ -183,7 +179,8 @@ func TestLiveOpenAPIInstalledPaths(t *testing.T) {
 	offline, err := BuildOpenAPI(plugin.ID, group, "", OpenAPIOptions{PluginInfo: opts.PluginInfo, BuildVersion: opts.BuildVersion})
 	require.NoError(t, err)
 	require.Contains(t, offline.Paths.Paths, base+"/search")
-	require.Contains(t, offline.Paths.Paths, base+"/list-keys")
+	require.Contains(t, offline.Paths.Paths, root+"/testkinds/list-keys")
+	require.NotContains(t, offline.Paths.Paths, base+"/list-keys")
 
 	var live spec3.OpenAPI
 	getJSON(t, withRequester(loadHandler(t, plugin, opts)), "/openapi/v3"+root, &live)

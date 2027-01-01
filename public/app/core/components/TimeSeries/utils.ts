@@ -98,6 +98,7 @@ import {
   getStackingGroups,
   preparePlotData2,
   type AxisProps,
+  getBarGeometry,
 } from '@grafana/ui/internal';
 
 import { ANNOTATION_LANE_SIZE } from '../../../plugins/panel/timeseries/plugins/utils';
@@ -117,6 +118,19 @@ const defaultConfig: GraphFieldConfig = {
   axisPlacement: AxisPlacement.Auto,
   showValues: false,
 };
+
+// Center of the part of a bar inside the plot. A bar at the edge of the axis, which Before and After
+// alignment push past the frame, keeps its label at the visible edge instead.
+function getVisibleBarCenter(u: uPlot, lft: number, wid: number) {
+  const plotLeft = u.bbox.left;
+  const plotRight = plotLeft + u.bbox.width;
+  const visibleLeft = Math.max(lft, plotLeft);
+  const visibleRight = Math.min(lft + wid, plotRight);
+
+  return visibleRight > visibleLeft
+    ? (visibleLeft + visibleRight) / 2
+    : Math.min(Math.max(lft + wid / 2, plotLeft), plotRight);
+}
 
 export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
   frame,
@@ -687,6 +701,21 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
           const xData = u.data[0];
           const yData = u.data[seriesIdx];
           const yScale = series.scale!;
+          // labels follow the bars in horizontal plots only, vertical ones keep them at the point
+          const barGeometry = isHorizontal ? getBarGeometry(u) : [];
+          const seriesBars = barGeometry[seriesIdx] ?? [];
+          const refDataIdx = seriesBars.findIndex((bar) => bar != null);
+          // uPlot draws no bar where a stacked series adds nothing, so those labels reuse the offset
+          // of the series' other bars. A series with no bars at all keeps its labels at the point.
+          const barOffset =
+            refDataIdx < 0
+              ? undefined
+              : {
+                  left: seriesBars[refDataIdx].left - u.valToPos(xData[refDataIdx], 'x', true),
+                  width: seriesBars[refDataIdx].width,
+                };
+          const plotLeft = u.bbox.left;
+          const plotRight = plotLeft + u.bbox.width;
 
           for (let dataIdx = 0; dataIdx < yData.length; dataIdx++) {
             const yVal = yData[dataIdx];
@@ -699,7 +728,17 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
               ctx.textBaseline = isNegative ? 'top' : 'bottom';
 
               const xVal = xData[dataIdx];
-              const x = u.valToPos(xVal, 'x', true);
+              const pointX = u.valToPos(xVal, 'x', true);
+              let fallbackX = pointX;
+              if (barOffset != null) {
+                // A point outside the time range keeps its label where it was, by the axis it sits past
+                fallbackX =
+                  pointX >= plotLeft && pointX <= plotRight
+                    ? getVisibleBarCenter(u, pointX + barOffset.left, barOffset.width)
+                    : pointX + barOffset.left + barOffset.width / 2;
+              }
+              const bar = seriesBars[dataIdx];
+              const x = bar ? getVisibleBarCenter(u, bar.left, bar.width) : fallbackX;
               const y = u.valToPos(yVal, yScale, true);
 
               ctx.fillText(text, x, y + textOffset);

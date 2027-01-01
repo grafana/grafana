@@ -8,11 +8,12 @@ import {
 import { useAssistant } from '@grafana/assistant';
 import { AppEvents } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { useFlagAlertEnrichment, useFlagAlertingEnrichmentPerRule } from '@grafana/runtime/internal';
+import { useFlagAlertingEnrichmentPerRule } from '@grafana/runtime/internal';
 import { ConfirmModal, Dropdown, LinkButton, Menu, Stack } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import MoreButton from 'app/features/alerting/unified/components/MoreButton';
 import { AnalyzeRuleButton } from 'app/features/alerting/unified/components/assistant/AnalizeRuleButton';
+import { K8sRuleManifestExporter } from 'app/features/alerting/unified/components/export/K8sRuleManifestExporter';
 import { EnrichmentDrawerExtension } from 'app/features/alerting/unified/components/rule-list/extensions/EnrichmentDrawerExtension';
 import { RedirectToCloneRule } from 'app/features/alerting/unified/components/rules/CloneRule';
 import SilenceGrafanaRuleDrawer from 'app/features/alerting/unified/components/silences/SilenceGrafanaRuleDrawer';
@@ -40,6 +41,7 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
   const [showSilenceDrawer, setShowSilenceDrawer] = useState(false);
   const [showEnrichmentDrawer, setShowEnrichmentDrawer] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showExportDrawer, setShowExportDrawer] = useState(false);
   const [redirectToClone, setRedirectToClone] = useState(false);
 
   const [deleteAlertRule] = useDeleteAlertRuleMutation();
@@ -86,10 +88,8 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
   };
 
   const enrichmentReadAbility = useEnrichmentAbility(EnrichmentAction.Read);
-  const alertEnrichmentEnabled = useFlagAlertEnrichment();
   const alertingEnrichmentPerRuleEnabled = useFlagAlertingEnrichmentPerRule();
-  const canManageEnrichments =
-    isGranted(enrichmentReadAbility) && alertEnrichmentEnabled && alertingEnrichmentPerRuleEnabled;
+  const canManageEnrichments = isGranted(enrichmentReadAbility) && alertingEnrichmentPerRuleEnabled;
 
   const menu = (
     <Menu>
@@ -109,6 +109,11 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
         label={t('alerting.gma-rule-list.actions.copy-link', 'Copy link')}
         icon="link"
         onClick={handleCopyLink}
+      />
+      <Menu.Item
+        label={t('alerting.gma-rule-list.actions.export', 'Export')}
+        icon="download-alt"
+        onClick={() => setShowExportDrawer(true)}
       />
       {isGranted(abilities.pause) && (
         <>
@@ -168,6 +173,7 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
         <MoreButton />
       </Dropdown>
 
+      {showExportDrawer && <K8sRuleManifestExporter rule={rule} onClose={() => setShowExportDrawer(false)} />}
       {showSilenceDrawer && <SilenceGrafanaRuleDrawer ruleUid={uid} onClose={() => setShowSilenceDrawer(false)} />}
       {showEnrichmentDrawer && (
         <EnrichmentDrawerExtension ruleUid={uid} onClose={() => setShowEnrichmentDrawer(false)} />

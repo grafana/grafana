@@ -32,7 +32,6 @@ var appManifestData = sdkmanifest.GroupDefinition{
 	Kinds: map[string]sdkmanifest.KindDefinition{
 		"Stars": {
 			Resource: "stars",
-			Plural:   "Stars",
 
 			FolderScoped: new(false),
 			NamingStrategy: &sdkmanifest.NamingStrategy{

@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "Ekle",
-      "aria-label-delete": "Sil",
-      "placeholder-key": "Anahtar",
-      "placeholder-name": "Ad",
-      "placeholder-value": "Değer"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "Tür"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1299,10 +1300,12 @@
         "title": {
           "apiprovisioning-format": "API sağlama biçimi",
           "fileprovisioning-format": "Dosya sağlama biçimi",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraform sağlama biçimi"
         }
       },
       "file-provisioning": " {{name}} biçimi yalnızca Dosya Sağlaması için geçerlidir. <3>Daha fazla bilgi için belgelere bakın.</3>",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}} biçimi yalnızca Terraform Sağlaması için geçerlidir. <3>Daha fazla bilgi için belgelere bakın.</3>"
     },
     "file-export-preview": {
@@ -1476,6 +1479,7 @@
         "delete-confirm-title": "Uyarı kuralını sil",
         "delete-error": "Kural silinemedi",
         "duplicate": "Çoğalt",
+        "export": "",
         "manage-enrichments": "Zenginleştirmeleri yönet",
         "pause": "Duraklat",
         "pause-action": "duraklat",
@@ -1594,6 +1598,7 @@
         "delete-confirm-title": "Kayıt kuralını sil",
         "delete-error": "Kural silinemedi",
         "duplicate": "Çoğalt",
+        "export": "",
         "pause": "Duraklat",
         "pause-action": "duraklat",
         "pause-error": "Kural {{action}} işlemi başarısız oldu",
@@ -2045,6 +2050,11 @@
         "description": "Mevcut bir ad alanı aramak için yazın",
         "label": "Ad alanı"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "Uyarı kurallarını içe aktarın",
       "pause": {
         "label": "İçe aktarılan uyarı kurallarını duraklat"
@@ -2346,6 +2356,11 @@
       "new-integration-description": "Görev aktarma zincirleri olmadan yeni bir IRM entegrasyonu otomatik olarak oluşturulacaktır",
       "recommended": "Önerilen",
       "validation-failed": "IRM entegrasyon adı OnCall API erişilebilir mi?"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "Ad",
@@ -3530,6 +3545,8 @@
         "success": "Kural başarıyla eklendi"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "Kural başarıyla silindi"
       },
       "health": {
@@ -16869,6 +16886,12 @@
       "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Yığılmış düzenleyici ögeleri"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "Giriş verilerini panoya kopyala",
       "copy-output-data": "Çıkış verilerini panoya kopyala",
@@ -17748,6 +17771,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "Yüzde değişimini göster",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "Metin hizalama",
     "name-text-mode": "Metin modu",

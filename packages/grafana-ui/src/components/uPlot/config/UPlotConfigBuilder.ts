@@ -100,6 +100,19 @@ export class UPlotConfigBuilder {
     this.hooks[type].push(hook);
   }
 
+  /**
+   * Removes a hook added with addHook, e.g. when the effect that added it is cleaned up.
+   * Only affects plots created after this call: uPlot copies the hooks when it is constructed.
+   */
+  removeHook<T extends keyof Hooks.Defs>(type: T, hook: Hooks.Defs[T]) {
+    const hooks = this.hooks[type];
+    const idx = hooks?.indexOf(hook) ?? -1;
+
+    if (idx !== -1) {
+      hooks!.splice(idx, 1);
+    }
+  }
+
   addThresholds(options: UPlotThresholdOptions) {
     if (!this.thresholds[options.scaleKey]) {
       this.thresholds[options.scaleKey] = options;

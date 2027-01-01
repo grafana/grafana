@@ -62,13 +62,14 @@
     },
     "params-editor": {
       "aria-label-add": "添加",
-      "aria-label-delete": "删除",
-      "placeholder-key": "密钥",
-      "placeholder-name": "名称",
-      "placeholder-value": "值"
+      "aria-label-delete-entry": "",
+      "label-content-type": "",
+      "label-key": "",
+      "label-name": "",
+      "label-value": ""
     },
     "variables-editor": {
-      "placeholder-type": "类型"
+      "label-type": ""
     }
   },
   "admin": {
@@ -1292,10 +1293,12 @@
         "title": {
           "apiprovisioning-format": "API 预配格式",
           "fileprovisioning-format": "文件预配格式",
+          "kubernetes-manifest-format": "",
           "terraformprovisioning-format": "Terraform 预配格式"
         }
       },
       "file-provisioning": "{{name}} 格式仅对文件预配有效。<3>在文档中阅读更多信息</3>。",
+      "kubernetes-manifest": "",
       "terraform-provisioning": "{{name}} 格式仅对 Terraform 预配有效。<3>在文档中阅读更多信息</3>。"
     },
     "file-export-preview": {
@@ -1469,6 +1472,7 @@
         "delete-confirm-title": "删除警报规则",
         "delete-error": "删除规则失败",
         "duplicate": "复制",
+        "export": "",
         "manage-enrichments": "管理扩充",
         "pause": "暂停",
         "pause-action": "暂停",
@@ -1581,6 +1585,7 @@
         "delete-confirm-title": "删除录制规则",
         "delete-error": "删除规则失败",
         "duplicate": "复制",
+        "export": "",
         "pause": "暂停",
         "pause-action": "暂停",
         "pause-error": "{{action}} 规则失败",
@@ -2029,6 +2034,11 @@
         "description": "键入以搜索现有命名空间",
         "label": "命名空间"
       },
+      "overwrite-check-failed": {
+        "body": "",
+        "retry": "",
+        "title": ""
+      },
       "pageTitle": "导入警报规则",
       "pause": {
         "label": "暂停导入的警报规则"
@@ -2325,6 +2335,11 @@
       "new-integration-description": "将自动创建没有升级链的新 IRM 集成",
       "recommended": "推荐",
       "validation-failed": "无法验证 IRM 集成名称。OnCall API 是否可用？"
+    },
+    "k8s-rule-manifest-preview": {
+      "load-failed-body": "",
+      "load-failed-title": "",
+      "loading": ""
     },
     "key-value-map-input": {
       "name": "名称",
@@ -3493,6 +3508,8 @@
         "success": "规则已成功添加"
       },
       "delete-rule": {
+        "already-deleted": "",
+        "error": "",
         "success": "规则已成功删除"
       },
       "health": {
@@ -16709,6 +16726,12 @@
       "heading-with-detail": "{{type}} {{name}}，{{detail}}",
       "scroll-area-aria-label": "堆叠的编辑器项目"
     },
+    "system-transformations": {
+      "custom-name": "",
+      "group-label-append": "",
+      "group-label-prepend": "",
+      "tooltip": ""
+    },
     "transformation-debug": {
       "copy-input-data": "将输入数据复制到剪贴板",
       "copy-output-data": "将输出数据复制到剪贴板",
@@ -17584,6 +17607,7 @@
     "name-layout": "",
     "name-show-label": "",
     "name-show-percent-change": "显示百分比变化",
+    "name-show-value": "",
     "name-size": "",
     "name-text-alignment": "文字对齐",
     "name-text-mode": "文字模式",

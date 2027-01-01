@@ -5,6 +5,7 @@ import {
   type DisplayValueAlignmentFactors,
   type FieldDisplay,
   FieldType,
+  formattedValueToString,
   getDisplayValueAlignmentFactors,
   getFieldDisplayValues,
   type NumericRange,
@@ -24,9 +25,10 @@ import { ComparisonBadge } from './comparison/ComparisonBadge';
 import { getComparisonContent, resolveComparison } from './comparison/comparison';
 import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
 import { getComparisonInput } from './comparison/getComparisonInput';
-import { resolveLabel } from './label';
-import { StatLayout } from './layout/StatLayout';
-import { getSeriesLayout } from './layout/seriesLayout';
+import { isColorOnly, resolveLabel } from './label';
+import { StatColorCell } from './layout/StatColorCell';
+import { type ChartBox, StatLayout } from './layout/StatLayout';
+import { COLOR_CELL_GAP, getColorCellOrientation, getSeriesLayout } from './layout/seriesLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
 import { type StatV2Options } from './types';
 
@@ -43,6 +45,7 @@ export const StatPanel = memo(
     renderCounter,
   }: PanelProps<StatV2Options>) => {
     const theme = useTheme2();
+    const colorOnly = isColorOnly(options);
 
     const renderComponent = useCallback(
       (
@@ -51,7 +54,8 @@ export const StatPanel = memo(
       ): JSX.Element => {
         const { value, width, height, index, count, columns } = valueProps;
         const { openMenu, targetClassName } = menuProps;
-        const size = resolveSize(options.size);
+        const isColorCell = colorOnly && value.display.title !== undefined;
+        const size = isColorCell ? 'small' : resolveSize(options.size);
         const comparison = resolveComparison(options, size);
         const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
         const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
@@ -70,6 +74,52 @@ export const StatPanel = memo(
           fixedColor: theme.visualization.getColorByName(options.fixedColor ?? DEFAULT_FIXED_COLOR),
         });
 
+        const change = input && getComparisonContent(input, comparison.value, getComparisonLabels());
+        const badge = change && (
+          <ComparisonBadge
+            content={change}
+            color={comparisonColor}
+            appearance={colors.filled ? colors.badge : undefined}
+            size={size}
+            showBasis={comparison.form === 'full'}
+            inline={size !== 'large'}
+          />
+        );
+        const renderChart =
+          sparkline &&
+          ((box: ChartBox) => (
+            <StatChart
+              sparkline={sparkline}
+              width={box.width}
+              height={box.height}
+              color={colors.chart.line}
+              areaColor={colors.chart.area}
+              areaOpacity={colors.chart.areaOpacity}
+              showArea={options.graphMode === BigValueGraphMode.Area}
+              showAxes={size === 'large'}
+              bleed={box.placement === 'backdrop' || box.placement === 'below-bleed'}
+              timeZone={timeZone}
+            />
+          ));
+
+        if (isColorCell) {
+          const lines = [value.display.title, formattedValueToString(value.display), ...(change?.tooltipLines ?? [])];
+
+          return (
+            <StatColorCell
+              title={lines.filter(Boolean).join('\n')}
+              background={colors.background}
+              width={width}
+              height={height}
+              onClick={openMenu}
+              className={targetClassName}
+              badge={badge}
+              badgeText={change?.badgeText}
+              renderChart={renderChart}
+            />
+          );
+        }
+
         const series = getSeriesLayout(size, resolveLayout(size, options.layout), count);
 
         return (
@@ -84,39 +134,12 @@ export const StatPanel = memo(
             colors={colors}
             onClick={openMenu}
             className={targetClassName}
-            renderChart={
-              sparkline &&
-              ((box) => (
-                <StatChart
-                  sparkline={sparkline}
-                  width={box.width}
-                  height={box.height}
-                  color={colors.chart.line}
-                  areaColor={colors.chart.area}
-                  areaOpacity={colors.chart.areaOpacity}
-                  showArea={options.graphMode === BigValueGraphMode.Area}
-                  showAxes={size === 'large'}
-                  bleed={box.placement === 'backdrop' || box.placement === 'below-bleed'}
-                  timeZone={timeZone}
-                />
-              ))
-            }
-            comparison={
-              input && (
-                <ComparisonBadge
-                  content={getComparisonContent(input, comparison.value, getComparisonLabels())}
-                  color={comparisonColor}
-                  appearance={colors.filled ? colors.badge : undefined}
-                  size={size}
-                  showBasis={comparison.form === 'full'}
-                  inline={size !== 'large'}
-                />
-              )
-            }
+            renderChart={renderChart}
+            comparison={badge}
           />
         );
       },
-      [options, theme, timeZone, timeRange, replaceVariables]
+      [options, colorOnly, theme, timeZone, timeRange, replaceVariables]
     );
 
     const renderValue = useCallback(
@@ -141,6 +164,9 @@ export const StatPanel = memo(
 
     const getLayout = useCallback(
       (count: number) => {
+        if (colorOnly) {
+          return { orientation: getColorCellOrientation(options.orientation, count, width, height) };
+        }
         const size = resolveSize(options.size);
         const { orientation, minWidth, minHeight, wrap } = getSeriesLayout(
           size,
@@ -149,7 +175,7 @@ export const StatPanel = memo(
         );
         return { orientation, minVizWidth: minWidth, minVizHeight: minHeight, wrap };
       },
-      [options.size, options.layout]
+      [colorOnly, options.orientation, options.size, options.layout, width, height]
     );
 
     const getValues = useCallback((): FieldDisplay[] => {
@@ -195,7 +221,8 @@ export const StatPanel = memo(
         width={width}
         height={height}
         source={data}
-        itemSpacing={0}
+        itemSpacing={colorOnly ? COLOR_CELL_GAP : 0}
+        autoGrid
         renderCounter={renderCounter}
         getLayout={getLayout}
         orientation={VizOrientation.Vertical}

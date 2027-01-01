@@ -1,6 +1,7 @@
-import { PanelPlugin, LogsSortOrder, LogsDedupStrategy, LogsDedupDescription, FieldType } from '@grafana/data';
+import { PanelPlugin, LogsSortOrder, LogsDedupStrategy, LogsDedupDescription, guessFieldTypes } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { isLogsData } from 'app/features/logs/logsModel';
 import { showDefaultSuggestion } from 'app/features/panel/suggestions/utils';
 
 import { LogsPanel } from './LogsPanel';
@@ -236,5 +237,5 @@ export const plugin = new PanelPlugin<Options>(LogsPanel)
       });
   })
   .setSuggestionsSupplier(
-    showDefaultSuggestion((ds) => ds.hasData && ds.hasFieldType(FieldType.time) && ds.hasFieldType(FieldType.string))
+    showDefaultSuggestion((ds) => ds.rawFrames?.some((frame) => frame.length > 0 && isLogsData(guessFieldTypes(frame))))
   );

@@ -36,7 +36,7 @@ type screenshotFunc func(ctx context.Context, opts ScreenshotOptions) (*Screensh
 
 // ScreenshotService is an interface for taking screenshots.
 //
-//go:generate mockgen -destination=screenshot_mock.go -package=screenshot github.com/grafana/grafana/pkg/services/screenshot ScreenshotService
+//go:generate go run go.uber.org/mock/mockgen -destination=screenshot_mock.go -package=screenshot github.com/grafana/grafana/pkg/services/screenshot ScreenshotService
 type ScreenshotService interface {
 	Take(ctx context.Context, opts ScreenshotOptions) (*Screenshot, error)
 }

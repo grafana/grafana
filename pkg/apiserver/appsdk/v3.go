@@ -22,7 +22,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/conversion"
 	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
-	sdkmanifest "github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/plugin"
 	v3resource "github.com/grafana/grafana-plugin-sdk-go/v3/resource"
 	"github.com/grafana/grafana-plugin-sdk-go/v3/resourceclient"
@@ -43,8 +43,8 @@ import (
 // its manifest alone.
 //
 //nolint:revive
-func NewV3AppInstaller(manifest sdkmanifest.GroupDefinition, kinds []v3resource.Kind, newHandlers func(api resourceclient.APIClient) (plugin.Handlers, error)) (*defaultInstaller, error) {
-	md, err := V3ManifestData(manifest)
+func NewV3AppInstaller(group manifest.GroupDefinition, kinds []v3resource.Kind, newHandlers func(api resourceclient.APIClient) (plugin.Handlers, error)) (*defaultInstaller, error) {
+	md, err := V3ManifestData(group)
 	if err != nil {
 		return nil, err
 	}
@@ -71,11 +71,11 @@ func NewV3AppInstaller(manifest sdkmanifest.GroupDefinition, kinds []v3resource.
 				return nil, err
 			}
 		}
-		for _, kind := range manifest.Kinds {
+		for _, kind := range group.Kinds {
 			if len(kind.Hooks.Conversions) == 0 {
 				continue
 			}
-			converter, err := conversion.New(manifest, handlers.Conversion)
+			converter, err := conversion.New(group, handlers.Conversion)
 			if err != nil {
 				return nil, err
 			}
@@ -88,7 +88,7 @@ func NewV3AppInstaller(manifest sdkmanifest.GroupDefinition, kinds []v3resource.
 
 // V3ManifestData converts one plugin SDK group to the app SDK manifest
 // used by the installer.
-func V3ManifestData(group sdkmanifest.GroupDefinition) (*app.ManifestData, error) {
+func V3ManifestData(group manifest.GroupDefinition) (*app.ManifestData, error) {
 	return manifestcompat.CoreAppManifest(group)
 }
 

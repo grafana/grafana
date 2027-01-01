@@ -25,6 +25,7 @@ import { VizTooltipContainer } from '../../../components/VizTooltip/VizTooltipCo
 import { UPlotConfigBuilder } from '../../../components/uPlot/config/UPlotConfigBuilder';
 import { findMidPointYPosition } from '../../../components/uPlot/utils';
 import { useStyles2, useTheme2 } from '../../../themes/ThemeContext';
+import { useRemovalUsage } from '../../removalUsage';
 
 interface TooltipPluginProps {
   timeZone: TimeZone;
@@ -53,6 +54,7 @@ export const TooltipPlugin = ({
   renderTooltip,
   ...otherProps
 }: TooltipPluginProps) => {
+  useRemovalUsage('TooltipPlugin');
   const plotInstance = useRef<uPlot>(undefined);
   const theme = useTheme2();
   const [focusedSeriesIdx, setFocusedSeriesIdx] = useState<number | null>(null);

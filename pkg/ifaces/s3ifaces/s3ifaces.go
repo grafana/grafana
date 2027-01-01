@@ -1,6 +1,6 @@
 // Package s3ifaces provides interfaces for AWS S3.
 //
-//go:generate mockgen -source $GOFILE -destination ../../mocks/mock_s3ifaces/mocks.go S3Client
+//go:generate go run go.uber.org/mock/mockgen -source=$GOFILE -destination=../../mocks/mock_s3ifaces/mocks.go -package=mock_s3ifaces
 package s3ifaces
 
 import (

@@ -61,12 +61,14 @@ func TestOSSDataKeyCache(t *testing.T) {
 }
 
 func TestOSSDataKeyCache_ReadMetrics(t *testing.T) {
-	// Measure deltas without running alongside other users of the package counters.
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		cfg := setting.NewCfg()
 		cfg.SecretsManagement.DataKeysCacheTTL = time.Minute
 		cache := ProvideOSSDataKeyCache(noop.NewTracerProvider().Tracer("test"), cfg).(*ossDataKeyCache)
+		cacheReadsCounter := newCacheReadsCounter()
+		cache.readsByID = newCacheReadCounters(cacheReadsCounter, "byId")
+		cache.readsByLabel = newCacheReadCounters(cacheReadsCounter, "byLabel")
 		entry := encryption.DataKeyCacheEntry{Namespace: "ns", Id: "key", Label: "label", Active: true}
 		initialSeries := testutil.CollectAndCount(cacheReadsCounter)
 
@@ -212,7 +214,6 @@ func TestOSSDataKeyCache_NamespaceIsolation(t *testing.T) {
 	settings.SecretsManagement = setting.SecretsManagerSettings{
 		DataKeysCacheTTL: 999 * time.Hour,
 	}
-	cache := ProvideOSSDataKeyCache(tracer, settings)
 
 	namespace1 := "namespace-1"
 	namespace2 := "namespace-2"
@@ -234,6 +235,7 @@ func TestOSSDataKeyCache_NamespaceIsolation(t *testing.T) {
 	}
 
 	t.Run("entries with same ID and label in different namespaces are isolated", func(t *testing.T) {
+		cache := ProvideOSSDataKeyCache(tracer, settings)
 		require.NoError(t, cache.Set(ctx, namespace1, entry1))
 		require.NoError(t, cache.Set(ctx, namespace2, entry2))
 
@@ -267,9 +269,7 @@ func TestOSSDataKeyCache_NamespaceIsolation(t *testing.T) {
 	})
 
 	t.Run("cannot retrieve entry from wrong namespace", func(t *testing.T) {
-		// flush both namespaces since the cache is full of stuff now
-		cache.Flush(ctx, namespace1)
-		cache.Flush(ctx, namespace2)
+		cache := ProvideOSSDataKeyCache(tracer, settings)
 
 		require.NoError(t, cache.Set(ctx, namespace1, entry1))
 
@@ -471,7 +471,6 @@ func TestOSSDataKeyCache_Flush(t *testing.T) {
 	settings.SecretsManagement = setting.SecretsManagerSettings{
 		DataKeysCacheTTL: 999 * time.Hour,
 	}
-	cache := ProvideOSSDataKeyCache(tracer, settings)
 
 	namespace1 := "namespace-1"
 	namespace2 := "namespace-2"
@@ -491,6 +490,7 @@ func TestOSSDataKeyCache_Flush(t *testing.T) {
 	}
 
 	t.Run("Flush removes all entries from specified namespace", func(t *testing.T) {
+		cache := ProvideOSSDataKeyCache(tracer, settings)
 		require.NoError(t, cache.Set(ctx, namespace1, entry1))
 
 		// Verify entries exist
@@ -516,6 +516,7 @@ func TestOSSDataKeyCache_Flush(t *testing.T) {
 	})
 
 	t.Run("Flush only affects specified namespace", func(t *testing.T) {
+		cache := ProvideOSSDataKeyCache(tracer, settings)
 		require.NoError(t, cache.Set(ctx, namespace1, entry1))
 		require.NoError(t, cache.Set(ctx, namespace2, entry2))
 
@@ -542,12 +543,14 @@ func TestOSSDataKeyCache_Flush(t *testing.T) {
 	})
 
 	t.Run("Flush on non-existent namespace does not panic", func(t *testing.T) {
+		cache := ProvideOSSDataKeyCache(tracer, settings)
 		assert.NotPanics(t, func() {
 			cache.Flush(ctx, "non-existent-namespace")
 		})
 	})
 
 	t.Run("can add entries after flush", func(t *testing.T) {
+		cache := ProvideOSSDataKeyCache(tracer, settings)
 		require.NoError(t, cache.Set(ctx, namespace1, entry1))
 		cache.Flush(ctx, namespace1)
 

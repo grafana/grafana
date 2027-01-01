@@ -1044,6 +1044,9 @@ func (st RuleStore) ListAlertRulesByGroup(ctx context.Context, query *ngmodels.L
 			alertRules = append(alertRules, &converted)
 			rulesFetched++
 		}
+		if err := rows.IterationErr(); err != nil {
+			return err
+		}
 
 		result = alertRules
 		return nil
@@ -1245,6 +1248,9 @@ func (st RuleStore) ListAlertRulesPaginated(ctx context.Context, query *ngmodels
 			if ok {
 				alertRules = append(alertRules, converted)
 			}
+		}
+		if err := rows.IterationErr(); err != nil {
+			return err
 		}
 
 		genToken := query.Limit > 0 && len(alertRules) > int(query.Limit)

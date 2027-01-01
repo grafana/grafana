@@ -20,7 +20,7 @@ func (b *Builder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions {
 
 func (b *Builder) settingsKind() (manifest.VersionedKindDefinition, error) {
 	kind := manifest.VersionedKindDefinition{
-		Health: &manifest.Health{Endpoint: new(true)},
+		Health: &manifest.Health{},
 	}
 	if b.settings == nil {
 		return kind, nil
@@ -73,7 +73,7 @@ func (b *Builder) PostProcessOpenAPI(oas *spec3.OpenAPI) (*spec3.OpenAPI, error)
 	group := manifest.GroupDefinition{
 		Group: b.group,
 		Kinds: map[string]manifest.KindDefinition{"Settings": {
-			Resource: apppluginV0.APP_RESOURCE_NAME, Plural: "Settings", FixedNames: []string{"instance"},
+			Resource: apppluginV0.APP_RESOURCE_NAME, FixedNames: []string{"instance"},
 			Versions: map[string]manifest.VersionedKindDefinition{version: kind},
 		}},
 		Versions: []manifest.VersionDefinition{{

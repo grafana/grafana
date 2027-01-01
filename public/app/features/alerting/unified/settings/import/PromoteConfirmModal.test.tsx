@@ -1,11 +1,13 @@
 import { HttpResponse, http } from 'msw';
-import { act, render, screen, testWithFeatureToggles, waitFor } from 'test/test-utils';
+import { act, getWrapper, render, screen, testWithFeatureToggles, waitFor } from 'test/test-utils';
 import { byRole, byText } from 'testing-library-selector';
 
 import { AppEvents } from '@grafana/data';
 import { appEvents } from 'app/core/app_events';
+import { configureStore } from 'app/store/configureStore';
 import { AccessControlAction } from 'app/types/accessControl';
 
+import { ALERTMANAGER_PROVIDED_ENTITY_TAGS, alertmanagerApi } from '../../api/alertmanagerApi';
 import { setupMswServer } from '../../mockApi';
 import { grantUserPermissions } from '../../mocks';
 import { convertResponse } from '../../mocks/convertApi';
@@ -175,6 +177,31 @@ describe('PromoteConfirmModal', () => {
     await waitFor(() => expect(getStored().spec.externalAlertmanagerSync).toEqual({}));
     expect(notify.success).toHaveBeenCalled();
     expect(onDismiss).toHaveBeenCalled();
+  });
+
+  it('refreshes the Alertmanager entity caches after clearing auto-sync', async () => {
+    setupStatefulAutoSyncConfig(server, { specUid: 'mimir-uid' });
+    server.use(
+      http.post(CONVERT_URL, fullDryRunResponse),
+      http.post(PROMOTE_URL, () => HttpResponse.json(convertResponse()))
+    );
+    const store = configureStore();
+    const dispatchSpy = jest.spyOn(store, 'dispatch');
+
+    const onDismiss = jest.fn();
+    const { user } = render(<PromoteConfirmModal stagedConfig={stagedConfig} isSyncManaged onDismiss={onDismiss} />, {
+      wrapper: getWrapper({ store, renderWithRouter: true }),
+    });
+
+    await waitFor(() => expect(ui.confirm.get()).toBeEnabled());
+    await user.click(ui.confirm.get());
+    await waitFor(() => expect(onDismiss).toHaveBeenCalled());
+
+    const invalidatedTagSets = dispatchSpy.mock.calls
+      .map(([action]) => action)
+      .filter((action) => alertmanagerApi.util.invalidateTags.match(action))
+      .map((action) => action.payload);
+    expect(invalidatedTagSets).toEqual([[...ALERTMANAGER_PROVIDED_ENTITY_TAGS]]);
   });
 
   it('leaves the auto-sync configuration alone when the staged config is not sync-managed', async () => {

@@ -15,17 +15,34 @@ describe('ActionVariablesEditor', () => {
   it('renders empty state correctly', () => {
     render(<ActionVariablesEditor value={[]} onChange={mockOnChange} />);
 
-    expect(screen.getByPlaceholderText('Key')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Name')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Type')).toBeInTheDocument();
+    expect(screen.getByLabelText('Key')).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Type')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+  });
+
+  it('labels disabled variable inputs with column names', () => {
+    const existingVariables = [{ key: 'key1', name: 'name1', type: ActionVariableType.String }];
+
+    render(<ActionVariablesEditor value={existingVariables} onChange={mockOnChange} />);
+
+    const keyInput = screen.getByDisplayValue('key1');
+    expect(keyInput).toHaveAccessibleName('Key');
+    expect(keyInput).toBeDisabled();
+
+    const nameInput = screen.getByDisplayValue('name1');
+    expect(nameInput).toHaveAccessibleName('Name');
+    expect(nameInput).toBeDisabled();
+
+    const typeInput = screen.getByLabelText('Type', { selector: 'input:disabled' });
+    expect(typeInput).toHaveValue(ActionVariableType.String);
   });
 
   it('enables add button when both key and name are filled', async () => {
     render(<ActionVariablesEditor value={[]} onChange={mockOnChange} />);
 
-    const keyInput = screen.getByPlaceholderText('Key');
-    const nameInput = screen.getByPlaceholderText('Name');
+    const keyInput = screen.getByLabelText('Key');
+    const nameInput = screen.getByLabelText('Name');
     const addButton = screen.getByRole('button', { name: 'Add' });
 
     expect(addButton).toBeDisabled();
@@ -39,8 +56,8 @@ describe('ActionVariablesEditor', () => {
   it('adds a new variable when add button is clicked', async () => {
     render(<ActionVariablesEditor value={[]} onChange={mockOnChange} />);
 
-    const keyInput = screen.getByPlaceholderText('Key');
-    const nameInput = screen.getByPlaceholderText('Name');
+    const keyInput = screen.getByLabelText('Key');
+    const nameInput = screen.getByLabelText('Name');
     const addButton = screen.getByRole('button', { name: 'Add' });
 
     await userEvent.type(keyInput, 'testKey');
@@ -67,8 +84,7 @@ describe('ActionVariablesEditor', () => {
 
     render(<ActionVariablesEditor value={existingVariables} onChange={mockOnChange} />);
 
-    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
-    await userEvent.click(deleteButtons[0]);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete key1' }));
 
     expect(mockOnChange).toHaveBeenCalledWith([{ key: 'key2', name: 'name2', type: ActionVariableType.String }]);
   });
@@ -78,8 +94,8 @@ describe('ActionVariablesEditor', () => {
 
     render(<ActionVariablesEditor value={existingVariables} onChange={mockOnChange} />);
 
-    const keyInput = screen.getByPlaceholderText('Key');
-    const nameInput = screen.getByPlaceholderText('Name');
+    const keyInput = screen.getByLabelText('Key', { selector: 'input:enabled' });
+    const nameInput = screen.getByLabelText('Name', { selector: 'input:enabled' });
     const addButton = screen.getByRole('button', { name: 'Add' });
 
     await userEvent.type(keyInput, 'key1');
@@ -97,8 +113,8 @@ describe('ActionVariablesEditor', () => {
 
     render(<ActionVariablesEditor value={existingVariables} onChange={mockOnChange} />);
 
-    const keyInput = screen.getByPlaceholderText('Key');
-    const nameInput = screen.getByPlaceholderText('Name');
+    const keyInput = screen.getByLabelText('Key', { selector: 'input:enabled' });
+    const nameInput = screen.getByLabelText('Name', { selector: 'input:enabled' });
     const addButton = screen.getByRole('button', { name: 'Add' });
 
     await userEvent.type(keyInput, 'key1');

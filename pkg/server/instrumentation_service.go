@@ -35,7 +35,8 @@ func (ms *ModuleServer) initInstrumentationServer() (*instrumentationService, er
 }
 
 func (s *instrumentationService) start(ctx context.Context) error {
-	s.errChan = make(chan error)
+	// buffered so the serving goroutine can report ErrServerClosed after running has returned
+	s.errChan = make(chan error, 1)
 
 	// Default cfg.Protocol is setting.HTTPScheme, so every existing caller of
 	// this service (metrics/healthz on the "all" and other module targets)
