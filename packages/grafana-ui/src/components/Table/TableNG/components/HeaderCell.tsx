@@ -83,7 +83,6 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const headerCellWrap = field.config.custom?.wrapHeaderText ?? false;
   const sortable = isSortableField(field);
-  const styles = useStyles2(getStyles, headerCellWrap, sortable, tableRefreshEnabled);
   const controlAlignment = headerCellWrap ? 'flex-end' : 'center';
   const displayName = getDisplayName(field);
   const filterable = isFieldFilterable(field);
@@ -107,6 +106,9 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
   });
 
   const showFilterControl = filterable && !unsupportedReason;
+  // The classic header keeps the sort arrow inside the label, so a sorted label can't shrink without losing it.
+  const shrinkLabel = tableRefreshEnabled || (showFilterControl && !direction);
+  const styles = useStyles2(getStyles, headerCellWrap, sortable, tableRefreshEnabled, shrinkLabel);
   const columnOptions = getColumnMenuOptions({
     filterable: showFilterControl && !filteringDisabled,
     hideable: hideable && Boolean(onHideColumn),
@@ -305,7 +307,7 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
   }
 
   return (
-    <Stack ref={ref} direction="row" gap={0.5} alignItems={controlAlignment} onKeyDown={onKeyDown}>
+    <Stack ref={ref} direction="row" gap={0.5} alignItems={controlAlignment} minWidth={0} onKeyDown={onKeyDown}>
       {/* eslint-enable jsx-a11y/no-static-element-interactions */}
       {label}
 
@@ -328,7 +330,13 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
 };
 
 const getStyles = memoize(
-  (theme: GrafanaTheme2, headerTextWrap?: boolean, sortable = true, tableRefreshEnabled = false) => ({
+  (
+    theme: GrafanaTheme2,
+    headerTextWrap?: boolean,
+    sortable = true,
+    tableRefreshEnabled = false,
+    shrinkLabel = false
+  ) => ({
     headerCellRoot: css({
       label: 'headerCellRoot',
       display: 'flex',
@@ -382,10 +390,13 @@ const getStyles = memoize(
       whiteSpace: headerTextWrap ? 'pre-line' : 'nowrap',
       borderRadius: theme.spacing(0.25),
       lineHeight: `${TABLE.HEADER_LINE_HEIGHT}px`,
+      // Grow the click target to the minimum size without making the header row taller.
+      paddingBlock: (TABLE.MIN_TARGET_SIZE - TABLE.HEADER_LINE_HEIGHT) / 2,
+      marginBlock: -(TABLE.MIN_TARGET_SIZE - TABLE.HEADER_LINE_HEIGHT) / 2,
       // A flex item won't shrink below its own min-content width by default, which for a `nowrap`
       // label is the whole title — so `overflow: hidden` and the ellipsis above never engage and the
-      // title runs under the column menu pinned to the trailing edge. Allow it to shrink instead.
-      ...(tableRefreshEnabled && { minWidth: 0 }),
+      // title pushes the controls after it out of the cell. Allow it to shrink instead.
+      ...(shrinkLabel && { minWidth: 0 }),
       '&:hover': {
         textDecoration: sortable ? 'underline' : 'none',
       },
