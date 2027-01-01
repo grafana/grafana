@@ -6262,7 +6262,8 @@
       "provisioning-title": "Dashboard preview",
       "text": {
         "not-found": "Not found"
-      }
+      },
+      "trace-id": "Trace ID: {{traceId}}"
     },
     "dashboard-srv": {
       "message": {
