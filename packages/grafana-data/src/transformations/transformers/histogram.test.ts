@@ -349,6 +349,43 @@ describe('histogram frames frames', () => {
   });
 });
 
+describe('histogram transformer bucketCount', () => {
+  const ctx = { interpolate: (v: string) => v } as any;
+  // Dense 0..90 so the smallest delta (1) does not dominate bucket sizing:
+  // the default count (30) picks size 4, a count of 5 picks size 20.
+  const frame = toDataFrame({
+    fields: [
+      {
+        name: 'A',
+        type: FieldType.number,
+        values: Array.from({ length: 91 }, (_, i) => i),
+      },
+    ],
+  });
+
+  const bucketWidth = (options: Parameters<typeof histogramTransformer.transformer>[0]) => {
+    const out = histogramTransformer.transformer(options, ctx)([frame]);
+    const xMin = out[0].fields[0].values;
+    const xMax = out[0].fields[1].values;
+    return { width: xMax[0] - xMin[0], buckets: xMin.length };
+  };
+
+  it('honours a numeric bucketCount instead of always using the default', () => {
+    expect(bucketWidth({})).toEqual({ width: 4, buckets: 23 });
+    expect(bucketWidth({ bucketCount: 5 })).toEqual({ width: 20, buckets: 5 });
+  });
+
+  it('honours a string bucketCount, as produced by variable interpolation', () => {
+    expect(bucketWidth({ bucketCount: '5' })).toEqual({ width: 20, buckets: 5 });
+  });
+
+  it('falls back to the default count for invalid bucketCount values', () => {
+    expect(bucketWidth({ bucketCount: 'not-a-number' })).toEqual({ width: 4, buckets: 23 });
+    expect(bucketWidth({ bucketCount: 0 })).toEqual({ width: 4, buckets: 23 });
+    expect(bucketWidth({ bucketCount: -5 })).toEqual({ width: 4, buckets: 23 });
+  });
+});
+
 describe('getHistogramFields', () => {
   it('densifies sparse native histograms (heatmap-cells), integer bounds', () => {
     expect(

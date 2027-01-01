@@ -28,7 +28,10 @@ export const HistogramTransformerEditor = ({
 
       onChange({
         ...options,
-        bucketCount: Number(value) === 0 ? undefined : Number(value),
+        // Keep the raw string like bucketSize/bucketOffset so a dashboard
+        // variable (e.g. ${bucketCount}) survives to interpolation instead
+        // of being stored as NaN.
+        bucketCount: value === '' || Number(value) === 0 ? undefined : value,
       });
     },
     [onChange, options, isInvalid]
