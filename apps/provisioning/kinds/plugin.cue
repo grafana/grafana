@@ -7,8 +7,8 @@ plugin: apis: "provisioning.grafana.app": {
 	preferredVersion: "v0alpha1"
 	// Both versions are served from the same Go types.
 	versions: {
-		v0alpha1: goTypes: "./pkg/apis/provisioning/v0alpha1"
-		v1beta1: goTypes:  "./pkg/apis/provisioning/v0alpha1"
+		v0alpha1: goTypes: true
+		v1beta1: goTypes: "./pkg/apis/provisioning/v0alpha1"
 	}
 	kinds: {
 		Repository: {
