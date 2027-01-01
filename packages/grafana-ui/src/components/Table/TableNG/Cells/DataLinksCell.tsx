@@ -1,6 +1,7 @@
 import { css } from '@emotion/css';
 import { memoize } from 'micro-memoize';
 
+import { TABLE } from '../constants';
 import { getJustifyContent, isTableCellStylesKeyEqual } from '../styles';
 import { type DataLinksCellProps, type TableCellStyles } from '../types';
 import { getCellLinks } from '../utils';
@@ -29,6 +30,8 @@ export const getStyles: TableCellStyles = memoize(
       }),
       '> a': {
         flexWrap: 'nowrap',
+        // Stacked links have no space between them, so each one has to be a full-size target.
+        ...(textWrap && { minHeight: TABLE.MIN_TARGET_SIZE }),
         ...(!textWrap && {
           paddingInline: theme.spacing(0.5),
           borderRight: `2px solid ${theme.colors.border.medium}`,

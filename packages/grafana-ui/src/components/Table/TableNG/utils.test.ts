@@ -1558,7 +1558,23 @@ describe('TableNG utils', () => {
       };
 
       const measurer = getDataLinksHeightMeasurer();
-      expect(measurer('my value', 100, field, 0, 20)).toBe(40);
+      expect(measurer('my value', 100, field, 0, 30)).toBe(60);
+    });
+
+    it('reserves at least the minimum target size for each link', () => {
+      const field: Field = {
+        name: 'test',
+        type: FieldType.string,
+        config: {
+          links: [
+            { title: 'Link 1', url: 'http://example.com/1' },
+            { title: 'Link 2', url: 'http://example.com/2' },
+          ],
+        },
+        values: ['value1'],
+      };
+
+      expect(getDataLinksHeightMeasurer()('my value', 100, field, 0, 22)).toBe(48);
     });
   });
 

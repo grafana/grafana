@@ -407,7 +407,7 @@ export function getDataLinksHeightMeasurer(): MeasureCellHeight {
       linksCountCache[cacheKey] = count;
     }
 
-    return linksCountCache[cacheKey] * lineHeight;
+    return linksCountCache[cacheKey] * Math.max(lineHeight, TABLE.MIN_TARGET_SIZE);
   };
 }
 

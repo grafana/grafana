@@ -96,7 +96,10 @@ const getStyles = memoize((theme: GrafanaTheme2) => ({
     background: 'transparent',
     border: 'none',
     label: 'headerFilter',
-    padding: 0,
+    display: 'flex',
+    // The padding makes the click target larger than the icon, and the margin keeps it out of the layout.
+    padding: theme.spacing(0.5),
+    margin: theme.spacing(-0.5),
     alignSelf: 'flex-end',
     borderRadius: theme.spacing(0.25),
   }),

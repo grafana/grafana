@@ -24,6 +24,8 @@ export const TABLE = {
    * `useHeaderHeight`, which multiplies it by the wrapped line count to size the header row.
    */
   HEADER_LINE_HEIGHT: 20,
+  /** The smallest size of a clickable target that meets WCAG 2.2 SC 2.5.8 without extra spacing. */
+  MIN_TARGET_SIZE: 24,
   MAX_CELL_HEIGHT: 48,
   PAGINATION_LIMIT: 750,
   SCROLL_BAR_WIDTH: 8,
