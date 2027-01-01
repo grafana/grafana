@@ -217,3 +217,22 @@ func TestGetRandomDigits(t *testing.T) {
 	// 99.99% probability for 9 degrees of freedom
 	assert.Less(t, chiSquared, 33.7199, "Chi squared value must be less than the 99.99% critical bound")
 }
+
+func TestGetRandomString_AlphabetBounds(t *testing.T) {
+	t.Run("accepts 256-byte alphabet without hanging", func(t *testing.T) {
+		alphabet := make([]byte, 256)
+		for i := range alphabet {
+			alphabet[i] = byte(i)
+		}
+		got, err := GetRandomString(32, alphabet...)
+		require.NoError(t, err)
+		assert.Len(t, got, 32)
+	})
+
+	t.Run("rejects alphabet longer than 256 bytes", func(t *testing.T) {
+		alphabet := make([]byte, 257)
+		got, err := GetRandomString(16, alphabet...)
+		require.Error(t, err)
+		assert.Empty(t, got)
+	})
+}

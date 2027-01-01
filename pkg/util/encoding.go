@@ -22,7 +22,10 @@ func GetRandomString(n int, alphabets ...byte) (string, error) {
 		chars = string(alphabets)
 	}
 	cnt := len(chars)
-	max := 255 / cnt * cnt
+	if cnt == 0 || cnt > 256 {
+		return "", errors.New("alphabet length must be between 1 and 256")
+	}
+	max := 256 / cnt * cnt
 
 	bytes := make([]byte, n)
 
