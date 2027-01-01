@@ -117,11 +117,11 @@ For more details on how to template labels, refer to [Template annotations and l
 
 Notification templates differ from templating annotations and labels in the following ways:
 
-- Notification templates are assigned to the **Contact point**, rather than the alert rule.
+- You use notification templates in contact point integration settings, not in the alert rule. The integration version determines whether it can use [Grafana or Legacy templates](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/#template-kinds).
 - If not specified, the contact point uses a default template that includes relevant alert information.
 - The same template can be shared across multiple contact points, making it easier to maintain and ensuring consistency.
 - Notification templates should not be used to add additional information to individual alerts—use annotations for that purpose.
-- While both annotation/label templates and notification templates use the same templating language, the available variables and functions differ. For more details, refer to the [notification template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/reference/) and [annotation/label template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/templates/).
+- While both annotation/label templates and notification templates use the same templating language, the available variables and functions differ. For more details, refer to the [notification template references](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/#template-kinds) and [annotation and label template reference](/docs/grafana/<GRAFANA_VERSION>/alerting/alerting-rules/templates/).
 
 Here is an example of a notification template that summarizes all firing and resolved alerts in a notification group:
 

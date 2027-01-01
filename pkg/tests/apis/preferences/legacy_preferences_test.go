@@ -49,6 +49,9 @@ func testIntegrationPreferences_LegacyBridge(t *testing.T, routed bool) {
 		LocalPluginAPI:       routed,
 		EnableFeatureToggles: flags,
 	})
+	if routed {
+		helper.WaitForCoreApp(preferences.APIGroup)
+	}
 
 	t.Run("user preferences round-trip", func(t *testing.T) {
 		putResult := putUserPrefs(t, helper, `{"theme":"dark","weekStart":"monday","timezone":"Europe/London"}`)

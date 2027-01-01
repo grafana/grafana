@@ -13,6 +13,8 @@ export interface PageProps extends HTMLAttributes<HTMLDivElement> {
   navId?: string;
   navModel?: NavModel;
   pageNav?: NavModelItem;
+  /** Overrides the page label used in the browser tab title. */
+  browserTitle?: string;
   /** Determines the background color of the page. Defaults to primary. */
   background?: PluginPageBackground;
   /** Can be used to place info inline with the heading */

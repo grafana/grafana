@@ -24,7 +24,7 @@ import {
   useFlagEnableColorblindSafePanelOptions,
   useFlagPieChartGradientColorScheme,
 } from '@grafana/runtime/internal';
-import { useStyles2, useTheme2, Field, RadioButtonGroup, Select, Stack, Switch } from '@grafana/ui';
+import { useStyles2, useTheme2, Box, Field, RadioButtonGroup, Select, Stack, Switch } from '@grafana/ui';
 
 import { ColorValueEditor } from './color';
 
@@ -258,9 +258,11 @@ export const FieldColorEditor = ({ value, onChange, item, id }: Props) => {
         <div style={{ marginBottom: theme.spacing(2) }}>
           <Select minMenuHeight={200} options={options} value={mode} onChange={onModeChange} inputId={id} />
         </div>
-        <Field label={t('options-ui.field-color.color-by-label', 'Color series by')}>
-          <RadioButtonGroup value={value?.seriesBy ?? 'last'} options={seriesModes} onChange={onSeriesModeChange} />
-        </Field>
+        <Box marginBottom={2}>
+          <Field noMargin label={t('options-ui.field-color.color-by-label', 'Color series by')}>
+            <RadioButtonGroup value={value?.seriesBy ?? 'last'} options={seriesModes} onChange={onSeriesModeChange} />
+          </Field>
+        </Box>
         {reverseSwitch}
       </>
     );

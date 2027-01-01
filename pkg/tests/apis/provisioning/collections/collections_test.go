@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -48,7 +50,10 @@ func TestIntegrationProvisioning_SettingsReportsTheCollection(t *testing.T) {
 func TestIntegrationProvisioning_JobValidationCollectionGroup(t *testing.T) {
 	helper := sharedHelper(t)
 
+	// Creating a Job needs an existing, healthy repository, because admission validates the
+	// repository state and authorizes the job against it. The repository is never synced.
 	const repo = "collection-job-validation"
+	helper.CreateLocalRepo(t, common.TestRepo{Name: repo, SyncTarget: "instance", Workflows: []string{"write"}, SkipSync: true})
 
 	tests := []struct {
 		name         string
@@ -109,11 +114,17 @@ func TestIntegrationProvisioning_JobValidationCollectionGroup(t *testing.T) {
 				},
 			}
 
-			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
+			created, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
 				require.NoError(t, err, "job naming a member of the collection should pass admission")
-				// Best-effort: the delete races the controller's status update.
-				_ = helper.Jobs.Resource.Delete(t.Context(), name, metav1.DeleteOptions{})
+				// The job name comes from the repository and the action, so the next accepted job
+				// can only be created after this one is gone. The delete can race with the
+				// controller's status update, so it retries until the job is not found.
+				require.Eventually(t, func() bool {
+					_ = helper.Jobs.Resource.Delete(t.Context(), created.GetName(), metav1.DeleteOptions{})
+					_, getErr := helper.Jobs.Resource.Get(t.Context(), created.GetName(), metav1.GetOptions{})
+					return apierrors.IsNotFound(getErr)
+				}, 10*time.Second, 100*time.Millisecond, "the accepted job should be deleted")
 				return
 			}
 

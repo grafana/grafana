@@ -278,8 +278,8 @@ func (s *server) consumeSearchRows(
 		// row-scoped error: an unauthorized row must not reveal details.
 		verified := row.authorized && val.Error == nil && val.Folder == row.folder
 		if row.key != nil && !verified {
-			if errRes := s.authorizeRead(ctx, user, row.key, val); errRes != nil {
-				if errRes.Code == http.StatusForbidden {
+			if denied, errRes := s.authorizeRead(ctx, user, row.key, val); errRes != nil {
+				if denied {
 					if val.Error != nil {
 						s.log.Error("Failed to read unauthorized search result",
 							"group", row.key.Group,

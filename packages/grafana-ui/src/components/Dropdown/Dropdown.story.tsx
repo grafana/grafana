@@ -1,4 +1,4 @@
-import { type Meta } from '@storybook/react';
+import { type Meta, type StoryFn } from '@storybook/react';
 
 import { StoryExample } from '../../utils/storybook/StoryExample';
 import { Button } from '../Button/Button';
@@ -17,9 +17,39 @@ const meta: Meta<typeof Dropdown> = {
       page: mdx,
     },
     controls: {
-      exclude: ['className'],
+      exclude: ['overlay', 'children', 'root', 'positioningReference', 'onVisibleChange'],
     },
   },
+  args: {
+    placement: 'bottom',
+    offset: [8, 0],
+  },
+  argTypes: {
+    offset: {
+      control: 'object',
+      description: 'Pixels to nudge the dropdown by: [distance from trigger, shift along the trigger edge]',
+    },
+  },
+};
+
+export const Basic: StoryFn<typeof Dropdown> = (args) => {
+  const menu = (
+    <Menu>
+      <Menu.Item label="View settings" />
+      <Menu.Item label="Edit actions" />
+      <Menu.Item label="Share" />
+      <Menu.Item label="Delete" />
+    </Menu>
+  );
+
+  // Room on every side so each placement can open without flipping, which lets you check the animation origin
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 400 }}>
+      <Dropdown {...args} overlay={menu}>
+        <Button variant="secondary">Open menu</Button>
+      </Dropdown>
+    </div>
+  );
 };
 
 export function Examples() {

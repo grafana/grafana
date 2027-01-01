@@ -7,9 +7,8 @@ import {
   generatedAPI as searchAPI,
 } from '@grafana/api-clients/rtkq/search/v0alpha1';
 import { locationUtil } from '@grafana/data';
-import { getBackendSrv, isFetchError } from '@grafana/runtime';
+import { getAPIGroup, getBackendSrv, isFetchError } from '@grafana/runtime';
 import { getAPIBaseURL } from 'app/api/utils';
-import { getAPIGroupVersions } from 'app/features/apiserver/discovery';
 import { type SearchRow } from 'app/features/search/service/types';
 
 import { getStarredAppKinds, type StarredAppKind } from './kinds';
@@ -36,14 +35,12 @@ const MAX_SEARCH_LIMIT = 500;
 const STARRED_APP_SEARCH_TAG = 'StarredAppSearch';
 
 /**
- * The search endpoint of a kind; undefined when the instance names no preferred version of the kind's group, as
- * when the plugin that serves it is not installed.
+ * The search endpoint of a kind; undefined when the instance does not serve the kind's group, as when the plugin
+ * that serves it is not installed, or when API discovery cannot answer.
  */
 async function resolveSearchURL(kind: StarredAppKind): Promise<string | undefined> {
-  // TODO: Resolve the version through the shared API discovery service once there is one. Until then the kind
-  // is taken to be served at its group's preferred version, which is asked for with every search, not kept:
-  // an update of the plugin may change it
-  const version = (await getAPIGroupVersions(kind.group))?.preferred;
+  // The app owns the kind's versions, and core reads only the search results, which every version shares
+  const version = (await getAPIGroup(kind.group))?.preferredVersion;
   return version ? `${getAPIBaseURL(kind.group, version)}/${kind.resource}/search` : undefined;
 }
 

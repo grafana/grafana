@@ -106,15 +106,13 @@ func TestNewCfgFromINIFileWithoutGlobalsConcurrently(t *testing.T) {
 	const parses = 8
 	var wg sync.WaitGroup
 	for i := range parses {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			rootURL := fmt.Sprintf("https://stack-%d.example/", i)
 			cfg, err := NewCfgFromINIFileWithoutGlobals(stackINI(t, rootURL))
 			if assert.NoError(t, err) {
 				assert.Equal(t, rootURL, cfg.AppURL)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

@@ -31,7 +31,7 @@ func (s *Service) GetUserPermissions(req *authzv1.GetUserPermissionsRequest, str
 	if !ok {
 		return status.Error(codes.Internal, "could not get auth info from context")
 	}
-	if !authzlib.CheckServicePermissions(authInfo, "authz.grafana.app", "userpermissions", "get").Allowed {
+	if !authzlib.CheckServicePermissions(authInfo, "authz.grafana.app", "userpermissions", "", "get").Allowed {
 		return status.Error(codes.PermissionDenied, "user permissions request denied")
 	}
 

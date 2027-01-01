@@ -468,6 +468,29 @@ export function restoreUnshadowedPredefinedVariables(from: SceneVariable | Scene
   });
 }
 
+/** The stashed predefined variables that a local hides, for a later `replaceShadowedPredefinedVariables`. */
+export function getShadowedPredefinedVariables(set: SceneVariableSet): SceneVariable[] {
+  return [...getShadowStash(set).values()];
+}
+
+/**
+ * Replaces the stash with the opted-in predefined variables that a local currently hides.
+ * Without this, a restore brings back a variable opted out of while hidden, and misses one
+ * opted in to while hidden. A variable that stays stashed keeps its selected value.
+ */
+export function replaceShadowedPredefinedVariables(set: SceneVariableSet, variables: SceneVariable[]): void {
+  const stash = getShadowStash(set);
+  const previous = new Map(stash);
+  stash.clear();
+  for (const variable of variables) {
+    const old = previous.get(variable.state.name);
+    if (old && hasVariableOptions(old) && hasVariableOptions(variable)) {
+      variable.setState({ value: old.state.value, text: old.state.text });
+    }
+    stash.set(variable.state.name, variable);
+  }
+}
+
 export function validateVariableName(variable: SceneVariable, name: string): VariableNameValidationResult {
   const set = variable.parent;
   if (!(set instanceof SceneVariableSet)) {

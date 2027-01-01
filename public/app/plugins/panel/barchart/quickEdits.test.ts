@@ -31,15 +31,15 @@ function getQuickEdit(id: string) {
 }
 
 describe('bar chart quick edits', () => {
-  it('offers the quick edits in order of use', () => {
+  it('offers the quick edits in the order the built-in panels share', () => {
     expect(plugin.getQuickEdits().map((edit) => edit.id)).toEqual([
       'presets',
-      'values',
       'thresholds',
-      'x-axis',
       'bars',
-      'legend',
+      'values',
+      'x-axis',
       'color',
+      'legend',
     ]);
   });
 

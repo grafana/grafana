@@ -1,6 +1,6 @@
 import { t } from '@grafana/i18n';
 
-import { type ImportFormValues } from '../types';
+import { type ImportFormValues, type RulesImportSpec } from '../types';
 
 import { type NotificationsSourceOption, type RulesSourceOption, StepKey, type WizardStep } from './types';
 
@@ -67,13 +67,9 @@ export interface ImportPlan {
 export function getImportPlan(
   values: Pick<
     ImportFormValues,
-    | 'autoSyncNotificationsEnabled'
-    | 'notificationsSource'
-    | 'step1Completed'
-    | 'step1Skipped'
-    | 'step2Completed'
-    | 'step2Skipped'
-  >
+    'autoSyncNotificationsEnabled' | 'notificationsSource' | 'step1Completed' | 'step1Skipped'
+  >,
+  rulesSpec: RulesImportSpec | undefined
 ): ImportPlan {
   return {
     willEnableAutoSync: isAutoSyncCommitted(
@@ -82,7 +78,7 @@ export function getImportPlan(
       values.step1Skipped
     ),
     willImportNotifications: values.step1Completed && !values.step1Skipped,
-    willImportRules: values.step2Completed && !values.step2Skipped,
+    willImportRules: rulesSpec !== undefined,
   };
 }
 

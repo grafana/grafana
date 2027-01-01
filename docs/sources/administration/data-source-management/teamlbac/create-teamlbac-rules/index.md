@@ -66,7 +66,7 @@ For Tempo and Cloud Traces, rules use attribute selectors rather than LogQL labe
 { resource.service.name="checkout", resource.env="prod" }
 ```
 
-The same logic applies as for logs and metrics: comma-separated conditions in one rule combine with **AND**, and multiple rules across a team combine with **OR**. For more information, refer to [Configure team LBAC for Tempo or Cloud Traces](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-tempo/).
+The same logic applies for logs and metrics. Comma separated conditions in one rule combine with **AND**, and multiple rules across a team combine with **OR**. For more information, refer to [Configure LBAC for Tempo or Cloud Traces](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-tempo/).
 
 ### Best practices
 
@@ -171,4 +171,4 @@ Set up LBAC for data sources for your data source:
 
 - [Configure LBAC for data sources for Loki](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-loki/)
 - [Configure LBAC for data sources for Prometheus](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-prometheus/)
-- [Configure team LBAC for Tempo or Cloud Traces](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-tempo/)
+- [Configure LBAC for Tempo or Cloud Traces](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/data-source-management/teamlbac/configure-teamlbac-for-tempo/)

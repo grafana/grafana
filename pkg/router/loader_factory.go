@@ -9,7 +9,7 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/plugins"
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
@@ -54,7 +54,7 @@ func ProvideRoutesLoader(cfg *setting.Cfg, deps PluginLoaderDependencies, apps [
 	// is given. Grafana reaches the plugins it runs by their IDs.
 	customDeps := deps.PluginDependencies
 	if deps.ClientV3Loader != nil {
-		customDeps.CustomAPIDelegates = func(_ context.Context, id string) (plugins.Client, appclientv3.Client, error) {
+		customDeps.CustomAPIDelegates = func(_ context.Context, id string) (plugins.Client, clientv3.Client, error) {
 			return nil, v3.NewLazyClient(deps.ClientV3Loader, id), nil
 		}
 	}

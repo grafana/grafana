@@ -902,7 +902,7 @@ func TestIntegration_DeleteAlertRulesByUID(t *testing.T) {
 				},
 			},
 		}
-		err := protoInstanceStore.SaveAlertInstancesForRule(t.Context(), rule.GetKeyWithGroup(), instances)
+		err := protoInstanceStore.SaveAlertInstancesForRule(t.Context(), rule.GetRuleKey(), instances)
 		require.NoError(t, err)
 		savedInstances, err := protoInstanceStore.ListAlertInstances(t.Context(), &models.ListAlertInstancesQuery{
 			RuleUID:   rule.UID,

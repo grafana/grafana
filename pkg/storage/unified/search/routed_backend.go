@@ -33,6 +33,12 @@ func (b *routedSearchBackend) RemoteBackendForSearch(ctx context.Context, store 
 		return nil, nil
 	}
 	if store != nil {
+		// Temporarily match selector-based LIST requests so they stay on Bleve
+		// until shared external indexes can report a current collection version.
+		if req.GetQuery() == "" && (len(req.GetOptions().GetFields()) > 0 || len(req.GetOptions().GetLabels()) > 0) &&
+			slices.Equal(req.GetFields(), []string{resource.SEARCH_FIELD_RV, resource.SEARCH_FIELD_FOLDER}) {
+			return nil, nil
+		}
 		state, err := readExternalIndexState(ctx, store, key)
 		if err != nil {
 			return nil, fmt.Errorf("read active external search index: %w", err)

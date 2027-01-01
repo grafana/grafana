@@ -58,6 +58,8 @@ import type {
   TimeSettingsSpec,
   TimeRangeOption,
   Preferences,
+  Prompt,
+  PromptSource,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 
 /**
@@ -90,6 +92,17 @@ export const elementReferenceSchema = z.object({
 }) satisfies z.ZodMiniType<ElementReference>;
 
 const datasourceRefSchema = z.object({ name: z.optional(z.string()) });
+
+const promptSourceSchema = z.object({
+  element: elementReferenceSchema,
+}) satisfies z.ZodMiniType<PromptSource>;
+
+const promptSchema = z.object({
+  text: z.string(),
+  title: z.optional(z.string()),
+  sources: z.optional(nullableArray(promptSourceSchema)),
+  placement: z.optional(z.literal('inControlsMenu')),
+}) satisfies z.ZodMiniType<Prompt>;
 
 const dataQueryKindSchema = z.object({
   // Not a discriminated-union member, so defaulting the constant kind keeps the
@@ -603,6 +616,7 @@ const rowsLayoutRowKindSchema = z.object({
     repeat: z.optional(rowRepeatOptionsSchema),
     layout: z.lazy((): z.ZodMiniType<AnyLayoutKind> => layoutKindSchema),
     variables: z.optional(nullableArray(variableKindSchema)),
+    prompts: z.optional(nullableArray(promptSchema)),
   }),
 }) satisfies z.ZodMiniType<RowsLayoutRowKind>;
 
@@ -619,6 +633,7 @@ const tabsLayoutTabKindSchema = z.object({
     conditionalRendering: z.optional(conditionalRenderingGroupKindSchema),
     repeat: z.optional(tabRepeatOptionsSchema),
     variables: z.optional(nullableArray(variableKindSchema)),
+    prompts: z.optional(nullableArray(promptSchema)),
   }),
 }) satisfies z.ZodMiniType<TabsLayoutTabKind>;
 
@@ -698,10 +713,12 @@ export const dashboardV2SpecSchema = z.object({
   links: nullableArray(dashboardLinkSchema),
   liveNow: z.optional(z.boolean()),
   preload: z._default(z.boolean(), false),
+  hideControlsInKiosk: z.optional(z.boolean()),
   revision: z.optional(z.number()),
   tags: nullableArray(z.string()),
   timeSettings: timeSettingsSpecSchema,
   title: z.string(),
   variables: nullableArray(variableKindSchema),
+  prompts: z.optional(nullableArray(promptSchema)),
   preferences: z.optional(preferencesSchema),
 }) satisfies z.ZodMiniType<DashboardV2Spec>;

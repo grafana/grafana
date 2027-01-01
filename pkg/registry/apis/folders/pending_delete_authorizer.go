@@ -21,7 +21,7 @@ func pendingDeletionAuthorizer(base authorizer.Authorizer) authorizer.Authorizer
 		}
 		info, ok := types.AuthInfoFrom(ctx)
 		if ok {
-			permission := authz.CheckServicePermissions(info, resource.Group, resource.Resource, attr.GetVerb())
+			permission := authz.CheckServicePermissions(info, resource.Group, resource.Resource, attr.GetSubresource(), attr.GetVerb())
 			if permission.ServiceCall && permission.Allowed {
 				return authorizer.DecisionAllow, "", nil
 			}

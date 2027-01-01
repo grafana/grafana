@@ -14,13 +14,10 @@ import {
   getFloatingExtensionSidebarPlacement,
   getRequestedExtensionSidebarDockSide,
   getRequestedExtensionSidebarPresentation,
-  holdFloatingExtensionSidebar,
   isExtensionSidebarFloatingOverridden,
-  isFloatingExtensionSidebarHeld,
   notifyExtensionSidebarClosed,
   onExtensionSidebarClosed,
   popOutExtensionSidebar,
-  releaseFloatingExtensionSidebarHolds,
   resetExtensionSidebarPresentationForTests,
   resolveExtensionSidebarDockSide,
   setExtensionSidebarDockSide,
@@ -112,30 +109,6 @@ describe('extensionSidebarLayout', () => {
       expect(store.get(PRESENTATION_KEY)).toBe('docked');
       expect(store.get(LEGACY_PRESENTATION_KEY)).toBeUndefined();
     });
-  });
-
-  it('holds the floating sidebar hidden until every hold is released, or all are released at once', () => {
-    const listener = jest.fn();
-    subscribeToExtensionSidebarPresentation(listener);
-    expect(isFloatingExtensionSidebarHeld()).toBe(false);
-
-    const releaseA = holdFloatingExtensionSidebar();
-    const releaseB = holdFloatingExtensionSidebar();
-    expect(isFloatingExtensionSidebarHeld()).toBe(true);
-    releaseA();
-    releaseA();
-    expect(isFloatingExtensionSidebarHeld()).toBe(true);
-    releaseB();
-    expect(isFloatingExtensionSidebarHeld()).toBe(false);
-    // Two holds and two releases; a repeated release notifies nothing.
-    expect(listener).toHaveBeenCalledTimes(4);
-
-    const releaseC = holdFloatingExtensionSidebar();
-    releaseFloatingExtensionSidebarHolds();
-    expect(isFloatingExtensionSidebarHeld()).toBe(false);
-    // Released already, its own release is harmless.
-    releaseC();
-    expect(isFloatingExtensionSidebarHeld()).toBe(false);
   });
 
   it('notifies subscribers only when the layout changes', () => {

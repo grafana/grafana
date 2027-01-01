@@ -2,8 +2,8 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -364,19 +364,19 @@ func pluginFromRuntimeObject(obj runtime.Object) (*pluginsv0alpha1.Plugin, bool)
 // transient meta outage during Update doesn't cause stale cleanup to wipe
 // every child or dependency marker.
 func (h *pluginStorageHookProvider) stampDesiredRelations(ctx context.Context, plugin, previous *pluginsv0alpha1.Plugin) {
-	result, err := h.metaManager.GetMeta(ctx, meta.PluginRef{
+	res := h.metaManager.Resolve(ctx, meta.PluginRef{
 		ID:      plugin.Spec.Id,
 		Version: plugin.Spec.Version,
 	})
-	if err == nil {
+	if res.Outcome == meta.OutcomeFound {
 		if isAppPlugin(plugin) {
-			setAnnotation(plugin, appliedChildrenAnnotation, strings.Join(result.Meta.Children, ","))
+			setAnnotation(plugin, appliedChildrenAnnotation, strings.Join(res.Meta.Children, ","))
 		}
-		stampAppliedDependencies(plugin, previous, pluginDependencyIDs(result.Meta))
+		stampAppliedDependencies(plugin, previous, pluginDependencyIDs(res.Meta))
 		return
 	}
-	if !errors.Is(err, meta.ErrMetaNotFound) {
-		h.logger.WithContext(ctx).Warn("Failed to look up plugin relation metadata; preserving previous applied relation annotations", "error", err, "pluginId", plugin.Spec.Id)
+	if res.Outcome == meta.OutcomeFailed {
+		h.logger.WithContext(ctx).Warn("Failed to look up plugin relation metadata; preserving previous applied relation annotations", "error", res.Failure.Err, "pluginId", plugin.Spec.Id)
 	}
 	if previous == nil {
 		return
@@ -763,12 +763,7 @@ func dropDependencyParent(plugin *pluginsv0alpha1.Plugin, parentID string) {
 }
 
 func hasDependencyParent(plugin *pluginsv0alpha1.Plugin, parentID string) bool {
-	for _, existing := range parseDependencyParents(plugin.Annotations) {
-		if existing == parentID {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(parseDependencyParents(plugin.Annotations), parentID)
 }
 
 func setAnnotation(plugin *pluginsv0alpha1.Plugin, key, value string) {
@@ -870,11 +865,7 @@ func mergeStringMap(existing, overlay map[string]string) map[string]string {
 		return nil
 	}
 	out := make(map[string]string, len(existing)+len(overlay))
-	for k, v := range existing {
-		out[k] = v
-	}
-	for k, v := range overlay {
-		out[k] = v
-	}
+	maps.Copy(out, existing)
+	maps.Copy(out, overlay)
 	return out
 }

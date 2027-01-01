@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -124,7 +125,7 @@ func Run(ctx context.Context, op Operator, rt *Runtime, health Health, hostServi
 		return fmt.Errorf("setup %s: %w", op.Name, err)
 	}
 
-	supervised := append(hostServices[:len(hostServices):len(hostServices)], parts.Services...)
+	supervised := append(slices.Clip(hostServices), parts.Services...)
 	ctx, stop, err := supervision.Start(ctx, supervised...)
 	r := &readiness{ctx: ctx, health: health}
 	defer func() {

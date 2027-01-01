@@ -92,6 +92,11 @@ To create a variable, follow these steps:
 
    You can update the variable type by clicking **Change type** in the sidebar.
 
+1. (Optional) To share the variable with other dashboards, select **Folder** or **Global** under **Scope**.
+
+   The **Scope** option appears only if you have permission to create cross-dashboard variables.
+   For more information, refer to [Create cross-dashboard variables from a dashboard](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/variables/cross-dashboard-variables/#create-cross-dashboard-variables-from-a-dashboard).
+
 1. Enter a **Name** for the variable.
 1. (Optional) In the **Label** field, enter the display name for the variable drop-down list.
 

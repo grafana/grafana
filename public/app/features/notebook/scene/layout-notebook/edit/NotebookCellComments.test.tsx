@@ -50,6 +50,7 @@ function anAnchor(overrides: Partial<CommentsAnchor> = {}): CommentsAnchor {
     activate,
     release,
     setElement: jest.fn(),
+    setContent: jest.fn(),
     canWrite: true,
     targetPending: false,
     ...overrides,

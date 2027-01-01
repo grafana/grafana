@@ -2311,7 +2311,7 @@ func createV2DashboardWithSimpleTabs() *dashv2alpha1.Dashboard {
 							{
 								Kind: "TabsLayoutTab",
 								Spec: dashv2alpha1.DashboardTabsLayoutTabSpec{
-									Title: ptrString("Tab 1"),
+									Title: new("Tab 1"),
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
 										GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 											Kind: "GridLayout",
@@ -2328,7 +2328,7 @@ func createV2DashboardWithSimpleTabs() *dashv2alpha1.Dashboard {
 							{
 								Kind: "TabsLayoutTab",
 								Spec: dashv2alpha1.DashboardTabsLayoutTabSpec{
-									Title: ptrString("Tab 2"),
+									Title: new("Tab 2"),
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
 										GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 											Kind: "GridLayout",
@@ -2387,7 +2387,7 @@ func createV2DashboardWithRowsCollapsed() *dashv2alpha1.Dashboard {
 							{
 								Kind: "RowsLayoutRow",
 								Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-									Title:    ptrString("Row 1 (collapsed)"),
+									Title:    new("Row 1 (collapsed)"),
 									Collapse: &collapsed,
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 										GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
@@ -2405,7 +2405,7 @@ func createV2DashboardWithRowsCollapsed() *dashv2alpha1.Dashboard {
 							{
 								Kind: "RowsLayoutRow",
 								Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-									Title:    ptrString("Row 2 (collapsed)"),
+									Title:    new("Row 2 (collapsed)"),
 									Collapse: &collapsed,
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 										GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
@@ -2465,7 +2465,7 @@ func createV2DashboardWithRowsExpanded() *dashv2alpha1.Dashboard {
 							{
 								Kind: "RowsLayoutRow",
 								Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-									Title:    ptrString("Row 1 (expanded)"),
+									Title:    new("Row 1 (expanded)"),
 									Collapse: &expanded,
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 										GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
@@ -2483,7 +2483,7 @@ func createV2DashboardWithRowsExpanded() *dashv2alpha1.Dashboard {
 							{
 								Kind: "RowsLayoutRow",
 								Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-									Title:    ptrString("Row 2 (expanded)"),
+									Title:    new("Row 2 (expanded)"),
 									Collapse: &expanded,
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 										GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
@@ -2660,7 +2660,7 @@ func createV2DashboardWithTabsAndNestedRows() *dashv2alpha1.Dashboard {
 							{
 								Kind: "TabsLayoutTab",
 								Spec: dashv2alpha1.DashboardTabsLayoutTabSpec{
-									Title: ptrString("Tab 1"),
+									Title: new("Tab 1"),
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
 										RowsLayoutKind: &dashv2alpha1.DashboardRowsLayoutKind{
 											Kind: "RowsLayout",
@@ -2669,7 +2669,7 @@ func createV2DashboardWithTabsAndNestedRows() *dashv2alpha1.Dashboard {
 													{
 														Kind: "RowsLayoutRow",
 														Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-															Title: ptrString("Row 1"),
+															Title: new("Row 1"),
 															Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 																GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 																	Kind: "GridLayout",
@@ -2692,7 +2692,7 @@ func createV2DashboardWithTabsAndNestedRows() *dashv2alpha1.Dashboard {
 							{
 								Kind: "TabsLayoutTab",
 								Spec: dashv2alpha1.DashboardTabsLayoutTabSpec{
-									Title: ptrString("Tab 2"),
+									Title: new("Tab 2"),
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
 										RowsLayoutKind: &dashv2alpha1.DashboardRowsLayoutKind{
 											Kind: "RowsLayout",
@@ -2701,7 +2701,7 @@ func createV2DashboardWithTabsAndNestedRows() *dashv2alpha1.Dashboard {
 													{
 														Kind: "RowsLayoutRow",
 														Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-															Title: ptrString("Row 1"),
+															Title: new("Row 1"),
 															Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 																GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 																	Kind: "GridLayout",
@@ -2802,7 +2802,7 @@ func createV2DashboardWithRowsAndNestedTabs() *dashv2alpha1.Dashboard {
 							{
 								Kind: "RowsLayoutRow",
 								Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-									Title: ptrString("Row 1"),
+									Title: new("Row 1"),
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 										TabsLayoutKind: &dashv2alpha1.DashboardTabsLayoutKind{
 											Kind: "TabsLayout",
@@ -2811,7 +2811,7 @@ func createV2DashboardWithRowsAndNestedTabs() *dashv2alpha1.Dashboard {
 													{
 														Kind: "TabsLayoutTab",
 														Spec: dashv2alpha1.DashboardTabsLayoutTabSpec{
-															Title: ptrString("Tab A"),
+															Title: new("Tab A"),
 															Layout: dashv2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
 																GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 																	Kind: "GridLayout",
@@ -2834,7 +2834,7 @@ func createV2DashboardWithRowsAndNestedTabs() *dashv2alpha1.Dashboard {
 							{
 								Kind: "RowsLayoutRow",
 								Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-									Title: ptrString("Row 2"),
+									Title: new("Row 2"),
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 										TabsLayoutKind: &dashv2alpha1.DashboardTabsLayoutKind{
 											Kind: "TabsLayout",
@@ -2843,7 +2843,7 @@ func createV2DashboardWithRowsAndNestedTabs() *dashv2alpha1.Dashboard {
 													{
 														Kind: "TabsLayoutTab",
 														Spec: dashv2alpha1.DashboardTabsLayoutTabSpec{
-															Title: ptrString("Tab A"),
+															Title: new("Tab A"),
 															Layout: dashv2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
 																GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 																	Kind: "GridLayout",
@@ -2905,7 +2905,7 @@ func createV2ComplexNestedDashboard() *dashv2alpha1.Dashboard {
 							{
 								Kind: "TabsLayoutTab",
 								Spec: dashv2alpha1.DashboardTabsLayoutTabSpec{
-									Title: ptrString("Tab 1"),
+									Title: new("Tab 1"),
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
 										RowsLayoutKind: &dashv2alpha1.DashboardRowsLayoutKind{
 											Kind: "RowsLayout",
@@ -2914,7 +2914,7 @@ func createV2ComplexNestedDashboard() *dashv2alpha1.Dashboard {
 													{
 														Kind: "RowsLayoutRow",
 														Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-															Title: ptrString("Row 1"),
+															Title: new("Row 1"),
 															Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 																GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 																	Kind: "GridLayout",
@@ -2931,7 +2931,7 @@ func createV2ComplexNestedDashboard() *dashv2alpha1.Dashboard {
 													{
 														Kind: "RowsLayoutRow",
 														Spec: dashv2alpha1.DashboardRowsLayoutRowSpec{
-															Title: ptrString("Row 2"),
+															Title: new("Row 2"),
 															Layout: dashv2alpha1.DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind{
 																GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 																	Kind: "GridLayout",
@@ -2954,7 +2954,7 @@ func createV2ComplexNestedDashboard() *dashv2alpha1.Dashboard {
 							{
 								Kind: "TabsLayoutTab",
 								Spec: dashv2alpha1.DashboardTabsLayoutTabSpec{
-									Title: ptrString("Tab 2"),
+									Title: new("Tab 2"),
 									Layout: dashv2alpha1.DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind{
 										GridLayoutKind: &dashv2alpha1.DashboardGridLayoutKind{
 											Kind: "GridLayout",
@@ -3056,9 +3056,4 @@ func createV0V1MixedAllTypes() map[string]interface{} {
 	}
 
 	return map[string]interface{}{"panels": panels}
-}
-
-// ptrString is a helper to create a pointer to a string
-func ptrString(s string) *string {
-	return &s
 }

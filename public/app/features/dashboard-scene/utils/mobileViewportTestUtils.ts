@@ -1,5 +1,5 @@
 /**
- * Viewport helpers for tests of the mobile edit deprecation (`grafana.mobileEditDeprecation`).
+ * Viewport helpers for tests of the mobile edit deprecation.
  *
  * Side effect: importing this module registers a file-wide `afterEach` that restores the test
  * environment's default viewport, so a viewport set in one test never leaks into the next and tests

@@ -3,6 +3,7 @@ package testutils
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
@@ -11,6 +12,7 @@ import (
 
 // A mock of AWS secrets manager, used for testing.
 type ModelAWSSecretsManager struct {
+	mu             sync.RWMutex
 	secrets        map[string]entry
 	alreadyDeleted map[string]bool
 }
@@ -33,6 +35,9 @@ func (m *ModelAWSSecretsManager) Store(ctx context.Context, cfg secretv1beta1.Ke
 	}
 
 	versionID := buildVersionID(namespace, name, version)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	if e, ok := m.secrets[versionID]; ok {
 		// Ignore duplicated requests
 		if e.exposedValueOrRef == exposedValueOrRef {
@@ -55,6 +60,9 @@ func (m *ModelAWSSecretsManager) Store(ctx context.Context, cfg secretv1beta1.Ke
 
 // Used to simulate the creation of secrets in the 3rd party secret store
 func (m *ModelAWSSecretsManager) Create(name, value string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
 	m.secrets[name] = entry{
 		exposedValueOrRef: value,
 		externalID:        fmt.Sprintf("external_id_%+v", value),
@@ -63,8 +71,10 @@ func (m *ModelAWSSecretsManager) Create(name, value string) {
 
 func (m *ModelAWSSecretsManager) Expose(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, name string, version int64) (exposedValue secretv1beta1.ExposedSecureValue, err error) {
 	versionID := buildVersionID(namespace, name, version)
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 
-	if m.deleted(versionID) {
+	if m.alreadyDeleted[versionID] {
 		return "", fmt.Errorf("InvalidRequestException: You can't perform this operation on the secret because it was marked for deletion")
 	}
 
@@ -77,7 +87,10 @@ func (m *ModelAWSSecretsManager) Expose(ctx context.Context, cfg secretv1beta1.K
 }
 
 // TODO: this could be namespaced to make it more realistic
-func (m *ModelAWSSecretsManager) RetrieveReference(ctx context.Context, _ secretv1beta1.KeeperConfig, ref string) (secretv1beta1.ExposedSecureValue, error) {
+func (m *ModelAWSSecretsManager) RetrieveReference(ctx context.Context, _ secretv1beta1.KeeperConfig, namespace xkube.Namespace, ref string) (secretv1beta1.ExposedSecureValue, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
 	entry, ok := m.secrets[ref]
 	if !ok {
 		return "", fmt.Errorf("ResourceNotFoundException: Secrets Manager can't find the specified secret")
@@ -87,32 +100,21 @@ func (m *ModelAWSSecretsManager) RetrieveReference(ctx context.Context, _ secret
 
 func (m *ModelAWSSecretsManager) Delete(ctx context.Context, cfg secretv1beta1.KeeperConfig, namespace xkube.Namespace, name string, version int64) (err error) {
 	versionID := buildVersionID(namespace, name, version)
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
 	// Deleting a secret that existed at some point is idempotent
-	if m.deleted(versionID) {
+	if m.alreadyDeleted[versionID] {
 		return nil
 	}
 
 	// If the secret is being deleted for the first time
-	if m.exists(versionID) {
-		m.delete(versionID)
+	if _, ok := m.secrets[versionID]; ok {
+		m.alreadyDeleted[versionID] = true
+		delete(m.secrets, versionID)
 	}
 
 	return nil
-}
-
-func (m *ModelAWSSecretsManager) deleted(versionID string) bool {
-	return m.alreadyDeleted[versionID]
-}
-
-func (m *ModelAWSSecretsManager) exists(versionID string) bool {
-	_, ok := m.secrets[versionID]
-	return ok
-}
-
-func (m *ModelAWSSecretsManager) delete(versionID string) {
-	m.alreadyDeleted[versionID] = true
-	delete(m.secrets, versionID)
 }
 
 func buildVersionID(namespace xkube.Namespace, name string, version int64) string {

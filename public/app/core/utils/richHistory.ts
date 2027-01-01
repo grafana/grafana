@@ -20,7 +20,11 @@ import {
   type RichHistoryStorageWarningDetails,
 } from '../history/RichHistoryStorage';
 import { createRetentionPeriodBoundary } from '../history/richHistoryLocalStorageUtils';
-import { getLocalRichHistoryStorage, getRichHistoryStorage } from '../history/richHistoryStorageProvider';
+import {
+  getLocalRichHistoryStorage,
+  getRichHistoryStorage,
+  supportedFeatures,
+} from '../history/richHistoryStorageProvider';
 import { notifyApp } from '../reducers/appNotification';
 import { contextSrv } from '../services/context_srv';
 
@@ -211,6 +215,14 @@ export const createUrlFromRichHistory = (query: RichHistoryQuery) => {
   const url = urlUtil.renderUrl(`${baseUrl}/explore`, { left: serializedState });
   return url;
 };
+
+export const getSortOrderOptions = () =>
+  [
+    { label: t('explore.rich-history.newest-first', 'Newest first'), value: SortOrder.Descending },
+    { label: t('explore.rich-history.oldest-first', 'Oldest first'), value: SortOrder.Ascending },
+    { label: t('explore.rich-history.datasource-a-z', 'Data source A-Z'), value: SortOrder.DatasourceAZ },
+    { label: t('explore.rich-history.datasource-z-a', 'Data source Z-A'), value: SortOrder.DatasourceZA },
+  ].filter((option) => supportedFeatures().availableFilters.includes(option.value));
 
 /* Needed for slider in Rich history to map numerical values to meaningful strings */
 export const mapNumbertoTimeInSlider = (num: number) => {

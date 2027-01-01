@@ -4413,17 +4413,15 @@ export type PatchLibraryElementCommand = {
   folderId?: number;
   /** UID of the folder where the library element is stored. */
   folderUid?: string;
-  /** Kind of element to create, Use 1 for library panels or 2 for c.
-    Description:
-    - 1 - library panels */
-  kind?: 1;
+  /** Kind of library element to update. Use 1 for a library panel. */
+  kind: 1;
   /** The JSON model for the library element. */
   model?: any;
   /** Name of the library element. */
   name?: string;
   uid?: string;
-  /** Version of the library element you are updating. */
-  version?: number;
+  /** Current version of the library element. Use result.version from GET /api/library-elements/{uid}. */
+  version: number;
 };
 export type LibraryElementConnectionDtoIsTheFrontendDtoForElementConnections = {
   connectionId?: number;

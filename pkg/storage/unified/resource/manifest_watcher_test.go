@@ -225,12 +225,15 @@ func TestManifestWatcher_AllSourcesFailKeepsPreviousSet(t *testing.T) {
 	require.Equal(t, float64(1), testutil.ToFloat64(w.metrics.polls.WithLabelValues("error")))
 }
 
-// Discovery names manifests by group and leaves out Operator and
-// ExtraPermissions; moving between sources with the same search content must
-// not publish, or every flap would force a reindex.
+// Discovery names manifests by group and leaves out Operator and access;
+// moving between sources with the same search content must not publish, or
+// every flap would force a reindex.
 func TestManifestWatcher_SwitchingSourcesDoesNotRepublish(t *testing.T) {
 	withOperator := func(o *unstructured.Unstructured) *unstructured.Unstructured {
-		o.Object["spec"].(map[string]interface{})["operator"] = map[string]interface{}{"url": "https://operator"}
+		spec := o.Object["spec"].(map[string]interface{})
+		spec["operator"] = map[string]interface{}{"url": "https://operator"}
+		spec["roles"] = map[string]interface{}{"reader": map[string]interface{}{"title": "Reader"}}
+		spec["roleBindings"] = map[string]interface{}{"viewer": []interface{}{"reader"}}
 		return o
 	}
 	discoveryUp := false

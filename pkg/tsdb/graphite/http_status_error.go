@@ -21,8 +21,7 @@ func (e *httpStatusError) Error() string { return e.err.Error() }
 func (e *httpStatusError) Unwrap() error { return e.err }
 
 func dataResponseFromError(err error) backend.DataResponse {
-	var statusErr *httpStatusError
-	if errors.As(err, &statusErr) {
+	if statusErr, ok := errors.AsType[*httpStatusError](err); ok {
 		return backend.ErrDataResponseWithSource(statusErr.status, statusErr.source, statusErr.err.Error())
 	}
 	return backend.ErrorResponseWithErrorSource(err)

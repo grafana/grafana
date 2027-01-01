@@ -186,6 +186,10 @@ func (ss *SqlStore) GetPrunableProvisionedDataSources(ctx context.Context) ([]*d
 	})
 }
 
+type dataSourceScopeMappingsChanged struct {
+	orgID int64
+}
+
 // DeleteDataSource removes a datasource by org_id as well as either uid (preferred), id, or name
 // and is added to the bus. It also removes permissions related to the datasource.
 func (ss *SqlStore) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteDataSourceCommand) error {
@@ -205,6 +209,9 @@ func (ss *SqlStore) DeleteDataSource(ctx context.Context, cmd *datasources.Delet
 			}
 
 			cmd.DeletedDatasourcesCount, _ = result.RowsAffected()
+			if cmd.DeletedDatasourcesCount > 0 {
+				sess.PublishAfterCommit(&dataSourceScopeMappingsChanged{orgID: cmd.OrgID})
+			}
 		}
 
 		if cmd.UpdateSecretFn != nil {
@@ -333,6 +340,7 @@ func (ss *SqlStore) AddDataSource(ctx context.Context, cmd *datasources.AddDataS
 			}
 			return err
 		}
+		sess.PublishAfterCommit(&dataSourceScopeMappingsChanged{orgID: cmd.OrgID})
 		if err := updateIsDefaultFlag(ds, sess); err != nil {
 			return err
 		}
@@ -441,6 +449,7 @@ func (ss *SqlStore) UpdateDataSource(ctx context.Context, cmd *datasources.Updat
 		if affected == 0 {
 			return datasources.ErrDataSourceUpdatingOldVersion
 		}
+		sess.PublishAfterCommit(&dataSourceScopeMappingsChanged{orgID: cmd.OrgID})
 
 		err = updateIsDefaultFlag(ds, sess)
 

@@ -254,7 +254,7 @@ func (r *GrafanaRouter) mergeCustomAPIManifests(ctx context.Context, docs *manif
 		}
 	}
 	all := append(slices.Clone(docs.backends), extra...)
-	merged, _ := buildManifestDocsFrom(ctx, sortedManifestBackends(all), r.builtinManifests, cache)
+	merged, _ := buildManifestDocsFrom(ctx, sortedManifestBackends(all), r.builtinGroups, cache)
 	merged.internal = docs.internal
 	return merged
 }

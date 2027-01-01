@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -468,7 +469,8 @@ func TestExtractFilesSymlinkDepth(t *testing.T) {
 			{name: pluginID + "/plugin.json", body: `{"id":"depth-test","type":"panel","name":"Depth","info":{"version":"1.0.0"}}`, mode: 0o644},
 			{name: pluginID + "/target.txt", body: "END", mode: 0o644},
 		}
-		for i := 0; i < links; i++ {
+		entries = slices.Grow(entries, links) // prealloc linter
+		for i := range links {
 			target := "target.txt"
 			if i < links-1 {
 				target = fmt.Sprintf("link-%02d", i+1)

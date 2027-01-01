@@ -86,6 +86,13 @@ describe('Render', () => {
     expect(document.title).toBe('pageNav title - Child1 - Section name - Grafana');
   });
 
+  it('can use a different label in the browser tab title', () => {
+    const { context } = setup({ navId: 'child1', pageNav, browserTitle: 'Browser-only label' });
+    expect(document.title).toBe('Browser-only label - Child1 - Section name - Grafana');
+    expect(context.chrome.state.getValue().pageNav).toBe(pageNav);
+    expect(screen.getByRole('heading', { name: 'pageNav title' })).toBeInTheDocument();
+  });
+
   it('should not include hideFromBreadcrumb nodes in title', async () => {
     pageNav.children![0].hideFromBreadcrumbs = true;
     setup({ navId: 'child1', pageNav });

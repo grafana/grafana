@@ -3,11 +3,13 @@ import { useState } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
+import { logWarning } from '@grafana/runtime';
 import { Button, Checkbox, TextArea, Stack, Alert, Box, Field } from '@grafana/ui';
 import { LabelKeyLifecycle } from 'app/features/apiserver/types';
 import { type SaveDashboardOptions } from 'app/features/dashboard/components/SaveDashboard/types';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { DashboardInteractions } from '../utils/interactions';
 import { writePredefinedVariableValues } from '../utils/persistUseCrossDashboardVariables';
 
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
@@ -47,6 +49,7 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
 
   const onSave = async (overwrite: boolean, publish = false) => {
     setPublishIntent(publish);
+    const publishesDraft = publish && dashboard.isDraft();
     const restorePredefinedValues = drawer.state.saveVariables ? writePredefinedVariableValues(dashboard) : undefined;
     // Re-merge annotations at save time so denylist edits after the form mounted still persist.
     const latestK8s = dashboard.serializer.getK8SMetadata();
@@ -69,6 +72,14 @@ export function SaveDashboardForm({ dashboard, drawer, changeInfo }: Props) {
       if (publish) {
         // The save response carries no labels, so update the open dashboard to match what was stored
         dashboard.setK8sLabels(omit(dashboard.state.meta.k8s?.labels ?? {}, LabelKeyLifecycle));
+      }
+      if (publishesDraft) {
+        // Reporting must not stop a save that went through from closing the drawer
+        try {
+          DashboardInteractions.draftPublished({ dashboardUid: result.uid, publishedFrom: 'save_drawer' });
+        } catch (error) {
+          logWarning('Failed to report draft published', { error: String(error) });
+        }
       }
       dashboard.closeModal();
       drawer.state.onSaveSuccess?.();

@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import clsx from 'clsx';
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import * as React from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
@@ -102,8 +102,8 @@ export const VizTooltipRow = ({
   const [copiedText, setCopiedText] = useState<Record<string, string> | null>(null);
   const [showCopySuccess, setShowCopySuccess] = useState(false);
 
-  const labelRef = useRef<null | HTMLDivElement>(null);
-  const valueRef = useRef<null | HTMLDivElement>(null);
+  const [labelElement, setLabelElement] = useState<HTMLDivElement | null>(null);
+  const [valueElement, setValueElement] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let timeoutId: ReturnType<typeof setTimeout>;
@@ -137,7 +137,7 @@ export const VizTooltipRow = ({
   const fallbackCopyToClipboard = (text: string, type: LabelValueTypes) => {
     // Use a fallback method for browsers/contexts that don't support the Clipboard API.
     const textarea = document.createElement('textarea');
-    labelRef.current?.appendChild(textarea);
+    labelElement?.appendChild(textarea);
     textarea.value = text;
     textarea.focus();
     textarea.select();
@@ -189,7 +189,7 @@ export const VizTooltipRow = ({
               <Tooltip content={label} interactive={false} show={showLabelTooltip}>
                 <div className={styles.labelTooltipTarget}>
                   {showCopySuccess && copiedText?.label && (
-                    <InlineToast placement="top" referenceElement={labelRef.current}>
+                    <InlineToast placement="top" referenceElement={labelElement}>
                       {SUCCESSFULLY_COPIED_TEXT}
                     </InlineToast>
                   )}
@@ -199,7 +199,7 @@ export const VizTooltipRow = ({
                     onMouseEnter={onMouseEnterLabel}
                     onMouseLeave={onMouseLeaveLabel}
                     onClick={() => copyToClipboard(label, LabelValueTypes.label)}
-                    ref={labelRef}
+                    ref={setLabelElement}
                   >
                     {label}
                   </div>
@@ -228,7 +228,7 @@ export const VizTooltipRow = ({
         ) : (
           <>
             {showCopySuccess && copiedText?.value && (
-              <InlineToast placement="top" referenceElement={valueRef.current}>
+              <InlineToast placement="top" referenceElement={valueElement}>
                 {SUCCESSFULLY_COPIED_TEXT}
               </InlineToast>
             )}
@@ -237,7 +237,7 @@ export const VizTooltipRow = ({
               className={clsx(styles.value, CAN_COPY ? styles.copy : '')}
               style={innerValueScrollStyle}
               onClick={() => copyToClipboard(copyText ? copyText.toString() : '', LabelValueTypes.value)}
-              ref={valueRef}
+              ref={setValueElement}
             >
               {value}
               {deltaNode}

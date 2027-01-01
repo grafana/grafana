@@ -9,6 +9,8 @@ import {
   trackFolderBulkActionsUnpauseSuccess,
 } from '../../Analytics';
 import { stringifyErrorLike } from '../../utils/misc';
+import { notifyRuleQualityRejection } from '../../utils/ruleQualityRejection';
+
 interface Props {
   folderUID: string;
   action: 'pause' | 'unpause';
@@ -32,6 +34,9 @@ export function PauseUnpauseActionMenuItem({ folderUID, executeAction, isLoading
       trackActionSuccess();
     } catch (error) {
       trackActionFail();
+      if (notifyRuleQualityRejection(notifyApp, error)) {
+        return;
+      }
       notifyApp.error(
         t('alerting.folder-bulk-actions.error', 'Failed to execute action for folder: {{error}}', {
           error: stringifyErrorLike(error),

@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	alertingmodels "github.com/grafana/alerting/models"
+	alertingNotify "github.com/grafana/alerting/notify"
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/stretchr/testify/require"
 
@@ -426,6 +427,17 @@ func TestRoutePostTestTemplates(t *testing.T) {
 		response := sut.RoutePostTestTemplates(rc, apimodels.TestTemplatesConfigBodyParams{})
 		require.Equal(tt, 200, response.Status())
 	})
+}
+
+func TestNewTestTemplateResult_Warnings(t *testing.T) {
+	res := newTestTemplateResult(&notifier.TestTemplatesResults{
+		Results:  []alertingNotify.TestTemplatesResult{{Name: "link", Text: "http://localhost:3000//alerting/list"}},
+		Warnings: []alertingNotify.TestTemplatesWarning{{Name: "link", Message: "double slash"}},
+	})
+	require.Equal(t, []apimodels.TestTemplatesWarning{{Name: "link", Message: "double slash"}}, res.Warnings)
+	require.Len(t, res.Results, 1)
+
+	require.Empty(t, newTestTemplateResult(&notifier.TestTemplatesResults{}).Warnings)
 }
 
 func TestRouteGetReceivers_FiltersByReceiverReadPermission(t *testing.T) {

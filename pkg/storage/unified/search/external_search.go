@@ -2,7 +2,9 @@ package search
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"time"
 
@@ -27,7 +29,7 @@ func newExternalSearchBackend(bleve resource.SearchBackend, address string, regi
 	client := openfeature.NewDefaultClient()
 	return &routedSearchBackend{
 		SearchBackend: bleve,
-		engine:        enginepb.NewSearchEngineClient(conn),
+		engine:        enginepb.NewSearchEngineClient(searchEngineConn{conn}),
 		registry:      registry,
 		postRank:      postRank,
 		metrics:       metrics,
@@ -39,4 +41,33 @@ func newExternalSearchBackend(bleve resource.SearchBackend, address string, regi
 		},
 		closeRemote: func() { _ = conn.Close() },
 	}, nil
+}
+
+type searchEngineConn struct{ grpc.ClientConnInterface }
+
+func (c searchEngineConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	stream, err := c.ClientConnInterface.NewStream(ctx, desc, method, opts...)
+	if err != nil || method != enginepb.SearchEngine_ListDocumentRefs_FullMethodName {
+		return stream, err
+	}
+	return documentRefsClientStream{stream}, nil
+}
+
+// A send-side EOF is not the final RPC status. Keep the stream open so Recv
+// can see Unimplemented on older adapters and report other failures normally.
+type documentRefsClientStream struct{ grpc.ClientStream }
+
+func (s documentRefsClientStream) SendMsg(msg any) error {
+	return deferDocumentRefsStatus(s.ClientStream.SendMsg(msg))
+}
+
+func (s documentRefsClientStream) CloseSend() error {
+	return deferDocumentRefsStatus(s.ClientStream.CloseSend())
+}
+
+func deferDocumentRefsStatus(err error) error {
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
 }

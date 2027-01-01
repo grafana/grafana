@@ -512,6 +512,71 @@ func repairServer(t *testing.T, storage StorageBackend, refs map[schema.GroupRes
 	return globalTestServer(t, storage, search), idx
 }
 
+func TestExternalIndexAppliesVerifiedUpdatesDespiteReadFailure(t *testing.T) {
+	key := dashboardType("ns")
+	storage := &reconcileStorage{
+		multiTypeStorage: multiTypeStorage{
+			live:   map[NamespacedResource][]string{key: {"moved", "healthy"}},
+			broken: map[string]bool{"moved": true},
+		},
+		readErrors: map[string]*resourcepb.ErrorResult{"unreadable": NewServiceUnavailableError("storage unavailable")},
+	}
+	server := globalTestServer(t, storage, &mockSearchBackend{})
+	info := server.builders.lookup[key.Group][key.Resource]
+	builder := StandardDocumentBuilder(nil)
+	info.Builder = nil
+	var loads int
+	info.Namespaced = func(context.Context, string, BlobSupport) (DocumentBuilder, error) {
+		loads++
+		if loads == 1 {
+			return nil, errors.New("datasource lookup temporarily unavailable")
+		}
+		return builder, nil
+	}
+	server.builders.lookup[key.Group][key.Resource] = info
+
+	synctest.Test(t, func(t *testing.T) {
+		index := &MockResourceIndex{}
+		retry, err := server.applyExternalIndexUpdates(t.Context(), index, key, []string{"moved", "unreadable", "healthy"})
+		require.NoError(t, err)
+		require.Equal(t, 2, loads)
+		require.Equal(t, []string{"moved", "unreadable"}, retry)
+		require.Len(t, index.bulkItems, 2)
+		require.Equal(t, ActionDelete, index.bulkItems[0].Action)
+		require.Equal(t, "moved", index.bulkItems[0].Key.Name)
+		require.Equal(t, ActionIndex, index.bulkItems[1].Action)
+		require.Equal(t, "healthy", index.bulkItems[1].Doc.Key.Name)
+	})
+}
+
+func TestExternalIndexRemovesStaleHitsWhenBuilderCannotLoad(t *testing.T) {
+	key := dashboardType("ns")
+	storage := &reconcileStorage{multiTypeStorage: multiTypeStorage{
+		live: map[NamespacedResource][]string{key: {"moved"}},
+	}}
+	server := globalTestServer(t, storage, &mockSearchBackend{})
+	info := server.builders.lookup[key.Group][key.Resource]
+	info.Builder = nil
+	info.Namespaced = func(context.Context, string, BlobSupport) (DocumentBuilder, error) {
+		return nil, errors.New("datasource lookup unavailable")
+	}
+	server.builders.lookup[key.Group][key.Resource] = info
+
+	synctest.Test(t, func(t *testing.T) {
+		index := &MockResourceIndex{}
+		names := []string{"deleted", "moved"}
+		retry, err := server.applyExternalIndexUpdates(t.Context(), index, key, names)
+		require.NoError(t, err)
+		require.Equal(t, names, storage.read, "builder failure must not skip the storage reads")
+		require.Equal(t, []string{"moved"}, retry, "only the live resource needs a retry")
+		require.Len(t, index.bulkItems, len(names))
+		for i, item := range index.bulkItems {
+			require.Equal(t, ActionDelete, item.Action)
+			require.Equal(t, names[i], item.Key.Name)
+		}
+	})
+}
+
 type stalledIndexBlob struct{ BlobSupport }
 
 func (stalledIndexBlob) GetResourceBlob(ctx context.Context, _ *resourcepb.ResourceKey, _ *utils.BlobInfo, _ bool) (*resourcepb.GetBlobResponse, error) {

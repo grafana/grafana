@@ -250,6 +250,7 @@ func (f *clientFactory) supportedResources(ctx context.Context) ([]SupportedReso
 // ResourceClients provides access to clients within a namespace
 //
 //go:generate mockery --name ResourceClients --structname MockResourceClients --inpackage --filename clients_mock.go --with-expecter
+//go:generate mockery --srcpkg k8s.io/client-go/dynamic --name ResourceInterface --structname MockDynamicResourceInterface --output . --outpkg resources --filename dynamic_resource_interface_mock.go --with-expecter
 type ResourceClients interface {
 	ForKind(ctx context.Context, gvk schema.GroupVersionKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error)
 	ForResource(ctx context.Context, gvr schema.GroupVersionResource) (dynamic.ResourceInterface, schema.GroupVersionKind, error)

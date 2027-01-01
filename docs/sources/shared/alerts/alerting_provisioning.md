@@ -324,6 +324,8 @@ Content-Type: application/json
 
 The contact point endpoints support only v1 integrations. `GET` requests omit integrations that use another version. `PUT` and `DELETE` requests for those integrations return `404 Not Found`.
 
+Promoting an imported Alertmanager configuration merges it permanently into your Grafana configuration. It doesn't convert Legacy integrations (v0) to v1. Use the [Alert notifications HTTP API](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/developer-resources/api-reference/http-api/alert-notifications/#receivers-contact-points) to access them, even after promotion.
+
 | Method | URI                                        | Name                                                              | Summary                                                |
 | ------ | ------------------------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------ |
 | DELETE | /api/v1/provisioning/contact-points/:uid   | [route delete contactpoints](#route-delete-contactpoints)         | Delete a contact point.                                |

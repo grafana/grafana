@@ -84,7 +84,7 @@ func authorizeRemoteRequest(ctx context.Context, req *authzv1.LegacyGetUserPermi
 	if !ok {
 		return types.NamespaceInfo{}, status.Error(codes.Unauthenticated, "authenticated caller required")
 	}
-	if !authzlib.CheckServicePermissions(caller, "authz.grafana.app", "userpermissions", "get").Allowed {
+	if !authzlib.CheckServicePermissions(caller, "authz.grafana.app", "userpermissions", "", "get").Allowed {
 		return types.NamespaceInfo{}, status.Error(codes.PermissionDenied, "user permissions request denied")
 	}
 	if req == nil || req.Identity == nil {
@@ -120,6 +120,12 @@ func authorizeRemoteRequest(ctx context.Context, req *authzv1.LegacyGetUserPermi
 			return types.NamespaceInfo{}, status.Error(codes.InvalidArgument, "user identity requires UID")
 		}
 	case types.TypeAnonymous:
+	case types.TypeRenderService:
+		// LegacyCheck evaluates render service identities only inside an organization.
+		if req.GlobalOrg || req.NoOrgMembership {
+			return types.NamespaceInfo{}, status.Errorf(codes.InvalidArgument,
+				"render service identity requires an organization (global_org=%t, no_org_membership=%t)", req.GlobalOrg, req.NoOrgMembership)
+		}
 	default:
 		return types.NamespaceInfo{}, status.Error(codes.InvalidArgument, "unsupported legacy identity type")
 	}

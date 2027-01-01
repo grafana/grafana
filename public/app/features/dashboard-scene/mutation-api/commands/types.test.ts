@@ -1,6 +1,5 @@
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 
 import { DashboardScene } from '../../scene/DashboardScene';
@@ -24,12 +23,10 @@ function setup() {
 afterEach(() => {
   cleanUpPreviousScene();
   cleanUpPreviousScene = () => {};
-  setTestFlags({});
 });
 
 describe('requiresEdit, blocked on mobile', () => {
   it('rejects ENTER_EDIT_MODE with a descriptive error and does not enter edit mode', async () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true });
     setMobileViewport();
     const { scene, client } = setup();
 
@@ -45,19 +42,8 @@ describe('requiresEdit, blocked on mobile', () => {
     expect(scene.state.isEditing).toBeFalsy();
   });
 
-  it('still allows ENTER_EDIT_MODE when the toggle is on but the viewport is not mobile-sized', async () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true });
+  it('still allows ENTER_EDIT_MODE when the viewport is not mobile-sized', async () => {
     setDesktopViewport();
-    const { scene, client } = setup();
-
-    const result = await client.execute({ type: 'ENTER_EDIT_MODE', payload: {} });
-
-    expect(result.success).toBe(true);
-    expect(scene.state.isEditing).toBe(true);
-  });
-
-  it('still allows ENTER_EDIT_MODE on a mobile-sized viewport when the toggle is off', async () => {
-    setMobileViewport();
     const { scene, client } = setup();
 
     const result = await client.execute({ type: 'ENTER_EDIT_MODE', payload: {} });

@@ -39,7 +39,7 @@ import {
   withLokiInfiniteScrollBound,
 } from 'app/features/logs/components/infiniteScrollUtils';
 import { LogLineContext } from 'app/features/logs/components/panel/LogLineContext';
-import { LogList } from 'app/features/logs/components/panel/LogList';
+import { LogList, type LogListOptions } from 'app/features/logs/components/panel/LogList';
 import { getLogsPanelState } from 'app/features/logs/components/panel/panelState/getLogsPanelState';
 import { isMissingStringField, isMissingTimeField } from 'app/features/logs/utils';
 import { combineResponses } from 'app/features/loki-helpers/mergeResponses';
@@ -320,9 +320,9 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
 
   const onPermalinkClick = useCallback(
     async (row: LogRowModel) => {
-      return await copyDashboardUrl(row, logRows, panelData.timeRange);
+      return await copyDashboardUrl(row, logRows, panelData.timeRange, sortOrder);
     },
-    [panelData.timeRange, logRows]
+    [panelData.timeRange, logRows, sortOrder]
   );
 
   useEffect(() => {
@@ -402,6 +402,23 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     }
   }, [options.displayedFields]);
 
+  const handleLogOptionsChange = useCallback(
+    (option: LogListOptions, value: string | boolean | string[]) => {
+      if (isOnLogOptionsChange(onLogOptionsChange)) {
+        onLogOptionsChange(option, value);
+      }
+      if (app !== CoreApp.PanelEditor) {
+        return;
+      }
+      if (option === 'showTime' && typeof value === 'boolean') {
+        onOptionsChange({ ...options, showTime: value });
+      } else if (option === 'timestampResolution' && (value === 'ms' || value === 'ns')) {
+        onOptionsChange({ ...options, showTime: true, timestampResolution: value });
+      }
+    },
+    [app, onLogOptionsChange, onOptionsChange, options]
+  );
+
   const loadMoreLogs = useCallback(
     async (scrollRange: InfiniteScrollTimeRange) => {
       if (!data.request || loadingRef.current) {
@@ -475,6 +492,15 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     ? options.setDisplayedFields
     : setDisplayedFields;
 
+  // The wrapper changes identity with `options`, which re-triggers effects in the list context,
+  // so outside the panel editor the caller's callback is passed through untouched.
+  const logOptionsChangeHandler =
+    app === CoreApp.PanelEditor
+      ? handleLogOptionsChange
+      : isOnLogOptionsChange(onLogOptionsChange)
+        ? onLogOptionsChange
+        : undefined;
+
   const detailsMode = detailsModeProp ? detailsModeProp : app === CoreApp.Dashboard ? 'inline' : undefined;
 
   return (
@@ -538,7 +564,7 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
             onClickShowField={displayedFields !== undefined ? onClickShowField : undefined}
             onClickHideField={displayedFields !== undefined ? onClickHideField : undefined}
             onLogLineHover={onLogRowHover}
-            onLogOptionsChange={isOnLogOptionsChange(onLogOptionsChange) ? onLogOptionsChange : undefined}
+            onLogOptionsChange={logOptionsChangeHandler}
             onOpenContext={onOpenContext}
             onPermalinkClick={showPermaLink() ? onPermalinkClick : undefined}
             permalinkedLogId={getLogsPanelState()?.logs?.id ?? undefined}
@@ -576,7 +602,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
 });
 
-async function copyDashboardUrl(row: LogRowModel, rows: LogRowModel[], timeRange: TimeRange) {
+async function copyDashboardUrl(row: LogRowModel, rows: LogRowModel[], timeRange: TimeRange, sortOrder: LogsSortOrder) {
   if (row.rowId === undefined || !row.dataFrame.refId) {
     return;
   }
@@ -588,10 +614,15 @@ async function copyDashboardUrl(row: LogRowModel, rows: LogRowModel[], timeRange
   const currentURL = new URL(window.location.href);
 
   currentURL.searchParams.set('panelState', JSON.stringify(panelState));
-  const range = getLogsPermalinkRange(row, rows, {
-    from: toUtc(timeRange.from).valueOf(),
-    to: toUtc(timeRange.to).valueOf(),
-  });
+  const range = getLogsPermalinkRange(
+    row,
+    rows,
+    {
+      from: toUtc(timeRange.from).valueOf(),
+      to: toUtc(timeRange.to).valueOf(),
+    },
+    sortOrder
+  );
   currentURL.searchParams.set('from', range.from.toString());
   currentURL.searchParams.set('to', range.to.toString());
 

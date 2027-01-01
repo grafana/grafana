@@ -195,7 +195,6 @@ function prepAlignedFrame(props: Readonly<GraphNGProps>) {
     alignedFrameFinal = {
       ...alignedFrameFinal,
       fields: nonHiddenFields,
-      length: nonHiddenFields.length,
     };
   }
 

@@ -1,4 +1,5 @@
 import { type PluginError, renderMarkdown } from '@grafana/data';
+import { type Manifest } from '@grafana/plugin-docs-parser';
 import { config, getBackendSrv, isFetchError } from '@grafana/runtime';
 import {
   assertPluginIdFormat,
@@ -71,6 +72,31 @@ export async function getPluginDetails(id: string): Promise<CatalogPluginDetails
     signature: local?.signature,
     screenshots: remote?.json?.info.screenshots || local?.info.screenshots,
   };
+}
+
+export interface DocsManifest {
+  assetBaseUrl: string;
+  manifest: Manifest;
+}
+
+export async function getDocsManifest(id: string, version: string): Promise<DocsManifest | null> {
+  assertPluginIdFormat(id);
+
+  try {
+    const response: { cdnDocsBaseUrl: string; manifest: Manifest } = await getBackendSrv().get(
+      `${GCOM_API_ROOT}/plugins/${id}/versions/${encodeURIComponent(version)}/docs/manifest`,
+      undefined,
+      undefined,
+      { showErrorAlert: false }
+    );
+
+    return { assetBaseUrl: response.cdnDocsBaseUrl, manifest: response.manifest };
+  } catch (error) {
+    if (isFetchError(error) && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function getPluginInsights(id: string, version: string | undefined): Promise<CatalogPluginInsights> {

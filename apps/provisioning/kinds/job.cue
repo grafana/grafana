@@ -46,7 +46,9 @@ _jobSchema: {
 		// Resources to export.
 		// When empty, every unmanaged resource in the namespace is exported (legacy behavior).
 		// When non-empty, only the listed resources are exported — the folder hierarchy is still
-		// emitted so parent paths resolve. Currently only unmanaged Dashboards are supported.
+		// emitted so parent paths resolve. A Folder ref includes its subfolders at any depth and
+		// the supported resources in them, skipping anything owned by another manager. The root
+		// folder cannot be selected; select its subfolders instead.
 		resources?: [...#ResourceRef]
 		// GenerateNewFolderIDs writes a freshly generated identifier into each exported
 		// folder's metadata (_folder.json) instead of preserving the existing folder UID.
@@ -72,7 +74,9 @@ _jobSchema: {
 		// When empty, every unmanaged resource in the namespace is migrated (legacy behavior).
 		// When non-empty, only the listed resources are exported to the repository — the folder
 		// hierarchy is still emitted so parent paths resolve, and the subsequent pull phase only
-		// takes ownership of those resources. Currently only unmanaged Dashboards are supported.
+		// takes ownership of those resources. A Folder ref includes its subfolders at any depth
+		// and the supported resources in them, skipping anything owned by another manager. The
+		// root folder cannot be selected; select its subfolders instead.
 		resources?: [...#ResourceRef]
 		// GenerateNewFolderIDs writes a freshly generated identifier into each exported
 		// folder's metadata (_folder.json) instead of preserving the existing folder UID.

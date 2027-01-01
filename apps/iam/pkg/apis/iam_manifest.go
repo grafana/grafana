@@ -1075,6 +1075,13 @@ var appManifestData = app.ManifestData{
 							Description:  "The identifier the auth provider returns at login",
 						},
 						{
+							Name:         "authLinkCreated",
+							Path:         "spec.created",
+							Type:         "int64",
+							Capabilities: []string{"retrieve"},
+							Description:  "When the auth link was created, in unix milliseconds",
+						},
+						{
 							Name:         "externalUID",
 							Path:         "spec.externalUID",
 							Type:         "string",

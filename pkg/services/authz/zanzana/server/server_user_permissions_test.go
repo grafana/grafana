@@ -164,7 +164,7 @@ func TestResolveUserPermissionsDeduplicatesFormattedActionScopes(t *testing.T) {
 	cache := srv.principalCache()
 	cache.mu.Lock()
 	// Item and folder entries can format to the same legacy scope.
-	cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "user:alice"}, permissionPrincipalEntry{grants: &principalGrants{grants: grants}, expires: cache.clock.Now().Add(time.Minute)})
+	cache.entries.Add(permissionPrincipalKey{store.ID, store.ModelID, "user:alice"}, permissionPrincipalEntry{grants: &principalGrants{grants: grants}, expires: time.Now().Add(time.Minute)})
 	cache.mu.Unlock()
 
 	got, err := srv.resolveUserPermissions(newContextWithNamespace(), &authzv1.GetUserPermissionsRequest{Namespace: namespace, Subject: "user:alice"})

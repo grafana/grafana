@@ -4,11 +4,18 @@ import { type DataFrame } from '@grafana/data';
 
 import { type Transformation } from '../types';
 
-import { NO_CONFIGS, frameMatcherFor, precedingTransformations, useFrameReplay } from './useTransformedFrames';
+import {
+  NO_CONFIGS,
+  frameMatcherFor,
+  precedingTransformations,
+  type TransformationConfigs,
+  useFrameReplay,
+} from './useTransformedFrames';
 
 interface UseTransformationDebugDataOptions {
   selectedTransformation: Transformation | null;
   transformations: Transformation[];
+  systemTransformations: TransformationConfigs;
   data: DataFrame[];
   isActive: boolean;
 }
@@ -23,13 +30,16 @@ const NO_DEBUG_DATA: TransformationDebugData = { input: [], output: [] };
 
 /**
  * Replays the pipeline around the selected transformation for the debug view: input is everything
- * before it (filtered), output is after it runs.
+ * before it (filtered), output is after it runs. Counts the plugin's own transformations as
+ * preceding, same as {@link precedingTransformations} — omitting them would replay input the
+ * transformation never actually received.
  *
  * @returns Empty arrays if not active or transformation not found
  */
 export function useTransformationDebugData({
   selectedTransformation,
   transformations,
+  systemTransformations,
   data,
   isActive,
 }: UseTransformationDebugDataOptions): TransformationDebugData {
@@ -44,8 +54,8 @@ export function useTransformationDebugData({
       : null;
 
   const inputConfigs = useMemo(
-    () => (debugTarget ? precedingTransformations(debugTarget, transformations) : NO_CONFIGS),
-    [debugTarget, transformations]
+    () => (debugTarget ? precedingTransformations(debugTarget, transformations, systemTransformations) : NO_CONFIGS),
+    [debugTarget, transformations, systemTransformations]
   );
 
   const selfConfigs = useMemo(() => (debugTarget ? [debugTarget.transformConfig] : NO_CONFIGS), [debugTarget]);

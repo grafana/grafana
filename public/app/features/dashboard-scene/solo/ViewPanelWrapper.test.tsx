@@ -2,7 +2,7 @@ import { type MemoryHistoryBuildOptions } from 'history';
 import { type ReactNode } from 'react';
 import { act, render, screen } from 'test/test-utils';
 
-import { getDefaultTimeRange, LoadingState, type PanelPlugin, store } from '@grafana/data';
+import { FieldType, getDefaultTimeRange, LoadingState, type PanelPlugin, store, toDataFrame } from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
@@ -10,6 +10,8 @@ import { SceneDataNode, SceneGridLayout, SceneTimeRange, VizPanel, VizPanelMenu 
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { Sidebar, useSidebar } from '@grafana/ui';
 
+import { ComposerSession } from '../composer/ComposerSession';
+import { DashboardComposerDocument } from '../composer/DashboardComposerDocument';
 import { DashboardScene } from '../scene/DashboardScene';
 import { hasPanelActionsPopover } from '../scene/edit-actions-popover/PanelActionsPopover';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
@@ -17,7 +19,7 @@ import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLay
 import { ToggleViewPanePaneEvent } from '../sidebar/events';
 import { activateFullSceneTree } from '../utils/test-utils';
 
-import { hasViewPanelPaneContent, ViewPanelSidePane } from './ViewPanelSidePane';
+import { bySeriesMode, hasViewPanelPaneContent, ViewPanelSidePane } from './ViewPanelSidePane';
 import { VIEW_PANEL_PANE_CLOSED_KEY, ViewPanelWrapper } from './ViewPanelWrapper';
 
 let mockPlugin: PanelPlugin = getPanelPlugin({ id: 'test-panel' });
@@ -111,7 +113,7 @@ describe('<ViewPanelWrapper />', () => {
 
   describe('when grafana.panelActionsPopover is on', () => {
     beforeEach(async () => {
-      await setFlags({ [FlagKeys.GrafanaViewPanelPane]: true, [FlagKeys.GrafanaPanelActionsPopover]: true });
+      await setFlags({ [FlagKeys.GrafanaViewPanelPane]: true });
     });
 
     it('does not open the view panel pane for a plugin without view panel options', async () => {
@@ -147,7 +149,7 @@ describe('<ViewPanelWrapper />', () => {
 
   describe('when grafana.panelActionsPopover is off', () => {
     it('opens the view panel pane for a plugin without view panel options', async () => {
-      await setFlags({ [FlagKeys.GrafanaViewPanelPane]: true });
+      await setFlags({ [FlagKeys.GrafanaViewPanelPane]: true, [FlagKeys.GrafanaPanelActionsPopover]: false });
       mockPlugin = getPanelPlugin({ id: 'test-panel' });
       const { panel, openPane } = setupViewedPanel();
 
@@ -181,6 +183,7 @@ describe('<ViewPanelSidePane />', () => {
   }
 
   it('shows Back to dashboard when grafana.panelActionsPopover is off', async () => {
+    await setFlags({ [FlagKeys.GrafanaPanelActionsPopover]: false });
     mockPlugin = pluginWithViewPanelOptions();
     renderPane();
 
@@ -188,7 +191,6 @@ describe('<ViewPanelSidePane />', () => {
   });
 
   it('does not show Back to dashboard when grafana.panelActionsPopover is on', async () => {
-    await setFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
     mockPlugin = pluginWithViewPanelOptions();
     renderPane();
 
@@ -197,7 +199,6 @@ describe('<ViewPanelSidePane />', () => {
   });
 
   it('shows Back to dashboard on an embedded dashboard when grafana.panelActionsPopover is on', async () => {
-    await setFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
     mockPlugin = pluginWithViewPanelOptions();
     renderPane({ isEmbedded: true });
 
@@ -320,5 +321,148 @@ describe('ViewPanelWrapper', () => {
     });
 
     expect(store.getBool(VIEW_PANEL_PANE_CLOSED_KEY, false)).toBe(false);
+  });
+});
+
+describe('ViewPanelWrapper fanned out under Composer', () => {
+  beforeEach(() => {
+    // The fan-out charts render a panel root only for a plugin with a panel component.
+    mockPlugin = getPanelPlugin({ id: 'text' }, () => null);
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setTestFlags({});
+  });
+
+  /** Panel 1 expanded and fanned out by series into two charts, stacked 250px tall each in a 400x500 grid. */
+  async function renderFannedOut() {
+    const series = ['a', 'b'].map((name) =>
+      toDataFrame({ name, fields: [{ name: 'Value', type: FieldType.number, values: [1] }] })
+    );
+    const panel = new VizPanel({
+      key: 'panel-1',
+      title: 'Requests',
+      pluginId: 'text',
+      $data: new SceneDataNode({ data: { state: LoadingState.Done, series, timeRange: getDefaultTimeRange() } }),
+    });
+    const dashboard = new DashboardScene({
+      $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+      viewPanel: 'panel-1',
+      body: DefaultGridLayoutManager.fromVizPanels([panel]),
+    });
+    const deactivate = activateFullSceneTree(dashboard);
+    render(<ViewPanelWrapper panel={panel} showControlsPane={true} />);
+    await act(async () => {});
+    const pane = dashboard.state.sidebar.state.openPane;
+    if (!(pane instanceof ViewPanelSidePane)) {
+      throw new Error('the view panel pane did not open');
+    }
+    await act(async () => pane.onSetMode(bySeriesMode));
+
+    const charts = [...document.querySelectorAll<HTMLElement>('[data-viz-panel-key]')].filter(
+      (element) => element.getAttribute('data-viz-panel-key') !== 'panel-1'
+    );
+    expect(charts).toHaveLength(2);
+    const [first, second] = charts;
+    jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this === second ? 250 : 0;
+      const height = this.getAttribute('data-viz-panel-key') === 'panel-1' ? 500 : 250;
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a measured rect without toJSON
+      return { left: 0, top, width: 400, height, right: 400, bottom: top + height, x: 0, y: top } as DOMRect;
+    });
+    return {
+      dashboard,
+      first,
+      firstKey: first.getAttribute('data-viz-panel-key')!,
+      second,
+      secondKey: second.getAttribute('data-viz-panel-key')!,
+      deactivate,
+    };
+  }
+
+  it('resolves a fanned-out chart to the expanded panel, and finds the charts by that panel', async () => {
+    const { dashboard, second, secondKey, deactivate } = await renderFannedOut();
+    const composerDocument = new DashboardComposerDocument(dashboard);
+
+    // The centre of the second chart is three quarters down the grid, where its pin is drawn.
+    expect(composerDocument.resolveElementPick(secondKey, { x: 0.5, y: 0.5 })).toEqual({
+      ref: { kind: 'panel', panelId: 1 },
+      label: 'Requests',
+      tabPath: [],
+      point: { x: 0.5, y: 0.75 },
+    });
+    expect(composerDocument.findElementRoot({ kind: 'panel', panelId: 1 })).toContainElement(second);
+    deactivate();
+  });
+
+  it('keeps a Text pick in a fanned-out chart on that chart, at its point in the chart', async () => {
+    const { dashboard, second, secondKey, deactivate } = await renderFannedOut();
+    await setFlags({
+      dashboardNewLayouts: true,
+      'grafana.dashboardPreviewMode': true,
+      'grafana.dashboardComposer': true,
+    });
+    // Opening and leaving Composer re-render the dashboard.
+    let session!: ComposerSession;
+    act(() => {
+      session = ComposerSession.open(new DashboardComposerDocument(dashboard), { optionalTool: true });
+    });
+    // The end of the chart's title, near its top-left corner.
+    const point = { x: 0.2, y: 0.1 };
+    const rects = [{ x: 0.02, y: 0.02, width: 0.18, height: 0.08 }];
+
+    const pick = session.resolveTextPick(secondKey, point, { quote: 'b', rects });
+
+    expect(pick).toMatchObject({ ref: { kind: 'panel', panelId: 1 }, point, tool: 'text' });
+    act(() =>
+      session.setAnnotations([
+        { id: 'a', ref: { kind: 'panel', panelId: 1 }, point, label: '1', state: 'active', textRects: rects },
+      ])
+    );
+    const [annotation] = session.getOverlayState().annotations;
+    expect(session.findAnnotationRoot(annotation)).toBe(second);
+    act(() => {
+      session.exit();
+    });
+    deactivate();
+  });
+
+  it('keeps alike Text picks in two fanned-out charts each on the chart it was made in', async () => {
+    const { dashboard, first, firstKey, second, secondKey, deactivate } = await renderFannedOut();
+    await setFlags({
+      dashboardNewLayouts: true,
+      'grafana.dashboardPreviewMode': true,
+      'grafana.dashboardComposer': true,
+    });
+    let session!: ComposerSession;
+    act(() => {
+      session = ComposerSession.open(new DashboardComposerDocument(dashboard), { optionalTool: true });
+    });
+    // The same word at the same place in both charts: both picks get the same ref, point and rects.
+    const point = { x: 0.5, y: 0.9 };
+    const rects = [{ x: 0.4, y: 0.85, width: 0.2, height: 0.08 }];
+    const annotation = (id: string) => ({
+      id,
+      ref: { kind: 'panel' as const, panelId: 1 },
+      point,
+      label: id,
+      state: 'active' as const,
+      textRects: rects,
+    });
+
+    session.resolveTextPick(firstKey, point, { quote: 'Value', rects });
+    act(() => session.setAnnotations([annotation('a')]));
+    session.resolveTextPick(secondKey, point, { quote: 'Value', rects });
+    act(() => session.setAnnotations([annotation('a'), annotation('b')]));
+
+    const [a, b] = session.getOverlayState().annotations;
+    expect(session.findAnnotationRoot(a)).toBe(first);
+    expect(session.findAnnotationRoot(b)).toBe(second);
+    act(() => {
+      session.exit();
+    });
+    deactivate();
   });
 });

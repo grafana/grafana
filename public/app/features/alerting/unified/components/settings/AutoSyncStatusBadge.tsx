@@ -1,7 +1,7 @@
 import { t } from '@grafana/i18n';
 import { Badge } from '@grafana/ui';
 
-import { StagedConfigBadge } from '../../settings/import/StagedConfiguration';
+import { StagedConfigBadge } from '../../settings/import/StagedCard';
 import { type AutoSyncHealth, type AutoSyncState, describeSyncHealth } from '../../utils/autoSync';
 
 interface AutoSyncStatusBadgeProps {

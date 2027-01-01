@@ -50,7 +50,7 @@ func newQueryTestClient(t *testing.T, service enginepb.SearchEngineServer) engin
 	}))
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })
-	return enginepb.NewSearchEngineClient(conn)
+	return enginepb.NewSearchEngineClient(searchEngineConn{conn})
 }
 
 func grpcTestScope(key resource.NamespacedResource) *enginepb.IndexScope {

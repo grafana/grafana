@@ -15,7 +15,7 @@ import { Trans, t } from '@grafana/i18n';
 import { getBackendSrv, locationService, useScopes } from '@grafana/runtime';
 import { Button, ScrollContainer, TagList, useStyles2 } from '@grafana/ui';
 import { AbstractList } from '@grafana/ui/internal';
-import { type AnnotationEventResource, annotationK8sClient } from 'app/api/clients/annotation/v0alpha1';
+import { type AnnotationEventResource, annotationK8sClient } from 'app/api/clients/annotation/v1beta1';
 import { getAPINamespace } from 'app/api/utils';
 import { appEvents } from 'app/core/app_events';
 import { isK8sAnnotationsClientEnabled } from 'app/features/annotations/api';

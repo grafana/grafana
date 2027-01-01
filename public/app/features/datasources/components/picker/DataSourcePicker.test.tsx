@@ -16,7 +16,8 @@ import { type useDataSourceInstanceList, type useDataSourceInstanceListItem } fr
 import { mockBoundingClientRect } from '@grafana/test-utils';
 import { ModalRoot, ModalsProvider } from '@grafana/ui';
 
-import { DataSourcePicker, type DataSourcePickerProps, INTERACTION_ITEM } from './DataSourcePicker';
+import { DataSourcePicker, type DataSourcePickerProps } from './DataSourcePicker';
+import { INTERACTION_ITEM } from './interaction';
 import * as utils from './utils';
 
 jest.mock('./utils', () => makeSpyable('./utils'));

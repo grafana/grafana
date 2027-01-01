@@ -10,6 +10,7 @@ import (
 	preferences "github.com/grafana/grafana/apps/preferences/pkg/apis/preferences/v1"
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/response"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	prefsregistry "github.com/grafana/grafana/pkg/registry/apis/preferences"
 	grafanaapiserver "github.com/grafana/grafana/pkg/services/apiserver"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
@@ -65,6 +66,18 @@ func (h *K8sHandler) GetPreferencesWithDefaults(c *contextmodel.ReqContext) (*pr
 	// unauthenticated request has no org/namespace and no token permissions.
 	if !c.IsSignedIn && !c.IsIdentityType(claims.TypeAnonymous) {
 		return specToPreference(&h.defaults), nil
+	}
+
+	// Public dashboard middleware sets c.OrgID to the dashboard's org,
+	// while the authenticated requester remains scoped to the viewer's org.
+	if c.IsPublicDashboardView() {
+		requester, err := identity.GetRequester(c.Req.Context())
+		if err == nil && requester.GetOrgID() != c.OrgID {
+			// TODO(macabu): Could we instead return the dashboard org's preferences instead of defaults here?
+			// One idea could be overriding the context before calling `GetMerged` with `WithServiceIdentityContext`.
+			// Before widening the scope, check that this authorization override should live here.
+			return specToPreference(&h.defaults), nil
+		}
 	}
 
 	spec, err := h.client.GetMerged(c.Req.Context())

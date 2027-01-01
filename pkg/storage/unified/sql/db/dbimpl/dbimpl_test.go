@@ -47,6 +47,7 @@ func setupDBForGrafana(t *testing.T, ctx context.Context, m cfgMap) {
 
 	db, err := sql.Open("sqlite3", "file:"+dbSection["path"])
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
 
 	_, err = db.ExecContext(ctx, `
 		CREATE TABLE user (

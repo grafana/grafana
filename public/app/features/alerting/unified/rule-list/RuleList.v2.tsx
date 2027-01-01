@@ -11,7 +11,8 @@ import { AlertingPageWrapper } from '../components/AlertingPageWrapper';
 import { GrafanaRulesExporter } from '../components/export/GrafanaRulesExporter';
 import { canImportRulesToGMA } from '../components/import-to-gma/useCanImportToGMA';
 import { useListViewMode } from '../components/rules/Filter/RulesViewModeSelector';
-import { AlertingAction, useAlertingAbility } from '../hooks/useAbilities';
+import { useExternalGlobalRuleAbility, useGlobalRuleAbility } from '../hooks/abilities/rules/ruleAbilities';
+import { ExternalRuleAction, RuleAction } from '../hooks/abilities/types';
 import { useDataSourcesForRules } from '../hooks/useDataSourcesForRules';
 import { useRulesFilter } from '../hooks/useFilteredRules';
 import { useAlertRulesNav } from '../navigation/useAlertRulesNav';
@@ -63,19 +64,16 @@ function RuleList() {
 }
 
 export function RuleListActions() {
-  const [createGrafanaRuleSupported, createGrafanaRuleAllowed] = useAlertingAbility(AlertingAction.CreateAlertRule);
-  const [createCloudRuleSupported, createCloudRuleAllowed] = useAlertingAbility(AlertingAction.CreateExternalAlertRule);
-  const [exportRulesSupported, exportRulesAllowed] = useAlertingAbility(AlertingAction.ExportGrafanaManagedRules);
+  const { granted: canCreateGrafanaRules } = useGlobalRuleAbility(RuleAction.Create);
+  const { granted: createCloudRuleAllowed } = useExternalGlobalRuleAbility(ExternalRuleAction.CreateAlertRule);
+  const { granted: canExportRules } = useGlobalRuleAbility(RuleAction.ExportRules);
 
   // Check if there are any data sources with manageAlerts enabled
   const hasAlertEnabledDataSources = useDataSourcesForRules().items.length > 0;
   // The plugin has its own form for these, so core stops offering to create them.
   const routeProxyActive = useRouteProxyActive();
 
-  const canCreateGrafanaRules = createGrafanaRuleSupported && createGrafanaRuleAllowed;
-  const canCreateCloudRules =
-    createCloudRuleSupported && createCloudRuleAllowed && hasAlertEnabledDataSources && !routeProxyActive;
-  const canExportRules = exportRulesSupported && exportRulesAllowed;
+  const canCreateCloudRules = createCloudRuleAllowed && hasAlertEnabledDataSources && !routeProxyActive;
 
   const canCreateRules = canCreateGrafanaRules || canCreateCloudRules;
   const canImportRules = canImportRulesToGMA();

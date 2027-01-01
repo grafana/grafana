@@ -1,10 +1,11 @@
-import { type FC, type SyntheticEvent } from 'react';
+import { type FC, type Ref, type SyntheticEvent } from 'react';
 
 import {
   type AbsoluteTimeRange,
   type DataFrame,
   type Field,
   type GrafanaTheme2,
+  type InterpolateFunction,
   type KeyValue,
   type TimeRange,
   type FieldConfigSource,
@@ -16,7 +17,7 @@ import { type CellRendererProps, type Column } from '@grafana/react-data-grid';
 import { type MatcherScope, type TableCellHeight } from '@grafana/schema';
 
 import { type TableCellInspectorMode } from '../TableCellInspector';
-import { type TableCellOptions } from '../types';
+import { type GetActionsFunction, type TableCellOptions, type TableFooterCalc } from '../types';
 
 import { type TableRowTransformations } from './TableFilterContext';
 import { type CellOption } from './cellMenuOptions';
@@ -33,8 +34,6 @@ type TableColumnResizeActionCallback = (fieldDisplayName: string, width: number,
 type TableSortByActionCallback = (state: TableSortByFieldState[]) => void;
 type TableDisplayedRowIndicesCallback = (rowIndices: number[]) => void;
 type FooterItem = Array<KeyValue<string>> | string | undefined;
-
-type GetActionsFunction = (frame: DataFrame, field: Field, rowIndex: number) => ActionModel[];
 
 export type GetActionsFunctionLocal = (field: Field, rowIndex: number) => ActionModel[];
 
@@ -141,6 +140,9 @@ interface BaseTableProps {
   onFieldAddToAssistant?: (frame: DataFrame, field: Field) => void;
   onCellFilterAdded?: TableFilterActionCallback;
   onCellAddToAssistant?: (frame: DataFrame, field: Field, rowIndex: number) => void;
+  /** @deprecated Configure footer reducers on fields instead. */
+  footerOptions?: TableFooterCalc;
+  /** @deprecated Configure footer reducers on fields instead. */
   footerValues?: FooterItem[];
   frozenColumns?: number;
   enablePagination?: boolean;
@@ -168,6 +170,8 @@ interface BaseTableProps {
   initialRowIndex?: number;
   fieldConfig?: FieldConfigSource;
   getActions?: GetActionsFunction;
+  /** @deprecated Capture variable interpolation in your getActions callback instead. */
+  replaceVariables?: InterpolateFunction;
   /**
    * Renders every row into the DOM instead of only the visible window. Needed when the
    * table is captured as a static image (PDF reporting) rather than scrolled by a user.
@@ -214,8 +218,36 @@ interface BaseTableProps {
   columnCatalog?: string[];
 }
 
+/**
+ * Imperative scrolling for a TableNG instance. Pass it as the component ref.
+ *
+ * Indexes are positions in the rows the grid is currently showing: after sorting and
+ * filtering, including nested sub-table rows, and only the current page when pagination
+ * is on. They are not raw DataFrame indexes. Scrolling does not change the selected cell.
+ */
+export interface TableNGApi {
+  /** Scroll so the first displayed row is at the top of the grid. */
+  scrollToTop: () => void;
+  /**
+   * Scroll to the bottom of the displayed rows. The position is corrected after layout,
+   * so a variable-height last row or an expanded sub-table still ends in view.
+   */
+  scrollToBottom: () => void;
+  /**
+   * Scroll a displayed row into view. Indexes outside the displayed rows do nothing.
+   */
+  scrollToRow: (index: number) => void;
+}
+
 /* ---------------------------- Table cell props ---------------------------- */
-export interface TableNGProps extends BaseTableProps {}
+export interface TableNGProps extends BaseTableProps {
+  /**
+   * Imperative scrolling API. React 19 passes `ref` as a regular prop for function
+   * components, so attach a ref here to call `scrollToTop`, `scrollToBottom` and
+   * `scrollToRow` on the rendered table.
+   */
+  ref?: Ref<TableNGApi>;
+}
 
 export type TableCellRenderer = FC<TableCellRendererProps>;
 
@@ -418,6 +450,8 @@ export interface MeasureCellHeightEntry {
    * indicates which field indexes of the visible fields this measurer applies to.
    */
   fieldIdxs: number[];
+  /** pass the raw cell value; the measurer formats it itself (pills) */
+  rawValue?: boolean;
 }
 
 export type CellRootRenderer = (key: React.Key, props: CellRendererProps<TableRow, TableSummaryRow>) => React.ReactNode;

@@ -23,7 +23,9 @@ import { getMessageFromError } from 'app/core/utils/errors';
 import { useDispatch } from 'app/types/store';
 import { type GrafanaPromRuleDTO, type GrafanaPromRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
+import { RuleQualityRejectionAlert } from '../../components/rule-editor/RuleQualityRejection';
 import { makeFolderAlertsLink, stringifyErrorLike } from '../../utils/misc';
+import { parseRuleQualityRejection } from '../../utils/ruleQualityRejection';
 import { formatPrometheusDuration } from '../../utils/time';
 import { RuleRowList } from '../rule-row/RuleRowList';
 
@@ -141,15 +143,11 @@ export function ConvertGroupDrawer({ group, folderPath, onClose }: ConvertGroupD
                 </Trans>
               </Alert>
               {progress.state === 'failed' && (
-                <Alert
-                  severity="error"
-                  title={t('alerting.gma-rule-list.legacy-groups.partial', '{{moved}} of {{total}} rules moved', {
-                    moved: progress.movedUids.length,
-                    total: plan.convertible.length,
-                  })}
-                >
-                  {failureText(progress.failure)}
-                </Alert>
+                <FailureAlert
+                  failure={progress.failure}
+                  moved={progress.movedUids.length}
+                  total={plan.convertible.length}
+                />
               )}
             </Stack>
           </Box>
@@ -224,6 +222,33 @@ interface TargetTextProps {
   nothingMoves: boolean;
   exists: boolean;
   path: string;
+}
+
+interface FailureAlertProps {
+  failure: ConversionFailure;
+  moved: number;
+  total: number;
+}
+
+function FailureAlert({ failure, moved, total }: FailureAlertProps) {
+  const title = t('alerting.gma-rule-list.legacy-groups.partial', '{{moved}} of {{total}} rules moved', {
+    moved,
+    total,
+  });
+  const rejection = failure.step === 'move-rule' ? parseRuleQualityRejection(failure.error) : undefined;
+  if (rejection) {
+    return (
+      <Stack direction="column" gap={1}>
+        <Alert severity="error" title={title} />
+        <RuleQualityRejectionAlert rejection={rejection} />
+      </Stack>
+    );
+  }
+  return (
+    <Alert severity="error" title={title}>
+      {failureText(failure)}
+    </Alert>
+  );
 }
 
 function failureText(failure: ConversionFailure): string {

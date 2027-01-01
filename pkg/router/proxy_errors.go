@@ -107,8 +107,7 @@ func (e *localProxyError) Unwrap() error { return e.status }
 // handler does.
 func proxyErrorHandler(w http.ResponseWriter, req *http.Request, err error) {
 	backendCallFrom(req.Context()).setProxyErr(err)
-	var local *localProxyError
-	if errors.As(err, &local) {
+	if local, ok := errors.AsType[*localProxyError](err); ok {
 		if local.status.Status().Code == http.StatusServiceUnavailable {
 			w.Header().Set("Retry-After", "1")
 		}

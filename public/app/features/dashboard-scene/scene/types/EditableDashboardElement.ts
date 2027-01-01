@@ -38,6 +38,11 @@ export interface EditableDashboardElement {
   renderTopButton?(): ReactNode;
 
   /**
+   * Rendered below the scrolling options, so it stays in view
+   **/
+  renderFooter?(): ReactNode;
+
+  /**
    * When true, header actions that change or remove the element are hidden.
    */
   isReadOnly?: boolean;

@@ -1255,8 +1255,7 @@ func mapNanogitError(err error) error {
 	// nanogit aborted the read because the response exceeded a configured byte
 	// limit (e.g. a file larger than the per-file cap). Surface it as a 413 so
 	// callers and the API layer treat it the same as the post-read size check.
-	var tooLarge *client.ErrResponseTooLarge
-	if errors.As(err, &tooLarge) {
+	if tooLarge, ok := errors.AsType[*client.ErrResponseTooLarge](err); ok {
 		return apierrors.NewRequestEntityTooLargeError(
 			fmt.Sprintf("git response for %s operation exceeded the %d byte limit", tooLarge.Op, tooLarge.Limit),
 		)
@@ -1265,8 +1264,7 @@ func mapNanogitError(err error) error {
 	// nanogit rejected an object whose decoded (inflated) size exceeds the
 	// decoded-object cap — a decompression-bomb defense that fires before the
 	// object is allocated. Surface it as a 413 like the wire-size limits.
-	var objectTooLarge *protocol.ObjectTooLargeError
-	if errors.As(err, &objectTooLarge) {
+	if objectTooLarge, ok := errors.AsType[*protocol.ObjectTooLargeError](err); ok {
 		return apierrors.NewRequestEntityTooLargeError(
 			fmt.Sprintf("git object decoded size %d bytes exceeded the %d byte limit", objectTooLarge.Size, objectTooLarge.Limit),
 		)

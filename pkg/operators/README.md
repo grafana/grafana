@@ -60,6 +60,10 @@ Both hosts end in `runner.Run`, which:
 
 ## Standalone
 
+Both commands import this package. `register.go` registers the built-in operators and
+calls `server.InitializeEnterpriseOperators()` for additional operators. Enterprise Wire
+supplies them in Enterprise and Pro builds. OSS returns an empty list.
+
 Run an operator by name:
 
 ```sh

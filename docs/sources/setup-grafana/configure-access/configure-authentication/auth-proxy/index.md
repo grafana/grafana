@@ -236,6 +236,28 @@ With our Grafana and Apache containers running, you can now connect to http://lo
 If the user is deleted from Grafana, the user will be not be able to login and resync until after the `sync_ttl` has expired.
 {{< /admonition >}}
 
+### Role mapping
+
+Auth proxy can set a user's basic role from an HTTP header. To turn this on, add a `Role` entry to the `headers` setting:
+
+```ini
+headers = "Role:X-WEBAUTH-ROLE"
+```
+
+Your reverse proxy then sends the user's role in the `X-WEBAUTH-ROLE` header. The value must be one of the basic roles: `Admin`, `Editor`, `Viewer`, or `None`.
+
+For example, the following request signs in the user `leonard` with the Editor role:
+
+```bash
+curl -H "X-WEBAUTH-USER: leonard" -H "X-WEBAUTH-ROLE: Editor" http://localhost:3000/api/user
+```
+
+Keep the following in mind when you map roles:
+
+- **Missing or invalid values:** If the header is missing or doesn't contain a basic role, Grafana doesn't change the user's role.
+- **Manual role changes:** Grafana applies the role from the header each time it syncs the user. If you change the user's role in Grafana, the header value replaces it at the next sync.
+- **Header spoofing:** As with `X-WEBAUTH-USER`, configure your reverse proxy to set this header itself so that users can't send their own value.
+
 ### Team Sync
 
 {{< admonition type="note" >}}

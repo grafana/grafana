@@ -500,6 +500,7 @@ export const LogListControls = ({ eventBus, logLevels = FILTER_LEVELS, visualisa
               size="lg"
             />
           </Dropdown>
+          {visualisationType === 'logs' && <TimestampResolutionButton expanded={controlsExpanded} />}
           {visualisationType === 'logs' && hasUnescapedContent && (
             <LogListControlsOption
               expanded={controlsExpanded}

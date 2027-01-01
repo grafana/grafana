@@ -4,6 +4,11 @@ import { type DataSourceNamespaceIdentifier, type GrafanaNamespaceIdentifier } f
 import { createListFilterLink, groups } from '../../utils/navigation';
 import { isUngroupedRuleGroup } from '../../utils/rules';
 
+export const defaultPageNav: NavModelItem = {
+  id: 'alert-rule-view',
+  text: '',
+};
+
 /** Minimal namespace info needed to build rule viewer breadcrumb navigation. */
 export interface RuleViewerNamespaceInfo {
   /** Human-readable leaf namespace/folder name */

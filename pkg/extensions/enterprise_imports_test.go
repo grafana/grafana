@@ -23,6 +23,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/infra/db/dbtest"
 	_ "github.com/grafana/grafana/pkg/infra/log/logtest"
 	_ "github.com/grafana/grafana/pkg/models/usertoken"
+	_ "github.com/grafana/grafana/pkg/operators/standalone"
 	_ "github.com/grafana/grafana/pkg/plugins/manager/loader/angular/angularinspector"
 	_ "github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 	_ "github.com/grafana/grafana/pkg/registry/apis/secret/testutils"
@@ -101,6 +102,5 @@ import (
 	_ "k8s.io/kube-openapi/pkg/validation/strfmt"
 	_ "k8s.io/kube-openapi/pkg/validation/validate"
 	_ "pgregory.net/rapid"
-	_ "sigs.k8s.io/randfill"
 	_ "sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 )

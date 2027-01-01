@@ -5,9 +5,8 @@ repository and panel instructions.
 
 ## Contributions
 
-This directory is currently open to contributions from Grafana Labs employees
-(Grafanistas) only. We are not accepting external contributions here. Pull requests
-from non-Grafanistas that change this directory may be closed.
+External contributions are welcome for issues labeled `help wanted`. For other
+changes, please agree on the scope with a maintainer before starting work.
 
 ## Protect the running product
 

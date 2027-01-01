@@ -3,6 +3,7 @@ import { render } from 'test/test-utils';
 import { byRole, byText } from 'testing-library-selector';
 
 import server from '@grafana/test-utils/server';
+import { AppNotificationList } from 'app/core/components/AppNotifications/AppNotificationList';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type CombinedRule } from 'app/types/unified-alerting';
 
@@ -135,6 +136,78 @@ describe('delete rule', () => {
     const requests = await capture;
     const serializedRequests = await serializeRequests(requests);
     expect(serializedRequests).toMatchSnapshot();
+  });
+
+  describe('when the rule has already been deleted', () => {
+    const rule = mockCombinedRule({ name: 'r1', rulerRule: mockGrafanaRulerRule({ uid: 'r1' }) });
+
+    it('should warn when the group no longer has the rule', async () => {
+      const otherRule = mockGrafanaRulerRule({ uid: 'r2' });
+      setRulerRuleGroupHandler({ response: HttpResponse.json(mockRulerRuleGroup({ rules: [otherRule] })) });
+
+      const { user } = render(
+        <>
+          <AppNotificationList />
+          <DeleteTestComponent rule={rule} />
+        </>
+      );
+      await user.click(byRole('button').get());
+
+      expect(await byText(/this rule has already been deleted/i).find()).toBeInTheDocument();
+      expect(byText(/^success/).get()).toBeInTheDocument();
+    });
+
+    it('should warn when the group no longer exists', async () => {
+      setRulerRuleGroupHandler({ response: HttpResponse.json({}, { status: 404 }) });
+
+      const { user } = render(
+        <>
+          <AppNotificationList />
+          <DeleteTestComponent rule={rule} />
+        </>
+      );
+      await user.click(byRole('button').get());
+
+      expect(await byText(/this rule has already been deleted/i).find()).toBeInTheDocument();
+      expect(byText(/^success/).get()).toBeInTheDocument();
+    });
+
+    it('should fail for a data source rule that was changed elsewhere', async () => {
+      const dataSourceRule = mockCombinedRule({
+        name: 'r1',
+        rulerRule: mockRulerAlertingRule({ alert: 'r1', labels: { foo: 'bar' } }),
+      });
+      const editedRule = mockRulerAlertingRule({ alert: 'r1', labels: { foo: 'baz' } });
+      setRulerRuleGroupHandler({ response: HttpResponse.json(mockRulerRuleGroup({ rules: [editedRule] })) });
+
+      const { user } = render(
+        <>
+          <AppNotificationList />
+          <DeleteTestComponent rule={dataSourceRule} />
+        </>
+      );
+      await user.click(byRole('button').get());
+
+      expect(await byText(/error: no rule matching identifier found/).find()).toBeInTheDocument();
+      expect(byText(/failed to delete the rule/i).get()).toBeInTheDocument();
+      expect(byText(/this rule has already been deleted/i).query()).not.toBeInTheDocument();
+    });
+  });
+
+  it('should show an error when the rule group cannot be loaded', async () => {
+    const rule = mockCombinedRule({ name: 'r1', rulerRule: mockGrafanaRulerRule({ uid: 'r1' }) });
+    setRulerRuleGroupHandler({ response: HttpResponse.json({ message: 'ruler is down' }, { status: 500 }) });
+
+    const { user } = render(
+      <>
+        <AppNotificationList />
+        <DeleteTestComponent rule={rule} />
+      </>
+    );
+    await user.click(byRole('button').get());
+
+    expect(await byText(/failed to delete the rule/i).find()).toBeInTheDocument();
+    expect(byText(/^error:/).get()).toBeInTheDocument();
   });
 });
 

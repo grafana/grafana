@@ -2,7 +2,6 @@
 
 package v1
 
-// +k8s:openapi-gen=true
 type PreferencesQueryHistoryPreference struct {
 	// one of: '' | 'query' | 'starred';
 	HomeTab *string `json:"homeTab,omitempty"`
@@ -18,7 +17,6 @@ func (PreferencesQueryHistoryPreference) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.preferences.pkg.apis.preferences.v1.PreferencesQueryHistoryPreference"
 }
 
-// +k8s:openapi-gen=true
 type PreferencesNavbarPreference struct {
 	BookmarkUrls []string `json:"bookmarkUrls"`
 }
@@ -35,7 +33,6 @@ func (PreferencesNavbarPreference) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.preferences.pkg.apis.preferences.v1.PreferencesNavbarPreference"
 }
 
-// +k8s:openapi-gen=true
 type PreferencesSpec struct {
 	// Explicit home URL (NOTE: this can only be modified in the system settings)
 	HomeURL *string `json:"homeURL,omitempty"`

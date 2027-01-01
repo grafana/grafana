@@ -29,6 +29,7 @@ import (
 
 	dashboardapp "github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	dashboardv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashboardv2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -496,6 +497,7 @@ func TestUnprovisionDashboard(t *testing.T) {
 
 	ctx, k8sCliMock := setupK8sDashboardTests(service)
 	dash := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": dashboardv0.APIVERSION,
 		"metadata": map[string]any{
 			"name": "uid",
 			"annotations": map[string]any{
@@ -545,6 +547,55 @@ func TestUnprovisionDashboard(t *testing.T) {
 		},
 		TotalHits: 1,
 	}, nil)
+	err := service.UnprovisionDashboard(ctx, 1)
+	require.NoError(t, err)
+	k8sCliMock.AssertExpectations(t)
+}
+
+func TestUnprovisionV2Dashboard(t *testing.T) {
+	service := &DashboardServiceImpl{
+		cfg: setting.NewCfg(),
+		orgService: &orgtest.FakeOrgService{
+			ExpectedOrgs: []*org.OrgDTO{{ID: 1}},
+		},
+	}
+
+	ctx, k8sCliMock := setupK8sDashboardTests(service)
+	// A v2 dashboard that cannot convert to v0 is read back in its stored version
+	dash := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": dashboardv2.APIVERSION,
+		"kind":       "Dashboard",
+		"metadata": map[string]any{
+			"name": "uid",
+			"annotations": map[string]any{
+				utils.AnnoKeyManagerKind:     utils.ManagerKindClassicFP, // nolint:staticcheck
+				utils.AnnoKeyManagerIdentity: "test",
+			},
+		},
+		"spec": map[string]any{
+			"title":    "v2 dashboard",
+			"elements": map[string]any{},
+			"layout":   map[string]any{"kind": "GridLayout", "spec": map[string]any{"items": []any{}}},
+		},
+	}}
+	k8sCliMock.On("Get", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(dash, nil)
+	// The v2 spec must be written back through the v2 API, which accepts it
+	writtenAsV2 := mock.MatchedBy(func(obj *unstructured.Unstructured) bool {
+		_, hasElements := obj.Object["spec"].(map[string]any)["elements"]
+		_, stillManaged := obj.GetAnnotations()[utils.AnnoKeyManagerKind]
+		return obj.GetAPIVersion() == dashboardv2.APIVERSION && hasElements && !stillManaged
+	})
+	k8sCliMock.On("Update", mock.Anything, writtenAsV2, mock.Anything, mock.Anything).Return(dash, nil)
+	k8sCliMock.On("GetNamespace", mock.Anything).Return("default")
+	k8sCliMock.On("GetUsersFromMeta", mock.Anything, mock.Anything).Return(map[string]*user.User{}, nil)
+	k8sCliMock.On("Search", mock.Anything, mock.Anything, mock.Anything).Return(&resourcepb.ResourceSearchResponse{
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		Rows: []*resourcepb.ResourceSearchRow{
+			{Key: &resourcepb.ResourceKey{Name: "uid", Resource: "dashboard"}},
+		},
+		TotalHits: 1,
+	}, nil)
+
 	err := service.UnprovisionDashboard(ctx, 1)
 	require.NoError(t, err)
 	k8sCliMock.AssertExpectations(t)

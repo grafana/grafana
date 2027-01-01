@@ -9,6 +9,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/util/xorm"
 )
 
@@ -51,6 +52,10 @@ func (db *Database) ExecContext(ctx context.Context, query string, args ...any) 
 	spanCtx, span := db.tracer.Start(ctx, "Database.ExecContext")
 	defer span.End()
 
+	// SQLite migrations already hold the write lock on this database.
+	if tx := resource.TransactionFromContext(ctx); tx != nil {
+		return tx.ExecContext(spanCtx, db.sqlx.Rebind(query), args...)
+	}
 	return db.sqlx.ExecContext(spanCtx, db.sqlx.Rebind(query), args...)
 }
 
@@ -58,5 +63,8 @@ func (db *Database) QueryContext(ctx context.Context, query string, args ...any)
 	spanCtx, span := db.tracer.Start(ctx, "Database.QueryContext")
 	defer span.End()
 
+	if tx := resource.TransactionFromContext(ctx); tx != nil {
+		return tx.QueryContext(spanCtx, db.sqlx.Rebind(query), args...)
+	}
 	return db.sqlx.QueryContext(spanCtx, db.sqlx.Rebind(query), args...)
 }

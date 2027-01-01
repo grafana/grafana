@@ -7,6 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	customv0alpha1 "github.com/grafana/grafana/apps/custom/pkg/apis/custom/v0alpha1"
 )
@@ -167,6 +169,29 @@ func TestKindManifestDefaultsNotFolderScoped(t *testing.T) {
 	// The manifest's own default, a nil FolderScoped, means folder-scoped.
 	require.NotNil(t, kind.FolderScoped)
 	assert.False(t, *kind.FolderScoped)
+}
+
+func TestKindManifestPreservesVendorExtensions(t *testing.T) {
+	def := kindDef("default", "inventory", "Widget", "widgets")
+	marker := map[string]any{"kind": "Team", "verb": "ownedBy", "direction": "outgoing"}
+	field := def.Spec.Versions[0].Schema["properties"].(map[string]any)["title"].(map[string]any)
+	field["x-catalog-type"] = "relationship"
+	field["x-catalog-ref"] = marker
+	require.NoError(t, ValidateSchema("schema", def.Spec.Versions[0].Schema))
+	kind, err := KindManifest(&def)
+	require.NoError(t, err)
+
+	raw := kind.Schema.AsOpenAPI3SchemasMap()["Widget"].(map[string]any)
+	manifestField := raw["properties"].(map[string]any)["spec"].(map[string]any)["properties"].(map[string]any)["title"].(map[string]any)
+	assert.Equal(t, marker, manifestField["x-catalog-ref"])
+	defs, err := kind.Schema.AsKubeOpenAPI(schema.GroupVersionKind{Kind: "Widget"}, spec.MustCreateRef, "test")
+	require.NoError(t, err)
+	servedField := defs["test.Widget"].Schema.Properties["spec"].Properties["title"]
+	assert.Equal(t, "relationship", servedField.Extensions["x-catalog-type"])
+	assert.Equal(t, marker, servedField.Extensions["x-catalog-ref"])
+
+	marker["kind"] = "Changed"
+	assert.Equal(t, "Team", manifestField["x-catalog-ref"].(map[string]any)["kind"])
 }
 
 func TestKindManifestVersions(t *testing.T) {

@@ -96,9 +96,11 @@ func testInvalidSignatureRejected(t *testing.T, helper *common.GitTestHelper, p 
 
 func testUnsupportedEventNotImplemented(t *testing.T, helper *common.GitTestHelper, p Provider) {
 	repoName := p.Name() + "-unsupported-event"
+	// Sync stays disabled: unsupported events get 501 whether or not sync is enabled, and an enabled sync
+	// makes the controller queue pull jobs that are still pending when the test cleanup waits for jobs.
 	p.CreateRepo(t, helper, repoName, map[string][]byte{
 		"dashboard.json": common.DashboardJSON("unsupported-event-dash", "Unsupported Event Dashboard", 1),
-	}, RepoOptions{SyncEnabled: true})
+	}, RepoOptions{})
 	WaitForWebhook(t, helper, repoName, p.HookID(repoName))
 
 	header, body := p.Event(repoName, Event{Kind: UnsupportedEvent})
@@ -302,19 +304,22 @@ func testWebhookRecreatedWhenStatusCleared(t *testing.T, helper *common.GitTestH
 		"dashboard.json": common.DashboardJSON("recreated-dash", "Recreated Dashboard", 1),
 	}, RepoOptions{})
 	WaitForWebhook(t, helper, repoName, p.HookID(repoName))
+	previousSecret := p.State(repoName).HookSecret
 
+	// Clearing webhook status already triggers reconciliation. A spec update here
+	// can race with the controller replacing the stored webhook secret.
 	patch := []byte(`{"status":{"webhook":null}}`)
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
 		_, err := helper.Repositories.Resource.Patch(t.Context(), repoName, types.MergePatchType, patch, metav1.PatchOptions{}, "status")
 		assert.NoError(collect, err)
 	}, common.WaitTimeoutDefault, common.WaitIntervalDefault, "clear webhook status")
-	UpdateSpec(t, helper, repoName, func(spec map[string]any) { spec["title"] = repoName + " (updated)" })
 
-	WaitForWebhook(t, helper, repoName, p.HookID(repoName))
 	require.Eventually(t, func() bool {
 		return p.State(repoName).HookCreates == 2
 	}, common.WaitTimeoutDefault, common.WaitIntervalDefault, "webhook should be registered again")
-	requireProviderSecret(t, helper, p, repoName)
+	WaitForWebhook(t, helper, repoName, p.HookID(repoName))
+	secret := requireProviderSecret(t, helper, p, repoName)
+	require.True(t, secret != previousSecret, "recreated webhook should use a new secret")
 }
 
 func testWebhookRecreatedWhenDeletedInProvider(t *testing.T, helper *common.GitTestHelper, p Provider) {

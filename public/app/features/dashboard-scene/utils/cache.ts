@@ -33,6 +33,15 @@ export function clearDashboardScenesCache(): void {
 
 export const predefinedVariablesCache = new Map<string, { ts: number; variables: VariableKind[] }>();
 
+// Bumped on every clear, so a request that started before the clear does not write
+// the list from before a Variable change back into the cache.
+let predefinedVariablesCacheGeneration = 0;
+
+export function getPredefinedVariablesCacheGeneration(): number {
+  return predefinedVariablesCacheGeneration;
+}
+
 export function clearPredefinedVariablesCache(): void {
+  predefinedVariablesCacheGeneration++;
   predefinedVariablesCache.clear();
 }

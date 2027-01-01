@@ -424,6 +424,10 @@ func (service *AlertRuleService) UpdateRuleGroup(ctx context.Context, user ident
 }
 
 func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user identity.Requester, group models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string) error {
+	return service.replaceRuleGroup(ctx, user, group, manager, versionMessage, true)
+}
+
+func (service *AlertRuleService) replaceRuleGroup(ctx context.Context, user identity.Requester, group models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string, enforceQuality bool) error {
 	if err := models.ValidateRuleGroupInterval(group.Interval, service.baseIntervalSeconds); err != nil {
 		return err
 	}
@@ -489,17 +493,28 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 	}
 
 	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
-	if err := service.validateRuleMutations(ctx, submitted, manager); err != nil {
-		return err
+	if enforceQuality {
+		if err := service.validateRuleMutations(ctx, submitted, manager); err != nil {
+			return err
+		}
 	}
 
 	return service.persistDelta(ctx, user, delta, manager, versionMessage)
 }
 
 func (service *AlertRuleService) ReplaceRuleGroups(ctx context.Context, user identity.Requester, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string) error {
+	return service.replaceRuleGroups(ctx, user, groups, manager, versionMessage, true)
+}
+
+// ImportPrometheusRuleGroups lets users address quality findings after migrating their rules.
+func (service *AlertRuleService) ImportPrometheusRuleGroups(ctx context.Context, user identity.Requester, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string) error {
+	return service.replaceRuleGroups(ctx, user, groups, manager, versionMessage, false)
+}
+
+func (service *AlertRuleService) replaceRuleGroups(ctx context.Context, user identity.Requester, groups []*models.AlertRuleGroup, manager utils.ManagerProperties, versionMessage string, enforceQuality bool) error {
 	err := service.xact.InTransaction(ctx, func(ctx context.Context) error {
 		for _, group := range groups {
-			err := service.ReplaceRuleGroup(ctx, user, *group, manager, versionMessage)
+			err := service.replaceRuleGroup(ctx, user, *group, manager, versionMessage, enforceQuality)
 			if err != nil {
 				return err
 			}
@@ -814,7 +829,7 @@ func (service *AlertRuleService) noopUpdateChangesManager(ctx context.Context, r
 	}
 	// The legacy API can only send the coarse classic manager, so a Terraform or kubectl rule arrives as
 	// classic-api-provisioning. That is the same manager seen through the legacy API, not a change.
-	// A release never matches: managers such as plugin or file-provisioning also map to provenance none.
+	// A release never matches: managers such as plugin also map to provenance none, and file-provisioning maps to file.
 	if manager.Kind != utils.ManagerKindUnknown && models.ProvenanceMatchesManager(models.ManagerPropertiesToProvenance(manager), storedManager) {
 		return false, nil
 	}

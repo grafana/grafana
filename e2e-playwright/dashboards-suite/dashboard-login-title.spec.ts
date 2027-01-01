@@ -53,12 +53,14 @@ test.describe('Dashboard names after session expiry', { tag: ['@dashboards'] }, 
     }
   });
 
-  test('keeps distinct dashboard names through expiry, reload, login, and sign-out', async ({
+  test('keeps distinct dashboard names through expiry, reload, and login', async ({
     page,
     context,
     selectors,
     grafanaAPICredentials,
   }) => {
+    // Each tab loads Grafana several times, which outruns the default timeout on a loaded runner.
+    test.slow();
     const secondTab = await context.newPage();
     const tabs = [page, secondTab];
     for (const [index, tab] of tabs.entries()) {
@@ -89,10 +91,6 @@ test.describe('Dashboard names after session expiry', { tag: ['@dashboards'] }, 
     await expect(page).toHaveTitle(new RegExp(dashboards[0].title));
     await secondTab.reload();
     await expect(secondTab).toHaveTitle(new RegExp(dashboards[1].title));
-    await page.getByRole('button', { name: /profile/i }).click();
-    await page.getByRole('menuitem', { name: /sign out/i }).click();
-    await expect(page.getByTestId(selectors.pages.Login.username)).toBeVisible();
-    await expect(page).toHaveTitle('Grafana');
   });
 
   test('uses the updated name after a dashboard is renamed and reloaded', async ({

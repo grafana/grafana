@@ -23,9 +23,10 @@ function NewsComponent({ showImage, onClick, data, index, className, headingLeve
   const visualRefreshEnabled = useFlagGrafanaVisualDesignRefresh();
   const styles = useStyles2(getStyles, visualRefreshEnabled);
   const newsItem = data.get(index);
+  const titleText = newsItem.title.trim() || newsItem.link;
   const title = (
     <TextLink href={textUtil.sanitizeUrl(newsItem.link)} external inline={false} onClick={onClick}>
-      {newsItem.title}
+      {titleText}
     </TextLink>
   );
   const titleElement = headingLevel ? (
@@ -48,7 +49,7 @@ function NewsComponent({ showImage, onClick, data, index, className, headingLeve
           aria-hidden
           onClick={onClick}
         >
-          <img src={newsItem.ogImage} alt={newsItem.title} />
+          <img src={newsItem.ogImage} alt={titleText} />
         </a>
       )}
       <div className={styles.body}>

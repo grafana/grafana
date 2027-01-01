@@ -1,11 +1,12 @@
 import { cx } from '@emotion/css';
 import { Global } from '@emotion/react';
-import SliderComponent from '@rc-component/slider';
-import { useState, useCallback, type ChangeEvent, type FocusEvent } from 'react';
+import SliderComponent, { type SliderProps as RcSliderProps } from '@rc-component/slider';
+import { cloneElement, useState, useCallback, type ChangeEvent, type FocusEvent } from 'react';
 
 import { t } from '@grafana/i18n';
 
 import { useStyles2 } from '../../themes/ThemeContext';
+import { pickDataAttributes } from '../../utils/dataAttributes';
 import { Input } from '../Input/Input';
 
 import { getStyles } from './styles';
@@ -87,7 +88,9 @@ export const Slider = ({
   included,
   inputId,
   showInput = true,
+  ...restProps
 }: SliderProps) => {
+  const dataAttributes = pickDataAttributes(restProps);
   const isHorizontal = orientation === 'horizontal';
   const styles = useStyles2(getStyles, isHorizontal, Boolean(marks));
   const SliderWithTooltip = SliderComponent;
@@ -154,6 +157,8 @@ export const Slider = ({
     [min, max, step, onChange, onAfterChange]
   );
 
+  const handleRender: RcSliderProps['handleRender'] = (node) => cloneElement(node, dataAttributes);
+
   const sliderInputClassNames = !isHorizontal ? [styles.sliderInputVertical] : [];
   const sliderInputFieldClassNames = !isHorizontal ? [styles.sliderInputFieldVertical] : [];
 
@@ -173,6 +178,7 @@ export const Slider = ({
           ariaLabelForHandle={dragHandleAriaLabel}
           marks={marks}
           included={included}
+          handleRender={handleRender}
         />
 
         {showInput && (

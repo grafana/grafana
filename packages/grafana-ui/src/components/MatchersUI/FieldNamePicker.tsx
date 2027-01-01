@@ -7,7 +7,7 @@ import { Combobox } from '../Combobox/Combobox';
 
 import { useFieldDisplayNames, useMatcherSelectOptions, frameHasName } from './utils';
 
-type Props = StandardEditorProps<string, FieldNamePickerConfigSettings>;
+type Props = StandardEditorProps<string | undefined, FieldNamePickerConfigSettings>;
 
 // Pick a field name out of the fields
 export const FieldNamePicker = ({ value, onChange, context, item, id }: Props) => {

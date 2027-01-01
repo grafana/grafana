@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/dgraph-io/badger/v4"
-	"github.com/madflojo/testcerts"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -20,6 +19,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/usagestats"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/decrypt"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption"
 	cipher "github.com/grafana/grafana/pkg/registry/apis/secret/encryption/cipher/service"
 	osskmsproviders "github.com/grafana/grafana/pkg/registry/apis/secret/encryption/kmsproviders"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption/manager"
@@ -39,9 +39,11 @@ import (
 	"github.com/grafana/grafana/pkg/storage/secret/metadata"
 	"github.com/grafana/grafana/pkg/storage/secret/migrator"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/util/testutil/testcerts"
 )
 
 type SetupConfig struct {
+	DataKeyCache             encryption.DataKeyCache
 	DataKeyMigrationExecutor contracts.EncryptedValueMigrationExecutor
 	RunSecretsDBMigrations   bool
 	RunDataKeyMigration      bool
@@ -50,7 +52,7 @@ type SetupConfig struct {
 }
 
 func defaultSetupCfg() SetupConfig {
-	return SetupConfig{StorageType: contracts.StorageBackendSQL}
+	return SetupConfig{StorageType: contracts.StorageBackendSQL, DataKeyCache: &manager.NoopDataKeyCache{}}
 }
 
 func WithMutateCfg(f func(*SetupConfig)) func(*SetupConfig) {
@@ -146,7 +148,7 @@ func Setup(t *testing.T, opts ...func(*SetupConfig)) Sut {
 		usageStats,
 		enc,
 		ossProviders,
-		&manager.NoopDataKeyCache{},
+		setupCfg.DataKeyCache,
 		cfg,
 	)
 	require.NoError(t, err)
@@ -206,6 +208,7 @@ func Setup(t *testing.T, opts ...func(*SetupConfig)) Sut {
 		tracer)
 
 	return Sut{
+		SQLStore:                        testDB,
 		SecureValueService:              secureValueService,
 		SecureValueMetadataStorage:      secureValueMetadataStorage,
 		DecryptStorage:                  decryptStorage,
@@ -230,6 +233,7 @@ func Setup(t *testing.T, opts ...func(*SetupConfig)) Sut {
 // The system under test and all of its dependencies.
 // This type can also contain generic methods to make testing easier (e.g. CreateSv).
 type Sut struct {
+	SQLStore                        *sqlstore.SQLStore
 	SecureValueService              contracts.SecureValueService
 	SecureValueMetadataStorage      contracts.SecureValueMetadataStorage
 	DecryptStorage                  contracts.DecryptStorage
@@ -428,39 +432,9 @@ func CreateOBOAuthContext(
 	return types.WithAuthInfo(ctx, requester)
 }
 
-type TestCertPaths struct {
-	ClientCert string
-	ClientKey  string
-	ServerCert string
-	ServerKey  string
-	CA         string
-}
+type TestCertPaths = testcerts.MTLSFiles
 
 func CreateX509TestDir(t *testing.T) TestCertPaths {
 	t.Helper()
-
-	tmpDir := t.TempDir()
-
-	ca := testcerts.NewCA()
-	caCertFile, _, err := ca.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	serverKp, err := ca.NewKeyPair("localhost")
-	require.NoError(t, err)
-
-	serverCertFile, serverKeyFile, err := serverKp.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	clientKp, err := ca.NewKeyPair()
-	require.NoError(t, err)
-	clientCertFile, clientKeyFile, err := clientKp.ToTempFile(tmpDir)
-	require.NoError(t, err)
-
-	return TestCertPaths{
-		ClientCert: clientCertFile.Name(),
-		ClientKey:  clientKeyFile.Name(),
-		ServerCert: serverCertFile.Name(),
-		ServerKey:  serverKeyFile.Name(),
-		CA:         caCertFile.Name(),
-	}
+	return testcerts.WriteMTLSFiles(t)
 }

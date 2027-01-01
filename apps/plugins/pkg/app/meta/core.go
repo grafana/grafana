@@ -2,6 +2,7 @@ package meta
 
 import (
 	"context"
+	"fmt"
 	"path"
 	"path/filepath"
 	"sync"
@@ -31,9 +32,9 @@ const (
 
 // CoreProvider retrieves plugin metadata for core plugins.
 type CoreProvider struct {
-	mu             sync.RWMutex
+	loadOnce       sync.Once
+	loadErr        error
 	loadedPlugins  map[string]pluginsv0alpha1.MetaSpec
-	initialized    bool
 	ttl            time.Duration
 	loader         pluginsLoader.Service
 	staticRootPath string
@@ -73,19 +74,13 @@ func NewCoreProviderWithTTL(logger logging.Logger, staticRootPath string, cdnAss
 }
 
 func (p *CoreProvider) Init(ctx context.Context) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.initialized {
-		return nil
-	}
-
-	if err := p.loadPlugins(ctx); err != nil {
-		p.logger.WithContext(ctx).Error("Could not load core plugins", "error", err)
-		p.initialized = true
-		return err
-	}
-	p.initialized = true
-	return nil
+	p.loadOnce.Do(func() {
+		p.loadErr = p.loadPlugins(ctx)
+		if p.loadErr != nil {
+			p.logger.WithContext(ctx).Error("Could not load core plugins", "error", p.loadErr)
+		}
+	})
+	return p.loadErr
 }
 
 // Name returns the name of the provider.
@@ -93,43 +88,22 @@ func (p *CoreProvider) Name() string {
 	return "core"
 }
 
-// GetMeta retrieves plugin metadata for core plugins.
-func (p *CoreProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, error) {
-	p.mu.RLock()
-	if meta, found := p.loadedPlugins[ref.ID]; found {
-		p.mu.RUnlock()
-		return &Result{
-			Meta: meta,
-			TTL:  p.ttl,
-		}, nil
-	}
-	initialized := p.initialized
-	p.mu.RUnlock()
-
-	if initialized {
-		return nil, ErrMetaNotFound
-	}
-
+// Resolve retrieves plugin metadata for core plugins, loading them on first use if Init has not run.
+func (p *CoreProvider) Resolve(ctx context.Context, ref PluginRef) Resolution {
+	// A broken load says nothing about whether the plugin is core, so it is a failure rather than a miss.
 	if err := p.Init(ctx); err != nil {
-		return nil, ErrMetaNotFound
+		return Failed(FailureUnavailable, "init", fmt.Errorf("could not load core plugins: %w", err))
 	}
 
-	p.mu.RLock()
-	defer p.mu.RUnlock()
 	if meta, found := p.loadedPlugins[ref.ID]; found {
-		return &Result{
-			Meta: meta,
-			TTL:  p.ttl,
-		}, nil
+		return Found(meta, p.ttl)
 	}
-
-	return nil, ErrMetaNotFound
+	return Absent("")
 }
 
 // loadPlugins discovers and caches all core plugins by fully loading them.
 // Returns an error if the plugins path cannot be found or if plugin loading fails.
-// This error will be handled gracefully by GetMeta, which will return ErrMetaNotFound
-// to allow other providers to handle the request.
+// Resolve reports it as a failure.
 func (p *CoreProvider) loadPlugins(ctx context.Context) error {
 	pluginsPath := filepath.Join(p.staticRootPath, "app", "plugins")
 	src := sources.NewLocalSource(plugins.ClassCore, []string{pluginsPath})

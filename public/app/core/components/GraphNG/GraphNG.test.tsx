@@ -1,10 +1,14 @@
 import { render } from '@testing-library/react';
 import uPlot, { type AlignedData } from 'uplot';
 
-import { createDataFrame, dateTime, FieldType, type TimeRange } from '@grafana/data';
+import { createDataFrame, type DataFrame, dateTime, FieldType, type TimeRange } from '@grafana/data';
 import { GraphDrawStyle, LegendDisplayMode, StackingMode, TooltipDisplayMode } from '@grafana/schema';
+import { UPlotConfigBuilder } from '@grafana/ui';
+import { preparePlotData2 } from '@grafana/ui/internal';
 
 import { TimeSeries } from '../TimeSeries/TimeSeries';
+
+import { GraphNG } from './GraphNG';
 
 // the last data uPlot received, either at (re)init or via setData()
 let mockPlotData: AlignedData = [];
@@ -107,5 +111,50 @@ describe('GraphNG', () => {
 
     expect(mockPlotData[2]).toEqual([150, 150, 150, 150]);
     expect(uPlot).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the row count as the aligned frame length when omitHideFromViz drops hidden fields', () => {
+    const frame = createDataFrame({
+      fields: [
+        { name: 'time', type: FieldType.time, config: {}, values: [1000, 2000, 3000, 4000] },
+        { name: 'shown', type: FieldType.number, config: {}, values: [1, 2, 3, 4] },
+        {
+          name: 'hidden',
+          type: FieldType.number,
+          config: { custom: { hideFrom: { legend: false, tooltip: false, viz: true } } },
+          values: [5, 6, 7, 8],
+        },
+      ],
+    });
+
+    let renderedFrame: DataFrame | undefined;
+
+    render(
+      <GraphNG
+        frames={[frame]}
+        structureRev={1}
+        width={400}
+        height={200}
+        timeRange={timeRange}
+        timeZone="utc"
+        legend={legend}
+        replaceVariables={(v) => v}
+        omitHideFromViz
+        renderLegend={() => null}
+        prepConfig={() => {
+          const builder = new UPlotConfigBuilder();
+          builder.setPrepData((frames) => preparePlotData2(frames[0], []));
+          return builder;
+        }}
+      >
+        {(_builder, alignedFrame) => {
+          renderedFrame = alignedFrame;
+          return null;
+        }}
+      </GraphNG>
+    );
+
+    expect(renderedFrame?.fields.map((f) => f.name)).toEqual(['time', 'shown']);
+    expect(renderedFrame?.length).toBe(4);
   });
 });

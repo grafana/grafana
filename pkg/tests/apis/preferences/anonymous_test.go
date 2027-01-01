@@ -49,6 +49,9 @@ func testIntegrationPreferences_Anonymous(t *testing.T, routed bool) {
 		LocalPluginAPI:       routed,
 		EnableFeatureToggles: flags,
 	})
+	if routed {
+		helper.WaitForCoreApp(preferences.APIGroup)
+	}
 
 	// Seed org preferences as admin. The default theme is dark, so a light org
 	// theme distinguishes "org preference applied" from "fell back to defaults".

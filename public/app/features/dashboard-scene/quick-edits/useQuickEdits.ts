@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import {
   type FieldConfigSource,
@@ -11,8 +11,11 @@ import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 import { getVisualizationOptions2 } from 'app/features/dashboard/components/PanelEditor/getVisualizationOptions';
 
-import { changeViewPanelFieldConfig, changeViewPanelOptions } from '../actions/panel/changeViewPanelOptions';
-import { createPresetApplyHandler } from '../panel-edit/createPresetApplyHandler';
+import { createPanelFieldConfigAction, createPanelOptionsAction } from '../actions/panel/changeViewPanelOptions';
+import { createPresetAction } from '../panel-edit/createPresetApplyHandler';
+import { applyQuickEdit } from '../scene/applyQuickEdit';
+import { type DashboardMode, getDashboardMode } from '../scene/dashboardModes';
+import { isDashboardScene } from '../scene/types/dashboard';
 
 export interface ResolvedQuickEdit {
   quickEdit: ReturnType<PanelPlugin['getQuickEdits']>[number];
@@ -27,10 +30,8 @@ export interface QuickEdits {
 }
 
 /**
- * The quick edits the panel's plugin declares, built from the same option items as the full editor, so each control
- * is the real editor and each change is an ordinary undoable edit. A quick edit is left out when the panel offers
- * none of its options. Building them means building the full editor's options, so nothing is built while `enabled`
- * is false.
+ * Resolve the plugin's quick edits using the full editor's option items, omitting edits with no available options.
+ * Building those items is expensive, so wait until the quick edits are shown.
  */
 export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
   const { options, fieldConfig, _pluginInstanceState } = panel.useState();
@@ -51,8 +52,10 @@ export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
       currentOptions: options,
       currentFieldConfig: fieldConfig,
       reportInteractionUI: 'quick-edits',
-      onOptionsChange: (next, name, category) => changeViewPanelOptions(panel, next, name, category),
-      onFieldConfigChange: (next, name, category) => changeViewPanelFieldConfig(panel, next, name, category),
+      onOptionsChange: (next, name, category, path) =>
+        applyQuickEdit(createPanelOptionsAction(panel, next, name, category, path)),
+      onFieldConfigChange: (next, name, category) =>
+        applyQuickEdit(createPanelFieldConfigAction(panel, next, name, category)),
     });
     const byId = new Map<string, OptionsPaneItemDescriptor>();
     const collect = (category: OptionsPaneCategoryDescriptor) => {
@@ -74,9 +77,18 @@ export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
     });
   }, [enabled, panel, plugin, data, options, fieldConfig, _pluginInstanceState]);
 
-  const applyPreset = useMemo(() => createPresetApplyHandler(panel), [panel]);
+  const applyPreset = useCallback(
+    (preset: PanelPluginVisualizationSuggestion, prevFieldConfig: FieldConfigSource) =>
+      applyQuickEdit(createPresetAction(panel, preset, prevFieldConfig)),
+    [panel]
+  );
 
   return { edits, applyPreset };
+}
+
+export function getQuickEditsMode(panel: VizPanel): DashboardMode {
+  const root = panel.getRoot();
+  return isDashboardScene(root) ? getDashboardMode(root.state) : 'view';
 }
 
 /**

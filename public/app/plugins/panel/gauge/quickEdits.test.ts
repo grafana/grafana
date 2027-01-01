@@ -25,14 +25,14 @@ function getQuickEdit(id: string) {
 }
 
 describe('gauge quick edits', () => {
-  it('offers the quick edits in order of use', () => {
+  it('offers the quick edits in the order the built-in panels share', () => {
     expect(plugin.getQuickEdits().map((edit) => edit.id)).toEqual([
-      'thresholds',
       'presets',
-      'range',
-      'gauge',
+      'thresholds',
       'unit',
+      'range',
       'calculation',
+      'gauge',
     ]);
   });
 

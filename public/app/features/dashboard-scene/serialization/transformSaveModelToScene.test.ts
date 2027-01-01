@@ -190,6 +190,28 @@ describe('transformSaveModelToScene', () => {
       expect(sceneOn.state.preload).toBe(true);
     });
 
+    it('should preserve hideControlsInKiosk on dashboard controls only for strict boolean true', () => {
+      const dashOn = { ...defaultDashboard, title: 'on', uid: 'on', hideControlsInKiosk: true };
+      const sceneOn = createDashboardSceneFromDashboardModel(new DashboardModel(dashOn), dashOn);
+      expect(sceneOn.state.controls?.state.hideControlsInKiosk).toBe(true);
+    });
+
+    it.each([undefined, null, false, 'true', 1, 0, {}, []])(
+      'should treat non-true hideControlsInKiosk value %p as undefined without throwing',
+      (value) => {
+        const dash = {
+          ...defaultDashboard,
+          title: 'junk',
+          uid: 'junk',
+          hideControlsInKiosk: value as unknown as boolean,
+        };
+        const model = new DashboardModel(dash);
+        expect(model.hideControlsInKiosk).toBeUndefined();
+        const scene = createDashboardSceneFromDashboardModel(model, dash);
+        expect(scene.state.controls?.state.hideControlsInKiosk).toBeUndefined();
+      }
+    );
+
     it('should initialize the Dashboard Scene with empty template variables', () => {
       const dash = {
         ...defaultDashboard,
@@ -236,6 +258,30 @@ describe('transformSaveModelToScene', () => {
       const body = layout.state.grid;
 
       expect(body.state.isLazy).toBeFalsy();
+    });
+
+    it('should load a dashboard whose constant variable references itself', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const dashboard = {
+        ...defaultDashboard,
+        title: 'Self-referencing constant',
+        uid: 'test-uid',
+        templating: {
+          list: [{ type: 'constant' as VariableType, name: 'customer', query: 'ACME $customer', hide: 2 }],
+        },
+        panels: [
+          createPanelSaveModel({ title: 'Collection for $customer', gridPos: { x: 0, y: 0, w: 12, h: 8 } }) as Panel,
+        ],
+      };
+
+      const scene = transformSaveModelToScene({ dashboard, meta: {} });
+      const customer = scene.state.$variables?.getByName('customer');
+
+      expect(() => scene.state.$variables?.activate()).not.toThrow();
+      expect(customer?.state.error).toBe('Variable customer is referencing itself');
+      const [panel] = scene.state.body.getVizPanels();
+      expect(panel.interpolate(panel.state.title)).toBe('Collection for ACME $customer');
+      warn.mockRestore();
     });
   });
 

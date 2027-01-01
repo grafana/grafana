@@ -23,7 +23,6 @@ func TestPathJoin(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		tc := tc
 		t.Run(tc.Comment, func(t *testing.T) {
 			path := Join(tc.In...)
 			if str, ok := tc.Out.(string); ok {
@@ -61,7 +60,6 @@ func TestPathClean(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		tc := tc
 		t.Run(tc.Comment, func(t *testing.T) {
 			assert.Equal(t, tc.Out, Clean(tc.In))
 		})

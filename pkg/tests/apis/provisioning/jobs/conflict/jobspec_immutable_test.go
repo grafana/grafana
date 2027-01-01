@@ -19,6 +19,7 @@ import (
 // without controllers, so the job stays pending while the test updates it.
 func TestIntegrationProvisioning_JobSpecImmutable(t *testing.T) {
 	helper := sharedHelper(t)
+	createRepository(t, helper, "immutable-test-repo")
 
 	created, err := helper.Jobs.Resource.Create(t.Context(), &unstructured.Unstructured{
 		Object: map[string]any{
@@ -27,7 +28,7 @@ func TestIntegrationProvisioning_JobSpecImmutable(t *testing.T) {
 			"metadata":   map[string]any{"name": "test-job-immutable-spec", "namespace": "default"},
 			"spec": map[string]any{
 				"action":     string(provisioning.JobActionPull),
-				"repository": "test-repo",
+				"repository": "immutable-test-repo",
 				"pull":       map[string]any{"incremental": false},
 			},
 		},

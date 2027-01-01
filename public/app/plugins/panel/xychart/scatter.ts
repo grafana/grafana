@@ -87,8 +87,12 @@ export const prepConfig = (xySeries: XYSeries[], theme: GrafanaTheme2) => {
 
           let pointAlpha = scatterInfo.fillOpacity / 100;
 
-          u.ctx.fillStyle = colorManipulator.alpha((series.fill as any)(), pointAlpha);
-          u.ctx.strokeStyle = colorManipulator.alpha((series.stroke as any)(), 1);
+          const fill = typeof series.fill === 'function' ? series.fill(u, seriesIdx) : series.fill;
+          const stroke = typeof series.stroke === 'function' ? series.stroke(u, seriesIdx) : series.stroke;
+          u.ctx.fillStyle =
+            typeof fill === 'string' ? colorManipulator.alpha(fill, pointAlpha) : (fill ?? FALLBACK_COLOR);
+          u.ctx.strokeStyle =
+            typeof stroke === 'string' ? colorManipulator.alpha(stroke, 1) : (stroke ?? FALLBACK_COLOR);
           u.ctx.lineWidth = strokeWidth;
 
           let deg360 = 2 * Math.PI;

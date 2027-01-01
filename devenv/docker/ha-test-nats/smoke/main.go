@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -447,12 +448,7 @@ func isGrafana1(p peer) bool {
 }
 
 func containsGrafana1(peers []peer) bool {
-	for _, p := range peers {
-		if isGrafana1(p) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(peers, isGrafana1)
 }
 
 // routes returns grafana_nats_embedded_server_routes of instance n, or -1 if it can't be read.

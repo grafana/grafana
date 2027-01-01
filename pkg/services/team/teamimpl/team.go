@@ -180,7 +180,9 @@ func (s *Service) GetUserTeamMemberships(ctx context.Context, orgID, userID int6
 
 	ctxLogger := s.logger.FromContext(ctx)
 
-	if s.isK8sRedirectEnabled(ctx) {
+	// An orgID of 0 requests memberships across all organizations.
+	// The k8s API only supports namespace-scoped lookups.
+	if orgID != 0 && s.isK8sRedirectEnabled(ctx) {
 		result, err := s.k8sService.GetUserTeamMemberships(ctx, orgID, userID, external, bypassCache)
 		if err == nil {
 			span.SetAttributes(attribute.Bool("fallback_to_legacy", false))

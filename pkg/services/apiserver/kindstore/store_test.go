@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"testing"
 
+	claims "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -19,11 +23,6 @@ import (
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
-
-	claims "github.com/grafana/authlib/types"
-	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 )
 
 func testStore(clusterScoped, hasStatus bool) *Store {
@@ -35,7 +34,7 @@ func testStore(clusterScoped, hasStatus bool) *Store {
 	}
 	// mirror the New wiring so scope checks route through the store
 	s.Store = &registry.Store{CreateStrategy: s, UpdateStrategy: s, DeleteStrategy: s}
-	fieldManager, err := newFieldManager(s.gvk, s.GetResetFields())
+	fieldManager, err := s.newFieldManager(nil)
 	if err != nil {
 		panic(err)
 	}
@@ -136,10 +135,8 @@ func TestTableConvertor(t *testing.T) {
 		"spec":     map[string]any{"testField": int64(42)},
 	}}
 
-	tc := newTableConvertor(gr, gvk, app.ManifestVersionKind{
-		AdditionalPrinterColumns: []app.ManifestVersionKindAdditionalPrinterColumn{
-			{Name: "Test Field", Type: "integer", JSONPath: ".spec.testField"},
-		},
+	tc := newTableConvertor(gr, gvk, []manifest.AdditionalPrinterColumn{
+		{Name: "Test Field", Type: "integer", JSONPath: ".spec.testField"},
 	})
 	table, err := tc.ConvertToTable(t.Context(), obj, nil)
 	require.NoError(t, err)
@@ -149,10 +146,8 @@ func TestTableConvertor(t *testing.T) {
 	require.Equal(t, int64(42), table.Rows[0].Cells[len(table.Rows[0].Cells)-1])
 
 	// an invalid JSONPath degrades to the default name+age table
-	tc = newTableConvertor(gr, gvk, app.ManifestVersionKind{
-		AdditionalPrinterColumns: []app.ManifestVersionKindAdditionalPrinterColumn{
-			{Name: "Bad", Type: "string", JSONPath: "{{{"},
-		},
+	tc = newTableConvertor(gr, gvk, []manifest.AdditionalPrinterColumn{
+		{Name: "Bad", Type: "string", JSONPath: "{{{"},
 	})
 	table, err = tc.ConvertToTable(t.Context(), obj, nil)
 	require.NoError(t, err)
@@ -229,10 +224,8 @@ func TestTableConvertorPriority(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "test-app", Version: "v0alpha1", Kind: "TestKind"}
 	priority := int32(1)
 
-	tc := newTableConvertor(gr, gvk, app.ManifestVersionKind{
-		AdditionalPrinterColumns: []app.ManifestVersionKindAdditionalPrinterColumn{
-			{Name: "Test Field", Type: "integer", JSONPath: ".spec.testField", Priority: &priority},
-		},
+	tc := newTableConvertor(gr, gvk, []manifest.AdditionalPrinterColumn{
+		{Name: "Test Field", Type: "integer", JSONPath: ".spec.testField", Priority: &priority},
 	})
 	table, err := tc.ConvertToTable(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 		"metadata": map[string]any{"name": "x"},
@@ -267,17 +260,13 @@ func TestNew(t *testing.T) {
 	admission := &reviewClient{}
 	t.Run("a kind declaring conversion requires a client", func(t *testing.T) {
 		opts, _ := newStoreOpts(t, gvk)
-		_, err := New(gvk, app.ManifestVersionKind{
-			Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds", Conversion: true,
-		}, nil, nil, opts, nil)
+		_, err := New(gvk, testKind(gvk, manifest.KindDefinition{Hooks: pluginConversion}, manifest.VersionedKindDefinition{}), nil, nil, opts, nil)
 		require.ErrorContains(t, err, "declares conversion but has no plugin client")
 	})
 
 	t.Run("a namespaced kind is folder scoped by default", func(t *testing.T) {
 		opts, scoped := newStoreOpts(t, gvk)
-		s, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "TestKinds", Resource: "testkinds", Scope: "Namespaced",
-		}, admission, nil, opts, nil)
+		s, err := New(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{}), admission, nil, opts, nil)
 		require.NoError(t, err)
 
 		require.True(t, s.NamespaceScoped())
@@ -305,9 +294,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("folderScoped false opts out of folder support", func(t *testing.T) {
 		opts, scoped := newStoreOpts(t, gvk)
-		_, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced", FolderScoped: &falseValue,
-		}, admission, nil, opts, nil)
+		_, err := New(gvk, testKind(gvk, manifest.KindDefinition{FolderScoped: &falseValue}, manifest.VersionedKindDefinition{}), admission, nil, opts, nil)
 		require.NoError(t, err)
 
 		stored := *scoped
@@ -316,35 +303,41 @@ func TestNew(t *testing.T) {
 	})
 
 	// Options are scoped to the store, not registered against the shared
-	// GroupResource, so each version gets the scope it declared rather than one
-	// answer coalesced across the manifest.
-	t.Run("versions of one kind can declare different folder scopes", func(t *testing.T) {
-		v1, v1Scoped := newStoreOpts(t, gvk)
-		_, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced",
-		}, admission, nil, v1, nil)
-		require.NoError(t, err)
-
+	// GroupResource, so each version is stored as itself.
+	t.Run("each version of a kind has its own storage identity", func(t *testing.T) {
 		v2gvk := schema.GroupVersionKind{Group: gvk.Group, Version: "v2alpha1", Kind: gvk.Kind}
+		kind := testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{})
+		kind.Versions[v2gvk.Version] = manifest.VersionedKindDefinition{}
+
+		v1, v1Scoped := newStoreOpts(t, gvk)
+		_, err := New(gvk, kind, admission, nil, v1, nil)
+		require.NoError(t, err)
 		v2, v2Scoped := newStoreOpts(t, v2gvk)
-		_, err = New(v2gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced", FolderScoped: &falseValue,
-		}, admission, nil, v2, nil)
+		_, err = New(v2gvk, kind, admission, nil, v2, nil)
 		require.NoError(t, err)
 
-		require.True(t, v1Scoped.RequireFolder, "v1alpha1 declared the default folder scope")
-		require.False(t, v2Scoped.RequireFolder, "v2alpha1 opted out and is not overridden by v1alpha1")
-
-		// Same kind, same resource, different storage identity.
 		require.Equal(t, gvk, v1Scoped.GVK)
 		require.Equal(t, v2gvk, v2Scoped.GVK)
 	})
 
+	t.Run("a version the kind does not declare is an error", func(t *testing.T) {
+		opts, _ := newStoreOpts(t, gvk)
+		other := schema.GroupVersionKind{Group: gvk.Group, Version: "v9", Kind: gvk.Kind}
+		_, err := New(other, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{}), admission, nil, opts, nil)
+		require.ErrorContains(t, err, "kind TestKind has no version v9")
+	})
+
+	t.Run("a conversion between two named versions is refused", func(t *testing.T) {
+		opts, _ := newStoreOpts(t, gvk)
+		_, err := New(gvk, testKind(gvk, manifest.KindDefinition{Hooks: manifest.KindHooks{
+			Conversions: []manifest.ObjectConversion{{Engine: "plugin", Source: "v0alpha1", Target: "v1alpha1"}},
+		}}, manifest.VersionedKindDefinition{}), admission, conversionClientFunc(nil), opts, nil)
+		require.ErrorContains(t, err, "conversion rule requires native plugin SDK hook execution")
+	})
+
 	t.Run("a cluster kind cannot use folders", func(t *testing.T) {
 		opts, scoped := newStoreOpts(t, gvk)
-		s, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: ClusterScope,
-		}, admission, nil, opts, nil)
+		s, err := New(gvk, testKind(gvk, manifest.KindDefinition{ClusterScoped: &manifest.ClusterScopedKind{}}, manifest.VersionedKindDefinition{}), admission, nil, opts, nil)
 		require.NoError(t, err)
 
 		require.False(t, s.NamespaceScoped())
@@ -354,13 +347,13 @@ func TestNew(t *testing.T) {
 	})
 
 	t.Run("a kind schema installs validation and the status subresource", func(t *testing.T) {
-		manifest := testManifest(t)
+		group := testManifest(t)
 		// Resolve the schema under the same group as the store.
-		manifest.Group = gvk.Group
+		group.Group = gvk.Group
 		defs := LoadOpenAPIDefinitions(func(name string) spec.Ref {
 			return spec.MustCreateRef(name)
-		}, gvk.Group, manifest)
-		kind := manifest.Versions[1].Kinds[0] // v1alpha1 TestKind declares status
+		}, group)
+		kind := group.Kinds["TestKind"] // its v1alpha1 declares status
 
 		opts, _ := newStoreOpts(t, gvk)
 		s, err := New(gvk, kind, admission, nil, opts, defs)
@@ -372,7 +365,7 @@ func TestNew(t *testing.T) {
 		// v0alpha1 has the same kind without a status property.
 		v0 := schema.GroupVersionKind{Group: "example-app", Version: "v0alpha1", Kind: "TestKind"}
 		opts, _ = newStoreOpts(t, v0)
-		s, err = New(v0, manifest.Versions[0].Kinds[0], admission, nil, opts, defs)
+		s, err = New(v0, kind, admission, nil, opts, defs)
 		require.NoError(t, err)
 		require.NotNil(t, s.validator)
 		require.False(t, s.hasStatus)
@@ -380,7 +373,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("a schema missing from the definitions is an error", func(t *testing.T) {
 		opts, _ := newStoreOpts(t, gvk)
-		kind := testManifest(t).Versions[1].Kinds[0]
+		kind := testManifest(t).Kinds["TestKind"]
 		_, err := New(gvk, kind, admission, nil, opts, map[string]common.OpenAPIDefinition{})
 		require.ErrorContains(t, err, "missing expected schema key")
 	})
@@ -389,7 +382,7 @@ func TestNew(t *testing.T) {
 	// unreachable resource, so New rejects it up front.
 	t.Run("a kind without a resource is an error", func(t *testing.T) {
 		opts, _ := newStoreOpts(t, gvk)
-		_, err := New(gvk, app.ManifestVersionKind{Kind: "TestKind"}, admission, nil, opts, nil)
+		_, err := New(gvk, manifest.KindDefinition{Versions: map[string]manifest.VersionedKindDefinition{gvk.Version: {}}}, admission, nil, opts, nil)
 		require.ErrorContains(t, err, "missing a resource name")
 	})
 
@@ -398,9 +391,7 @@ func TestNew(t *testing.T) {
 		opts.StorageOptsGetter = func(apistore.StorageOptions) generic.RESTOptionsGetter {
 			return failingRESTOptionsGetter{}
 		}
-		_, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced",
-		}, admission, nil, opts, nil)
+		_, err := New(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{}), admission, nil, opts, nil)
 		require.ErrorContains(t, err, "no storage configured")
 	})
 
@@ -408,9 +399,7 @@ func TestNew(t *testing.T) {
 	// unified storage returns unstructured values that carry no Go type.
 	t.Run("new objects carry the kind", func(t *testing.T) {
 		opts, _ := newStoreOpts(t, gvk)
-		s, err := New(gvk, app.ManifestVersionKind{
-			Kind: "TestKind", Plural: "testkinds", Resource: "testkinds", Scope: "Namespaced",
-		}, admission, nil, opts, nil)
+		s, err := New(gvk, testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{}), admission, nil, opts, nil)
 		require.NoError(t, err)
 
 		require.Equal(t, gvk, s.New().GetObjectKind().GroupVersionKind())
@@ -576,12 +565,15 @@ func TestNewNamespaceReadable(t *testing.T) {
 		t.Helper()
 		opts, _ := newStoreOpts(t, gvk)
 		opts.NamespaceReadable = true
-		kind := app.ManifestVersionKind{Kind: gvk.Kind, Plural: "TestKinds", Resource: "testkinds", Scope: scope}
+		kind := testKind(gvk, manifest.KindDefinition{}, manifest.VersionedKindDefinition{})
+		if scope == "Cluster" {
+			kind.ClusterScoped = &manifest.ClusterScopedKind{}
+		}
 		s, err := New(gvk, kind, nil, nil, opts, nil)
 		require.NoError(t, err)
 		return s
 	}
 
 	require.True(t, newStore(t, "Namespaced").namespaceReadable)
-	require.False(t, newStore(t, ClusterScope).namespaceReadable, "ignored for cluster-scoped kinds")
+	require.False(t, newStore(t, "Cluster").namespaceReadable, "ignored for cluster-scoped kinds")
 }

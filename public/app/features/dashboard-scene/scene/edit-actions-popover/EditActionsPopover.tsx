@@ -118,7 +118,7 @@ export function EditActionsPopover({
 }: EditActionsPopoverProps) {
   const theme = useTheme2();
   // Read from the client on each render rather than with the hook, so a popover doesn't need an OpenFeatureProvider above it.
-  const isActionsPopoverEnabled = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, false);
+  const isActionsPopoverEnabled = getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, true);
   const styles = useStyles2(getPopoverStyles, isActionsPopoverEnabled);
   const [isOpen, setIsOpen] = useState(false);
   const heldByContentRef = useRef(false);
@@ -130,6 +130,14 @@ export function EditActionsPopover({
 
   const isSelectable = Boolean(useContext(ElementSelectionContext)?.enabled);
   const isEnabled = !disabled && (isSelectable || showOutsideEditMode);
+
+  // Closed once disabled, so it doesn't show again without a hover when enabled again.
+  useEffect(() => {
+    if (!isEnabled) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsOpen(false);
+    }
+  }, [isEnabled]);
 
   const keepOpenRef = useRef(keepOpen);
   keepOpenRef.current = keepOpen;

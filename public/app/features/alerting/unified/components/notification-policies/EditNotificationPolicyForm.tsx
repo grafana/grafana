@@ -7,6 +7,7 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import {
   Badge,
+  Box,
   Button,
   Field,
   FieldValidationMessage,
@@ -177,184 +178,196 @@ export const AmRoutesExpandedForm = ({ actionButtons, route, onSubmit, defaults 
         </Button>
       </Stack>
 
-      <Field label={t('alerting.am-routes-expanded-form.label-contact-point', 'Contact point')}>
-        <Controller
-          render={({ field: { onChange, ref, value, ...field } }) =>
-            isGrafanaAlertmanager ? (
-              <GrafanaManagedContactPointSelector
-                onChange={(contactPoint) => {
-                  handleContactPointSelect(contactPoint?.spec.title, onChange);
-                }}
-                isClearable
-                value={value}
-                placeholder={t(
-                  'alerting.notification-policies-filter.placeholder-search-by-contact-point',
-                  'Choose a contact point'
-                )}
-              />
-            ) : (
-              <ExternalAlertmanagerContactPointSelector
-                selectProps={{
-                  ...field,
-                  className: formStyles.input,
-                  onChange: (value) => handleContactPointSelect(value.value?.name, onChange),
-                  isClearable: true,
-                }}
-                selectedContactPointName={value}
-              />
-            )
-          }
-          control={control}
-          name="receiver"
-        />
-      </Field>
-      <Field
-        label={t(
-          'alerting.am-routes-expanded-form.label-continue-matching-subsequent-sibling-nodes',
-          'Continue matching subsequent sibling nodes'
-        )}
-      >
-        <Switch id="continue-toggle" {...register('continue')} />
-      </Field>
-      <Field label={t('alerting.am-routes-expanded-form.label-override-grouping', 'Override grouping')}>
-        <Switch id="override-grouping-toggle" {...register('overrideGrouping')} />
-      </Field>
-      {watch().overrideGrouping && (
-        <Field
-          label={t('alerting.am-routes-expanded-form.label-group-by', 'Group by')}
-          description={t(
-            'alerting.am-routes-expanded-form.description-group-by',
-            'Combine multiple alerts into a single notification by grouping them by the same label values. If empty, it is inherited from the parent policy.'
-          )}
-        >
+      <Box display="flex" direction="column" gap={2} marginBottom={2}>
+        <Field noMargin label={t('alerting.am-routes-expanded-form.label-contact-point', 'Contact point')}>
           <Controller
-            rules={{
-              validate: (value) => {
-                if (!value || value.length === 0) {
-                  return 'At least one group by option is required.';
-                }
-                return true;
-              },
-            }}
-            render={({ field: { onChange, ref, ...field }, fieldState: { error } }) => (
-              <>
-                <MultiSelect
-                  aria-label={t('alerting.am-routes-expanded-form.aria-label-group-by', 'Group by')}
-                  {...field}
-                  invalid={Boolean(error)}
-                  allowCustomValue
-                  className={formStyles.input}
-                  onCreateOption={(opt: string) => {
-                    setGroupByOptions((opts) => [...opts, stringToSelectableValue(opt)]);
-                    setValue('groupBy', [...(field.value || []), opt]);
+            render={({ field: { onChange, ref, value, ...field } }) =>
+              isGrafanaAlertmanager ? (
+                <GrafanaManagedContactPointSelector
+                  onChange={(contactPoint) => {
+                    handleContactPointSelect(contactPoint?.spec.title, onChange);
                   }}
-                  onChange={(value) => onChange(mapMultiSelectValueToStrings(value))}
-                  options={[...commonGroupByOptions, ...groupByOptions]}
+                  isClearable
+                  value={value}
+                  placeholder={t(
+                    'alerting.notification-policies-filter.placeholder-search-by-contact-point',
+                    'Choose a contact point'
+                  )}
                 />
-                {error && <FieldValidationMessage>{error.message}</FieldValidationMessage>}
-              </>
-            )}
+              ) : (
+                <ExternalAlertmanagerContactPointSelector
+                  selectProps={{
+                    ...field,
+                    className: formStyles.input,
+                    onChange: (value) => handleContactPointSelect(value.value?.name, onChange),
+                    isClearable: true,
+                  }}
+                  selectedContactPointName={value}
+                />
+              )
+            }
             control={control}
-            name="groupBy"
+            name="receiver"
           />
         </Field>
-      )}
-      <Field label={t('alerting.am-routes-expanded-form.label-override-general-timings', 'Override general timings')}>
-        <Switch id="override-timings-toggle" {...register('overrideTimings')} />
-      </Field>
-      {watch().overrideTimings && (
-        <>
+        <Field
+          noMargin
+          label={t(
+            'alerting.am-routes-expanded-form.label-continue-matching-subsequent-sibling-nodes',
+            'Continue matching subsequent sibling nodes'
+          )}
+        >
+          <Switch id="continue-toggle" {...register('continue')} />
+        </Field>
+        <Field noMargin label={t('alerting.am-routes-expanded-form.label-override-grouping', 'Override grouping')}>
+          <Switch id="override-grouping-toggle" {...register('overrideGrouping')} />
+        </Field>
+        {watch().overrideGrouping && (
           <Field
-            label={routeTimingsFields.groupWait.label}
-            description={routeTimingsFields.groupWait.description}
-            invalid={!!errors.groupWaitValue}
-            error={errors.groupWaitValue?.message}
+            noMargin
+            label={t('alerting.am-routes-expanded-form.label-group-by', 'Group by')}
+            description={t(
+              'alerting.am-routes-expanded-form.description-group-by',
+              'Combine multiple alerts into a single notification by grouping them by the same label values. If empty, it is inherited from the parent policy.'
+            )}
           >
-            <PromDurationInput
-              {...register('groupWaitValue', { validate: promDurationValidator })}
-              aria-label={routeTimingsFields.groupWait.ariaLabel}
-              className={formStyles.promDurationInput}
-            />
-          </Field>
-          <Field
-            label={routeTimingsFields.groupInterval.label}
-            description={routeTimingsFields.groupInterval.description}
-            invalid={!!errors.groupIntervalValue}
-            error={errors.groupIntervalValue?.message}
-          >
-            <PromDurationInput
-              {...register('groupIntervalValue', { validate: promDurationValidator })}
-              aria-label={routeTimingsFields.groupInterval.ariaLabel}
-              className={formStyles.promDurationInput}
-            />
-          </Field>
-          <Field
-            label={routeTimingsFields.repeatInterval.label}
-            description={routeTimingsFields.repeatInterval.description}
-            invalid={!!errors.repeatIntervalValue}
-            error={errors.repeatIntervalValue?.message}
-          >
-            <PromDurationInput
-              {...register('repeatIntervalValue', {
-                validate: (value = '') => {
-                  const groupInterval = getValues('groupIntervalValue');
-                  return repeatIntervalValidator(value, groupInterval);
+            <Controller
+              rules={{
+                validate: (value) => {
+                  if (!value || value.length === 0) {
+                    return 'At least one group by option is required.';
+                  }
+                  return true;
                 },
-              })}
-              aria-label={routeTimingsFields.repeatInterval.ariaLabel}
-              className={formStyles.promDurationInput}
+              }}
+              render={({ field: { onChange, ref, ...field }, fieldState: { error } }) => (
+                <>
+                  <MultiSelect
+                    aria-label={t('alerting.am-routes-expanded-form.aria-label-group-by', 'Group by')}
+                    {...field}
+                    invalid={Boolean(error)}
+                    allowCustomValue
+                    className={formStyles.input}
+                    onCreateOption={(opt: string) => {
+                      setGroupByOptions((opts) => [...opts, stringToSelectableValue(opt)]);
+                      setValue('groupBy', [...(field.value || []), opt]);
+                    }}
+                    onChange={(value) => onChange(mapMultiSelectValueToStrings(value))}
+                    options={[...commonGroupByOptions, ...groupByOptions]}
+                  />
+                  {error && <FieldValidationMessage>{error.message}</FieldValidationMessage>}
+                </>
+              )}
+              control={control}
+              name="groupBy"
             />
           </Field>
-        </>
-      )}
-      <Field
-        label={t('alerting.am-routes-expanded-form.am-mute-timing-select-label-mute-timings', 'Mute timings')}
-        data-testid="am-mute-timing-select"
-        description={t(
-          'alerting.am-routes-expanded-form.am-mute-timing-select-description-add-mute-timing-to-policy',
-          'Add mute timing to policy'
         )}
-        invalid={!!errors.muteTimeIntervals}
-      >
-        <Controller
-          render={({ field: { onChange, ref, ...field } }) => (
-            <MuteTimingsSelector
-              alertmanager={selectedAlertmanager!}
-              selectProps={{
-                ...field,
-                disabled: !canSeeMuteTimings,
-                onChange: (value) => onChange(mapMultiSelectValueToStrings(value)),
-              }}
-            />
-          )}
-          control={control}
-          name="muteTimeIntervals"
-        />
-      </Field>
-      <Field
-        label={t('alerting.am-routes-expanded-form.am-active-timing-select-label-active-timings', 'Active timings')}
-        data-testid="am-active-timing-select"
-        description={t(
-          'alerting.am-routes-expanded-form.am-mute-timing-select-description-add-active-timing-to-policy',
-          'Add active timing to policy'
+        <Field
+          noMargin
+          label={t('alerting.am-routes-expanded-form.label-override-general-timings', 'Override general timings')}
+        >
+          <Switch id="override-timings-toggle" {...register('overrideTimings')} />
+        </Field>
+        {watch().overrideTimings && (
+          <>
+            <Field
+              noMargin
+              label={routeTimingsFields.groupWait.label}
+              description={routeTimingsFields.groupWait.description}
+              invalid={!!errors.groupWaitValue}
+              error={errors.groupWaitValue?.message}
+            >
+              <PromDurationInput
+                {...register('groupWaitValue', { validate: promDurationValidator })}
+                aria-label={routeTimingsFields.groupWait.ariaLabel}
+                className={formStyles.promDurationInput}
+              />
+            </Field>
+            <Field
+              noMargin
+              label={routeTimingsFields.groupInterval.label}
+              description={routeTimingsFields.groupInterval.description}
+              invalid={!!errors.groupIntervalValue}
+              error={errors.groupIntervalValue?.message}
+            >
+              <PromDurationInput
+                {...register('groupIntervalValue', { validate: promDurationValidator })}
+                aria-label={routeTimingsFields.groupInterval.ariaLabel}
+                className={formStyles.promDurationInput}
+              />
+            </Field>
+            <Field
+              noMargin
+              label={routeTimingsFields.repeatInterval.label}
+              description={routeTimingsFields.repeatInterval.description}
+              invalid={!!errors.repeatIntervalValue}
+              error={errors.repeatIntervalValue?.message}
+            >
+              <PromDurationInput
+                {...register('repeatIntervalValue', {
+                  validate: (value = '') => {
+                    const groupInterval = getValues('groupIntervalValue');
+                    return repeatIntervalValidator(value, groupInterval);
+                  },
+                })}
+                aria-label={routeTimingsFields.repeatInterval.ariaLabel}
+                className={formStyles.promDurationInput}
+              />
+            </Field>
+          </>
         )}
-        invalid={!!errors.activeTimeIntervals}
-      >
-        <Controller
-          render={({ field: { onChange, ref, ...field } }) => (
-            <MuteTimingsSelector
-              alertmanager={selectedAlertmanager!}
-              selectProps={{
-                ...field,
-                disabled: !canSeeMuteTimings,
-                onChange: (value) => onChange(mapMultiSelectValueToStrings(value)),
-              }}
-            />
+        <Field
+          noMargin
+          label={t('alerting.am-routes-expanded-form.am-mute-timing-select-label-mute-timings', 'Mute timings')}
+          data-testid="am-mute-timing-select"
+          description={t(
+            'alerting.am-routes-expanded-form.am-mute-timing-select-description-add-mute-timing-to-policy',
+            'Add mute timing to policy'
           )}
-          control={control}
-          name="activeTimeIntervals"
-        />
-      </Field>
+          invalid={!!errors.muteTimeIntervals}
+        >
+          <Controller
+            render={({ field: { onChange, ref, ...field } }) => (
+              <MuteTimingsSelector
+                alertmanager={selectedAlertmanager!}
+                selectProps={{
+                  ...field,
+                  disabled: !canSeeMuteTimings,
+                  onChange: (value) => onChange(mapMultiSelectValueToStrings(value)),
+                }}
+              />
+            )}
+            control={control}
+            name="muteTimeIntervals"
+          />
+        </Field>
+        <Field
+          noMargin
+          label={t('alerting.am-routes-expanded-form.am-active-timing-select-label-active-timings', 'Active timings')}
+          data-testid="am-active-timing-select"
+          description={t(
+            'alerting.am-routes-expanded-form.am-mute-timing-select-description-add-active-timing-to-policy',
+            'Add active timing to policy'
+          )}
+          invalid={!!errors.activeTimeIntervals}
+        >
+          <Controller
+            render={({ field: { onChange, ref, ...field } }) => (
+              <MuteTimingsSelector
+                alertmanager={selectedAlertmanager!}
+                selectProps={{
+                  ...field,
+                  disabled: !canSeeMuteTimings,
+                  onChange: (value) => onChange(mapMultiSelectValueToStrings(value)),
+                }}
+              />
+            )}
+            control={control}
+            name="activeTimeIntervals"
+          />
+        </Field>
+      </Box>
       {actionButtons}
     </form>
   );

@@ -105,6 +105,31 @@ describe('ResponseTransformers', () => {
     });
   });
 
+  describe('hideControlsInKiosk', () => {
+    function transform(hideControlsInKiosk?: boolean) {
+      const dto: DashboardDTO = {
+        meta: {},
+        dashboard: {
+          schemaVersion: 41,
+          title: 'Kiosk',
+          uid: 'dash-kiosk',
+          version: 1,
+          ...(hideControlsInKiosk !== undefined && { hideControlsInKiosk }),
+        },
+      };
+      return ResponseTransformers.ensureV2Response(dto).spec.hideControlsInKiosk;
+    }
+
+    it('carries hideControlsInKiosk when the v1 dashboard sets it to true', () => {
+      expect(transform(true)).toBe(true);
+    });
+
+    it('omits hideControlsInKiosk when the v1 dashboard sets it to false or leaves it unset', () => {
+      expect(transform(false)).toBeUndefined();
+      expect(transform()).toBeUndefined();
+    });
+  });
+
   describe('v1 -> v2 transformation', () => {
     it('should transform DashboardDTO to DashboardWithAccessInfo<DashboardV2Spec>', () => {
       const dashboardV1: DashboardDataDTO = {

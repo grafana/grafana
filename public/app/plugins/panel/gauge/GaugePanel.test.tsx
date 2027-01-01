@@ -19,8 +19,7 @@ import { getPanelProps } from '../test-utils';
 import { GaugePanel } from './GaugePanel';
 import { defaultOptions, type Options } from './panelcfg.gen';
 
-jest.mock('@grafana/ui/internal', () => ({
-  ...jest.requireActual('@grafana/ui/internal'),
+jest.mock('./RadialGauge/RadialGauge', () => ({
   RadialGauge: ({ values: [value] }: { values: FieldDisplay[] }) => (
     <div
       data-testid="radial-gauge"

@@ -3,9 +3,9 @@ package meta
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -16,7 +16,7 @@ import (
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
 )
 
-func TestCatalogProvider_GetMeta(t *testing.T) {
+func TestCatalogProvider_Resolve(t *testing.T) {
 	ctx := t.Context()
 
 	t.Run("successfully fetches plugin metadata", func(t *testing.T) {
@@ -69,9 +69,8 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
-		require.NoError(t, err)
-		require.NotNil(t, result)
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		require.Equal(t, OutcomeFound, result.Outcome)
 		// The plugin.json has no version, so it falls back to the gcom version.
 		expectedWithVersion := expectedMeta
 		expectedWithVersion.Info.Version = "1.0.0"
@@ -90,14 +89,12 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		t.Run("fetches child plugin from parent", func(t *testing.T) {
 			parentID := "test-plugin"
-			childResult, err := provider.GetMeta(ctx, PluginRef{
+			childResult := provider.Resolve(ctx, PluginRef{
 				ID:       "test-child-plugin",
 				Version:  "1.0.0",
 				ParentID: &parentID,
 			})
-
-			require.NoError(t, err)
-			require.NotNil(t, childResult)
+			require.Equal(t, OutcomeFound, childResult.Outcome)
 			// Child plugin should have its own JSON data, with the version
 			// inherited from the parent (its own plugin.json has none).
 			expectedChild := childJSON
@@ -155,14 +152,13 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "grafana-postgresql-datasource", Version: "5.0.0"})
-		require.NoError(t, err)
-		require.NotNil(t, result)
+		result := provider.Resolve(ctx, PluginRef{ID: "grafana-postgresql-datasource", Version: "5.0.0"})
+		require.Equal(t, OutcomeFound, result.Outcome)
 		assert.Equal(t, "grafana-postgresql-datasource", result.Meta.PluginJson.Id)
 		assert.Equal(t, []string{"postgres"}, result.Meta.AliasIds)
 	})
 
-	t.Run("returns error for empty version without making a request", func(t *testing.T) {
+	t.Run("returns absent for empty version without making a request", func(t *testing.T) {
 		called := false
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			called = true
@@ -172,15 +168,14 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: ""})
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: ""})
 
-		assert.Error(t, err)
-		assert.True(t, errors.Is(err, ErrMetaNotFound))
-		assert.Nil(t, result)
+		assert.Equal(t, OutcomeAbsent, result.Outcome)
+		assert.Equal(t, "missing_version", result.Reason)
 		assert.False(t, called, "should not call grafana.com when version is empty")
 	})
 
-	t.Run("returns ErrMetaNotFound for 404 status", func(t *testing.T) {
+	t.Run("returns absent for 404 status", func(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 		}))
@@ -188,26 +183,45 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "nonexistent-plugin", Version: "1.0.0"})
+		result := provider.Resolve(ctx, PluginRef{ID: "nonexistent-plugin", Version: "1.0.0"})
 
-		assert.Error(t, err)
-		assert.True(t, errors.Is(err, ErrMetaNotFound))
-		assert.Nil(t, result)
+		assert.Equal(t, OutcomeAbsent, result.Outcome)
+		assert.Equal(t, "404", result.Reason)
+		assert.Nil(t, result.Failure)
 	})
 
-	t.Run("returns ErrMetaNotFound for non-200 status codes", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(http.StatusInternalServerError)
-		}))
-		defer server.Close()
+	t.Run("reports non-404 error statuses as unavailable rather than not found", func(t *testing.T) {
+		for _, status := range []int{http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusUnauthorized} {
+			t.Run(http.StatusText(status), func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.WriteHeader(status)
+				}))
+				defer server.Close()
 
-		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
+				provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
+				require.NoError(t, err)
+				result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+
+				require.Equal(t, OutcomeFailed, result.Outcome)
+				require.NotNil(t, result.Failure)
+				assert.Equal(t, FailureUnavailable, result.Failure.Kind)
+				assert.Equal(t, strconv.Itoa(status), result.Reason)
+			})
+		}
+	})
+
+	t.Run("reports an unreachable server as unavailable", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+		url := server.URL
+		server.Close()
+
+		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, url+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
-		assert.Error(t, err)
-		assert.True(t, errors.Is(err, ErrMetaNotFound))
-		assert.Nil(t, result)
+		require.Equal(t, OutcomeFailed, result.Outcome)
+		require.NotNil(t, result.Failure)
+		assert.Equal(t, FailureUnavailable, result.Failure.Kind)
 	})
 
 	t.Run("returns error for invalid JSON response", func(t *testing.T) {
@@ -220,11 +234,13 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to decode plugin version API response")
-		assert.Nil(t, result)
+		require.Equal(t, OutcomeFailed, result.Outcome)
+		require.NotNil(t, result.Failure)
+		assert.Equal(t, FailureInvalid, result.Failure.Kind)
+		assert.Equal(t, "decode", result.Reason)
+		assert.Contains(t, result.Failure.Err.Error(), "failed to decode plugin version API response")
 	})
 
 	t.Run("returns error for invalid API URL", func(t *testing.T) {
@@ -259,10 +275,8 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProviderWithTTL(&logging.NoOpLogger{}, server.URL+"/api/plugins", "", customTTL)
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
-
-		require.NoError(t, err)
-		require.NotNil(t, result)
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		require.Equal(t, OutcomeFound, result.Outcome)
 		assert.Equal(t, customTTL, result.TTL)
 	})
 
@@ -278,10 +292,11 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
-		assert.Error(t, err)
-		assert.Nil(t, result)
+		require.Equal(t, OutcomeFailed, result.Outcome)
+		require.NotNil(t, result.Failure)
+		assert.ErrorIs(t, result.Failure.Err, context.Canceled)
 	})
 
 	t.Run("sends gcom token in Authorization header", func(t *testing.T) {
@@ -314,10 +329,8 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", expectedToken)
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
-
-		require.NoError(t, err)
-		require.NotNil(t, result)
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		require.Equal(t, OutcomeFound, result.Outcome)
 		// The plugin.json has no version, so it falls back to the gcom version.
 		expectedWithVersion := expectedMeta
 		expectedWithVersion.Info.Version = "1.0.0"
@@ -345,9 +358,8 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
-
-		require.NoError(t, err)
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		require.Equal(t, OutcomeFound, result.Outcome)
 		require.NotNil(t, result.Meta.Module)
 		assert.Nil(t, result.Meta.Module.Hash)
 	})
@@ -389,9 +401,8 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 				provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 				require.NoError(t, err)
-				result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
-
-				require.NoError(t, err)
+				result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+				require.Equal(t, OutcomeFound, result.Outcome)
 				require.NotNil(t, result.Meta.Module)
 				if tc.expectScript {
 					assert.Equal(t, pluginsv0alpha1.MetaV0alpha1SpecModuleLoadingStrategyScript, result.Meta.Module.LoadingStrategy)
@@ -420,9 +431,8 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
-
-		require.NoError(t, err)
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		require.Equal(t, OutcomeFound, result.Outcome)
 		assert.Empty(t, result.Meta.Children)
 	})
 
@@ -443,13 +453,12 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
-
-		require.NoError(t, err)
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		require.Equal(t, OutcomeFound, result.Outcome)
 		assert.Empty(t, result.Meta.Translations)
 	})
 
-	t.Run("returns ErrMetaNotFound when child not found in parent", func(t *testing.T) {
+	t.Run("returns absent when child not found in parent", func(t *testing.T) {
 		parentID := "parent-plugin"
 		childID := "nonexistent-child"
 
@@ -473,15 +482,14 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 		require.NoError(t, err)
 		parentIDPtr := parentID
-		result, err := provider.GetMeta(ctx, PluginRef{
+		result := provider.Resolve(ctx, PluginRef{
 			ID:       childID,
 			Version:  "1.0.0",
 			ParentID: &parentIDPtr,
 		})
 
-		assert.Error(t, err)
-		assert.True(t, errors.Is(err, ErrMetaNotFound))
-		assert.Nil(t, result)
+		assert.Equal(t, OutcomeAbsent, result.Outcome)
+		assert.Nil(t, result.Failure)
 	})
 }
 
@@ -536,7 +544,7 @@ func TestNewCatalogProviderWithTTL(t *testing.T) {
 	})
 }
 
-func TestCatalogProvider_GetMeta_MissingCDNURL(t *testing.T) {
+func TestCatalogProvider_Resolve_MissingCDNURL(t *testing.T) {
 	newServer := func(response grafanaComPluginVersionMeta) *httptest.Server {
 		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -570,11 +578,13 @@ func TestCatalogProvider_GetMeta_MissingCDNURL(t *testing.T) {
 			provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 			require.NoError(t, err)
 
-			_, err = provider.GetMeta(t.Context(), tt.ref)
-			require.ErrorIs(t, err, ErrMissingCDNURL)
-			var fetchErr *FetchError
-			require.ErrorAs(t, err, &fetchErr)
-			assert.Equal(t, "missing_cdn_url", fetchErr.Reason)
+			result := provider.Resolve(t.Context(), tt.ref)
+
+			require.Equal(t, OutcomeFailed, result.Outcome)
+			require.NotNil(t, result.Failure)
+			assert.ErrorIs(t, result.Failure.Err, ErrMissingCDNURL)
+			assert.Equal(t, FailureInvalid, result.Failure.Kind)
+			assert.Equal(t, "missing_cdn_url", result.Reason)
 		})
 	}
 }

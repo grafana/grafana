@@ -542,7 +542,7 @@ export function getConfig(opts: BarsOptions, theme: GrafanaTheme2) {
 
       // map per-bar colors
       for (let i = 1; i < u.data.length; i++) {
-        let colors = (u.data[i] as Array<number | null>).map((value, valueIdx) => {
+        let colors = Array.from(u.data[i], (value, valueIdx) => {
           if (value != null) {
             return getColor!(i, valueIdx, value);
           }

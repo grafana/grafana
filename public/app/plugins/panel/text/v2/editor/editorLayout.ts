@@ -41,7 +41,7 @@ export const getEditorLayoutStyles = (theme: GrafanaTheme2) => {
       display: 'flex',
       flexDirection: 'column',
       // Give CodeMirror a bounded height so it scrolls internally instead of growing.
-      '& > *': {
+      '& > :last-child': {
         flex: 1,
         minHeight: 0,
         overflow: 'auto',

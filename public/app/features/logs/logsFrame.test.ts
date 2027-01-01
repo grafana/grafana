@@ -1,6 +1,7 @@
 import { FieldType, DataFrameType, type Field, type Labels } from '@grafana/data';
 
-import { parseLogsFrame, logFrameLabelsToLabels } from './logsFrame';
+import { logFrameLabelsToLabels } from './logFrameLabels';
+import { parseLogsFrame } from './logsFrame';
 
 function makeString(name: string, values: string[], labels?: Labels): Field {
   return {

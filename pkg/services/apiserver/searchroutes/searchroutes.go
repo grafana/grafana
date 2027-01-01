@@ -10,11 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apiserver/pkg/authorization/authorizer"
-
 	"github.com/grafana/grafana-app-sdk/app"
-
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	searchv0 "github.com/grafana/grafana/pkg/apis/search/v0alpha1"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -22,6 +19,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 )
 
 // namespacedScope is the manifest's spelling for a kind that lives in a
@@ -131,6 +130,146 @@ func BuildForServedGroupVersions(
 	index resourcepb.ResourceIndexClient,
 	opts Options,
 ) ([]builder.GroupVersionRoutes, error) {
+	return build(manifestKinds(manifests, served), func() (resource.SearchFieldsProvider, error) {
+		return resource.ManifestBackedProvider(manifests...)
+	}, searchEnabled, trashEnabled, tracer, index, opts)
+}
+
+// BuildForServedGroups is BuildForServedGroupVersions for plugin SDK groups,
+// such as those of an app plugin.
+func BuildForServedGroups(
+	groups []manifest.GroupDefinition,
+	served map[schema.GroupVersion]bool,
+	searchEnabled bool,
+	trashEnabled bool,
+	tracer tracing.Tracer,
+	index resourcepb.ResourceIndexClient,
+	opts Options,
+) ([]builder.GroupVersionRoutes, error) {
+	return build(groupKinds(groups, served), func() (resource.SearchFieldsProvider, error) {
+		return groupSearchFields(groups)
+	}, searchEnabled, trashEnabled, tracer, index, opts)
+}
+
+// servedKind is one served version of a kind, as the search routes read it.
+type servedKind struct {
+	gv                    schema.GroupVersion
+	kind                  string
+	resource              string
+	namespaced            bool
+	search, trash, hybrid bool
+}
+
+func manifestKinds(manifests []*app.ManifestData, served map[schema.GroupVersion]bool) []servedKind {
+	var out []servedKind
+	for _, m := range manifests {
+		if m == nil {
+			continue
+		}
+		for _, version := range m.Versions {
+			gv := schema.GroupVersion{Group: m.Group, Version: version.Name}
+			if !version.Served || !served[gv] {
+				continue
+			}
+			for _, kind := range version.Kinds {
+				out = append(out, servedKind{
+					gv: gv, kind: kind.Kind, resource: kind.Resource,
+					namespaced: kind.Scope == namespacedScope,
+					search:     kind.HasSearchEndpoint(),
+					trash:      kind.HasTrashEndpoint(),
+					hybrid:     kind.HasHybridEndpoint(),
+				})
+			}
+		}
+	}
+	return out
+}
+
+// groupKinds reads the served versions of each group. A version that rewrites
+// to another has no kinds of its own.
+func groupKinds(groups []manifest.GroupDefinition, served map[schema.GroupVersion]bool) []servedKind {
+	var out []servedKind
+	for _, group := range groups {
+		for _, version := range group.Versions {
+			gv := schema.GroupVersion{Group: group.Group, Version: version.Name}
+			if !version.Served || version.Rewrite != "" || !served[gv] {
+				continue
+			}
+			for _, name := range group.KindNamesForVersion(version.Name) {
+				kind := group.Kinds[name]
+				out = append(out, servedKind{
+					gv: gv, kind: name, resource: kind.Resource,
+					namespaced: kind.ClusterScoped == nil,
+					search:     kind.Capabilities.HasSearchEndpoint(),
+					trash:      kind.Capabilities.HasTrashEndpoint(),
+					hybrid:     kind.Capabilities.HasHybridEndpoint(),
+				})
+			}
+		}
+	}
+	return out
+}
+
+// groupSearchFields is resource.ManifestBackedProvider for plugin SDK groups:
+// the search fields of every version that declares them, served or not, with
+// the group's preferred version, or else the last version declaring the kind.
+func groupSearchFields(groups []manifest.GroupDefinition) (resource.SearchFieldsProvider, error) {
+	fields := map[schema.GroupVersionResource][]resource.SearchFieldDefinition{}
+	preferred := map[schema.GroupResource]string{}
+	for _, group := range groups {
+		for _, version := range group.Versions {
+			if version.Rewrite != "" {
+				continue
+			}
+			for _, name := range group.KindNamesForVersion(version.Name) {
+				kind := group.Kinds[name]
+				declared := kind.Versions[version.Name].SearchFields
+				if len(declared) == 0 {
+					continue
+				}
+				gvr := schema.GroupVersionResource{Group: group.Group, Version: version.Name, Resource: kind.Resource}
+				fields[gvr] = searchFieldDefinitions(declared)
+				preferred[gvr.GroupResource()] = version.Name
+				if group.PreferredVersion != "" {
+					preferred[gvr.GroupResource()] = group.PreferredVersion
+				}
+			}
+		}
+	}
+	return resource.MapProvider(fields, preferred)
+}
+
+// The declared types and capabilities are spelled as the SearchFieldType and
+// SearchCapability values.
+func searchFieldDefinitions(declared []manifest.SearchField) []resource.SearchFieldDefinition {
+	out := make([]resource.SearchFieldDefinition, len(declared))
+	for i, f := range declared {
+		capabilities := make([]resource.SearchCapability, len(f.Capabilities))
+		for j, c := range f.Capabilities {
+			capabilities[j] = resource.SearchCapability(c)
+		}
+		out[i] = resource.SearchFieldDefinition{
+			Name:             f.Name,
+			Path:             f.Path,
+			Type:             resource.SearchFieldType(f.Type),
+			Array:            f.Array,
+			Capabilities:     capabilities,
+			EmitZeroIfAbsent: f.EmitZeroIfAbsent,
+			Description:      f.Description,
+		}
+	}
+	return out
+}
+
+func build(
+	kinds []servedKind,
+	fields func() (resource.SearchFieldsProvider, error),
+	searchEnabled bool,
+	trashEnabled bool,
+	tracer tracing.Tracer,
+	index resourcepb.ResourceIndexClient,
+	opts Options,
+) ([]builder.GroupVersionRoutes, error) {
 	// The booleans also let BuildFromManifests build hybrid-only routes without
 	// exposing lexical search or trash for installer manifests.
 	if (!searchEnabled && !trashEnabled && !opts.HybridEnabled) || index == nil {
@@ -139,7 +278,7 @@ func BuildForServedGroupVersions(
 
 	var handler *searchapi.Handler
 	if searchEnabled || trashEnabled {
-		provider, err := resource.ManifestBackedProvider(manifests...)
+		provider, err := fields()
 		if err != nil {
 			return nil, err
 		}
@@ -149,47 +288,29 @@ func BuildForServedGroupVersions(
 
 	byGroupVersion := map[schema.GroupVersion][]searchapi.Route{}
 	mounted := map[schema.GroupVersionResource]bool{}
-
-	for _, m := range manifests {
-		if m == nil {
+	for _, k := range kinds {
+		// Without a resource name the route would mount at the group root.
+		if !k.namespaced || k.resource == "" {
 			continue
 		}
-		for _, version := range m.Versions {
-			if !version.Served {
-				continue
-			}
-			gv := schema.GroupVersion{Group: m.Group, Version: version.Name}
-			if !served[gv] {
-				continue
-			}
-			for _, kind := range version.Kinds {
-				if kind.Scope != namespacedScope {
-					continue
-				}
-				// Without a resource name the route would mount at the group root.
-				if kind.Resource == "" {
-					continue
-				}
-				resourceName := kind.Resource
-				gvr := gv.WithResource(resourceName)
-				if mounted[gvr] {
-					continue
-				}
-				mounted[gvr] = true
-				// A kind can opt out of each endpoint independently.
-				if searchEnabled && kind.HasSearchEndpoint() {
-					byGroupVersion[gv] = append(byGroupVersion[gv],
-						handler.SearchRoute(gv.Group, gv.Version, resourceName, kind.Kind))
-				}
-				if trashEnabled && resource.TrashSearchAllowed(gv.Group, resourceName) && kind.HasTrashEndpoint() {
-					byGroupVersion[gv] = append(byGroupVersion[gv],
-						handler.TrashRoute(gv.Group, gv.Version, resourceName, kind.Kind))
-				}
-				if opts.HybridEnabled && kind.HasHybridEndpoint() {
-					byGroupVersion[gv] = append(byGroupVersion[gv],
-						hybridHandler.HybridSearchRoute(gv.Group, gv.Version, resourceName, kind.Kind))
-				}
-			}
+		gv := k.gv
+		gvr := gv.WithResource(k.resource)
+		if mounted[gvr] {
+			continue
+		}
+		mounted[gvr] = true
+		// A kind can opt out of each endpoint independently.
+		if searchEnabled && k.search {
+			byGroupVersion[gv] = append(byGroupVersion[gv],
+				handler.SearchRoute(gv.Group, gv.Version, k.resource, k.kind))
+		}
+		if trashEnabled && resource.TrashSearchAllowed(gv.Group, k.resource) && k.trash {
+			byGroupVersion[gv] = append(byGroupVersion[gv],
+				handler.TrashRoute(gv.Group, gv.Version, k.resource, k.kind))
+		}
+		if opts.HybridEnabled && k.hybrid {
+			byGroupVersion[gv] = append(byGroupVersion[gv],
+				hybridHandler.HybridSearchRoute(gv.Group, gv.Version, k.resource, k.kind))
 		}
 	}
 

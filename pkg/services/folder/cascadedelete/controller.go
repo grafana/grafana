@@ -120,7 +120,8 @@ func NewController(folders FolderGetter, r *Reconciler, limiter workqueue.TypedR
 }
 
 // NewDefaultController assembles the controller every entry point runs, so they cannot drift. It
-// deletes subfolders and dashboards, then runs the supplied handlers in order.
+// deletes subfolders, dashboards and, where enabled, global variables, then runs the supplied
+// handlers in order.
 func NewDefaultController(dyn dynamic.Interface, searcher resourcepb.ResourceIndexClient, extra ...KindHandler) *Controller {
 	return NewDefaultControllerWithOptions(dyn, searcher, nil, extra...)
 }
@@ -128,10 +129,11 @@ func NewDefaultController(dyn dynamic.Interface, searcher resourcepb.ResourceInd
 func NewDefaultControllerWithOptions(dyn dynamic.Interface, searcher resourcepb.ResourceIndexClient, opts []ControllerOption, extra ...KindHandler) *Controller {
 	clients := NewDynamicClients(dyn)
 	children := NewSearchChildLister(searcher)
-	handlers := make([]KindHandler, 0, 2+len(extra))
+	handlers := make([]KindHandler, 0, 3+len(extra))
 	handlers = append(handlers,
 		KindHandler{Kind: ChildFolder, Lister: children, Deleter: clients},
 		KindHandler{Kind: ChildDashboard, Lister: children, Deleter: clients},
+		NewVariableHandler(children, clients, GlobalVariablesEnabled),
 	)
 	r := &Reconciler{Handlers: append(handlers, extra...), Folders: clients}
 	return NewController(clients, r, nil, opts...)

@@ -350,12 +350,10 @@ func TestService_IDTokenCacheDisabled(t *testing.T) {
 
 		var wg sync.WaitGroup
 		for range 2 {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				_, _, err := bs.SignIdentity(t.Context(), ident)
 				assert.NoError(t, err)
-			}()
+			})
 		}
 		// Both calls must reach the signer before either is released.
 		<-entered

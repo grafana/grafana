@@ -11,14 +11,15 @@ import { type RelativeUrl, createRelativeUrl } from 'app/features/alerting/unifi
 
 import { isOnCallContactPointReady, useIsCreateAlertRuleDone } from './alerting/hooks';
 import { isContactPointReady } from './alerting/utils';
-import {
-  ConfigurationStepsEnum,
-  type DataSourceConfigurationData,
-  type IrmCardConfiguration,
-} from './components/ConfigureIRM';
+import { type DataSourceConfigurationData, type IrmCardConfiguration } from './components/ConfigureIRM';
 import { useGetIncidentPluginConfig } from './incidents/hooks';
 import { useOnCallChatOpsConnections, useOnCallOptions } from './onCall/hooks';
 import { useSloChecks } from './slo/hooks';
+
+export enum ConfigurationStepsEnum {
+  CONNECT_DATASOURCE,
+  ESSENTIALS,
+}
 
 interface UrlLink {
   url: RelativeUrl;

@@ -565,6 +565,8 @@ func TestIntegration_GetCurrentOAuthToken(t *testing.T) {
 		ID:              "1234",
 		Type:            claims.TypeUser,
 	}
+	cloudMCPAccount := delegatedUser(login.ExtendedJWTModule, cloudMCPServiceIdentity)
+	cloudMCPAccount.Type = claims.TypeServiceAccount
 
 	tests := []testCase{
 		{
@@ -575,6 +577,11 @@ func TestIntegration_GetCurrentOAuthToken(t *testing.T) {
 		{
 			desc:          "should return nil when identity is not a user",
 			identity:      &authn.Identity{ID: "1", Type: claims.TypeServiceAccount},
+			expectedToken: nil,
+		},
+		{
+			desc:          "should return nil when Cloud MCP acts for a service account",
+			identity:      cloudMCPAccount.SignedInUser(),
 			expectedToken: nil,
 		},
 		{
@@ -872,6 +879,29 @@ func TestGetExternalSession_DelegatedUser(t *testing.T) {
 			expected: latest,
 		},
 		{
+			desc:            "should use the most recent valid external session when Cloud MCP acts for the user",
+			authenticatedBy: login.ExtendedJWTModule,
+			serviceIdentity: cloudMCPServiceIdentity,
+			validSessions: []*auth.UserToken{
+				{Id: 2, UserId: 1, ExternalSessionId: latest.ID, CreatedAt: 200},
+				{Id: 1, UserId: 1, ExternalSessionId: 1, CreatedAt: 100},
+			},
+			expected: latest,
+		},
+		{
+			desc:            "should deny Cloud MCP when the user has no valid session",
+			authenticatedBy: login.ExtendedJWTModule,
+			serviceIdentity: cloudMCPServiceIdentity,
+			validSessions:   []*auth.UserToken{},
+			expectedErr:     auth.ErrExternalSessionNotFound,
+		},
+		{
+			desc:            "should require a session token for Cloud MCP without an extended JWT",
+			authenticatedBy: login.GenericOAuthModule,
+			serviceIdentity: cloudMCPServiceIdentity,
+			expectedErr:     auth.ErrExternalSessionTokenNotFound,
+		},
+		{
 			desc:            "should return not found when no valid session has an external session",
 			authenticatedBy: login.ExtendedJWTModule,
 			serviceIdentity: assistantServiceIdentity,
@@ -934,6 +964,15 @@ func TestGetExternalSession_DelegatedUser(t *testing.T) {
 }
 
 func TestGetCurrentOAuthToken_DelegatedUser(t *testing.T) {
+	for _, serviceIdentity := range []string{"assistant", "cloud-mcp"} {
+		t.Run(serviceIdentity, func(t *testing.T) {
+			testGetCurrentOAuthTokenForService(t, serviceIdentity)
+		})
+	}
+}
+
+func testGetCurrentOAuthTokenForService(t *testing.T, serviceIdentity string) {
+	t.Helper()
 	sessionService := authtest.NewMockUserAuthTokenService(t)
 	sessionService.On("GetUserTokens", mock.Anything, int64(1)).Return([]*auth.UserToken{{Id: 1, UserId: 1, ExternalSessionId: 2}}, nil).Once()
 	sessionService.On("GetExternalSession", mock.Anything, int64(2)).Return(&auth.ExternalSession{
@@ -956,7 +995,7 @@ func TestGetCurrentOAuthToken_DelegatedUser(t *testing.T) {
 	}
 
 	// OAuthTokenMiddleware passes the user.SignedInUser that the context handler derives from the identity.
-	usr := delegatedUser(login.ExtendedJWTModule, assistantServiceIdentity).SignedInUser()
+	usr := delegatedUser(login.ExtendedJWTModule, serviceIdentity).SignedInUser()
 	token := service.GetCurrentOAuthToken(t.Context(), usr, nil)
 
 	require.NotNil(t, token)

@@ -57,7 +57,6 @@ test.describe('Panels test: Table - ad-hoc columns', { tag: ['@panels', '@table'
       uid: DASHBOARD_UID,
       queryParams: new URLSearchParams({ viewPanel: 'panel-10' }),
     });
-    await dashboardPage.getByGrafanaSelector(selectors.components.Sidebar.closePane).click();
     const panel = dashboardPage.getByGrafanaSelector(
       selectors.components.Panels.Panel.title('Apply to Row - mixed color cell types')
     );

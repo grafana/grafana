@@ -117,10 +117,27 @@ describe('LogListControls', () => {
       expect(screen.getByLabelText(FILTER_LEVELS_LABEL_COPY)).toBeInTheDocument();
       expect(screen.queryByLabelText(OLDEST_LOGS_LABEL_REGEX)).not.toBeInTheDocument();
       expect(screen.queryByLabelText(DEDUPE_LABEL_COPY)).not.toBeInTheDocument();
-      expect(screen.queryByLabelText(TIMESTAMP_LABEL_COPY)).not.toBeInTheDocument();
+      expect(screen.getByLabelText(TIMESTAMP_LABEL_COPY)).toBeInTheDocument();
       expect(screen.queryByLabelText(WRAP_LINES_LABEL_COPY)).not.toBeInTheDocument();
       expect(screen.queryByLabelText(ENABLE_HIGHLIGHTING_LABEL_COPY)).not.toBeInTheDocument();
       expect(screen.queryByLabelText(DOWNLOAD_LOGS_LABEL_COPY)).not.toBeInTheDocument();
+    }
+  );
+
+  test.each([CoreApp.Dashboard, CoreApp.PanelEditor, CoreApp.PanelViewer])(
+    'Allows to toggle timestamps in Dashboards',
+    async (app: CoreApp) => {
+      const onLogOptionsChange = jest.fn();
+      render(
+        <LogListContextProvider {...contextProps} app={app} showTime={true} onLogOptionsChange={onLogOptionsChange}>
+          <LogListControls eventBus={new EventBusSrv()} />
+        </LogListContextProvider>
+      );
+
+      await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
+      await userEvent.click(screen.getByText(TIMESTAMP_HIDE_LABEL_COPY));
+
+      expect(onLogOptionsChange).toHaveBeenCalledWith('showTime', false);
     }
   );
 
@@ -380,19 +397,21 @@ describe('LogListControls', () => {
     await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
     await userEvent.click(screen.getByText('Show millisecond timestamps'));
 
-    expect(onLogOptionsChange).toHaveBeenCalledTimes(1);
-    expect(onLogOptionsChange).toHaveBeenCalledWith('showTime', true);
+    expect(onLogOptionsChange).toHaveBeenCalledTimes(2);
+    expect(onLogOptionsChange).toHaveBeenNthCalledWith(1, 'showTime', true);
+    expect(onLogOptionsChange).toHaveBeenNthCalledWith(2, 'timestampResolution', 'ms');
 
     await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
     await userEvent.click(screen.getByText('Show nanosecond timestamps'));
 
-    expect(onLogOptionsChange).toHaveBeenCalledTimes(2);
+    expect(onLogOptionsChange).toHaveBeenCalledTimes(4);
+    expect(onLogOptionsChange).toHaveBeenNthCalledWith(4, 'timestampResolution', 'ns');
 
     await userEvent.click(screen.getByLabelText(TIMESTAMP_LABEL_COPY));
     await userEvent.click(screen.getByText(TIMESTAMP_HIDE_LABEL_COPY));
 
-    expect(onLogOptionsChange).toHaveBeenCalledTimes(3);
-    expect(onLogOptionsChange).toHaveBeenCalledWith('showTime', false);
+    expect(onLogOptionsChange).toHaveBeenCalledTimes(5);
+    expect(onLogOptionsChange).toHaveBeenLastCalledWith('showTime', false);
   });
 
   test('Controls syntax highlighting', async () => {

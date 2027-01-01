@@ -13,7 +13,6 @@ import {
 import { type LibraryPanel } from '@grafana/schema';
 import { Stack } from '@grafana/ui';
 import { GRID_COLUMN_COUNT } from 'app/core/constants';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { PanelModel } from 'app/features/dashboard/state/PanelModel';
 import { getLibraryPanel } from 'app/features/library-panels/state/api';
 
@@ -123,9 +122,7 @@ export class LibraryPanelBehavior extends SceneObjectBase<LibraryPanelBehaviorSt
     if (libPanelModel.repeat && layoutElement instanceof DashboardGridItem) {
       if (this.shouldMigrateRepeat(layoutElement)) {
         const repeatDirection = libPanelModel.repeatDirection === 'h' ? 'h' : 'v';
-        const expandToGridWidth =
-          repeatDirection === 'h' &&
-          getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardsLibraryPanelHorizontalRepeatFullWidth, false);
+        const expandToGridWidth = repeatDirection === 'h';
 
         layoutElement.setState({
           variableName: libPanelModel.repeat,
@@ -145,23 +142,14 @@ export class LibraryPanelBehavior extends SceneObjectBase<LibraryPanelBehaviorSt
   }
 
   /**
-   * With server-resolution handling enabled, copy the library repeat only when
-   * the dashboard is unresolved and the grid item has no instance repeat.
+   * Copy the library repeat only when the dashboard is unresolved and the grid item has no instance repeat.
    */
   private shouldMigrateRepeat(layoutElement: DashboardGridItem): boolean {
-    const dashboard = getDashboardSceneFor(this);
-
-    if (getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardsLibraryPanelRepeatFromServerResolution, false)) {
-      if (layoutElement.state.variableName) {
-        return false;
-      }
-
-      return dashboard.state.meta.libraryPanelRepeatUnresolved === true;
+    if (layoutElement.state.variableName) {
+      return false;
     }
 
-    const isPublicDashboard = dashboard.state.meta.publicDashboardEnabled === true;
-    const isScriptedDashboard = dashboard.state.meta.fromScript === true;
-    return !(isDashboardNewLayoutsEnabled() && !isPublicDashboard && !isScriptedDashboard);
+    return getDashboardSceneFor(this).state.meta.libraryPanelRepeatUnresolved === true;
   }
 
   /**

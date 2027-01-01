@@ -76,7 +76,8 @@ Creates a new secure value.
 
 **Request body**:
 
-- `metadata.name`: The Grafana unique identifier. If you do not want to provide this, set `metadata.generateName` instead to the prefix you would like for the randomly generated `uid` (can't be an empty string).
+- `metadata.name`: The secure value's unique name within the namespace. Use up to 40 characters.
+- `metadata.generateName`: An optional prefix Grafana uses when you omit `metadata.name`. The full generated name, including the suffix, must be 40 characters or fewer.
 - `spec.description`: Short description that explains the purpose of this secure value. Required. Up to 25 characters long.
 - `spec.value`: The secret value to store. Required. Up to 24576 bytes long.
 - `spec.decrypters`: List of services allowed to decrypt this secure value. Up to 64 items, see note in [decrypters](#decrypters) for a list of supported values.
@@ -278,6 +279,7 @@ Content-Length: 294
 `PUT /apis/secret.grafana.app/v1beta1/namespaces/{namespace}/securevalues/{name}`
 
 Replace an existing secure value with a new specification.
+You can still update an existing secure value whose name exceeds 40 characters.
 
 **Path parameters**:
 

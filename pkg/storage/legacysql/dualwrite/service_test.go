@@ -305,6 +305,18 @@ func TestNewConfigBasedMigrationStatusReader(t *testing.T) {
 	require.Equal(t, unifiedmigrations.StorageModeLegacy, mode)
 }
 
+func TestNewConfigBasedMigrationStatusReaderLateAppSettings(t *testing.T) {
+	cfg := &setting.Cfg{UnifiedStorage: map[string]setting.UnifiedStorageConfig{
+		setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode5},
+		"app.grafana-example":             {DualWriterMode: rest.Mode0},
+	}}
+	reader := NewConfigBasedMigrationStatusReader(cfg)
+	gr := schema.GroupResource{Group: "grafana-example", Resource: "app"}
+	mode, err := reader.GetStorageMode(t.Context(), gr)
+	require.NoError(t, err)
+	require.Equal(t, unifiedmigrations.StorageModeUnified, mode)
+}
+
 func TestNewConfigBasedMigrationStatusReaderAppSettingsWildcard(t *testing.T) {
 	ctx := t.Context()
 	cfg := &setting.Cfg{

@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"k8s.io/utils/ptr"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -32,7 +32,7 @@ func TestBuildLegacyCheckRequest(t *testing.T) {
 		),
 	)
 	expected := legacyclient.LegacyCheckRequest{
-		RequesterOrgID:      ptr.To(int64(1)),
+		RequesterOrgID:      new(int64(1)),
 		Restriction:         &legacyclient.LegacyActionRestriction{},
 		Namespace:           "stacks-123",
 		Subject:             "user:user-uid",
@@ -98,7 +98,7 @@ func TestBuildLegacyCheckRequestIdentity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ac := ProvideAccessControlTest()
 			expected := legacyclient.LegacyCheckRequest{
-				RequesterOrgID:      ptr.To(int64(2)),
+				RequesterOrgID:      new(int64(2)),
 				Restriction:         &legacyclient.LegacyActionRestriction{},
 				Namespace:           "org-2",
 				Subject:             tc.subject,
@@ -148,7 +148,7 @@ func TestBuildLegacyCheckRequestWithoutResolvers(t *testing.T) {
 
 			require.NoError(t, err)
 			expected := legacyclient.LegacyCheckRequest{
-				RequesterOrgID:      ptr.To(int64(1)),
+				RequesterOrgID:      new(int64(1)),
 				Restriction:         &legacyclient.LegacyActionRestriction{},
 				Namespace:           "stacks-123",
 				Subject:             "user:user-uid",
@@ -314,7 +314,7 @@ func TestBuildLegacyCheckRequestGlobalEvaluation(t *testing.T) {
 				Namespace:      tc.wantNamespace,
 				Subject:        "user:user-uid",
 				Evaluator:      accesscontrol.EvalPermission("users:read"),
-				RequesterOrgID: ptr.To(tc.orgID),
+				RequesterOrgID: new(tc.orgID),
 			}
 
 			got, err := ProvideAccessControlTest().
@@ -338,7 +338,7 @@ func TestBuildLegacyCheckRequestCloudOrganization(t *testing.T) {
 		OrgID:   1,
 	}
 	want := legacyclient.LegacyCheckRequest{
-		RequesterOrgID: ptr.To(int64(1)),
+		RequesterOrgID: new(int64(1)),
 		Restriction:    &legacyclient.LegacyActionRestriction{},
 		Namespace:      "stacks-123",
 		Subject:        "user:user-uid",
@@ -387,5 +387,37 @@ func TestBuildLegacyCheckRequestEffectiveActions(t *testing.T) {
 				require.Equal(t, tc.want, req.Restriction.Actions)
 			}
 		})
+	}
+}
+
+func TestBuildLegacyCheckRequestAccessPolicy(t *testing.T) {
+	for _, namespace := range []string{"", "*", "org-12"} {
+		t.Run(namespace, func(t *testing.T) {
+			requester := &identity.StaticRequester{
+				Type: types.TypeAccessPolicy, UserUID: "policy-1", OrgID: 12, Namespace: namespace,
+				OrgRole:           types.RoleNone,
+				AccessTokenClaims: &authnlib.Claims[authnlib.AccessTokenClaims]{Rest: authnlib.AccessTokenClaims{Permissions: []string{"fixed:folders:reader"}}},
+				Permissions:       map[int64]map[string][]string{12: {"folders:read": {"folders:uid:allowed"}}},
+			}
+			evaluator := accesscontrol.EvalPermission("folders:read")
+			req, err := ProvideAccessControlTest().buildLegacyCheckRequest(requester, evaluator, types.OrgNamespaceFormatter)
+			require.NoError(t, err)
+			want := legacyclient.LegacyCheckRequest{
+				Namespace: "org-12", RequesterOrgID: new(int64(12)), Evaluator: evaluator,
+				InternalIdentity: &legacyclient.LegacyInternalIdentity{AccessPolicy: &legacyclient.LegacyAccessPolicyIdentity{
+					UID:              "policy-1",
+					TokenPermissions: []string{"fixed:folders:reader"}, AllowedActions: []string{"folders:read"},
+				}},
+			}
+			require.Equal(t, want, req)
+			requester.GetTokenPermissions()[0] = "folders:write"
+			requester.GetPermissions()["users:delete"] = []string{"*"}
+			require.Equal(t, want, req)
+		})
+	}
+	for _, orgID := range []int64{accesscontrol.NoOrgID, accesscontrol.GlobalOrgID} {
+		requester := &identity.StaticRequester{Type: types.TypeAccessPolicy, UserUID: "policy-1", OrgID: orgID, Namespace: "org-12"}
+		_, err := ProvideAccessControlTest().buildLegacyCheckRequest(requester, accesscontrol.EvalAll(), types.OrgNamespaceFormatter)
+		require.ErrorContains(t, err, "requires an organization and policy UID")
 	}
 }

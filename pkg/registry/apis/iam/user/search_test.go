@@ -18,9 +18,9 @@ import (
 	iamapis "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	zanzanacommon "github.com/grafana/grafana/pkg/services/authz/zanzana/common"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
 	legacyuser "github.com/grafana/grafana/pkg/services/user"
@@ -347,25 +347,18 @@ func TestSearchSort(t *testing.T) {
 	}
 }
 
-// The authz model's "user" type defines only get/update/delete relations
-// (schema_core.fga). A check whose verb maps to any other relation fails the
-// whole batch check at the authz server, blanking out all metadata, so guard
-// against re-adding one for the "users" resource.
+// The Zanzana authz model's "user" type defines get, update, delete,
+// get_permissions and set_permissions relations (schema_core.fga). Guard
+// against checking a relation the type lacks for the "users" resource.
 func TestUserAccessControlChecksUseSupportedVerbs(t *testing.T) {
-	supportedUserVerbs := map[string]bool{
-		utils.VerbGet:    true,
-		utils.VerbList:   true,
-		utils.VerbWatch:  true,
-		utils.VerbUpdate: true,
-		utils.VerbPatch:  true,
-		utils.VerbDelete: true,
-	}
 	for _, c := range userAccessControlChecks {
 		if c.resource != "users" {
 			continue
 		}
-		assert.True(t, supportedUserVerbs[c.verb],
-			"check %q uses verb %q whose relation is not defined on the authz \"user\" type", c.action, c.verb)
+		relation, ok := zanzanacommon.VerbMapping[c.verb]
+		require.True(t, ok, "check %q uses verb %q with no Zanzana relation", c.action, c.verb)
+		assert.Contains(t, zanzanacommon.RelationsUser, relation,
+			"check %q uses verb %q whose relation %q is not defined on the authz \"user\" type", c.action, c.verb, relation)
 	}
 }
 
@@ -397,7 +390,7 @@ func TestAccessControl(t *testing.T) {
 				for _, c := range userAccessControlChecks {
 					if c.group == check.Group && c.resource == check.Resource && c.verb == check.Verb {
 						if check.Name == "user-1" {
-							allowed = c.action == "org.users:read" || c.action == "org.users:write"
+							allowed = c.action == "org.users:read" || c.action == "org.users:write" || c.action == "users.permissions:read"
 						}
 						break
 					}
@@ -477,6 +470,7 @@ func TestAccessControl(t *testing.T) {
 					require.NotNil(t, hit.AccessControl)
 					assert.True(t, hit.AccessControl["org.users:read"])
 					assert.True(t, hit.AccessControl["users.roles:read"])
+					assert.False(t, hit.AccessControl["users.permissions:read"])
 					assert.False(t, hit.AccessControl["org.users:remove"])
 					assert.False(t, hit.AccessControl["org.users:write"])
 				}
@@ -493,6 +487,7 @@ func TestAccessControl(t *testing.T) {
 						require.NotNil(t, hit.AccessControl)
 						assert.True(t, hit.AccessControl["org.users:read"])
 						assert.True(t, hit.AccessControl["org.users:write"])
+						assert.True(t, hit.AccessControl["users.permissions:read"])
 						assert.False(t, hit.AccessControl["org.users:add"])
 						assert.False(t, hit.AccessControl["org.users:remove"])
 					} else {

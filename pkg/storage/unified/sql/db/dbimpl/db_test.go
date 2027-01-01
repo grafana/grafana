@@ -16,6 +16,7 @@ func TestDB_BeginTx(t *testing.T) {
 
 	sqlDB, err := sql.Open(driverWithIsolationLevelName, "")
 	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NotNil(t, sqlDB)
 
 	d := NewDB(sqlDB, driverWithIsolationLevelName)

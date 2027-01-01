@@ -1,15 +1,14 @@
 import {
   type AlertManagerDataSourceJsonData,
-  AlertManagerImplementation,
   SUPPORTED_EXTERNAL_RULE_SOURCE_TYPES,
   type SupportedExternalRulesSourceType,
   isAlertManagerWithConfigAPI,
   isDataSourceManagingAlerts,
+  isSupportedExternalPrometheusFlavoredRulesSourceType,
   isSupportedExternalRulesSourceType,
 } from '@grafana/alerting/internal';
 import { type DataSourceInstanceSettings, type DataSourceJsonData, type DataSourceSettings } from '@grafana/data';
 import { config, getDataSourceSrv } from '@grafana/runtime';
-import { AlertmanagerChoice } from 'app/plugins/datasource/alertmanager/types';
 import {
   type DataSourceRulesSourceIdentifier as DataSourceRulesSourceIdentifier,
   type GrafanaRulesSourceIdentifier,
@@ -18,13 +17,12 @@ import {
   type RulesSource,
   type RulesSourceIdentifier,
 } from 'app/types/unified-alerting';
+import { type AlertDataQuery, type AlertQuery } from 'app/types/unified-alerting-dto';
 import grafanaIconSvg from 'img/grafana_icon.svg';
 
-import { alertmanagerApi } from '../api/alertmanagerApi';
 import { hasAnyPermission } from '../hooks/abilities/abilityUtils';
 import { getExternalGlobalRuleAbility, getGlobalRuleAbility } from '../hooks/abilities/rules/ruleAbilities';
 import { ExternalRuleAction, RuleAction } from '../hooks/abilities/types';
-import { useAlertManagersByPermission } from '../hooks/useAlertManagerSources';
 
 import { instancesPermissions, silencesPermissions } from './access-control';
 import {
@@ -123,35 +121,6 @@ const grafanaAlertManagerDataSource: AlertManagerDataSource = {
 };
 
 /**
- * This method gets all alert managers that the user has access, and then filter them first by being able to handle grafana managed alerts,
- * and then depending on the current alerting configuration returns either only the internal alert managers, only the external alert managers, or both.
- *
- */
-export function useGetAlertManagerDataSourcesByPermissionAndConfig(
-  permission: 'instance' | 'notification'
-): AlertManagerDataSource[] {
-  const allAlertManagersByPermission = useAlertManagersByPermission(permission); // this hook memoizes the result of getAlertManagerDataSourcesByPermission
-
-  const externalDsAlertManagers: AlertManagerDataSource[] =
-    allAlertManagersByPermission.availableExternalDataSources.filter((ds) => ds.handleGrafanaManagedAlerts);
-  const internalDSAlertManagers = allAlertManagersByPermission.availableInternalDataSources;
-
-  //get current alerting configuration
-  const { currentData: amConfigStatus } = alertmanagerApi.endpoints.getGrafanaAlertingConfigurationStatus.useQuery();
-
-  const alertmanagerChoice = amConfigStatus?.alertmanagersChoice;
-
-  switch (alertmanagerChoice) {
-    case AlertmanagerChoice.Internal:
-      return internalDSAlertManagers;
-    case AlertmanagerChoice.External:
-      return externalDsAlertManagers;
-    default:
-      return [...internalDSAlertManagers, ...externalDsAlertManagers];
-  }
-}
-
-/**
  * This method gets all alert managers that the user has access to and then split them into two groups:
  * 1. Internal alert managers
  * 2. External alert managers
@@ -238,13 +207,6 @@ export function getRulesSourceUid(rulesSource: RulesSource): string {
   return isCloudRulesSource(rulesSource) ? rulesSource.uid : GRAFANA_RULES_SOURCE_NAME;
 }
 
-export function isVanillaPrometheusAlertManagerDataSource(name: string): boolean {
-  return (
-    name !== GRAFANA_RULES_SOURCE_NAME &&
-    getAlertmanagerDataSourceByName(name)?.jsonData?.implementation === AlertManagerImplementation.prometheus
-  );
-}
-
 export function isProvisionedDataSource(dataSource: DataSourceSettings): boolean {
   return dataSource.readOnly === true;
 }
@@ -291,6 +253,34 @@ export function getDefaultOrFirstCompatibleDataSource(): DataSourceInstanceSetti
   const defaultIsCompatible = defaultDataSource?.meta.alerting ?? false;
 
   return defaultIsCompatible ? defaultDataSource : getFirstCompatibleDataSource();
+}
+
+export function getInstantFromDataQuery(query: AlertQuery<AlertDataQuery>): boolean | undefined {
+  const dataSourceUID = query.datasourceUid ?? query.model.datasource?.uid;
+  if (!dataSourceUID) {
+    return undefined;
+  }
+
+  // find the datasource type from the UID
+  const type = getDataSourceSrv().getInstanceSettings(dataSourceUID)?.type;
+  if (!type) {
+    return undefined;
+  }
+
+  // if the datasource is not a supported prometheus flavor or loki, return "undefined"
+  if (!isSupportedExternalRulesSourceType(type)) {
+    return undefined;
+  }
+
+  const { model } = query;
+
+  // if the datasource is prometheus or loki, instant is defined in the model, or defaults to true
+  const isInstantForPrometheus = 'instant' in model && model.instant !== undefined ? model.instant : true;
+  const isInstantForLoki = 'queryType' in model && model.queryType !== undefined ? model.queryType === 'instant' : true;
+
+  const isPrometheusFlavoredDataSourceType = isSupportedExternalPrometheusFlavoredRulesSourceType(type);
+  const isInstant = isPrometheusFlavoredDataSourceType ? isInstantForPrometheus : isInstantForLoki;
+  return isInstant;
 }
 
 export function ruleIdentifierToRuleSourceIdentifier(ruleIdentifier: RuleIdentifier): RulesSourceIdentifier {

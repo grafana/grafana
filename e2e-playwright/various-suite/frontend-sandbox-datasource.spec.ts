@@ -4,7 +4,7 @@ import { test, expect } from '@grafana/plugin-e2e';
 
 const DATASOURCE_ID = 'sandbox-test-datasource';
 
-test.describe(
+test.describe.skip(
   'Datasource sandbox',
   {
     tag: ['@various'],

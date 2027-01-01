@@ -88,6 +88,7 @@ func convertDashboardSpec_V2alpha1_to_V2beta1(ctx context.Context, in *dashv2alp
 	out.CursorSync = dashv2beta1.DashboardDashboardCursorSync(in.CursorSync)
 	out.Description = in.Description
 	out.Editable = in.Editable
+	out.HideControlsInKiosk = in.HideControlsInKiosk
 	out.LiveNow = in.LiveNow
 	out.Preload = in.Preload
 	out.Revision = in.Revision

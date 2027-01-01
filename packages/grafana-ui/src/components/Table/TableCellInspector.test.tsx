@@ -8,7 +8,7 @@ import { TableCellDisplayMode } from '@grafana/schema';
 import { copyTextToClipboard } from '../../utils/copyToClipboard';
 import { type CodeMirrorEditorProps } from '../CodeMirror/types';
 
-import { TableCellInspector, TableCellInspectorDrawer, TableCellInspectorMode } from './TableCellInspector';
+import { TableCellInspector, TableCellInspectorMode } from './TableCellInspector';
 
 jest.mock('../../utils/copyToClipboard', () => ({
   copyTextToClipboard: jest.fn().mockResolvedValue(undefined),
@@ -20,10 +20,6 @@ const mockCodeMirrorEditor = jest.fn(({ value }: CodeMirrorEditorProps) => (
 
 jest.mock('../CodeMirror/CodeEditorLazy', () => ({
   CodeMirrorEditor: (props: CodeMirrorEditorProps) => mockCodeMirrorEditor(props),
-}));
-
-jest.mock('../Monaco/CodeEditor', () => ({
-  CodeEditor: ({ value }: { value: string }) => <div data-testid="monaco-code-editor">{value}</div>,
 }));
 
 describe('TableCellInspector', () => {
@@ -57,7 +53,7 @@ describe('TableCellInspector', () => {
 
   it('formats the JSON only in the code editor', () => {
     render(<TableCellInspector value={'{"region":"eu"}'} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
-    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('{ "region": "eu" }');
+    expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "region": "eu" }');
   });
 
   it('formats geo values as WKT', () => {
@@ -71,7 +67,7 @@ describe('TableCellInspector', () => {
         mode={TableCellInspectorMode.code}
       />
     );
-    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('POINT(0 -74.1)');
+    expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('POINT(0 -74.1)');
   });
 
   it('prefers the legacy displayMode over the cell options type', () => {
@@ -84,7 +80,7 @@ describe('TableCellInspector', () => {
       },
     };
     render(<TableCellInspector value={[1, 2]} field={field} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
-    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('[ 1, 2 ]');
+    expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('[ 1, 2 ]');
   });
 
   it('formats sparkline values as coordinate tuples', () => {
@@ -95,12 +91,12 @@ describe('TableCellInspector', () => {
       config: { custom: { cellOptions: { type: TableCellDisplayMode.Sparkline } } },
     };
     render(<TableCellInspector value={[1, 2]} field={field} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
-    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('[ 1, 2 ]');
+    expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('[ 1, 2 ]');
   });
 
   it('shows a JSON null in the code editor', () => {
     render(<TableCellInspector value={null} onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
-    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('null');
+    expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('null');
   });
 
   it('copies the value of the active tab', async () => {
@@ -115,56 +111,32 @@ describe('TableCellInspector', () => {
     expect(copyTextToClipboard).toHaveBeenLastCalledWith('{\n  "region": "eu"\n}', expect.anything());
   });
 
-  it('shows the code view in Monaco', () => {
-    render(<TableCellInspector value='{"a":1}' onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
+  it('shows the code view in a read-only, wrapping JSON CodeMirror editor', () => {
+    render(<TableCellInspector value=' {"a":1} ' onDismiss={() => {}} mode={TableCellInspectorMode.code} />);
 
-    expect(screen.getByTestId('monaco-code-editor')).toHaveTextContent('{ "a": 1 }');
-    expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();
+    expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "a": 1 }');
+    expect(mockCodeMirrorEditor).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        value: '{\n  "a": 1\n}',
+        language: 'json',
+        height: '500px',
+        readOnly: true,
+        lineWrapping: true,
+      })
+    );
   });
 
-  describe('with CodeMirror enabled', () => {
-    it('shows the code view in a read-only, wrapping JSON CodeMirror editor', () => {
-      render(
-        <TableCellInspectorDrawer
-          value=' {"a":1} '
-          onDismiss={() => {}}
-          mode={TableCellInspectorMode.code}
-          codeMirrorEnabled
-        />
-      );
+  it('switches between the plain text and code views', async () => {
+    const user = userEvent.setup();
+    render(<TableCellInspector value='{"a":1}' onDismiss={() => {}} mode={TableCellInspectorMode.text} />);
 
-      expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "a": 1 }');
-      expect(screen.queryByTestId('monaco-code-editor')).not.toBeInTheDocument();
-      expect(mockCodeMirrorEditor).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          value: '{\n  "a": 1\n}',
-          language: 'json',
-          height: '500px',
-          readOnly: true,
-          lineWrapping: true,
-        })
-      );
-    });
+    expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();
 
-    it('switches between the plain text and code views', async () => {
-      const user = userEvent.setup();
-      render(
-        <TableCellInspectorDrawer
-          value='{"a":1}'
-          onDismiss={() => {}}
-          mode={TableCellInspectorMode.text}
-          codeMirrorEnabled
-        />
-      );
+    await user.click(screen.getByRole('tab', { name: 'Code editor' }));
+    expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "a": 1 }');
 
-      expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();
-
-      await user.click(screen.getByRole('tab', { name: 'Code editor' }));
-      expect(screen.getByTestId('code-mirror-editor')).toHaveTextContent('{ "a": 1 }');
-
-      await user.click(screen.getByRole('tab', { name: 'Plain text' }));
-      expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();
-      expect(screen.getByText('{"a":1}')).toBeInTheDocument();
-    });
+    await user.click(screen.getByRole('tab', { name: 'Plain text' }));
+    expect(screen.queryByTestId('code-mirror-editor')).not.toBeInTheDocument();
+    expect(screen.getByText('{"a":1}')).toBeInTheDocument();
   });
 });

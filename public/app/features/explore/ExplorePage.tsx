@@ -1,7 +1,8 @@
 import { css, cx } from '@emotion/css';
-import { type CSSProperties, useEffect } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef } from 'react';
 
 import { type GrafanaTheme2, PageLayoutType } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import { ErrorBoundaryAlert, LoadingPlaceholder, useStyles2, useTheme2 } from '@grafana/ui';
 import { SplitPaneWrapper } from 'app/core/components/SplitPaneWrapper/SplitPaneWrapper';
@@ -29,6 +30,22 @@ import { isSplit, selectCorrelationDetails, selectPanesEntries } from './state/s
 
 const MIN_PANE_WIDTH = 200;
 
+const QUERY_HISTORY_BUTTON_SELECTOR = `[data-testid="${selectors.components.QueryTab.queryHistoryButton}"]`;
+
+// Position of the Query history button that opened the drawer, among all such buttons (split view renders one per
+// pane). Kept outside the component so it survives Explore remounting while the drawer, whose state lives above the
+// route, stays open.
+let lastQueryHistoryButtonIndex: number | undefined;
+
+function getQueryHistoryButtonIndex(element: HTMLElement | null): number | undefined {
+  const button = element?.closest(QUERY_HISTORY_BUTTON_SELECTOR);
+  if (!button) {
+    return undefined;
+  }
+  const index = Array.from(document.querySelectorAll(QUERY_HISTORY_BUTTON_SELECTOR)).indexOf(button);
+  return index >= 0 ? index : undefined;
+}
+
 export default function ExplorePage(props: GrafanaRouteComponentProps<{}, ExploreQueryParams>) {
   return <ExplorePageContent {...props} />;
 }
@@ -52,6 +69,17 @@ function ExplorePageContent(props: GrafanaRouteComponentProps<{}, ExploreQueryPa
   const hasSplit = useSelector(isSplit);
   const correlationDetails = useSelector(selectCorrelationDetails);
   const { drawerOpened, setDrawerOpened } = useQueriesDrawerContext();
+  const previousDrawerFocusRef = useRef<HTMLElement | null>(null);
+  const wasDrawerOpenedRef = useRef(drawerOpened);
+
+  useLayoutEffect(() => {
+    if (!wasDrawerOpenedRef.current && drawerOpened) {
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      previousDrawerFocusRef.current = active;
+      lastQueryHistoryButtonIndex = getQueryHistoryButtonIndex(active);
+    }
+    wasDrawerOpenedRef.current = drawerOpened;
+  }, [drawerOpened]);
   const showCorrelationEditorBar = correlationDetails?.editorMode || false;
 
   useEffect(() => {
@@ -127,6 +155,27 @@ function ExplorePageContent(props: GrafanaRouteComponentProps<{}, ExploreQueryPa
             <RichHistoryContainer
               onClose={() => {
                 setDrawerOpened(false);
+                const trigger = previousDrawerFocusRef.current;
+                previousDrawerFocusRef.current = null;
+                requestAnimationFrame(() => {
+                  const buttons = document.querySelectorAll<HTMLElement>(QUERY_HISTORY_BUTTON_SELECTOR);
+                  // The stored trigger is missing when Explore remounts with the drawer already open, and
+                  // disconnected when its pane was replaced. Fall back to the Query history button in the same
+                  // position, or to the only one, rather than guessing between panes.
+                  let target: HTMLElement | null | undefined = trigger?.isConnected ? trigger : undefined;
+                  if (!target) {
+                    if (lastQueryHistoryButtonIndex !== undefined) {
+                      // Undefined when the pane that opened the drawer has since been closed.
+                      target = buttons[lastQueryHistoryButtonIndex];
+                    }
+                    if (!target && buttons.length === 1) {
+                      target = buttons[0];
+                    }
+                  }
+                  if (target?.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+                    target.focus();
+                  }
+                });
               }}
             />
           </ExploreDrawer>

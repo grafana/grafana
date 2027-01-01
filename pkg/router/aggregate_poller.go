@@ -81,17 +81,10 @@ type aggregateTarget struct {
 }
 
 func newAggregateTarget(cfg AggregateSourceOptions) (*aggregateTarget, error) {
-	base, err := url.Parse(cfg.URL)
+	base, err := parseAggregateURL(cfg.Name, cfg.URL)
 	if err != nil {
-		return nil, fmt.Errorf("router: parsing %s url %q: %w", cfg.Name, cfg.URL, err)
+		return nil, err
 	}
-	// url.Parse accepts empty and relative URLs; fail startup instead of
-	// polling a URL that can never work.
-	if base.Scheme == "" || base.Host == "" {
-		return nil, fmt.Errorf("router: %s url must be absolute (scheme and host required): url=%q", cfg.Name, cfg.URL)
-	}
-	// A trailing slash would turn "/apis" into "//apis".
-	base.Path = strings.TrimRight(base.Path, "/")
 
 	interval := cfg.PollInterval
 	if interval == 0 {
@@ -110,6 +103,22 @@ func newAggregateTarget(cfg AggregateSourceOptions) (*aggregateTarget, error) {
 		cooldown: newCooldown(interval, defaultAggregateMinBackoff, defaultAggregateMaxBackoff).withJitter(defaultAggregateJitter),
 	}
 	return t, nil
+}
+
+// parseAggregateURL parses an aggregate target's base URL. url.Parse accepts
+// empty and relative URLs, so it refuses them: startup fails instead of
+// proxying to a URL that can never work.
+func parseAggregateURL(name, raw string) (*url.URL, error) {
+	base, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("router: parsing %s url %q: %w", name, raw, err)
+	}
+	if base.Scheme == "" || base.Host == "" {
+		return nil, fmt.Errorf("router: %s url must be absolute (scheme and host required): url=%q", name, raw)
+	}
+	// A trailing slash would turn "/apis" into "//apis".
+	base.Path = strings.TrimRight(base.Path, "/")
+	return base, nil
 }
 
 // Fetch implements [SourceFetcher]: one discovery request, filtered by the

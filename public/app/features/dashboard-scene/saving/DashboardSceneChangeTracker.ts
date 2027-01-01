@@ -119,7 +119,10 @@ export class DashboardSceneChangeTracker {
       return true;
     }
     if (payload.changedObject instanceof DashboardControls) {
-      if (Object.prototype.hasOwnProperty.call(payload.partialUpdate, 'hideTimeControls')) {
+      if (
+        Object.prototype.hasOwnProperty.call(payload.partialUpdate, 'hideTimeControls') ||
+        Object.prototype.hasOwnProperty.call(payload.partialUpdate, 'hideControlsInKiosk')
+      ) {
         return true;
       }
     }

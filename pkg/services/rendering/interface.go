@@ -35,7 +35,8 @@ type AuthOpts struct {
 	OrgRole org.RoleType
 }
 
-func getRequestTimeout(opt TimeoutOpts) time.Duration {
+// RequestTimeout allows the renderer time to report a timeout before the HTTP request expires.
+func (opt TimeoutOpts) RequestTimeout() time.Duration {
 	if opt.RequestTimeoutMultiplier == 0 {
 		return opt.Timeout * 2 // default
 	}

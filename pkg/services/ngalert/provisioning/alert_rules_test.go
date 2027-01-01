@@ -1486,7 +1486,8 @@ func TestUpdateAlertRule(t *testing.T) {
 			})
 		}
 
-		// These managers map to provenance none, the same as a release, so the release must not look unchanged.
+		// Plugin, grafana and custom managers map to provenance none, the same as a release, and file-provisioning maps to
+		// file. A release must not look unchanged for any of them.
 		for _, storedKind := range []utils.ManagerKind{utils.ManagerKindPlugin, utils.ManagerKindGrafana, utils.ManagerKindFileProvisioning, "some-custom-manager"} {
 			t.Run(fmt.Sprintf("when there are no changes and a rule managed by %s is released it should be refused", storedKind), func(t *testing.T) {
 				service, ruleStore, provenanceStore, ac := initServiceWithData(t)

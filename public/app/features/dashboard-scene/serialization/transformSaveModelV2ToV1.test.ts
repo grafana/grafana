@@ -204,7 +204,25 @@ describe('V2 to V1 Dashboard Transformation Comparison', () => {
 function removeMetadata(spec: Dashboard): Partial<Dashboard> {
   const { uid, version, id, ...rest } = spec;
   stripEmptyPluginVersion(rest);
+  stripEmptyPanelDescription(rest);
   return rest;
+}
+
+/**
+ * The v2 loader treats an empty panel description as absent, while the backend emits `""`
+ * for it and the v1 save model preserves `""` so a cleared description can be saved.
+ * Both mean "no description", so normalize them.
+ */
+function stripEmptyPanelDescription(spec: Partial<Dashboard>): void {
+  const visit = (panels: Array<Record<string, unknown>> | undefined) => {
+    panels?.forEach((panel) => {
+      if (panel.description === '') {
+        delete panel.description;
+      }
+      visit(panel.panels as Array<Record<string, unknown>> | undefined);
+    });
+  };
+  visit(spec.panels as Array<Record<string, unknown>> | undefined);
 }
 
 /**

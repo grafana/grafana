@@ -163,7 +163,7 @@ func (p *Provider) appInstanceSettings(ctx context.Context, pluginID string, org
 		if err != nil {
 			return nil, fmt.Errorf("%v: %w", "Failed to unmarshal plugin json data", err)
 		}
-		decryptedSecureJSONData = p.pluginSettingsService.DecryptedValues(ps)
+		decryptedSecureJSONData = p.pluginSettingsService.DecryptedValues(ctx, ps)
 		updated = ps.Updated
 	}
 

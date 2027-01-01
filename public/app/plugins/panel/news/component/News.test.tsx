@@ -14,6 +14,17 @@ const newsItem: NewsItem = {
 };
 
 describe('News', () => {
+  it.each(['', ' \n\t '])('uses the article URL when its title is blank (%j)', (title) => {
+    const data = new DataFrameView<NewsItem>(arrayToDataFrame([{ ...newsItem, title }]));
+    render(<News data={data} index={0} headingLevel={3} />);
+
+    expect(screen.getByRole('link', { name: 'https://grafana.com/blog/news' })).toHaveAttribute(
+      'href',
+      'https://grafana.com/blog/news'
+    );
+    expect(screen.getByRole('article')).toHaveAccessibleName('https://grafana.com/blog/news');
+  });
+
   it('renders its default title as a non-heading link', () => {
     const data = new DataFrameView<NewsItem>(arrayToDataFrame([newsItem]));
     render(<News data={data} index={0} />);

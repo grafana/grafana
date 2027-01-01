@@ -4,7 +4,7 @@ import { type Field, type GrafanaTheme2 } from '@grafana/data';
 import { InstantQueryRefIdIndex } from '@grafana/prometheus';
 import { useStyles2 } from '@grafana/ui';
 
-import { getRawListItemColumnWidth } from './RawListItem';
+import { getRawListItemColumnWidth } from './rawListLayout';
 
 const getItemLabelsStyles = (theme: GrafanaTheme2, expanded: boolean, totalNumberOfValues: number) => {
   return {

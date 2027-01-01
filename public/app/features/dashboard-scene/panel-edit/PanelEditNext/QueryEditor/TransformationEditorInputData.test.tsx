@@ -13,6 +13,7 @@ import {
 import { filterFieldsByNameTransformer } from '@grafana/data/internal';
 
 import { TransformationEditorPanel } from './TransformationEditorRenderer';
+import { NO_CONFIGS } from './hooks/useTransformedFrames';
 import { type Transformation } from './types';
 
 // The real hook runs here — this file exists to check what an editor is actually handed, which is
@@ -96,6 +97,7 @@ function panel(transformation: Transformation, transformations = [transformation
     <TransformationEditorPanel
       transformation={transformation}
       transformations={transformations}
+      systemTransformations={NO_CONFIGS}
       data={makePanelData()}
       updateTransformation={jest.fn()}
     />

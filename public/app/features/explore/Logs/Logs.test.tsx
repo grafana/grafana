@@ -843,7 +843,45 @@ describe('Logs', () => {
       rerender(<Provider store={store}>{getComponent({ loading: true, exploreId: 'right', panelState })}</Provider>);
       rerender(<Provider store={store}>{getComponent({ loading: false, exploreId: 'right', panelState })}</Provider>);
 
-      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', { logs: {} });
+      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', { id: undefined });
+    });
+
+    it('should keep the other logs panel state when removing the id', () => {
+      const panelState = { logs: { id: '1', visualisationType: 'logs' as const, sortOrder: LogsSortOrder.Ascending } };
+      const { rerender, store } = setup({ loading: false, panelState });
+
+      rerender(<Provider store={store}>{getComponent({ loading: true, exploreId: 'right', panelState })}</Provider>);
+
+      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', {
+        id: undefined,
+        visualisationType: 'logs',
+        sortOrder: LogsSortOrder.Ascending,
+      });
+    });
+
+    it('should not remove the id when mounting while the query is loading', () => {
+      const panelState = { logs: { id: '1', visualisationType: 'logs' as const, sortOrder: LogsSortOrder.Descending } };
+
+      setup({ loading: true, panelState });
+
+      expect(fakeChangePanelState).not.toHaveBeenCalled();
+    });
+
+    it('should not nest the logs state when initializing the sort order', () => {
+      const panelState = { logs: { visualisationType: 'logs' as const } };
+
+      setup({ loading: false, panelState });
+
+      expect(fakeChangePanelState).toHaveBeenCalledWith(
+        expect.anything(),
+        'logs',
+        expect.objectContaining({ visualisationType: 'logs', sortOrder: expect.any(String) })
+      );
+      expect(fakeChangePanelState).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'logs',
+        expect.objectContaining({ logs: expect.anything() })
+      );
     });
 
     it('should call reportInteraction on permalinkClick', async () => {
@@ -901,9 +939,10 @@ describe('Logs', () => {
 
       await copyPermalinkFromLogMenu(3);
 
+      // The range ends at the previous (newer) log line, so the permalinked log is within the query limit
       expect(createAndCopyShortLink).toHaveBeenCalledWith(
         expect.stringMatching(
-          'range%22:%7B%22from%22:%222019-01-01T10:00:00.000Z%22,%22to%22:%222019-01-01T16:00:00.000Z%22%7D'
+          'range%22:%7B%22from%22:%222019-01-01T10:00:00.000Z%22,%22to%22:%221970-01-01T00:00:00.002Z%22%7D'
         )
       );
       expect(createAndCopyShortLink).toHaveBeenCalledWith(expect.stringMatching('visualisationType%22:%22logs'));

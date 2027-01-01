@@ -271,24 +271,8 @@ func (s *ExtendedJWT) authenticateAsService(accessTokenClaims authlib.Claims[aut
 		return nil, errExtJWTInvalidSubject.Errorf("unexpected identity: %s", accessTokenClaims.Subject)
 	}
 
-	permissions := accessTokenClaims.Rest.Permissions
-	fetchPermissionsParams := authn.FetchPermissionsParams{}
-	if len(permissions) > 0 {
-		fetchPermissionsParams.Roles = make([]string, 0, len(permissions))
-		fetchPermissionsParams.AllowedActions = make([]string, 0, len(permissions))
-		fetchPermissionsParams.K8s = make([]string, 0, len(permissions))
-
-		for i := range permissions {
-			if strings.HasPrefix(permissions[i], "fixed:") {
-				fetchPermissionsParams.Roles = append(fetchPermissionsParams.Roles, permissions[i])
-			} else if strings.Contains(permissions[i], grafanaAppPrefix) {
-				// Check for pattern <resource>.grafana.app/<resource>:<action>
-				fetchPermissionsParams.K8s = append(fetchPermissionsParams.K8s, permissions[i])
-			} else {
-				fetchPermissionsParams.AllowedActions = append(fetchPermissionsParams.AllowedActions, permissions[i])
-			}
-		}
-	}
+	roles, actions, k8s := authn.SplitTokenPermissions(accessTokenClaims.Rest.Permissions)
+	fetchPermissionsParams := authn.FetchPermissionsParams{Roles: roles, AllowedActions: actions, K8s: k8s}
 
 	return &authn.Identity{
 		ID:                id,

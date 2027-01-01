@@ -28,17 +28,31 @@ func (s *RemoteServer) loadIdentity(ctx context.Context, ns types.NamespaceInfo,
 	span.SetAttributes(attribute.String("identity.type", subject.Type), attribute.Int64("org_id", orgID))
 	identity = &authzv1.LegacyPermissionIdentity{Type: subject.Type, Groups: slices.Clone(subject.Groups), OrgRole: string(types.RoleNone)}
 	if types.IdentityType(subject.Type) == types.TypeAnonymous {
+		// AuthN gives anonymous users no groups. Zanzana would resolve caller groups as teams.
+		identity.Groups = nil
 		if orgID > 0 {
-			identity.OrgRole = s.loader.cfg.Anonymous.OrgRole
+			// AuthN and the Zanzana reconciler identify the anonymous user as anonymous:0.
+			identity.Uid = "0"
+			// The process config is not the tenant's config. Use the role that the standalone
+			// RBAC service gives anonymous users, until the server reads tenant settings.
+			identity.OrgRole = string(types.RoleViewer)
 		}
+		return identity, nil
+	}
+	if types.IdentityType(subject.Type) == types.TypeRenderService {
+		// AuthN creates this identity only for a render key without a user and with the
+		// Admin role. It has no user row, so the server sets every claim, as LegacyCheck does.
+		identity.Uid, identity.Groups, identity.OrgRole = "0", nil, string(types.RoleAdmin)
 		return identity, nil
 	}
 	sql := store.NewStore(s.loader.store.database, s.tracer)
 	query := store.UserIdentifierQuery{UserUID: subject.Uid}
-	// Match the existing AuthZ subject convention for numeric identifiers.
-	if id, err := strconv.ParseInt(subject.Uid, 10, 64); err == nil {
-		query = store.UserIdentifierQuery{UserID: id}
+	// A requester without a UID sends its internal ID as the UID. Only then do both
+	// fields have the same value. Any other numeric value is a UID.
+	if subject.InternalId != nil && subject.Uid == strconv.FormatInt(subject.GetInternalId(), 10) {
+		query = store.UserIdentifierQuery{UserID: subject.GetInternalId()}
 	}
+	span.SetAttributes(attribute.Bool("identity.lookup_by_internal_id", query.UserID != 0))
 	identifiers, err := sql.GetUserIdentifiers(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("load remote user identifiers: %w", err)

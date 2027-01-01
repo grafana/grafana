@@ -18,7 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/plugins/pluginassets"
 )
 
-func TestCoreProvider_GetMeta(t *testing.T) {
+func TestCoreProvider_Resolve(t *testing.T) {
 	ctx := t.Context()
 
 	t.Run("returns cached plugin when available", func(t *testing.T) {
@@ -32,31 +32,25 @@ func TestCoreProvider_GetMeta(t *testing.T) {
 			},
 		}
 
-		provider.mu.Lock()
 		provider.loadedPlugins["test-plugin"] = expectedMeta
-		provider.initialized = true
-		provider.mu.Unlock()
+		provider.loadOnce.Do(func() {})
 
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
-		require.NoError(t, err)
-		require.NotNil(t, result)
+		require.Equal(t, OutcomeFound, result.Outcome)
 		assert.Equal(t, expectedMeta, result.Meta)
 		assert.Equal(t, defaultCoreTTL, result.TTL)
 	})
 
-	t.Run("returns ErrMetaNotFound for non-existent plugin", func(t *testing.T) {
+	t.Run("returns absent for non-existent plugin", func(t *testing.T) {
 		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, "", false, defaultCoreTTL)
 
-		provider.mu.Lock()
-		provider.initialized = true
-		provider.mu.Unlock()
+		provider.loadOnce.Do(func() {})
 
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "nonexistent-plugin", Version: "1.0.0"})
+		result := provider.Resolve(ctx, PluginRef{ID: "nonexistent-plugin", Version: "1.0.0"})
 
-		assert.Error(t, err)
-		assert.True(t, errors.Is(err, ErrMetaNotFound))
-		assert.Nil(t, result)
+		assert.Equal(t, OutcomeAbsent, result.Outcome)
+		assert.Nil(t, result.Failure)
 	})
 
 	t.Run("ignores version parameter", func(t *testing.T) {
@@ -70,16 +64,14 @@ func TestCoreProvider_GetMeta(t *testing.T) {
 			},
 		}
 
-		provider.mu.Lock()
 		provider.loadedPlugins["test-plugin"] = expectedMeta
-		provider.initialized = true
-		provider.mu.Unlock()
+		provider.loadOnce.Do(func() {})
 
-		result1, err1 := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
-		result2, err2 := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "2.0.0"})
+		result1 := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		result2 := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "2.0.0"})
 
-		require.NoError(t, err1)
-		require.NoError(t, err2)
+		require.Equal(t, OutcomeFound, result1.Outcome)
+		require.Equal(t, OutcomeFound, result2.Outcome)
 		assert.Equal(t, result1.Meta, result2.Meta)
 	})
 
@@ -95,15 +87,12 @@ func TestCoreProvider_GetMeta(t *testing.T) {
 			},
 		}
 
-		provider.mu.Lock()
 		provider.loadedPlugins["test-plugin"] = expectedMeta
-		provider.initialized = true
-		provider.mu.Unlock()
+		provider.loadOnce.Do(func() {})
 
-		result, err := provider.GetMeta(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
+		result := provider.Resolve(ctx, PluginRef{ID: "test-plugin", Version: "1.0.0"})
 
-		require.NoError(t, err)
-		require.NotNil(t, result)
+		require.Equal(t, OutcomeFound, result.Outcome)
 		assert.Equal(t, customTTL, result.TTL)
 	})
 
@@ -154,9 +143,7 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 		err := provider.loadPlugins(ctx)
 		require.NoError(t, err)
 
-		provider.mu.RLock()
 		_, found := provider.loadedPlugins["unique-sentinel-plugin-xk92"]
-		provider.mu.RUnlock()
 
 		assert.True(t, found, "plugin from staticRootPath must be loaded; hardcoded paths would miss it")
 	})
@@ -216,16 +203,57 @@ func TestCoreProvider_loadPlugins(t *testing.T) {
 			require.NoError(t, err)
 		}
 
-		provider.mu.RLock()
-		loaded := len(provider.loadedPlugins) > 0
-		provider.mu.RUnlock()
-
-		if loaded {
-			result, err := provider.GetMeta(ctx, PluginRef{ID: "test-datasource", Version: "1.0.0"})
-			require.NoError(t, err)
+		if len(provider.loadedPlugins) > 0 {
+			provider.loadOnce.Do(func() {})
+			result := provider.Resolve(ctx, PluginRef{ID: "test-datasource", Version: "1.0.0"})
+			require.Equal(t, OutcomeFound, result.Outcome)
 			assert.Equal(t, "test-datasource", result.Meta.PluginJson.Id)
 			assert.Equal(t, "Test Datasource", result.Meta.PluginJson.Name)
 		}
+	})
+}
+
+func TestCoreProvider_Resolve_ReportsFailedLoadAsFailure(t *testing.T) {
+	provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, "/test/public", false, defaultCoreTTL)
+	loadErr := errors.New("loader exploded")
+	provider.loadOnce.Do(func() { provider.loadErr = loadErr })
+
+	result := provider.Resolve(t.Context(), PluginRef{ID: "some-plugin", Version: "1.0.0"})
+
+	require.Equal(t, OutcomeFailed, result.Outcome, "a failed load must not read as the plugin being absent")
+	require.NotNil(t, result.Failure)
+	assert.Equal(t, FailureUnavailable, result.Failure.Kind)
+	assert.Equal(t, "init", result.Reason)
+	assert.ErrorIs(t, result.Failure.Err, loadErr)
+}
+
+func TestCoreProvider_Init(t *testing.T) {
+	t.Run("returns the sticky error on every call after a failed load", func(t *testing.T) {
+		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, "/test/public", false, defaultCoreTTL)
+		loadErr := errors.New("loader exploded")
+		provider.loadOnce.Do(func() { provider.loadErr = loadErr })
+
+		for range 3 {
+			require.ErrorIs(t, provider.Init(t.Context()), loadErr)
+		}
+	})
+
+	t.Run("is idempotent after a successful load", func(t *testing.T) {
+		tempDir := t.TempDir()
+		staticRootPath := filepath.Join(tempDir, "public")
+		pluginDir := filepath.Join(staticRootPath, "app", "plugins", "datasource", "init-idempotent-plugin")
+		require.NoError(t, os.MkdirAll(pluginDir, 0o750))
+		pluginJSON := `{"id":"init-idempotent-plugin","name":"Idempotent","type":"datasource","info":{"version":"1.0.0"}}`
+		require.NoError(t, os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644))
+
+		provider := NewCoreProviderWithTTL(&logging.NoOpLogger{}, staticRootPath, false, defaultCoreTTL)
+
+		require.NoError(t, provider.Init(t.Context()))
+		require.Contains(t, provider.loadedPlugins, "init-idempotent-plugin")
+
+		provider.loadedPlugins["sentinel"] = pluginsv0alpha1.MetaSpec{}
+		require.NoError(t, provider.Init(t.Context()))
+		assert.Contains(t, provider.loadedPlugins, "sentinel", "a second Init must not reload plugins")
 	})
 }
 
@@ -237,7 +265,10 @@ func TestNewCoreProvider(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, defaultCoreTTL, provider.ttl)
 		assert.NotNil(t, provider.loadedPlugins)
-		assert.False(t, provider.initialized)
+
+		ran := false
+		provider.loadOnce.Do(func() { ran = true })
+		assert.True(t, ran, "constructing the provider must not load plugins")
 		assert.Equal(t, "/test/public", provider.staticRootPath)
 	})
 }

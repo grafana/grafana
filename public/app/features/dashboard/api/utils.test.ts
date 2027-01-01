@@ -196,6 +196,27 @@ describe('restoreDashboardResource', () => {
     expect(conflict).toHaveProperty('isHandled', true);
   });
 
+  it('does not retry when the target folder is being deleted', async () => {
+    const terminating = {
+      status: 409,
+      data: {
+        kind: 'Status',
+        status: 'Failure',
+        reason: 'Conflict',
+        message: 'folder "f" is being deleted, so its folder tree cannot change',
+        details: {
+          causes: [
+            { reason: 'FolderTerminating', message: 'folder "f" is being deleted, so its folder tree cannot change' },
+          ],
+        },
+      },
+    };
+    const create = jest.fn().mockRejectedValue(terminating);
+
+    await expect(restoreDashboardResource({ create }, resource)).rejects.toBe(terminating);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it('does not retry when the name is still taken', async () => {
     const alreadyExists = statusError('AlreadyExists', 'dashboards.dashboard.grafana.app "dash-uid" already exists');
     const create = jest.fn().mockRejectedValue(alreadyExists);

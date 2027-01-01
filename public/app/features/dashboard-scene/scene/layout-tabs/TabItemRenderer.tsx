@@ -6,7 +6,7 @@ import { useLocation } from 'react-router-dom-v5-compat';
 import { type GrafanaTheme2, locationUtil, textUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
-import { type SceneComponentProps } from '@grafana/scenes';
+import { type SceneComponentProps, useSceneObjectState } from '@grafana/scenes';
 import { Icon, Tab, TabContent, Tooltip, useElementSelection, usePointerDistance, useStyles2 } from '@grafana/ui';
 import { useDragAndDrop } from '@grafana/ui/internal';
 import { canArrangeLayout, isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
@@ -182,19 +182,20 @@ interface TabItemLayoutRendererProps {
 }
 
 export function TabItemLayoutRenderer({ tab, isEditing }: TabItemLayoutRendererProps) {
-  const { layout, key } = tab.useState();
+  // Keep the tab active across tab-bar remounts (e.g. when DragDropContext loads on entering edit mode);
+  // otherwise deactivation clears all state listeners while this sibling stays mounted.
+  const { layout, key, conditionalRendering, $variables, $data } = useSceneObjectState(tab, {
+    shouldActivateOrKeepAlive: true,
+  });
   const styles = useStyles2(getStyles);
-  const [_, conditionalRenderingClass, conditionalRenderingOverlay] = useIsConditionallyHidden(
-    tab.state.conditionalRendering
-  );
-  const tabVariablesSet = tab.state.$variables;
+  const [_, conditionalRenderingClass, conditionalRenderingOverlay] = useIsConditionallyHidden(conditionalRendering);
 
   return (
     <TabContent
       className={cx(styles.tabContentContainer, isEditing && conditionalRenderingClass)}
       {...{ [DASHBOARD_DROP_TARGET_KEY_ATTR]: key }}
     >
-      <SectionControlsRow variableSet={tabVariablesSet} data={tab.state.$data}>
+      <SectionControlsRow variableSet={$variables} data={$data}>
         <DashboardControlsExtensionPoint section={tab} />
       </SectionControlsRow>
       <layout.Component model={layout} />

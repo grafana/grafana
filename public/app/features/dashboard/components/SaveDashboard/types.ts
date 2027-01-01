@@ -1,4 +1,5 @@
 import { type ObjectMeta } from 'app/features/apiserver/types';
+import { type DraftCreatedFrom } from 'app/features/dashboard-scene/utils/interactions';
 import { type CloneOptions } from 'app/features/dashboard/state/DashboardModel';
 
 export interface SaveDashboardOptions extends CloneOptions {
@@ -35,4 +36,7 @@ export interface SaveDashboardCommand<T> {
 
   // Save the dashboard published: a create skips the draft extension's labels, and an update removes the draft label
   publish?: boolean;
+
+  // Where a create came from, for the draft lifecycle events. Ignored on updates.
+  createdFrom?: DraftCreatedFrom;
 }

@@ -92,10 +92,19 @@ export function NotebookExportMenu({ uid, getSpec, flushPendingChanges, source }
       return;
     }
 
+    // Before the spec, so the render loads what is on screen. A failure aborts the export rather than
+    // producing a PDF a few seconds out of date, and says so: a failed save is not a failed export.
     try {
-      // Before the spec, so the render loads what is on screen. A failure aborts the export rather
-      // than producing a PDF a few seconds out of date.
       await flushPendingChanges?.();
+    } catch (error) {
+      tab.close();
+      notifyApp.error(
+        t('notebooks.export.save-error', 'Your latest changes could not be saved, so the export was cancelled')
+      );
+      return;
+    }
+
+    try {
       const spec = await loadSpec();
       navigateToNotebookPdf(tab, uid, spec.timeSettings);
       NotebookAnalytics.exported(uid, NOTEBOOK_EXPORT_DESTINATION.PDF, source);

@@ -246,3 +246,90 @@ func TestRemoteServiceTakesOverAVersionItStartsServing(t *testing.T) {
 	require.NoError(t, router.reconcile(t.Context()))
 	require.Equal(t, "remote", serveSplit(router, path, "").Header().Get("X-Served-By"))
 }
+
+// A remote that nothing polls has no discovery of its own, so the router reads
+// the group's from its handler when a client asks: the remote's /apis, with
+// the embedded server's other versions added, rather than the remote's
+// versions alone.
+func TestRemoteServiceWithoutDiscoveryKeepsTheEmbeddedVersionsInDiscovery(t *testing.T) {
+	var remoteDiscoveryCalls atomic.Int32
+	remote := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path != APIsPrefix {
+			w.Header().Set("X-Served-By", "remote")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		remoteDiscoveryCalls.Add(1)
+		w.Header().Set("Content-Type", aggregatedDiscoveryJSON)
+		_ = json.NewEncoder(w).Encode(apidiscoveryv2.APIGroupDiscoveryList{
+			TypeMeta: metav1.TypeMeta{Kind: "APIGroupDiscoveryList", APIVersion: "apidiscovery.k8s.io/v2"},
+			Items: []apidiscoveryv2.APIGroupDiscovery{{
+				ObjectMeta: metav1.ObjectMeta{Name: splitGroup},
+				// The remote also has v1beta1, but serves only the v1 it lists.
+				Versions: []apidiscoveryv2.APIVersionDiscovery{splitVersionDiscovery("v1", "remotefolders"), splitVersionDiscovery("v1beta1", "remotefolders")},
+			}},
+		})
+	})
+	backend := &fakeBackend{group: splitGroupVersions("v1"), key: "remote", handler: remote}
+	embedded := &servedBy{name: "embedded", status: http.StatusOK}
+	router := splitRouter(t, markRemoteService(backend), embedded)
+	require.Zero(t, remoteDiscoveryCalls.Load())
+
+	for range 2 {
+		var list apidiscoveryv2.APIGroupDiscoveryList
+		require.NoError(t, json.Unmarshal(serveSplit(router, APIsPrefix, aggregatedDiscoveryJSON).Body.Bytes(), &list))
+		var versions []apidiscoveryv2.APIVersionDiscovery
+		for _, item := range list.Items {
+			if item.Name == splitGroup {
+				versions = item.Versions
+			}
+		}
+		require.Equal(t, []apidiscoveryv2.APIVersionDiscovery{splitVersionDiscovery("v1", "remotefolders"), splitVersionDiscovery("v1beta1", "folders")}, versions)
+	}
+	require.Equal(t, int32(1), remoteDiscoveryCalls.Load(), "read once, then cached")
+	require.Zero(t, embedded.calls.Load(), "the embedded versions come from its startup discovery")
+	require.Equal(t, "remote", serveSplit(router, "/apis/"+splitGroup+"/v1/namespaces/default/folders", "").Header().Get("X-Served-By"))
+	require.Equal(t, "embedded", serveSplit(router, "/apis/"+splitGroup+"/v1beta1/namespaces/default/folders", "").Header().Get("X-Served-By"))
+}
+
+func TestRemoteServiceWithOversizedDiscoveryReadsEachVersion(t *testing.T) {
+	var versionReads atomic.Int32
+	remote := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case APIsPrefix:
+			w.Header().Set("Content-Type", aggregatedDiscoveryJSON)
+			_, _ = w.Write(make([]byte, maxDiscoveryDocBytes+1))
+		case APIsPrefix + "/" + splitGroup + "/v1":
+			versionReads.Add(1)
+			_ = json.NewEncoder(w).Encode(metav1.APIResourceList{
+				TypeMeta:     metav1.TypeMeta{Kind: "APIResourceList", APIVersion: "v1"},
+				GroupVersion: splitGroup + "/v1",
+				APIResources: []metav1.APIResource{{Name: "remotefolders", Namespaced: true, Kind: "Folder", Verbs: []string{"get", "list"}}},
+			})
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+	backend := &fakeBackend{group: splitGroupVersions("v1"), key: "remote", handler: remote}
+	router := splitRouter(t, markRemoteService(backend), &servedBy{name: "embedded", status: http.StatusOK})
+
+	var list apidiscoveryv2.APIGroupDiscoveryList
+	require.NoError(t, json.Unmarshal(serveSplit(router, APIsPrefix, aggregatedDiscoveryJSON).Body.Bytes(), &list))
+	var versions []string
+	for _, item := range list.Items {
+		if item.Name != splitGroup {
+			continue
+		}
+		for _, v := range item.Versions {
+			versions = append(versions, v.Version)
+			if v.Version == "v1" {
+				require.Equal(t, apidiscoveryv2.DiscoveryFreshnessCurrent, v.Freshness)
+				require.Equal(t, "remotefolders", v.Resources[0].Resource)
+			}
+		}
+	}
+	require.ElementsMatch(t, []string{"v1", "v1beta1"}, versions)
+	require.Equal(t, int32(1), versionReads.Load(), "falls back to the version's own discovery")
+	counts := (*router.snapshot.Load())[splitGroup].breaker.Counts()
+	require.Zero(t, counts.TotalFailures, "the remote answered")
+}

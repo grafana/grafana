@@ -1,15 +1,17 @@
 import * as React from 'react';
 import { Component } from 'react';
-import { ReplaySubject, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 
 import { type PanelProps } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
 import { type PanelContext, PanelContextRoot } from '@grafana/ui';
+import { useRemovalUsage } from '@grafana/ui/internal';
 import { type CanvasFrameOptions } from 'app/features/canvas/frame';
 import { type ElementState } from 'app/features/canvas/runtime/element';
 import { Scene } from 'app/features/canvas/runtime/scene';
 import { PanelEditEnteredEvent, PanelEditExitedEvent } from 'app/types/events';
 
+import { activePanelSubject } from './activePanel';
 import { SetBackground } from './components/SetBackground';
 import { InlineEdit } from './editor/inline/InlineEdit';
 import { type Options } from './panelcfg.gen';
@@ -40,7 +42,10 @@ let activeCanvasPanel: CanvasPanel | undefined = undefined;
 let isInlineEditOpen = false;
 let isSetBackgroundOpen = false;
 
-export const activePanelSubject = new ReplaySubject<SelectionAction>(1);
+function CanvasRemovalUsage() {
+  useRemovalUsage('CanvasPanel');
+  return null;
+}
 
 export class CanvasPanel extends Component<Props, State> {
   declare context: React.ContextType<typeof PanelContextRoot>;
@@ -340,6 +345,7 @@ export class CanvasPanel extends Component<Props, State> {
   render() {
     return (
       <>
+        <CanvasRemovalUsage />
         {this.scene.renderElement()}
         {this.state.openInlineEdit && this.renderInlineEdit()}
         {this.state.openSetBackground && this.renderSetBackground()}

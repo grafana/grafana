@@ -2,6 +2,7 @@ package test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"regexp"
 	"strings"
@@ -40,6 +41,7 @@ func NewDBProviderNopSQL(t *testing.T) TestDBProvider {
 		)),
 	)
 	require.NoError(t, err)
+	closeOnCleanup(t, mockDB)
 
 	return TestDBProvider{
 		DB:      dbimpl.NewDB(mockDB, "mysql"),
@@ -54,6 +56,7 @@ func NewDBProviderWithPing(t *testing.T) TestDBProvider {
 	t.Helper()
 	mockDB, mock, err := sqlmock.New(sqlmock.MonitorPingsOption(true))
 	require.NoError(t, err)
+	closeOnCleanup(t, mockDB)
 
 	return TestDBProvider{
 		DB:      dbimpl.NewDB(mockDB, "mysql"),
@@ -74,11 +77,18 @@ func NewDBProviderMatchWords(t *testing.T) TestDBProvider {
 		),
 	)
 	require.NoError(t, err)
+	closeOnCleanup(t, mockDB)
 
 	return TestDBProvider{
 		DB:      dbimpl.NewDB(mockDB, "mysql"),
 		SQLMock: mock,
 	}
+}
+
+// closeOnCleanup closes db when the test ends, which also stops the goroutine database/sql runs for every *sql.DB.
+func closeOnCleanup(t *testing.T, db *sql.DB) {
+	t.Helper()
+	t.Cleanup(func() { _ = db.Close() })
 }
 
 func wordsMatcherFunc(expectedSQL, actualSQL string) error {

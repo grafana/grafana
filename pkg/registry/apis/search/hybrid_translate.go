@@ -17,6 +17,8 @@ const (
 	maxHybridLimit     = 200
 )
 
+var dashboardHybridResource = schema.GroupResource{Group: "dashboard.grafana.app", Resource: "dashboards"}
+
 // TranslateHybridSearchQuery validates the public envelope and scopes the RPC to
 // the mounted resource and the request's namespace. Embedding declarations do not
 // grant filtering capabilities: both search legs must support every filter.
@@ -117,7 +119,10 @@ func validateHybridSearchQuery(q *searchv0.HybridSearchQuery, gr schema.GroupRes
 			errs = append(errs, field.Invalid(field.NewPath("minRelevance"), q.MinRelevance, "cannot be combined with skipRerank"))
 		}
 	}
-	return append(errs, validateHybridFilters(q.Filters, gr, clusterScoped)...)
+	dashboardTarget := gr == dashboardHybridResource || slices.Contains(q.Resources, searchv0.HybridSearchResource{
+		Group: dashboardHybridResource.Group, Resource: dashboardHybridResource.Resource,
+	})
+	return append(errs, validateHybridFilters(q.Filters, gr, clusterScoped, dashboardTarget)...)
 }
 
 func translateHybridSearchQuery(q *searchv0.HybridSearchQuery) *resourcepb.HybridSearchRequest {
@@ -141,12 +146,15 @@ func translateHybridSearchQuery(q *searchv0.HybridSearchQuery) *resourcepb.Hybri
 	return req
 }
 
-func validateHybridFilters(filters []searchv0.HybridSearchFilter, gr schema.GroupResource, clusterScoped bool) field.ErrorList {
+func validateHybridFilters(filters []searchv0.HybridSearchFilter, gr schema.GroupResource, clusterScoped, dashboardTarget bool) field.ErrorList {
 	allowed := []string{"uid"}
 	if !clusterScoped {
 		allowed = append(allowed, "folder")
-		if gr.Group == "dashboard.grafana.app" && gr.Resource == "dashboards" {
+		if gr == dashboardHybridResource {
 			allowed = append(allowed, "datasource_uid", "language")
+		}
+		if dashboardTarget {
+			allowed = append(allowed, "lifecycle")
 		}
 	}
 	seen := make(map[string]bool, len(filters))
@@ -176,6 +184,16 @@ func validateHybridFilters(filters []searchv0.HybridSearchFilter, gr schema.Grou
 			for j, v := range f.Values {
 				if !slices.Contains(languages, v) {
 					errs = append(errs, field.NotSupported(path.Child("values").Index(j), v, languages))
+				}
+			}
+		}
+		if f.Field == "lifecycle" && dashboardTarget && !clusterScoped {
+			if len(f.Values) > 1 {
+				errs = append(errs, field.Invalid(path.Child("values"), f.Values, "must contain exactly one value"))
+			}
+			for j, v := range f.Values {
+				if v != "draft" && v != "all" {
+					errs = append(errs, field.NotSupported(path.Child("values").Index(j), v, []string{"draft", "all"}))
 				}
 			}
 		}

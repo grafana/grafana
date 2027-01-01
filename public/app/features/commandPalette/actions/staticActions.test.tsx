@@ -238,7 +238,6 @@ describe('useStaticActions - dashboard creation nav items, blocked on mobile', (
   });
 
   it('excludes only the New dashboard action when blocked on mobile', () => {
-    setTestFlags({ 'grafana.mobileEditDeprecation': true });
     setMobileViewport();
 
     const { result } = renderStaticActions(dashboardsNavTree);

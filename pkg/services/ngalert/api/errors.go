@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/services/datasources"
@@ -31,8 +33,7 @@ func backendTypeDoesNotMatchPayloadTypeError(backendType apimodels.Backend, payl
 }
 
 func errorToResponse(err error) response.Response {
-	var maxBytesError *http.MaxBytesError
-	if errors.As(err, &maxBytesError) {
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return ErrResp(http.StatusRequestEntityTooLarge, err, "")
 	}
 	if errors.As(err, &errutil.Error{}) {
@@ -53,9 +54,13 @@ func errorToResponse(err error) response.Response {
 	if errors.Is(err, models.ErrQuotaReached) {
 		return ErrResp(http.StatusForbidden, err, "")
 	}
-	var rejection *models.RuleRejection
-	if errors.As(err, &rejection) {
+	if _, ok := errors.AsType[*models.RuleRejection](err); ok {
 		return validationErrResp(err)
+	}
+	// Errors from writes through the rules API carry their status.
+	var status apierrors.APIStatus
+	if errors.As(err, &status) && status.Status().Code >= http.StatusBadRequest {
+		return ErrResp(int(status.Status().Code), err, "")
 	}
 	return ErrResp(http.StatusInternalServerError, err, "")
 }

@@ -15,7 +15,7 @@ import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 import { AssistantOverview } from '../components/AssistantOverview/AssistantOverview';
 import { Changelog } from '../components/Changelog';
-import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
+import { type DocsTabLink, PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { VersionList } from '../components/VersionList';
 import { useDocsVersion } from '../hooks/useDocsVersion';
 import { usePluginConfig } from '../hooks/usePluginConfig';
@@ -24,6 +24,7 @@ import { type CatalogPlugin, type Permission, PluginTabIds, type Screenshots } f
 import Connections from './ConnectionsTab';
 import { PluginDashboards } from './PluginDashboards';
 import { PluginDocsTab } from './PluginDocs/PluginDocsTab';
+import { getDocsEventBase } from './PluginDocs/tracking';
 import { PluginUsage } from './PluginUsage';
 
 type Props = {
@@ -32,11 +33,12 @@ type Props = {
   queryParams: UrlQueryMap;
   pageId: string;
   showDetails: boolean;
+  docsTab?: DocsTabLink;
 };
 
 type Cell<T extends keyof Permission = keyof Permission> = CellProps<Permission, Permission[T]>;
 
-export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetails }: Props): JSX.Element {
+export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetails, docsTab }: Props): JSX.Element {
   const styles = useStyles2(getStyles);
   const { value: pluginConfig, loading: pluginConfigLoading } = usePluginConfig(plugin);
   const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
@@ -99,7 +101,16 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
   }
 
   if (pageId === PluginTabIds.DOCUMENTATION && isCatalogDocsEnabled && docsVersion) {
-    return <PluginDocsTab pluginId={plugin.id} kind={docsVersion.kind} version={docsVersion.version} />;
+    return (
+      <PluginDocsTab
+        pluginId={plugin.id}
+        pluginName={plugin.name}
+        kind={docsVersion.kind}
+        version={docsVersion.version}
+        tracking={getDocsEventBase(plugin, docsVersion.version)}
+        showNav={showDetails}
+      />
+    );
   }
 
   if (pageId === PluginTabIds.SCREENSHOTS && plugin?.details?.screenshots?.length) {
@@ -113,7 +124,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
   if (pageId === PluginTabIds.PLUGINDETAILS && showDetails) {
     return (
       <div>
-        <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} width={'auto'} />
+        <PluginDetailsPanel pluginExtentionsInfo={info} plugin={plugin} width={'auto'} docsTab={docsTab} />
       </div>
     );
   }

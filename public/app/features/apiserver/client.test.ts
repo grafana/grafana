@@ -4,7 +4,7 @@ import { type LiveChannelEvent, LiveChannelEventType } from '@grafana/data';
 import { getBackendSrv, getGrafanaLiveSrv } from '@grafana/runtime';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { DatasourceAPIVersions, ScopedResourceClient } from './client';
+import { ScopedResourceClient } from './client';
 import { type GroupVersionResource } from './types';
 
 jest.mock('@grafana/runtime', () => ({
@@ -23,30 +23,6 @@ jest.mock('app/core/services/context_srv');
 jest.mock('../../api/utils', () => ({
   getAPINamespace: jest.fn().mockReturnValue('default'),
 }));
-
-describe('DatasourceAPIVersions', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('get', async () => {
-    const getMock = jest.fn().mockResolvedValue({
-      groups: [
-        { name: 'grafana-testdata-datasource.datasource.grafana.app', preferredVersion: { version: 'v1' } },
-        { name: 'prometheus.datasource.grafana.app', preferredVersion: { version: 'v2' } },
-        { name: 'myorg-myplugin.datasource.grafana.app', preferredVersion: { version: 'v3' } },
-      ],
-    });
-    getBackendSrv().get = getMock;
-    const apiVersions = new DatasourceAPIVersions();
-    expect(await apiVersions.get('grafana-testdata-datasource')).toBe('v1');
-    expect(await apiVersions.get('prometheus')).toBe('v2');
-    expect(await apiVersions.get('graphite')).toBeUndefined();
-    expect(await apiVersions.get('myorg-myplugin')).toBe('v3');
-    expect(getMock).toHaveBeenCalledTimes(1);
-    expect(getMock).toHaveBeenCalledWith('/apis');
-  });
-});
 
 describe('ScopedResourceClient', () => {
   let client: ScopedResourceClient;

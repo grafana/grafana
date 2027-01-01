@@ -64,6 +64,7 @@ export function ImportOverviewV2({
       const result = await api.saveDashboard({
         ...form,
         dashboard: dashboardWithDataSources,
+        createdFrom: 'import',
       });
 
       // The v2 save path goes directly through the app-platform Dashboard client and bypasses

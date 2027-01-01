@@ -6,6 +6,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
@@ -70,7 +72,8 @@ func TestNewRuleMeta(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			res := NewRuleMeta(&tc.in, logger)
+			r := enginerule.Decode([]*models.AlertRule{&tc.in}, nil, nil, enginerule.DecodeOptions{Features: featuremgmt.WithFeatures()})[0]
+			res := NewRuleMeta(r, logger)
 			require.Equal(t, tc.expDash, res.DashboardUID)
 			require.Equal(t, tc.expPanel, res.PanelID)
 		})

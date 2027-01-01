@@ -25,10 +25,16 @@ interface StoryProps extends RadialGaugeProps {
 }
 
 const meta: Meta<StoryProps> = {
-  title: 'Plugins/RadialGauge',
+  id: 'plugins-radialgauge',
+  title: 'Plugins/Deprecated/RadialGauge',
   component: RadialGauge,
   excludeStories: ['RadialGaugeExample'],
   parameters: {
+    docs: {
+      description: {
+        component: 'Deprecated. Use `PanelRenderer` from `@grafana/runtime` with `pluginId="gauge"` to render a gauge.',
+      },
+    },
     controls: {
       exclude: ['theme', 'values', 'vizCount'],
     },

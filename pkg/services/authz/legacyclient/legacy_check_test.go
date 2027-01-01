@@ -194,6 +194,23 @@ func TestClient_LegacyCheckRequest(t *testing.T) {
 			},
 		},
 		{
+			name: "access policy carries token grants separately from the checked permission",
+			req: LegacyCheckRequest{
+				Namespace: "org-12", Evaluator: accesscontrol.EvalPermission("plugins.app:access", "plugins:id:grafana-ml-app"),
+				InternalIdentity: &LegacyInternalIdentity{AccessPolicy: &LegacyAccessPolicyIdentity{
+					UID: "policy-1", TokenPermissions: []string{"fixed:plugins:app:reader"},
+					AllowedActions: []string{"plugins.app:access"},
+				}},
+			},
+			want: &authzextv1.LegacyCheckRequest{
+				Namespace: "org-12", Expression: permission("plugins.app:access", "plugins:id:grafana-ml-app"),
+				InternalIdentity: &authzextv1.LegacyInternalIdentity{AccessPolicy: &authzextv1.LegacyAccessPolicyIdentity{
+					Uid: "policy-1", TokenPermissions: []string{"fixed:plugins:app:reader"},
+					AllowedActions: []string{"plugins.app:access"},
+				}},
+			},
+		},
+		{
 			name: "empty internal profile remains present for server validation",
 			req: LegacyCheckRequest{
 				Namespace: "org-12", Evaluator: accesscontrol.EvalPermission("dashboards:create"),
@@ -255,11 +272,11 @@ func TestClient_LegacyCheckRequest(t *testing.T) {
 			name: "NoOrgID remains distinct from organization evaluation",
 			req: LegacyCheckRequest{
 				Namespace: "stacks-123", Subject: "user:checked-user", Evaluator: accesscontrol.EvalPermission("users:read"),
-				RequesterOrgID: proto.Int64(accesscontrol.NoOrgID),
+				RequesterOrgID: new(accesscontrol.NoOrgID),
 			},
 			want: &authzextv1.LegacyCheckRequest{
 				Namespace: "stacks-123", Subject: "user:checked-user", Expression: permission("users:read"),
-				RequesterOrgId: proto.Int64(accesscontrol.NoOrgID),
+				RequesterOrgId: new(accesscontrol.NoOrgID),
 			},
 		},
 	} {
@@ -308,9 +325,9 @@ func TestClient_LegacyCheckRequesterOrgID(t *testing.T) {
 		{name: "organization", namespace: "org-12", orgID: proto.Int64(12)},
 		{name: "cloud organization", namespace: "stacks-123", orgID: proto.Int64(1)},
 		{name: "global", namespace: "org-12", orgID: proto.Int64(accesscontrol.GlobalOrgID)},
-		{name: "no membership", namespace: "org-12", orgID: proto.Int64(accesscontrol.NoOrgID)},
+		{name: "no membership", namespace: "org-12", orgID: new(accesscontrol.NoOrgID)},
 		{name: "missing org forwarded for server validation", namespace: "org-12"},
-		{name: "invalid org forwarded for server validation", namespace: "org-12", orgID: proto.Int64(accesscontrol.NoOrgID - 1)},
+		{name: "invalid org forwarded for server validation", namespace: "org-12", orgID: new(accesscontrol.NoOrgID - 1)},
 		{name: "mismatched org forwarded for server validation", namespace: "org-13", orgID: proto.Int64(12)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -464,4 +481,31 @@ func TestPrepareLegacyCheckSnapshotsBackgroundPermissions(t *testing.T) {
 		},
 	}
 	require.True(t, proto.Equal(want, server.request.GetInternalIdentity().GetBackground()))
+}
+
+func TestPrepareLegacyCheckSnapshotsAccessPolicyGrants(t *testing.T) {
+	server := &legacyCheckServer{}
+	client := newLegacyTransportClient(t, server)
+	policy := &LegacyAccessPolicyIdentity{
+		UID:              "policy-1",
+		TokenPermissions: []string{"folders:read"},
+		AllowedActions:   []string{"folders:read"},
+	}
+	call, err := client.PrepareLegacyCheck(LegacyCheckRequest{
+		Namespace:        "org-12",
+		InternalIdentity: &LegacyInternalIdentity{AccessPolicy: policy},
+		Evaluator:        accesscontrol.EvalPermission("folders:read"),
+	})
+	require.NoError(t, err)
+
+	policy.UID = "policy-2"
+	policy.TokenPermissions[0] = "folders:write"
+	policy.AllowedActions[0] = "folders:write"
+
+	_, err = call(t.Context())
+	require.NoError(t, err)
+	want := &authzextv1.LegacyAccessPolicyIdentity{
+		Uid: "policy-1", TokenPermissions: []string{"folders:read"}, AllowedActions: []string{"folders:read"},
+	}
+	require.True(t, proto.Equal(want, server.request.GetInternalIdentity().GetAccessPolicy()))
 }

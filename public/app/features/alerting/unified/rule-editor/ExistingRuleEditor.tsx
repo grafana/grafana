@@ -17,7 +17,6 @@ import { rulerRuleToFormValues } from '../utils/rule-form';
 import * as ruleId from '../utils/rule-id';
 import { isFederatedRuleGroup, rulerRuleType } from '../utils/rules';
 
-import { defaultPageNav } from './RuleEditor';
 import { cloneRuleDefinition } from './clone.utils';
 interface ExistingRuleEditorProps {
   identifier: RuleIdentifier;
@@ -138,6 +137,10 @@ function getPageTitle(isRecordingRule: boolean, clone: boolean) {
     ? t('alerting.editor.edit-recording-rule', 'Edit recording rule')
     : t('alerting.editor.edit-alert-rule', 'Edit alert rule');
 }
+
+const defaultPageNav: Partial<NavModelItem> = {
+  id: 'alert-rule-view',
+};
 
 const getPageNav = (pageNavOptions?: Partial<NavModelItem>): NavModelItem => {
   return { ...defaultPageNav, id: 'alert-rule-edit', text: '', ...pageNavOptions };

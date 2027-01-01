@@ -8,7 +8,7 @@ import { DataGrid, type DataGridHandle, type DataGridProps, type SortColumn } fr
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { Pagination } from '../../Pagination/Pagination';
 import { DataLinksActionsTooltip } from '../DataLinksActionsTooltip';
-import { TableCellInspectorDrawer, TableCellInspectorMode } from '../TableCellInspector';
+import { TableCellInspector, TableCellInspectorMode } from '../TableCellInspector';
 import { type DataLinksActionsTooltipState } from '../cellUtils';
 import { useOpenLayersContext } from '../geo';
 
@@ -291,13 +291,12 @@ export function TableDataGrid({
       )}
 
       {inspectCell && (
-        <TableCellInspectorDrawer
+        <TableCellInspector
           mode={inspectCell.mode ?? TableCellInspectorMode.text}
           value={inspectCell.value}
           field={inspectCell.field}
           formatGeometry={formatGeometry}
           onDismiss={onInspectCellDismiss}
-          codeMirrorEnabled={tableRefreshEnabled}
         />
       )}
     </>

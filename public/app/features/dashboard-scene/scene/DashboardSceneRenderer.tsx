@@ -1,21 +1,25 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { css } from '@emotion/css';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom-v5-compat';
 
-import { PageLayoutType } from '@grafana/data';
+import { type GrafanaTheme2, PageLayoutType } from '@grafana/data';
+import { t } from '@grafana/i18n';
 import {
   useFlagGrafanaPreserveDashboardLoginTabTitle,
   useFlagGrafanaPreserveLoginTabTitle,
 } from '@grafana/runtime/internal';
 import { type SceneComponentProps } from '@grafana/scenes';
-import { Box } from '@grafana/ui';
+import { Box, useStyles2 } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
+import { useGrafana } from 'app/core/context/GrafanaContext';
 import { getNavModel } from 'app/core/selectors/navModel';
 import { rememberLoginDashboardTitle } from 'app/core/services/loginSectionTitle';
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
 import { useScopeActions } from 'app/features/scopes/selector/useScopeActions';
+import { KioskMode } from 'app/types/dashboard';
 import { useSelector } from 'app/types/store';
 
 import { ComposerOverlay } from '../composer/ComposerOverlay';
@@ -44,11 +48,15 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
     isEditing,
     layoutOrchestrator,
     planning,
-    mode,
     uid,
     title,
   } = model.useState();
-  const composerSession = mode === 'composer' ? model.getComposerSession() : undefined;
+  // A session with no tool selected stays open in any mode. Its pins and tools bar show over the dashboard and an
+  // expanded panel, where its tools work, and never in the panel editor or settings.
+  const composerSession = model.getComposerSession();
+  const styles = useStyles2(getStyles);
+  const { chrome } = useGrafana();
+  const { kioskMode } = chrome.useState();
 
   const scopesServices = useScopesServices();
   const { setRedirectEnabled } = useScopeActions();
@@ -98,7 +106,20 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
         )
       : getNavModel(navIndex, 'dashboards/browse');
   const isSettingsOpen = editview !== undefined;
-  const soloPanelContext = useDefineSoloPanelContext(viewPanel);
+  const [viewedPanelTitle, setViewedPanelTitle] = useState<{ pathId: string; title: string }>();
+  const onViewPanelTitleChange = useCallback(
+    (panelTitle?: string) =>
+      setViewedPanelTitle(viewPanel && panelTitle ? { pathId: viewPanel, title: panelTitle } : undefined),
+    [viewPanel]
+  );
+  const soloPanelContext = useDefineSoloPanelContext(viewPanel, onViewPanelTitleChange);
+  const browserTitle =
+    viewedPanelTitle && viewedPanelTitle.pathId === viewPanel
+      ? t('dashboard-scene.dashboard-scene.text.view-panel-with-title', 'View panel {{title}}', {
+          title: viewedPanelTitle.title,
+          interpolation: { escapeValue: false },
+        })
+      : undefined;
   const isPanelEditorLoading = loadingView === 'editPanel';
   const subViewOpen = useRef(false);
 
@@ -176,7 +197,11 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
   return (
     <>
       {layoutOrchestrator && <layoutOrchestrator.Component model={layoutOrchestrator} />}
-      <Page navModel={navModel} pageNav={pageNav} layout={PageLayoutType.Custom}>
+      <Page navModel={navModel} pageNav={pageNav} browserTitle={browserTitle} layout={PageLayoutType.Custom}>
+        {/* Custom layout skips PageHeader, where the page h1 normally lives. Render the
+            dashboard title as the page h1 so heading navigation works for screen readers.
+            Kiosk shows only panels, so there it stays for screen readers but is hidden visually. */}
+        {!editPanel && <h1 className={kioskMode === KioskMode.Full ? 'sr-only' : styles.pageHeading}>{title}</h1>}
         {editPanel && <editPanel.Component model={editPanel} />}
         {!editPanel && <SandboxConsentBanner dashboardUid={uid} />}
         {!editPanel && (
@@ -191,8 +216,23 @@ export function DashboardSceneRenderer({ model }: SceneComponentProps<DashboardS
           />
         )}
         <DashboardOverlay dashboard={model} />
-        {dashboardComposerEnabled() && <ComposerOverAssistantEdit uid={uid} isEditing={Boolean(isEditing)} />}
+        {dashboardComposerEnabled() && (
+          <ComposerOverAssistantEdit uid={uid} isEditing={Boolean(isEditing)} sessionOpen={Boolean(composerSession)} />
+        )}
       </Page>
     </>
   );
+}
+
+function getStyles(theme: GrafanaTheme2) {
+  return {
+    pageHeading: css({
+      fontSize: theme.typography.h4.fontSize,
+      fontWeight: theme.typography.h4.fontWeight,
+      lineHeight: theme.typography.h4.lineHeight,
+      letterSpacing: theme.typography.h4.letterSpacing,
+      margin: 0,
+      padding: theme.spacing(1, 2, 0),
+    }),
+  };
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/components/imguploader"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/dashboards"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/store"
 	"github.com/grafana/grafana/pkg/services/rendering"
@@ -65,7 +66,7 @@ func NewScreenshotImageService(
 	screenshots screenshot.ScreenshotService,
 	screenshotTimeout time.Duration,
 	store store.ImageStore,
-	uploads *UploadingService) ImageService {
+	uploads *UploadingService) *ScreenshotImageService {
 	return &ScreenshotImageService{
 		cache:             cache,
 		limiter:           limiter,
@@ -80,7 +81,7 @@ func NewScreenshotImageService(
 // NewScreenshotImageServiceFromCfg returns a new ScreenshotImageService
 // from the configuration.
 func NewScreenshotImageServiceFromCfg(cfg *setting.Cfg, db *store.DBstore, ds dashboards.DashboardService,
-	rs rendering.Service, r prometheus.Registerer) (ImageService, error) {
+	rs rendering.Service, r prometheus.Registerer) (*ScreenshotImageService, error) {
 	var (
 		cache             CacheService                 = &NoOpCacheService{}
 		limiter           screenshot.RateLimiter       = &screenshot.NoOpRateLimiter{}
@@ -118,15 +119,31 @@ func NewScreenshotImageServiceFromCfg(cfg *setting.Cfg, db *store.DBstore, ds da
 // alert rule has a Dashboard UID and the dashboard exists, but does not have a
 // Panel ID in its annotations then a models.ErrNoPanel error is returned.
 func (s *ScreenshotImageService) NewImage(ctx context.Context, r *models.AlertRule) (*models.Image, error) {
+	return s.newImage(ctx, r.OrgID, r.GetDashboardUID(), r.GetPanelID())
+}
+
+// NewImageForRule is NewImage for an enginerule.Rule.
+func (s *ScreenshotImageService) NewImageForRule(ctx context.Context, r *enginerule.Rule) (*models.Image, error) {
+	d := r.Display()
+	var dashboardUID string
+	if d.DashboardUID != nil {
+		dashboardUID = *d.DashboardUID
+	}
+	var panelID int64 = -1
+	if d.PanelID != nil {
+		panelID = *d.PanelID
+	}
+	return s.newImage(ctx, r.OrgID(), dashboardUID, panelID)
+}
+
+func (s *ScreenshotImageService) newImage(ctx context.Context, orgID int64, dashboardUID string, panelID int64) (*models.Image, error) {
 	logger := s.logger.FromContext(ctx)
 
-	dashboardUID := r.GetDashboardUID()
 	if dashboardUID == "" {
 		logger.Debug("Cannot take screenshot for alert rule as it is not associated with a dashboard")
 		return nil, models.ErrNoDashboard
 	}
 
-	panelID := r.GetPanelID()
 	if panelID <= 0 {
 		logger.Debug("Cannot take screenshot for alert rule as it is not associated with a panel")
 		return nil, models.ErrNoPanel
@@ -135,7 +152,7 @@ func (s *ScreenshotImageService) NewImage(ctx context.Context, r *models.AlertRu
 	logger = logger.New("dashboard", dashboardUID, "panel", panelID)
 
 	opts := screenshot.ScreenshotOptions{
-		OrgID:        r.OrgID,
+		OrgID:        orgID,
 		DashboardUID: dashboardUID,
 		PanelID:      panelID,
 		Timeout:      s.screenshotTimeout,

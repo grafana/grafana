@@ -6,7 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
+	pluginproto "github.com/grafana/grafana-plugin-sdk-go/v3/genproto/v3/plugin"
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -14,13 +17,62 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/warning"
-
-	"github.com/grafana/grafana-app-sdk/app"
-	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
 )
 
 // admissionOps is the set of operations one admission capability is declared for.
 type admissionOps map[admission.Operation]bool
+
+// kindHooks are the hooks a kind declares for one version.
+type kindHooks struct {
+	conversion           bool
+	mutation, validation []manifest.AdmissionOperation
+}
+
+// versionHooks reads the hooks that apply to version. The store can only call
+// the plugin, so it refuses a scripted hook rather than skip it, and a
+// conversion between two named versions rather than send every conversion to
+// the plugin.
+func versionHooks(hooks manifest.KindHooks, version string) (kindHooks, error) {
+	var out kindHooks
+	for _, rule := range hooks.Conversions {
+		if rule.Engine != "plugin" || rule.Source != "" || rule.Target != "" {
+			return out, errors.New("conversion rule requires native plugin SDK hook execution")
+		}
+		out.conversion = true
+	}
+	if hooks.Mutation != nil {
+		ops, err := hookOperations(*hooks.Mutation, version)
+		if err != nil {
+			return out, err
+		}
+		out.mutation = ops
+	}
+	for _, rule := range hooks.Validation {
+		ops, err := hookOperations(rule, version)
+		if err != nil {
+			return out, err
+		}
+		for _, op := range ops {
+			if !slices.Contains(out.validation, op) {
+				out.validation = append(out.validation, op)
+			}
+		}
+	}
+	return out, nil
+}
+
+// hookOperations are the operations rule applies to in version, or none when
+// it does not apply to that version.
+func hookOperations(rule manifest.AdmissionHook, version string) ([]manifest.AdmissionOperation, error) {
+	handler, ok := rule.Handler(version)
+	if !ok {
+		return nil, nil
+	}
+	if handler.Engine != "plugin" {
+		return nil, errors.New("admission rule requires native plugin SDK hook execution")
+	}
+	return rule.Operations, nil
+}
 
 // newAdmissionOps expands a manifest capability's operations. CONNECT is dropped:
 // the v3 admission request cannot express it, connect requests reach the plugin
@@ -28,21 +80,21 @@ type admissionOps map[admission.Operation]bool
 // requests name a subresource, which the plugin route admission dispatcher skips.
 // Recording it would only fail a kind that declares nothing else at startup, for
 // a hook that could never be called.
-func newAdmissionOps(ops []app.AdmissionOperation) admissionOps {
+func newAdmissionOps(ops []manifest.AdmissionOperation) admissionOps {
 	out := admissionOps{}
 	for _, op := range ops {
 		switch op {
-		case app.AdmissionOperationAny:
+		case manifest.AdmissionOperationAny:
 			out[admission.Create] = true
 			out[admission.Update] = true
 			out[admission.Delete] = true
-		case app.AdmissionOperationCreate:
+		case manifest.AdmissionOperationCreate:
 			out[admission.Create] = true
-		case app.AdmissionOperationUpdate:
+		case manifest.AdmissionOperationUpdate:
 			out[admission.Update] = true
-		case app.AdmissionOperationDelete:
+		case manifest.AdmissionOperationDelete:
 			out[admission.Delete] = true
-		case app.AdmissionOperationConnect:
+		case manifest.AdmissionOperationConnect:
 			// Dropped: see above.
 		}
 	}
@@ -95,7 +147,7 @@ func (s *Store) ValidateAdmission(ctx context.Context, a admission.Attributes) e
 
 // admissionReview sends one AdmissionReview to the plugin, surfaces its warnings
 // and turns a denial into an API error.
-func (s *Store) admissionReview(ctx context.Context, a admission.Attributes) (*pluginv3.AdmissionReviewResponse, error) {
+func (s *Store) admissionReview(ctx context.Context, a admission.Attributes) (*pluginproto.AdmissionReviewResponse, error) {
 	op, ok := admissionOperation(a.GetOperation())
 	if !ok {
 		// Unreachable: newAdmissionOps only records the three operations the v3
@@ -105,12 +157,12 @@ func (s *Store) admissionReview(ctx context.Context, a admission.Attributes) (*p
 			"admission hook for %s cannot review a %q request", s.gvk.Kind, a.GetOperation()))
 	}
 
-	gvk := &pluginv3.GroupVersionKind{}
+	gvk := &pluginproto.GroupVersionKind{}
 	gvk.SetGroup(s.gvk.Group)
 	gvk.SetVersion(s.gvk.Version)
 	gvk.SetKind(s.gvk.Kind)
 
-	req := &pluginv3.AdmissionReviewRequest{}
+	req := &pluginproto.AdmissionReviewRequest{}
 	req.SetOperation(op)
 	req.SetKind(gvk)
 	// DELETE carries only the stored object; CREATE carries only the incoming one.
@@ -181,7 +233,7 @@ func (s *Store) applyMutation(obj runtime.Object, raw []byte) error {
 
 // admissionDenied converts the plugin's status into an API error, mirroring how
 // the apiserver reports a rejection from an admission webhook.
-func (s *Store) admissionDenied(status *pluginv3.StatusResult) error {
+func (s *Store) admissionDenied(status *pluginproto.StatusResult) error {
 	out := metav1.Status{
 		Status:  metav1.StatusFailure,
 		Message: fmt.Sprintf("admission hook for %s denied the request", s.gvk.Kind),
@@ -210,7 +262,7 @@ func (s *Store) admissionDenied(status *pluginv3.StatusResult) error {
 	return &apierrors.StatusError{ErrStatus: out}
 }
 
-func admissionDetails(details *pluginv3.StatusDetails) *metav1.StatusDetails {
+func admissionDetails(details *pluginproto.StatusDetails) *metav1.StatusDetails {
 	if details == nil {
 		return nil
 	}
@@ -234,16 +286,16 @@ func admissionDetails(details *pluginv3.StatusDetails) *metav1.StatusDetails {
 	return out
 }
 
-func admissionOperation(op admission.Operation) (pluginv3.AdmissionReviewRequest_Operation, bool) {
+func admissionOperation(op admission.Operation) (pluginproto.AdmissionReviewRequest_Operation, bool) {
 	switch op {
 	case admission.Create:
-		return pluginv3.AdmissionReviewRequest_OPERATION_CREATE, true
+		return pluginproto.AdmissionReviewRequest_OPERATION_CREATE, true
 	case admission.Update:
-		return pluginv3.AdmissionReviewRequest_OPERATION_UPDATE, true
+		return pluginproto.AdmissionReviewRequest_OPERATION_UPDATE, true
 	case admission.Delete:
-		return pluginv3.AdmissionReviewRequest_OPERATION_DELETE, true
+		return pluginproto.AdmissionReviewRequest_OPERATION_DELETE, true
 	case admission.Connect:
 		// should not be called
 	}
-	return pluginv3.AdmissionReviewRequest_OPERATION_UNSPECIFIED, false
+	return pluginproto.AdmissionReviewRequest_OPERATION_UNSPECIFIED, false
 }

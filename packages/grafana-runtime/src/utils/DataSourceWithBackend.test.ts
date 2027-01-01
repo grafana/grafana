@@ -21,6 +21,7 @@ import { type BackendSrv, type BackendSrvRequest, type FetchResponse } from '../
 
 import {
   DataSourceWithBackend,
+  getDataSourceEndpoint,
   type HealthCheckResult,
   HealthStatus,
   standardStreamOptionsProvider,
@@ -102,6 +103,39 @@ jest.mock('../internal/openFeature', () => ({
     getObjectValue: mockGetObjectValue,
   }),
 }));
+
+describe('getDataSourceEndpoint', () => {
+  test('uses the canonical plugin ID and requested API version for an enabled proxy', () => {
+    const { ds } = createMockDatasource({ meta: { id: 'canonical-id' } as DataSourcePluginMeta });
+    mockGetObjectValue.mockReturnValueOnce({ proxy: ['canonical-id'] });
+
+    expect(getDataSourceEndpoint('proxy', ds.datasourceInstanceSettings, 'v1')).toEqual({
+      url: '/apis/canonical-id.datasource.grafana.app/v1/namespaces/default/datasources/abc/proxy',
+      useNewApi: true,
+    });
+  });
+
+  test('keeps the legacy proxy URL when only other endpoints are enabled', () => {
+    const { ds } = createMockDatasource();
+    mockGetObjectValue.mockReturnValueOnce({ resources: ['*'], health: ['*'] });
+
+    expect(getDataSourceEndpoint('proxy', ds.datasourceInstanceSettings)).toEqual({
+      url: '/api/datasources/proxy/uid/abc',
+      useNewApi: false,
+    });
+  });
+
+  test('keeps OAuth passthrough on the legacy proxy even with a wildcard', () => {
+    const { ds } = createMockDatasource();
+    mockGetObjectValue.mockReturnValueOnce({ proxy: ['*'] });
+    const settings = {
+      ...ds.datasourceInstanceSettings,
+      jsonData: { ...ds.datasourceInstanceSettings.jsonData, oauthPassThru: true },
+    };
+
+    expect(getDataSourceEndpoint('proxy', settings).url).toBe('/api/datasources/proxy/uid/abc');
+  });
+});
 
 describe('DataSourceWithBackend', () => {
   beforeEach(async () => {

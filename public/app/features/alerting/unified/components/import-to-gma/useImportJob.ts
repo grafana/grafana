@@ -106,10 +106,10 @@ export function useImportJob({
     setImportError(undefined);
 
     const values = getImportValues();
-    const plan = getImportPlan(values);
+    const plan = getImportPlan(values, rulesSpec);
     const trackedNotificationsSource =
       plan.willEnableAutoSync || plan.willImportNotifications ? values.notificationsSource : undefined;
-    const trackedRulesSource = plan.willImportRules ? rulesSpec?.type : undefined;
+    const trackedRulesSource = rulesSpec?.type;
 
     try {
       // Mutually exclusive: Auto-sync only applies to the datasource source, so at most one of
@@ -133,7 +133,7 @@ export function useImportJob({
       }
 
       // Independent of Auto-sync, which only mirrors Alertmanager config, never rules.
-      if (plan.willImportRules && rulesSpec) {
+      if (rulesSpec) {
         const baseParams = {
           dataSourceUID: rulesSpec.datasource.uid,
           targetFolderUID: rulesSpec.targetFolder?.uid,

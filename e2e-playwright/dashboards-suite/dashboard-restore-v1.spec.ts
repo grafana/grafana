@@ -261,8 +261,8 @@ test.describe(
 
         // Delete all selected
         await page.getByRole('button', { name: 'Delete' }).click();
-        // Wait for the delete modal to finish loading folder contents.
-        await expect(page.getByRole('alert', { name: /contains resources that will be deleted/i })).toBeVisible();
+        const warning = page.getByRole('alert', { name: 'Selected folder contains resources that will be deleted' });
+        await expect(warning).toContainText('Direct contents: 2 dashboards.');
         await page.getByPlaceholder('Type "Delete" to confirm').fill('Delete');
         await page.getByTestId(selectors.pages.ConfirmModal.delete).click();
 

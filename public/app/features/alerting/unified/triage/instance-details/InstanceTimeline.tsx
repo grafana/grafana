@@ -13,7 +13,7 @@ import { receiverTypeNames } from 'app/plugins/datasource/alertmanager/consts';
 import { type GrafanaAlertStateWithReason } from 'app/types/unified-alerting-dto';
 
 import { StateTag } from '../../components/StateTag';
-import { EventState } from '../../components/rules/central-state-history/EventListSceneObject';
+import { EventState } from '../../components/rules/central-state-history/EventState';
 import { type LogRecord } from '../../components/rules/state-history/common';
 import { isNotificationHistoryEnabled } from '../../featureToggles';
 import { INTEGRATION_ICONS } from '../../types/contact-points';

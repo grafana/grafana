@@ -270,6 +270,39 @@ func TestDiscoverNamespaces_IgnoresNonStacksNamespaces(t *testing.T) {
 	assert.Equal(t, old.Time, states["stacks-42"].lastCreated)
 }
 
+func TestDiscoverNamespaces_SkipsPendingDeleteNamespaces(t *testing.T) {
+	old := metav1.NewTime(time.Now().Add(-15 * 24 * time.Hour))
+	mockClient := &MockClient{
+		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
+			return &advisorv0alpha1.CheckList{
+				Items: []advisorv0alpha1.Check{
+					{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-1", Name: "live", CreationTimestamp: old}},
+					// One labelled Check is enough to drop the whole namespace, wherever it sits in the list.
+					{ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-2", Name: "a", CreationTimestamp: old}},
+					{ObjectMeta: metav1.ObjectMeta{
+						Namespace: "stacks-2", Name: "b", CreationTimestamp: old,
+						Labels: map[string]string{pendingDeleteLabel: "true"},
+					}},
+					// Only the exact value "true" marks a namespace as pending delete.
+					{ObjectMeta: metav1.ObjectMeta{
+						Namespace: "stacks-3", Name: "c", CreationTimestamp: old,
+						Labels: map[string]string{pendingDeleteLabel: "false"},
+					}},
+				},
+			}, nil
+		},
+	}
+	r := &Runner{
+		checksMetadata: metadataGetterFromClient(mockClient),
+		log:            &logging.NoOpLogger{},
+	}
+	ns, states, err := r.discoverNamespaces(t.Context(), &logging.NoOpLogger{})
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"stacks-1", "stacks-3"}, ns)
+	assert.Len(t, states, 2)
+	assert.NotContains(t, states, "stacks-2")
+}
+
 func TestRunner_MT_ErrorIsolation(t *testing.T) {
 	old := metav1.NewTime(time.Now().Add(-15 * 24 * time.Hour))
 	var mu sync.Mutex

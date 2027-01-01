@@ -64,8 +64,7 @@ func AugmentOpenAPI(oas *spec3.OpenAPI, opts SettingsResource) (*spec3.OpenAPI, 
 					"name": app_INSTANCE_NAME,
 				},
 				"spec": map[string]any{
-					"enabled": true,
-					// JSONData (from examples)
+					// The plugin settings (from examples)
 				},
 			}
 			opts.Resource.Example = example
@@ -296,26 +295,16 @@ func copyComponents(src *spec3.Components, dst *spec3.Components) {
 }
 
 // AppSettingsSpec is the spec of an app's settings object as the settings API
-// describes it, in its OpenAPI and its manifest: whether the app is enabled,
-// next to its jsonData. The settings schema's spec is the contents of
-// jsonData; without one, jsonData is any object (AnyJSONData).
+// describes it, in its OpenAPI and its manifest: the settings schema's spec,
+// which is the plugin's jsonData. Without one, it is any object (AnyJSONData).
 func AppSettingsSpec(settings *pluginschema.Settings) *spec.Schema {
-	jsonData := AnyJSONData()
 	if !settings.IsZero() && settings.Spec != nil {
-		jsonData = settings.Spec
+		return settings.Spec
 	}
-	return &spec.Schema{
-		SchemaProps: spec.SchemaProps{
-			Type: []string{"object"},
-			Properties: map[string]spec.Schema{
-				"enabled":  *spec.BooleanProperty().WithDescription("can be executed"),
-				"jsonData": *jsonData,
-			},
-		},
-	}
+	return AnyJSONData()
 }
 
-// AnyJSONData is the jsonData of an app whose settings schema does not define
+// AnyJSONData is the spec of an app whose settings schema does not define
 // it: any object.
 func AnyJSONData() *spec.Schema {
 	return &spec.Schema{SchemaProps: spec.SchemaProps{

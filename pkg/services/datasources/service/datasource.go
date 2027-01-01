@@ -20,6 +20,7 @@ import (
 	sdkproxy "github.com/grafana/grafana-plugin-sdk-go/backend/proxy"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	queryV0 "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
+	"github.com/grafana/grafana/pkg/bus"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/httpclient"
@@ -57,7 +58,7 @@ type Service struct {
 	db                 db.DB
 	pluginStore        pluginstore.Store
 	retriever          DataSourceRetriever
-	permissionsDeleter datasources.PermissionsDeleter
+	permissionsClient  datasources.DatasourcePermissionsClient
 
 	ptc proxyTransportCache
 }
@@ -78,7 +79,7 @@ func ProvideService(
 	features featuremgmt.FeatureToggles, ac accesscontrol.AccessControl, datasourcePermissionsService accesscontrol.DatasourcePermissionsService,
 	quotaService quota.Service, pluginStore pluginstore.Store,
 	retriever DataSourceRetriever,
-	permissionsDeleter datasources.PermissionsDeleter,
+	permissionsClient datasources.DatasourcePermissionsClient,
 ) (*Service, error) {
 	dslogger := log.New("datasources")
 	store := &SqlStore{db: db, logger: dslogger, features: features}
@@ -97,11 +98,10 @@ func ProvideService(
 		db:                 db,
 		pluginStore:        pluginStore,
 		retriever:          retriever,
-		permissionsDeleter: permissionsDeleter,
+		permissionsClient:  permissionsClient,
 	}
 
-	ac.RegisterScopeAttributeResolver(NewNameScopeResolver(store))
-	ac.RegisterScopeAttributeResolver(NewIDScopeResolver(store))
+	s.registerScopeResolvers(db, store)
 
 	defaultLimits, err := readQuotaConfig(cfg)
 	if err != nil {
@@ -116,6 +116,35 @@ func ProvideService(
 		return nil, err
 	}
 	return s, nil
+}
+
+func (s *Service) registerScopeResolvers(database db.DB, store DataSourceRetriever) {
+	// SQL writes publish invalidation only after commit, including nested transactions.
+	// Alternate database implementations without that lifecycle keep uncached resolvers.
+	eventSource, cacheable := database.(interface{ Bus() bus.Bus })
+	if cacheable {
+		eventSource.Bus().AddEventListener(s.onScopeMappingsChanged)
+	} else {
+		s.logger.Debug("Data source scope caching disabled: database does not provide post-commit notifications", "databaseType", fmt.Sprintf("%T", database))
+	}
+
+	register := func(prefix string, resolver accesscontrol.ScopeAttributeResolver) {
+		if cacheable {
+			resolver = accesscontrol.CacheableScopeAttributeResolverFunc(resolver.Resolve)
+		}
+		s.ac.RegisterScopeAttributeResolver(prefix, resolver)
+	}
+
+	register(NewNameScopeResolver(store))
+	register(NewIDScopeResolver(store))
+}
+
+func (s *Service) onScopeMappingsChanged(_ context.Context, event *dataSourceScopeMappingsChanged) error {
+	// AuthZ invalidates its generation, covering both ID and name mappings without
+	// an extra lookup for the previous name during rename or deletion.
+	s.ac.InvalidateResolverCache(event.orgID, datasources.ScopeProvider.GetResourceAllScope())
+
+	return nil
 }
 
 func (s *Service) Usage(ctx context.Context, scopeParams *quota.ScopeParameters) (*quota.Map, error) {
@@ -320,6 +349,9 @@ func (s *Service) asConnection(ds *datasources.DataSource) (*queryV0.DataSourceC
 }
 
 func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSourceCommand) (*datasources.DataSource, error) {
+	grantDefaults := !cmd.SkipDefaultPermissions && s.cfg.RBAC.PermissionsOnCreation("datasource")
+	useIAMDefaults := grantDefaults && s.permissionsClient != nil
+	useLegacyDefaults := grantDefaults && s.permissionsClient == nil
 	dataSources, err := s.SQLStore.GetDataSources(ctx, &datasources.GetDataSourcesQuery{OrgID: cmd.OrgID})
 	if err != nil {
 		return nil, err
@@ -404,7 +436,7 @@ func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSou
 			return err
 		}
 
-		if s.cfg.RBAC.PermissionsOnCreation("datasource") {
+		if useLegacyDefaults {
 			// This belongs in Data source permissions, and we probably want
 			// to do this with a hook in the store and rollback on fail.
 			// We can't use events, because there's no way to communicate
@@ -426,6 +458,11 @@ func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSou
 	})
 	if err != nil {
 		return nil, err
+	}
+	if useIAMDefaults {
+		if err := s.permissionsClient.SetDefault(ctx, request.GetNamespaceMapper(s.cfg)(dataSource.OrgID), dataSource.UID, datasources.DefaultDatasourceResourcePermissions(ctx)); err != nil {
+			s.logger.Error("Failed to set default datasource permissions", "namespace", request.GetNamespaceMapper(s.cfg)(dataSource.OrgID), "uid", dataSource.UID, "error", err)
+		}
 	}
 
 	return dataSource, nil
@@ -462,11 +499,6 @@ func getAvailableName(dsType string, dataSources []*datasources.DataSource) stri
 	return name
 }
 
-// ProvideNilPermissionsDeleter is the default wiring: no deleter, so the SQL permission cleanup runs.
-func ProvideNilPermissionsDeleter() datasources.PermissionsDeleter {
-	return nil
-}
-
 func (s *Service) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteDataSourceCommand) error {
 	err := s.db.InTransaction(ctx, func(ctx context.Context) error {
 		cmd.UpdateSecretFn = func() error {
@@ -477,12 +509,12 @@ func (s *Service) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteD
 			return err
 		}
 
-		if s.permissionsDeleter != nil {
+		if s.permissionsClient != nil {
 			return nil
 		}
 		return s.permissionsService.DeleteResourcePermissions(ctx, cmd.OrgID, cmd.UID)
 	})
-	if err != nil || s.permissionsDeleter == nil {
+	if err != nil || s.permissionsClient == nil {
 		return err
 	}
 
@@ -490,7 +522,7 @@ func (s *Service) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteD
 	// cleanup must not be canceled with the request.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), datasources.PermissionsDeleteTimeout)
 	defer cancel()
-	if err := s.permissionsDeleter.DeletePermissions(ctx, request.GetNamespaceMapper(s.cfg)(cmd.OrgID), cmd.UID); err != nil {
+	if err := s.permissionsClient.DeletePermissions(ctx, request.GetNamespaceMapper(s.cfg)(cmd.OrgID), cmd.UID); err != nil {
 		s.logger.Error("Failed to delete datasource permissions", "error", err)
 	}
 	return nil

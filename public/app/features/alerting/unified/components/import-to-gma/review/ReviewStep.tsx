@@ -236,7 +236,7 @@ export function ReviewStep({
   const { steps, setActiveStep } = useStepperState();
   const hasNotificationsStep = steps.some(({ id }) => id === StepKey.Notifications);
 
-  const { willImportNotifications, willImportRules, willEnableAutoSync } = getImportPlan(formData);
+  const { willImportNotifications, willImportRules, willEnableAutoSync } = getImportPlan(formData, rulesSpec);
   const notificationsPreview = useNotificationsPreview(formData, { enabled: willImportNotifications });
   const rulesPreview = usePreviewContent('');
 
@@ -370,12 +370,12 @@ export function ReviewStep({
                   </Button>
                 </Stack>
               )}
-              {formData.step2Skipped && (
+              {!willImportRules && (
                 <span className={styles.badgeSkipped}>{t('alerting.import-to-gma.review.skipped', 'Skipped')}</span>
               )}
             </div>
             <div className={styles.cardContent}>
-              <RulesCardContent rulesSpec={willImportRules ? rulesSpec : undefined} styles={styles} />
+              <RulesCardContent rulesSpec={rulesSpec} styles={styles} />
             </div>
           </div>
         </Stack>

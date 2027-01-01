@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom-v5-compat';
 
-import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
 import { Alert } from '@grafana/ui';
@@ -11,6 +10,7 @@ import { AlertingPageWrapper } from './components/AlertingPageWrapper';
 import { AlertRuleProvider } from './components/rule-viewer/RuleContext';
 import DetailView, { useActiveTab } from './components/rule-viewer/RuleViewer';
 import { ActiveTab } from './components/rule-viewer/activeTab';
+import { defaultPageNav } from './components/rule-viewer/pageNav';
 import { useCombinedRule } from './hooks/useCombinedRule';
 import { getAlertRulesNavId } from './navigation/useAlertRulesNav';
 import { stringifyErrorLike } from './utils/misc';
@@ -72,11 +72,6 @@ const RuleViewer = () => {
 
   // we should never get to this state
   return null;
-};
-
-export const defaultPageNav: NavModelItem = {
-  id: 'alert-rule-view',
-  text: '',
 };
 
 interface ErrorMessageProps {

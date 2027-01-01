@@ -2,6 +2,7 @@ package features
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -28,9 +29,7 @@ func InitOpenFeature(config OpenFeatureConfig) error {
 
 	// Set up evaluation context with targeting key and additional attributes
 	contextAttrs := make(map[string]any)
-	for k, v := range config.ContextAttrs {
-		contextAttrs[k] = v
-	}
+	maps.Copy(contextAttrs, config.ContextAttrs)
 
 	var evalCtx openfeature.EvaluationContext
 	if config.TargetingKey != "" {

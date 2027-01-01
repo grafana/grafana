@@ -8,12 +8,20 @@ import { hasVisibleLegendSeries, PlotLegend } from '../../components/uPlot/PlotL
 import { UPlotConfigBuilder } from '../../components/uPlot/config/UPlotConfigBuilder';
 import { withTheme2 } from '../../themes/ThemeContext';
 import { GraphNG, GraphNGProps, PropDiffFn } from '../GraphNG/GraphNG';
+import { useRemovalUsage } from '../removalUsage';
 
 import { preparePlotConfigBuilder } from './utils';
 
 const propsToDiff: Array<string | PropDiffFn> = ['legend', 'options', 'theme'];
 
 type TimeSeriesProps = Omit<GraphNGProps, 'prepConfig' | 'propsToDiff' | 'renderLegend'>;
+
+// TimeSeries reports its own usage. Its internal graph is not a plugin use of GraphNG.
+class TimeSeriesGraph extends GraphNG {
+  override render() {
+    return this.renderGraph();
+  }
+}
 
 class UnthemedTimeSeries extends Component<TimeSeriesProps> {
   static contextType = PanelContextRoot;
@@ -48,7 +56,7 @@ class UnthemedTimeSeries extends Component<TimeSeriesProps> {
 
   render() {
     return (
-      <GraphNG
+      <TimeSeriesGraph
         {...this.props}
         prepConfig={this.prepConfig}
         propsToDiff={propsToDiff}
@@ -58,5 +66,8 @@ class UnthemedTimeSeries extends Component<TimeSeriesProps> {
   }
 }
 
-export const TimeSeries = withTheme2(UnthemedTimeSeries);
+export const TimeSeries = withTheme2(function TimeSeries(props: React.ComponentProps<typeof UnthemedTimeSeries>) {
+  useRemovalUsage('TimeSeries');
+  return <UnthemedTimeSeries {...props} />;
+});
 TimeSeries.displayName = 'TimeSeries';

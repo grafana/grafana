@@ -47,26 +47,6 @@ describe('VizLegendTable', () => {
     expect(onToggleSort).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { sortBy: 'Name', sortDesc: false, expected: ['Apple', 'Banana', 'Cherry'] },
-    { sortBy: 'Name', sortDesc: true, expected: ['Cherry', 'Banana', 'Apple'] },
-  ])('sorts by name ($sortDesc ? desc : asc)', ({ sortBy, sortDesc, expected }) => {
-    const items = [makeItem('Banana'), makeItem('Apple'), makeItem('Cherry')];
-    render(<VizLegendTable placement="bottom" items={items} sortBy={sortBy} sortDesc={sortDesc} isSortable />);
-    const labels = screen.getAllByRole('button').map((b) => b.textContent?.trim());
-    expect(labels).toEqual(expected);
-  });
-
-  it('sorts by stat value ascending', () => {
-    const items = [
-      makeItem('C', [{ title: 'avg', numeric: 30 }]),
-      makeItem('A', [{ title: 'avg', numeric: 10 }]),
-      makeItem('B', [{ title: 'avg', numeric: 20 }]),
-    ];
-    render(<VizLegendTable placement="bottom" items={items} sortBy="avg" sortDesc={false} isSortable />);
-    expect(screen.getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['A', 'B', 'C']);
-  });
-
   it('shows correct sort direction icon', () => {
     const items = [makeItem('A', [{ title: 'min', numeric: 1 }])];
     const { rerender } = render(

@@ -71,6 +71,60 @@ describe('settings', () => {
     });
 
     describe('getPluginSettings', () => {
+      it.each([
+        { name: 'flat app data', spec: { apiUrl: 'https://example.com', nested: { key: 'value' } } },
+        { name: 'empty app data', spec: {} },
+        { name: 'a non-boolean app setting named enabled', spec: { enabled: 'custom' } },
+        { name: 'a boolean app setting named enabled', spec: { enabled: false, apiUrl: 'https://example.com' } },
+        { name: 'an app setting named jsonData', spec: { jsonData: { key: 'value' } } },
+        { name: 'an app setting named pinned', spec: { pinned: true } },
+      ])('loads $name as jsonData for an enabled app', async ({ spec }) => {
+        backendSrv.get = jest.fn().mockResolvedValue({ ...myOrgTestAppSettings, spec });
+
+        const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
+
+        expect(response).toMatchObject({
+          enabled: true,
+          secureJsonFields: { apiKey: true, password: true },
+        });
+        expect(response.jsonData).toStrictEqual(spec);
+        expect(response).not.toHaveProperty('pinned');
+      });
+
+      it.each([true, false])('preserves enabled=%s when wrapped settings omit empty jsonData', async (enabled) => {
+        backendSrv.get = jest.fn().mockResolvedValue({ ...myOrgTestAppSettings, spec: { enabled } });
+
+        const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
+
+        expect(response.enabled).toBe(enabled);
+        expect(response.jsonData).toStrictEqual({});
+      });
+
+      it('maps missing settings to a disabled app', async () => {
+        backendSrv.get = jest.fn().mockRejectedValue({ status: 404, data: { message: 'not found' } });
+
+        const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
+
+        expect(response).toMatchObject({ id: 'myorg-test-app', enabled: false, jsonData: {}, secureJsonFields: {} });
+      });
+
+      it('maps missing settings to an enabled app when the app is auto-enabled', async () => {
+        const autoEnabled = { ...myOrgTestAppMeta, spec: { ...myOrgTestAppMeta.spec } };
+        autoEnabled.spec.pluginJson = { ...myOrgTestAppMeta.spec.pluginJson, autoEnabled: true };
+        getPluginMetaFromCacheMock.mockResolvedValue(autoEnabled);
+        backendSrv.get = jest.fn().mockRejectedValue({ status: 404, data: { message: 'not found' } });
+
+        const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
+
+        expect(response).toMatchObject({ enabled: true, autoEnabled: true, jsonData: {} });
+      });
+
+      it.each([500, 403])('rejects when the settings request fails with %s', async (status) => {
+        backendSrv.get = jest.fn().mockRejectedValue({ status, data: { message: 'failed' } });
+
+        await expect(getPluginSettings(myOrgTestAppSettings.metadata.name)).rejects.toBeDefined();
+      });
+
       it('should fetch settings from new apis when cache is empty', async () => {
         const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
 

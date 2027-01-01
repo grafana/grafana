@@ -636,7 +636,7 @@ export function EvaluationGroupCreationModal({
                   htmlFor={evaluateEveryId}
                   description={t(
                     'alerting.evaluation-group-creation-modal.description-often-rules-group-evaluated',
-                    'How often all rules in the group are evaluated.'
+                    'How often all rules in the group are evaluated. Pick a preset or enter a custom interval using units like m and s, for example 2m30s. The default increment is 10 seconds.'
                   )}
                 >
                   <Trans i18nKey="alerting.rule-form.evaluation.group.interval">Evaluation interval</Trans>
@@ -712,7 +712,7 @@ function ForInput({ evaluateEvery }: { evaluateEvery: string }) {
             htmlFor={evaluateForId}
             description={t(
               'alerting.for-input.description-pending',
-              'Period during which the threshold condition must be met to trigger an alert. Selecting "None" triggers the alert immediately once the condition is met.'
+              'Period during which the threshold condition must be met to trigger an alert. Selecting "None" triggers the alert immediately once the condition is met. You can also type a custom duration such as 2m30s.'
             )}
           >
             <Trans i18nKey="alerting.rule-form.evaluation-behaviour.pending-period">Pending period</Trans>
@@ -767,7 +767,7 @@ function KeepFiringFor({ evaluateEvery }: { evaluateEvery: string }) {
             htmlFor={keepFiringForId}
             description={t(
               'alerting.rule-form.evaluation-behaviour.keep-firing-for.label-description',
-              'Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting "None" means the alert will be back to normal immediately.'
+              'Period during which the alert will continue to show up as firing even though the threshold condition is no longer breached. Selecting "None" means the alert will be back to normal immediately. You can also type a custom duration such as 2m30s.'
             )}
           >
             <Trans i18nKey="alerting.rule-form.evaluation-behaviour.keep-firing-for.label-text">Keep firing for</Trans>

@@ -22,9 +22,7 @@ import { Counter, Icon, useStyles2 } from '@grafana/ui';
 
 import { formatDuration } from '../../utils/date';
 
-import AccordionKeyValues from './AccordionKeyValues';
-
-import { alignIcon } from '.';
+import AccordionKeyValues, { alignIcon } from './AccordionKeyValues';
 
 const getStyles = (theme: GrafanaTheme2) => {
   return {

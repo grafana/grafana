@@ -2,11 +2,12 @@ import TileState from 'ol/TileState';
 import VectorTile from 'ol/VectorTile';
 import type RenderFeature from 'ol/render/Feature';
 import VectorTileSource, { type Options as VectorTileSourceOptions } from 'ol/source/VectorTile';
-import { PMTiles } from 'pmtiles';
+import { createXYZ } from 'ol/tilegrid';
+import { type Header, PMTiles } from 'pmtiles';
 
 interface PMTilesVectorSourceOptions extends Omit<
   VectorTileSourceOptions<RenderFeature>,
-  'state' | 'tileLoadFunction' | 'tileUrlFunction' | 'url' | 'urls'
+  'maxZoom' | 'state' | 'tileGrid' | 'tileLoadFunction' | 'tileUrlFunction' | 'url' | 'urls'
 > {
   /** A PMTiles archive served with HTTP range requests */
   url: string;
@@ -15,6 +16,9 @@ interface PMTilesVectorSourceOptions extends Omit<
 /**
  * Reads vector tiles straight out of one PMTiles archive with HTTP range requests. If the archive's
  * header can't be read the source moves to the `error` state with the cause in `getError()`.
+ *
+ * The tile grid stops at the archive's maximum zoom, so views zoomed further draw scaled-up tiles
+ * from that zoom instead of requesting tiles the archive doesn't have.
  */
 export class PMTilesVectorSource extends VectorTileSource<RenderFeature> {
   private readonly archive: PMTiles;
@@ -34,7 +38,10 @@ export class PMTilesVectorSource extends VectorTileSource<RenderFeature> {
     });
 
     this.archive.getHeader().then(
-      () => this.setState('ready'),
+      (header) => {
+        this.fitTileGridToArchive(header);
+        this.setState('ready');
+      },
       (error) => {
         this.loadError = error;
         this.setState('error');
@@ -49,6 +56,25 @@ export class PMTilesVectorSource extends VectorTileSource<RenderFeature> {
   /** Why the archive couldn't be opened, once the source is in the `error` state */
   getError() {
     return this.loadError;
+  }
+
+  /**
+   * Must run before the source is `ready`: OpenLayers builds and caches its rendering grid from this
+   * one the first time it draws the source.
+   */
+  private fitTileGridToArchive(header: Header) {
+    const grid = this.getTileGrid();
+    if (!grid) {
+      return;
+    }
+    const minZoom = grid.getMinZoom();
+    this.tileGrid = createXYZ({
+      extent: grid.getExtent() ?? undefined,
+      maxResolution: grid.getResolution(0),
+      minZoom,
+      maxZoom: Math.max(header.maxZoom, minZoom),
+      tileSize: grid.getTileSize(minZoom),
+    });
   }
 
   private loadTile(tile: VectorTile<RenderFeature>) {

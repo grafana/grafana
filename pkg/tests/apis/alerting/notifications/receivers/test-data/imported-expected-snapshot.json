@@ -104,7 +104,7 @@
         "name": "81ertc4qgsbmzt0zgn0fawpez",
         "namespace": "default",
         "uid": "lSEXoQg9QWXAcGiyjR3BjrtduhMCZaCkoX3xbOrq9YAX",
-        "resourceVersion": "da0b13af2655712f",
+        "resourceVersion": "3b4d74036bf5c229",
         "annotations": {
           "grafana.app/managedBy": "classic-converted-prometheus",
           "grafana.com/access/canModifyProtected": "true",
@@ -125,6 +125,7 @@
             "disableResolveMessage": false,
             "settings": {
               "auth_username": "alertmanager",
+              "force_implicit_tls": "auto",
               "from": "alertmanager@example.com",
               "headers": {
                 "Subject": "test subject"

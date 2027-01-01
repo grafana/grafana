@@ -3,6 +3,7 @@ package rulesequence
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 
 	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
@@ -14,6 +15,13 @@ import (
 func ValidateWrite(cfg config.RuntimeConfig) validation.ValidateFunc[*model.RuleSequence] {
 	return func(ctx context.Context, req validation.Request[*model.RuleSequence]) error {
 		r := req.Object
+
+		// Once deletion has started, finalizers are removed with a write that keeps the spec. By then
+		// the referenced rules or the folder may already be gone, and rejecting that write would keep
+		// the sequence from ever being deleted.
+		if r.GetDeletionTimestamp() != nil && req.OldObject != nil && reflect.DeepEqual(r.Spec, req.OldObject.Spec) {
+			return nil
+		}
 
 		sourceProv := r.GetProvenanceStatus()
 		if !slices.Contains(model.AcceptedProvenanceStatuses, sourceProv) {

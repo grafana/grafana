@@ -254,6 +254,7 @@ type mockStorageBackend struct {
 	statsErr            error
 	beforeStats         func(context.Context, NamespacedResource, int, int) error
 	lastImportTimes     []ResourceLastImportTime
+	importTimesMu       sync.Mutex
 	statsCalls          atomic.Int32
 	listStoredCalls     atomic.Int32
 	listStoredErr       error
@@ -345,6 +346,8 @@ func (m *mockStorageBackend) ListModifiedSince(ctx context.Context, key Namespac
 
 func (m *mockStorageBackend) GetResourceLastImportTime(ctx context.Context, nsr NamespacedResource) (time.Time, error) {
 	m.lastImportTimeCalls.Add(1)
+	m.importTimesMu.Lock()
+	defer m.importTimesMu.Unlock()
 	for _, importTime := range m.lastImportTimes {
 		if importTime.NamespacedResource == nsr {
 			return importTime.LastImportTime, nil
@@ -353,7 +356,15 @@ func (m *mockStorageBackend) GetResourceLastImportTime(ctx context.Context, nsr 
 	return time.Time{}, nil
 }
 
+func (m *mockStorageBackend) setLastImportTimes(times []ResourceLastImportTime) {
+	m.importTimesMu.Lock()
+	defer m.importTimesMu.Unlock()
+	m.lastImportTimes = times
+}
+
 func (m *mockStorageBackend) ListResourceLastImportTimes(context.Context) (map[NamespacedResource]time.Time, error) {
+	m.importTimesMu.Lock()
+	defer m.importTimesMu.Unlock()
 	result := make(map[NamespacedResource]time.Time)
 	for _, entry := range m.lastImportTimes {
 		result[entry.NamespacedResource] = entry.LastImportTime
@@ -2869,20 +2880,20 @@ func TestRebuildIndexesForResource(t *testing.T) {
 	}
 
 	// old import time will not be rebuilt
-	storage.lastImportTimes = []ResourceLastImportTime{{
+	storage.setLastImportTimes([]ResourceLastImportTime{{
 		NamespacedResource: key,
 		LastImportTime:     time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC),
-	}}
+	}})
 	rsp, err = support.RebuildIndexes(t.Context(), rebuildReq)
 	require.NoError(t, err)
 	require.Equal(t, int64(0), rsp.RebuildCount)
 	require.Equal(t, 0, support.rebuildQueue.Len())
 
 	// recent import time gets added to rebuild queue and processed
-	storage.lastImportTimes = []ResourceLastImportTime{{
+	storage.setLastImportTimes([]ResourceLastImportTime{{
 		NamespacedResource: key,
 		LastImportTime:     time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
-	}}
+	}})
 
 	search.buildTime = time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	rsp, err = support.RebuildIndexes(t.Context(), rebuildReq)

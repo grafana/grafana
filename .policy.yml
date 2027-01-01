@@ -656,6 +656,7 @@ approval_rules:
           - ^pkg\/storage\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/tests\/apis\/helper\.go$
           - ^pkg\/tests\/apis\/provisioning\/common\/(?:(?:[^/]*(?:/|$))*)$
+          - ^pkg\/tests\/apis\/provisioning\/fixture\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/tests\/compat\/(?:(?:[^/]*(?:/|$))*)$
           - ^pkg\/tests\/testinfra\/(?:(?:[^/]*(?:/|$))*)$
           - ^\.github\/actions\/run-compat-phase\/(?:(?:[^/]*(?:/|$))*)$

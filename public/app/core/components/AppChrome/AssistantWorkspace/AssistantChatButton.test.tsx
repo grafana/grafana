@@ -11,8 +11,6 @@ import { ExtensionSidebarContextProvider } from 'app/core/components/AppChrome/E
 import {
   getRequestedExtensionSidebarDockSide,
   getRequestedExtensionSidebarPresentation,
-  holdFloatingExtensionSidebar,
-  isFloatingExtensionSidebarHeld,
   resetExtensionSidebarPresentationForTests,
   subscribeToExtensionSidebarPopOut,
   trackExtensionSidebarPopOut,
@@ -259,23 +257,6 @@ describe('AssistantChatButton', () => {
     await user.hover(closeButton());
 
     expect(await screen.findByRole('menu', { name: 'Grafana Assistant layout' })).toBeInTheDocument();
-  });
-
-  it('shows the floating Assistant a page holds hidden, which it reads as hidden', async () => {
-    const { user } = renderButtons();
-    await chooseFromMenu(user, openButton(), 'Floating');
-    expect(closeButton()).toBeInTheDocument();
-
-    // A page with its own Assistant prompt, such as an empty dashboard, holds it hidden.
-    act(() => {
-      holdFloatingExtensionSidebar();
-    });
-    expect(openButton()).toHaveAttribute('data-testid', 'extension-toolbar-button-open');
-
-    await user.click(openButton());
-
-    expect(isFloatingExtensionSidebarHeld()).toBe(false);
-    expect(closeButton()).toBeInTheDocument();
   });
 
   it('closes the menu when clicked, so it does not cover the Assistant, until the pointer comes back', async () => {

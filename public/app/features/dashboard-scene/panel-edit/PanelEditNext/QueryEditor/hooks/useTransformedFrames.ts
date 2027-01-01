@@ -45,13 +45,16 @@ function getTransformationContext(): DataTransformContext {
  * hands the editor a transformation matching on the literal `$var` the panel never ran.
  *
  * Custom operators are skipped, matching the pipeline: their options are captured in a closure, so
- * there is nothing here to resolve.
+ * there is nothing here to resolve. So are system transformations, which scenes tags with an `origin`
+ * and runs with their options exactly as the plugin wrote them.
  */
 export function interpolateConfigs<T extends TransformationConfigs[number]>(configs: T[]): T[] {
   const templateSrv = getTemplateSrv();
 
   return configs.map((config) =>
-    isInterpolatable(config) ? interpolateStrings(config, (value) => templateSrv.replace(value)) : config
+    isInterpolatable(config) && !('origin' in config)
+      ? interpolateStrings(config, (value) => templateSrv.replace(value))
+      : config
   );
 }
 
@@ -123,6 +126,15 @@ function isSameConfig(a: TransformationConfigs[number], b: TransformationConfigs
 }
 
 /**
+ * Whether an editor can go on showing the output of `a` until `b` has run. Looser than
+ * {@link isSameConfig}: two custom operators cannot be compared, so one in the same position is taken
+ * for the same stage. That is a guess, good enough to look at but not to run anything over.
+ */
+function isSameStage(a: TransformationConfigs[number], b: TransformationConfigs[number]): boolean {
+  return (typeof a === 'function' && typeof b === 'function') || isSameConfig(a, b);
+}
+
+/**
  * The configs with their variables resolved, held stable until the values they resolve to change.
  *
  * Resolving during render rather than inside the replay's effect is what lets the replay follow a
@@ -178,7 +190,9 @@ function useStableArray<T>(value: T[], isSame: (a: T, b: T) => boolean = Object.
  * leaving every later render looking like one that is still waiting.
  */
 export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame[]): FrameReplay {
-  const stableConfigs = useStableArray(configs);
+  // By value: scenes builds new objects for the system transformations on every query result, and that
+  // is not a different pipeline.
+  const stableConfigs = useStableArray(configs, isSameConfig);
   const stableFrames = useStableArray(frames);
   const interpolatedConfigs = useInterpolatedConfigs(stableConfigs);
   const [transformed, setTransformed] = useState<TransformedFrames | undefined>(undefined);
@@ -189,13 +203,14 @@ export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame
     }
 
     let subscription: Subscription | undefined;
-    const settle = (result: DataFrame[]) => setTransformed({ configs: stableConfigs, frames: result, settled: result });
+    const settle = (result: DataFrame[]) =>
+      setTransformed({ configs: stableConfigs, source: stableFrames, frames: result, settled: result });
     const fail = (err: unknown) => {
       logTransformationFailure(err);
       // The untransformed frames are the closest shape there is to show, but this pipeline never
       // produced them, so nothing settled: a replay piped off a failure would run over frames the
       // panel never had. Recorded against `stableConfigs` all the same, so the failure settles.
-      setTransformed({ configs: stableConfigs, frames: stableFrames, settled: NO_FRAMES });
+      setTransformed({ configs: stableConfigs, source: stableFrames, frames: stableFrames, settled: NO_FRAMES });
     };
 
     try {
@@ -217,7 +232,7 @@ export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame
 
   if (stableConfigs.length === 0) {
     // An empty pipeline produces its input, so there is no gap for anything to stand in over.
-    return { frames: stableFrames, settled: stableFrames, configs: interpolatedConfigs };
+    return { source: stableFrames, frames: stableFrames, settled: stableFrames, configs: interpolatedConfigs };
   }
 
   // Held across a data change, dropped across a pipeline change. `transformDataFrame` resolves a
@@ -228,11 +243,20 @@ export function useFrameReplay(configs: TransformationConfigs, frames: DataFrame
   // Output from a *different* pipeline is not held: that shape is genuinely gone. A variable change
   // is not one of those — the user's list of transformations is unchanged, so its last output still
   // stands in while the re-resolved replay runs.
-  const isThisPipeline = transformed?.configs === stableConfigs;
+  if (transformed?.configs === stableConfigs) {
+    return { ...transformed, configs: interpolatedConfigs };
+  }
 
-  return isThisPipeline
-    ? { frames: transformed.frames, settled: transformed.settled, configs: interpolatedConfigs }
-    : { frames: stableFrames, settled: NO_FRAMES, configs: interpolatedConfigs };
+  // A plugin can build its custom operator anew for every query result, so its last output is still
+  // shown. It has not settled: the new operator may be a different one.
+  const canStandIn = transformed !== undefined && compareArrayValues(transformed.configs, stableConfigs, isSameStage);
+
+  return {
+    source: canStandIn ? transformed.source : stableFrames,
+    frames: canStandIn ? transformed.frames : stableFrames,
+    settled: NO_FRAMES,
+    configs: interpolatedConfigs,
+  };
 }
 
 /** {@link useFrameReplay} for the callers that only need something to show. */
@@ -252,8 +276,12 @@ export function useTransformedFrames(configs: TransformationConfigs, frames: Dat
  * `configs` are those configs with their variables resolved. Anything describing what the replay did
  * — which frames a filter admitted, say — has to read these rather than the originals, which still
  * hold the literal `$var` that never reached `transformDataFrame`.
+ *
+ * `source` is what `frames` was made from. It is one query behind while `frames` is, so comparing the
+ * two has to read this rather than the latest query result.
  */
 export interface FrameReplay {
+  source: DataFrame[];
   frames: DataFrame[];
   settled: DataFrame[];
   configs: TransformationConfigs;
@@ -262,6 +290,7 @@ export interface FrameReplay {
 /** What a replay produced, tagged with the pipeline that produced it, so a later one is not mistaken for it. */
 interface TransformedFrames {
   configs: TransformationConfigs;
+  source: DataFrame[];
   frames: DataFrame[];
   settled: DataFrame[];
 }
@@ -288,17 +317,25 @@ export function framesForTopic(data: PanelData | undefined, transformation: Tran
 }
 
 /**
- * What the pipeline runs ahead of `selected`: the user's transformations up to it.
+ * What the pipeline runs ahead of `selected`: the plugin's prepended `system` transformations, then the
+ * user's transformations up to it.
  *
  * Only entries sharing `selected`'s topic are kept, because the pipeline routes each topic through its
  * own pass — series transformations over `data.series`, annotation ones over `data.annotations`.
  * Replaying the other topic's entries would apply a transformation to frames it never receives.
+ * `VizPanel` drops every system transformation that is not for the series, so those never precede an
+ * annotation one.
  *
  * A `selected` the list does not contain is treated as first rather than sliced by its `-1` index,
  * which would silently drop the list's last entry.
  */
-export function precedingTransformations(selected: Transformation, all: Transformation[]): TransformationConfigs {
+export function precedingTransformations(
+  selected: Transformation,
+  all: Transformation[],
+  system: TransformationConfigs
+): TransformationConfigs {
   const topic = transformationTopic(selected);
+  const systemForTopic = topic === DataTopic.Series ? system : NO_CONFIGS;
   const selectedIndex = all.findIndex(({ transformId }) => transformId === selected.transformId);
 
   const preceding = all
@@ -306,5 +343,5 @@ export function precedingTransformations(selected: Transformation, all: Transfor
     .map(({ transformConfig }) => transformConfig)
     .filter((config) => (config.topic ?? DataTopic.Series) === topic);
 
-  return preceding.length === 0 ? NO_CONFIGS : preceding;
+  return systemForTopic.length === 0 && preceding.length === 0 ? NO_CONFIGS : [...systemForTopic, ...preceding];
 }

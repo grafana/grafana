@@ -5,24 +5,29 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
-	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
-
+	"github.com/grafana/grafana-plugin-sdk-go/v3/manifest"
+	clientv3 "github.com/grafana/grafana-plugin-sdk-go/v3/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/plugins"
 )
 
 // CoreApp is an app Grafana runs in its own process and serves through the
-// router, in place of the group's embedded API server implementation. Its
-// client authenticates requests like a plugin process does (see
-// v3.NewInProcessClient), so the app acts as the caller as an external one
-// would.
+// router, in place of the group's embedded API server implementation. Running
+// in process is what makes an app a core app: it is never deployed on its own.
+// Its client authenticates requests like a plugin process does (see
+// grpcplugin.NewInProcessClient), so the app acts as the caller as an external
+// one would. Running as part of Grafana, it is trusted like Grafana's own
+// code: the access policy token the router issues for it grants full access to
+// the kinds of its own group (see withOwnAccessKinds).
 type CoreApp struct {
 	// PluginID is the app's identity: the audience of the tokens it is called
 	// with and the plugin_id its requests are recorded under.
 	PluginID string
-	Manifest *app.ManifestData
-	Client   appclientv3.Client
+	// Group is the API group the app serves.
+	Group  manifest.GroupDefinition
+	Client clientv3.Client
+	// declared is what the app's manifest declares about it.
+	declared pluginDeclaration
 }
 
 // coreAppsLoader serves core apps next to the groups of the loader it wraps. A
@@ -69,21 +74,23 @@ func (l *coreAppsLoader) backend(a CoreApp) (*PluginBackend, error) {
 	}
 	key, err := json.Marshal(struct {
 		PluginID string
-		Manifest *app.ManifestData
-	}{a.PluginID, a.Manifest})
+		Group    manifest.GroupDefinition
+	}{a.PluginID, a.Group})
 	if err != nil {
 		return nil, err
 	}
-	client := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+	client := func(context.Context, string) (plugins.Client, clientv3.Client, error) {
 		return nil, a.Client, nil
 	}
 	// Core apps are built from Grafana's own installers, so they may serve
 	// core groups.
-	backend, err := buildPluginBackend(a.PluginID, a.Manifest, client, l.deps, key, true)
+	backend, err := buildPluginBackend(a.PluginID, a.Group, client, l.deps, key, true)
 	if err != nil {
 		return nil, err
 	}
 	backend.source = SourceCore
+	backend.inProcess = true
+	backend.declared = a.declared
 	return backend, nil
 }
 

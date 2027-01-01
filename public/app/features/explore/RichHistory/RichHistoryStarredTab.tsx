@@ -6,6 +6,7 @@ import { type DataSourceApi, type GrafanaTheme2, type SelectableValue } from '@g
 import { Trans, t } from '@grafana/i18n';
 import { config, getDataSourceInstance } from '@grafana/runtime';
 import { Alert, useStyles2, Select, MultiSelect, FilterInput, Button } from '@grafana/ui';
+import { getSortOrderOptions } from 'app/core/utils/richHistory';
 import {
   type SortOrder,
   type RichHistorySearchFilters,
@@ -13,7 +14,6 @@ import {
 } from 'app/core/utils/richHistoryTypes';
 import { type RichHistoryQuery } from 'app/types/explore';
 
-import { getSortOrderOptions } from './RichHistory';
 import RichHistoryCard from './RichHistoryCard';
 import { useSeedRichHistoryFilters } from './useSeedRichHistoryFilters';
 

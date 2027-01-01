@@ -14,10 +14,10 @@ import {
   DOCS_URL_TERRAFORM_PROVISIONING,
 } from '../../utils/docs';
 
-import { type ExportFormats, type ExportProvider, type ProvisioningType, allGrafanaExportProviders } from './providers';
+import { type ExportFormats, type ExportProvider, type ProvisioningType } from './providers';
 
 interface FileExportPreviewProps {
-  format: ExportFormats;
+  provider: ExportProvider<ExportFormats>;
   textDefinition: string;
 
   /*** Filename without extension ***/
@@ -25,9 +25,9 @@ interface FileExportPreviewProps {
   onClose: () => void;
 }
 
-export function FileExportPreview({ format, textDefinition, downloadFileName, onClose }: FileExportPreviewProps) {
+export function FileExportPreview({ provider, textDefinition, downloadFileName, onClose }: FileExportPreviewProps) {
   const styles = useStyles2(fileExportPreviewStyles);
-  const provider = allGrafanaExportProviders[format];
+  const format = provider.exportFormat;
 
   const onDownload = useCallback(() => {
     const blob = new Blob([textDefinition], {
@@ -140,6 +140,17 @@ function FileExportInlineDocumentation({ exportProvider }: { exportProvider: Exp
           <TextLink href={DOCS_URL_TERRAFORM_PROVISIONING} external>
             Read more in the docs.
           </TextLink>
+        </Trans>
+      ),
+    },
+    kubernetes: {
+      title: t(
+        'alerting.file-export-inline-documentation.export-inline-doc.title.kubernetes-manifest-format',
+        'Kubernetes manifest format'
+      ),
+      component: (
+        <Trans i18nKey="alerting.file-export-inline-documentation.kubernetes-manifest">
+          Apply this {{ name }} manifest to the Grafana alerting API with kubectl or a server-side pipeline.
         </Trans>
       ),
     },

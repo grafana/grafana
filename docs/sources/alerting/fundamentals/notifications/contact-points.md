@@ -58,6 +58,6 @@ A contact point includes one or more contact point integrations for sending aler
 
 For example, a contact point could contain a PagerDuty integration; an email and Slack integration; or a PagerDuty integration, a Slack integration, and two email integrations. You can also configure a contact point with no integrations; in which case no notifications are sent.
 
-Each contact point integration can also define the notification message to be sent, which can use the predefined message, a custom message, or notification templates.
+Each contact point integration can use its default message, a custom message, or a notification template. A contact point can contain integrations of different versions. Each integration's version determines which [template kind](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/#template-kinds) it can use.
 
 For a complete list of supported integrations and more details about contact points, refer to [Configure contact points](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/manage-contact-points).

@@ -8,7 +8,7 @@ import { getTestFeatureFlagClient } from '@grafana/test-utils/unstable';
 
 import { useScopesServices } from '../ScopesContextProvider';
 
-import { ScopesDashboardsTreeFolderItem } from './ScopesDashboardsTreeFolderItem';
+import { ScopesDashboardsTreeFolderItem } from './ScopesDashboardsTree';
 import { type SuggestedNavigationsFolder, type SuggestedNavigationsFoldersMap } from './types';
 
 // Mock useQueryParams hook used by ScopesDashboardsTree

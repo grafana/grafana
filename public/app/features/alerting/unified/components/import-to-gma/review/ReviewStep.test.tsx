@@ -10,8 +10,6 @@ import { ReviewStep } from './ReviewStep';
 const yamlRulesFormData = {
   step1Completed: false,
   step1Skipped: true,
-  step2Completed: true,
-  step2Skipped: false,
 } as unknown as ImportFormValues;
 
 const specSettings = {
@@ -84,5 +82,24 @@ describe('ReviewStep', () => {
 
     expect(screen.getByText('Mimir')).toBeInTheDocument();
     expect(screen.queryByText('rules.yaml')).not.toBeInTheDocument();
+  });
+
+  describe('with the notifications import planned', () => {
+    // The Rules card only shows when something is imported, and the Notifications card has its own Skipped badge.
+    const formData = { ...yamlRulesFormData, step1Completed: true, step1Skipped: false } as ImportFormValues;
+
+    it('shows no Skipped badge and the rules preview when the rules step produced a spec', () => {
+      renderReview({ formData });
+
+      expect(screen.queryByText('Skipped')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /preview alert rules/i })).toBeInTheDocument();
+    });
+
+    it('shows the Skipped badge and no rules preview when the rules step produced no spec', () => {
+      renderReview({ formData, rulesSpec: undefined });
+
+      expect(screen.getByText('Skipped')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /preview alert rules/i })).not.toBeInTheDocument();
+    });
   });
 });

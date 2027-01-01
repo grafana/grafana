@@ -1,16 +1,12 @@
 import { http, HttpResponse } from 'msw';
-import { testWithAppKind } from 'test/helpers/testWithAppKind';
+import { serveAppKindGroups, testWithAppKind } from 'test/helpers/testWithAppKind';
 import { act, getWrapper, renderHook, waitFor } from 'test/test-utils';
 
 import { type SearchQuery } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
-import { AppEvents } from '@grafana/data';
-import { setBackendSrv } from '@grafana/runtime';
-import {
-  getAPIGroupHandler,
-  getAppKindHandlers,
-  getKindSearchHandler,
-  kindSearchRoute,
-} from '@grafana/test-utils/handlers';
+import { AppEvents, OrgRole } from '@grafana/data';
+import { config, invalidateAPIDiscovery, setBackendSrv } from '@grafana/runtime';
+import { setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
+import { getAPIDiscoveryHandlers, getKindSearchHandler, kindSearchRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { MOCK_APP_KIND } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
@@ -35,6 +31,10 @@ const searchStarred = (names: string[]) =>
     wrapper: getWrapper({}),
   });
 
+/** Gives the test a user session, without which API discovery asks the server nothing. */
+const withUserSession = () =>
+  jest.replaceProperty(config.bootData, 'user', { ...config.bootData.user, orgRole: OrgRole.Viewer });
+
 /** A hit, as the search of the kind answers with. */
 const hit = (name: string, title: string) => ({
   resource: { group: GROUP, resource: RESOURCE, kind: KIND, name },
@@ -42,10 +42,6 @@ const hit = (name: string, title: string) => ({
 });
 
 describe('useSearchStarredAppKindsQuery', () => {
-  beforeEach(() => {
-    server.use(getAPIGroupHandler(GROUP, VERSION));
-  });
-
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -123,7 +119,8 @@ describe('useSearchStarredAppKindsQuery', () => {
         getRoute: (name, title) => `/a/titled-app/${name}/${title}`,
       },
     ]);
-    server.use(...getAppKindHandlers(titled, [{ name: 'x1', title: 'report' }]));
+    serveAppKindGroups(titled);
+    server.use(getKindSearchHandler(titled, [{ name: 'x1', title: 'report' }]));
 
     const { result } = renderHook(
       () => useSearchStarredAppKindsQuery([{ kind: 'titled.ext.grafana.app/Titled', names: ['x1'] }]),
@@ -211,28 +208,79 @@ describe('useSearchStarredAppKindsQuery', () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
-  it.each([
-    { desc: 'cannot be read', first: http.get(`/apis/${GROUP}/`, () => new HttpResponse(null, { status: 503 })) },
-    { desc: 'prefers a version since retired', first: getAPIGroupHandler(GROUP, RETIRED_VERSION) },
-  ])('finds the object on the next search, when its API group first $desc', async ({ first }) => {
+  it('searches the kind at the version its API group prefers', async () => {
+    setAPIDiscoveryForTesting([{ group: GROUP, versions: [RETIRED_VERSION, VERSION], preferredVersion: VERSION }]);
+    const retired = jest.fn(() => new HttpResponse(null, { status: 404 }));
     server.use(
-      first,
-      http.post(
-        kindSearchRoute({ ...MOCK_APP_KIND, version: RETIRED_VERSION }),
-        () => new HttpResponse(null, { status: 404 })
-      ),
+      http.post(kindSearchRoute({ ...MOCK_APP_KIND, version: RETIRED_VERSION }), retired),
       getKindSearchHandler(MOCK_APP_KIND, [{ name: THING, title: 'My Thing' }])
     );
-    // A group that cannot be read is logged, and so is a search at a version no longer served
-    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { result } = searchStarred([THING]);
+
+    await waitFor(() => {
+      expect(result.current.data?.map((row) => row.name)).toEqual(['My Thing']);
+    });
+    expect(retired).not.toHaveBeenCalled();
+  });
+
+  it('finds the object on the next search, when API discovery first cannot answer', async () => {
+    const asked = jest.fn(() =>
+      HttpResponse.json({ metadata: { totalHits: 1, totalHitsRelation: 'eq' }, items: [hit(THING, 'My Thing')] })
+    );
+    withUserSession();
+    invalidateAPIDiscovery();
+    server.use(
+      http.get('/apis', () => new HttpResponse(null, { status: 503 })),
+      http.get(`/apis/${GROUP}/`, () => new HttpResponse(null, { status: 503 })),
+      http.post(kindSearchRoute(MOCK_APP_KIND), asked)
+    );
 
     const { result } = searchStarred([THING]);
     await waitFor(() => {
       expect(result.current.data).toEqual([]);
     });
+    // There is no version to search at, so the kind's stars are not shown
+    expect(asked).not.toHaveBeenCalled();
 
-    // The plugin is back at its current version; the version is asked for with every search, not kept
-    server.use(getAPIGroupHandler(GROUP, VERSION));
+    // An unknown answer is not kept, so the next search asks API discovery again
+    server.use(...getAPIDiscoveryHandlers({ served: { [GROUP]: [VERSION] } }));
+    act(() => {
+      result.current.refetch();
+    });
+
+    await waitFor(() => {
+      expect(result.current.data?.map((row) => row.name)).toEqual(['My Thing']);
+    });
+  });
+
+  it('keeps searching at the version it resolved, until API discovery is invalidated as a plugin change does', async () => {
+    withUserSession();
+    setAPIDiscoveryForTesting([{ group: GROUP, versions: [RETIRED_VERSION], preferredVersion: RETIRED_VERSION }]);
+    const retired = jest.fn(() => new HttpResponse(null, { status: 404 }));
+    server.use(
+      http.post(kindSearchRoute({ ...MOCK_APP_KIND, version: RETIRED_VERSION }), retired),
+      getKindSearchHandler(MOCK_APP_KIND, [{ name: THING, title: 'My Thing' }]),
+      // The plugin is updated on the server, so its group now prefers the current version
+      ...getAPIDiscoveryHandlers({ served: { [GROUP]: [VERSION] } })
+    );
+    // A search at a version no longer served is logged
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { result } = searchStarred([THING]);
+    await waitFor(() => {
+      expect(retired).toHaveBeenCalledTimes(1);
+    });
+
+    act(() => {
+      result.current.refetch();
+    });
+    await waitFor(() => {
+      expect(retired).toHaveBeenCalledTimes(2);
+    });
+    expect(result.current.data).toEqual([]);
+
+    invalidateAPIDiscovery();
     act(() => {
       result.current.refetch();
     });
@@ -260,8 +308,10 @@ describe('useSearchStarredAppKindsQuery', () => {
   });
 
   it('asks no search of a kind whose API group the instance does not serve', async () => {
+    // As when the plugin that serves the kind is not installed
+    setAPIDiscoveryForTesting([]);
     const asked = jest.fn(() => new HttpResponse(null, { status: 404 }));
-    server.use(getAPIGroupHandler(GROUP), http.post(kindSearchRoute(MOCK_APP_KIND), asked));
+    server.use(http.post(kindSearchRoute(MOCK_APP_KIND), asked));
 
     const { result } = searchStarred([THING]);
 

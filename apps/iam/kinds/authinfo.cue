@@ -45,6 +45,14 @@ authInfov0alpha1: authInfoKind & {
 			description: "The identifier the auth provider returns at login"
 		},
 		{
+			name: "authLinkCreated"
+			path: "spec.created"
+			type: "int64"
+			// Unlike metadata.creationTimestamp, spec.created keeps the legacy creation time after migration.
+			capabilities: ["retrieve"]
+			description: "When the auth link was created, in unix milliseconds"
+		},
+		{
 			name: "externalUID"
 			path: "spec.externalUID"
 			type: "string"

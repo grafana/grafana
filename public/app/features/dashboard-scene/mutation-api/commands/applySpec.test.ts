@@ -717,3 +717,29 @@ describe('mutation API history of APPLY_SPEC edits', () => {
     }
   });
 });
+
+describe('APPLY_SPEC with prompts', () => {
+  beforeEach(() => {
+    setTestFlags({ dashboardNewLayouts: true });
+  });
+
+  afterEach(() => {
+    setTestFlags({});
+  });
+
+  it.each([false, true])('applies the dashboard prompts (validate: %s)', async (validate) => {
+    const scene = buildScene(makeSpec());
+    const prompts = [{ text: 'Which route is closest to breaching its error budget?', title: 'Error budget' }];
+
+    const result = await applySpec(
+      scene,
+      makeSpec((spec) => {
+        spec.prompts = prompts;
+      }),
+      validate
+    );
+
+    expect(result.success).toBe(true);
+    expect((await readSpec(scene)).prompts).toEqual(prompts);
+  });
+});

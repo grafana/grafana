@@ -1,10 +1,13 @@
 import { useMemo, useCallback, useState } from 'react';
+import { type GroupBase } from 'react-select';
 
 import { type SelectableValue, type TimeZone, InternalTimeZones } from '@grafana/data';
 import { canonicalZoneName, getTimeZonesAt } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 
+import { pickDataAttributes } from '../../utils/dataAttributes';
 import { Select } from '../Select/Select';
+import { SelectContainer, type SelectContainerProps } from '../Select/SelectContainer';
 
 import { TimeZoneGroup } from './TimeZonePicker/TimeZoneGroup';
 import { CompactTimeZoneOption, WideTimeZoneOption, type SelectableZone } from './TimeZonePicker/TimeZoneOption';
@@ -25,6 +28,8 @@ export interface Props {
 }
 
 /**
+ * Renders `data-*` attributes (for example `data-analytics-id`) on the select box.
+ *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/date-time-pickers-timezonepicker--docs
  */
 export const TimeZonePicker = (props: Props) => {
@@ -39,7 +44,9 @@ export const TimeZonePicker = (props: Props) => {
     inputId,
     menuShouldPortal = true,
     openMenuOnFocus = false,
+    ...restProps
   } = props;
+  const dataAttributes = pickDataAttributes(restProps);
   const groupedTimeZones = useTimeZones(includeInternal);
   const selected = useSelectedTimeZone(groupedTimeZones, value);
   const TimeZoneOption = width && width <= 45 ? CompactTimeZoneOption : WideTimeZoneOption;
@@ -56,6 +63,7 @@ export const TimeZonePicker = (props: Props) => {
 
   return (
     <Select
+      {...dataAttributes}
       inputId={inputId}
       value={selected}
       placeholder={t('time-picker.zone.select-search-input', 'Type to search (city, abbreviation)')}
@@ -67,11 +75,22 @@ export const TimeZonePicker = (props: Props) => {
       options={groupedTimeZones}
       onChange={onChangeTz}
       onBlur={onBlur}
-      components={{ Option: TimeZoneOption, Group: TimeZoneGroup }}
+      components={{ Option: TimeZoneOption, Group: TimeZoneGroup, SelectContainer: TimeZoneSelectContainer }}
       disabled={disabled}
       aria-label={t('time-picker.zone.select-aria-label', 'Time zone picker')}
     />
   );
+};
+
+type TimeZoneSelectContainerProps = SelectContainerProps<
+  SelectableValue<string>,
+  boolean,
+  GroupBase<SelectableValue<string>>
+>;
+
+const TimeZoneSelectContainer = (props: TimeZoneSelectContainerProps) => {
+  const { 'data-testid': _testId, ...dataAttributes } = pickDataAttributes(props.selectProps);
+  return <SelectContainer {...props} innerProps={{ ...props.innerProps, ...dataAttributes }} />;
 };
 
 interface SelectableZoneGroup extends SelectableValue<string> {

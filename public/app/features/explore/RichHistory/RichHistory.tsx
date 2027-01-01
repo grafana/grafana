@@ -6,25 +6,16 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { useDataSourceInstanceList } from '@grafana/runtime';
 import { TabbedContainer, type TabConfig } from '@grafana/ui';
-import { SortOrder, type RichHistorySearchFilters, type RichHistorySettings } from 'app/core/utils/richHistoryTypes';
+import { type RichHistorySearchFilters, type RichHistorySettings } from 'app/core/utils/richHistoryTypes';
 import { type RichHistoryQuery } from 'app/types/explore';
 import { useSelector } from 'app/types/store';
 
-import { supportedFeatures } from '../../../core/history/richHistoryStorageProvider';
 import { Tabs } from '../QueriesDrawer/QueriesDrawerContext';
 import { selectExploreDSMaps } from '../state/selectors';
 
 import { RichHistoryQueriesTab } from './RichHistoryQueriesTab';
 import { RichHistorySettingsTab } from './RichHistorySettingsTab';
 import { RichHistoryStarredTab } from './RichHistoryStarredTab';
-
-export const getSortOrderOptions = () =>
-  [
-    { label: t('explore.rich-history.newest-first', 'Newest first'), value: SortOrder.Descending },
-    { label: t('explore.rich-history.oldest-first', 'Oldest first'), value: SortOrder.Ascending },
-    { label: t('explore.rich-history.datasource-a-z', 'Data source A-Z'), value: SortOrder.DatasourceAZ },
-    { label: t('explore.rich-history.datasource-z-a', 'Data source Z-A'), value: SortOrder.DatasourceZA },
-  ].filter((option) => supportedFeatures().availableFilters.includes(option.value));
 
 export interface RichHistoryProps {
   richHistory: RichHistoryQuery[];

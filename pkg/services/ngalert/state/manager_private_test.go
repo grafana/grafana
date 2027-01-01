@@ -328,7 +328,7 @@ func TestProcessEvalResults_StateTransitions(t *testing.T) {
 			results := resultsAtTime[ts]
 			clk.Set(ts)
 			var statesToSend StateTransitions
-			actual, _ := st.ProcessEvalResults(t.Context(), ts, alertRule, results, systemLabels, func(_ context.Context, states StateTransitions) {
+			actual, _ := st.ProcessEvalResults(t.Context(), ts, ruleFrom(alertRule, nil), results, systemLabels, func(_ context.Context, states StateTransitions) {
 				statesToSend = states
 			})
 
@@ -5576,7 +5576,7 @@ func TestProcessEvalResults_Screenshots(t *testing.T) {
 				for idx := range results {
 					results[idx].EvaluatedAt = tx
 				}
-				transitions, _ := mgr.ProcessEvalResults(ctx, t1, &baseRule, results, nil, nil)
+				transitions, _ := mgr.ProcessEvalResults(ctx, t1, ruleFrom(&baseRule, nil), results, nil, nil)
 
 				for _, transition := range transitions {
 					assert.Equalf(t, tc.imageService.Image, transition.Image, "Transition %s does not have image but should", transition.Labels.String())
@@ -5685,7 +5685,7 @@ type fakePersister struct {
 
 func (f *fakePersister) Async(_ context.Context, _ AlertInstancesProvider) {}
 
-func (f *fakePersister) Sync(_ context.Context, _ trace.Span, _ ngmodels.AlertRuleKeyWithGroup, _ StateTransitions) {
+func (f *fakePersister) Sync(_ context.Context, _ trace.Span, _ ngmodels.RuleKey, _ StateTransitions) {
 }
 
 var _ StatePersister = (*fakePersister)(nil)
@@ -5715,11 +5715,11 @@ func TestNewManager_MaxLabelValueSize(t *testing.T) {
 }
 
 func TestDatasourceErrorInfo(t *testing.T) {
-	rule := &ngmodels.AlertRule{
+	rule := testStateRule(&ngmodels.AlertRule{
 		Data: []ngmodels.AlertQuery{
 			{RefID: "A", DatasourceUID: "ds-uid-1"},
 		},
-	}
+	})
 
 	t.Run("extracts refID and datasource UID from a query error", func(t *testing.T) {
 		err := expr.MakeQueryError("A", "ds-uid-1", errors.New("boom"))

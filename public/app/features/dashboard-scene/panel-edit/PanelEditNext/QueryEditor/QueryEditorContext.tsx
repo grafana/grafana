@@ -7,6 +7,7 @@ import {
   type DataSourceInstanceSettings,
   type DataTransformerConfig,
   type PanelData,
+  type ResolvedSystemTransformations,
 } from '@grafana/data';
 import { type VizPanel } from '@grafana/scenes';
 import { type DataQuery } from '@grafana/schema';
@@ -52,6 +53,8 @@ export interface AlertingState {
 export interface PanelState {
   panel: VizPanel;
   transformations: Transformation[];
+  // Deliberately absent from `transformations`
+  systemTransformations: ResolvedSystemTransformations;
 }
 
 export interface QueryOptionsState {
@@ -132,6 +135,7 @@ export interface QueryEditorUIState {
 export interface QueryEditorActions {
   updateQueries: (queries: DataQuery[]) => void;
   updateSelectedQuery: (updatedQuery: DataQuery, originalRefId: string) => void;
+  replaceQuery: (refId: string, replacements: DataQuery[]) => void;
   addQuery: (query?: Partial<DataQuery>, afterRefId?: string) => string | undefined;
   deleteQuery: (refId: string) => void;
   duplicateQuery: (refId: string) => void;

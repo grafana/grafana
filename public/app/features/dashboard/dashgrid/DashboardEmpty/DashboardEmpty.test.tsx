@@ -195,7 +195,6 @@ it('renders with buttons disabled when repository is read-only', () => {
 });
 
 it('renders with buttons disabled when blocked on mobile, even with canCreate true', () => {
-  setTestFlags({ 'grafana.mobileEditDeprecation': true });
   setMobileViewport();
 
   setup({ canCreate: true });
@@ -244,7 +243,6 @@ describe('new layouts empty state', () => {
   });
 
   it('shows a message instead of the layout picker when blocked on mobile', () => {
-    setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
     setMobileViewport();
 
     const dashboard = setupScene({ isEditing: false });
@@ -259,7 +257,6 @@ describe('new layouts empty state', () => {
   });
 
   it('keeps the layout picker and add pane for an edit session already in progress on mobile', async () => {
-    setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
     setMobileViewport();
 
     const dashboard = setupScene();

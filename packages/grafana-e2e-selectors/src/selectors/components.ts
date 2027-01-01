@@ -663,6 +663,11 @@ export const versionedComponents = {
           [MIN_GRAFANA_VERSION]: 'data-testid Bar gauge value',
         },
       },
+      BigValue: {
+        container: {
+          '13.4.0': 'data-testid big-value container',
+        },
+      },
       Histogram: {
         container: {
           ['13.1.0']: 'data-testid viz-layout',
@@ -1002,6 +1007,12 @@ export const versionedComponents = {
       },
       variableNameInput: {
         '12.0.0': 'data-testid variable name input',
+      },
+      variableScope: {
+        '13.4.0': 'data-testid variable scope',
+      },
+      createScopedVariableButton: {
+        '13.4.0': 'data-testid create scoped variable button',
       },
       variableLabelInput: {
         '12.0.0': 'data-testid variable label input',
@@ -1386,6 +1397,9 @@ export const versionedComponents = {
     },
     removeAllTransformationsButton: {
       '10.4.0': 'data-testid remove all transformations button',
+    },
+    systemTransformationRow: {
+      '13.4.0': 'data-testid system transformation row',
     },
   },
   NavBar: {

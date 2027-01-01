@@ -1,10 +1,14 @@
+import { isString } from 'lodash';
 import { useMemo } from 'react';
 
+import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { type PluginExtensionLink, PluginExtensionPoints } from '@grafana/data';
 import { usePluginLinks } from '@grafana/runtime';
+import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { type Rule, type RuleGroupIdentifierV2 } from 'app/types/unified-alerting';
 import { PromRuleType } from 'app/types/unified-alerting-dto';
 
+import { isAlertRule } from '../gma-rule-list/shared/ruleKind';
 import { getRulePluginOrigin } from '../utils/rules';
 
 interface BaseRuleExtensionContext {
@@ -97,4 +101,50 @@ function useRuleExtensionPoint(rule: Rule | undefined, groupIdentifier: RuleGrou
         return { extensionPointId: '' };
     }
   }, [groupIdentifier, rule]);
+}
+
+export function useK8sRulePluginLinkExtension(rule: AlertRule | RecordingRule) {
+  const ruleExtensionPoint = useMemo(() => getK8sRuleExtensionPoint(rule), [rule]);
+  const { links } = usePluginLinks(ruleExtensionPoint);
+
+  const pluginId = getRulePluginOrigin(rule.spec)?.pluginId;
+  return pluginId ? links.filter((link) => link.pluginId === pluginId) : EMPTY_LINKS;
+}
+
+export function getK8sRuleExtensionPoint(
+  rule: AlertRule | RecordingRule
+): AlertingRuleExtensionPoint | RecordingRuleExtensionPoint {
+  if (isAlertRule(rule)) {
+    return {
+      extensionPointId: PluginExtensionPoints.AlertingAlertingRuleAction,
+      context: alertRuleToExtensionContext(rule),
+    };
+  }
+  return {
+    extensionPointId: PluginExtensionPoints.AlertingRecordingRuleAction,
+    context: recordingRuleToExtensionContext(rule),
+  };
+}
+
+function alertRuleToExtensionContext(rule: AlertRule): AlertingRuleExtensionContext {
+  return { ...k8sRuleToBaseExtensionContext(rule), annotations: rule.spec.annotations ?? {} };
+}
+
+function recordingRuleToExtensionContext(rule: RecordingRule): RecordingRuleExtensionContext {
+  return k8sRuleToBaseExtensionContext(rule);
+}
+
+function k8sRuleToBaseExtensionContext(rule: AlertRule | RecordingRule): BaseRuleExtensionContext {
+  return {
+    name: rule.spec.title,
+    namespace: rule.metadata.annotations?.[AnnoKeyFolder] ?? '',
+    // Rules from the Kubernetes rules API have no evaluation group; plugins expect a string.
+    group: '',
+    // Same as the Prometheus API's rule query: every datasource query's `expr`, joined.
+    expression: Object.values(rule.spec.expressions)
+      .map((expression) => expression.model.expr)
+      .filter(isString)
+      .join(' | '),
+    labels: rule.spec.labels ?? {},
+  };
 }

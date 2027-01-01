@@ -57,7 +57,6 @@ import (
 	"github.com/grafana/grafana/pkg/registry/fieldselectors"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/apiserver"
-	gfauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
 	"github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer/storewrapper"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/versionpolicy"
@@ -192,9 +191,6 @@ func RegisterAPIService(
 		logger:                            log.New("iam.apis"),
 		dual:                              dual,
 		unified:                           unified,
-		userSearchClient: dualwrite.NewSelector[user.SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-			legacyUserSearch{lookup: standaloneUserSearch{store}, search: user.NewUserLegacySearchClient(orgService, tracing, cfg, nil)},
-			user.NewUnifiedSearchClient(unified, cfg, nil)),
 		teamSearchClient: dualwrite.NewSelector[team.SearchBackend](dual, iamv0.TeamResourceInfo.GroupResource(),
 			team.NewLegacyTeamSearchClient(legacyTeamSearchService(teamService), tracing), team.NewUnifiedSearchClient(unified)),
 		resourcePermissionsSearchHandler: newResourcePermissionsSearchHandler(resourcePermsSearchBackend, resourcePermsSearchAuthorizer),
@@ -212,7 +208,10 @@ func RegisterAPIService(
 		features:        features,
 		userPreferences: dashboardpreferences.ProvideUserCleaner(restConfig),
 	}
-	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, authInfoStore)
+	builder.userSearchClient = dualwrite.NewSelector[user.SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
+		legacyUserSearch{lookup: standaloneUserSearch{store}, search: user.NewUserLegacySearchClient(orgService, tracing, cfg, builder.hiddenUsers)},
+		user.NewUnifiedSearchClient(unified, cfg, builder.hiddenUsers))
+	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, user.NewLoginStoreAuthLabels(authInfoStore))
 	builder.teamSearchHandler = team.NewSearchHandler(tracing, builder.teamSearchClient, accessClient)
 
 	apiregistration.RegisterAPI(builder)
@@ -274,7 +273,7 @@ func NewAPIService(
 	serviceAccountAuthorizer := newServiceAccountAuthorizer(accessClient)
 	teamLBACAuthorizer := newTeamLBACRuleAuthorizer(teamLBACApiInstaller.GetAuthorizer())
 	teamLBACUsageAuthorizer := teamLBACApiInstaller.GetTeamLBACUsageAuthorizer()
-	resourceAuthorizer := gfauthorizer.NewResourceAuthorizer(accessClient)
+	teamAuthorizer := newTeamAuthorizer(accessClient)
 	userAuthorizer := newUserAuthorizer(accessClient)
 	searchUsersAuthorizer := newSearchUsersAuthorizer(accessClient)
 	whoamiAuthorizer := newWhoamiAuthorizer()
@@ -390,10 +389,7 @@ func NewAPIService(
 				}
 
 				if a.GetResource() == iamv0.TeamResourceInfo.GetName() {
-					if user.GetIdentityType() != types.TypeAccessPolicy {
-						return authorizer.DecisionDeny, "only access policy identities have access for now", nil
-					}
-					return resourceAuthorizer.Authorize(ctx, a)
+					return teamAuthorizer.Authorize(ctx, a)
 				}
 
 				if a.GetResource() == "users" {
@@ -427,6 +423,7 @@ func NewAPIService(
 	}
 	builder.standaloneUserSearchLegacy = user.NewNamespaceScopedLegacySearchClient(
 		orgimpl.NewOrgUserSearcher(dbProvider), tracingService, nil, accessClient, builder.hiddenUsers)
+	builder.standaloneAuthLabels = user.NewLoginStoreAuthLabels(authinfoimpl.NewLabelStore(dbProvider))
 	return builder
 }
 
@@ -452,7 +449,7 @@ func authorizeStandaloneAuthInfo(ctx context.Context, a authorizer.Attributes) (
 	}
 	// get, list and watch all require the authinfos get permission; list is
 	// mapped to get in the check, and a list-only or watch-only grant is denied.
-	if !authzlib.CheckServicePermissions(user, a.GetAPIGroup(), a.GetResource(), utils.VerbGet).Allowed {
+	if !authzlib.CheckServicePermissions(user, a.GetAPIGroup(), a.GetResource(), a.GetSubresource(), utils.VerbGet).Allowed {
 		return authorizer.DecisionDeny, "calling service lacks authinfos read permission", nil
 	}
 	return authorizer.DecisionAllow, "", nil

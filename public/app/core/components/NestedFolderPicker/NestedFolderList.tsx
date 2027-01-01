@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { useCallback, useId, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef } from 'react';
 import * as React from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { FixedSizeList as List } from 'react-window';
@@ -81,6 +81,12 @@ export function NestedFolderList({
   const infiniteLoaderRef = useRef<InfiniteLoader>(null);
   const styles = useStyles2(getStyles);
   const childRowDOMIds = useMemo(() => getChildRowDOMIds(items, idPrefix), [items, idPrefix]);
+
+  // The loader only looks for placeholders when the visible range moves. New rows can leave some on screen without
+  // a scroll, so have it look again.
+  useEffect(() => {
+    infiniteLoaderRef.current?.resetloadMoreItemsCache(true);
+  }, [items]);
 
   const virtualData = useMemo(
     (): VirtualData => ({

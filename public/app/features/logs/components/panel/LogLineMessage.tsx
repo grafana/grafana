@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode } from 'react';
 
-import { type LogLineStyles } from './LogLine';
+import { type LogLineStyles } from './logLineStyles';
 
 interface Props {
   children: ReactNode;

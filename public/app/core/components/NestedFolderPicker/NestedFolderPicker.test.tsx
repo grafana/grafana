@@ -8,6 +8,7 @@ import server, { setupMockServer } from '@grafana/test-utils/server';
 import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { ManagerKind } from 'app/features/apiserver/types';
+import { getPaginationPlaceholders } from 'app/features/browse-dashboards/state/utils';
 import { resolveStarredFolders } from 'app/features/stars/folders';
 import { useStarredItems } from 'app/features/stars/hooks';
 
@@ -246,9 +247,49 @@ describe('NestedFolderPicker', () => {
     await user.click(button);
 
     // The team folders group, its folder, the root and the virtual "Shared with me" folder come first,
-    // then the regular tree.
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    // then the regular tree in server order; Folder C is its third row.
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
     expect(mockOnChange).toHaveBeenCalledWith(folderC.item.uid, folderC.item.title);
+  });
+
+  it('keeps the keyboard focus in front of the folders that are still loading', async () => {
+    useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+    useFoldersQueryMock.mockReturnValue({
+      emptyFolders: new Set<string>(),
+      items: [
+        { isOpen: true, level: 0, item: { kind: 'folder', uid: '', title: 'Dashboards' } },
+        { isOpen: false, level: 1, item: { kind: 'folder', uid: 'loaded', title: 'Loaded' } },
+        ...getPaginationPlaceholders(2, 'general', 1),
+      ],
+      isLoading: true,
+      error: undefined,
+      requestNextPage: jest.fn(),
+    });
+    const { user } = render(<NestedFolderPicker onChange={mockOnChange} />);
+    await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+
+    // The third press would move on to a placeholder, which no folder stands behind yet
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    expect(mockOnChange).toHaveBeenCalledWith('loaded', 'Loaded');
+  });
+
+  it('keeps loading pages until it reaches a folder the filter lets through', async () => {
+    const hidden = Array.from({ length: 50 }, (_, index) => ({
+      resource: 'folders',
+      name: `hidden-${index}`,
+      title: `Hidden ${index}`,
+      folder: 'general',
+    }));
+    server.use(
+      getCustomSearchHandler([...hidden, { resource: 'folders', name: 'shown', title: 'Shown', folder: 'general' }])
+    );
+    const { user } = render(
+      <NestedFolderPicker onChange={mockOnChange} folderFilter={(folder) => !folder.title.startsWith('Hidden')} />
+    );
+    await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+
+    // The whole first page is filtered out, which leaves the rows on screen as they were
+    expect(await screen.findByLabelText('Shown')).toBeInTheDocument();
   });
 
   it('shows the root folder by default', async () => {
@@ -513,8 +554,9 @@ describe('NestedFolderPicker', () => {
     await user.click(button);
     await screen.findByLabelText(folderA.item.title);
 
-    // The root and the virtual "Shared with me" folder come first, then the sorted tree; Folder A is the fifth row.
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
+    // The root and the virtual "Shared with me" folder come first, then the tree in server order; Folder A is the
+    // third row.
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}');
 
     // Folder A's children are visible
     expect(await screen.findByLabelText(folderA_folderA.item.title)).toBeInTheDocument();
@@ -531,7 +573,7 @@ describe('NestedFolderPicker', () => {
 
     // Select the first child
     await user.keyboard('{ArrowDown}{Enter}');
-    expect(mockOnChange).toHaveBeenCalledWith(folderA_folderC.item.uid, folderA_folderC.item.title);
+    expect(mockOnChange).toHaveBeenCalledWith(folderA_folderA.item.uid, folderA_folderA.item.title);
   });
 
   it('shows an error when folder browsing fails', async () => {

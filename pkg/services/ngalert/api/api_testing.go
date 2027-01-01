@@ -28,6 +28,7 @@ import (
 	apimodels "github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	apivalidation "github.com/grafana/grafana/pkg/services/ngalert/api/validation"
 	"github.com/grafana/grafana/pkg/services/ngalert/backtesting"
+	enginerule "github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
@@ -107,12 +108,19 @@ func (srv TestingApiSrv) RouteTestGrafanaRuleConfig(c *contextmodel.ReqContext, 
 	}
 	manager := state.NewManager(cfg, state.NewNoopPersister())
 	includeFolder := !srv.cfg.ReservedLabels.IsReservedLabelDisabled(models.FolderTitleLabel)
+	// No minimum interval: the preview keeps the rule's own interval, which decides the alerts' end times.
+	r := enginerule.Decode(
+		[]*ngmodels.AlertRule{rule},
+		map[ngmodels.FolderKey]string{rule.GetFolderKey(): folder.Fullpath},
+		nil,
+		enginerule.DecodeOptions{Features: srv.featureManager},
+	)[0]
 	transitions, err := manager.ProcessEvalResults(
 		c.Req.Context(),
 		now,
-		rule,
+		r,
 		results,
-		state.GetRuleExtraLabels(log.New("testing"), rule, folder.Fullpath, includeFolder, srv.featureManager),
+		state.GetRuleExtraLabels(r, folder.Fullpath, includeFolder),
 		nil,
 	)
 	if err != nil {

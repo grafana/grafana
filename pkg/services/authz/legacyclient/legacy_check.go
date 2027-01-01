@@ -47,6 +47,14 @@ func (c *LegacyClient) PrepareLegacyCheck(req LegacyCheckRequest) (func(context.
 	if req.InternalIdentity != nil {
 		internal = &authzextv1.LegacyInternalIdentity{Profile: req.InternalIdentity.Profile.String()}
 
+		if policy := req.InternalIdentity.AccessPolicy; policy != nil {
+			internal.AccessPolicy = &authzextv1.LegacyAccessPolicyIdentity{
+				Uid:              policy.UID,
+				TokenPermissions: slices.Clone(policy.TokenPermissions),
+				AllowedActions:   slices.Clone(policy.AllowedActions),
+			}
+		}
+
 		if background := req.InternalIdentity.Background; background != nil {
 			permissions := make(map[string]*authzextv1.LegacyPermissionScopes, len(background.Permissions))
 			for action, scopes := range background.Permissions {

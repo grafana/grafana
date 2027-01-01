@@ -130,6 +130,10 @@ func newProvisioningRunner(rt *runner.Runtime, opts ...Option) (*ProvisioningRun
 		return nil, fmt.Errorf("no configuration available")
 	}
 
+	if _, err := runner.Remote(rt.Clients); err == nil {
+		resources.RegisterRESTClientMetrics(rt.Registerer)
+	}
+
 	r := &ProvisioningRunner{Runtime: rt}
 	for _, opt := range opts {
 		opt(r)

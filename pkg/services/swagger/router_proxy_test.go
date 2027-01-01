@@ -146,6 +146,12 @@ func TestRouterProxy(t *testing.T) {
 			{http.MethodGet, "/apis"},
 			{http.MethodGet, "/apis/discovery/../dashboard.grafana.app/v1"},
 			{http.MethodGet, "/apis/discovery//v1alpha2/status"},
+			{http.MethodGet, "/apis/discovery//"},
+			{http.MethodGet, "/apis/discovery/v1alpha2/groups//"},
+			{http.MethodGet, "/apis/discovery/../"},
+			{http.MethodGet, "/apis/discovery/../dashboard.grafana.app/"},
+			{http.MethodGet, "/apis/dashboard.grafana.app/"},
+			{http.MethodGet, "/apis/"},
 			{http.MethodGet, "/apis/discovery/%2e%2e/dashboard.grafana.app"},
 			{http.MethodGet, "/openapi/v3x"},
 			{http.MethodGet, "/api/org"},
@@ -180,6 +186,11 @@ func TestSwaggerServiceRoutesRouterProxy(t *testing.T) {
 		require.Len(t, *seen, 1)
 		require.Equal(t, http.StatusNotFound, get(mux, "/apis/iam.grafana.app/v0alpha1/whoami"))
 		require.Len(t, *seen, 1)
+
+		for _, path := range []string{"/apis/discovery/v1alpha2/groups/", "/apis/discovery/v1alpha2/groups/playlist.grafana.app/"} {
+			require.Equal(t, http.StatusOK, get(mux, path), "a trailing slash is allowed")
+			require.Equal(t, path, (*seen)[len(*seen)-1].URL.Path)
+		}
 	})
 }
 

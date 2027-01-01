@@ -33,9 +33,13 @@ function Wrapper({ children }: PropsWithChildren) {
   );
 }
 
+let hookCalls = 0;
+
 function setup(formValues: Partial<ImportFormValues> = {}) {
+  hookCalls = 0;
   return renderHook(
     () => {
+      hookCalls += 1;
       const form = useForm<ImportFormValues>({ defaultValues: mockImportFormValues(formValues) });
       const dryRun = useNotificationsDryRun(form);
       const { hasStepErrors } = useStepperState();
@@ -181,6 +185,70 @@ describe('useNotificationsDryRun', () => {
       await waitFor(() => expect(result.current.dryRun.dryRunState).toBe('success'), { timeout: 3000 });
       expect(result.current.dryRun.dryRunResult?.valid).toBe(true);
       expect(result.current.hasStepErrors(StepKey.Notifications)).toBe(false);
+    });
+
+    it('does not rerun when only the policy tree name changes', async () => {
+      const dryRuns = countDryRuns();
+      const { result } = setup({ notificationsYamlFile: yamlFile() });
+      await waitFor(() => expect(result.current.dryRun.dryRunState).toBe('success'), { timeout: 3000 });
+      expect(dryRuns.count).toBe(1);
+
+      jest.useFakeTimers();
+      act(() => result.current.form.setValue('policyTreeName', 'imported'));
+      // Past the debounce, a rerun would already be loading.
+      act(() => jest.advanceTimersByTime(600));
+      jest.useRealTimers();
+
+      expect(result.current.dryRun.dryRunState).toBe('success');
+      expect(dryRuns.count).toBe(1);
+    });
+
+    it('stops rendering once the debounced preview has settled', async () => {
+      countDryRuns();
+      const { result } = setup({ notificationsYamlFile: yamlFile() });
+      await waitFor(() => expect(result.current.dryRun.dryRunState).toBe('success'), { timeout: 3000 });
+
+      // A live value rebuilt on every render would restart the debounce and keep rendering.
+      const callsBefore = hookCalls;
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      });
+
+      expect(hookCalls).toBe(callsBefore);
+    });
+
+    it('reruns when the configuration changes', async () => {
+      const dryRuns = countDryRuns();
+      const { result } = setup({ notificationsYamlFile: yamlFile() });
+      await waitFor(() => expect(result.current.dryRun.dryRunState).toBe('success'), { timeout: 3000 });
+
+      act(() => result.current.form.setValue('notificationsYamlFile', new File(['other: 1\n'], 'other.yaml')));
+
+      await waitFor(() => expect(dryRuns.count).toBe(2), { timeout: 3000 });
+    });
+
+    it('sends the latest template files when they are replaced by others of the same count', async () => {
+      const bodies: string[] = [];
+      server.use(
+        http.post(CONVERT_URL, async ({ request }) => {
+          bodies.push(await request.text());
+          return HttpResponse.json(convertResponse());
+        })
+      );
+      const { result } = setup({
+        notificationsYamlFile: yamlFile(),
+        notificationsTemplateFiles: [new File(['FIRST'], 'a.tmpl')],
+      });
+      await waitFor(() => expect(result.current.dryRun.dryRunState).toBe('success'), { timeout: 3000 });
+      const third = new File(['THIRD'], 'c.tmpl');
+
+      // Two swaps: useWatch's compute only misses the second.
+      act(() => result.current.form.setValue('notificationsTemplateFiles', [new File(['SECOND'], 'b.tmpl')]));
+      act(() => result.current.form.setValue('notificationsTemplateFiles', [third]));
+
+      // Compared as a boolean, since a failed File comparison can't be printed.
+      expect(result.current.dryRun.liveStep1Values.notificationsTemplateFiles[0] === third).toBe(true);
+      await waitFor(() => expect(bodies[bodies.length - 1]).toContain('THIRD'), { timeout: 3000 });
     });
 
     it('marks the notifications step as failing when the configuration is rejected', async () => {

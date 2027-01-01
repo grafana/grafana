@@ -1,0 +1,540 @@
+{
+  "cdnDocsBaseUrl": "https://plugins-cdn.grafana-dev.net/grafana-test-datasource/0.1.1/public/plugins/grafana-test-datasource/catalogDocs",
+  "manifest": {
+    "pages": [
+      {
+        "file": "index.md",
+        "slug": "index",
+        "title": "Test-Datasource documentation",
+        "content": "\n<!-- section-brief:start -->\n\n> 📝 **Fill this in:** Write a short orientation for someone who already has Test-Datasource installed and landed here from the Documentation tab. One or two sentences on what this section covers and how it's organized. Do not restate what the plugin does, its feature list, or its requirements - that's the README's job on the Overview tab, and this reader has already seen it there. Do not list every page in this folder either - the sidebar already does that; use prose to say what to read first and why.\n\n<!-- section-brief:end -->\n\n## Recommended path\n\n<!-- section-brief:start -->\n\n> 📝 **Fill this in:** Give a short, ordered reading path for someone new to Test-Datasource - two or three sentences, not a repeat of the sidebar. Point out the one or two pages most people need first and why, e.g. \"Start with **Data formats** to shape your query results, then **Options** to configure the panel.\"\n\n<!-- section-brief:end -->\n\n## Common tasks\n\n<!-- section-brief:start -->\n\n> 📝 **Fill this in:** List the jobs someone lands here to do, phrased as tasks rather than page titles, each linked to the page that answers it. For a typical panel plugin this might look like:\n>\n> - [Configure the data source](./configuration.md)\n> - [Write queries](./query-editor.md)\n> - [Check how every markdown feature renders](./markdown-tests/index.md)\n>\n> Adapt this to Test-Datasource's actual entry points - add, remove or reword tasks so each one matches a real job a user comes here to do. This is a curated set of jobs, not a mechanical list of every file in this folder.\n\n<!-- section-brief:end -->\n",
+        "headings": [
+          {
+            "id": "recommended-path",
+            "text": "Recommended path",
+            "level": 2
+          },
+          {
+            "id": "common-tasks",
+            "text": "Common tasks",
+            "level": 2
+          }
+        ],
+        "frontmatter": {
+          "title": "Test-Datasource documentation",
+          "description": "Where to start and what to read next in the Test-Datasource docs.",
+          "sidebar_position": 1
+        }
+      },
+      {
+        "file": "markdown-tests/index.md",
+        "slug": "markdown-tests",
+        "title": "Markdown tests",
+        "content": "\nThese pages exist to test how plugin docs render. Each page covers one group of Markdown features, and every case sits under its own heading so a test can link straight to it.\n\n## Pages\n\n- [Text formatting](./text-formatting.md) - headings, emphasis, lists, quotes and footnotes\n- [Tables](./tables.md) - alignment, inline markup and line breaks in cells\n- [Code blocks](./code-blocks.md) - highlighted languages, unknown languages and inline code\n- [Links](./links.md) - relative, anchor, external and reference-style links\n- [Images and videos](./images-and-videos.md) - images, YouTube embeds and short videos\n- [Callouts](./callouts.md) - the five callout types and plain quotes\n- [Collapsible sections](./collapsible.md) - closed, open and nested details blocks\n- [Nested page](./nested/page.md) - a page in a subfolder, used for relative link and image checks\n- [Snippets](./snippets.md) - shared snippets, and an unknown name that keeps its fallback\n- [Snippet problems](./snippet-problems.md) - misplaced and unclosed markers, where every fallback shows\n\n## Index marker\n\nThis page has one `##` heading of its own besides this one, so the table of contents has a known size.\n",
+        "children": [
+          {
+            "file": "markdown-tests/text-formatting.md",
+            "slug": "markdown-tests/text-formatting",
+            "title": "Text formatting",
+            "content": "\nOpening paragraph with **bold**, _italic_, **_bold italic_**, ~~strikethrough~~ and `inline code`.\n\n## Headings\n\n### Third level heading\n\n#### Fourth level heading\n\nA repeated heading gets a numbered anchor.\n\n### Repeated heading\n\n### Repeated heading\n\n## Emphasis\n\nThis is **bold text**, this is _italic text_ and this is ~~struck text~~.\n\nA line break with two trailing spaces  \ncontinues on a new line.\n\n## Unordered list\n\n- First item\n- Second item\n  - Nested item\n  - Another nested item\n- Third item\n\n## Ordered list\n\n1. First step\n2. Second step\n   1. Nested step\n   2. Another nested step\n3. Third step\n\n## Task list\n\n- [x] Done task\n- [ ] Open task\n\n## Blockquote\n\n> A plain quote with no callout marker.\n>\n> It has a second paragraph.\n\n## Horizontal rule\n\nAbove the rule.\n\n---\n\nBelow the rule.\n\n## Footnotes\n\nThe plugin refreshes every second.[^refresh] It can also refresh with the dashboard.[^dashboard]\n\n[^refresh]: The one second interval is not configurable.\n[^dashboard]: Set the refresh option to `dashboard`.\n\n## Special characters\n\nEscaped pipe \\| and escaped asterisk \\* characters show as written. Text like `<USER>` stays visible inside inline code.\n",
+            "headings": [
+              {
+                "id": "headings",
+                "text": "Headings",
+                "level": 2
+              },
+              {
+                "id": "third-level-heading",
+                "text": "Third level heading",
+                "level": 3
+              },
+              {
+                "id": "repeated-heading",
+                "text": "Repeated heading",
+                "level": 3
+              },
+              {
+                "id": "repeated-heading-1",
+                "text": "Repeated heading",
+                "level": 3
+              },
+              {
+                "id": "emphasis",
+                "text": "Emphasis",
+                "level": 2
+              },
+              {
+                "id": "unordered-list",
+                "text": "Unordered list",
+                "level": 2
+              },
+              {
+                "id": "ordered-list",
+                "text": "Ordered list",
+                "level": 2
+              },
+              {
+                "id": "task-list",
+                "text": "Task list",
+                "level": 2
+              },
+              {
+                "id": "blockquote",
+                "text": "Blockquote",
+                "level": 2
+              },
+              {
+                "id": "horizontal-rule",
+                "text": "Horizontal rule",
+                "level": 2
+              },
+              {
+                "id": "footnotes",
+                "text": "Footnotes",
+                "level": 2
+              },
+              {
+                "id": "special-characters",
+                "text": "Special characters",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Text formatting",
+              "description": "Headings, emphasis, lists, quotes, rules and footnotes in plugin docs.",
+              "sidebar_position": 1
+            }
+          },
+          {
+            "file": "markdown-tests/tables.md",
+            "slug": "markdown-tests/tables",
+            "title": "Tables",
+            "content": "\n## Simple table\n\n| Setting      | Description                            | Required |\n| ------------ | -------------------------------------- | -------- |\n| **Host URL** | The host name and port of your server. | Yes      |\n| **Database** | The name of the database to query.     | Yes      |\n| `timeout`    | Seconds to wait for a response.        | No       |\n\n## Aligned columns\n\n| Left | Center | Right |\n| :--- | :----: | ----: |\n| a    |   b    |     c |\n| long | middle |    42 |\n\n## Inline markup in cells\n\n| Feature   | Example                                  |\n| --------- | ---------------------------------------- |\n| Link      | [Grafana](https://grafana.com)           |\n| Code      | `SELECT 1`                               |\n| Emphasis  | _italic_ and **bold**                    |\n| Page link | [Text formatting](./text-formatting.md)  |\n\n## Line breaks in cells\n\n| Setting  | Values                                 |\n| -------- | -------------------------------------- |\n| **Mode** | `table` for rows<br>`series` for lines |\n\n## Wide table\n\n| Column one | Column two | Column three | Column four | Column five | Column six | Column seven | Column eight |\n| ---------- | ---------- | ------------ | ----------- | ----------- | ---------- | ------------ | ------------ |\n| value one  | value two  | value three  | value four  | value five  | value six  | value seven  | value eight  |\n",
+            "headings": [
+              {
+                "id": "simple-table",
+                "text": "Simple table",
+                "level": 2
+              },
+              {
+                "id": "aligned-columns",
+                "text": "Aligned columns",
+                "level": 2
+              },
+              {
+                "id": "inline-markup-in-cells",
+                "text": "Inline markup in cells",
+                "level": 2
+              },
+              {
+                "id": "line-breaks-in-cells",
+                "text": "Line breaks in cells",
+                "level": 2
+              },
+              {
+                "id": "wide-table",
+                "text": "Wide table",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Tables",
+              "description": "Tables with alignment, inline markup and line breaks in cells.",
+              "sidebar_position": 2
+            }
+          },
+          {
+            "file": "markdown-tests/code-blocks.md",
+            "slug": "markdown-tests/code-blocks",
+            "title": "Code blocks",
+            "content": "\nUse `inline code` for short snippets.\n\n## SQL\n\n```sql\nSELECT id, name FROM users WHERE active = true ORDER BY created_at DESC\n```\n\n## JSON\n\n```json\n{\n  \"type\": \"clock\",\n  \"options\": { \"mode\": \"countdown\", \"refresh\": 1000 }\n}\n```\n\n## YAML\n\n```yaml\napiVersion: 1\ndatasources:\n  - name: Test\n    type: sunker-docstest-datasource\n```\n\n## Bash\n\n```bash\nnpm run docs:serve # start the preview\n```\n\n## TypeScript\n\n```typescript\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n```\n\n## Short language name\n\n```js\nconst message = 'highlighted through the js alias';\n```\n\n## Unknown language\n\n```hcl\nresource \"grafana_dashboard\" \"clock\" {\n  config_json = file(\"dashboard.json\")\n}\n```\n\n## No language\n\n```\nPlain text with no language and no highlighting.\n```\n\n## Plain text language\n\n```text\nOutput that should never be highlighted.\n```\n",
+            "headings": [
+              {
+                "id": "sql",
+                "text": "SQL",
+                "level": 2
+              },
+              {
+                "id": "json",
+                "text": "JSON",
+                "level": 2
+              },
+              {
+                "id": "yaml",
+                "text": "YAML",
+                "level": 2
+              },
+              {
+                "id": "bash",
+                "text": "Bash",
+                "level": 2
+              },
+              {
+                "id": "typescript",
+                "text": "TypeScript",
+                "level": 2
+              },
+              {
+                "id": "short-language-name",
+                "text": "Short language name",
+                "level": 2
+              },
+              {
+                "id": "unknown-language",
+                "text": "Unknown language",
+                "level": 2
+              },
+              {
+                "id": "no-language",
+                "text": "No language",
+                "level": 2
+              },
+              {
+                "id": "plain-text-language",
+                "text": "Plain text language",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Code blocks",
+              "description": "Fenced code in several languages, an unknown language and no language.",
+              "sidebar_position": 3
+            }
+          },
+          {
+            "file": "markdown-tests/links.md",
+            "slug": "markdown-tests/links",
+            "title": "Links",
+            "content": "\n## Relative page link\n\nRefer to [Text formatting](./text-formatting.md).\n\n## Link with an anchor\n\nRefer to [Footnotes on the text formatting page](./text-formatting.md#footnotes).\n\n## Link to a nested page\n\nRefer to the [nested page](./nested/page.md).\n\n## Link to the folder index\n\nRefer to the [Markdown tests overview](./index.md).\n\n## Same page anchor\n\nJump to [the external links section](#external-links).\n\n## External links\n\nRefer to the [Grafana documentation](https://grafana.com/docs/) for more. A bare URL such as https://grafana.com becomes a link.\n\n## Reference-style link\n\nRefer to [the nested page][nested].\n\n[nested]: ./nested/page.md\n\n## Link to a heading inside a collapsed section\n\nRefer to [the hidden heading](./collapsible.md#heading-inside-a-collapsed-section).\n",
+            "headings": [
+              {
+                "id": "relative-page-link",
+                "text": "Relative page link",
+                "level": 2
+              },
+              {
+                "id": "link-with-an-anchor",
+                "text": "Link with an anchor",
+                "level": 2
+              },
+              {
+                "id": "link-to-a-nested-page",
+                "text": "Link to a nested page",
+                "level": 2
+              },
+              {
+                "id": "link-to-the-folder-index",
+                "text": "Link to the folder index",
+                "level": 2
+              },
+              {
+                "id": "same-page-anchor",
+                "text": "Same page anchor",
+                "level": 2
+              },
+              {
+                "id": "external-links",
+                "text": "External links",
+                "level": 2
+              },
+              {
+                "id": "reference-style-link",
+                "text": "Reference-style link",
+                "level": 2
+              },
+              {
+                "id": "link-to-a-heading-inside-a-collapsed-section",
+                "text": "Link to a heading inside a collapsed section",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Links",
+              "description": "Relative page links, anchors, external links and reference-style links.",
+              "sidebar_position": 4
+            }
+          },
+          {
+            "file": "markdown-tests/images-and-videos.md",
+            "slug": "markdown-tests/images-and-videos",
+            "title": "Images and videos",
+            "content": "\n## PNG image\n\n![Test pattern as a PNG](./img/sample.png)\n\n## JPEG image\n\n![Test pattern as a JPEG](./img/sample.jpg)\n\n## WebP image\n\n![Test pattern as a WebP](./img/sample.webp)\n\n## GIF image\n\n![Animated test pattern](./img/animated.gif)\n\n## Image with a title\n\n![Test pattern with a title](./img/sample.png 'A title shown as a tooltip')\n\n## Image inside a link\n\n[![Linked test pattern](./img/sample.png)](https://grafana.com)\n\n## YouTube embed\n\n[Getting started video](https://www.youtube.com/watch?v=Qc83dSVe0vQ)\n\n## YouTube short link\n\n[Short link video](https://youtu.be/Qc83dSVe0vQ)\n\n## YouTube embed link\n\n[Embed link video](https://www.youtube.com/embed/Qc83dSVe0vQ)\n\n## YouTube link inside a sentence\n\nWatch [the video inline](https://www.youtube.com/watch?v=Qc83dSVe0vQ) before you continue.\n\n## MP4 video\n\n![Test pattern as an mp4 video](./video/sample.mp4)\n\n## WebM video\n\n![Test pattern as a webm video](./video/sample.webm 'Optional video title')\n",
+            "headings": [
+              {
+                "id": "png-image",
+                "text": "PNG image",
+                "level": 2
+              },
+              {
+                "id": "jpeg-image",
+                "text": "JPEG image",
+                "level": 2
+              },
+              {
+                "id": "webp-image",
+                "text": "WebP image",
+                "level": 2
+              },
+              {
+                "id": "gif-image",
+                "text": "GIF image",
+                "level": 2
+              },
+              {
+                "id": "image-with-a-title",
+                "text": "Image with a title",
+                "level": 2
+              },
+              {
+                "id": "image-inside-a-link",
+                "text": "Image inside a link",
+                "level": 2
+              },
+              {
+                "id": "youtube-embed",
+                "text": "YouTube embed",
+                "level": 2
+              },
+              {
+                "id": "youtube-short-link",
+                "text": "YouTube short link",
+                "level": 2
+              },
+              {
+                "id": "youtube-embed-link",
+                "text": "YouTube embed link",
+                "level": 2
+              },
+              {
+                "id": "youtube-link-inside-a-sentence",
+                "text": "YouTube link inside a sentence",
+                "level": 2
+              },
+              {
+                "id": "mp4-video",
+                "text": "MP4 video",
+                "level": 2
+              },
+              {
+                "id": "webm-video",
+                "text": "WebM video",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Images and videos",
+              "description": "Images in every supported format, YouTube embeds and short videos.",
+              "sidebar_position": 5
+            }
+          },
+          {
+            "file": "markdown-tests/callouts.md",
+            "slug": "markdown-tests/callouts",
+            "title": "Callouts",
+            "content": "\n## Note\n\n> [!NOTE]\n> A note with **bold** text and a [link](./links.md).\n\n## Tip\n\n> [!TIP]\n> A tip that helps the reader.\n\n## Important\n\n> [!IMPORTANT]\n> Information the reader needs to succeed.\n\n## Warning\n\n> [!WARNING]\n> Something that needs attention.\n\n## Caution\n\n> [!CAUTION]\n> A risk such as losing data.\n\n## Lowercase marker\n\n> [!note]\n> A marker in lowercase still works.\n\n## Rich callout\n\n> [!NOTE]\n> A callout with several kinds of content.\n>\n> - A list item\n> - Another list item\n>\n> ```bash\n> echo \"code inside a callout\"\n> ```\n\n## Plain quote\n\n> A blockquote without a marker stays a plain quote.\n",
+            "headings": [
+              {
+                "id": "note",
+                "text": "Note",
+                "level": 2
+              },
+              {
+                "id": "tip",
+                "text": "Tip",
+                "level": 2
+              },
+              {
+                "id": "important",
+                "text": "Important",
+                "level": 2
+              },
+              {
+                "id": "warning",
+                "text": "Warning",
+                "level": 2
+              },
+              {
+                "id": "caution",
+                "text": "Caution",
+                "level": 2
+              },
+              {
+                "id": "lowercase-marker",
+                "text": "Lowercase marker",
+                "level": 2
+              },
+              {
+                "id": "rich-callout",
+                "text": "Rich callout",
+                "level": 2
+              },
+              {
+                "id": "plain-quote",
+                "text": "Plain quote",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Callouts",
+              "description": "The five callout types, multi-paragraph callouts and plain quotes.",
+              "sidebar_position": 7
+            }
+          },
+          {
+            "file": "markdown-tests/collapsible.md",
+            "slug": "markdown-tests/collapsible",
+            "title": "Collapsible sections",
+            "content": "\n## Closed section\n\n<details>\n<summary>Show the closed example</summary>\n\nContent with **bold**, `code` and a [link](./links.md).\n\n</details>\n\n## Open section\n\n<details open>\n<summary>Open by default</summary>\n\nThis content is visible when the page loads.\n\n</details>\n\n## Section with a code block\n\n<details>\n<summary>Show the code</summary>\n\n```json\n{ \"collapsed\": true }\n```\n\n</details>\n\n## Nested sections\n\n<details>\n<summary>Outer section</summary>\n\nOuter content.\n\n<details>\n<summary>Inner section</summary>\n\nInner content.\n\n</details>\n\n</details>\n\n## Section with a heading\n\n<details>\n<summary>Show the section with a heading</summary>\n\n### Heading inside a collapsed section\n\nContent under a heading that the table of contents does not list.\n\n</details>\n\n## Section with a list\n\n<details>\n<summary>Show the list</summary>\n\n- First item\n- Second item\n\n</details>\n",
+            "headings": [
+              {
+                "id": "closed-section",
+                "text": "Closed section",
+                "level": 2
+              },
+              {
+                "id": "open-section",
+                "text": "Open section",
+                "level": 2
+              },
+              {
+                "id": "section-with-a-code-block",
+                "text": "Section with a code block",
+                "level": 2
+              },
+              {
+                "id": "nested-sections",
+                "text": "Nested sections",
+                "level": 2
+              },
+              {
+                "id": "section-with-a-heading",
+                "text": "Section with a heading",
+                "level": 2
+              },
+              {
+                "id": "section-with-a-list",
+                "text": "Section with a list",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Collapsible sections",
+              "description": "Closed, open and nested details blocks with markdown inside.",
+              "sidebar_position": 8
+            }
+          },
+          {
+            "file": "markdown-tests/nested/index.md",
+            "slug": "markdown-tests/nested",
+            "title": "Nested pages",
+            "content": "\nThis folder holds one child page, used to test links and images that sit in a subfolder. Refer to [the child page](./page.md) for relative link and image cases, and to [the Grafana documentation](https://grafana.com/docs/) for an external link.\n",
+            "children": [
+              {
+                "file": "markdown-tests/nested/page.md",
+                "slug": "markdown-tests/nested/page",
+                "title": "Nested page",
+                "content": "\n## Links from a nested page\n\nRefer to [the folder index](./index.md) and [the Grafana documentation](https://grafana.com/docs/).\n\n## Image from a nested page\n\n![Test pattern next to this page](./pattern.png)\n",
+                "headings": [
+                  {
+                    "id": "links-from-a-nested-page",
+                    "text": "Links from a nested page",
+                    "level": 2
+                  },
+                  {
+                    "id": "image-from-a-nested-page",
+                    "text": "Image from a nested page",
+                    "level": 2
+                  }
+                ],
+                "frontmatter": {
+                  "title": "Nested page",
+                  "description": "A page in a subfolder that links back to its parents and siblings.",
+                  "sidebar_position": 1
+                }
+              }
+            ],
+            "frontmatter": {
+              "title": "Nested pages",
+              "description": "A subfolder of pages used to test relative links and folder navigation.",
+              "sidebar_position": 9
+            }
+          },
+          {
+            "file": "markdown-tests/snippets.md",
+            "slug": "markdown-tests/snippets",
+            "title": "Snippets",
+            "content": "\n## Known snippet\n\n<!-- snippet:use-example-json -->\n\nStale fallback text that should not render.\n\n<!-- /snippet:use-example-json -->\n\n## Snippet with a value\n\n<!-- snippet:add-data-source -->\n\nStale add data source text that should not render.\n\n<!-- /snippet:add-data-source -->\n\n## Unknown snippet name\n\n<!-- snippet:not-a-real-snippet -->\n\nUnknown snippet fallback is shown.\n\n<!-- /snippet:not-a-real-snippet -->\n",
+            "headings": [
+              {
+                "id": "known-snippet",
+                "text": "Known snippet",
+                "level": 2
+              },
+              {
+                "id": "snippet-with-a-value",
+                "text": "Snippet with a value",
+                "level": 2
+              },
+              {
+                "id": "unknown-snippet-name",
+                "text": "Unknown snippet name",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Snippets",
+              "description": "Shared snippets that the parser swaps for current text, and an unknown name that keeps its fallback.",
+              "sidebar_position": 10
+            }
+          },
+          {
+            "file": "markdown-tests/snippet-problems.md",
+            "slug": "markdown-tests/snippet-problems",
+            "title": "Snippet problems",
+            "content": "\nA marker problem anywhere on a page keeps the fallback text for every snippet on that page, so these cases live apart from the working snippets.\n\n## Known snippet beside a problem\n\n<!-- snippet:use-example-json -->\n\nStale fallback text that stays because the page has marker problems.\n\n<!-- /snippet:use-example-json -->\n\n## Marker inside a list\n\n1. Markers inside a list are ignored, so this item shows as written.\n\n   <!-- snippet:use-example-json -->\n\n   Listed snippet fallback is shown.\n\n   <!-- /snippet:use-example-json -->\n\n## Unclosed marker\n\n<!-- snippet:use-example-json -->\n\nUnclosed snippet fallback is shown.\n",
+            "headings": [
+              {
+                "id": "known-snippet-beside-a-problem",
+                "text": "Known snippet beside a problem",
+                "level": 2
+              },
+              {
+                "id": "marker-inside-a-list",
+                "text": "Marker inside a list",
+                "level": 2
+              },
+              {
+                "id": "unclosed-marker",
+                "text": "Unclosed marker",
+                "level": 2
+              }
+            ],
+            "frontmatter": {
+              "title": "Snippet problems",
+              "description": "Misplaced and unclosed snippet markers, which switch off every snippet swap on the page.",
+              "sidebar_position": 11
+            }
+          }
+        ],
+        "headings": [
+          {
+            "id": "pages",
+            "text": "Pages",
+            "level": 2
+          },
+          {
+            "id": "index-marker",
+            "text": "Index marker",
+            "level": 2
+          }
+        ],
+        "frontmatter": {
+          "title": "Markdown tests",
+          "description": "Pages that exercise every Markdown feature the plugin docs parser supports.",
+          "sidebar_position": 6
+        }
+      }
+    ],
+    "title": "Plugin Documentation",
+    "version": "1"
+  }
+}

@@ -18,7 +18,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"k8s.io/utils/ptr"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/setting"
@@ -105,7 +104,7 @@ func TestIntegrationClusterEmbeddingLifecycle(t *testing.T) {
 			Group: group, Embed: map[string]app.ManifestResourceEmbed{plural: {ReembedVersion: revision}},
 			Versions: []app.ManifestVersion{{Name: version, Served: true, Kinds: []app.ManifestVersionKind{{
 				Kind: "SystemSchema", Resource: plural, Scope: "Cluster",
-				Search: &app.ManifestVersionKindSearch{Hybrid: ptr.To(true)},
+				Search: &app.ManifestVersionKindSearch{Hybrid: new(true)},
 				Embed:  &app.ManifestVersionKindEmbed{Fields: []app.ManifestVersionKindEmbedField{{Name: field, Path: "spec." + field}}},
 			}}}},
 		}

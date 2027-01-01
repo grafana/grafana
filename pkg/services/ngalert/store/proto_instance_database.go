@@ -104,7 +104,7 @@ func (st ProtoInstanceDBStore) DeleteAlertInstances(ctx context.Context, keys ..
 	return errors.New("delete alert instances is not implemented for proto instance database store")
 }
 
-func (st ProtoInstanceDBStore) SaveAlertInstancesForRule(ctx context.Context, key models.AlertRuleKeyWithGroup, instances []models.AlertInstance) error {
+func (st ProtoInstanceDBStore) SaveAlertInstancesForRule(ctx context.Context, key models.RuleKey, instances []models.AlertInstance) error {
 	logger := st.Logger.FromContext(ctx)
 	logger.Debug("SaveAlertInstancesForRule called", "rule_uid", key.UID, "org_id", key.OrgID, "instances", len(instances))
 
@@ -124,7 +124,7 @@ func (st ProtoInstanceDBStore) SaveAlertInstancesForRule(ctx context.Context, ke
 	})
 }
 
-func (st ProtoInstanceDBStore) DeleteAlertInstancesByRule(ctx context.Context, key models.AlertRuleKeyWithGroup) error {
+func (st ProtoInstanceDBStore) DeleteAlertInstancesByRule(ctx context.Context, key models.RuleKey) error {
 	logger := st.Logger.FromContext(ctx)
 	logger.Debug("DeleteAlertInstancesByRule called", "rule_uid", key.UID, "org_id", key.OrgID)
 
@@ -140,7 +140,7 @@ func (st ProtoInstanceDBStore) FullSync(ctx context.Context, instances []models.
 
 // FullSyncWithSeries rewrites the table from the instances and the recording series.
 // A rule that has only series gets a row of its own. A rule with an empty set gets none.
-func (st ProtoInstanceDBStore) FullSyncWithSeries(ctx context.Context, instances []models.AlertInstance, series map[models.AlertRuleKey][]models.RecordingSeries, batchSize int, jitterFunc func(int) time.Duration) error {
+func (st ProtoInstanceDBStore) FullSyncWithSeries(ctx context.Context, instances []models.AlertInstance, series map[models.RuleKey][]models.RecordingSeries, batchSize int, jitterFunc func(int) time.Duration) error {
 	// Like FullSync, an empty state leaves the table alone. Empty series sets do not count as state.
 	if len(instances) == 0 && !hasSeries(series) {
 		return nil
@@ -165,9 +165,10 @@ func (st ProtoInstanceDBStore) FullSyncWithSeries(ctx context.Context, instances
 		if len(set) == 0 {
 			continue
 		}
-		seriesGroups[models.AlertRuleKeyWithGroup{AlertRuleKey: key}] = set
-		if _, ok := ruleGroups[models.AlertRuleKeyWithGroup{AlertRuleKey: key}]; !ok {
-			ruleGroups[models.AlertRuleKeyWithGroup{AlertRuleKey: key}] = nil
+		rowKey := models.AlertRuleKeyWithGroup{AlertRuleKey: key.AlertRuleKey()}
+		seriesGroups[rowKey] = set
+		if _, ok := ruleGroups[rowKey]; !ok {
+			ruleGroups[rowKey] = nil
 		}
 	}
 

@@ -29,12 +29,6 @@ const (
 	PROD = "production"
 )
 
-var (
-	// Env is the environment that Macaron is executing in.
-	// The MACARON_ENV is read on initialization to set this variable.
-	Env = DEV
-)
-
 func Version() string {
 	return _VERSION
 }
@@ -55,17 +49,21 @@ func wrapHandler(h Handler) http.Handler {
 // Macaron represents the top level web application.
 // Injector methods can be invoked to map services on a global level.
 type Macaron struct {
-	// handlers    []http.Handler
+	env string
 	mws []Middleware
 
 	urlPrefix string // For suburl support.
 	*Router
 }
 
-// New creates a bare bones Macaron instance.
-// Use this method if you want to have full control over the middleware that is used.
+// New creates a mux in development mode.
 func New() *Macaron {
-	m := &Macaron{Router: NewRouter()}
+	return NewWithEnv(DEV)
+}
+
+// NewWithEnv creates a mux whose environment controls JSON formatting and template reloading.
+func NewWithEnv(env string) *Macaron {
+	m := &Macaron{Router: NewRouter(), env: env}
 	m.m = m
 	m.NotFound(http.NotFound)
 	return m
@@ -158,6 +156,7 @@ func (m *Macaron) createContext(rw http.ResponseWriter, req *http.Request) *Cont
 	copy(mws, m.mws)
 
 	c := &Context{
+		env:  m.env,
 		mws:  mws,
 		Resp: NewResponseWriter(req.Method, rw),
 	}

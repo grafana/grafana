@@ -313,7 +313,7 @@ export function ContentHeaderSceneWrapper({
   const uiState = useQueryEditorUIContext();
   const { pendingExpression, setPendingExpression, pendingTransformation, setPendingTransformation } = uiState;
   const { queries, data } = useQueryRunnerContext();
-  const { transformations } = usePanelContext();
+  const { transformations, systemTransformations } = usePanelContext();
   const { changeDataSource, updateSelectedQuery, updateTransformation } = useActionsContext();
   const typeConfig = useQueryEditorTypeConfig();
   const scopedVars = usePanelScopedVars();
@@ -323,12 +323,13 @@ export function ContentHeaderSceneWrapper({
       <TransformationIdentifier
         transformation={transformation}
         transformations={transformations}
+        systemTransformations={systemTransformations.prepend}
         data={data}
         fallbackName={transformation.registryItem?.name || transformation.transformConfig.id}
         onUpdate={updateTransformation}
       />
     ),
-    [transformations, data, updateTransformation]
+    [transformations, systemTransformations, data, updateTransformation]
   );
 
   // A targeted header describes one existing card, so the selection's alert and pending pickers don't apply.

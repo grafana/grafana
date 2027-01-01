@@ -78,6 +78,7 @@ export function ImportOverviewV1({ dashboard, inputs, meta, source, folderUid, o
             'grafana.app/folder': form.folder.uid,
           },
         },
+        createdFrom: 'import',
       };
 
       const api = await getDashboardAPI('v1');

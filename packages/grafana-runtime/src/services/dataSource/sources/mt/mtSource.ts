@@ -10,7 +10,9 @@ import { getDatasourcePluginMetas } from '../../../pluginMeta/datasources';
 import {
   DIRECT_ACCESS_UNSUPPORTED_WARNING,
   MISSING_PLUGIN_DROPPED_WARNING,
+  MT_API_DISCOVERY_UNKNOWN_WARNING,
   MT_FILL_FAILED,
+  MT_GROUP_NOT_SERVED_DROPPED_WARNING,
   MT_SETTINGS_FETCH_FAILED,
   MT_SETTINGS_NOT_FOUND_STALE_LIST_WARNING,
 } from '../../constants';
@@ -18,8 +20,16 @@ import { DataSourceListFetchError, DataSourceSettingsFetchError } from '../../er
 import { logDataSourceInstanceError, logDataSourceWarning } from '../../logging';
 import { type DataSourceCacheSource, type DataSourceListSnapshot } from '../types';
 
-import { fetchConnections, fetchDataSourceResource } from './api';
-import { toInstanceSettings, toListSnapshot } from './mappers';
+import {
+  CONNECTIONS_GROUP,
+  type DataSourceGroupVersion,
+  fetchConnections,
+  fetchDataSourceResource,
+  LEGACY_MT_API_VERSION,
+  resolveConnectionsApiVersion,
+  resolveDataSourceApiVersion,
+} from './api';
+import { getDataSourceGroupsByUid, toInstanceSettings, toListSnapshot } from './mappers';
 import { type DataSourceConnection } from './types';
 
 const MAX_LOGGED_TYPES = 20;
@@ -42,8 +52,10 @@ export class MTDataSource implements DataSourceCacheSource {
   // The list of the latest list fetch, kept to find the API group and version of a uid. Only the
   // latest fetch writes it, so it always matches the list that the cache applies.
   private connectionsByUid = new Map<string, DataSourceConnection>();
+  private groupVersionsByUid = new Map<string, DataSourceGroupVersion>();
   private itemsByUid = new Map<string, DataSourceInstanceListItem>();
   private loggedDirectAccess = new Set<string>();
+  private loggedDiscoveryUnknown = false;
   // Per instance, so a list fetch of an earlier instance is never joined or cancelled.
   private readonly listKey = `grafana-runtime:ds-cache-mt-list:${++instanceCount}`;
   private listGeneration = 0;
@@ -74,14 +86,15 @@ export class MTDataSource implements DataSourceCacheSource {
 
   async loadSettings(uid: string): Promise<DataSourceInstanceSettings | undefined> {
     const connection = this.connectionsByUid.get(uid);
+    const groupVersion = this.groupVersionsByUid.get(uid);
     const item = this.itemsByUid.get(uid);
-    if (!connection || !item) {
+    if (!connection || !groupVersion || !item) {
       return undefined;
     }
 
     let resource;
     try {
-      resource = await fetchDataSourceResource(connection);
+      resource = await fetchDataSourceResource(groupVersion, uid);
     } catch (error) {
       logDataSourceInstanceError(MT_SETTINGS_FETCH_FAILED, error, {
         uid,
@@ -95,7 +108,7 @@ export class MTDataSource implements DataSourceCacheSource {
       return undefined;
     }
 
-    const { settings, isDirectAccess } = toInstanceSettings(resource, item, connection);
+    const { settings, isDirectAccess } = toInstanceSettings(resource, item, connection, groupVersion.version);
     if (isDirectAccess && !this.loggedDirectAccess.has(uid)) {
       this.loggedDirectAccess.add(uid);
       logDataSourceWarning(DIRECT_ACCESS_UNSUPPORTED_WARNING, { uid, type: settings.type });
@@ -127,15 +140,30 @@ export class MTDataSource implements DataSourceCacheSource {
   private async fetchList(generation: number): Promise<ListFetchResult> {
     const isCurrent = () => generation === this.listGeneration;
     try {
-      const list = await fetchConnections({ requestId: this.listKey, isCurrent });
+      // Every server with the MT APIs serves this group, so a missing group means discovery could
+      // not answer. Only then is a missing data source group not proof that it isn't served.
+      const connectionsVersion = await resolveConnectionsApiVersion();
+      if (!connectionsVersion && !this.loggedDiscoveryUnknown) {
+        this.loggedDiscoveryUnknown = true;
+        logDataSourceWarning(MT_API_DISCOVERY_UNKNOWN_WARNING, { group: CONNECTIONS_GROUP });
+      }
+      const list = await fetchConnections(connectionsVersion ?? LEGACY_MT_API_VERSION, {
+        requestId: this.listKey,
+        isCurrent,
+      });
       if (!list) {
         return { status: 'superseded' };
       }
       const metas = await getDatasourcePluginMetas();
+      const connections = list.items ?? [];
+      const groupsByUid = getDataSourceGroupsByUid(connections, metas);
+      // Discovery doesn't cache an answer it couldn't give, so asking again in this fill would only repeat its timeouts.
+      const resolveVersion = connectionsVersion ? resolveDataSourceApiVersion : async () => LEGACY_MT_API_VERSION;
+      const versionsByUid = await resolveVersionsByUid(groupsByUid, resolveVersion);
       if (!isCurrent()) {
         return { status: 'superseded' };
       }
-      return { status: 'done', snapshot: this.buildSnapshot(list.items ?? [], metas) };
+      return { status: 'done', snapshot: this.buildSnapshot(connections, metas, groupsByUid, versionsByUid) };
     } catch (error) {
       // A newer fetch cancels this one's request, so a failure of a replaced fetch is expected.
       return isCurrent() ? { status: 'failed', error } : { status: 'superseded' };
@@ -147,8 +175,37 @@ export class MTDataSource implements DataSourceCacheSource {
     }
   }
 
-  private buildSnapshot(latest: DataSourceConnection[], metas: DataSourcePluginMeta[]): DataSourceListSnapshot {
-    const { snapshot, droppedTypes } = toListSnapshot(latest, metas);
+  private buildSnapshot(
+    latest: DataSourceConnection[],
+    metas: DataSourcePluginMeta[],
+    groupsByUid: Map<string, string>,
+    versionsByUid: Map<string, string | undefined>
+  ): DataSourceListSnapshot {
+    // Dropped before the join, as orphans are, so one can't become the default. No group means no plugin,
+    // which the join drops and logs.
+    const unservedGroups = new Set<string>();
+    const groupVersionsByUid = new Map<string, DataSourceGroupVersion>();
+    const served = latest.filter((connection) => {
+      const group = groupsByUid.get(connection.name);
+      if (group === undefined) {
+        return true;
+      }
+      const version = versionsByUid.get(connection.name);
+      if (version === undefined) {
+        unservedGroups.add(group);
+        return false;
+      }
+      groupVersionsByUid.set(connection.name, { group, version });
+      return true;
+    });
+    if (unservedGroups.size > 0) {
+      logDataSourceWarning(MT_GROUP_NOT_SERVED_DROPPED_WARNING, {
+        count: String(latest.length - served.length),
+        groups: Array.from(unservedGroups).slice(0, MAX_LOGGED_TYPES).join(','),
+      });
+    }
+
+    const { snapshot, droppedTypes } = toListSnapshot(served, metas);
 
     if (droppedTypes.length > 0) {
       logDataSourceWarning(MISSING_PLUGIN_DROPPED_WARNING, {
@@ -157,8 +214,21 @@ export class MTDataSource implements DataSourceCacheSource {
       });
     }
 
-    this.connectionsByUid = new Map(latest.map((connection) => [connection.name, connection]));
+    this.connectionsByUid = new Map(served.map((connection) => [connection.name, connection]));
+    this.groupVersionsByUid = groupVersionsByUid;
     this.itemsByUid = new Map(snapshot.items.map((item) => [item.uid, item]));
     return snapshot;
   }
+}
+
+// Resolved once per fill and reused by the settings loads, which would otherwise ask discovery per uid.
+// Concurrent, so the groups share one discovery request.
+async function resolveVersionsByUid(
+  groupsByUid: Map<string, string>,
+  resolveVersion: (group: string) => Promise<string | undefined>
+): Promise<Map<string, string | undefined>> {
+  const groups = Array.from(new Set(groupsByUid.values()));
+  const versions = await Promise.all(groups.map(resolveVersion));
+  const versionsByGroup = new Map(groups.map((group, index) => [group, versions[index]]));
+  return new Map(Array.from(groupsByUid, ([uid, group]) => [uid, versionsByGroup.get(group)]));
 }

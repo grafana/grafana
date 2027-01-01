@@ -1,11 +1,12 @@
-import { renderHook } from '@testing-library/react';
-import { Observable } from 'rxjs';
+import { act, renderHook } from '@testing-library/react';
+import { Observable, of, Subject } from 'rxjs';
 
 import { type DataFrame, transformDataFrame } from '@grafana/data';
 import { DataTopic } from '@grafana/schema';
 
 import { makeFrames, makeTransformation } from './testUtils';
 import { usePreviousTransformationOutput } from './usePreviousTransformationOutput';
+import { NO_CONFIGS } from './useTransformedFrames';
 
 jest.mock('@grafana/data', () => ({
   ...jest.requireActual('@grafana/data'),
@@ -40,6 +41,7 @@ describe('usePreviousTransformationOutput', () => {
       usePreviousTransformationOutput({
         selectedTransformation: transformations[0],
         transformations,
+        systemTransformations: NO_CONFIGS,
         queryData,
       })
     );
@@ -48,7 +50,7 @@ describe('usePreviousTransformationOutput', () => {
     expect(mockTransformDataFrame).not.toHaveBeenCalled();
   });
 
-  it('runs every transformation preceding the selected one', () => {
+  it('runs every user transformation preceding the selected one', () => {
     const transformations = [
       makeTransformation('joinByField'),
       makeTransformation('organize'),
@@ -59,6 +61,7 @@ describe('usePreviousTransformationOutput', () => {
       usePreviousTransformationOutput({
         selectedTransformation: transformations[2],
         transformations,
+        systemTransformations: NO_CONFIGS,
         queryData,
       })
     );
@@ -83,6 +86,7 @@ describe('usePreviousTransformationOutput', () => {
       usePreviousTransformationOutput({
         selectedTransformation: transformations[0],
         transformations,
+        systemTransformations: NO_CONFIGS,
         queryData: returnedFrames,
         queryTargets,
       })
@@ -94,6 +98,63 @@ describe('usePreviousTransformationOutput', () => {
       { refId: 'A', name: 'A-series', fields: [], length: 0 },
       { refId: 'B', fields: [], length: 0 },
     ]);
+  });
+
+  it('does not add back a query whose frames an earlier transformation consumed', () => {
+    const transformations = [makeTransformation('organize')];
+    const returnedFrames: DataFrame[] = [
+      { refId: 'A', fields: [], length: 0 },
+      { refId: 'B', fields: [], length: 0 },
+    ];
+    const combined: DataFrame[] = [{ refId: 'C', fields: [], length: 0 }];
+    const queryTargets = [{ refId: 'A' }, { refId: 'B' }, { refId: 'missing' }];
+    const systemTransformations = [jest.fn()];
+    mockTransformDataFrame.mockReturnValue(of(combined));
+
+    const { result } = renderHook(() =>
+      usePreviousTransformationOutput({
+        selectedTransformation: transformations[0],
+        transformations,
+        systemTransformations,
+        queryData: returnedFrames,
+        queryTargets,
+      })
+    );
+
+    // A and B are gone by this stage, so a filter on either matches nothing.
+    expect(result.current.map(({ refId }) => refId)).toEqual(['C', 'missing']);
+  });
+
+  it('keeps offering a query that starts returning until the replay has caught up', () => {
+    const transformations = [makeTransformation('organize')];
+    const systemTransformations = [jest.fn()];
+    const queryTargets = [{ refId: 'A' }, { refId: 'B' }];
+    const frame = (refId: string): DataFrame => ({ refId, fields: [], length: 0 });
+    const replay = new Subject<DataFrame[]>();
+    mockTransformDataFrame.mockReturnValue(replay);
+
+    const { result, rerender } = renderHook(
+      ({ queryData }: { queryData: DataFrame[] }) =>
+        usePreviousTransformationOutput({
+          selectedTransformation: transformations[0],
+          transformations,
+          systemTransformations,
+          queryData,
+          queryTargets,
+        }),
+      { initialProps: { queryData: [frame('A')] } }
+    );
+    const refIds = () => result.current.map(({ refId }) => refId);
+
+    act(() => replay.next([frame('A')]));
+    expect(refIds()).toEqual(['A', 'B']);
+
+    // B has returned, but the output shown is still the one from before it did.
+    rerender({ queryData: [frame('A'), frame('B')] });
+    expect(refIds()).toEqual(['A', 'B']);
+
+    act(() => replay.next([frame('C')]));
+    expect(refIds()).toEqual(['C']);
   });
 
   it('replays only annotation-topic transformations and adds no requested refIds ahead of an annotation-topic one', () => {
@@ -109,6 +170,7 @@ describe('usePreviousTransformationOutput', () => {
       usePreviousTransformationOutput({
         selectedTransformation: transformations[2],
         transformations,
+        systemTransformations: NO_CONFIGS,
         queryData,
         queryTargets,
       })
@@ -131,12 +193,37 @@ describe('usePreviousTransformationOutput', () => {
       usePreviousTransformationOutput({
         selectedTransformation: makeTransformation('removed'),
         transformations,
+        systemTransformations: NO_CONFIGS,
         queryData,
       })
     );
 
     expect(result.current).toEqual([]);
     expect(mockTransformDataFrame).not.toHaveBeenCalled();
+  });
+
+  it('runs the plugin-registered transformations ahead of the preceding user ones', () => {
+    // The filter matcher runs against the frames the pipeline actually produces. These run ahead of
+    // every user transformation, so a picker built without them lists frames that no longer exist by
+    // the time the filter is applied. Which configs precede which is `precedingTransformations`'
+    // own concern; this only pins that they reach it.
+    const systemTransformations = [jest.fn()];
+    const transformations = [makeTransformation('joinByField'), makeTransformation('organize')];
+
+    renderHook(() =>
+      usePreviousTransformationOutput({
+        selectedTransformation: transformations[1],
+        transformations,
+        systemTransformations,
+        queryData,
+      })
+    );
+
+    expect(mockTransformDataFrame).toHaveBeenCalledWith(
+      [...systemTransformations, transformations[0].transformConfig],
+      queryData,
+      expect.any(Object)
+    );
   });
 
   it('cleans up the subscription when the component unmounts', () => {
@@ -154,6 +241,7 @@ describe('usePreviousTransformationOutput', () => {
       usePreviousTransformationOutput({
         selectedTransformation: transformations[1],
         transformations,
+        systemTransformations: NO_CONFIGS,
         queryData,
       })
     );

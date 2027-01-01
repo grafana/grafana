@@ -280,6 +280,12 @@ func TestIntegrationLegacySupport(t *testing.T) {
 						}
 						_, err := clientV0.Resource.Create(ctx, obj, metav1.CreateOptions{})
 						require.ErrorContains(t, err, tc.expect)
+
+						existing, err := clientV0.Resource.Get(ctx, "test-v0", metav1.GetOptions{})
+						require.NoError(t, err)
+						existing.Object["spec"] = tc.input
+						_, err = clientV0.Resource.Update(ctx, existing, metav1.UpdateOptions{})
+						require.ErrorContains(t, err, tc.expect)
 					})
 				}
 			})

@@ -3,6 +3,7 @@ package folders
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -546,9 +547,7 @@ func (b *FolderAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefinitions 
 	// Folder v1beta1 aliases v1; only the pending resource has separate alpha definitions.
 	return func(ref common.ReferenceCallback) map[string]common.OpenAPIDefinition {
 		definitions := foldersv1.GetOpenAPIDefinitions(ref)
-		for name, definition := range foldersv1alpha1.GetOpenAPIDefinitions(ref) {
-			definitions[name] = definition
-		}
+		maps.Copy(definitions, foldersv1alpha1.GetOpenAPIDefinitions(ref))
 		return definitions
 	}
 }
@@ -585,6 +584,7 @@ func (b *FolderAPIBuilder) Mutate(ctx context.Context, a admission.Attributes, _
 		}
 		f.Spec.Title = strings.Trim(f.Spec.Title, " ")
 		if verb == admission.Create {
+			serverOwnTerminatingLabel(f, nil)
 			applyCascadeDeleteFinalizerOnCreate(f, folderAsyncCascadeDeleteEnabled(ctx))
 			return nil
 		}
@@ -593,6 +593,7 @@ func (b *FolderAPIBuilder) Mutate(ctx context.Context, a admission.Attributes, _
 			return fmt.Errorf("old obj is not folders.Folder")
 		}
 		preserveCascadeDeleteFinalizerOnUpdate(f, old)
+		serverOwnTerminatingLabel(f, old)
 		return nil
 	}
 	return nil

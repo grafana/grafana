@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
-import { getTreeItemElementId } from './ScopesTreeItem';
-import { isNodeExpandable, isNodeSelectable } from './scopesTreeUtils';
+import { getTreeItemElementId, isNodeExpandable, isNodeSelectable } from './scopesTreeUtils';
 import { type NodesMap, type SelectedScope, type TreeNode } from './types';
 import { KeyboardAction, useKeyboardInteraction } from './useKeyboardInteractions';
 import { useScopeActions } from './useScopeActions';

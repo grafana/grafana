@@ -1,9 +1,12 @@
-import { render, screen, testWithFeatureToggles, userEvent, waitFor } from 'test/test-utils';
+import { act, render, screen, testWithFeatureToggles, userEvent, waitFor } from 'test/test-utils';
 import { byLabelText, byRole } from 'testing-library-selector';
 
 import { useAssistant } from '@grafana/assistant';
+import { type GrafanaConfig, PluginExtensionTypes, locationUtil } from '@grafana/data';
 import { GrafanaEdition } from '@grafana/data/internal';
-import { config, setPluginLinksHook } from '@grafana/runtime';
+import { type UsePluginLinksResult, config, setPluginLinksHook } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import AlertRuleMenu from 'app/features/alerting/unified/components/rule-viewer/AlertRuleMenu';
 import { mockFolderApi, setupMswServer } from 'app/features/alerting/unified/mockApi';
 import {
@@ -91,10 +94,8 @@ jest.mock('../../hooks/ruleGroup/usePauseAlertRule', () => ({
 
 const server = setupMswServer();
 
-const mockPluginLinksHook = jest.fn(() => ({
-  links: [],
-  isLoading: false,
-}));
+const noPluginLinks = (): UsePluginLinksResult => ({ links: [], isLoading: false });
+const mockPluginLinksHook = jest.fn(noPluginLinks);
 setPluginLinksHook(mockPluginLinksHook);
 
 setupDataSources();
@@ -120,6 +121,14 @@ const ui = {
     analyzeRule: byRole('menuitem', { name: /Analyze rule/i }),
   },
 };
+
+function setAppSubUrl(appSubUrl: string) {
+  locationUtil.initialize({
+    config: { appSubUrl } as GrafanaConfig,
+    getVariablesUrlParams: jest.fn(),
+    getTimeRangeForUrl: jest.fn(),
+  });
+}
 
 const getMenuContents = async () => {
   await screen.findByRole('menu');
@@ -148,6 +157,17 @@ const createDefaultRuleSetup = () => {
 
   return { mockRule, identifier, groupIdentifier };
 };
+
+// useEnrichmentAbility reads the alertEnrichment flag from OpenFeature, not from config.featureToggles
+function enableEnrichmentFlag() {
+  beforeEach(() => setTestFlags({ [FlagKeys.AlertEnrichment]: true }));
+  // The reset fires OpenFeature events while components are still mounted, so it needs act.
+  afterEach(async () => {
+    await act(async () => {
+      setTestFlags();
+    });
+  });
+}
 
 describe('AlertRuleMenu', () => {
   const originalBuildInfo = config.buildInfo;
@@ -973,6 +993,7 @@ describe('AlertRuleMenu', () => {
       testWithFeatureToggles({
         enable: ['alertEnrichment', 'alertingEnrichmentPerRule'],
       });
+      enableEnrichmentFlag();
 
       it('calls handleManageEnrichments when Manage enrichments menu item is clicked', async () => {
         // Both toggles need to be enabled: alertEnrichment for the hook, alertingEnrichmentPerRule for the component
@@ -1265,6 +1286,7 @@ describe('AlertRuleMenu', () => {
         testWithFeatureToggles({
           enable: ['alertEnrichment', 'alertingEnrichmentPerRule'],
         });
+        enableEnrichmentFlag();
 
         it('shows Manage enrichments when feature flag is enabled and all conditions are met', async () => {
           // Both toggles need to be enabled: alertEnrichment for the hook, alertingEnrichmentPerRule for the component
@@ -1296,6 +1318,7 @@ describe('AlertRuleMenu', () => {
         testWithFeatureToggles({
           enable: ['alertEnrichment', 'alertingEnrichmentPerRule'],
         });
+        enableEnrichmentFlag();
 
         it('hides Manage enrichments when enrichment ability is not allowed', async () => {
           // Enable both toggles to ensure we're testing the permission check, not the toggles
@@ -1589,12 +1612,59 @@ describe('AlertRuleMenu', () => {
     });
   });
 
+  describe('Plugin actions', () => {
+    afterEach(() => {
+      mockPluginLinksHook.mockImplementation(noPluginLinks);
+      setAppSubUrl('');
+    });
+
+    it.each(['', '/grafana'])(
+      'links a plugin action that only has a path to that path under app subpath "%s"',
+      async (appSubUrl) => {
+        setAppSubUrl(appSubUrl);
+        mockPluginLinksHook.mockReturnValue({
+          links: [
+            {
+              id: 'slo-dashboard',
+              pluginId: 'grafana-slo-app',
+              title: 'SLO Dashboard',
+              description: '',
+              type: PluginExtensionTypes.link,
+              path: '/d/slo',
+            },
+          ],
+          isLoading: false,
+        });
+        const { identifier, groupIdentifier } = createDefaultRuleSetup();
+        const promRule = mockPromAlertingRule({ labels: { __grafana_origin: 'plugin/grafana-slo-app' } });
+
+        render(
+          <AlertRuleMenu
+            promRule={promRule}
+            identifier={identifier}
+            groupIdentifier={groupIdentifier}
+            handleSilence={handleSilence}
+            handleDelete={handleDelete}
+            handleDuplicateRule={handleDuplicateRule}
+          />
+        );
+        await openMenu();
+
+        expect(await screen.findByRole('menuitem', { name: 'SLO Dashboard' })).toHaveAttribute(
+          'href',
+          `${appSubUrl}/d/slo`
+        );
+      }
+    );
+  });
+
   describe('Edge Cases', () => {
     describe('Missing Data', () => {
       describe('with enrichment feature flags enabled', () => {
         testWithFeatureToggles({
           enable: ['alertEnrichment', 'alertingEnrichmentPerRule'],
         });
+        enableEnrichmentFlag();
 
         it('hides Manage enrichments when ruleUid is missing even if all other conditions are met', async () => {
           grantUserPermissions([AccessControlAction.AlertingEnrichmentsRead]);

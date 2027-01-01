@@ -46,7 +46,7 @@ func TestSubresourceHandler(t *testing.T) {
 		}), nil, nil, Options{}, nil, nil)
 	require.NoError(t, err)
 	b.getter = func(context.Context, schema.GroupVersionResource, string) (runtime.Object, error) {
-		return &apppluginV0.Settings{Spec: apppluginV0.SettingsSpec{Enabled: true}}, nil
+		return &apppluginV0.Settings{}, nil
 	}
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	handler := b.SubresourceHandler(next)

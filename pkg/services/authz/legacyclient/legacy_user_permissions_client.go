@@ -20,6 +20,13 @@ type LegacyUserPermissionsClient interface {
 	LegacySearchUsersPermissions(ctx context.Context, caller types.AuthInfo, req LegacySearchUsersPermissionsRequest) (LegacySearchUsersPermissionsResponse, error)
 }
 
+// RemoteLegacyUserPermissionsClientSetter accepts the remote enumeration client.
+// The AuthZ client constructor creates the remote connection after Wire has
+// constructed Access Control, so the client cannot be a constructor argument.
+type RemoteLegacyUserPermissionsClientSetter interface {
+	SetRemoteLegacyUserPermissionsClient(remote LegacyUserPermissionsClient) error
+}
+
 // LegacyPermissionIdentity contains assertions from trusted Grafana
 // authentication code, not user-supplied identity overrides. The embedded server
 // must validate the caller, instance namespace and scope before using them.

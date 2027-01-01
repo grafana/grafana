@@ -2,6 +2,7 @@ package provisioning
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -329,9 +330,7 @@ func newClientsConfig(t *testing.T, signerURL string, operator map[string]string
 		"grpc_client_authentication": {"token": "operator-token", "token_exchange_url": signerURL},
 		"operator":                   {"dashboards_server_url": "https://dashboards.invalid", "folders_server_url": "https://folders.invalid"},
 	}
-	for k, v := range operator {
-		sections["operator"][k] = v
-	}
+	maps.Copy(sections["operator"], operator)
 	for section, keys := range sections {
 		for k, v := range keys {
 			_, err := cfg.Raw.Section(section).NewKey(k, v)

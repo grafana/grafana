@@ -22,7 +22,7 @@ import {
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { isVanillaPrometheusAlertManagerDataSource } from '../../../utils/datasource';
+import { useVanillaPrometheusAlertmanagerNames } from '../../../hooks/useVanillaPrometheusAlertmanagers';
 import {
   AlertmanagerDataSourceOption,
   useAlertmanagerDataSourceOptions,
@@ -37,7 +37,7 @@ import { TemplateFilesField } from './TemplateFilesField';
 import { YamlFileDropzone, getYamlFileDescription } from './YamlFileDropzone';
 import { useAutoSyncPrediction } from './useAutoSyncPrediction';
 import { useStep1Form } from './useStep1Form';
-import { isStep1Valid } from './utils';
+import { STEP1_FIELDS, isStep1Valid, pickStep1Values } from './utils';
 
 /** Whether the Auto-sync checkbox may be offered: requires the sync toggle and Org Admin. */
 function isAutoSyncSegmentEnabled(): boolean {
@@ -258,31 +258,17 @@ export function Step1Content({ canImport, dryRunState, dryRunResult }: Step1Cont
 export function useStep1Validation(canImport: boolean): boolean {
   const {
     watch,
+    getValues,
     formState: { errors },
   } = useFormContext<ImportFormValues>();
-  const [
-    notificationsSource,
-    policyTreeName,
-    notificationsDatasourceUID,
-    notificationsYamlFile,
-    notificationsTemplateFiles,
-    autoSyncNotificationsEnabled,
-    notificationsDatasourceName,
-  ] = watch([
-    'notificationsSource',
-    'policyTreeName',
-    'notificationsDatasourceUID',
-    'notificationsYamlFile',
-    'notificationsTemplateFiles',
-    'autoSyncNotificationsEnabled',
-    'notificationsDatasourceName',
-  ]);
+  watch(STEP1_FIELDS);
+  const values = pickStep1Values(getValues());
 
   // The sync fails on a taken name, so Next stays blocked until it is renamed.
   const autoSyncPrediction = useAutoSyncPrediction(
-    isAutoSyncSelected(autoSyncNotificationsEnabled ?? false, notificationsSource),
-    notificationsDatasourceUID,
-    notificationsDatasourceName
+    isAutoSyncSelected(values.autoSyncNotificationsEnabled ?? false, values.notificationsSource),
+    values.notificationsDatasourceUID,
+    values.notificationsDatasourceName
   );
 
   const hasStep1Errors =
@@ -296,14 +282,7 @@ export function useStep1Validation(canImport: boolean): boolean {
     return false;
   }
 
-  return isStep1Valid({
-    policyTreeName,
-    notificationsSource,
-    notificationsYamlFile,
-    notificationsDatasourceUID,
-    notificationsTemplateFiles,
-    autoSyncNotificationsEnabled: autoSyncNotificationsEnabled ?? false,
-  });
+  return isStep1Valid({ ...values, autoSyncNotificationsEnabled: values.autoSyncNotificationsEnabled ?? false });
 }
 
 interface AlertmanagerDataSourceSelectProps {
@@ -323,29 +302,47 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
     annotateAutoSync: shouldAnnotateAutoSync,
   });
 
+  const {
+    names: vanillaAlertmanagerNames,
+    isLoading: isLoadingAlertmanagerTypes,
+    error: alertmanagerTypesError,
+    isTypeKnown,
+  } = useVanillaPrometheusAlertmanagerNames();
+
   // A plain Prometheus Alertmanager has no config endpoint. It only shares its configuration through its
   // status page, with every credential replaced by "<secret>", so importing from it would leave contact
   // points that can't send. Its YAML file has the real values.
   const options = useMemo(
     () =>
-      alertmanagerOptions.map((option) =>
-        typeof option.label === 'string' && isVanillaPrometheusAlertManagerDataSource(option.label)
-          ? {
-              ...option,
-              isDisabled: true,
-              description: t(
-                'alerting.import-to-gma.step1.datasource-prometheus-unsupported',
-                "Doesn't share its full configuration. Upload its YAML file instead."
-              ),
-            }
-          : option
-      ),
-    [alertmanagerOptions]
+      alertmanagerOptions.map((option) => {
+        // Without its type, a Prometheus option looks supported, so it cannot be selected.
+        if (typeof option.label !== 'string' || !isTypeKnown(option.label)) {
+          return { ...option, isDisabled: true };
+        }
+        if (vanillaAlertmanagerNames.has(option.label)) {
+          return {
+            ...option,
+            isDisabled: true,
+            description: t(
+              'alerting.import-to-gma.step1.datasource-prometheus-unsupported',
+              "Doesn't share its full configuration. Upload its YAML file instead."
+            ),
+          };
+        }
+        return option;
+      }),
+    [alertmanagerOptions, isTypeKnown, vanillaAlertmanagerNames]
   );
 
   return (
     <DataSourceSelectField
       options={options}
+      isLoading={isLoadingAlertmanagerTypes}
+      loadError={
+        alertmanagerTypesError
+          ? t('alerting.import-to-gma.step1.datasource-types-error', 'Failed to load the Alertmanager data sources')
+          : undefined
+      }
       noOptionsMessage={t('alerting.import-to-gma.step1.no-datasources', 'No Alertmanager data sources found')}
     />
   );
@@ -354,10 +351,13 @@ function AlertmanagerDataSourceSelect({ autoSyncEligibleAlertmanagers }: Alertma
 interface DataSourceSelectFieldProps {
   options: Array<SelectableValue<string>>;
   noOptionsMessage: string;
+  isLoading: boolean;
+  /** Shown on the field when the options cannot be checked. */
+  loadError?: string;
 }
 
 /** Select + autofill logic for the Alertmanager data source picker. */
-function DataSourceSelectField({ options, noOptionsMessage }: DataSourceSelectFieldProps) {
+function DataSourceSelectField({ options, noOptionsMessage, isLoading, loadError }: DataSourceSelectFieldProps) {
   const {
     control,
     setValue,
@@ -390,8 +390,8 @@ function DataSourceSelectField({ options, noOptionsMessage }: DataSourceSelectFi
   return (
     <Field
       label={t('alerting.import-to-gma.step1.datasource', 'Alertmanager data source')}
-      invalid={!!errors.notificationsDatasourceUID}
-      error={errors.notificationsDatasourceUID?.message}
+      invalid={!!loadError || !!errors.notificationsDatasourceUID}
+      error={loadError ?? errors.notificationsDatasourceUID?.message}
       noMargin
       data-testid={selectors.pages.Alerting.ImportToGMA.alertmanagerDataSourceField}
     >
@@ -400,6 +400,7 @@ function DataSourceSelectField({ options, noOptionsMessage }: DataSourceSelectFi
           <Select
             {...field}
             options={options}
+            isLoading={isLoading}
             onChange={(selected) => (selected?.value ? handleSelect(selected.value, onChange) : handleClear(onChange))}
             isClearable
             placeholder={t('alerting.import-to-gma.step1.select-datasource', 'Select data source')}

@@ -7,6 +7,7 @@ import { useTheme2 } from '@grafana/ui';
 import { useQueryLibraryContext } from 'app/features/explore/QueryLibrary/QueryLibraryContext';
 import { type ExpressionQuery } from 'app/features/expressions/types';
 
+import { NO_SYSTEM_TRANSFORMATIONS, getPluginTransformations } from '../../../scene/systemTransformations';
 import { getQueryRunnerFor } from '../../../utils/getQueryRunnerFor';
 import { type PanelDataPaneNext } from '../PanelDataPaneNext';
 import { getQueryEditorTypeConfig } from '../constants';
@@ -299,12 +300,20 @@ export function QueryEditorContextWrapper({
     [queryRunnerState?.queries, queryRunnerState?.data, queryError]
   );
 
+  const resolvedTransformations = dataTransformer?.getResolvedSystemTransformations();
+  const systemTransformations = useMemo(
+    () =>
+      resolvedTransformations ? getPluginTransformations(panel, resolvedTransformations) : NO_SYSTEM_TRANSFORMATIONS,
+    [panel, resolvedTransformations]
+  );
+
   const panelState = useMemo(() => {
     return {
       panel,
       transformations,
+      systemTransformations,
     };
-  }, [panel, transformations]);
+  }, [panel, transformations, systemTransformations]);
 
   const typeConfig = useMemo(() => getQueryEditorTypeConfig(theme), [theme]);
 
@@ -444,6 +453,7 @@ export function QueryEditorContextWrapper({
         // Keep selection stable when a query is renamed so the editor stays open.
         trackQueryRename(originalRefId, updatedQuery.refId);
       },
+      replaceQuery: dataPane.replaceQuery,
       addQuery: dataPane.addQuery,
       deleteQuery: (refId: string) => {
         dataPane.deleteQuery(refId);

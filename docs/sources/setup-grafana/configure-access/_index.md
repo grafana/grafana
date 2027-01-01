@@ -17,6 +17,10 @@ keywords:
 
 This section describes the decisions you should make when using an Identity and Access Management (IAM) provider to manage access to Grafana. IAM ensures that users have secure access to sensitive data and [other resources](../../administration/data-source-management/), simplifying user management and authentication.
 
+{{< admonition type="note" >}}
+If you use Grafana Cloud, refer to [Plan access management for Grafana Cloud](https://grafana.com/docs/grafana-cloud/platform/security-and-account-management/security-and-access/authentication-and-permissions/plan-access-management/). It explains how Cloud Portal roles, RBAC, service accounts, access policies, and label-based access control relate to each other, and helps you choose a setup for your identity provider.
+{{< /admonition >}}
+
 ## Benefits of integrating with an IAM provider
 
 Integrating with an IAM provider provides the following benefits:

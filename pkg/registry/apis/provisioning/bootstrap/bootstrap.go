@@ -75,7 +75,7 @@ func Reconcile(ctx context.Context, repos Repositories, cfg Config) error {
 	}
 
 	var err error
-	for attempt := 0; attempt < updateAttempts; attempt++ {
+	for range updateAttempts {
 		if err = step(ctx, repos, cfg); !apierrors.IsConflict(err) {
 			return err
 		}
