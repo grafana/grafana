@@ -6,7 +6,13 @@ import {
   TIME_SERIES_VALUE_FIELD_NAME,
 } from '../types/dataFrame';
 
-import { cacheFieldUniqueIds, getFieldDisplayName, getFieldUniqueId, getFrameDisplayName } from './fieldState';
+import {
+  cacheFieldDisplayNames,
+  cacheFieldUniqueIds,
+  getFieldDisplayName,
+  getFieldUniqueId,
+  getFrameDisplayName,
+} from './fieldState';
 
 interface TitleScenario {
   frames: DataFrame[];
@@ -388,6 +394,32 @@ describe('Check field state calculations (displayName and id)', () => {
       fieldIndex: 1,
     });
     expect(title).toEqual('line {host="ec2-13-53-116-156.eu-north-1.compute.amazonaws.com", region="eu-north1"}');
+  });
+});
+
+describe('cacheFieldDisplayNames', () => {
+  it('caches child display names after a missing nested cell', () => {
+    const child = toDataFrame({ fields: [{ name: 'Temperature', values: [20] }] });
+    const frame = toDataFrame({
+      fields: [{ name: 'rows', type: FieldType.nestedFrames, values: [undefined, [child]] }],
+    });
+
+    cacheFieldDisplayNames([frame]);
+
+    expect(child.fields[0].state?.displayName).toBe('Temperature');
+  });
+
+  it('ignores invalid entries when caching display names for sibling frames', () => {
+    const first = toDataFrame({ name: 'A', fields: [{ name: 'Temperature', values: [20] }] });
+    const second = toDataFrame({ name: 'B', fields: [{ name: 'Temperature', values: [21] }] });
+    const frame = toDataFrame({
+      fields: [{ name: 'rows', type: FieldType.nestedFrames, values: [[first, undefined, null, second]] }],
+    });
+
+    cacheFieldDisplayNames([frame]);
+
+    expect(first.fields[0].state?.displayName).toBe('A Temperature');
+    expect(second.fields[0].state?.displayName).toBe('B Temperature');
   });
 });
 

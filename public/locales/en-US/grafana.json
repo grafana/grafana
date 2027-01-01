@@ -11799,6 +11799,7 @@
       "inspect-drawer-title": "Inspect value",
       "loading": "Loading table",
       "nested-table": {
+        "column-mismatch": "This nested table is missing columns.",
         "expander-column-name": "Expand nested rows",
         "no-data": "No data"
       },

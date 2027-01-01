@@ -56,7 +56,11 @@ export function cacheFieldDisplayNames(frames: DataFrame[]) {
     frame.fields.forEach((field) => {
       getFieldDisplayName(field, frame, frames);
       if (field.type === FieldType.nestedFrames) {
-        field.values.forEach(cacheFieldDisplayNames);
+        field.values.forEach((children: DataFrame[] | undefined) => {
+          if (children?.length) {
+            cacheFieldDisplayNames(children.findIndex((child) => !child) === -1 ? children : children.filter(Boolean));
+          }
+        });
       }
     });
   });

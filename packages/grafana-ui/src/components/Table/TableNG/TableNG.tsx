@@ -108,7 +108,7 @@ export function TableNG({ ref, ...props }: TableNGProps) {
       // frame's filters resolve by name and labels alone.
       const unfilterable = (index: number) =>
         duplicateNames.has(names[index]) || (nested && duplicateIdentities.has(identities[index]));
-      const prepareChild = (child: DataFrame) => prepare(child, true);
+      const prepareChild = (child: DataFrame | undefined) => (child ? prepare(child, true) : undefined);
       if (!props.rowTransformationsEnabled) {
         const fields = frame.fields.map((field, index) => {
           const ambiguous = unfilterable(index);

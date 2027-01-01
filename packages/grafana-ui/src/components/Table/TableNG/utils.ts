@@ -565,6 +565,10 @@ export function getRowHeight(
 
     for (const fieldIdx of fieldIdxs) {
       const field = fields[fieldIdx];
+      // Nested rows can have fewer visible fields than the frame used to build the measurers.
+      if (!field) {
+        continue;
+      }
       const displayName = getDisplayName(field);
       // special case: for the header, provide `-1` as the row index.
       const cellValueRaw = row.__index === -1 ? displayName : row[displayName];
@@ -896,7 +900,7 @@ export interface ApplyFilterResult {
 // Row metadata keys that must never be shadowed by a same-named data column when
 // building rows via prototype getters (a column named e.g. "__index" would otherwise
 // override the metadata that every cell lookup depends on).
-const RESERVED_ROW_KEYS = new Set(['__depth', '__index', '__parentIndex']);
+export const RESERVED_ROW_KEYS = new Set(['__depth', '__index', '__parentIndex']);
 
 /**
  * @internal
@@ -1125,12 +1129,16 @@ export const getDisplayName = (field: Field): string => {
  */
 export const predicateByName = (name: string) => (f: Field) => f.name === name || getDisplayName(f) === name;
 
+export function isVisibleField(field: Field): boolean {
+  return field.type !== FieldType.nestedFrames && field.config.custom?.hideFrom?.viz !== true;
+}
+
 /**
  * @internal
  * returns only fields that are not nested tables and not explicitly hidden
  */
 export function getVisibleFields(fields: Field[]): Field[] {
-  return fields.filter((field) => field.type !== FieldType.nestedFrames && field.config.custom?.hideFrom?.viz !== true);
+  return fields.filter(isVisibleField);
 }
 
 /** Reorders fields by display name and appends unmentioned fields. @internal */

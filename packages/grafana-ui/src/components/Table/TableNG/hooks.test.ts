@@ -7,8 +7,9 @@ import { type DataGridHandle } from '@grafana/react-data-grid';
 import { TableCellDisplayMode } from '@grafana/schema';
 
 import { TableFilterProvider, useTableFilters } from './TableFilterContext';
-import { NESTED_TABLE_VERTICAL_PADDING, REFRESHED_NESTED_TABLE_VERTICAL_PADDING, TABLE } from './constants';
+import { COLUMN, NESTED_TABLE_VERTICAL_PADDING, REFRESHED_NESTED_TABLE_VERTICAL_PADDING, TABLE } from './constants';
 import {
+  createNestedLayoutGetter,
   useFilteredRows,
   useNestedColWidths,
   useNotifyDisplayedRowIndices,
@@ -993,7 +994,7 @@ describe('TableNG hooks', () => {
         useNestedRows(
           parentRows,
           frame.fields[1].values.map((v) => v[0]),
-          true,
+          frame.fields[1].values[0][0],
           'nested',
           []
         )
@@ -1011,6 +1012,27 @@ describe('TableNG hooks', () => {
       expect(result.current[0].raw[2].active).toBe(true);
     });
 
+    it.each([
+      { lastColumn: '__index', values: ['Alice'] },
+      { lastColumn: 'age', values: [] },
+    ])('allows a shorter frame when no row getter needs $lastColumn', ({ lastColumn, values }) => {
+      const reference = createDataFrame({
+        fields: [
+          { name: 'name', type: FieldType.string, values: ['Bob'] },
+          { name: lastColumn, type: FieldType.number, values: [1] },
+        ],
+      });
+      const nested = createDataFrame({ fields: [{ name: 'name', type: FieldType.string, values }] });
+      const parent = createDataFrame({
+        fields: [{ name: 'nested', type: FieldType.nestedFrames, values: [[nested]] }],
+      });
+      const rows = compileFrameToRecords(['nested'], 'nested')(parent);
+      const { result } = renderHook(() => useNestedRows(rows, [nested], reference, 'nested', []));
+
+      expect(result.current[0].hasColumnMismatch).toBeFalsy();
+      expect(result.current[0].final.map((row) => row.name)).toEqual(values);
+    });
+
     it('should apply sorting and filtering', () => {
       const { fields } = setupData();
       const frame = createDataFrame({
@@ -1026,9 +1048,10 @@ describe('TableNG hooks', () => {
       );
 
       const props = { data: frame, width: 500, height: 300 };
+      const nestedData = frame.fields[1].values[0];
       const { result } = renderHook(
         () => ({
-          nested: useNestedRows(frameToRecords(frame), frame.fields[1].values[0], true, 'nested', [
+          nested: useNestedRows(frameToRecords(frame), nestedData, nestedData[0], 'nested', [
             { columnKey: 'age', direction: 'ASC' },
           ]),
           view: useTableFilters(),
@@ -1752,7 +1775,75 @@ describe('TableNG hooks', () => {
         );
       });
 
-      it('handles wrapped text in nested frames', () => {
+      it.each([
+        { schema: 'reordered', widths: [180, 90], textWidth: 180 },
+        { schema: 'extra', widths: [90, 180, 120], textWidth: 120 },
+        { schema: 'hidden', widths: [180], textWidth: 180 },
+        { schema: 'wrap only', widths: [90, 180], textWidth: 180 },
+      ])('uses the $schema child layout for both row and expanded heights', ({ schema, widths, textWidth }) => {
+        const field = (name: string, custom = {}): Field => ({
+          name,
+          type: FieldType.string,
+          values: [name],
+          config: { custom },
+        });
+        const first = createDataFrame({ fields: [field('a'), field('b')] });
+        const wrapped = field('b', { wrapText: true });
+        const child = createDataFrame({
+          fields: [schema === 'hidden' ? field('a', { hideFrom: { viz: true } }) : field('a'), wrapped],
+        });
+        if (schema === 'reordered') {
+          child.fields.reverse();
+        } else if (schema === 'extra') {
+          child.fields = [...first.fields, field('extra', { wrapText: true, width: 120 })];
+        }
+
+        const measureHeight = jest.fn(() => 80);
+        const { result } = renderHook(() => {
+          const nestedRows = useNestedRows(rows, [first, child], first, 'nested', []);
+          const nestedColWidths = [90, 180];
+          const getNestedLayout = createNestedLayoutGetter(nestedRows, first.fields, nestedColWidths);
+          const height = useRowHeight({
+            fields: [],
+            columnWidths: [300],
+            defaultHeight: 40,
+            defaultNestedHeight: 40,
+            typographyCtx: { ...typographyCtx, measureHeight, estimateHeight: () => 80 },
+            hasNestedFrames: true,
+            visibleNestedRowCounts: [1, 1],
+            nestedRows,
+            nestedFields: first.fields,
+            nestedColWidths,
+            getNestedLayout,
+          });
+          if (typeof height !== 'function') {
+            throw new Error('Expected a row height function');
+          }
+          return { height, getNestedLayout, row: nestedRows[1].final[0] };
+        });
+
+        const { height, getNestedLayout, row } = result.current;
+        expect(getNestedLayout(0).fields).toBe(first.fields);
+        expect(getNestedLayout(1).widths).toEqual(widths);
+        const key = schema === 'extra' ? 'extra' : 'b';
+        expect(getNestedLayout(1).columnWidths.get(key)?.width).toBe(textWidth);
+        const expanded = height({ __index: 1, __depth: 1 });
+        const measured = height(row);
+        expect(measured).toBeGreaterThan(40);
+        expectHeightWithoutNestedTablePadding(expanded).toBe(
+          measured + 40 + (schema === 'extra' ? TABLE.SCROLLBAR_AFFORDANCE : 0)
+        );
+        expect(measureHeight).toHaveBeenCalledTimes(1);
+        expect(measureHeight).toHaveBeenCalledWith(
+          key,
+          textWidth - TABLE.CELL_PADDING * 2 - TABLE.BORDER_RIGHT,
+          expect.objectContaining({ name: key }),
+          0,
+          22
+        );
+      });
+
+      it.each(['original', 'relabeled', 'JSON'])('measures wrapped nested text with %s labels', (label) => {
         fieldsWithWrappedText[0].values[0] = 'Annie Lennox';
         const topFrame = createDataFrame({
           fields: [
@@ -1768,13 +1859,22 @@ describe('TableNG hooks', () => {
         const frameToRecords = compileFrameToRecords(topFrameFieldNames, 'nested');
         rows = frameToRecords(topFrame);
         const nestedFrame = createDataFrame({ fields: fieldsWithWrappedText });
-        const nestedFrameFieldNames = nestedFrame.fields.map((f) => f.name);
-        const nestedFrameToRecords = compileFrameToRecords(nestedFrameFieldNames, 'nested');
-        const nestedRows = nestedFrameToRecords(nestedFrame, 0);
+        if (label === 'JSON') {
+          nestedFrame.fields[0] = {
+            ...nestedFrame.fields[0],
+            type: FieldType.other,
+            values: [{ artist: 'Annie Lennox' }],
+            config: {},
+            state: { displayName: 'Metadata' },
+          };
+        } else if (label === 'relabeled') {
+          nestedFrame.fields[0] = { ...nestedFrame.fields[0], state: { displayName: 'Artist' } };
+        }
 
         const measureHeightFn = jest.fn(() => 40);
         const estimateHeightFn = jest.fn(() => 40);
         const { result } = renderHook(() => {
+          const nestedRows = useNestedRows(rows, [nestedFrame], topFrame.fields[1].values[0][0], 'nested', []);
           const rowHeight = useRowHeight({
             nestedData: [nestedFrame],
             fields: topFrame.fields,
@@ -1784,22 +1884,28 @@ describe('TableNG hooks', () => {
             typographyCtx: { ...typographyCtx, measureHeight: measureHeightFn, estimateHeight: estimateHeightFn },
             hasNestedFrames: true,
             visibleNestedRowCounts: [3],
-            nestedRows: [{ raw: nestedRows, final: nestedRows, filterResult: emptyFilterResult }],
+            nestedRows,
             nestedFields: fieldsWithWrappedText,
             nestedColWidths: [100, 100, 100],
           });
           if (typeof rowHeight !== 'function') {
             throw new Error('Expected rowHeight to be a function');
           }
-          return rowHeight;
+          if (label === 'JSON') {
+            const prepared = nestedRows[0].relabeledFields?.[0];
+            expect(prepared?.display?.(prepared.values[0]).text).toContain('Annie Lennox');
+          }
+          return () => rowHeight(nestedRows[0].final[0]);
         });
 
-        expect(result.current(nestedRows[0])).toEqual(expect.any(Number));
-
+        expect(result.current()).toEqual(expect.any(Number));
+        if (label === 'JSON') {
+          return;
+        }
         expect(measureHeightFn).toHaveBeenCalledWith(
           'Annie Lennox',
           100 - TABLE.CELL_PADDING * 2 - TABLE.BORDER_RIGHT,
-          fieldsWithWrappedText[0],
+          nestedFrame.fields[0],
           0,
           22
         );
@@ -2058,6 +2164,54 @@ describe('TableNG hooks', () => {
         values: [],
       }));
     }
+
+    it('keeps extra and renamed widths across grid updates without changing reference measurements', () => {
+      const fields = makeFields(['a', 'b']);
+      const entries = [makeFields(['a', 'b', 'extra']), makeFields(['a', 'renamed'], 0)].map((relabeledFields) => ({
+        raw: [],
+        final: [],
+        filterResult: emptyFilterResult,
+        relabeledFields,
+      }));
+      const { result } = renderHook(() => useNestedColWidths({ nestedVisibleFields: fields, availableWidth: 300 }));
+      const layout = (index: number) =>
+        createNestedLayoutGetter(
+          entries,
+          fields,
+          result.current.nestedFieldWidths,
+          result.current.nestedColWidths
+        )(index);
+      const resize = (index: number, key: string, width: number) => {
+        const previous = layout(index).columnWidths;
+        const next = new Map(previous);
+        next.set(key, { type: 'resized', width });
+        act(() => result.current.handleNestedColumnWidthsChange(next, previous));
+      };
+
+      resize(0, 'extra', 190);
+      resize(1, 'a', 125);
+      resize(0, 'b', 140);
+      expect(layout(1).widths).toEqual([125, 140]);
+      resize(1, 'renamed', 220);
+
+      expect(result.current.nestedFieldWidths).toEqual([125, 140]);
+      expect([...layout(2).columnWidths.keys()]).toEqual(['a', 'b']);
+      expect(layout(0).widths).toEqual([125, 140, 190]);
+      expect(layout(0).columnWidths.get('extra')?.width).toBe(190);
+      expect(layout(1).widths).toEqual([125, 220]);
+      expect(layout(1).columnWidths.get('renamed')?.width).toBe(220);
+    });
+
+    it('uses the larger of default and minimum width for unmatched auto columns', () => {
+      const fields = makeFields(['a']);
+      const relabeledFields = makeFields(['a', 'small', 'large']);
+      relabeledFields[1].config.custom = { minWidth: COLUMN.DEFAULT_WIDTH - 10 };
+      relabeledFields[2].config.custom = { minWidth: COLUMN.DEFAULT_WIDTH + 10 };
+      const entries = [{ raw: [], final: [], filterResult: emptyFilterResult, relabeledFields }];
+      const layout = createNestedLayoutGetter(entries, fields, [100])(0);
+
+      expect(layout.widths).toEqual([100, COLUMN.DEFAULT_WIDTH, COLUMN.DEFAULT_WIDTH + 10]);
+    });
 
     it('initializes nestedFieldWidths and nestedColWidths from schema', () => {
       const fields = makeFields(['a', 'b']);

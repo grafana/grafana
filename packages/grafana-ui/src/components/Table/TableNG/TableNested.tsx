@@ -29,6 +29,7 @@ import {
 } from './components/RowNumberColumn';
 import { COLUMN, NESTED_LAST_ROW_CLASS, TABLE } from './constants';
 import {
+  createNestedLayoutGetter,
   useColumnResize,
   useColWidths,
   useColumnWidthReset,
@@ -157,7 +158,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
   const nestedFramesFieldName = useMemo(() => getDisplayName(nestedFramesField), [nestedFramesField]);
   // New results can reuse the nested field while replacing frames inside its values buffer.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const nestedData: DataFrame[] = useMemo(() => nestedFramesField.values.map((v) => v[0]), [nestedFramesField, data]);
+  const nestedData = useMemo(() => nestedFramesField.values.map((v) => v?.[0]), [nestedFramesField, data]);
 
   const frameToRecords = useRowCompiler(data, nestedFramesFieldName);
   const rows = useMemo(() => frameToRecords(data), [frameToRecords, data]);
@@ -167,10 +168,8 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     [nestedData]
   );
 
-  // nestedData is empty when the table has no rows but still carries a nested-frames transform.
-  // Guard against the missing first frame so we render an empty table instead of crashing
-  const firstRowNestedData = nestedData[0];
-  const nestedFields = useMemo(() => firstRowNestedData?.fields ?? [], [firstRowNestedData]);
+  const firstNestedFrame = useMemo(() => nestedData.find(Boolean), [nestedData]);
+  const nestedFields = useMemo(() => firstNestedFrame?.fields ?? [], [firstNestedFrame]);
   const nestedVisibleFields = useMemo(() => getVisibleFields(nestedFields), [nestedFields]);
   const wrapFallback = useTextWrapFallback(data);
   const nestedWrapFallback = useTextWrapFallback(data);
@@ -204,7 +203,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
   useManagedSort({ sortByBehavior, setSortColumns, sortBy });
   useNotifyDisplayedRowIndices(sortedRows, onDisplayedRowIndicesChange);
 
-  const nestedRows = useNestedRows(rows, nestedData, true, nestedFramesFieldName, sortColumns);
+  const nestedRows = useNestedRows(rows, nestedData, firstNestedFrame, nestedFramesFieldName, sortColumns);
 
   const [inspectCell, setInspectCell] = useState<InspectCellProps | null>(null);
   const [tooltipState, setTooltipState] = useState<DataLinksActionsTooltipState>();
@@ -328,7 +327,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     [nestedRows, expandedRows, getRowStableKeyForRowIdx]
   );
 
-  const hasNestedHeaders = useMemo(() => firstRowNestedData?.meta?.custom?.noHeader !== true, [firstRowNestedData]);
+  const hasNestedHeaders = useMemo(() => firstNestedFrame?.meta?.custom?.noHeader !== true, [firstNestedFrame]);
   // Nested frames carry their own header visibility, so the nested columns can't reuse the outer
   // table's measurement options verbatim.
   const nestedContentAwareWidths = useMemo(
@@ -366,7 +365,13 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     [theme, nestedVisibleFields, cellHeight]
   );
 
+  const getNestedLayout = useMemo(
+    () => createNestedLayoutGetter(nestedRows, nestedPreparedFields, nestedFieldWidths, nestedColWidths),
+    [nestedRows, nestedPreparedFields, nestedFieldWidths, nestedColWidths]
+  );
+
   const rowHeight = useRowHeight({
+    getNestedLayout,
     wrapFallback,
     nestedWrapFallback,
     columnWidths: widths,
@@ -602,11 +607,18 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
         if (!expandedRecords.length) {
           return (
             <div className={styles.noDataNested}>
-              <Trans i18nKey="grafana-ui.table.nested-table.no-data">No data</Trans>
+              {nestedRows[row.__index]?.hasColumnMismatch ? (
+                <Trans i18nKey="grafana-ui.table.nested-table.column-mismatch">
+                  This nested table is missing columns.
+                </Trans>
+              ) : (
+                <Trans i18nKey="grafana-ui.table.nested-table.no-data">No data</Trans>
+              )}
             </div>
           );
         }
 
+        const { columnWidths } = getNestedLayout(row.__index);
         const nestedColumns = nestedColumnsMatrix[row.__index].columns;
         const nestedStripedRowClass = zebraStriping ? makeStripedRowClass(expandedRecords) : undefined;
 
@@ -632,8 +644,8 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
               }
               renderers={{ ...renderers, noRowsFallback: <EmptyTablePlaceholder noValue={noValue} /> }}
               onCellClick={onCellClick}
-              columnWidths={nestedColWidths}
-              onColumnWidthsChange={handleNestedColumnWidthsChange}
+              columnWidths={columnWidths}
+              onColumnWidthsChange={(next) => handleNestedColumnWidthsChange(next, columnWidths)}
             />
           </div>
         );
@@ -662,7 +674,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       tableRefreshEnabled,
       uniqueId,
       zebraStriping,
-      nestedColWidths,
+      getNestedLayout,
       nestedResizeHandler,
       handleNestedColumnWidthsChange,
     ]
@@ -672,13 +684,19 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
     const result: FromFieldsResult[] = Array.from({ length: nestedData.length });
     for (const row of rows) {
       if (row.__depth > 0) {
-        const rowNestedFrame = nestedData[row.__index]!;
+        const rowNestedFrame = nestedData[row.__index];
+        const entry = nestedRows[row.__index];
+        if (!rowNestedFrame || !entry || entry.hasColumnMismatch) {
+          continue;
+        }
+
+        const layout = getNestedLayout(row.__index);
         const built = fromFields(
-          getVisibleFields(rowNestedFrame.fields),
-          nestedFieldWidths,
+          entry.relabeledFields ?? getVisibleFields(rowNestedFrame.fields),
+          layout.widths,
           rowNestedFrame,
-          nestedRows[row.__index].raw,
-          nestedRows[row.__index].final
+          entry.raw,
+          entry.final
         );
         if (showRowNumbers) {
           built.columns.unshift(createRowNumberColumn(1, nestedGutterWidth));
@@ -693,7 +711,7 @@ export function TableNested(props: TableNGProps & { nestedFramesField: Field<Dat
       }
     }
     return result;
-  }, [rows, nestedData, nestedRows, nestedFieldWidths, fromFields, showRowNumbers, nestedGutterWidth]);
+  }, [rows, nestedData, nestedRows, getNestedLayout, fromFields, showRowNumbers, nestedGutterWidth]);
 
   const { columns, cellRootRenderers } = useMemo(() => {
     const result = fromFields(visibleFields, widths, data, rows, sortedRows, lastColumnExtraPadding);

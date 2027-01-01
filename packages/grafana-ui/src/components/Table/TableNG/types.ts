@@ -389,6 +389,8 @@ export type Comparator = (a: TableCellValue, b: TableCellValue) => number;
 export type FrameToRowsConverter = (frame: DataFrame, nestedRowIndex?: number) => TableRow[];
 
 export interface NestedRowEntry {
+  hasColumnMismatch?: boolean;
+  relabeledFields?: Field[];
   raw: TableRow[];
   final: TableRow[];
   filterResult: ApplyFilterResult;
