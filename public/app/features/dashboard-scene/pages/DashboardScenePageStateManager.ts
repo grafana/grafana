@@ -1087,6 +1087,7 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
         loadError: {
           message,
           status,
+          traceId: isFetchError(err) ? err.traceId : undefined,
         },
       });
 
@@ -1494,6 +1495,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
         loadError: {
           message,
           status,
+          traceId: isFetchError(err) ? err.traceId : undefined,
         },
       });
       if (err instanceof DashboardVersionError) {

@@ -2106,6 +2106,40 @@ describe('DashboardScenePageStateManager v2', () => {
         expect(loader.state.loadError?.message).toBe('Failed to load dashboard');
       });
 
+      it('should keep the trace ID when a reload fails', async () => {
+        setupDashboardAPI(
+          {
+            access: {},
+            apiVersion: 'v2beta1',
+            kind: 'DashboardWithAccessInfo',
+            metadata: {
+              name: 'fake-dash',
+              creationTimestamp: '',
+              resourceVersion: '1',
+              generation: 1,
+            },
+            spec: { ...defaultDashboardV2Spec() },
+          },
+          jest.fn()
+        );
+
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        loader['dashboardLoader'] = {
+          loadDashboard: jest
+            .fn()
+            .mockRejectedValue({ status: 500, data: { message: 'Failed to load dashboard' }, traceId: 'abc123' }),
+        } as unknown as DashboardLoaderSrvV2;
+        await loader.reloadDashboard({ version: 2, scopes: [], from: 'now-1h', to: 'now' });
+
+        expect(loader.state.loadError).toEqual({
+          message: 'Failed to load dashboard',
+          status: 500,
+          traceId: 'abc123',
+        });
+      });
+
       it('should handle DashboardVersionError during reload', async () => {
         const getDashSpy = jest.fn();
         setupDashboardAPI(
@@ -2834,6 +2868,26 @@ describe('UnifiedDashboardScenePageStateManager', () => {
   });
 
   describe('reloadDashboard', () => {
+    it('should keep the trace ID when a v1 reload fails', async () => {
+      const loadDashboardMock = setupLoadDashboardMock({ dashboard: { uid: 'fake-dash', editable: true }, meta: {} });
+
+      const loader = new DashboardScenePageStateManager({});
+      await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+      loadDashboardMock.mockRejectedValue({
+        status: 500,
+        data: { message: 'Failed to load dashboard' },
+        traceId: 'abc123',
+      });
+      await loader.reloadDashboard({ version: 2, scopes: [], from: 'now-1h', to: 'now' });
+
+      expect(loader.state.loadError).toEqual({
+        message: 'Failed to load dashboard',
+        status: 500,
+        traceId: 'abc123',
+      });
+    });
+
     it('should reload v1 dashboard with v1 manager', async () => {
       setTestFlags({ dashboardNewLayouts: false });
       const loadDashboardMock = setupLoadDashboardMock({ dashboard: { uid: 'fake-dash', editable: true }, meta: {} });
