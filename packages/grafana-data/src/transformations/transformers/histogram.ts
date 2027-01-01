@@ -46,7 +46,7 @@ const histFilter: number[] = [];
 const histSort = (a: number, b: number) => a - b;
 
 export interface HistogramTransformerInputs {
-  bucketCount?: number;
+  bucketCount?: string | number;
   bucketSize?: string | number;
   bucketOffset?: string | number;
   combine?: boolean;
@@ -108,7 +108,20 @@ export const histogramTransformer: SynchronousDataTransformerInfo<HistogramTrans
     }
 
     let bucketSize,
+      bucketCount: number | undefined = undefined,
       bucketOffset: number | undefined = undefined;
+
+    if (options.bucketCount) {
+      if (typeof options.bucketCount === 'string') {
+        bucketCount = parseFloat(options.bucketCount);
+      } else {
+        bucketCount = options.bucketCount;
+      }
+
+      if (!Number.isFinite(bucketCount) || bucketCount <= 0) {
+        bucketCount = undefined;
+      }
+    }
 
     if (options.bucketSize) {
       if (typeof options.bucketSize === 'string') {
@@ -135,6 +148,7 @@ export const histogramTransformer: SynchronousDataTransformerInfo<HistogramTrans
     }
 
     const interpolatedOptions: HistogramTransformerOptions = {
+      bucketCount: bucketCount,
       bucketSize: bucketSize,
       bucketOffset: bucketOffset,
       combine: options.combine,
