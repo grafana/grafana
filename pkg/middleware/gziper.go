@@ -141,6 +141,18 @@ func Gziper() func(http.Handler) http.Handler {
 			// Defer the close so a panic unwinding through this middleware
 			// cannot skip it and leave the gzip stream without its footer.
 			defer func() {
+				if p := recover(); p != nil {
+					defer panic(p)
+					// Nothing was written before the panic, so closing the
+					// gzip writer would commit an empty body with a success
+					// status and outer recovery could no longer send an
+					// error. Leave the response untouched instead.
+					if grw.Status() == 0 {
+						grw.Header().Del("Content-Encoding")
+						return
+					}
+				}
+
 				// Close always writes the gzip header and footer, which net/http
 				// rejects for a response that cannot have a body.
 				if status := grw.Status(); status == http.StatusNoContent || status == http.StatusNotModified {
