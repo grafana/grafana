@@ -35,6 +35,11 @@ function transposeDataFrame(options: TransposeTransformerOptions, data: DataFram
   const emptyValue = options.emptyValue ?? SpecialValue.Empty;
 
   return data.map((frame) => {
+    // SQL data sources return a frame without fields when a query has no rows
+    if (frame.fields.length === 0) {
+      return frame;
+    }
+
     const firstField = frame.fields[0];
     const firstName = !options.firstFieldName ? 'Field' : options.firstFieldName;
     const restName = !options.restFieldsName ? 'Value' : options.restFieldsName;

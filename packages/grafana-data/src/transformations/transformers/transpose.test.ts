@@ -290,4 +290,24 @@ describe('Transpose transformer', () => {
       ]);
     });
   });
+
+  it('should leave a frame without fields unchanged', async () => {
+    const cfg: DataTransformerConfig<TransposeTransformerOptions> = {
+      id: DataTransformerID.transpose,
+      options: {},
+    };
+    const empty = toDataFrame({ refId: 'A', fields: [] });
+    const series = toDataFrame({
+      refId: 'B',
+      fields: [
+        { name: 'env', type: FieldType.string, values: ['dev'] },
+        { name: 'january', type: FieldType.number, values: [11] },
+      ],
+    });
+    await expect(transformDataFrame([cfg], [empty, series])).toEmitValuesWith((received) => {
+      const [first, second] = received[0];
+      expect(first).toEqual(empty);
+      expect(second.fields.map((field) => field.values)).toEqual([['january'], [11]]);
+    });
+  });
 });
