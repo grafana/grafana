@@ -12,6 +12,7 @@ export {
   isAlertManagerWithConfigAPI,
   isSupportedExternalPrometheusFlavoredRulesSourceType,
   isSupportedExternalRulesSourceType,
+  isSupportedRulesImportTargetSourceType,
   isDataSourceAllowedAsRecordingRulesTarget,
   isDataSourceManagingAlerts,
   isValidRecordingRulesTarget,

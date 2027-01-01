@@ -7,6 +7,7 @@ import {
   isDataSourceAllowedAsRecordingRulesTarget,
   isDataSourceManagingAlerts,
   isSupportedExternalRulesSourceType,
+  isSupportedRulesImportTargetSourceType,
   isValidRecordingRulesTarget,
 } from './predicates';
 import { AlertManagerImplementation } from './types';
@@ -90,6 +91,23 @@ describe('isSupportedExternalRulesSourceType', () => {
 
   it.each(['grafana', 'alertmanager', 'graphite', 'Loki', ''])('returns false for "%s"', (type) => {
     expect(isSupportedExternalRulesSourceType(type)).toBe(false);
+  });
+});
+
+describe('isSupportedRulesImportTargetSourceType', () => {
+  it.each(['loki', ...SUPPORTED_EXTERNAL_PROMETHEUS_FLAVORED_RULE_SOURCE_TYPES])('returns true for %s', (type) => {
+    expect(isSupportedRulesImportTargetSourceType(type)).toBe(true);
+  });
+
+  it.each(['grafana', 'alertmanager', 'graphite', 'Loki', 'mimir', ''])('returns false for "%s"', (type) => {
+    expect(isSupportedRulesImportTargetSourceType(type)).toBe(false);
+  });
+
+  it('accepts Loki as an import target even though Loki cannot store recording rules', () => {
+    const loki = mockDataSource({ type: 'loki' });
+
+    expect(isSupportedRulesImportTargetSourceType(loki.type)).toBe(true);
+    expect(isValidRecordingRulesTarget(loki)).toBe(false);
   });
 });
 
