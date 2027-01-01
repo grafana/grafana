@@ -7,7 +7,7 @@ go test --tags "pro" -timeout 30s -run ^TestIntegrationOpenAPIs$ github.com/graf
 ```
 
 ```
-./hack/update-codegen.sh scope
+make -C apps/scope generate
 ```
 
 This should generate a diff in the Enterprise repo. Make sure to open a PR there too.
@@ -19,7 +19,7 @@ The scope API is split across two repos:
 **OSS (`apps/scope/pkg/apis/scope/v0alpha1/`)**
 
 - `types.go` — canonical Go types
-- `zz_generated.openapi.go` — generated OpenAPI schema functions (run `./hack/update-codegen.sh scope` to regenerate)
+- `openapi_gen.go` — generated OpenAPI schema functions (run `make -C apps/scope generate` to regenerate)
 
 **Enterprise (`pkg/registry/scope/`)**
 

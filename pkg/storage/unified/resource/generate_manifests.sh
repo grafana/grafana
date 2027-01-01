@@ -25,11 +25,12 @@ alerting_historian github.com/grafana/alerting/apps/historian/pkg/apis
 # package directory per line.
 EXCLUDED_MANIFESTS="
 apps/alerting/alertenrichment/pkg/generated/manifestdata
+apps/scope/pkg/apis/manifestdata
 "
 
 # Find all paths and store them
 find apps -name '*.go' 2>/dev/null | \
-  xargs grep -H -e 'func LocalManifest() app.Manifest' -e 'func Group() manifest.GroupDefinition' 2>/dev/null | \
+  xargs grep -H -e 'func LocalManifest() app.Manifest' -e 'func Group() sdkmanifest.GroupDefinition' 2>/dev/null | \
   excluded="$EXCLUDED_MANIFESTS" $AWK '
   BEGIN { n = split(ENVIRON["excluded"], lines, "\n"); for (i = 1; i <= n; i++) if (lines[i] != "") skip[lines[i]] = 1 }
   {
