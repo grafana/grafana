@@ -1,6 +1,12 @@
 import { type ValueFormatCategory, type ValueFormatterIndex, type ValueFormatter } from '../types/valueFormats';
 
-import { booleanValueFormatter, createLocaleFormatter, simpleCountUnit, toFixedUnit } from './baseFormatters';
+import {
+  booleanValueFormatter,
+  createLocaleFormatter,
+  formatLocaleNumber,
+  simpleCountUnit,
+  toFixedUnit,
+} from './baseFormatters';
 import { getCategories } from './categories';
 import { toDateTimeValueFormatter } from './dateTimeFormatters';
 import { getOffsetFromSIPrefix, SIPrefix, currency, fullCurrency } from './symbolFormatters';
@@ -105,6 +111,10 @@ export function getUnitFormatters(unit: string, tag?: string): UnitFormatters {
 }
 
 function getUnitFormat(id: string, locale?: string): ValueFormatter {
+  if (id === 'locale' && locale) {
+    return (value, decimals) => formatLocaleNumber(value, decimals, locale);
+  }
+
   const fmt = Object.hasOwn(index, id) ? index[id] : undefined;
 
   if (!fmt) {

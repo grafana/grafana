@@ -157,11 +157,15 @@ export function createLocaleFormatter(locale?: string) {
 }
 
 export function locale(value: number, decimals: DecimalCount): FormattedValue {
+  return formatLocaleNumber(value, decimals);
+}
+
+export function formatLocaleNumber(value: number, decimals: DecimalCount, tag?: string): FormattedValue {
   if (value == null) {
     return { text: '' };
   }
   return {
-    text: value.toLocaleString(undefined, { maximumFractionDigits: decimals ?? undefined }),
+    text: value.toLocaleString(tag, { maximumFractionDigits: decimals ?? undefined }),
   };
 }
 

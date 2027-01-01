@@ -209,6 +209,8 @@ describe('localized custom units', () => {
     ['locale:en-IN:prefix:₹', 1234567.5, 2, '₹12,34,567.50'],
     ['locale:fr-FR:suffix:items', -12345.6, 1, '-12\u202f345,6 items'],
     ['locale:ar-EG-u-nu-arab', 1234.5, 1, '١٬٢٣٤٫٥'],
+    ['locale:de-DE:locale', 1234.5, 2, '1.234,5'],
+    ['locale:en-US:locale', 1234.567, 2, '1,234.57'],
     ['locale:de-DE:currency:financial:€:suffix', 1234.5, 2, '1.234,50€'],
     ['locale:de-DE:currency:financial:$', 1234.5, -1, '$1.235'],
     ['locale:de-DE:si:µF', 1234, 2, '1,23 mF'],
