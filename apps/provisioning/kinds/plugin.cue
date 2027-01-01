@@ -1,7 +1,7 @@
 package provisioning
 
-// Grafana serves this group itself: it has no plugin ID.
-config: codegen: builtIn: true
+// A core app is part of Grafana: it has no plugin ID.
+config: codegen: coreApp: true
 
 plugin: apis: "provisioning.grafana.app": {
 	preferredVersion: "v0alpha1"

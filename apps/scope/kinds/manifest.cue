@@ -1,6 +1,6 @@
 package scope
 
-config: codegen: builtIn: true
+config: codegen: coreApp: true
 
 plugin: apis: "scope.grafana.app": {
 	versions: v0alpha1: goTypes: true
