@@ -142,12 +142,30 @@ export function scaledUnits(factor: number, extArray: string[], offset = 0): Val
   };
 }
 
+// Cache by precision within a single unit so rendering a series doesn't construct Intl objects per point.
+export function createLocaleFormatter(locale?: string) {
+  const formatters = new Map<number, Intl.NumberFormat>();
+  return (value: number, decimals: number) => {
+    const digits = clamp(Math.trunc(decimals) || 0, 0, 100);
+    let formatter = formatters.get(digits);
+    if (!formatter) {
+      formatter = new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      formatters.set(digits, formatter);
+    }
+    return formatter.format(value);
+  };
+}
+
 export function locale(value: number, decimals: DecimalCount): FormattedValue {
+  return formatLocaleNumber(value, decimals);
+}
+
+export function formatLocaleNumber(value: number, decimals: DecimalCount, tag?: string): FormattedValue {
   if (value == null) {
     return { text: '' };
   }
   return {
-    text: value.toLocaleString(undefined, { maximumFractionDigits: decimals ?? undefined }),
+    text: value.toLocaleString(tag, { maximumFractionDigits: decimals ?? undefined }),
   };
 }
 

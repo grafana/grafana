@@ -200,3 +200,43 @@ describe('valueFormats', () => {
     });
   });
 });
+
+describe('localized custom units', () => {
+  it.each([
+    ['locale:de-DE:percentunit', 0.125, 2, '12,50%'],
+    ['locale:fr-FR:bytes', 1536, 1, '1,5 KiB'],
+    ['locale:pt-BR:ms', 1250, 2, '1,25 s'],
+    ['locale:en-IN:prefix:₹', 1234567.5, 2, '₹12,34,567.50'],
+    ['locale:fr-FR:suffix:items', -12345.6, 1, '-12\u202f345,6 items'],
+    ['locale:ar-EG-u-nu-arab', 1234.5, 1, '١٬٢٣٤٫٥'],
+    ['locale:de-DE:locale', 1234.5, 2, '1.234,5'],
+    ['locale:en-US:locale', 1234.567, 2, '1,234.57'],
+    ['locale:de-DE:currency:financial:€:suffix', 1234.5, 2, '1.234,50€'],
+    ['locale:de-DE:currency:financial:$', 1234.5, -1, '$1.235'],
+    ['locale:de-DE:si:µF', 1234, 2, '1,23 mF'],
+    ['locale:de-DE:hex', 4096, 0, '1000'],
+    ['locale:de-DE:bool:1000/0', 1, 0, '1000'],
+    ['locale:de-DE:string', 1234, 0, '1234'],
+    ['locale:bad_tag:percentunit', 0.125, 1, '12.5%'],
+    ['locale:zz-ZZ:bytes', 1536, 1, '1.5 KiB'],
+  ] as const)('formats %s', (unit, value, decimals, expected) => {
+    expect(formattedValueToString(getValueFormat(unit)(value, decimals))).toBe(expected);
+  });
+
+  it('uses the browser locale for auto', () => {
+    expect(getValueFormat('locale:auto:percentunit')(0.125, 1)).toEqual({
+      text: (12.5).toLocaleString(),
+      suffix: '%',
+    });
+  });
+
+  it('keeps automatic precision and explicit padding independent between values', () => {
+    const format = getValueFormat('locale:de-DE:none');
+    expect(format(0.0245).text).toBe('0,0245');
+    expect(format(12345, 0).text).toBe('12.345');
+    expect(format(1.5, 4).text).toBe('1,5000');
+    expect(format(1e25).text).toBe('1e+25');
+    expect(format(NaN).text).toBe('NaN');
+    expect(getValueFormat('none')(1.5, 4).text).toBe('1.5000');
+  });
+});

@@ -1,6 +1,12 @@
 import { type ValueFormatCategory, type ValueFormatterIndex, type ValueFormatter } from '../types/valueFormats';
 
-import { booleanValueFormatter, simpleCountUnit, toFixedUnit } from './baseFormatters';
+import {
+  booleanValueFormatter,
+  createLocaleFormatter,
+  formatLocaleNumber,
+  simpleCountUnit,
+  toFixedUnit,
+} from './baseFormatters';
 import { getCategories } from './categories';
 import { toDateTimeValueFormatter } from './dateTimeFormatters';
 import { getOffsetFromSIPrefix, SIPrefix, currency, fullCurrency } from './symbolFormatters';
@@ -35,13 +41,83 @@ export function getValueFormat(id?: string | null): ValueFormatter {
     return toFixedUnit('');
   }
 
+  const { unit, tag } = parseUnit(id);
+  const { format, localize } = getUnitFormatters(unit, tag);
+  if (!localize) {
+    return format;
+  }
+
+  return (...args) => {
+    const result = format(...args);
+    return { ...result, text: localize(result.text) };
+  };
+}
+
+export function parseUnit(id: string) {
+  if (!id.startsWith('locale:')) {
+    return { unit: id, tag: undefined };
+  }
+
+  const [, tag, ...parts] = id.split(':');
+  const unit = parts.join(':') || 'none';
+  try {
+    if (tag === 'auto' || Intl.NumberFormat.supportedLocalesOf(tag).length > 0) {
+      return { unit, tag };
+    }
+  } catch {
+    // A malformed language tag in dashboard JSON must not break the panel.
+  }
+  return { unit, tag: undefined };
+}
+
+interface UnitFormatters {
+  format: ValueFormatter;
+  localize?: (text: string) => string;
+}
+
+export function getUnitFormatters(unit: string, tag?: string): UnitFormatters {
   if (!hasBuiltIndex) {
     buildFormats();
   }
 
-  const fmt = index[id];
+  const locale = tag === 'auto' ? undefined : tag;
+  const format = getUnitFormat(unit, locale);
+  // Financial currency already uses Intl. Some other formats can produce digit-only labels.
+  if (
+    !tag ||
+    unit.startsWith('currency:financial:') ||
+    unit.startsWith('time:') ||
+    unit.startsWith('dateTime') ||
+    unit.startsWith('bool') ||
+    ['locale', 'string', 'hex', 'hex0x', 'ordinal'].includes(unit)
+  ) {
+    return { format };
+  }
 
-  if (!fmt && id) {
+  const formatFixed = createLocaleFormatter(locale);
+  return {
+    format,
+    localize(text) {
+      if (!/^-?\d+(?:\.\d+)?$/.test(text)) {
+        return text;
+      }
+
+      // The unit has already scaled and rounded the value. Keep its exact decimal places.
+      const point = text.indexOf('.');
+      const digits = point < 0 ? 0 : text.length - point - 1;
+      return formatFixed(Number(text), digits);
+    },
+  };
+}
+
+function getUnitFormat(id: string, locale?: string): ValueFormatter {
+  if (id === 'locale' && locale) {
+    return (value, decimals) => formatLocaleNumber(value, decimals, locale);
+  }
+
+  const fmt = Object.hasOwn(index, id) ? index[id] : undefined;
+
+  if (!fmt) {
     let idx = id.indexOf(':');
 
     if (idx > 0) {
@@ -83,7 +159,7 @@ export function getValueFormat(id?: string | null): ValueFormatter {
             return toFixedUnit(''); // fallback for empty symbol
           }
           const asSuffix = keySplit[2] === 'suffix';
-          return fullCurrency(symbol, asSuffix);
+          return fullCurrency(symbol, asSuffix, locale);
         } else {
           return currency(sub);
         }

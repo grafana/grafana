@@ -14,7 +14,7 @@ import { type FormattedValue } from '../types/valueFormats';
 import { anyToNumber } from '../utils/anyToNumber';
 import { getValueMappingResult } from '../utils/valueMappings';
 import { isBooleanUnit } from '../valueFormats/baseFormatters';
-import { getValueFormat } from '../valueFormats/valueFormats';
+import { getUnitFormatters, parseUnit } from '../valueFormats/valueFormats';
 
 import { getScaleCalculator } from './scale';
 
@@ -50,7 +50,8 @@ export function getDisplayProcessor(options?: DisplayProcessorOptions): DisplayP
   const config = field.config ?? {};
   const { palette } = options.theme.visualization;
 
-  let unit = config.unit;
+  const parsed = parseUnit(config.unit ?? '');
+  let unit = parsed.unit;
   let hasDateUnit = Boolean(unit && (timeFormats[unit] || unit.startsWith('time:')));
   let showMs = false;
 
@@ -84,7 +85,7 @@ export function getDisplayProcessor(options?: DisplayProcessorOptions): DisplayP
   const canTrimTrailingDecimalZeros =
     !hasDateUnit && !hasCurrencyUnit && !hasBoolUnit && !isLocaleFormat && isNumType && config.decimals == null;
 
-  const formatFunc = getValueFormat(unit || 'none');
+  const { format: formatFunc, localize } = getUnitFormatters(unit || 'none', parsed.tag);
   const scaleFunc = getScaleCalculator(field, options.theme);
 
   return (value: unknown, adjacentDecimals?: DecimalCount) => {
@@ -157,20 +158,17 @@ export function getDisplayProcessor(options?: DisplayProcessorOptions): DisplayP
         if (canTrimTrailingDecimalZeros && adjacentDecimals != null) {
           v = formatFunc(numeric, adjacentDecimals, null, options.timeZone, showMs);
 
-          // if no explicit decimals config, we strip trailing zeros e.g. 60.00 -> 60
-          // this is needed because we may have determined the minimum determined `adjacentDecimals` for y tick increments based on
-          // e.g. 'seconds' field unit (0.15s, 0.20s, 0.25s), but then formatFunc decided to return milli or nanos (150, 200, 250)
-          // so we end up with excess precision: 150.00, 200.00, 250.00
-          // #73795 - some units, like duration formats, return text which cannot be coerced back into a number safely at this point.
-          const asNum = +v.text;
-          if (!Number.isNaN(asNum)) {
-            v.text = asNum + '';
+          // Scaling can leave excess precision (0.06 s becomes 60.00 ms). Only strip decimal padding,
+          // since coercing a label to a number also converts scientific and hexadecimal notation.
+          if (/^-?\d+\.\d*0$/.test(v.text)) {
+            v.text = v.text.replace(/\.?0+$/, '');
           }
         } else {
           v = formatFunc(numeric, config.decimals, null, options.timeZone, showMs);
         }
 
-        text = v.text;
+        // Localize after trimming so a grouping separator like the dot in German 1.500 is never parsed as a decimal.
+        text = localize ? localize(v.text) : v.text;
         suffix = v.suffix;
         prefix = v.prefix;
       }
