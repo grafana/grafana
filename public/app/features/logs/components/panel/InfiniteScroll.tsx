@@ -67,6 +67,7 @@ export interface Props {
   infiniteScrollMode: InfiniteScrollMode;
   // Load more when scrollng in the top direction. Always enabled in unlimited mode
   infiniteScrollTop?: boolean;
+  streamState?: 'live' | 'paused';
   loadingState?: LoadingState;
   loadMore?: LoadMoreLogsType;
   logs: LogListModel[];
@@ -83,7 +84,7 @@ export interface Props {
   wrapLogMessage: boolean;
 }
 
-type InfiniteLoaderState = 'idle' | 'out-of-bounds' | 'pre-scroll-top' | 'pre-scroll-bottom' | 'loading';
+type InfiniteLoaderState = 'paused' | 'idle' | 'out-of-bounds' | 'pre-scroll-top' | 'pre-scroll-bottom' | 'loading';
 export type InfiniteScrollMode = 'interval' | 'unlimited';
 export type LoadMoreLogsType =
   | ((range: InfiniteScrollTimeRange) => void)
@@ -95,8 +96,9 @@ export const InfiniteScroll = ({
   handleOverflow,
   infiniteScrollMode,
   infiniteScrollTop = false,
+  streamState,
   loadingState,
-  loadMore,
+  loadMore: requestPage,
   logs,
   keepScrollOnLogsChange = false,
   onClick,
@@ -109,6 +111,8 @@ export const InfiniteScroll = ({
   virtualization,
   wrapLogMessage,
 }: Props) => {
+  const paused = streamState === 'paused' && Boolean(requestPage);
+  const loadMore = paused ? undefined : requestPage;
   const [infiniteLoaderState, setInfiniteLoaderState] = useState<InfiniteLoaderState>('idle');
   const [loadDirection, setLoadDirection] = useState<ScrollDirection>(ScrollDirection.Bottom);
   const [autoScroll, setAutoScroll] = useState(false);
@@ -138,7 +142,12 @@ export const InfiniteScroll = ({
     if (isFreshQuery) {
       lastLogOfPage.current = [];
       scrollToLogLineRef.current = undefined;
-      setAutoScroll(true);
+      // Avoid toggling state on each live frame when we can scroll the current rows directly.
+      if (streamState && !requestInFlight) {
+        setInitialScrollPosition();
+      } else {
+        setAutoScroll(true);
+      }
       if (infiniteLoaderState !== 'idle') {
         setInfiniteLoaderState('idle');
       }
@@ -152,16 +161,20 @@ export const InfiniteScroll = ({
       if (!settledRef.current) {
         return;
       }
-      if (loadingState === LoadingState.Error) {
+      if (loadingState === LoadingState.Error || loadingState === LoadingState.NotStarted) {
+        if (loadingState === LoadingState.NotStarted) {
+          lastLogOfPage.current = [];
+        }
         settledRef.current = false;
         loadMoreCountRef.current = null;
         scrollToLogLineRef.current = undefined;
-        setInfiniteLoaderState('idle');
+        setInfiniteLoaderState(paused && loadDirection === ScrollDirection.Bottom ? 'pre-scroll-bottom' : 'idle');
         return;
       }
       // New logs have been returned from the load-more request.
       if (prevLogs !== logs) {
-        const startCount = loadMoreCountRef.current;
+        // A live panel can replace rows independently while a page is in flight.
+        const startCount = streamState ? prevLogs?.length : loadMoreCountRef.current;
         settledRef.current = false;
         loadMoreCountRef.current = null;
         const outOfBounds = startCount !== null && logs.length === startCount && infiniteScrollMode === 'interval';
@@ -180,6 +193,10 @@ export const InfiniteScroll = ({
     infiniteLoaderState,
     infiniteScrollMode,
     isFreshQuery,
+    setInitialScrollPosition,
+    loadDirection,
+    paused,
+    streamState,
     loadingState,
     requestInFlight,
     prevInFlight,
@@ -308,7 +325,7 @@ export const InfiniteScroll = ({
     () => ({
       displayedFields,
       handleOverflow,
-      infiniteLoaderState,
+      infiniteLoaderState: paused ? 'paused' : infiniteLoaderState,
       lastLogOfPage: isFreshQuery ? [] : lastLogOfPage.current,
       loadMoreBottom,
       logs,
@@ -326,6 +343,7 @@ export const InfiniteScroll = ({
       handleOverflow,
       infiniteLoaderState,
       isFreshQuery,
+      paused,
       loadMoreBottom,
       logs,
       onClick,
@@ -407,7 +425,8 @@ export const InfiniteScroll = ({
     infiniteLoaderState === 'pre-scroll-bottom' ||
     ((infiniteLoaderState === 'loading' || infiniteLoaderState === 'out-of-bounds') &&
       loadDirection === ScrollDirection.Bottom);
-  const itemCount = logs.length && showLoadMore && showBottomMessage ? logs.length + 1 : logs.length;
+  // Removing the bottom slot on pointerdown would move the last row out from under the pointer.
+  const itemCount = logs.length && (showLoadMore || paused) && showBottomMessage ? logs.length + 1 : logs.length;
 
   const showTopMessage =
     showLoadMore &&

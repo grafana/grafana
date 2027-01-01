@@ -2304,9 +2304,6 @@
     },
     "react-hooks/refs": {
       "count": 6
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "public/app/features/logs/components/panel/LogListContext.tsx": {
@@ -3130,7 +3127,7 @@
   },
   "public/app/plugins/panel/logs/LogsPanel.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "public/app/plugins/panel/logstable/LogDetailsContext.tsx": {

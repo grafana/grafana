@@ -22,10 +22,11 @@ import {
 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
-import { ConfirmModal, Icon, type PopoverContent, useStyles2, useTheme2 } from '@grafana/ui';
+import { Button, ConfirmModal, Icon, type PopoverContent, useStyles2, useTheme2 } from '@grafana/ui';
 import { PopoverMenu } from 'app/features/explore/Logs/PopoverMenu';
 import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 
+import { targetIsElement } from '../../utils';
 import { LogListFieldSelector } from '../fieldSelector/LogListFieldSelector';
 
 import { type InfiniteScrollMode, InfiniteScroll, type LoadMoreLogsType } from './InfiniteScroll';
@@ -107,6 +108,7 @@ export interface Props {
   showTime: boolean;
   showUniqueLabels?: boolean;
   sortOrder: LogsSortOrder;
+  stream?: { key: string; onPauseChange: (paused: boolean) => void };
   timeRange: TimeRange;
   timestampResolution?: LogLineTimestampResolution;
   timeZone: string;
@@ -188,6 +190,7 @@ export const LogList = ({
   showTime,
   showUniqueLabels,
   sortOrder,
+  stream,
   syntaxHighlighting = logOptionsStorageKey ? store.getBool(`${logOptionsStorageKey}.syntaxHighlighting`, true) : true,
   timeRange,
   timestampResolution,
@@ -265,6 +268,7 @@ export const LogList = ({
             keepScrollOnLogsChange={keepScrollOnLogsChange}
             loadMore={loadMore}
             logs={logs}
+            stream={stream}
             showControls={showControls}
             showFieldSelector={showFieldSelector}
             timeRange={timeRange}
@@ -275,6 +279,100 @@ export const LogList = ({
     </LogListContextProvider>
   );
 };
+
+// Process live rows before paint so the row a user presses matches the snapshot held by the panel.
+function useLogProcessing(processRows: () => void, sync: boolean, list: React.RefObject<VariableSizeList | null>) {
+  useLayoutEffect(() => {
+    if (sync) {
+      processRows();
+      list.current?.resetAfterIndex(0);
+    }
+  }, [processRows, sync, list]);
+
+  useEffect(() => {
+    if (!sync) {
+      processRows();
+      list.current?.resetAfterIndex(0);
+    }
+  }, [processRows, sync, list]);
+}
+
+function useStreamPause(stream: Props['stream'], containerElement: HTMLDivElement) {
+  const { closeDetails, enableLogDetails, showDetails } = useLogDetailsContext();
+  const [press, setPress] = useState<{ id: number; key: string | null }>();
+  const pointerId = press?.id;
+  const streamKey = enableLogDetails ? stream?.key : undefined;
+  const previousStream = useRef(streamKey);
+  const onPauseChange = stream?.onPauseChange;
+  const streamPaused = Boolean(streamKey) && showDetails.length > 0;
+  // Invalidate until release even if the same row or stream key is reused before pointerup.
+  const stalePress = press !== undefined && press.key !== streamKey;
+  if (stalePress && press.key !== null) {
+    setPress({ id: press.id, key: null });
+  }
+  const holdRows = streamPaused || (press !== undefined && !stalePress);
+
+  // Clear the previous request's selection without remounting list search and filters.
+  useLayoutEffect(() => {
+    if (previousStream.current !== streamKey && showDetails.length) {
+      closeDetails();
+    }
+    previousStream.current = streamKey;
+  }, [streamKey, closeDetails, showDetails.length]);
+
+  useLayoutEffect(() => {
+    if (holdRows && onPauseChange) {
+      onPauseChange(true);
+      return () => onPauseChange(false);
+    }
+    return;
+  }, [holdRows, onPauseChange]);
+
+  // A new frame between pointerdown and click can replace the pressed DOM node.
+  // Release after click has had a chance to open details, even if the pointer left the row.
+  useLayoutEffect(() => {
+    if (pointerId === undefined) {
+      return;
+    }
+    const view = containerElement.ownerDocument.defaultView ?? window;
+    let timeout: number | undefined;
+    const release = () => setPress(undefined);
+    const handleUp = (event: PointerEvent) => {
+      if (event.pointerId === pointerId) {
+        timeout = view.setTimeout(release, 0);
+      }
+    };
+    view.addEventListener('pointerup', handleUp, true);
+    view.addEventListener('pointercancel', handleUp, true);
+    view.addEventListener('blur', release);
+    return () => {
+      view.clearTimeout(timeout);
+      view.removeEventListener('pointerup', handleUp, true);
+      view.removeEventListener('pointercancel', handleUp, true);
+      view.removeEventListener('blur', release);
+    };
+  }, [containerElement, pointerId]);
+
+  const onPointerDown = (event: React.PointerEvent) => {
+    const target = event.target;
+    if (
+      streamKey &&
+      event.button === 0 &&
+      event.isPrimary &&
+      targetIsElement(target) &&
+      target.closest('[data-log-index]') &&
+      !target.closest('button, a, input, textarea, select, [contenteditable]')
+    ) {
+      // A frame batched with pointerdown would be applied before the pause effect runs.
+      if (!streamPaused) {
+        onPauseChange?.(true);
+      }
+      setPress({ id: event.pointerId, key: streamKey });
+    }
+  };
+
+  return { streamPaused, stalePress, onPointerDown: streamKey ? onPointerDown : undefined };
+}
 
 const LogListComponent = ({
   containerElement,
@@ -289,6 +387,7 @@ const LogListComponent = ({
   loadingState,
   loadMore,
   logs,
+  stream,
   showControls,
   showFieldSelector,
   timeRange,
@@ -317,7 +416,7 @@ const LogListComponent = ({
     unwrappedColumns,
     wrapLogMessage,
   } = useLogListContext();
-  const { detailsMode, enableLogDetails, showDetails, toggleDetails } = useLogDetailsContext();
+  const { closeDetails, detailsMode, enableLogDetails, showDetails, toggleDetails } = useLogDetailsContext();
   const { setSearch, showSearch } = useLogListSearchContext();
   const [processedLogs, setProcessedLogs] = useState<LogListModel[]>([]);
   const [listHeight, setListHeight] = useState(getListHeight(containerElement, app));
@@ -366,6 +465,8 @@ const LogListComponent = ({
   useKeyBindings();
   const { filterLogs, matchingUids, searchVisible } = useLogListSearchContext();
 
+  const { streamPaused, stalePress, onPointerDown } = useStreamPause(stream, containerElement);
+
   const levelFilteredLogs = useMemo(
     () =>
       filterLevels.length === 0 ? processedLogs : processedLogs.filter((log) => filterLevels.includes(log.logLevel)),
@@ -402,7 +503,7 @@ const LogListComponent = ({
     return () => subscription.unsubscribe();
   }, [eventBus, filteredLogs]);
 
-  useEffect(() => {
+  const processLogs = useCallback(() => {
     setProcessedLogs(
       preProcessLogs(
         logs,
@@ -420,7 +521,6 @@ const LogListComponent = ({
         grammar
       )
     );
-    listRef.current?.resetAfterIndex(0);
   }, [
     timeMachineLogsEnabled,
     forceEscape,
@@ -434,6 +534,9 @@ const LogListComponent = ({
     virtualization,
     wrapLogMessage,
   ]);
+
+  const isStream = Boolean(stream);
+  useLogProcessing(processLogs, isStream && enableLogDetails, listRef);
 
   // Only wipe the cached row heights when something that can change how an already-rendered line looks changes.
   useEffect(() => {
@@ -513,13 +616,20 @@ const LogListComponent = ({
           return;
         }
       }
-      listRef.current?.scrollToItem(initialScrollPosition === 'top' ? 0 : filteredLogs.length - 1);
+      const el = scrollRef.current;
+      const top = initialScrollPosition === 'top';
+      if (!isStream || !el || (top ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight)) {
+        listRef.current?.scrollToItem(top ? 0 : filteredLogs.length - 1);
+      }
     },
-    [filteredLogs, initialScrollPosition, permalinkedLogId]
+    [filteredLogs, initialScrollPosition, isStream, permalinkedLogId]
   );
 
   const handleLogLineClick = useCallback(
     (e: MouseEvent<HTMLElement>, log: LogListModel) => {
+      if (stalePress && e.detail > 0) {
+        return;
+      }
       if (handleTextSelection(e, log)) {
         // Event handled by the parent.
         return;
@@ -528,7 +638,7 @@ const LogListComponent = ({
 
       toggleDetails(log, modifierKeyPressed);
     },
-    [handleTextSelection, toggleDetails]
+    [handleTextSelection, stalePress, toggleDetails]
   );
 
   const focusLogLine = useCallback(
@@ -570,7 +680,7 @@ const LogListComponent = ({
           showFieldSelector={showFieldSelector}
         />
       )}
-      <div className={styles.logListWrapper} ref={wrapperRef}>
+      <div className={styles.logListWrapper} ref={wrapperRef} onPointerDownCapture={onPointerDown}>
         {popoverState.selection && popoverState.selectedRow && (
           <PopoverMenu
             close={closePopoverMenu}
@@ -611,6 +721,7 @@ const LogListComponent = ({
           handleOverflow={handleOverflow}
           infiniteScrollMode={infiniteScrollMode}
           infiniteScrollTop={infiniteScrollTop}
+          streamState={stream && (keepScrollOnLogsChange ? 'paused' : 'live')}
           loadingState={loadingState}
           logs={filteredLogs}
           keepScrollOnLogsChange={keepScrollOnLogsChange}
@@ -628,7 +739,11 @@ const LogListComponent = ({
           {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
             <VariableSizeList
               className={styles.logList}
-              height={listHeight}
+              height={
+                streamPaused
+                  ? Math.max(0, listHeight - theme.components.height.sm * theme.spacing.gridSize)
+                  : listHeight
+              }
               itemCount={itemCount}
               itemData={itemData}
               itemSize={getLogLineSize.bind(null, virtualization, filteredLogs, widthContainer, displayedFields, {
@@ -653,6 +768,17 @@ const LogListComponent = ({
             </VariableSizeList>
           )}
         </InfiniteScroll>
+        {streamPaused && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="play"
+            tooltip={t('logs.log-list.resume-tooltip', 'Close log details and resume live updates')}
+            onClick={closeDetails}
+          >
+            <Trans i18nKey="logs.log-list.resume">Resume live updates</Trans>
+          </Button>
+        )}
       </div>
       {showFieldSelector && processedLogs.length > 0 && dataFrames && (
         <LogListFieldSelector containerElement={containerElement} dataFrames={dataFrames} logs={processedLogs} />

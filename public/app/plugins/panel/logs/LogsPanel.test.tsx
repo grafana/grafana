@@ -1,10 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { type ComponentProps } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { Provider } from 'react-redux';
+import { VariableSizeList } from 'react-window';
+import { Subject } from 'rxjs';
 import { DatasourceSrvMock, MockDataSourceApi } from 'test/mocks/datasource_srv';
 
 import {
+  CircularDataFrame,
+  type DataQueryResponse,
   LoadingState,
   createDataFrame,
   FieldType,
@@ -213,6 +217,142 @@ describe('LogsPanel missing time field', () => {
 
     expect(await screen.findByText('No data')).toBeInTheDocument();
     expect(screen.queryByText('Data is missing a time field')).not.toBeInTheDocument();
+  });
+});
+
+describe('Streaming log details', () => {
+  const targets = [{ refId: 'A', datasource: { uid: 'logs' } }];
+  const request = { ...defaultProps.data.request, targets, endTime: 10 };
+  const overlapping = { ...request, requestId: 'B', startTime: 3, endTime: 11 };
+  const options = { ...defaultProps.options, enableLogDetails: true };
+
+  function stream(line: string, time = 1000, capacity = 1) {
+    const frame = new CircularDataFrame({ capacity, append: 'tail' });
+    frame.refId = 'A';
+    frame.addField({ name: 'time', type: FieldType.time });
+    frame.addField({ name: 'line', type: FieldType.string });
+    frame.addField({ name: 'host', type: FieldType.string });
+    frame.appendRow([time, line, 'host-' + line]);
+    return { ...defaultProps.data, state: LoadingState.Streaming, request, series: [frame] };
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it.each(['inline', 'sidebar'] as const)('keeps the pressed %s event across overlap', async (detailsMode) => {
+    const user = userEvent.setup();
+    const data = stream('first');
+    const { props, rerender } = setup({ data, options: { ...options, detailsMode } });
+    const target = await screen.findByText('first');
+    data.series[0].appendRow([2000, 'second', 'host-second']);
+    await user.pointer({ keys: '[MouseLeft>]', target });
+    rerender(<LogsPanel {...props} data={{ ...stream('other'), request: overlapping }} />);
+    await user.pointer({ keys: '[/MouseLeft]', target });
+    expect(await screen.findByText('host-first')).toBeInTheDocument();
+    const search = screen.getByPlaceholderText('Search field names and values');
+    await user.type(search, 'host');
+    rerender(<LogsPanel {...props} data={{ ...data }} />);
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('host');
+    expect(screen.queryByText('second')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Resume live updates' }));
+    expect(await screen.findByText('second')).toBeInTheDocument();
+    expect(search).not.toBeInTheDocument();
+  });
+
+  it('stays live when details are disabled and re-enabled', async () => {
+    const user = userEvent.setup();
+    const { props, rerender } = setup({ data: stream('first'), options });
+    await user.click(await screen.findByText('first'));
+    expect(await screen.findByText('host-first')).toBeInTheDocument();
+    rerender(<LogsPanel {...props} options={{ ...options, enableLogDetails: false }} />);
+    rerender(<LogsPanel {...props} />);
+    rerender(<LogsPanel {...props} data={stream('next', 2000)} />);
+    expect(await screen.findByText('next')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resume live updates' })).not.toBeInTheDocument();
+  });
+
+  it.each(['frame A', 'frame B', 'disabling details'])('handles a press batched with %s', async (change) => {
+    const user = userEvent.setup();
+    const next = { ...stream('second', 2000), request: change === 'frame B' ? overlapping : request };
+    function Panel() {
+      const [data, setData] = useState(() => stream('first'));
+      const enableLogDetails = change !== 'disabling details' || data !== next;
+      return (
+        <div onPointerDown={() => setData(next)}>
+          <LogsPanel {...defaultProps} data={data} options={{ ...options, enableLogDetails }} />
+        </div>
+      );
+    }
+    render(<Panel />);
+    await user.click(await screen.findByText('first'));
+    if (change !== 'disabling details') {
+      expect(await screen.findByText('host-first')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Resume live updates' }));
+    }
+    expect(await screen.findByText('second')).toBeInTheDocument();
+  });
+
+  it.each([false, true])('reanchors and ignores stale presses with details open = %s', async (open) => {
+    const user = userEvent.setup();
+    const { props, rerender } = setup({ data: stream('first'), options });
+    const target = await screen.findByText('first');
+    if (open) {
+      await user.click(target);
+      expect(await screen.findByText('host-first')).toBeInTheDocument();
+    }
+    await user.pointer({ keys: '[MouseLeft>]', target });
+    jest.spyOn(Element.prototype, 'scrollTop', 'get').mockReturnValue(42);
+    const scroll = jest.spyOn(VariableSizeList.prototype, 'scrollToItem');
+    const refreshed = { ...request, requestId: 'C', startTime: 20, endTime: 21 };
+    rerender(<LogsPanel {...props} data={{ ...stream('replacement'), request: refreshed }} />);
+    const replacement = await screen.findByText('replacement');
+    expect(scroll).toHaveBeenCalledWith(0);
+    expect(screen.queryByRole('button', { name: 'Resume live updates' })).not.toBeInTheDocument();
+    await user.pointer({ keys: '[/MouseLeft]', target: replacement });
+    expect(screen.queryByText('host-replacement')).not.toBeInTheDocument();
+
+    await user.click(replacement);
+    expect(await screen.findByText('host-replacement')).toBeInTheDocument();
+  });
+
+  it.each([request, overlapping])('merges a retry with $requestId and keeps it on blur', async (execution) => {
+    const user = userEvent.setup();
+    jest.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(200);
+    jest.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    const page = new Subject<DataQueryResponse>();
+    const retry = new Subject<DataQueryResponse>();
+    const source = new MockDataSourceApi();
+    jest.spyOn(source, 'query').mockReturnValueOnce(page).mockReturnValueOnce(retry);
+    jest.spyOn(useDatasourcesFromTargetsModule, 'useDatasourcesFromTargets').mockReturnValue(new Map([['A', source]]));
+    const data = stream('first', 1000, 2);
+    data.series[0].appendRow([1050, 'next', 'host-next']);
+    const { props, rerender } = setup({ data, options: { ...options, enableInfiniteScrolling: true } });
+
+    await user.click(await screen.findByText('Scroll to load more'));
+    await user.click(screen.getByText('first'));
+    await act(async () => {
+      page.next({ data: stream('stale', 500).series });
+      page.complete();
+    });
+    expect(screen.queryByText('stale')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Resume live updates' }));
+    await user.click(await screen.findByText('Scroll to load more'));
+    rerender(<LogsPanel {...props} data={{ ...stream('newest', 2000), request: execution }} />);
+    expect(retry.observed).toBe(true);
+    await act(async () => {
+      retry.next({ data: stream('older', 500).series });
+      retry.complete();
+    });
+    const older = await screen.findByText('older');
+    expect(screen.queryByText('End of the selected time range.')).not.toBeInTheDocument();
+    expect(screen.getByText('newest')).toBeInTheDocument();
+
+    await user.pointer({ keys: '[MouseLeft>]', target: older });
+    fireEvent.blur(window);
+    expect(older).toBeInTheDocument();
+    expect(screen.getByText('Scroll to load more')).toBeInTheDocument();
   });
 });
 

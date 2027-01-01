@@ -116,7 +116,8 @@ export const LogDetailsContextProvider = ({
       (expandedLog) => logs.findIndex((log) => log.uid === expandedLog.uid) >= 0
     );
     if (newShowDetails.length !== showDetails.length) {
-      setShowDetails(newShowDetails);
+      // A new request may already have cleared the selection in a layout effect.
+      setShowDetails((current) => (current === showDetails ? newShowDetails : current));
     }
   }, [logs, showDetails]);
 

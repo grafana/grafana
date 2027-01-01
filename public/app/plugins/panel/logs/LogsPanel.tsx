@@ -1,8 +1,8 @@
 import { css } from '@emotion/css';
-import { groupBy } from 'lodash';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { groupBy, isEqual } from 'lodash';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as React from 'react';
-import { isObservable, lastValueFrom } from 'rxjs';
+import { fromEvent, isObservable, lastValueFrom, takeUntil } from 'rxjs';
 
 import {
   CoreApp,
@@ -180,8 +180,18 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [displayedFields, setDisplayedFields] = useState<string[]>(options.displayedFields ?? []);
   const [loadMoreState, setLoadMoreState] = useState<LoadingState>(LoadingState.Done);
-  const loadingRef = useRef(false);
-  const [panelData, setPanelData] = useState(data);
+  const pageRef = useRef<AbortController | null>(null);
+  // runRequest updates endTime in place for every packet. Keep the timing of the displayed one.
+  const incoming = useMemo(
+    () => (data.state === LoadingState.Streaming && data.request ? { ...data, request: { ...data.request } } : data),
+    [data]
+  );
+  const [panelData, setPanelData] = useState(incoming);
+  const [streamPaused, setStreamPaused] = useState(false);
+  const streamKey =
+    panelData.state === LoadingState.Streaming
+      ? `${panelData.request?.requestId}:${panelData.request?.startTime}`
+      : undefined;
   const dataSourcesMap = useDatasourcesFromTargets(panelData.request?.targets);
   const closeCallback = useRef<(() => void) | undefined>(undefined);
   const { app, eventBus, onAddAdHocFilter } = usePanelContext();
@@ -303,10 +313,17 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     [panelData.request?.targets, panelData.request?.scopedVars, dataSourcesMap]
   );
 
+  // A circular source can overwrite the displayed row before a pointer event reaches React.
+  // Read its values once per displayed result, never from the live buffer during the gesture.
+  const displayedSeries = useMemo(
+    () => (streamKey && enableLogDetails ? copySeries(panelData.series) : panelData.series),
+    [enableLogDetails, panelData, streamKey]
+  );
+
   const [logRows, deduplicatedRows] = useMemo(() => {
     const logs = panelData
       ? dataFrameToLogsModel(
-          panelData.series,
+          displayedSeries,
           panelData.request?.intervalMs,
           undefined,
           panelData.request?.targets,
@@ -316,7 +333,7 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     const logRows = logs?.rows || [];
     const deduplicatedRows = dedupLogRows(logRows, dedupStrategy);
     return [logRows, deduplicatedRows];
-  }, [dedupStrategy, enableInfiniteScrolling, panelData]);
+  }, [dedupStrategy, displayedSeries, enableInfiniteScrolling, panelData]);
 
   const onPermalinkClick = useCallback(
     async (row: LogRowModel) => {
@@ -325,11 +342,29 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     [panelData.timeRange, logRows, sortOrder]
   );
 
-  useEffect(() => {
-    if (data.state !== LoadingState.Loading) {
-      setPanelData(data);
+  // A loaded page belongs to the last applied result. Releasing a gesture without
+  // a new frame must not replace that page with the original input.
+  const lastApplied = useRef(incoming);
+  const latestPanel = useRef(panelData);
+  useLayoutEffect(() => {
+    latestPanel.current = panelData;
+    const sameQuery = (streamPaused || pageRef.current) && isSameQuery(lastApplied.current, incoming);
+    if (pageRef.current && (streamPaused || !sameQuery)) {
+      pageRef.current.abort();
+      pageRef.current = null;
+      setLoadMoreState(LoadingState.NotStarted);
     }
-  }, [data]);
+    const loading = incoming.state === LoadingState.Loading;
+    const keepPaused = streamPaused && enableLogDetails && (loading || sameQuery);
+    if (streamPaused && !keepPaused) {
+      setStreamPaused(false);
+    }
+    if (incoming === lastApplied.current || loading || keepPaused) {
+      return;
+    }
+    lastApplied.current = incoming;
+    setPanelData(incoming);
+  }, [enableLogDetails, incoming, panelData, streamPaused]);
 
   const getFieldLinks: GetFieldLinksFn = useCallback(
     (field, rowIndex, dataFrame, vars) => {
@@ -419,37 +454,53 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     [app, onLogOptionsChange, onOptionsChange, options]
   );
 
+  useEffect(() => () => pageRef.current?.abort(), []);
+
   const loadMoreLogs = useCallback(
     async (scrollRange: InfiniteScrollTimeRange) => {
-      if (!data.request || loadingRef.current) {
+      if (!data.request || pageRef.current) {
         return;
       }
 
-      loadingRef.current = true;
+      const page = new AbortController();
+      pageRef.current = page;
       setLoadMoreState(LoadingState.Loading);
 
       const onNewLogsReceivedCallback = isOnNewLogsReceivedType(onNewLogsReceived) ? onNewLogsReceived : undefined;
 
       let newSeries: DataFrame[] = [];
-      let errored = false;
       try {
-        newSeries = await requestMoreLogs(dataSourcesMap, panelData, scrollRange, timeZone, onNewLogsReceivedCallback);
+        const responses = await requestMoreLogs(dataSourcesMap, panelData, scrollRange, timeZone, page.signal);
+        if (page.signal.aborted) {
+          return;
+        }
+        const latest = latestPanel.current;
+        newSeries = mergePage(latest, responses, onNewLogsReceivedCallback);
         const panel = getDashboardSrv().getCurrent()?.getPanelById(id);
         if (panel?.transformations) {
-          newSeries = await lastValueFrom(transformDataFrame(panel?.transformations, newSeries));
+          newSeries = await lastValueFrom(
+            transformDataFrame(panel.transformations, newSeries).pipe(takeUntil(fromEvent(page.signal, 'abort')))
+          );
+        }
+        if (!page.signal.aborted) {
+          if (latestPanel.current !== latest) {
+            setLoadMoreState(LoadingState.NotStarted);
+            return;
+          }
+          setPanelData((current) => (current === latest ? { ...current, series: newSeries } : current));
+          setLoadMoreState(LoadingState.Done);
         }
       } catch (e) {
-        errored = true;
-        console.error(e);
+        if (!page.signal.aborted) {
+          page.abort();
+          setLoadMoreState(LoadingState.Error);
+          console.error(e);
+        }
       } finally {
-        setLoadMoreState(errored ? LoadingState.Error : LoadingState.Done);
-        loadingRef.current = false;
+        if (pageRef.current === page) {
+          pageRef.current = null;
+        }
       }
-
-      setPanelData({
-        ...panelData,
-        series: newSeries,
-      });
     },
     [data.request, dataSourcesMap, id, onNewLogsReceived, panelData, timeZone]
   );
@@ -523,16 +574,14 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
         onMouseLeave={onLogContainerMouseLeave}
         className={style.logListContainer}
         style={height ? { minHeight: height } : undefined}
-        ref={(element: HTMLDivElement) => {
-          setScrollElement(element);
-        }}
+        ref={setScrollElement}
       >
         {deduplicatedRows.length > 0 && scrollElement && (
           <LogList
             allowDownload={allowDownload}
             app={isCoreApp(app) ? app : CoreApp.Dashboard}
             containerElement={scrollElement}
-            dataFrames={panelData.series}
+            dataFrames={displayedSeries}
             dedupStrategy={dedupStrategy}
             detailsMode={detailsMode}
             displayedFields={displayedFields}
@@ -543,13 +592,14 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
             isLabelFilterActive={isIsFilterLabelActive(isFilterLabelActive) ? isFilterLabelActive : undefined}
             infiniteScrollTop={Boolean(enableInfiniteScrolling) && infiniteScrollTopEnabled}
             initialScrollPosition={initialScrollPosition}
+            keepScrollOnLogsChange={streamPaused}
             loadingState={loadMoreState}
             logLineMenuCustomItems={
               isLogLineMenuCustomItems(logLineMenuCustomItems) ? logLineMenuCustomItems : undefined
             }
             logs={deduplicatedRows}
             logSupportsContext={showContextToggle}
-            loadMore={enableInfiniteScrolling ? loadMoreLogs : undefined}
+            loadMore={enableInfiniteScrolling && data.state !== LoadingState.Loading ? loadMoreLogs : undefined}
             noInteractions={noInteractions}
             onClickFilterLabel={
               isOnClickFilterLabel(onClickFilterLabel) ? onClickFilterLabel : defaultOnClickFilterLabel
@@ -566,6 +616,7 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
             onLogLineHover={onLogRowHover}
             onLogOptionsChange={logOptionsChangeHandler}
             onOpenContext={onOpenContext}
+            stream={streamKey ? { key: streamKey, onPauseChange: setStreamPaused } : undefined}
             onPermalinkClick={showPermaLink() ? onPermalinkClick : undefined}
             permalinkedLogId={getLogsPanelState()?.logs?.id ?? undefined}
             prettifyJSON={prettifyLogMessage}
@@ -579,7 +630,7 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
             sortOrder={sortOrder}
             logOptionsStorageKey={storageKey}
             syntaxHighlighting={syntaxHighlighting}
-            timeRange={data.timeRange}
+            timeRange={streamPaused ? panelData.timeRange : data.timeRange}
             timestampResolution={timestampResolution}
             timeZone={timeZone}
             unwrappedColumns={unwrappedColumns}
@@ -590,6 +641,44 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     </>
   );
 };
+
+function copySeries(series: PanelData['series']): PanelData['series'] {
+  return series.map((frame) => ({
+    ...frame,
+    fields: frame.fields.map((field) => ({
+      ...field,
+      values: Array.from(field.values),
+      nanos: field.nanos?.slice(),
+    })),
+  }));
+}
+
+const queryFields = ['maxDataPoints', 'targets', 'filters', 'scopes', 'groupByKeys', 'scopedVars'] as const;
+
+function isSameQuery(current: PanelData, next: PanelData) {
+  if (current.state !== next.state) {
+    return false;
+  }
+  const a = current.request;
+  const b = next.request;
+  if (a?.requestId === b?.requestId && a?.startTime === b?.startTime) {
+    return true;
+  }
+
+  // Concurrent executions of the same dashboard query can interleave frames. A refresh
+  // started after the displayed result, or a different query, must clear the selection.
+  return (
+    current.state === LoadingState.Streaming &&
+    a &&
+    b &&
+    a.endTime !== undefined &&
+    b.endTime !== undefined &&
+    b.startTime <= a.endTime &&
+    a.startTime <= b.endTime &&
+    a.range === b.range &&
+    queryFields.every((key) => isEqual(a[key], b[key]))
+  );
+}
 
 const getStyles = (theme: GrafanaTheme2) => ({
   logListContainer: css({
@@ -636,7 +725,7 @@ async function requestMoreLogs(
   panelData: PanelData,
   timeRange: InfiniteScrollTimeRange,
   timeZone: TimeZone,
-  onNewLogsReceived?: onNewLogsReceivedType
+  signal: AbortSignal
 ) {
   if (!panelData.request) {
     return [];
@@ -674,11 +763,17 @@ async function requestMoreLogs(
     );
   }
 
-  const responses = await Promise.all(dataRequests);
-  let updatedSeries = panelData.series;
-  for (const response of responses) {
-    const newData = isObservable(response) ? await lastValueFrom(response) : response;
+  return Promise.all(
+    dataRequests.map((response) =>
+      isObservable(response) ? lastValueFrom(response.pipe(takeUntil(fromEvent(signal, 'abort')))) : response
+    )
+  );
+}
 
+function mergePage(panelData: PanelData, responses: DataQueryResponse[], onNewLogsReceived?: onNewLogsReceivedType) {
+  // combineResponses splices its destination, which can be a read-only circular vector.
+  let updatedSeries = copySeries(panelData.series);
+  for (const newData of responses) {
     updatedSeries = combineResponses(
       {
         data: updatedSeries,
