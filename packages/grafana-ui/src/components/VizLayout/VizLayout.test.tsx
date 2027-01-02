@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 
 import { selectors } from '@grafana/e2e-selectors';
+import { type LegendPlacement } from '@grafana/schema';
 
 import { VizLayout } from './VizLayout';
 
@@ -386,6 +387,28 @@ describe('VizLayout', () => {
         </VizLayout>
       );
       expect(screen.getByTestId(selectors.components.VizLayout.container)).toHaveStyle({ flexDirection: 'column' });
+    });
+
+    it.each<{ desc: string; bodyWidth: number; placement: LegendPlacement; moved?: string }>([
+      { desc: 'marks a right legend as moved below lg', bodyWidth: 991, placement: 'right', moved: 'true' },
+      { desc: 'does not mark a right legend at lg', bodyWidth: 992, placement: 'right' },
+      { desc: 'does not mark a bottom legend below lg', bodyWidth: 991, placement: 'bottom' },
+    ])('$desc', ({ bodyWidth, placement, moved }) => {
+      Object.defineProperty(document.body, 'clientWidth', { value: bodyWidth, configurable: true });
+      render(
+        <VizLayout
+          width={800}
+          height={600}
+          legend={
+            <VizLayout.Legend placement={placement}>
+              <div />
+            </VizLayout.Legend>
+          }
+        >
+          {() => null}
+        </VizLayout>
+      );
+      expect(screen.getByTestId(selectors.components.VizLayout.legend).dataset.movedToBottom).toBe(moved);
     });
   });
 });

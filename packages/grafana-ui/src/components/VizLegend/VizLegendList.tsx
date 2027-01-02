@@ -60,9 +60,15 @@ export const VizLegendList = <T extends unknown>({
       };
 
       return (
-        <div className={cx(styles.rightWrapper, className)}>
+        <div className={cx(styles.rightWrapper, styles.wrapWhenMoved, className)}>
           {filterAction && <span className={styles.itemRight}>{filterAction}</span>}
-          <List items={leftItems} renderItem={renderItem} getItemKey={getItemKey} limit={limit} />
+          <List
+            className={styles.wrapWhenMoved}
+            items={leftItems}
+            renderItem={renderItem}
+            getItemKey={getItemKey}
+            limit={limit}
+          />
         </div>
       );
     }
@@ -112,6 +118,12 @@ const getStyles = (theme: GrafanaTheme2) => {
     ),
     rightWrapper: css({
       padding: theme.spacing(0.5),
+    }),
+    wrapWhenMoved: css({
+      '[data-moved-to-bottom] &': {
+        display: 'flex',
+        flexWrap: 'wrap',
+      },
     }),
     bottomWrapper: css({
       display: 'flex',
