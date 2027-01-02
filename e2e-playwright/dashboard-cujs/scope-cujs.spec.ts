@@ -51,7 +51,7 @@ test.describe(
       await test.step('1.View and select any scope', async () => {
         await gotoDashboardPage({ uid: DASHBOARD_UNDER_TEST });
 
-        expect.soft(scopesSelector).toHaveAttribute('data-value', '');
+        await expect.soft(scopesSelector).toHaveAttribute('data-value', '');
 
         await openScopesSelector(page, USE_LIVE_DATA ? undefined : scopes);
 
@@ -73,13 +73,13 @@ test.describe(
 
         await applyScopes(page, USE_LIVE_DATA ? undefined : selectedScopes);
 
-        expect.soft(scopesSelector).toHaveAttribute('data-value', scopeTitle);
+        await expect.soft(scopesSelector).toHaveAttribute('data-value', scopeTitle);
       });
 
       await test.step('2.Select a scope across multiple types of production entities', async () => {
         await gotoDashboardPage({ uid: DASHBOARD_UNDER_TEST });
 
-        expect.soft(scopesSelector).toHaveAttribute('data-value', '');
+        await expect.soft(scopesSelector).toHaveAttribute('data-value', '');
         await openScopesSelector(page, USE_LIVE_DATA ? undefined : scopes);
 
         let scopeName = await getScopeTreeName(page, 0);
@@ -109,7 +109,7 @@ test.describe(
         // this step depends on the previous ones because they set recent scopes
         await gotoDashboardPage({ uid: DASHBOARD_UNDER_TEST });
 
-        expect.soft(scopesSelector).toHaveAttribute('data-value', '');
+        await expect.soft(scopesSelector).toHaveAttribute('data-value', '');
 
         await openScopesSelector(page, USE_LIVE_DATA ? undefined : scopes);
 
@@ -127,7 +127,7 @@ test.describe(
       await test.step('4.View and select a scope configured by any team', async () => {
         await gotoDashboardPage({ uid: DASHBOARD_UNDER_TEST });
 
-        expect.soft(scopesSelector).toHaveAttribute('data-value', '');
+        await expect.soft(scopesSelector).toHaveAttribute('data-value', '');
 
         await openScopesSelector(page, USE_LIVE_DATA ? undefined : scopes);
 
@@ -149,7 +149,7 @@ test.describe(
 
         await applyScopes(page, USE_LIVE_DATA ? undefined : []);
 
-        expect.soft(scopesSelector).toHaveAttribute('data-value', new RegExp(`^${scopeTitle}`));
+        await expect.soft(scopesSelector).toHaveAttribute('data-value', new RegExp(`^${scopeTitle}`));
       });
 
       await test.step('5.View pre-completed production entity values as I type', async () => {

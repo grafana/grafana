@@ -133,7 +133,7 @@ test.describe('Panels test: LogsTable', { tag: ['@panels', '@logstable'] }, () =
       await expect
         .poll(() => page.getByRole('checkbox', { name: 'body' }).isChecked(), 'Field selector body field is checked')
         .toEqual(true);
-      page.getByLabel(/body/).first().dispatchEvent('click');
+      await page.getByLabel(/body/).first().dispatchEvent('click');
       await expect
         .poll(
           () => page.getByRole('checkbox', { name: 'body' }).isChecked(),
