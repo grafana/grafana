@@ -530,10 +530,14 @@ export function buildHistogram(
         vals[j] += joinedHists[i][j];
       }
     }
+    // the combined count belongs to all series, so it must not keep the names and labels of the first one
+    const { displayName, displayNameFromDS, ...countConfig } = counts[0].config;
     counts = [
       {
         ...counts[0],
         name: 'count',
+        labels: undefined,
+        config: countConfig,
         values: vals,
         type: FieldType.number,
         state: {
