@@ -214,8 +214,9 @@ function writeValue(value: unknown, config: CSVConfig): string {
 function makeFieldWriter(field: Field, config: CSVConfig): FieldWriter {
   if (field.display) {
     return (value: unknown) => {
-      const displayValue = field.display!(value);
-      return writeValue(formattedValueToString(displayValue), config);
+      const text = formattedValueToString(field.display!(value));
+      // The raw display processor turns missing values into the text "undefined"
+      return value === undefined && text === 'undefined' ? '' : writeValue(text, config);
     };
   }
 
