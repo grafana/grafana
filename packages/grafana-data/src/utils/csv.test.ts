@@ -181,6 +181,21 @@ describe('DataFrame to CSV', () => {
     `);
   });
 
+  it('should leave cells without a frame empty', () => {
+    const dataFrame = new MutableDataFrame({
+      fields: [
+        { name: 'host', type: FieldType.string, values: ['a', 'b', 'c'] },
+        {
+          name: 'Trend',
+          type: FieldType.frame,
+          values: [{ value: 1 }, undefined, null],
+        },
+      ],
+    });
+
+    expect(toCSV([dataFrame])).toBe('"host","Trend"\r\na,1\r\nb,\r\nc,');
+  });
+
   it('should handle field type other', () => {
     const dataFrame = new MutableDataFrame({
       fields: [

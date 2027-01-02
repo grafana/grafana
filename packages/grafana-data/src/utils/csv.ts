@@ -318,7 +318,7 @@ export function toCSV(data: DataFrame[], config?: CSVConfig): string {
 
           if (v !== null) {
             // For FieldType frame, use value if it exists to prevent exporting [object object]
-            if (fields[j].type === FieldType.frame && 'value' in v) {
+            if (fields[j].type === FieldType.frame && isObject(v) && 'value' in v) {
               v = v.value;
             }
 
