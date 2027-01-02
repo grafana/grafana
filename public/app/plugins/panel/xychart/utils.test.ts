@@ -5,6 +5,8 @@ import {
   FieldType,
   formattedValueToString,
   getDisplayProcessor,
+  MappingType,
+  ThresholdsMode,
   type DataFrame,
   type Field,
   type FieldConfigSource,
@@ -33,6 +35,15 @@ const defaultCustom = {
   lineWidth: 2,
   lineStyle: { fill: 'solid' },
   pointSize: { fixed: 5, min: 1, max: 10 },
+};
+
+const thresholds = {
+  mode: ThresholdsMode.Absolute,
+  steps: [
+    { value: -Infinity, color: 'green' },
+    { value: 4, color: 'blue' },
+    { value: 7, color: 'red' },
+  ],
 };
 
 interface FieldDef {
@@ -181,6 +192,109 @@ describe('prepSeries', () => {
       expect(result).toHaveLength(1);
       const expectedColor = theme.visualization.getColorByName('red');
       expect(result[0].color.fixed).toBe(expectedColor);
+    });
+
+    it.each([
+      {
+        desc: 'shades, starting with the picked color',
+        config: { color: { mode: FieldColorModeId.Shades, fixedColor: 'green' } },
+        expected: ['#73BF69', '#80ce78'],
+      },
+      {
+        desc: 'a palette color by series name',
+        config: { color: { mode: FieldColorModeId.PaletteClassicByName } },
+        expected: ['#82B5D8', '#629E51'],
+      },
+      {
+        desc: 'the threshold color of the last value',
+        config: { color: { mode: FieldColorModeId.Thresholds }, thresholds },
+        expected: ['#5794F2', '#F2495C'],
+      },
+      {
+        desc: 'the gradient color of the last value as hex',
+        config: { color: { mode: FieldColorModeId.ContinuousGrYlRd } },
+        expected: ['#f2495c', '#f2495c'],
+      },
+    ])('assigns $desc', ({ config, expected }) => {
+      const frame = makeFrame([
+        { name: 'x', values: [1, 3, 5] },
+        { name: 'y', values: [2, 4, 6], config },
+        { name: 'z', values: [3, 5, 7], config },
+      ]);
+
+      const result = prepSeries(SeriesMapping.Auto, [], [frame], fieldConfig);
+
+      expect(result.map((s) => s.color.fixed)).toEqual(expected);
+    });
+
+    it('picks shades by series position without changing the series index of the panel data', () => {
+      const frame = makeFrame([
+        { name: 'x', values: [1, 2] },
+        { name: 'y', values: [10, 20], config: { color: { mode: FieldColorModeId.Shades, fixedColor: 'green' } } },
+      ]);
+      // the panel data counts the x field too
+      frame.fields[1].state = { seriesIndex: 1 };
+
+      const result = prepSeries(SeriesMapping.Auto, [], [frame], fieldConfig);
+
+      expect(result[0].color.fixed).toBe('#73BF69');
+      expect(frame.fields[1].state.seriesIndex).toBe(1);
+    });
+
+    it('starts the classic palette with its first color after a series with another color mode', () => {
+      const frame = makeFrame([
+        { name: 'x', values: [1, 2] },
+        { name: 'y', values: [10, 20], config: { color: { mode: FieldColorModeId.Shades, fixedColor: 'red' } } },
+        { name: 'z', values: [30, 40] },
+      ]);
+
+      const result = prepSeries(SeriesMapping.Auto, [], [frame], fieldConfig);
+
+      expect(result.map((s) => s.color.fixed)).toEqual(['#F2495C', '#73BF69']);
+    });
+
+    describe('with a color field', () => {
+      function prepSeriesWithColorField(config: Record<string, unknown>) {
+        const frame = makeFrame([
+          { name: 'x', values: [1, 2] },
+          { name: 'y', values: [10, 20], config: { color: { mode: FieldColorModeId.Fixed, fixedColor: 'red' } } },
+          { name: 'z', values: [30, 40], config },
+        ]);
+        const color = { matcher: { id: 'byName', options: 'z' } };
+
+        return {
+          colorField: frame.fields[2],
+          result: prepSeries(SeriesMapping.Auto, [{ color }], [frame], fieldConfig),
+        };
+      }
+
+      it.each([FieldColorModeId.Fixed, FieldColorModeId.Shades])(
+        'keeps the series color when the color field has the %s mode',
+        (mode) => {
+          const { colorField, result } = prepSeriesWithColorField({ color: { mode, fixedColor: 'green' } });
+
+          expect(result).toHaveLength(1);
+          expect(result[0].color).toEqual({ fixed: '#F2495C' });
+          expect(result[0]._rest).toEqual([colorField]);
+        }
+      );
+
+      it.each([
+        { desc: 'has a by value mode', config: { color: { mode: FieldColorModeId.Thresholds }, thresholds } },
+        { desc: 'has a palette', config: { color: { mode: FieldColorModeId.PaletteClassic } } },
+        {
+          desc: 'has value mappings',
+          config: {
+            color: { mode: FieldColorModeId.Fixed, fixedColor: 'green' },
+            mappings: [{ type: MappingType.ValueToText, options: { '30': { color: 'blue' } } }],
+          },
+        },
+      ])('colors by field when the color field $desc', ({ config }) => {
+        const { colorField, result } = prepSeriesWithColorField(config);
+
+        expect(result).toHaveLength(1);
+        expect(result[0].color).toEqual({ field: colorField });
+      });
     });
   });
 

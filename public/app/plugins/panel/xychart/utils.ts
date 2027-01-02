@@ -1,9 +1,11 @@
 import {
+  colorManipulator,
   type Field,
   formattedValueToString,
   getFieldMatcher,
   FieldType,
   getFieldDisplayName,
+  getFieldSeriesColor,
   type DataFrame,
   FrameMatcherID,
   type MatcherConfig,
@@ -34,6 +36,19 @@ function getFrameMatcher2(config: MatcherConfig) {
   }
 
   return () => false;
+}
+
+function getSeriesColor(field: Field, seriesIndex: number) {
+  // use a copy, the panel data is shared and its series index also counts the x field
+  const { color } = getFieldSeriesColor({ ...field, state: { ...field.state, seriesIndex } }, config.theme2);
+
+  // gradients return rgb(), which becomes invalid when the renderer applies alpha twice
+  return colorManipulator.asHexString(color);
+}
+
+// a single color or its shades can't tell the values of a color field apart
+function hasSingleColor({ config: { color, mappings } }: Field) {
+  return !mappings?.length && (color?.mode === FieldColorModeId.Fixed || color?.mode === FieldColorModeId.Shades);
 }
 
 export function prepSeries(
@@ -152,7 +167,8 @@ export function prepSeries(
               _rest: restFields,
             };
 
-            if (color != null) {
+            // without a color per value the series keeps its own color
+            if (color != null && !hasSingleColor(color)) {
               ser.color.field = color;
             }
 
@@ -201,17 +217,13 @@ export function prepSeries(
     series.forEach((s, i) => {
       if (s.color.field == null) {
         // derive fixed color from y field config
-        let colorCfg = s.y.field.config.color ?? { mode: FieldColorModeId.PaletteClassic };
+        let colorMode = s.y.field.config.color?.mode ?? FieldColorModeId.PaletteClassic;
 
-        let value = '';
-
-        if (colorCfg.mode === FieldColorModeId.PaletteClassic) {
-          value = getColorByName(palette[paletteIdx++ % palette.length]); // todo: do this via state.seriesIdx and re-init displayProcessor
-        } else if (colorCfg.mode === FieldColorModeId.Fixed) {
-          value = getColorByName(colorCfg.fixedColor!);
+        if (colorMode === FieldColorModeId.PaletteClassic) {
+          s.color.fixed = getColorByName(palette[paletteIdx++ % palette.length]); // todo: do this via state.seriesIdx and re-init displayProcessor
+        } else {
+          s.color.fixed = getSeriesColor(s.y.field, i);
         }
-
-        s.color.fixed = value;
       }
 
       if (s.size.field == null) {

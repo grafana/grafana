@@ -41,13 +41,16 @@ export const XYChartPanel2 = (props: Props2) => {
     [mapping, mappedSeries, props.data.series, props.fieldConfig]
   );
 
+  // by value color modes can give a series another color when only the values change
+  const seriesColors = series.map((s) => s.color.fixed).join();
+
   // if series changed due to mappings or data structure, re-init config & renderers
   const { builder, warn, prepData } = useMemo(
     () => {
       return prepConfig(series, theme);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mapping, mappedSeries, props.data.structureRev, props.fieldConfig, props.options.tooltip, theme]
+    [mapping, mappedSeries, props.data.structureRev, props.fieldConfig, props.options.tooltip, theme, seriesColors]
   );
 
   // generate data struct for uPlot mode: 2
