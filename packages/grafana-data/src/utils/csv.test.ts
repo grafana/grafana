@@ -4,6 +4,7 @@ import fs from 'fs';
 import { MutableDataFrame } from '../dataframe/MutableDataFrame';
 import { getDataFrameRow, toDataFrameDTO } from '../dataframe/processDataFrame';
 import { getDisplayProcessor } from '../field/displayProcessor';
+import { applyRawFieldOverrides } from '../field/fieldOverrides';
 import { createTheme } from '../themes/createTheme';
 import { FieldType } from '../types/dataFrame';
 
@@ -244,6 +245,26 @@ describe('DataFrame to CSV', () => {
       ""Time","Value"
       1589455688623,"
     `);
+  });
+
+  it('should leave missing values empty when exporting raw data', () => {
+    const dataFrame = new MutableDataFrame({
+      fields: [
+        { name: 'host', type: FieldType.string, values: ['a', 'b', 'undefined'] },
+        { name: 'cpu', type: FieldType.number, values: [1, undefined, null] },
+      ],
+    });
+
+    expect(toCSV(applyRawFieldOverrides([dataFrame]))).toBe('"host","cpu"\r\na,1\r\nb,\r\nundefined,');
+  });
+
+  it('should keep the configured text for missing values when exporting formatted data', () => {
+    const dataFrame = new MutableDataFrame({
+      fields: [{ name: 'cpu', type: FieldType.number, values: [1, undefined], config: { noValue: '-' } }],
+    });
+    dataFrame.fields[0].display = getDisplayProcessor({ field: dataFrame.fields[0], theme: createTheme() });
+
+    expect(toCSV([dataFrame])).toBe('"cpu"\r\n1\r\n-');
   });
 
   it('should quote cells that contain a carriage return', () => {
