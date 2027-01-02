@@ -12,7 +12,7 @@ import {
 import { usePrevious } from 'react-use';
 import { type ListChildComponentProps, type ListOnItemsRenderedProps } from 'react-window';
 
-import { LoadingState, LogsSortOrder, type TimeRange } from '@grafana/data';
+import { compareArrayValues, LoadingState, LogsSortOrder, type TimeRange } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Spinner, useStyles2 } from '@grafana/ui';
@@ -33,6 +33,9 @@ import { useLogListContext } from './LogListContext';
 import { getStyles } from './logLineStyles';
 import { type LogListModel } from './processing';
 import { type LogLineVirtualization } from './virtualization';
+
+const sameRow = (a: LogListModel, b: LogListModel) =>
+  a.dataFrame === b.dataFrame && a.rowIndex === b.rowIndex && a.uid === b.uid;
 
 // The data every LogLine needs
 interface LogData {
@@ -111,7 +114,7 @@ export const InfiniteScroll = ({
   virtualization,
   wrapLogMessage,
 }: Props) => {
-  const paused = streamState === 'paused' && Boolean(requestPage);
+  const paused = streamState === 'paused';
   const loadMore = paused ? undefined : requestPage;
   const [infiniteLoaderState, setInfiniteLoaderState] = useState<InfiniteLoaderState>('idle');
   const [loadDirection, setLoadDirection] = useState<ScrollDirection>(ScrollDirection.Bottom);
@@ -132,6 +135,8 @@ export const InfiniteScroll = ({
   // The request backing a load-more is in flight while its state is Loading or Streaming.
   const requestInFlight = loadingState === LoadingState.Loading || loadingState === LoadingState.Streaming;
   const prevInFlight = usePrevious(requestInFlight);
+  const rowsChanged = prevLogs && infiniteLoaderState === 'loading' && !compareArrayValues(prevLogs, logs, sameRow);
+  const newFrame = streamState === 'live' && requestInFlight && rowsChanged;
   // Any logs change (new query, dedup strategy, sort, filter), unless from infinite scroll or keepScrollOnLogsChange.
   const isFreshQuery =
     Boolean(prevLogs) && prevLogs !== logs && infiniteLoaderState !== 'loading' && !keepScrollOnLogsChange;
@@ -142,7 +147,6 @@ export const InfiniteScroll = ({
     if (isFreshQuery) {
       lastLogOfPage.current = [];
       scrollToLogLineRef.current = undefined;
-      // Avoid toggling state on each live frame when we can scroll the current rows directly.
       if (streamState && !requestInFlight) {
         setInitialScrollPosition();
       } else {
@@ -154,6 +158,13 @@ export const InfiniteScroll = ({
       return;
     }
     if (infiniteLoaderState === 'loading') {
+      if (newFrame) {
+        // The live frame replaced all pages. Rebase only the pending request.
+        const bottom = loadDirection === ScrollDirection.Bottom;
+        lastLogOfPage.current = bottom && logs.length ? [logs[logs.length - 1].uid] : [];
+        scrollToLogLineRef.current = bottom ? undefined : logs[0];
+        loadMoreCountRef.current = logs.length;
+      }
       // Only resolve after the in-flight -> settled transition, ignoring the transient Done cancelQueries sets at the start.
       if (prevInFlight && !requestInFlight) {
         settledRef.current = true;
@@ -162,8 +173,11 @@ export const InfiniteScroll = ({
         return;
       }
       if (loadingState === LoadingState.Error || loadingState === LoadingState.NotStarted) {
-        if (loadingState === LoadingState.NotStarted) {
+        if (loadingState === LoadingState.NotStarted && (!paused || rowsChanged)) {
           lastLogOfPage.current = [];
+        } else if (loadingState === LoadingState.NotStarted && loadDirection === ScrollDirection.Bottom) {
+          // Only the pending bottom page has an unconfirmed divider.
+          lastLogOfPage.current.pop();
         }
         settledRef.current = false;
         loadMoreCountRef.current = null;
@@ -173,8 +187,7 @@ export const InfiniteScroll = ({
       }
       // New logs have been returned from the load-more request.
       if (prevLogs !== logs) {
-        // A live panel can replace rows independently while a page is in flight.
-        const startCount = streamState ? prevLogs?.length : loadMoreCountRef.current;
+        const startCount = loadMoreCountRef.current;
         settledRef.current = false;
         loadMoreCountRef.current = null;
         const outOfBounds = startCount !== null && logs.length === startCount && infiniteScrollMode === 'interval';
@@ -193,6 +206,8 @@ export const InfiniteScroll = ({
     infiniteLoaderState,
     infiniteScrollMode,
     isFreshQuery,
+    newFrame,
+    rowsChanged,
     setInitialScrollPosition,
     loadDirection,
     paused,
@@ -206,6 +221,7 @@ export const InfiniteScroll = ({
 
   useEffect(() => {
     if (prevSortOrder && prevSortOrder !== sortOrder) {
+      lastLogOfPage.current = [];
       setInfiniteLoaderState('idle');
     }
   }, [prevSortOrder, sortOrder]);
@@ -326,7 +342,7 @@ export const InfiniteScroll = ({
       displayedFields,
       handleOverflow,
       infiniteLoaderState: paused ? 'paused' : infiniteLoaderState,
-      lastLogOfPage: isFreshQuery ? [] : lastLogOfPage.current,
+      lastLogOfPage: isFreshQuery || newFrame || prevSortOrder !== sortOrder ? [] : lastLogOfPage.current,
       loadMoreBottom,
       logs,
       onClick,
@@ -343,6 +359,8 @@ export const InfiniteScroll = ({
       handleOverflow,
       infiniteLoaderState,
       isFreshQuery,
+      newFrame,
+      prevSortOrder,
       paused,
       loadMoreBottom,
       logs,
@@ -425,8 +443,13 @@ export const InfiniteScroll = ({
     infiniteLoaderState === 'pre-scroll-bottom' ||
     ((infiniteLoaderState === 'loading' || infiniteLoaderState === 'out-of-bounds') &&
       loadDirection === ScrollDirection.Bottom);
-  // Removing the bottom slot on pointerdown would move the last row out from under the pointer.
-  const itemCount = logs.length && (showLoadMore || paused) && showBottomMessage ? logs.length + 1 : logs.length;
+  // A refresh can remove loadMore during a press. Keep the existing slot until release.
+  const bottomSlot = showLoadMore && showBottomMessage;
+  const [slot, setSlot] = useState(bottomSlot);
+  if (!paused && slot !== bottomSlot) {
+    setSlot(bottomSlot);
+  }
+  const itemCount = logs.length && slot ? logs.length + 1 : logs.length;
 
   const showTopMessage =
     showLoadMore &&

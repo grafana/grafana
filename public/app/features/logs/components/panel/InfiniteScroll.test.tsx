@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { cloneElement, startTransition } from 'react';
 import { VariableSizeList } from 'react-window';
 
 import { createTheme, dateTimeForTimeZone, LoadingState, rangeUtil } from '@grafana/data';
@@ -544,6 +545,7 @@ describe('InfiniteScroll when loadMore is removed while mounted', () => {
     );
     const loadMore = jest.fn();
     const { rerender } = render(ui(loadMore, LoadingState.Done, initialLogs));
+    const update = (p: Partial<Props>) => rerender(cloneElement(ui(loadMore, LoadingState.Done, initialLogs), p));
     const fire = (type: 'scroll' | 'wheel', timeStamp: number, scrollTop?: number) =>
       act(() => {
         if (scrollTop !== undefined) {
@@ -553,8 +555,48 @@ describe('InfiniteScroll when loadMore is removed while mounted', () => {
         jest.spyOn(event, 'timeStamp', 'get').mockReturnValue(timeStamp);
         events[type](event);
       });
-    return { fire, loadMore, rerender: (...args: Parameters<typeof ui>) => rerender(ui(...args)) };
+    return { fire, loadMore, update, rerender: (...args: Parameters<typeof ui>) => rerender(ui(...args)) };
   }
+
+  test('keeps the bottom slot if a refresh removes pagination during a press', async () => {
+    const { update } = setupRemovable(50, logs.slice(0, 2));
+    const slot = (await screen.findByText('Scroll to load more')).parentElement;
+    const pending = jest.fn(() => {
+      throw new Promise(() => {});
+    });
+    act(() => startTransition(() => update({ loadMore: undefined, children: pending })));
+    expect(pending).toHaveBeenCalled();
+    update({ streamState: 'paused' });
+    update({ streamState: 'paused', loadMore: undefined });
+    expect(slot).toBeInTheDocument();
+    expect(slot).toBeEmptyDOMElement();
+    update({ loadMore: undefined });
+    expect(slot).not.toBeInTheDocument();
+  });
+
+  test.each([false, true])('keeps the previous page divider unless rows change (replaced = %s)', async (replaced) => {
+    const { fire, loadMore, update } = setupRemovable(50, logs.slice(0, 2));
+    const page = logs.slice(0, 3);
+    fire('scroll', 1, 59);
+    fire('scroll', 600, 60);
+    update({ loadingState: LoadingState.Loading });
+    update({ logs: page });
+    expect((await screen.findByText('line 2')).closest('.infinite-scroll')).toBeInTheDocument();
+    fire('scroll', 1200, 59);
+    fire('scroll', 1800, 60);
+    expect(loadMore).toHaveBeenCalledTimes(2);
+    const current = replaced ? logs.slice(0, 4) : page.slice();
+    update({ streamState: 'live', logs: current, loadingState: LoadingState.Loading });
+    const pause = { streamState: 'paused', keepScrollOnLogsChange: true } as const;
+    update({ ...pause, logs: current, loadingState: LoadingState.NotStarted });
+    update({ ...pause, logs: logs.slice(0, 4) });
+    expect(screen.getByText('line 2').closest('.infinite-scroll') !== null).toBe(!replaced);
+    expect(screen.getByText('line 3').closest('.infinite-scroll')).not.toBeInTheDocument();
+    const reversed = { logs: [...page].reverse(), sortOrder: LogsSortOrder.Descending };
+    update({ ...pause, ...reversed });
+    update(reversed);
+    expect(screen.getByText('line 0').closest('.infinite-scroll')).not.toBeInTheDocument();
+  });
 
   test('hides "Scroll to load more" at the top', async () => {
     const { fire, rerender } = setupRemovable(0);

@@ -4,6 +4,7 @@ import { debounce } from 'lodash';
 import { type Grammar } from 'prismjs';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { type Align, VariableSizeList } from 'react-window';
+import { delay, filter, fromEvent, merge } from 'rxjs';
 
 import {
   CoreApp,
@@ -280,27 +281,17 @@ export const LogList = ({
   );
 };
 
-// Process live rows before paint so the row a user presses matches the snapshot held by the panel.
-function useLogProcessing(processRows: () => void, sync: boolean, list: React.RefObject<VariableSizeList | null>) {
-  useLayoutEffect(() => {
-    if (sync) {
-      processRows();
-      list.current?.resetAfterIndex(0);
-    }
-  }, [processRows, sync, list]);
-
-  useEffect(() => {
-    if (!sync) {
-      processRows();
-      list.current?.resetAfterIndex(0);
-    }
-  }, [processRows, sync, list]);
+// Process live rows before paint so the pressed row matches the panel snapshot.
+function useLogProcessing(processRows: () => void, sync: boolean) {
+  useLayoutEffect(() => (sync ? processRows() : undefined), [processRows, sync]);
+  useEffect(() => (sync ? undefined : processRows()), [processRows, sync]);
 }
 
 function useStreamPause(stream: Props['stream'], containerElement: HTMLDivElement) {
   const { closeDetails, enableLogDetails, showDetails } = useLogDetailsContext();
-  const [press, setPress] = useState<{ id: number; key: string | null }>();
-  const pointerId = press?.id;
+  const [press, setPress] = useState<{ gesture: { id: number }; key: string | null }>();
+  // A second press can reuse the pointer ID before the first release runs.
+  const gesture = press?.gesture;
   const streamKey = enableLogDetails ? stream?.key : undefined;
   const previousStream = useRef(streamKey);
   const onPauseChange = stream?.onPauseChange;
@@ -308,9 +299,9 @@ function useStreamPause(stream: Props['stream'], containerElement: HTMLDivElemen
   // Invalidate until release even if the same row or stream key is reused before pointerup.
   const stalePress = press !== undefined && press.key !== streamKey;
   if (stalePress && press.key !== null) {
-    setPress({ id: press.id, key: null });
+    setPress({ ...press, key: null });
   }
-  const holdRows = streamPaused || (press !== undefined && !stalePress);
+  const pause = streamPaused || (press && !stalePress) ? onPauseChange : undefined;
 
   // Clear the previous request's selection without remounting list search and filters.
   useLayoutEffect(() => {
@@ -321,57 +312,36 @@ function useStreamPause(stream: Props['stream'], containerElement: HTMLDivElemen
   }, [streamKey, closeDetails, showDetails.length]);
 
   useLayoutEffect(() => {
-    if (holdRows && onPauseChange) {
-      onPauseChange(true);
-      return () => onPauseChange(false);
-    }
-    return;
-  }, [holdRows, onPauseChange]);
+    pause?.(true);
+    return () => pause?.(false);
+  }, [pause]);
 
-  // A new frame between pointerdown and click can replace the pressed DOM node.
   // Release after click has had a chance to open details, even if the pointer left the row.
   useLayoutEffect(() => {
-    if (pointerId === undefined) {
+    if (!gesture) {
       return;
     }
     const view = containerElement.ownerDocument.defaultView ?? window;
-    let timeout: number | undefined;
-    const release = () => setPress(undefined);
-    const handleUp = (event: PointerEvent) => {
-      if (event.pointerId === pointerId) {
-        timeout = view.setTimeout(release, 0);
-      }
-    };
-    view.addEventListener('pointerup', handleUp, true);
-    view.addEventListener('pointercancel', handleUp, true);
-    view.addEventListener('blur', release);
-    return () => {
-      view.clearTimeout(timeout);
-      view.removeEventListener('pointerup', handleUp, true);
-      view.removeEventListener('pointercancel', handleUp, true);
-      view.removeEventListener('blur', release);
-    };
-  }, [containerElement, pointerId]);
+    const pointer = (type: string) => fromEvent<PointerEvent>(view, type, { capture: true });
+    const release = merge(pointer('pointerup'), pointer('pointercancel')).pipe(
+      filter((event) => event.pointerId === gesture.id),
+      delay(0)
+    );
+    const subscription = merge(release, fromEvent(view, 'blur')).subscribe(() => setPress(undefined));
+    return () => subscription.unsubscribe();
+  }, [containerElement, gesture]);
 
-  const onPointerDown = (event: React.PointerEvent) => {
-    const target = event.target;
-    if (
-      streamKey &&
-      event.button === 0 &&
-      event.isPrimary &&
-      targetIsElement(target) &&
-      target.closest('[data-log-index]') &&
-      !target.closest('button, a, input, textarea, select, [contenteditable]')
-    ) {
+  const onPointerDown = ({ target, button, isPrimary, pointerId: id }: React.PointerEvent) => {
+    const row = targetIsElement(target) && target.closest('[data-log-index]');
+    const controls = 'button, a, input, textarea, select, [contenteditable]';
+    if (streamKey && button === 0 && isPrimary && row && !target.closest(controls)) {
       // A frame batched with pointerdown would be applied before the pause effect runs.
-      if (!streamPaused) {
-        onPauseChange?.(true);
-      }
-      setPress({ id: event.pointerId, key: streamKey });
+      onPauseChange?.(true);
+      setPress({ gesture: { id }, key: streamKey });
     }
   };
 
-  return { streamPaused, stalePress, onPointerDown: streamKey ? onPointerDown : undefined };
+  return { closeDetails, streamPaused, stalePress, onPointerDown: streamKey ? onPointerDown : undefined };
 }
 
 const LogListComponent = ({
@@ -416,7 +386,7 @@ const LogListComponent = ({
     unwrappedColumns,
     wrapLogMessage,
   } = useLogListContext();
-  const { closeDetails, detailsMode, enableLogDetails, showDetails, toggleDetails } = useLogDetailsContext();
+  const { detailsMode, enableLogDetails, showDetails, toggleDetails } = useLogDetailsContext();
   const { setSearch, showSearch } = useLogListSearchContext();
   const [processedLogs, setProcessedLogs] = useState<LogListModel[]>([]);
   const [listHeight, setListHeight] = useState(getListHeight(containerElement, app));
@@ -465,7 +435,8 @@ const LogListComponent = ({
   useKeyBindings();
   const { filterLogs, matchingUids, searchVisible } = useLogListSearchContext();
 
-  const { streamPaused, stalePress, onPointerDown } = useStreamPause(stream, containerElement);
+  const { closeDetails, streamPaused, stalePress, onPointerDown } = useStreamPause(stream, containerElement);
+  const resumeHeight = streamPaused ? theme.components.height.sm * theme.spacing.gridSize : 0;
 
   const levelFilteredLogs = useMemo(
     () =>
@@ -536,7 +507,8 @@ const LogListComponent = ({
   ]);
 
   const isStream = Boolean(stream);
-  useLogProcessing(processLogs, isStream && enableLogDetails, listRef);
+  useLogProcessing(processLogs, isStream && enableLogDetails);
+  useLayoutEffect(() => listRef.current?.resetAfterIndex(0, false), [processLogs]);
 
   // Only wipe the cached row heights when something that can change how an already-rendered line looks changes.
   useEffect(() => {
@@ -627,10 +599,7 @@ const LogListComponent = ({
 
   const handleLogLineClick = useCallback(
     (e: MouseEvent<HTMLElement>, log: LogListModel) => {
-      if (stalePress && e.detail > 0) {
-        return;
-      }
-      if (handleTextSelection(e, log)) {
+      if ((stalePress && e.detail > 0) || handleTextSelection(e, log)) {
         // Event handled by the parent.
         return;
       }
@@ -739,11 +708,7 @@ const LogListComponent = ({
           {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
             <VariableSizeList
               className={styles.logList}
-              height={
-                streamPaused
-                  ? Math.max(0, listHeight - theme.components.height.sm * theme.spacing.gridSize)
-                  : listHeight
-              }
+              height={Math.max(0, listHeight - resumeHeight)}
               itemCount={itemCount}
               itemData={itemData}
               itemSize={getLogLineSize.bind(null, virtualization, filteredLogs, widthContainer, displayedFields, {
@@ -769,13 +734,7 @@ const LogListComponent = ({
           )}
         </InfiniteScroll>
         {streamPaused && (
-          <Button
-            size="sm"
-            variant="secondary"
-            icon="play"
-            tooltip={t('logs.log-list.resume-tooltip', 'Close log details and resume live updates')}
-            onClick={closeDetails}
-          >
+          <Button size="sm" variant="secondary" icon="play" onClick={closeDetails}>
             <Trans i18nKey="logs.log-list.resume">Resume live updates</Trans>
           </Button>
         )}

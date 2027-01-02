@@ -221,8 +221,7 @@ describe('LogsPanel missing time field', () => {
 });
 
 describe('Streaming log details', () => {
-  const targets = [{ refId: 'A', datasource: { uid: 'logs' } }];
-  const request = { ...defaultProps.data.request, targets, endTime: 10 };
+  const request = { ...defaultProps.data.request, targets: [{ refId: 'A', datasource: { uid: 'logs' } }], endTime: 10 };
   const overlapping = { ...request, requestId: 'B', startTime: 3, endTime: 11 };
   const options = { ...defaultProps.options, enableLogDetails: true };
 
@@ -236,17 +235,20 @@ describe('Streaming log details', () => {
     return { ...defaultProps.data, state: LoadingState.Streaming, request, series: [frame] };
   }
 
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
+  afterEach(() => void jest.restoreAllMocks());
 
-  it.each(['inline', 'sidebar'] as const)('keeps the pressed %s event across overlap', async (detailsMode) => {
-    const user = userEvent.setup();
+  it.each(['inline', 'sidebar'] as const)('keeps a second %s press on the same pointer', async (detailsMode) => {
+    const user = userEvent.setup({ delay: null });
     const data = stream('first');
     const { props, rerender } = setup({ data, options: { ...options, detailsMode } });
     const target = await screen.findByText('first');
     data.series[0].appendRow([2000, 'second', 'host-second']);
+    for (const type of ['pointerdown', 'pointercancel']) {
+      fireEvent(target, Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId: 1, isPrimary: true }));
+    }
     await user.pointer({ keys: '[MouseLeft>]', target });
+    // Let the first release run while the second press is still held.
+    await act(() => new Promise<void>((done) => setTimeout(done, 0)));
     rerender(<LogsPanel {...props} data={{ ...stream('other'), request: overlapping }} />);
     await user.pointer({ keys: '[/MouseLeft]', target });
     expect(await screen.findByText('host-first')).toBeInTheDocument();
@@ -262,9 +264,8 @@ describe('Streaming log details', () => {
   });
 
   it('stays live when details are disabled and re-enabled', async () => {
-    const user = userEvent.setup();
     const { props, rerender } = setup({ data: stream('first'), options });
-    await user.click(await screen.findByText('first'));
+    await userEvent.click(await screen.findByText('first'));
     expect(await screen.findByText('host-first')).toBeInTheDocument();
     rerender(<LogsPanel {...props} options={{ ...options, enableLogDetails: false }} />);
     rerender(<LogsPanel {...props} />);
@@ -274,7 +275,6 @@ describe('Streaming log details', () => {
   });
 
   it.each(['frame A', 'frame B', 'disabling details'])('handles a press batched with %s', async (change) => {
-    const user = userEvent.setup();
     const next = { ...stream('second', 2000), request: change === 'frame B' ? overlapping : request };
     function Panel() {
       const [data, setData] = useState(() => stream('first'));
@@ -286,10 +286,10 @@ describe('Streaming log details', () => {
       );
     }
     render(<Panel />);
-    await user.click(await screen.findByText('first'));
+    await userEvent.click(await screen.findByText('first'));
     if (change !== 'disabling details') {
       expect(await screen.findByText('host-first')).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Resume live updates' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Resume live updates' }));
     }
     expect(await screen.findByText('second')).toBeInTheDocument();
   });
@@ -331,12 +331,9 @@ describe('Streaming log details', () => {
     const { props, rerender } = setup({ data, options: { ...options, enableInfiniteScrolling: true } });
 
     await user.click(await screen.findByText('Scroll to load more'));
+    expect(page.observed).toBe(true);
     await user.click(screen.getByText('first'));
-    await act(async () => {
-      page.next({ data: stream('stale', 500).series });
-      page.complete();
-    });
-    expect(screen.queryByText('stale')).not.toBeInTheDocument();
+    expect(page.observed).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Resume live updates' }));
     await user.click(await screen.findByText('Scroll to load more'));
     rerender(<LogsPanel {...props} data={{ ...stream('newest', 2000), request: execution }} />);
