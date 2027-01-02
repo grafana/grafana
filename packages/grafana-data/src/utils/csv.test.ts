@@ -3,7 +3,7 @@ import fs from 'fs';
 
 import { MutableDataFrame } from '../dataframe/MutableDataFrame';
 import { getDataFrameRow, toDataFrameDTO } from '../dataframe/processDataFrame';
-import { getDisplayProcessor } from '../field/displayProcessor';
+import { getDisplayProcessor, getRawDisplayProcessor } from '../field/displayProcessor';
 import { createTheme } from '../themes/createTheme';
 import { FieldType } from '../types/dataFrame';
 
@@ -179,6 +179,26 @@ describe('DataFrame to CSV', () => {
       1589455688623,1234
       1589455692345,0"
     `);
+  });
+
+  it('should leave cells without a frame empty', () => {
+    const dataFrame = new MutableDataFrame({
+      fields: [
+        { name: 'host', type: FieldType.string, values: ['a', 'b', 'c', 'd'] },
+        {
+          name: 'Trend',
+          type: FieldType.frame,
+          values: [{ value: 1 }, undefined, null, 5],
+        },
+      ],
+    });
+
+    const expected = '"host","Trend"\r\na,1\r\nb,\r\nc,\r\nd,5';
+    expect(toCSV([dataFrame])).toBe(expected);
+
+    // used when the data is downloaded without formatting
+    dataFrame.fields[1].display = getRawDisplayProcessor();
+    expect(toCSV([dataFrame])).toBe(expected);
   });
 
   it('should handle field type other', () => {
