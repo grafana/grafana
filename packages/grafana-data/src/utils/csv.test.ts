@@ -3,7 +3,7 @@ import fs from 'fs';
 
 import { MutableDataFrame } from '../dataframe/MutableDataFrame';
 import { getDataFrameRow, toDataFrameDTO } from '../dataframe/processDataFrame';
-import { getDisplayProcessor } from '../field/displayProcessor';
+import { getDisplayProcessor, getRawDisplayProcessor } from '../field/displayProcessor';
 import { createTheme } from '../themes/createTheme';
 import { FieldType } from '../types/dataFrame';
 
@@ -193,7 +193,12 @@ describe('DataFrame to CSV', () => {
       ],
     });
 
-    expect(toCSV([dataFrame])).toBe('"host","Trend"\r\na,1\r\nb,\r\nc,');
+    const expected = '"host","Trend"\r\na,1\r\nb,\r\nc,';
+    expect(toCSV([dataFrame])).toBe(expected);
+
+    // used when the data is downloaded without formatting
+    dataFrame.fields[1].display = getRawDisplayProcessor();
+    expect(toCSV([dataFrame])).toBe(expected);
   });
 
   it('should handle field type other', () => {
