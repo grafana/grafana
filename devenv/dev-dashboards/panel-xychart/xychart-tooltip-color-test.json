@@ -76,16 +76,17 @@
                   "placement": "bottom",
                   "showLegend": true
                 },
+                "mapping": "auto",
                 "series": [
                   {
-                    "pointColor": {
-                      "fixed": "orange"
-                    },
-                    "x": "Miles_per_Gallon",
-                    "y": "Horsepower"
+                    "x": {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "x"
+                      }
+                    }
                   }
                 ],
-                "seriesMapping": "auto",
                 "tooltip": {
                   "mode": "single",
                   "sort": "none"
@@ -181,16 +182,17 @@
                   "placement": "bottom",
                   "showLegend": true
                 },
+                "mapping": "auto",
                 "series": [
                   {
-                    "pointColor": {
-                      "fixed": "orange"
-                    },
-                    "x": "Miles_per_Gallon",
-                    "y": "Horsepower"
+                    "x": {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "x"
+                      }
+                    }
                   }
                 ],
-                "seriesMapping": "auto",
                 "tooltip": {
                   "mode": "single",
                   "sort": "none"
@@ -261,7 +263,7 @@
                       "group": "grafana-testdata-datasource",
                       "version": "v0",
                       "spec": {
-                        "csvContent": "x,y,z\n1,2,3\n3,4,5\n5,6,7",
+                        "csvContent": "x,y,z,a,b\n1,2,3,4,5\n3,4,5,6,7\n5,6,7,8,9",
                         "scenarioId": "csv_content"
                       }
                     },
@@ -286,16 +288,17 @@
                   "placement": "bottom",
                   "showLegend": true
                 },
+                "mapping": "auto",
                 "series": [
                   {
-                    "pointColor": {
-                      "fixed": "orange"
-                    },
-                    "x": "Miles_per_Gallon",
-                    "y": "Horsepower"
+                    "x": {
+                      "matcher": {
+                        "id": "byName",
+                        "options": "x"
+                      }
+                    }
                   }
                 ],
-                "seriesMapping": "auto",
                 "tooltip": {
                   "mode": "single",
                   "sort": "none"
@@ -393,6 +396,7 @@
                 },
                 "series": [
                   {
+                    "frame": 0,
                     "pointColor": {
                       "fixed": "orange"
                     },
@@ -400,6 +404,7 @@
                     "y": "y"
                   },
                   {
+                    "frame": 0,
                     "pointColor": {
                       "fixed": "green"
                     },
@@ -505,6 +510,7 @@
                 },
                 "series": [
                   {
+                    "frame": 0,
                     "pointColor": {
                       "fixed": "orange"
                     },
@@ -512,6 +518,7 @@
                     "y": "y"
                   },
                   {
+                    "frame": 0,
                     "pointColor": {
                       "fixed": "green"
                     },
@@ -617,6 +624,7 @@
                 },
                 "series": [
                   {
+                    "frame": 0,
                     "pointColor": {
                       "fixed": "orange"
                     },
@@ -624,6 +632,7 @@
                     "y": "y"
                   },
                   {
+                    "frame": 0,
                     "pointColor": {
                       "fixed": "green"
                     },

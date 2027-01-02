@@ -411,5 +411,26 @@ describe('XYChartPanel2', () => {
       // If actual is empty, we're not re-rendering despite data change
       await assertCanvasOutput(undefined);
     });
+
+    it('draws the points in the new series color when the last value crosses a threshold', async () => {
+      const [x, y] = xyOnlyFrame.fields;
+      const { color, thresholds } = frameColorByThresholdZ.fields[2].config;
+      const getFrame = (values: number[]): DataFrame => ({
+        ...xyOnlyFrame,
+        fields: [x, { ...y, values, config: { ...y.config, color, thresholds }, state: {} }],
+      });
+      const getFillStyles = () =>
+        uPlotInstance!.ctx
+          .__getEvents()
+          .filter(({ type }) => type === 'fillStyle')
+          .map(({ props }) => props.value);
+
+      const { props, result } = setUp(undefined, [getFrame([2, 4, 6])]);
+      await assertUPlotReady();
+      expect(getFillStyles()).toEqual(['rgba(242, 73, 92, 0.5)']);
+
+      result.rerender(<XYChartPanel2 {...props} data={{ ...props.data, series: [getFrame([2, 4, 5])] }} />);
+      await waitFor(() => expect(getFillStyles()).toEqual(['rgba(87, 148, 242, 0.5)']));
+    });
   });
 });
