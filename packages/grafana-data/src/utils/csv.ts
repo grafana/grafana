@@ -321,7 +321,7 @@ export function toCSV(data: DataFrame[], config?: CSVConfig): string {
           // Transformations leave missing frames undefined
           if (isFrame ? v != null : v !== null) {
             // For FieldType frame, use value if it exists to prevent exporting [object object]
-            if (isFrame && 'value' in v) {
+            if (isFrame && isObject(v) && 'value' in v) {
               v = v.value;
             }
 
