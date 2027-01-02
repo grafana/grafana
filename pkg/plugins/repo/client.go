@@ -302,7 +302,8 @@ func isGrafanaComAPIURL(reqURL *url.URL, apiBase string) bool {
 		return false
 	}
 	basePath := strings.TrimSuffix(path.Clean("/"+baseURL.Path), "/")
-	return isPathWithinBase(reqURL.Path, basePath) && isPathWithinBase(reqURL.EscapedPath(), basePath)
+	escapedBasePath := strings.TrimSuffix(path.Clean("/"+baseURL.EscapedPath()), "/")
+	return isPathWithinBase(reqURL.Path, basePath) && isPathWithinBase(reqURL.EscapedPath(), escapedBasePath)
 }
 
 func isPathWithinBase(rawPath, basePath string) bool {

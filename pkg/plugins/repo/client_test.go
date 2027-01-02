@@ -400,6 +400,30 @@ func Test_isGrafanaComAPIURL(t *testing.T) {
 			reqURL:  mustParse(t, "https://grafana.com/api/plugins/a%2Fb/../../other"),
 			want:    false,
 		},
+		{
+			name:    "percent-encoded space in api base",
+			apiBase: "https://grafana.com/api/my%20plugins",
+			reqURL:  mustParse(t, "https://grafana.com/api/my%20plugins/foo"),
+			want:    true,
+		},
+		{
+			name:    "percent-encoded slash in api base matches encoded child",
+			apiBase: "https://grafana.com/api/a%2Fb",
+			reqURL:  mustParse(t, "https://grafana.com/api/a%2Fb/foo"),
+			want:    true,
+		},
+		{
+			name:    "percent-encoded slash in api base rejects decoded slash",
+			apiBase: "https://grafana.com/api/a%2Fb",
+			reqURL:  mustParse(t, "https://grafana.com/api/a/b/foo"),
+			want:    false,
+		},
+		{
+			name:    "percent-encoded slash dotdot in api base rejects sibling",
+			apiBase: "https://grafana.com/api/plugins%2F..",
+			reqURL:  mustParse(t, "https://grafana.com/api/other"),
+			want:    false,
+		},
 	}
 
 	for _, tc := range tests {
