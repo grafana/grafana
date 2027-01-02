@@ -1,7 +1,9 @@
 import { toDataFrame } from '../../dataframe/processDataFrame';
+import { getFieldDisplayName } from '../../field/fieldState';
 import { type Field, FieldType } from '../../types/dataFrame';
 import { DataFrameType } from '../../types/dataFrameTypes';
 import { mockTransformationsRegistry } from '../../utils/tests/mockTransformationsRegistry';
+import { transformDataFrame } from '../transformDataFrame';
 
 import {
   histogramTransformer,
@@ -11,10 +13,39 @@ import {
   joinHistograms,
   getHistogramFields,
 } from './histogram';
+import { DataTransformerID } from './ids';
 
 describe('histogram frames frames', () => {
   beforeAll(() => {
     mockTransformationsRegistry([histogramTransformer]);
+  });
+
+  it('names the combined count after all series, not after the first one', async () => {
+    const series = ['a', 'b'].map((host) =>
+      toDataFrame({
+        fields: [
+          {
+            name: 'Value',
+            type: FieldType.number,
+            values: [1, 2, 3],
+            labels: { host },
+            config: { displayName: `name ${host}`, displayNameFromDS: `cpu ${host}`, min: 0 },
+          },
+        ],
+      })
+    );
+
+    const cfg = { id: DataTransformerID.histogram, options: { combine: true } };
+
+    await expect(transformDataFrame([cfg], series)).toEmitValuesWith((received) => {
+      const count = received[0][0].fields[2];
+
+      expect(count.labels).toBeUndefined();
+      expect(count.config).toEqual({ min: 0 });
+
+      // panels clear the cached display name before they apply the field config
+      expect(getFieldDisplayName({ ...count, state: undefined })).toBe('count');
+    });
   });
 
   it('by first time field', () => {
