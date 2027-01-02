@@ -11,8 +11,6 @@ import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
 import { getFocusStyles } from '../../themes/mixins';
 import { ScrollContainer } from '../ScrollContainer/ScrollContainer';
 
-import { LegendPlacementOverrideContext } from './LegendPlacementOverrideContext';
-
 /**
  * @beta
  */
@@ -60,8 +58,6 @@ export const VizLayout: VizLayoutComponentType = ({ width, height, legend, child
   if (document.body.clientWidth < theme.breakpoints.values.lg) {
     placement = 'bottom';
   }
-
-  const placementOverride = placement === legend.props.placement ? undefined : placement;
 
   let size: VizSize | null = null;
 
@@ -117,15 +113,16 @@ export const VizLayout: VizLayoutComponentType = ({ width, height, legend, child
   return (
     <div style={containerStyle} data-testid={selectors.components.VizLayout.container}>
       <div className={styles.viz}>{size && children(size.width, size.height)}</div>
-      <div style={legendStyle} ref={legendRef} data-testid={selectors.components.VizLayout.legend}>
+      <div
+        style={legendStyle}
+        ref={legendRef}
+        data-testid={selectors.components.VizLayout.legend}
+        data-moved-to-bottom={placement !== legend.props.placement || undefined}
+      >
         {/* a right-placed legend spans the full panel height, but the scroll container
             sizes to its content by default, so percentage heights inside the legend
             (e.g. a vertical color scale) would not resolve without an explicit height */}
-        <ScrollContainer height={placement === 'right' ? '100%' : undefined}>
-          <LegendPlacementOverrideContext.Provider value={placementOverride}>
-            {legend}
-          </LegendPlacementOverrideContext.Provider>
-        </ScrollContainer>
+        <ScrollContainer height={placement === 'right' ? '100%' : undefined}>{legend}</ScrollContainer>
       </div>
     </div>
   );

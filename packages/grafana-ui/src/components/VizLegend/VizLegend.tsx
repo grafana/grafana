@@ -1,11 +1,10 @@
-import { useCallback, useContext, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import * as React from 'react';
 
 import { DataHoverClearEvent, DataHoverEvent } from '@grafana/data';
 import { LegendDisplayMode } from '@grafana/schema';
 
 import { SeriesVisibilityChangeMode, usePanelContext } from '../PanelChrome';
-import { LegendPlacementOverrideContext } from '../VizLayout/LegendPlacementOverrideContext';
 
 import { VizLegendList } from './VizLegendList';
 import { VizLegendTable } from './VizLegendTable';
@@ -27,7 +26,7 @@ export function VizLegend<T>({
   sortDesc,
   onLabelClick,
   onToggleSort,
-  placement: placementProp,
+  placement,
   className,
   itemRenderer,
   readonly,
@@ -36,7 +35,6 @@ export function VizLegend<T>({
   filterAction,
   overflow,
 }: LegendProps<T>) {
-  const placement = useContext(LegendPlacementOverrideContext) ?? placementProp;
   const { eventBus, onToggleSeriesVisibility, onToggleLegendSort } = usePanelContext();
 
   const onMouseOver = useCallback(
