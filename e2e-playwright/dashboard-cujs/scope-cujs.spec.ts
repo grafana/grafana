@@ -4,7 +4,7 @@ import {
   applyScopes,
   expandScopesSelection,
   getScopeLeafName,
-  getScopeLeafTitle, 
+  getScopeLeafTitle,
   getScopeTreeName,
   openScopesSelector,
   searchScopes,
